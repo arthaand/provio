@@ -744,7 +744,9 @@ func (s *ShopeeIntegrationStore) ListUnifiedOrders(ctx context.Context, sellerID
 		); err != nil {
 			return nil, fmt.Errorf("scan unified order: %w", err)
 		}
-		v.OrderDate = ordDate.Local().Format("2006-01-02 15:04")
+		// Keep the absolute instant and timezone explicit; clients render it in
+		// the merchant's display timezone instead of inheriting the server TZ.
+		v.OrderDate = ordDate.UTC().Format(time.RFC3339Nano)
 		switch v.CanonicalStatus {
 		case "COMPLETED", "SHIPPED":
 			v.ReservationStatus = "COMMITTED"

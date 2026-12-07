@@ -845,18 +845,24 @@ func (s *Service) HandleShopeeWebhook(ctx context.Context, callbackURL, authHead
 	if !prov.VerifyPushSignature(callbackURL, rawBody, authHeader) {
 		return WebhookResult{}, ErrInvalidWebhookSignature
 	}
+	if envelope.Timestamp < 0 {
+		return WebhookResult{}, fmt.Errorf("%w: timestamp tidak valid", ErrStaleWebhookTimestamp)
+	}
 
-	if envelope.Timestamp <= 0 {
-		return WebhookResult{}, fmt.Errorf("%w: timestamp wajib disertakan", ErrStaleWebhookTimestamp)
-	}
 	now := s.now()
-	occurredAt := time.Unix(envelope.Timestamp, 0)
-	skew := now.Sub(occurredAt)
-	if skew < 0 {
-		skew = -skew
-	}
-	if skew > MaxShopeeWebhookAge {
-		return WebhookResult{}, fmt.Errorf("%w: selisih waktu %s melebihi batas 5 menit", ErrStaleWebhookTimestamp, skew.Truncate(time.Second))
+	occurredAt := now
+	// Shopee's Push Mechanism callback verifier can send a signed test payload
+	// without a timestamp. Signature verification above still authenticates it;
+	// use receive time for storage and keep hash/message-id deduplication.
+	if envelope.Timestamp > 0 {
+		occurredAt = time.Unix(envelope.Timestamp, 0)
+		skew := now.Sub(occurredAt)
+		if skew < 0 {
+			skew = -skew
+		}
+		if skew > MaxShopeeWebhookAge {
+			return WebhookResult{}, fmt.Errorf("%w: selisih waktu %s melebihi batas 5 menit", ErrStaleWebhookTimestamp, skew.Truncate(time.Second))
+		}
 	}
 
 	eventID := strings.TrimSpace(envelope.MsgID)

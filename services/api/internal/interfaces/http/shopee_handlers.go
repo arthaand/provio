@@ -579,8 +579,12 @@ func (h *shopeeHandlers) shopeeWebhook(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		switch {
 		case errors.Is(err, channelintegration.ErrInvalidWebhookSignature):
+			h.logger.Warn("shopee webhook rejected", "reason", "invalid_signature", "callback_url", callbackURL,
+				"request_path", r.URL.RequestURI(), "body_bytes", len(rawBody), "authorization_bytes", len(r.Header.Get("Authorization")))
 			writeError(w, http.StatusUnauthorized, "invalid_signature", "webhook signature verification failed")
 		case errors.Is(err, channelintegration.ErrStaleWebhookTimestamp):
+			h.logger.Warn("shopee webhook rejected", "reason", "stale_timestamp", "callback_url", callbackURL,
+				"request_path", r.URL.RequestURI(), "body_bytes", len(rawBody), "err", err)
 			writeError(w, http.StatusUnauthorized, "stale_webhook_timestamp", err.Error())
 		case errors.Is(err, channelintegration.ErrNotConfigured):
 			writeError(w, http.StatusServiceUnavailable, "not_configured", "shopee partner configuration is inactive")

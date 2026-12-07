@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 )
@@ -61,12 +62,22 @@ func (s *Signer) VerifyPushSignature(callbackURL string, rawBody []byte, authori
 	if err != nil {
 		return false
 	}
-	mac := hmac.New(sha256.New, s.partnerKey)
-	_, _ = mac.Write([]byte(callbackURL))
-	_, _ = mac.Write([]byte("|"))
-	_, _ = mac.Write(rawBody)
-	expected := mac.Sum(nil)
-	return hmac.Equal(expected, gotBytes)
+	// Shopee Console issues a dedicated "Live Push Partner Key" for Push Mechanism;
+	// accept it (SHOPEE_LIVE_PUSH_PARTNER_KEY) alongside the app partner key.
+	keys := [][]byte{s.partnerKey}
+	if pk := strings.TrimSpace(os.Getenv("SHOPEE_LIVE_PUSH_PARTNER_KEY")); pk != "" {
+		keys = append([][]byte{[]byte(pk)}, keys...)
+	}
+	for _, key := range keys {
+		mac := hmac.New(sha256.New, key)
+		_, _ = mac.Write([]byte(callbackURL))
+		_, _ = mac.Write([]byte("|"))
+		_, _ = mac.Write(rawBody)
+		if hmac.Equal(mac.Sum(nil), gotBytes) {
+			return true
+		}
+	}
+	return false
 }
 
 // String and GoString never print the partner key.

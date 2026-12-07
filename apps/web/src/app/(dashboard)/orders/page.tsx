@@ -73,11 +73,13 @@ function formatOrderDateTime(raw: string): { date: string; time: string } {
     day: "2-digit",
     month: "short",
     year: "numeric",
+    timeZone: "Asia/Jakarta",
   }).format(d);
   const time = new Intl.DateTimeFormat("id-ID", {
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
+    timeZone: "Asia/Jakarta",
   }).format(d);
   return { date, time: `${time} WIB` };
 }
