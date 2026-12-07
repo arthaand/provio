@@ -1,0 +1,13 @@
+DROP INDEX IF EXISTS inventory_allocations_merchant_var_idx;
+DROP TABLE IF EXISTS inventory_reservations;
+DROP TABLE IF EXISTS sync_dead_letter_queue;
+DROP TABLE IF EXISTS sync_settings;
+DROP TABLE IF EXISTS sync_field_mappings;
+DROP TABLE IF EXISTS channel_sku_mappings;
+DROP TABLE IF EXISTS channel_product_variants;
+DROP TABLE IF EXISTS channel_products;
+DROP TRIGGER IF EXISTS channel_accounts_sync_conn_trg ON channel_accounts;
+DROP FUNCTION IF EXISTS sync_channel_connection_from_account();
+DROP TABLE IF EXISTS channel_connections;
+DROP TABLE IF EXISTS product_attributes;
+DROP TABLE IF EXISTS product_images;

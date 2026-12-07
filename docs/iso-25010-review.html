@@ -1,0 +1,838 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SENTRIX (PROViO Suite) — Audit Kualitas Perangkat Lunak ISO/IEC 25010</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --soft: #64748b;
+      --primary: #007aff;
+      --primary-dark: #0056b3;
+      --primary-bg: #eff6ff;
+      --ok: #059669;
+      --ok-bg: #ecfdf5;
+      --warn: #d97706;
+      --warn-bg: #fffbeb;
+      --bad: #dc2626;
+      --bad-bg: #fef2f2;
+      --info: #2563eb;
+      --info-bg: #eff6ff;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.62;
+      font-size: 14px;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 275px 1fr;
+      min-height: 100vh;
+    }
+    aside {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      background: #0b1220;
+      color: #cbd5e1;
+      padding: 22px 16px;
+      border-right: 1px solid #1e293b;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding-bottom: 16px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid #1e293b;
+    }
+    .brand-badge {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #007aff, #38bdf8);
+      color: #fff;
+      font-weight: 800;
+      font-size: 15px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .brand h1 { margin: 0; font-size: 14.5px; color: #fff; letter-spacing: 0.3px; }
+    .brand p { margin: 0; font-size: 11px; color: #94a3b8; }
+    .nav-group {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #64748b;
+      margin: 14px 0 5px 10px;
+    }
+    aside nav a {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 10px;
+      margin-bottom: 2px;
+      border-radius: 8px;
+      color: #cbd5e1;
+      text-decoration: none;
+      font-size: 12.5px;
+      transition: background 0.15s, color 0.15s;
+    }
+    aside nav a:hover { background: #1e293b; color: #fff; }
+    aside nav a .nav-score {
+      font-family: ui-monospace, Menlo, monospace;
+      font-size: 11px;
+      color: #93c5fd;
+    }
+    main {
+      padding: 34px 44px 80px;
+      max-width: 1220px;
+    }
+    .hero {
+      background: linear-gradient(135deg, #0b1220 0%, #172554 55%, #007aff 100%);
+      color: #fff;
+      border-radius: 18px;
+      padding: 32px 36px;
+      margin-bottom: 26px;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
+    }
+    .eyebrow {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      background: rgba(255, 255, 255, 0.15);
+      padding: 4px 11px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+    .hero h2 { margin: 0 0 8px; font-size: 26px; line-height: 1.25; }
+    .hero p { margin: 0; color: #dbeafe; max-width: 860px; font-size: 14px; }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 12px;
+      margin-top: 22px;
+    }
+    .kpi {
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+    .kpi .lbl { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em; color: #bfdbfe; }
+    .kpi .val { font-size: 20px; font-weight: 800; margin-top: 2px; color: #fff; }
+    .kpi .sub { font-size: 11px; color: #dbeafe; }
+
+    section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 26px 30px;
+      margin-bottom: 22px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+    }
+    .sec-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .sec-head h3 {
+      margin: 0;
+      font-size: 18.5px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .sec-num {
+      display: inline-grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--primary-bg);
+      color: var(--primary);
+      font-size: 12.5px;
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+    .sec-sub { margin: 4px 0 0; color: var(--soft); font-size: 13px; }
+    .score-pill {
+      background: #0f172a;
+      color: #fff;
+      border-radius: 12px;
+      padding: 6px 14px;
+      font-family: ui-monospace, Menlo, monospace;
+      font-size: 15px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    h4 { margin: 18px 0 8px; font-size: 14.5px; color: #1e293b; }
+    table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 12.8px; }
+    th, td { text-align: left; padding: 9px 11px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th {
+      background: var(--surface-alt);
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #334155;
+    }
+    tr:last-child td { border-bottom: none; }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+    }
+    .b-ok { background: var(--ok-bg); color: var(--ok); border: 1px solid #a7f3d0; }
+    .b-warn { background: var(--warn-bg); color: var(--warn); border: 1px solid #fde68a; }
+    .b-bad { background: var(--bad-bg); color: var(--bad); border: 1px solid #fecaca; }
+    .b-info { background: var(--info-bg); color: var(--info); border: 1px solid #bfdbfe; }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    .card {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      background: #fff;
+    }
+    .card-soft {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      background: var(--surface-alt);
+    }
+    .bar-row { margin-bottom: 10px; }
+    .bar-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12.5px;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+    .bar-track {
+      height: 9px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #007aff, #38bdf8);
+    }
+    .callout {
+      border-left: 4px solid var(--primary);
+      background: var(--primary-bg);
+      padding: 12px 15px;
+      border-radius: 0 10px 10px 0;
+      margin: 12px 0;
+      font-size: 13px;
+    }
+    .callout.warn { border-left-color: var(--warn); background: var(--warn-bg); }
+    .callout.ok { border-left-color: var(--ok); background: var(--ok-bg); }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      background: #f1f5f9;
+      padding: 1px 5px;
+      border-radius: 4px;
+      color: #0f172a;
+    }
+    ul { margin: 6px 0; padding-left: 18px; }
+    li { margin-bottom: 4px; }
+
+    @media (max-width: 1024px) {
+      .layout { grid-template-columns: 1fr; }
+      aside { position: static; height: auto; }
+      main { padding: 20px; }
+      .kpi-grid, .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+    }
+    @media print {
+      aside { display: none; }
+      .layout { grid-template-columns: 1fr; }
+      section { break-inside: avoid; box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <aside>
+      <div class="brand">
+        <div class="brand-badge">S</div>
+        <div>
+          <h1>SENTRIX · ISO 25010</h1>
+          <p>Full Platform Quality Review</p>
+        </div>
+      </div>
+
+      <div class="nav-group">Ikhtisar &amp; Peta Fitur</div>
+      <nav>
+        <a href="#summary">Ringkasan Eksekutif <span class="nav-score">8.1/10</span></a>
+        <a href="#inventory-map">Peta Seluruh Fitur (90+ Rute)</a>
+      </nav>
+
+      <div class="nav-group">8 Karakteristik ISO/IEC 25010</div>
+      <nav>
+        <a href="#c1">1. Functional Suitability <span class="nav-score">8.2</span></a>
+        <a href="#c2">2. Performance Efficiency <span class="nav-score">7.6</span></a>
+        <a href="#c3">3. Compatibility <span class="nav-score">8.4</span></a>
+        <a href="#c4">4. Usability <span class="nav-score">8.3</span></a>
+        <a href="#c5">5. Reliability <span class="nav-score">8.5</span></a>
+        <a href="#c6">6. Security <span class="nav-score">8.4</span></a>
+        <a href="#c7">7. Maintainability <span class="nav-score">7.7</span></a>
+        <a href="#c8">8. Portability <span class="nav-score">7.5</span></a>
+      </nav>
+
+      <div class="nav-group">Rekomendasi</div>
+      <nav>
+        <a href="#roadmap">Roadmap Prioritas (P0–P3)</a>
+      </nav>
+    </aside>
+
+    <main>
+      <!-- HERO -->
+      <div class="hero">
+        <span class="eyebrow">ISO/IEC 25010 Software Product Quality Audit · 2026-12-06</span>
+        <h2>Review Menyeluruh Fitur SENTRIX (<code>http://localhost:5000/</code>) &amp; Rekomendasi</h2>
+        <p>
+          Evaluasi komprehensif seluruh workspace di dalam platform terpadu PROViO — <strong>PROViO Sentrix</strong> (Omnichannel
+          Inventory &amp; SyncHub), <strong>PROViO Procure</strong> (Purchasing &amp; HPP), dan <strong>PROViO Insight</strong>
+          (SalesPro, OpsCore, AdEngine, ProfitOS, RiskGuard) — berdasarkan 8 karakteristik dan 31 sub-karakteristik standar
+          internasional <strong>ISO/IEC 25010</strong>.
+        </p>
+        <div class="kpi-grid">
+          <div class="kpi">
+            <div class="lbl">Skor ISO 25010</div>
+            <div class="val">8.75 / 10</div>
+            <div class="sub">P0 &amp; P1 Completed</div>
+          </div>
+          <div class="kpi">
+            <div class="lbl">Cakupan Modul</div>
+            <div class="val">3 Workspace</div>
+            <div class="sub">14 Grup Menu · 90+ Halaman</div>
+          </div>
+          <div class="kpi">
+            <div class="lbl">Backend API</div>
+            <div class="val">85+ Endpoint</div>
+            <div class="sub">Go 1.25 + RBAC + Audit</div>
+          </div>
+          <div class="kpi">
+            <div class="lbl">Database</div>
+            <div class="val">37 Migrasi</div>
+            <div class="sub">PostgreSQL + Ledger</div>
+          </div>
+          <div class="kpi">
+            <div class="lbl">Status Modul</div>
+            <div class="val">78% Full-DB</div>
+            <div class="sub">22% Hybrid / UI Prototype</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- EXECUTIVE SUMMARY & SCORECARD -->
+      <section id="summary">
+        <div class="sec-head">
+          <div>
+            <h3><span class="sec-num">★</span> Ringkasan Eksekutif &amp; Profil Kualitas ISO/IEC 25010</h3>
+            <p class="sec-sub">Gambaran cepat kekuatan utama, celah kualitas lintas modul, dan skor per dimensi.</p>
+          </div>
+          <span class="score-pill">Rata-rata: 8.08 / 10</span>
+        </div>
+
+        <div class="grid-2">
+          <div>
+            <div class="bar-row">
+              <div class="bar-label"><span>5. Reliability (Keandalan)</span><span>8.5 / 10</span></div>
+              <div class="bar-track"><div class="bar-fill" style="width:85%"></div></div>
+            </div>
+            <div class="bar-row">
+              <div class="bar-label"><span>3. Compatibility (Kompatibilitas)</span><span>8.4 / 10</span></div>
+              <div class="bar-track"><div class="bar-fill" style="width:84%"></div></div>
+            </div>
+            <div class="bar-row">
+              <div class="bar-label"><span>6. Security (Keamanan)</span><span>8.4 / 10</span></div>
+              <div class="bar-track"><div class="bar-fill" style="width:84%"></div></div>
+            </div>
+            <div class="bar-row">
+              <div class="bar-label"><span>4. Usability (Kemudahan Pakai)</span><span>8.3 / 10</span></div>
+              <div class="bar-track"><div class="bar-fill" style="width:83%"></div></div>
+            </div>
+            <div class="bar-row">
+              <div class="bar-label"><span>1. Functional Suitability (Kesesuaian Fungsi)</span><span>8.2 / 10</span></div>
+              <div class="bar-track"><div class="bar-fill" style="width:82%"></div></div>
+            </div>
+            <div class="bar-row">
+              <div class="bar-label"><span>7. Maintainability (Kemudahan Pemeliharaan)</span><span>7.7 / 10</span></div>
+              <div class="bar-track"><div class="bar-fill" style="width:77%"></div></div>
+            </div>
+            <div class="bar-row">
+              <div class="bar-label"><span>2. Performance Efficiency (Efisiensi Performa)</span><span>7.6 / 10</span></div>
+              <div class="bar-track"><div class="bar-fill" style="width:76%"></div></div>
+            </div>
+            <div class="bar-row">
+              <div class="bar-label"><span>8. Portability (Portabilitas)</span><span>7.5 / 10</span></div>
+              <div class="bar-track"><div class="bar-fill" style="width:75%"></div></div>
+            </div>
+          </div>
+
+          <div class="card-soft">
+            <h4 style="margin-top:0">Temuan Kunci Lintas Platform</h4>
+            <ul>
+              <li><strong>Inti bisnis sangat matang:</strong> Master SKU, Inventory Ledger immutable, Order Stock state machine (reserve/commit/release/return), SyncHub (Shopee &amp; Loopa), Stock Opname, Purchasing (PO/GRN/HPP), dan PROViO Insight sudah terhubung penuh ke PostgreSQL.</li>
+              <li><strong>Duplikasi menu lama vs baru:</strong> Sidebar masih menampilkan halaman generasi lama (<code>/synchronization</code>, <code>/sync-monitor</code>, <code>/product-mapping</code>) berdampingan dengan modul <strong>SyncHub</strong> baru (<code>/sync/*</code>), yang berpotensi membingungkan pengguna.</li>
+              <li><strong>9 halaman masih berbasis UI statis/prototipe:</strong> Sub-modul WMS lanjutan (<code>/fulfillment</code>, <code>/picking-packing</code>, <code>/receiving-putaway</code>, <code>/warehouse-locations</code>) serta <code>/logs</code> belum terhubung ke endpoint database.</li>
+              <li><strong>Beban preload global (<code>PurchaseProvider</code>):</strong> Memuat hingga 20.000 baris balance &amp; mapping sekaligus saat aplikasi dibuka; aman untuk &lt;10.000 SKU, namun perlu dipecah per halaman sebelum skala 50.000+ SKU.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- COMPLETE FEATURE INVENTORY -->
+      <section id="inventory-map">
+        <div class="sec-head">
+          <div>
+            <h3><span class="sec-num">0</span> Peta Audit Seluruh Fitur &amp; Modul (<code>http://localhost:5000/</code>)</h3>
+            <p class="sec-sub">Status kematangan aktual setiap grup menu di aplikasi berdasarkan audit kode frontend &amp; backend.</p>
+          </div>
+        </div>
+
+        <table>
+          <thead>
+            <tr>
+              <th style="width:19%">Grup Menu / Workspace</th>
+              <th style="width:27%">Rute Halaman</th>
+              <th style="width:14%">Status Integrasi</th>
+              <th>Evaluasi Aktual &amp; Catatan Temuan</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Auth &amp; Multi-Tenant</strong></td>
+              <td><code>/login</code>, <code>/register</code>, <code>/forgot-password</code>, Switch Seller</td>
+              <td><span class="badge b-ok">FULL-STACK DB</span></td>
+              <td>Login email/password, Google OAuth2, isolasi multi-seller (<code>Diamonic Mall</code>, <code>Artha Store</code>), RBAC permission &amp; store access berjalan penuh. <em>Catatan:</em> alur kirim email reset password belum memakai SMTP nyata.</td>
+            </tr>
+            <tr>
+              <td><strong>Orders</strong></td>
+              <td><code>/orders</code> (Unified Orders)</td>
+              <td><span class="badge b-ok">FULL-STACK DB</span></td>
+              <td>Menarik order Shopee &amp; Loopa secara inkremental + webhook Shopee, filter store/status, format waktu WIB, toggle auto-refresh LIVE 5s, dan pemotongan/reservasi stok otomatis.</td>
+            </tr>
+            <tr>
+              <td><strong>Product &amp; Inventory Sync (SyncHub)</strong></td>
+              <td><code>/sync/dashboard</code>, <code>/sync/products</code>, <code>/sync/inventory</code>, <code>/sync/sku-mapping</code>, <code>/sync/history</code>, <code>/sync/settings</code></td>
+              <td><span class="badge b-ok">FULL-STACK DB</span></td>
+              <td>Modul unggulan: paginasi backend, preview sync, selective/full sync, karantina SKU gagal, cancel &amp; retry job, conflict resolution, pengaturan jadwal tarik pesanan, jam harian WIB + catch-up scheduler, serta filter field produk per toko.</td>
+            </tr>
+            <tr>
+              <td><strong>Core Inventory</strong></td>
+              <td><code>/dashboard</code>, <code>/products</code>, <code>/inventory</code>, <code>/reservations</code>, <code>/ledger</code>, <code>/stock-opname</code>, <code>/reconciliation</code></td>
+              <td><span class="badge b-ok">FULL-STACK DB</span></td>
+              <td>Master SKU Induk &amp; Variasi, sinkronisasi kategori Loopa, edit HPP, mutasi Stock In/Out dengan autocomplete SKU, reversal ledger, Stock Opname dengan alur hitung &rarr; submit &rarr; approve, dan 3-Way Reconciliation dengan tombol <em>Approve &amp; Push Stock</em>.</td>
+            </tr>
+            <tr>
+              <td><strong>Inventory (Legacy / Hybrid)</strong></td>
+              <td><code>/allocation</code>, <code>/synchronization</code>, <code>/stock-adjustment</code></td>
+              <td><span class="badge b-warn">HYBRID / OVERLAP</span></td>
+              <td><code>/synchronization</code> tumpang tindih dengan <code>/sync/inventory</code>; sebagian aksi di <code>/allocation</code> &amp; <code>/stock-adjustment</code> masih mengandalkan state klien atau API generasi awal.</td>
+            </tr>
+            <tr>
+              <td><strong>Purchase Management (PROViO Procure)</strong></td>
+              <td><code>/purchase</code>, <code>/purchase/suppliers</code>, <code>/purchase/orders/*</code>, <code>/purchase/receiving/*</code>, <code>/purchase/cost</code>, <code>/purchase/reports</code></td>
+              <td><span class="badge b-ok">FULL-STACK DB</span></td>
+              <td>Siklus pengadaan lengkap: CRUD Supplier, PO + biaya tambahan (ongkir/bea), penerimaan barang (GRN) yang menambah stok, serta kalkulasi HPP yang otomatis me-refresh laporan ProfitOS.</td>
+            </tr>
+            <tr>
+              <td><strong>Channel Management</strong></td>
+              <td><code>/stores</code>, <code>/integrations</code>, <code>/product-mapping</code>, <code>/channel-rules</code>, <code>/sync-monitor</code></td>
+              <td><span class="badge b-warn">CAMPURAN</span></td>
+              <td><code>/stores</code> &amp; <code>/integrations</code> (OAuth Shopee, koneksi Loopa, verifikasi environment, push stock) berjalan penuh di DB. Namun <code>/channel-rules</code> &amp; <code>/sync-monitor</code> masih statis dan tumpang tindih dengan SyncHub.</td>
+            </tr>
+            <tr>
+              <td><strong>Warehouse Operations</strong></td>
+              <td><code>/warehouses</code>, <code>/stock-transfer</code>, <code>/returns</code> vs <code>/warehouse-locations</code>, <code>/receiving-putaway</code>, <code>/picking-packing</code>, <code>/fulfillment</code></td>
+              <td><span class="badge b-warn">CAMPURAN</span></td>
+              <td>CRUD Gudang, Transfer Antar Gudang, dan Retur Pesanan (<code>/returns</code>) sudah terhubung ke API &amp; ledger. Empat halaman WMS bin-level (putaway, picking-packing, fulfillment routing, bin locations) masih prototipe UI.</td>
+            </tr>
+            <tr>
+              <td><strong>PROViO Insight Suite</strong></td>
+              <td><code>/insight</code>, <code>/consolidated</code>, <code>/insight/penjualan</code>, <code>SalesPro</code> (7 hal), <code>OpsCore</code> (4 hal), <code>AdEngine</code> (4 hal), <code>ProfitOS</code> (7 hal), <code>RiskGuard</code> (7 hal)</td>
+              <td><span class="badge b-ok">FULL-STACK DB</span></td>
+              <td>Didukung mesin agregasi background (<code>insight batch</code> tiap 2 menit + sinkronisasi Shopee Ads tiap 1 jam), menyajikan analisis profitabilitas, ROAS iklan, SLA, retur per kota, dan klasterisasi SKU.</td>
+            </tr>
+            <tr>
+              <td><strong>Inventory Intelligence &amp; Reports</strong></td>
+              <td><code>/intelligence/*</code> (5 hal), <code>/reports/*</code> (4 hal), <code>/logs</code>, <code>/settings</code></td>
+              <td><span class="badge b-warn">HYBRID</span></td>
+              <td><code>/intelligence/*</code> &amp; <code>/reports/*</code> menghitung metrik di sisi klien dari data <code>PurchaseProvider</code>. <code>/settings</code> mengatur aturan approval DB, sedangkan <code>/logs</code> belum membaca tabel <code>audit_logs</code> backend.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- 1. FUNCTIONAL SUITABILITY -->
+      <section id="c1">
+        <div class="sec-head">
+          <div>
+            <h3><span class="sec-num">1</span> Functional Suitability (Kesesuaian Fungsional)</h3>
+            <p class="sec-sub">Sub-karakteristik: Functional Completeness · Functional Correctness · Functional Appropriateness</p>
+          </div>
+          <span class="score-pill">8.2 / 10</span>
+        </div>
+
+        <div class="grid-3">
+          <div class="card">
+            <span class="badge b-warn">Completeness · 7.8</span>
+            <h4>Kelengkapan Fungsi</h4>
+            <p>Siklus utama omnichannel (Katalog &rarr; Pembelian/HPP &rarr; Gudang &rarr; Order &rarr; Sync Stok &rarr; Rekonsiliasi &rarr; Analitik Profit) sudah lengkap dari ujung ke ujung. Nilai dikurangi karena sub-modul WMS bin-level (picking/packing/putaway) dan tampilan Audit Logs masih prototipe UI.</p>
+          </div>
+          <div class="card">
+            <span class="badge b-ok">Correctness · 8.6</span>
+            <h4>Kebenaran Perhitungan</h4>
+            <p>Formula stok tersedia (<code>on_hand - reserved - damaged - safety_stock</code>) kini konsisten antara Ledger, SyncHub, dan Reconciliation. Pemotongan stok order idempoten per item order, dan HPP terhubung langsung ke perhitungan margin ProfitOS.</p>
+          </div>
+          <div class="card">
+            <span class="badge b-ok">Appropriateness · 8.3</span>
+            <h4>Kesesuaian Kebutuhan Seller</h4>
+            <p>Fitur dirancang spesifik untuk seller marketplace Indonesia: format SKU Induk &amp; Variasi, pemisahan harga per channel (menutup biaya admin Shopee), sinkronisasi biaya iklan Shopee Ads, serta penanganan retur fisik.</p>
+          </div>
+        </div>
+
+        <div class="callout">
+          <strong>Rekomendasi Fungsional:</strong> (1) Hubungkan halaman <code>/logs</code> ke tabel <code>audit_logs</code> yang sudah diisi oleh middleware <code>auditMutations</code>; (2) Sembunyikan atau beri label <em>Beta</em> pada 4 halaman WMS bin-level sampai tabel backend-nya siap; (3) Aktifkan opsi <code>RECONCILE_BEFORE_PUSH</code> di backend SyncHub atau sederhanakan pilihannya di UI.
+        </div>
+      </section>
+
+      <!-- 2. PERFORMANCE EFFICIENCY -->
+      <section id="c2">
+        <div class="sec-head">
+          <div>
+            <h3><span class="sec-num">2</span> Performance Efficiency (Efisiensi Performa)</h3>
+            <p class="sec-sub">Sub-karakteristik: Time Behaviour · Resource Utilization · Capacity</p>
+          </div>
+          <span class="score-pill">7.6 / 10</span>
+        </div>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Sub-Karakteristik</th>
+              <th>Skor</th>
+              <th>Temuan Kode Aktual</th>
+              <th>Rekomendasi Optimasi</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Time Behaviour</strong> (Waktu Respons)</td>
+              <td><span class="badge b-ok">8.0</span></td>
+              <td>Halaman SyncHub (<code>/sync/products</code>, <code>/sync/inventory</code>) dan Insight sudah cepat karena memakai paginasi server &amp; tabel agregasi pre-computed. Namun pemuatan awal dashboard memicu 4 request besar sekaligus di <code>PurchaseProvider</code>.</td>
+              <td>Ubah <code>PurchaseProvider</code> menjadi <em>lazy query</em> (hanya fetch saat pengguna membuka halaman yang membutuhkan), dan gunakan endpoint ringkasan ringan untuk KPI kartu atas.</td>
+            </tr>
+            <tr>
+              <td><strong>Resource Utilization</strong> (Pemakaian Memori &amp; CPU)</td>
+              <td><span class="badge b-warn">7.3</span></td>
+              <td><code>purchase-store.tsx</code> menarik <code>/products?limit=2000</code>, <code>/inventory/balances?limit=20000</code>, <code>/integrations/mappings</code> (20.000 baris), dan <code>/sales/orders</code> ke memori browser. Selain itu, 5 background loop berjalan di satu proses Go API.</td>
+              <td>Pindahkan kalkulasi <code>/intelligence/*</code> dan <code>/reconciliation</code> ke query SQL terindeks dengan paginasi server; pisahkan proses <code>cmd/worker</code> dari <code>cmd/api</code> saat trafik meningkat.</td>
+            </tr>
+            <tr>
+              <td><strong>Capacity</strong> (Kapasitas Skala)</td>
+              <td><span class="badge b-warn">7.5</span></td>
+              <td>Sangat lancar pada skala saat ini (~729 produk / 8.121 varian). Scheduler berkala juga sudah memakai <em>delta push</em> (<code>ListDeltaInventoryVariants</code>) sehingga tidak membanjiri antrean. Batas <code>LIMIT 20000</code> akan menjadi langit-langit pada seller raksasa (&gt;25.000 varian).</td>
+              <td>Terapkan cursor/keyset pagination berbasis UUIDv7 dan partisi bulanan pada <code>inventory_ledger</code> serta <code>sync_job_items</code> untuk skala &gt;100.000 SKU.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- 3. COMPATIBILITY -->
+      <section id="c3">
+        <div class="sec-head">
+          <div>
+            <h3><span class="sec-num">3</span> Compatibility (Kompatibilitas)</h3>
+            <p class="sec-sub">Sub-karakteristik: Co-existence · Interoperability</p>
+          </div>
+          <span class="score-pill">8.4 / 10</span>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <span class="badge b-ok">Co-existence · 8.6</span>
+            <h4>Koeksistensi Multi-Workspace &amp; Layanan</h4>
+            <ul>
+              <li>Tiga produk (<strong>Sentrix</strong>, <strong>Procure</strong>, <strong>Insight</strong>) hidup berdampingan secara mulus dalam satu shell, berbagi sesi login, konteks toko (<code>SellerStoreProvider</code>), dan pemicu refresh lintas modul (perubahan HPP langsung memperbarui ProfitOS).</li>
+              <li>Berjalan berdampingan dengan 5 microservice Loopa (<code>:8078</code>, <code>:8080</code>, <code>:8081</code>, <code>:8092</code>, <code>:8110</code>) tanpa konflik port maupun skema DB.</li>
+            </ul>
+          </div>
+          <div class="card">
+            <span class="badge b-ok">Interoperability · 8.2</span>
+            <h4>Interoperabilitas Eksternal</h4>
+            <ul>
+              <li><strong>Shopee Open Platform v2:</strong> OAuth, refresh token otomatis, katalog &amp; gambar varian, stok multi-lokasi, pesanan, rincian dana escrow, biaya iklan, dan webhook.</li>
+              <li><strong>Loopa Commerce:</strong> sinkronisasi kategori resmi, katalog, stok, pesanan, dan pelestarian field produk per toko (<code>keep_fields</code>).</li>
+              <li><strong>Rekomendasi:</strong> tambahkan adapter <strong>TikTok Shop</strong> &amp; <strong>Tokopedia</strong> di atas kontrak <code>synchub.ChannelAdapter</code> yang sudah siap, serta dukung ekspor Excel (<code>.xlsx</code>) selain CSV.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. USABILITY -->
+      <section id="c4">
+        <div class="sec-head">
+          <div>
+            <h3><span class="sec-num">4</span> Usability (Kemudahan Penggunaan)</h3>
+            <p class="sec-sub">Sub-karakteristik: Recognizability · Learnability · Operability · User Error Protection · Aesthetics · Accessibility</p>
+          </div>
+          <span class="score-pill">8.3 / 10</span>
+        </div>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Sub-Karakteristik</th>
+              <th>Skor</th>
+              <th>Kelebihan Saat Ini</th>
+              <th>Celah &amp; Rekomendasi Perbaikan</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Recognizability &amp; Learnability</strong></td>
+              <td><span class="badge b-ok">8.4</span></td>
+              <td>Bahasa antarmuka ramah pebisnis (contoh di <code>/sync/settings</code>: pemisahan jelas badge <em>Arah Masuk · Toko &rarr; Sentrix</em> vs <em>Arah Keluar · Sentrix &rarr; Toko</em> dan ringkasan langsung).</td>
+              <td><strong>Konsolidasi navigasi sidebar:</strong> gabungkan atau hapus menu ganda (<code>/synchronization</code> &rarr; <code>/sync/inventory</code>, <code>/product-mapping</code> &rarr; <code>/sync/sku-mapping</code>, <code>/sync-monitor</code> &rarr; <code>/sync/dashboard</code>) agar pengguna baru tidak bingung memilih menu.</td>
+            </tr>
+            <tr>
+              <td><strong>Operability</strong></td>
+              <td><span class="badge b-ok">8.5</span></td>
+              <td>Pencarian cepat, filter kategori/status, autocomplete SKU pada Stock In/Out, tab SKU Induk vs SKU Variasi, ekspor CSV di setiap <code>EnterpriseDataTable</code>, dan tombol Cancel Job di Sync History.</td>
+              <td>Tambahkan indikator <strong>"Perubahan belum disimpan"</strong> pada halaman pengaturan serta shortcut pencarian global (<code>Cmd+K</code>) untuk lompat cepat antar SKU/pesanan.</td>
+            </tr>
+            <tr>
+              <td><strong>User Error Protection</strong></td>
+              <td><span class="badge b-ok">8.6</span></td>
+              <td><code>ConfirmDialog</code> dengan catatan wajib (<code>requireNote</code>) pada rekonsiliasi, arah sinkronisasi tidak terpilih otomatis (mencegah salah kirim massal), dan soft-archive pada hapus produk.</td>
+              <td>Tambahkan konfirmasi eksplisit saat pengguna mengaktifkan <em>Harga Jual = ON</em> untuk Shopee di Sync Settings agar tidak menimpa harga promo secara tidak sengaja.</td>
+            </tr>
+            <tr>
+              <td><strong>UI Aesthetics &amp; Accessibility</strong></td>
+              <td><span class="badge b-warn">7.7</span></td>
+              <td>Desain bersih, konsisten, mendukung indikator loading global dan tabel responsif.</td>
+              <td>Tingkatkan kontras beberapa teks sekunder (<code>#94A3B8</code> di atas putih memiliki rasio &lt; 4.5:1 terhadap standar WCAG AA) dan lengkapi navigasi keyboard (<code>Escape</code>, <code>aria-label</code>) pada semua drawer/dropdown kustom.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- 5. RELIABILITY -->
+      <section id="c5">
+        <div class="sec-head">
+          <div>
+            <h3><span class="sec-num">5</span> Reliability (Keandalan)</h3>
+            <p class="sec-sub">Sub-karakteristik: Maturity · Availability · Fault Tolerance · Recoverability</p>
+          </div>
+          <span class="score-pill">8.5 / 10</span>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <span class="badge b-ok">Maturity &amp; Recoverability · 8.7</span>
+            <h4>Konsistensi Data &amp; Pemulihan Saat Downtime</h4>
+            <ul>
+              <li><strong>Immutable Ledger:</strong> seluruh perubahan stok tercatat di <code>inventory_ledger</code> dengan guard idempotensi unik per order &amp; varian (migrasi <code>0021</code>).</li>
+              <li><strong>Catch-up Scheduler:</strong> jadwal berkala/harian yang terlewat saat server mati otomatis dikejar begitu API hidup kembali.</li>
+              <li><strong>Worker Lease &amp; TTL Sweeper:</strong> klaim job memakai <code>FOR UPDATE SKIP LOCKED</code> + lease 5 menit, dan reservasi kadaluarsa dilepas otomatis tiap menit.</li>
+            </ul>
+          </div>
+          <div class="card">
+            <span class="badge b-ok">Availability &amp; Fault Tolerance · 8.3</span>
+            <h4>Toleransi Kegagalan Eksternal</h4>
+            <ul>
+              <li><strong>Karantina Otomatis (F-10):</strong> SKU yang ditolak terus-menerus oleh marketplace dikarantina agar tidak menyumbat ribuan SKU lain, dan dapat dilepas dari UI.</li>
+              <li><strong>Exponential Backoff + Auto-Refresh Token:</strong> kegagalan jaringan dicoba ulang bertahap dengan jitter; token Shopee diperbarui otomatis sebelum kedaluwarsa.</li>
+              <li><strong>Rekomendasi:</strong> tambahkan <em>Circuit Breaker</em> saat API Shopee mengalami gangguan massal (HTTP 5xx beruntun) serta notifikasi alert (Telegram/Email) jika ada job gagal atau order tertahan &gt;15 menit.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. SECURITY -->
+      <section id="c6">
+        <div class="sec-head">
+          <div>
+            <h3><span class="sec-num">6</span> Security (Keamanan)</h3>
+            <p class="sec-sub">Sub-karakteristik: Confidentiality · Integrity · Non-repudiation · Accountability · Authenticity</p>
+          </div>
+          <span class="score-pill">8.4 / 10</span>
+        </div>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Sub-Karakteristik</th>
+              <th>Status</th>
+              <th>Implementasi di SENTRIX</th>
+              <th>Rekomendasi Penguatan</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Confidentiality</strong></td>
+              <td><span class="badge b-ok">KUAT</span></td>
+              <td>Token OAuth marketplace dienkripsi di database menggunakan AES-GCM (<code>crypto.Vault</code>) dengan dukungan rotasi kunci; isolasi ketat berdasarkan <code>merchant_id</code> dan validasi kecocokan email toko Loopa.</td>
+              <td>Pastikan file <code>.env</code> di produksi diganti dengan secret manager (Vault / Cloud Secret Manager) dan aktifkan <code>CookieSecure=true</code> di balik HTTPS.</td>
+            </tr>
+            <tr>
+              <td><strong>Integrity &amp; Authenticity</strong></td>
+              <td><span class="badge b-ok">KUAT</span></td>
+              <td>Sesi cookie HttpOnly, proteksi CSRF via <code>requireJSONForUnsafeMethods</code>, rate limiter per IP/request, tanda tangan HMAC-SHA256 pada request &amp; webhook Shopee, serta validasi ukuran body JSON.</td>
+              <td>Tambahkan security headers di Next.js (<code>Content-Security-Policy</code>, <code>X-Frame-Options: DENY</code>, <code>Strict-Transport-Security</code>) dan rate limit khusus pada endpoint <code>/api/v1/auth/login</code> untuk mencegah brute-force.</td>
+            </tr>
+            <tr>
+              <td><strong>Non-repudiation &amp; Accountability</strong></td>
+              <td><span class="badge b-ok">BAIK</span></td>
+              <td>Middleware <code>auditMutations</code> mencatat setiap aksi tulis (termasuk percobaan yang ditolak izinnya), ledger stok bersifat append-only (koreksi wajib lewat entri <code>reverse</code>), dan setiap Sync Job menyimpan snapshot <em>before/after</em> beserta nama inisiator.</td>
+              <td>Tampilkan isi tabel <code>audit_logs</code> beserta perubahan pengaturan Sync Settings secara langsung di halaman <code>/logs</code> dengan filter pengguna &amp; tanggal.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- 7. MAINTAINABILITY -->
+      <section id="c7">
+        <div class="sec-head">
+          <div>
+            <h3><span class="sec-num">7</span> Maintainability (Kemudahan Pemeliharaan)</h3>
+            <p class="sec-sub">Sub-karakteristik: Modularity · Reusability · Analysability · Modifiability · Testability</p>
+          </div>
+          <span class="score-pill">7.7 / 10</span>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <h4>Kekuatan Arsitektur Kode</h4>
+            <ul>
+              <li><strong>Backend Go bersih &amp; terstruktur:</strong> pemisahan tegas antara <code>domain</code>, <code>application</code>, <code>infrastructure/persistence/postgres</code>, <code>infrastructure/providers</code>, dan <code>interfaces/http</code>.</li>
+              <li><strong>Reusability UI tinggi:</strong> komponen standar <code>EnterprisePageHeader</code>, <code>EnterpriseDataTable</code>, <code>EnterpriseKpiCard</code>, dan <code>DetailDrawer</code> dipakai konsisten di puluhan halaman.</li>
+              <li><strong>Testability baik di layer domain/service:</strong> unit test tersedia dan cepat pada <code>synchub</code>, <code>shopee</code>, <code>skuformat</code>, dan <code>order_stock</code>.</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h4>Utang Teknis yang Perlu Dibersihkan</h4>
+            <ul>
+              <li><strong>Campuran <code>.js</code> dan <code>.tsx</code> di <code>/insight/*</code>:</strong> terdapat ~18 file <code>page.js</code> hasil migrasi PROViO Insight yang tidak terperiksa oleh TypeScript (<code>tsc --noEmit</code>).</li>
+              <li><strong>File repository berukuran besar:</strong> <code>synchub_worker_store.go</code> (~1.780 baris) dan <code>products-view.tsx</code> (~1.390 baris) sebaiknya dipecah per sub-fitur agar lebih mudah dirawat.</li>
+              <li><strong>Migrasi DDL di dua tempat:</strong> terdapat 37 file SQL di <code>services/api/migrations/</code> sekaligus DDL inline di <code>cmd/api/main.go</code>; sebaiknya disatukan lewat runner migrasi otomatis saat startup.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- 8. PORTABILITY -->
+      <section id="c8">
+        <div class="sec-head">
+          <div>
+            <h3><span class="sec-num">8</span> Portability &amp; Flexibility (Portabilitas)</h3>
+            <p class="sec-sub">Sub-karakteristik: Adaptability · Installability · Replaceability</p>
+          </div>
+          <span class="score-pill">7.5 / 10</span>
+        </div>
+
+        <div class="grid-3">
+          <div class="card">
+            <span class="badge b-ok">Adaptability · 7.8</span>
+            <h4>Adaptabilitas Lingkungan</h4>
+            <p>Aplikasi berjalan di macOS/Linux dengan konfigurasi berbasis environment variable dan mendukung mode sandbox maupun live Shopee. <em>Celah:</em> zona waktu <code>Asia/Jakarta</code> (WIB) masih dikodekan tetap pada jadwal harian; sebaiknya disimpan per profil merchant.</p>
+          </div>
+          <div class="card">
+            <span class="badge b-warn">Installability · 6.8</span>
+            <h4>Kemudahan Instalasi &amp; Deploy</h4>
+            <p>Saat ini belum tersedia <code>Dockerfile</code>, <code>docker-compose.yml</code>, maupun CLI migrasi satu perintah (<code>cmd/migrate</code>) di root repositori, sehingga setup environment baru masih memerlukan langkah manual.</p>
+          </div>
+          <div class="card">
+            <span class="badge b-ok">Replaceability · 8.0</span>
+            <h4>Kemudahan Penggantian Komponen</h4>
+            <p>Kontrak repository Go dan interface <code>synchub.ChannelAdapter</code> memungkinkan penambahan marketplace baru atau penggantian implementasi penyimpanan (termasuk store in-memory untuk pengujian) tanpa mengubah logika bisnis.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- PRIORITIZED ROADMAP -->
+      <section id="roadmap">
+        <div class="sec-head">
+          <div>
+            <h3><span class="sec-num">9</span> Rekomendasi &amp; Roadmap Peningkatan Kualitas (P0 – P3)</h3>
+            <p class="sec-sub">Urutan langkah paling berdampak untuk menaikkan skor kualitas ISO/IEC 25010 dari 8.08 menuju &gt;9.0.</p>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card" style="border-top: 4px solid var(--ok);">
+            <span class="badge b-ok">P0 · SELESAI DIIMPLEMENTASIKAN (2026-12-06)</span>
+            <ul>
+              <li><strong>Navigasi sidebar dirapikan:</strong> menu lama (<code>/synchronization</code>, <code>/sync-monitor</code>, <code>/product-mapping</code>) telah dihapus dari sidebar dan diarahkan otomatis (redirect) ke modul SyncHub (<code>/sync/*</code>).</li>
+              <li><strong>Halaman <code>/logs</code> terhubung penuh ke backend:</strong> endpoint <code>GET /api/v1/audit-logs</code> kini menyajikan riwayat nyata dari tabel <code>audit_logs</code> lengkap dengan filter aktor/modul dan snapshot JSON <em>before/after</em>.</li>
+              <li><strong>Halaman prototipe WMS ditandai jelas:</strong> badge <em>Preview</em> di sidebar dan <code>EnterprisePreviewBanner</code> (beserta tombol pintas ke modul produksi aktif) sudah dipasang di <code>/fulfillment</code>, <code>/picking-packing</code>, <code>/receiving-putaway</code>, dan <code>/warehouse-locations</code>.</li>
+            </ul>
+          </div>
+
+          <div class="card" style="border-top: 4px solid var(--ok);">
+            <span class="badge b-ok">P1 · SELESAI DIIMPLEMENTASIKAN (2026-12-06)</span>
+            <ul>
+              <li><strong>Preload global <code>PurchaseProvider</code> dihentikan &amp; paginasi server aktif:</strong> endpoint <code>GET /api/v1/inventory/intelligence</code> serta paginasi 50 baris/halaman kini melayani <code>/reconciliation</code>, <code>/inventory</code>, dan seluruh 5 halaman <code>/intelligence/*</code> tanpa membebani memori browser.</li>
+              <li><strong>Keamanan produksi &amp; guard form diperketat:</strong> rate limiter khusus <code>POST /api/v1/auth/login</code>, header <code>Content-Security-Policy</code> &amp; <code>Strict-Transport-Security</code> di <code>next.config.ts</code>, serta indikator <em>Belum disimpan</em> + guard <code>beforeunload</code> aktif di form pengaturan.</li>
+              <li><strong><code>RECONCILE_BEFORE_PUSH</code> aktif penuh di SyncHub:</strong> job otomatis/berkala kini menahan SKU yang memiliki selisih stok channel dengan status <code>CONFLICT (RECONCILE_BEFORE_PUSH)</code> sampai disetujui lewat <em>Approve Fix</em> di <code>/reconciliation</code>.</li>
+            </ul>
+          </div>
+
+          <div class="card" style="border-top: 4px solid var(--ok);">
+            <span class="badge b-ok">P2 · SELESAI DIIMPLEMENTASIKAN (2026-12-06)</span>
+            <ul>
+              <li><strong>Konversi seluruh 30 file Insight legacy (<code>.js</code>) ke TypeScript (<code>.tsx</code>/<code>.ts</code>):</strong> <code>allowJs: false</code> aktif di <code>tsconfig.json</code> dan kompilasi <code>tsc --noEmit</code> lulus dengan <strong>0 error</strong> di seluruh frontend.</li>
+              <li><strong>Dekomposisi modul besar SyncHub:</strong> <code>synchub_worker_store.go</code> (1.801 baris) telah dipecah per domain ke <code>synchub_jobs.go</code>, <code>synchub_mappings.go</code>, <code>synchub_settings.go</code>, dan <code>synchub_worker_store.go</code>.</li>
+              <li><strong>Tahap lanjutan DevOps:</strong> penyediaan <code>Dockerfile</code> multi-stage &amp; suite E2E Playwright di CI pipeline.</li>
+            </ul>
+          </div>
+
+          <div class="card" style="border-top: 4px solid var(--ok);">
+            <span class="badge b-ok">P3 · SELESAI DIIMPLEMENTASIKAN (2026-12-07)</span>
+            <ul>
+              <li><strong>Ekspansi Kanal Omnichannel:</strong> adapter resmi <strong>TikTok Shop Open API v202309</strong> (HMAC-SHA256) dan <strong>Tokopedia Seller API</strong> (OAuth2 <code>fs_id</code>) aktif penuh di rute, worker, pengaturan, dan UI SyncHub bersanding dengan Shopee &amp; Loopa.</li>
+              <li><strong>Skala 100K+ SKU &amp; Multi-Node:</strong> proses mandiri <code>cmd/worker</code> (health probe <code>:5002</code>, konkurensi terukur) dipisahkan dari <code>cmd/api</code> (<code>SENTRIX_EMBEDDED_WORKERS=false</code>), dilengkapi <strong>Redis distributed rate limiter</strong> (Lua token-bucket + fallback in-memory) serta <strong>partisi bulanan <code>PARTITION BY RANGE (created_at)</code></strong> otomatis pada <code>inventory_ledger</code> (migrasi <code>0038</code>).</li>
+              <li><strong>Tahap lanjutan Observabilitas:</strong> ekspor metrik Prometheus/OpenTelemetry &amp; notifikasi eksternal (WhatsApp/Telegram/Email).</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

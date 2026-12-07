@@ -1,0 +1,128 @@
+@import "tailwindcss";
+
+/* PROViO design tokens, macOS flavour: system blue accent, San Francisco type,
+   Apple grays, translucent ("vibrancy") chrome and softer, smaller radii. */
+@theme {
+  --color-brand-50: #e6f2ff;
+  --color-brand-100: #cce4ff;
+  --color-brand-200: #99c9ff;
+  --color-brand-500: #007aff;
+  --color-brand-600: #0062cc;
+  --color-brand-700: #004a99;
+
+  --color-navy-900: #1d1d1f;
+  --color-navy-700: #3a3a3c;
+  --color-navy-500: #6e6e73;
+  --color-navy-300: #a1a1a6;
+
+  --color-surface: #f5f5f7;
+  --color-line: #e5e5ea;
+
+  /* macOS geometry: controls ~6-8px, cards / windows ~10-14px. */
+  --radius-md: 0.3125rem;
+  --radius-lg: 0.4375rem;
+  --radius-xl: 0.5625rem;
+  --radius-2xl: 0.75rem;
+  --radius-3xl: 1rem;
+
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", "Inter",
+    ui-sans-serif, system-ui, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --shadow-xs: 0 0.5px 1px rgb(0 0 0 / 0.06), 0 1px 2px rgb(0 0 0 / 0.04);
+  --shadow-sm: 0 0.5px 1.5px rgb(0 0 0 / 0.08), 0 2px 6px rgb(0 0 0 / 0.05);
+  --shadow-xl: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 12px 32px rgb(0 0 0 / 0.16), 0 2px 8px rgb(0 0 0 / 0.08);
+}
+
+html,
+body {
+  background: var(--color-surface);
+  color: var(--color-navy-900);
+}
+
+body {
+  font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01";
+  letter-spacing: -0.003em;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+/* Desktop wallpaper behind the app window (macOS Sonoma-like soft gradient). */
+@utility mac-wallpaper {
+  background:
+    radial-gradient(1200px 700px at 12% 8%, rgb(255 214 196 / 0.75), transparent 60%),
+    radial-gradient(1000px 800px at 88% 12%, rgb(190 214 255 / 0.85), transparent 60%),
+    radial-gradient(900px 700px at 70% 95%, rgb(214 200 255 / 0.7), transparent 60%),
+    radial-gradient(900px 700px at 10% 90%, rgb(198 236 222 / 0.7), transparent 60%),
+    #eceef3;
+}
+
+/* Translucent window chrome ("vibrancy"). */
+@utility mac-vibrancy {
+  background-color: rgb(246 246 248 / 0.72);
+  -webkit-backdrop-filter: saturate(180%) blur(24px);
+  backdrop-filter: saturate(180%) blur(24px);
+}
+
+@utility mac-toolbar {
+  background-color: rgb(255 255 255 / 0.78);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+}
+
+/* Focus ring: macOS keyboard focus glow. */
+:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(0 122 255 / 0.4);
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: #007aff;
+  box-shadow: 0 0 0 3px rgb(0 122 255 / 0.25);
+}
+
+input[type="checkbox"],
+input[type="radio"],
+progress {
+  accent-color: #007aff;
+}
+
+::selection {
+  background: rgb(0 122 255 / 0.22);
+}
+
+/* Thin overlay-style scrollbars. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(0 0 0 / 0.22) transparent;
+}
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background-color: rgb(0 0 0 / 0.2);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background-color: rgb(0 0 0 / 0.35);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .mac-vibrancy,
+  .mac-toolbar {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background-color: #f6f6f8;
+  }
+}

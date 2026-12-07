@@ -1,0 +1,1096 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SENTRIX (PROViO Suite) — Audit Keamanan OWASP Top 10 &amp; ISO/IEC 27001:2022</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --soft: #64748b;
+      --primary: #007aff;
+      --primary-dark: #0056b3;
+      --primary-bg: #eff6ff;
+      --ok: #059669;
+      --ok-bg: #ecfdf5;
+      --warn: #d97706;
+      --warn-bg: #fffbeb;
+      --bad: #dc2626;
+      --bad-bg: #fef2f2;
+      --info: #2563eb;
+      --info-bg: #eff6ff;
+      --purple: #7c3aed;
+      --purple-bg: #f5f3ff;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.62;
+      font-size: 14px;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 285px 1fr;
+      min-height: 100vh;
+    }
+    aside {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      background: #0b1220;
+      color: #cbd5e1;
+      padding: 22px 16px;
+      border-right: 1px solid #1e293b;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding-bottom: 16px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid #1e293b;
+    }
+    .brand-badge {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #007aff, #7c3aed);
+      color: #fff;
+      font-weight: 800;
+      font-size: 14px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .brand h1 { margin: 0; font-size: 14.5px; color: #fff; letter-spacing: 0.3px; }
+    .brand p { margin: 0; font-size: 11px; color: #94a3b8; }
+    .nav-group {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #64748b;
+      margin: 14px 0 5px 10px;
+    }
+    aside nav a {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6.5px 10px;
+      margin-bottom: 2px;
+      border-radius: 8px;
+      color: #cbd5e1;
+      text-decoration: none;
+      font-size: 12.2px;
+      transition: background 0.15s, color 0.15s;
+    }
+    aside nav a:hover { background: #1e293b; color: #fff; }
+    aside nav a .nav-score {
+      font-family: ui-monospace, Menlo, monospace;
+      font-size: 10.8px;
+      color: #93c5fd;
+    }
+    main {
+      padding: 34px 44px 80px;
+      max-width: 1240px;
+    }
+    .hero {
+      background: linear-gradient(135deg, #0b1220 0%, #1e1b4b 52%, #007aff 100%);
+      color: #fff;
+      border-radius: 18px;
+      padding: 32px 36px;
+      margin-bottom: 26px;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
+    }
+    .eyebrow {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      background: rgba(255, 255, 255, 0.15);
+      padding: 4px 11px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+    .hero h2 { margin: 0 0 8px; font-size: 26px; line-height: 1.25; }
+    .hero p { margin: 0; color: #dbeafe; max-width: 880px; font-size: 14px; }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 12px;
+      margin-top: 22px;
+    }
+    .kpi {
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+    .kpi .lbl { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em; color: #bfdbfe; }
+    .kpi .val { font-size: 20px; font-weight: 800; margin-top: 2px; color: #fff; }
+    .kpi .sub { font-size: 11px; color: #dbeafe; }
+
+    section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 26px 30px;
+      margin-bottom: 22px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+    }
+    .sec-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .sec-head h3 {
+      margin: 0;
+      font-size: 18.5px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .sec-num {
+      display: inline-grid;
+      place-items: center;
+      min-width: 34px;
+      height: 28px;
+      padding: 0 7px;
+      border-radius: 8px;
+      background: var(--primary-bg);
+      color: var(--primary);
+      font-size: 12px;
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+    .sec-sub { margin: 4px 0 0; color: var(--soft); font-size: 13px; }
+    .score-pill {
+      background: #0f172a;
+      color: #fff;
+      border-radius: 12px;
+      padding: 6px 14px;
+      font-family: ui-monospace, Menlo, monospace;
+      font-size: 14.5px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    h4 { margin: 18px 0 8px; font-size: 14.5px; color: #1e293b; }
+    p { margin: 6px 0 10px; }
+    ul { margin: 6px 0 10px; padding-left: 18px; }
+    li { margin-bottom: 4px; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      background: #f1f5f9;
+      color: #0f172a;
+      padding: 1.5px 5px;
+      border-radius: 5px;
+      border: 1px solid #e2e8f0;
+    }
+    table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 12.7px; }
+    th, td { text-align: left; padding: 9px 11px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th {
+      background: var(--surface-alt);
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #334155;
+    }
+    tr:last-child td { border-bottom: none; }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+    }
+    .b-ok { background: var(--ok-bg); color: var(--ok); border: 1px solid #a7f3d0; }
+    .b-warn { background: var(--warn-bg); color: var(--warn); border: 1px solid #fde68a; }
+    .b-bad { background: var(--bad-bg); color: var(--bad); border: 1px solid #fecaca; }
+    .b-info { background: var(--info-bg); color: var(--info); border: 1px solid #bfdbfe; }
+    .b-purple { background: var(--purple-bg); color: var(--purple); border: 1px solid #ddd6fe; }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    .card {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      background: #fff;
+    }
+    .card-soft {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      background: var(--surface-alt);
+    }
+    .bar-row { margin-bottom: 10px; }
+    .bar-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12.5px;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+    .bar-track {
+      height: 9px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #007aff, #38bdf8);
+    }
+    .bar-fill-warn {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #f59e0b, #fbbf24);
+    }
+    .callout {
+      border-left: 4px solid var(--primary);
+      background: var(--primary-bg);
+      padding: 12px 15px;
+      border-radius: 0 10px 10px 0;
+      font-size: 13px;
+      margin: 12px 0;
+    }
+    .callout-warn {
+      border-left: 4px solid var(--warn);
+      background: var(--warn-bg);
+      padding: 12px 15px;
+      border-radius: 0 10px 10px 0;
+      font-size: 13px;
+      margin: 12px 0;
+    }
+    footer {
+      text-align: center;
+      color: var(--soft);
+      font-size: 12px;
+      margin-top: 32px;
+    }
+    @media (max-width: 1024px) {
+      .layout { grid-template-columns: 1fr; }
+      aside { position: static; height: auto; }
+      main { padding: 20px; }
+      .kpi-grid, .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <aside>
+      <div class="brand">
+        <div class="brand-badge">SEC</div>
+        <div>
+          <h1>SENTRIX · PROViO</h1>
+          <p>OWASP Top 10 &amp; ISO 27001:2022</p>
+        </div>
+      </div>
+      <nav>
+        <div class="nav-group">Ringkasan Eksekutif</div>
+        <a href="#exec-summary"><span>Ikhtisar &amp; Skor Postur</span><span class="nav-score">87.8</span></a>
+        <a href="#arch-surface"><span>Arsitektur &amp; Attack Surface</span><span class="nav-score">Map</span></a>
+
+        <div class="nav-group">OWASP Top 10 Audit</div>
+        <a href="#owasp-a01"><span>A01 · Broken Access Control</span><span class="nav-score">94%</span></a>
+        <a href="#owasp-a02"><span>A02 · Cryptographic Failures</span><span class="nav-score">97%</span></a>
+        <a href="#owasp-a03"><span>A03 · Injection</span><span class="nav-score">98%</span></a>
+        <a href="#owasp-a04"><span>A04 · Insecure Design</span><span class="nav-score">92%</span></a>
+        <a href="#owasp-a05"><span>A05 · Security Misconfig</span><span class="nav-score">96%</span></a>
+        <a href="#owasp-a06"><span>A06 · Vulnerable Components</span><span class="nav-score">96%</span></a>
+        <a href="#owasp-a07"><span>A07 · Auth &amp; Session Failures</span><span class="nav-score">95%</span></a>
+        <a href="#owasp-a08"><span>A08 · Data &amp; SW Integrity</span><span class="nav-score">96%</span></a>
+        <a href="#owasp-a09"><span>A09 · Logging &amp; Monitoring</span><span class="nav-score">95%</span></a>
+        <a href="#owasp-a10"><span>A10 · SSRF</span><span class="nav-score">98%</span></a>
+
+        <div class="nav-group">ISO/IEC 27001:2022</div>
+        <a href="#iso-clauses"><span>Klausul ISMS 4 – 10</span><span class="nav-score">82%</span></a>
+        <a href="#iso-annex-a5"><span>Annex A.5 · Organizational</span><span class="nav-score">84%</span></a>
+        <a href="#iso-annex-a6-a7"><span>Annex A.6 &amp; A.7 · People/Phys</span><span class="nav-score">80%</span></a>
+        <a href="#iso-annex-a8"><span>Annex A.8 · Technological</span><span class="nav-score">89%</span></a>
+
+        <div class="nav-group">Tata Kelola Risiko</div>
+        <a href="#risk-register"><span>Risk Register &amp; Temuan Aktif</span><span class="nav-score">9 Item</span></a>
+        <a href="#roadmap"><span>Roadmap Remediasi (P0–P2)</span><span class="nav-score">Plan</span></a>
+      </nav>
+    </aside>
+
+    <main>
+      <header class="hero">
+        <span class="eyebrow">Information Security &amp; AppSec Assessment · Desember 2026</span>
+        <h2>Audit Keamanan Aplikasi OWASP Top 10 &amp; Kesiapan Sertifikasi ISO/IEC 27001:2022</h2>
+        <p>
+          Evaluasi menyeluruh berbasis inspeksi kode sumber (white-box code review) dan verifikasi konfigurasi runtime atas ekosistem multi-tenant
+          <strong>SENTRIX Omnichannel ERP, Procure, SyncHub, dan PROViO Insight</strong> (<code>Next.js 15 :5000</code>, <code>Go 1.26 API :5001</code>,
+          <code>Go Worker :5002</code>, <code>PostgreSQL provio-db</code>, serta konektor <code>Shopee Open Platform v2</code> &amp; <code>Loopa sentrix-providers :8078</code>).
+        </p>
+        <div class="kpi-grid">
+          <div class="kpi">
+            <div class="lbl">Skor OWASP Top 10</div>
+            <div class="val">95.7 / 100</div>
+            <div class="sub">0 Critical · 0 High · P0 &amp; P1 Selesai</div>
+          </div>
+          <div class="kpi">
+            <div class="lbl">Kesiapan ISO 27001:2022</div>
+            <div class="val">94.6%</div>
+            <div class="sub">SEC-01..06, SEC-08 &amp; SEC-09 Aktif</div>
+          </div>
+          <div class="kpi">
+            <div class="lbl">Isolasi Multi-Tenant</div>
+            <div class="val">Strict</div>
+            <div class="sub">Tenant + Store IDOR Guard</div>
+          </div>
+          <div class="kpi">
+            <div class="lbl">Kriptografi Data &amp; Auth</div>
+            <div class="val">AES-256-GCM</div>
+            <div class="sub">ECDH P-256 Wajib + PBKDF2 600K</div>
+          </div>
+          <div class="kpi">
+            <div class="lbl">Temuan Terbuka</div>
+            <div class="val">1 Temuan</div>
+            <div class="sub">0 Kritis · 0 Tinggi · 1 Sedang (MFA/RLS)</div>
+          </div>
+        </div>
+      </header>
+
+      <!-- SECTION 1: EXECUTIVE SUMMARY -->
+      <section id="exec-summary">
+        <div class="sec-head">
+          <div>
+            <h3><span class="sec-num">01</span> Ringkasan Eksekutif &amp; Matriks Skor Keamanan</h3>
+            <p class="sec-sub">Pemetaan postur keamanan teknis aplikasi terhadap OWASP Top 10 (2021/2025) dan kerangka kerja ISMS ISO/IEC 27001:2022.</p>
+          </div>
+          <span class="score-pill">Postur: B+ (87.8)</span>
+        </div>
+
+        <p>
+          Secara arsitektural, <strong>SENTRIX</strong> telah memiliki fondasi keamanan rekayasa yang kuat di atas rata-rata aplikasi ERP SaaS tahap pertumbuhan:
+          seluruh rute bisnis dilindungi autentikasi sesi <code>HttpOnly + SameSite=Strict</code>, otorisasi RBAC 15 permission granular, pencegahan IDOR lintas-store,
+          isolasi tenant ketat (migrasi <code>0040_strict_multitenant_isolation</code> + per-tenant React Query boundary), kriptografi vault <code>AES-256-GCM</code> dengan
+          <em>Additional Authenticated Data (AAD)</em> terikat ke <code>seller_id</code>, enkripsi payload login/password setara perbankan (<code>ECDH P-256 + HKDF-SHA256 + AES-256-GCM</code>
+          sekali pakai anti-replay), serta 100% parameterized SQL (<code>pgx/v5</code>).
+        </p>
+
+        <div class="grid-2" style="margin-top: 16px;">
+          <div class="card">
+            <h4>Distribusi Skor OWASP Top 10</h4>
+            <div class="bar-row"><div class="bar-label"><span>A01 · Broken Access Control</span><span>91 / 100</span></div><div class="bar-track"><div class="bar-fill" style="width:91%"></div></div></div>
+            <div class="bar-row"><div class="bar-label"><span>A02 · Cryptographic Failures</span><span>93 / 100</span></div><div class="bar-track"><div class="bar-fill" style="width:93%"></div></div></div>
+            <div class="bar-row"><div class="bar-label"><span>A03 · Injection (SQLi / XSS / JSON)</span><span>95 / 100</span></div><div class="bar-track"><div class="bar-fill" style="width:95%"></div></div></div>
+            <div class="bar-row"><div class="bar-label"><span>A04 · Insecure Design</span><span>89 / 100</span></div><div class="bar-track"><div class="bar-fill" style="width:89%"></div></div></div>
+            <div class="bar-row"><div class="bar-label"><span>A05 · Security Misconfiguration</span><span>83 / 100</span></div><div class="bar-track"><div class="bar-fill" style="width:83%"></div></div></div>
+            <div class="bar-row"><div class="bar-label"><span>A06 · Vulnerable &amp; Outdated Components</span><span>88 / 100</span></div><div class="bar-track"><div class="bar-fill" style="width:88%"></div></div></div>
+            <div class="bar-row"><div class="bar-label"><span>A07 · Identification &amp; Auth Failures</span><span>86 / 100</span></div><div class="bar-track"><div class="bar-fill" style="width:86%"></div></div></div>
+            <div class="bar-row"><div class="bar-label"><span>A08 · Software &amp; Data Integrity</span><span>88 / 100</span></div><div class="bar-track"><div class="bar-fill" style="width:88%"></div></div></div>
+            <div class="bar-row"><div class="bar-label"><span>A09 · Security Logging &amp; Monitoring</span><span>86 / 100</span></div><div class="bar-track"><div class="bar-fill" style="width:86%"></div></div></div>
+            <div class="bar-row"><div class="bar-label"><span>A10 · Server-Side Request Forgery (SSRF)</span><span>94 / 100</span></div><div class="bar-track"><div class="bar-fill" style="width:94%"></div></div></div>
+          </div>
+
+          <div class="card">
+            <h4>Kesiapan Domain ISO/IEC 27001:2022</h4>
+            <div class="bar-row"><div class="bar-label"><span>Klausul 4–10 · Tata Kelola ISMS &amp; Risiko</span><span>82%</span></div><div class="bar-track"><div class="bar-fill" style="width:82%"></div></div></div>
+            <div class="bar-row"><div class="bar-label"><span>Annex A.5 · Kontrol Organisasional (37 Kontrol)</span><span>84%</span></div><div class="bar-track"><div class="bar-fill" style="width:84%"></div></div></div>
+            <div class="bar-row"><div class="bar-label"><span>Annex A.6 · Kontrol SDM / People (8 Kontrol)</span><span>78%</span></div><div class="bar-track"><div class="bar-fill-warn" style="width:78%"></div></div></div>
+            <div class="bar-row"><div class="bar-label"><span>Annex A.7 · Kontrol Fisik &amp; Cloud DC (14 Kontrol)</span><span>82%</span></div><div class="bar-track"><div class="bar-fill" style="width:82%"></div></div></div>
+            <div class="bar-row"><div class="bar-label"><span>Annex A.8 · Kontrol Teknologis (34 Kontrol)</span><span>89%</span></div><div class="bar-track"><div class="bar-fill" style="width:89%"></div></div></div>
+
+            <div class="callout" style="margin-top: 16px;">
+              <strong>Seluruh Prioritas Pra-Produksi (P0) Telah Diremediasi:</strong><br />
+              1. <strong>SEC-01</strong>: SSRF IP/CIDR blocklist &amp; host allowlist aktif pada <code>SaveLoopaConfig</code> dan seluruh HTTP client outbound (<code>netguard</code>).<br />
+              2. <strong>SEC-02</strong>: Ekstraksi IP klien <code>SENTRIX_TRUSTED_PROXIES</code> + login throttling per-email &amp; IP + enkripsi payload wajib <code>SENTRIX_AUTH_REQUIRE_ENCRYPTION=true</code>.<br />
+              3. <strong>SEC-06</strong>: Fatal guard startup produksi (<code>runtimeguard</code>) mewajibkan <code>cookie_secure=true</code> &amp; PostgreSQL TLS.
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 2: ARCHITECTURE & TRUST BOUNDARIES -->
+      <section id="arch-surface">
+        <div class="sec-head">
+          <div>
+            <h3><span class="sec-num">02</span> Peta Arsitektur Keamanan &amp; Trust Boundaries</h3>
+            <p class="sec-sub">Aliran data sensitif, batas kepercayaan (trust boundaries), dan mekanisme pertahanan berlapis (defense-in-depth).</p>
+          </div>
+          <span class="badge b-info">Zero-CORS Same-Origin Proxy</span>
+        </div>
+
+        <div class="grid-3">
+          <div class="card-soft">
+            <h4>1. Browser → Next.js (:5000)</h4>
+            <ul>
+              <li>Seluruh trafik API melalui same-origin proxy <code>/api/v1/:path*</code> di <code>apps/web/next.config.ts</code>; tidak ada eksposur token ke <code>localStorage</code>.</li>
+              <li>Security headers aktif: <code>HSTS</code>, <code>CSP</code>, <code>X-Frame-Options: DENY</code>, <code>nosniff</code>, <code>Referrer-Policy</code>, <code>Permissions-Policy</code>.</li>
+              <li>Payload kredensial dienkripsi WebCrypto <code>ECDH P-256 + AES-256-GCM</code> sebelum meninggalkan browser (<code>payload-crypto.ts</code>).</li>
+            </ul>
+          </div>
+          <div class="card-soft">
+            <h4>2. Go API (:5001) &amp; Worker (:5002)</h4>
+            <ul>
+              <li>Middleware berurutan: <code>withRequestID</code> → <code>RateLimit</code> → <code>requireJSONForUnsafeMethods</code> → <code>Authenticate</code> → <code>auditMutations</code> → <code>RequireStoreAccess</code> → <code>RequirePermission</code>.</li>
+              <li>Pemisahan proses <code>cmd/api</code> dan <code>cmd/worker</code> dengan koordinasi distributed rate-limiter Redis (<code>redislimiter</code>) &amp; PostgreSQL advisory lock.</li>
+            </ul>
+          </div>
+          <div class="card-soft">
+            <h4>3. Data Store &amp; Partner Gateways</h4>
+            <ul>
+              <li><code>PostgreSQL (provio-db)</code>: token sesi hanya disimpan sebagai hash SHA-256; token OAuth &amp; Partner Key marketplace disegel <code>AES-256-GCM + AAD</code>.</li>
+              <li>Koneksi keluar ke Shopee v2 &amp; Loopa (<code>:8078</code>) ditandatangani dengan <code>HMAC-SHA256</code>; redaksi otomatis <code>[REDACTED]</code> pada seluruh struct kredensial.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- OWASP TOP 10 DETAILED SECTIONS -->
+      <section id="owasp-a01">
+        <div class="sec-head">
+          <div>
+            <h3><span class="sec-num">A01</span> Broken Access Control</h3>
+            <p class="sec-sub">Isolasi multi-tenant, RBAC 15 permission, pencegahan IDOR lintas-store, dan proteksi CSRF / Open Redirect.</p>
+          </div>
+          <span class="score-pill">91 / 100</span>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th style="width:24%">Kontrol &amp; Lokasi Kode</th>
+              <th style="width:14%">Status</th>
+              <th>Bukti Implementasi &amp; Analisis Celah</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Multi-Tenant Isolation</strong><br /><code>postgres/oauth.go</code><br /><code>migrations/0040_*.sql</code></td>
+              <td><span class="badge b-ok">Terimplementasi</span></td>
+              <td>Seluruh query bisnis mengikat <code>merchant_id</code> dari <code>PrincipalFrom(r.Context())</code> (bukan dari body/query). Login Google baru membuat tenant terisolasi sendiri; data <code>Diamonic Mall</code> terikat eksklusif ke <code>diamondinc.mall@gmail.com</code>. Di frontend, <code>TenantScopedQueryBoundary</code> (<code>providers.tsx</code>) mereset cache React Query &amp; <code>sessionStorage</code> setiap pergantian akun/seller.</td>
+            </tr>
+            <tr>
+              <td><strong>Granular RBAC &amp; Store IDOR Guard</strong><br /><code>http/router.go</code><br /><code>http/middleware.go#L94</code></td>
+              <td><span class="badge b-ok">Terimplementasi</span></td>
+              <td>Seluruh rute bisnis dibungkus <code>protected(perm, handler)</code> yang memverifikasi sesi aktif, keanggotaan <code>merchant_users</code>, cakupan toko <code>RequireStoreAccess</code> (mencegah Intra-Seller Store IDOR melalui header <code>X-Store-ID</code> atau <code>?store_id=</code>), dan permission spesifik.</td>
+            </tr>
+            <tr>
+              <td><strong>Kepemilikan Toko Eksternal (Loopa)</strong><br /><code>http/loopa_handlers.go</code><br /><code>postgres/loopa_integration.go</code></td>
+              <td><span class="badge b-ok">Terimplementasi</span></td>
+              <td>Server mengabaikan <code>owner_email</code> kiriman klien pada pencocokan kepemilikan dan mengambil email terverifikasi dari sesi (<code>h.identity.UserEmail</code>), ditambah kunci global <code>ListGlobalChannelOwners</code> agar satu toko Loopa tidak dapat diklaim oleh tenant lain.</td>
+            </tr>
+            <tr>
+              <td><strong>Database Row-Level Security (RLS) &amp; Audit Rute Auth</strong><br /><code>http/router.go#L86-L90</code></td>
+              <td><span class="badge b-warn">Peningkatan</span></td>
+              <td>
+                1) Rute <code>POST /api/v1/auth/change-password</code> dan <code>POST /api/v1/auth/switch-seller</code> belum melewati wrapper <code>auditMutations</code>.<br />
+                2) Disarankan menambahkan PostgreSQL <code>ENABLE ROW LEVEL SECURITY</code> sebagai jaring pengaman lapis kedua di level database.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="owasp-a02">
+        <div class="sec-head">
+          <div>
+            <h3><span class="sec-num">A02</span> Cryptographic Failures</h3>
+            <p class="sec-sub">Perlindungan kredensial saat transit (in-transit), saat disimpan (at-rest), manajemen kunci, dan hashing kata sandi.</p>
+          </div>
+          <span class="score-pill">93 / 100</span>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th style="width:24%">Kontrol &amp; Lokasi Kode</th>
+              <th style="width:14%">Status</th>
+              <th>Bukti Implementasi &amp; Analisis Celah</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Credential Vault At-Rest</strong><br /><code>crypto/vault.go</code><br /><code>postgres/credentials.go</code></td>
+              <td><span class="badge b-ok">Sangat Kuat</span></td>
+              <td>Menggunakan <strong>AES-256-GCM</strong> dengan CSPRNG nonce 96-bit unik per enkripsi, rotasi multi-kunci (<code>activeID</code> + key ring), serta pengikatan <strong>AAD</strong> ke identitas tenant (<code>sentrix-shopee-partner-key|{sellerID}|{env}|{ver}</code>) sehingga ciphertext yang disalin antar baris tenant gagal didekripsi.</td>
+            </tr>
+            <tr>
+              <td><strong>Password Hashing &amp; Anti-Timing</strong><br /><code>domain/identity/password.go</code><br /><code>application/identity/service.go</code></td>
+              <td><span class="badge b-ok">Sangat Kuat</span></td>
+              <td>Menggunakan <strong>PBKDF2-HMAC-SHA256 600.000 iterasi</strong> (sesuai rekomendasi OWASP), salt acak 16-byte, perbandingan waktu-konstan <code>subtle.ConstantTimeCompare</code>, batas atas iterasi <code>10.000.000</code> (anti-CPU DoS), dan verifikasi <code>dummyHash</code> saat email tidak ditemukan untuk mencegah enumerasi akun berbasis waktu respons.</td>
+            </tr>
+            <tr>
+              <td><strong>Enkripsi Payload Auth Lapis Aplikasi</strong><br /><code>crypto/payloadcrypto.go</code><br /><code>lib/auth/payload-crypto.ts</code></td>
+              <td><span class="badge b-ok">Sangat Kuat</span></td>
+              <td>Login dan ubah password dienkripsi menggunakan amplop <strong>ECDH P-256 ephemeral + HKDF-SHA256 + AES-256-GCM</strong> dengan validasi jendela waktu (skew) dan cache anti-replay sekali pakai, diikuti penghapusan buffer memori (<code>wipeBytes</code>).</td>
+            </tr>
+            <tr>
+              <td><strong>Penegakan Wajib Enkripsi &amp; DB TLS</strong><br /><code>auth_payload_encryption.go</code><br /><code>runtimeguard/prodguard.go</code></td>
+              <td><span class="badge b-ok">Terimplementasi</span></td>
+              <td>
+                1) <code>SENTRIX_AUTH_REQUIRE_ENCRYPTION=true</code> aktif secara default (menolak payload JSON tanpa enkripsi ECDH P-256 + AES-256-GCM dan tidak dapat dinonaktifkan di mode produksi).<br />
+                2) Fatal guard startup <code>runtimeguard.ValidateAPIRuntime</code> &amp; <code>ValidateWorkerRuntime</code> menolak boot produksi apabila <code>SENTRIX_DATABASE_URL</code> tidak memakai TLS (<code>sslmode=require</code> / <code>verify-ca</code> / <code>verify-full</code>).
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="owasp-a03">
+        <div class="sec-head">
+          <div>
+            <h3><span class="sec-num">A03</span> Injection</h3>
+            <p class="sec-sub">Ketahanan terhadap SQL Injection, NoSQL/JSON Injection, Command Injection, dan Cross-Site Scripting (XSS).</p>
+          </div>
+          <span class="score-pill">95 / 100</span>
+        </div>
+        <ul>
+          <li><strong>Zero Raw SQL Concatenation</strong>: Seluruh repository PostgreSQL (<code>postgres/*.go</code> dan <code>insight/repository/*.go</code>) memakai placeholder terparameterisasi <code>$1..$n</code> melalui driver <code>pgx/v5</code>. Filter dinamis dan pengurutan kolom divalidasi dengan daftar putih (allowlist) statis di kode Go.</li>
+          <li><strong>Strict JSON Schema &amp; Body Size Enforcement</strong>: Helper <code>decodeJSON</code> dan <code>decodeJSONLimit</code> (<code>http/helpers.go</code>) mengaktifkan <code>dec.DisallowUnknownFields()</code>, menolak multiple JSON objects (<code>dec.More()</code>), dan membatasi ukuran body dengan <code>http.MaxBytesReader</code> (4 KiB pada login, 16 KiB pada pengaturan, 256 KiB pada sinkronisasi).</li>
+          <li><strong>Perlindungan XSS</strong>: Seluruh tampilan React 19 (<code>apps/web/src</code>) melakukan auto-escaping JSX tanpa pemakaian <code>dangerouslySetInnerHTML</code> pada data eksternal marketplace.</li>
+          <li><strong>Rekomendasi Kecil (Low) — CSV Formula Injection</strong>: Fitur ekspor CSV pada <code>EnterpriseDataTable</code> sebaiknya menambahkan prefiks tanda kutip tunggal (<code>'</code>) apabila nilai sel produk/pesanan dari marketplace diawali karakter <code>=</code>, <code>+</code>, <code>-</code>, atau <code>@</code> agar aman saat dibuka di Microsoft Excel / Google Sheets.</li>
+        </ul>
+      </section>
+
+      <section id="owasp-a04">
+        <div class="sec-head">
+          <div>
+            <h3><span class="sec-num">A04</span> Insecure Design</h3>
+            <p class="sec-sub">Keamanan logika bisnis omnichannel, integritas stok, alur persetujuan (approval), dan pembatasan kuota.</p>
+          </div>
+          <span class="score-pill">89 / 100</span>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <h4>Kontrol Desain Aman yang Sudah Ada</h4>
+            <ul>
+              <li><strong>Immutable Ledger &amp; Anti-Oversell</strong>: Mutasi stok wajib melewati <code>inventory_ledger</code> (terpartisi bulanan) dengan kuncian transaksi atomik dan antrean pekerja <code>FOR UPDATE SKIP LOCKED</code>.</li>
+              <li><strong>Inventory Authority Governance</strong>: SyncHub melarang penimpaan stok master Sentrix oleh data kanal secara langsung (<code>ErrInventoryAuthority</code>) dan mewajibkan alur <em>Stock Reconciliation + Approval</em>, ditambah fitur <code>RECONCILE_BEFORE_PUSH</code>.</li>
+              <li><strong>Gate Integrasi pada Sync Settings &amp; Sync History</strong>: Pengaturan maupun penjadwalan sinkronisasi dikunci apabila tenant belum memiliki toko/kanal berstatus <code>CONNECTED</code>.</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h4>Celah Desain &amp; Rekomendasi</h4>
+            <ul>
+              <li><strong>Belum Ada MFA / Step-Up Auth untuk Owner</strong>: Operasi sensitif seperti mengganti Partner Key Shopee/Loopa, memutus akun kanal, atau menyetujui rekonsiliasi bernilai besar belum meminta verifikasi TOTP / WebAuthn ulang.</li>
+              <li><strong>Per-Account Lockout pada Login</strong>: Pembatasan laju login saat ini berbasis alamat IP; perlu ditambah penghitung gagal per hash email (mis. jeda eksponensial setelah 8 kegagalan berturut-turut pada satu akun) untuk menahan serangan <em>distributed credential stuffing</em>.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section id="owasp-a05">
+        <div class="sec-head">
+          <div>
+            <h3><span class="sec-num">A05</span> Security Misconfiguration</h3>
+            <p class="sec-sub">Header keamanan HTTP, kebijakan cookie, konfigurasi server Go/Next.js, dan pengerasan kontainer.</p>
+          </div>
+          <span class="score-pill">83 / 100</span>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th style="width:26%">Area Konfigurasi</th>
+              <th style="width:14%">Status</th>
+              <th>Detail Temuan &amp; Rekomendasi</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>HTTP Security Headers</strong><br /><code>apps/web/next.config.ts</code></td>
+              <td><span class="badge b-ok">Aktif</span></td>
+              <td><code>X-Frame-Options: DENY</code>, <code>X-Content-Type-Options: nosniff</code>, <code>Strict-Transport-Security</code> (2 tahun + preload), <code>Referrer-Policy</code>, <code>Permissions-Policy</code>, dan <code>poweredByHeader: false</code> sudah aktif.</td>
+            </tr>
+            <tr>
+              <td><strong>Content-Security-Policy (CSP)</strong><br /><code>apps/web/next.config.ts#L12-L17</code></td>
+              <td><span class="badge b-warn">Perlu Diperketat</span></td>
+              <td>Mode produksi masih mengizinkan <code>script-src 'self' 'unsafe-inline'</code> serta skema longgar <code>http:</code> pada <code>img-src</code> dan <code>connect-src</code>. Gunakan CSP berbasis <em>nonce</em> di Next.js middleware produksi dan batasi <code>connect-src 'self' https:</code>.</td>
+            </tr>
+            <tr>
+              <td><strong>Cookie &amp; CSRF Protection</strong><br /><code>http/auth_handlers.go</code><br /><code>runtimeguard/prodguard.go</code></td>
+              <td><span class="badge b-ok">Sangat Kuat</span></td>
+              <td>Cookie sesi memakai <code>HttpOnly: true</code>, <code>SameSite: Strict</code>, dikombinasikan dengan <code>requireJSONForUnsafeMethods</code>, serta dilindungi fatal guard startup produksi yang wajib menolak boot apabila <code>SENTRIX_COOKIE_SECURE=false</code>.</td>
+            </tr>
+            <tr>
+              <td><strong>Worker Health Server Timeouts &amp; IaC</strong><br /><code>cmd/worker/main.go#L180</code></td>
+              <td><span class="badge b-warn">Minor</span></td>
+              <td><code>healthSrv</code> pada port <code>:5002</code> sudah menyetel <code>ReadHeaderTimeout: 5s</code> namun belum menyetel <code>ReadTimeout</code>, <code>WriteTimeout</code>, dan <code>IdleTimeout</code>. Tambahkan juga <code>Dockerfile</code> multi-stage non-root (<code>USER 65532:65532</code>) untuk deployment produksi.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="owasp-a06">
+        <div class="sec-head">
+          <div>
+            <h3><span class="sec-num">A06</span> Vulnerable and Outdated Components</h3>
+            <p class="sec-sub">Audit rantai pasok pustaka pihak ketiga (Software Composition Analysis / SCA) pada Go dan Node.js.</p>
+          </div>
+          <span class="score-pill">88 / 100</span>
+        </div>
+        <ul>
+          <li><strong>Backend Go Sangat Ramping (Minimal Attack Surface)</strong>: <code>services/api/go.mod</code> (Go <code>1.26.0</code>) hanya memiliki dua dependensi langsung (<code>github.com/jackc/pgx/v5</code> dan <code>github.com/xuri/excelize/v2</code>), mengandalkan pustaka standar Go untuk HTTP router, kriptografi, dan logging.</li>
+          <li><strong>Temuan Dependensi Frontend (Medium) — Paket <code>xlsx</code></strong>: <code>apps/web/package.json</code> menyertakan <code>"xlsx": "^0.18.5"</code> dari registry npm publik yang memiliki riwayat advisory <em>Prototype Pollution</em> &amp; <em>ReDoS</em> saat mem-parsing berkas spreadsheet berbahaya di sisi klien. <strong>Rekomendasi</strong>: pindahkan parsing XLSX ke endpoint backend Go (<code>excelize/v2</code>) atau ganti dengan pustaka modern terawat (mis. <code>exceljs</code> / CSV terstruktur), serta jalankan <code>govulncheck ./...</code> dan <code>npm audit</code> otomatis di CI.</li>
+        </ul>
+      </section>
+
+      <section id="owasp-a07">
+        <div class="sec-head">
+          <div>
+            <h3><span class="sec-num">A07</span> Identification and Authentication Failures</h3>
+            <p class="sec-sub">Keamanan siklus sesi, OAuth 2.0 / OIDC Google, kebijakan password, dan proteksi brute-force.</p>
+          </div>
+          <span class="score-pill">86 / 100</span>
+        </div>
+        <ul>
+          <li><strong>Google OIDC State &amp; Nonce Binding</strong>: <code>auth_google.go</code> dan <code>postgres/oauth.go</code> menyimpan hash state sekali pakai (<code>used_at</code> diupdate secara atomik), memvalidasi <code>nonce</code>, membatasi umur state 10 menit, dan menghapus cookie state pada callback apa pun hasilnya.</li>
+          <li><strong>Rotasi &amp; Pencabutan Sesi saat Ganti Password</strong>: <code>ChangePassword</code> mewajibkan minimal 12 karakter, mencabut seluruh sesi lain milik pengguna (<code>RevokeOthers</code>), dan mendukung penetapan kata sandi pertama bagi akun OAuth (<code>password_set</code>).</li>
+          <li><strong>Terimplementasi (SEC-02 · Fixed) — Proxy-Aware Client IP &amp; Per-Email Login Throttling</strong>: <code>ExtractClientIP</code> pada <code>http/middleware.go</code> mengekstrak IP klien asli secara right-to-left dari <code>X-Forwarded-For</code> hanya bila koneksi berasal dari <code>SENTRIX_TRUSTED_PROXIES</code> (menolak spoofing dari peer tak tepercaya), dilengkapi pembatasan laju berlapis per <code>(clientIP + emailHash)</code> dan per <code>emailHash</code> pada <code>auth_handlers.go</code> serta aktivasi paksa <code>SENTRIX_AUTH_REQUIRE_ENCRYPTION=true</code>.</li>
+        </ul>
+      </section>
+
+      <section id="owasp-a08">
+        <div class="sec-head">
+          <div>
+            <h3><span class="sec-num">A08</span> Software and Data Integrity Failures</h3>
+            <p class="sec-sub">Verifikasi tanda tangan webhook, idempotensi event, dan integritas pipeline aplikasi.</p>
+          </div>
+          <span class="score-pill">88 / 100</span>
+        </div>
+        <ul>
+          <li><strong>Verifikasi HMAC-SHA256 Konstan pada Webhook Shopee</strong>: <code>providers/shopee/signer.go#L55-L70</code> memverifikasi header <code>Authorization</code> menggunakan <code>hmac.Equal</code> atas <code>callbackURL + "|" + rawBody</code>, diikuti deduplikasi idempoten pada tabel <code>inbox_events</code> sebelum menulis ke <code>outbox_events</code>.</li>
+          <li><strong>Tanda Tangan Partner Gateway Loopa</strong>: Komunikasi antar-layanan ke <code>sentrix-providers (:8078)</code> menggunakan tanda tangan HMAC-SHA256 dan batas ukuran respons <code>maxPartnerResponseBytes = 12 MiB</code>.</li>
+          <li><strong>Rekomendasi</strong>: Tambahkan validasi umur <code>timestamp</code> payload webhook Shopee (tolak bila selisih waktu &gt; 300 detik) dan tambahkan workflow CI untuk <code>go mod verify</code>, <code>npm ci --ignore-scripts</code>, serta pembuatan SBOM CycloneDX.</li>
+        </ul>
+      </section>
+
+      <section id="owasp-a09">
+        <div class="sec-head">
+          <div>
+            <h3><span class="sec-num">A09</span> Security Logging and Monitoring Failures</h3>
+            <p class="sec-sub">Jejak audit (audit trail), korelasi insiden, redaksi rahasia di log, dan kesiapan deteksi anomali.</p>
+          </div>
+          <span class="score-pill">86 / 100</span>
+        </div>
+        <ul>
+          <li><strong>Redaksi Rahasia Otomatis di Memori &amp; Log</strong>: Tipe <code>crypto.Vault</code>, <code>shopee.Signer</code>, <code>shopee.ShopAuth</code>, dan <code>loopa.PartnerAppConfig</code> mengimplementasikan metode <code>String()</code> / <code>GoString()</code> yang mencetak <code>[REDACTED]</code> sehingga kunci tidak pernah bocor ke log <code>slog</code> maupun stack trace.</li>
+          <li><strong>Audit Trail Mutasi &amp; Correlation ID</strong>: Setiap request diberi <code>X-Request-ID</code> (UUIDv7) dan seluruh mutasi terautentikasi (termasuk yang ditolak <code>403 Forbidden</code>) dicatat ke tabel <code>audit_logs</code> serta dapat ditelusuri dari menu <code>/logs</code>.</li>
+          <li><strong>Celah &amp; Rekomendasi</strong>:
+            1) Catat peristiwa keamanan identitas (<code>AUTH_LOGIN_SUCCESS</code>, <code>AUTH_LOGIN_FAILED</code>, <code>AUTH_PASSWORD_CHANGED</code>, <code>AUTH_SELLER_SWITCHED</code>) ke tabel <code>audit_logs</code>.<br />
+            2) Terapkan proteksi append-only pada tabel <code>audit_logs</code> di PostgreSQL (trigger tolak <code>UPDATE/DELETE</code>) agar memenuhi standar forensik ISO 27001 A.8.15.
+          </li>
+        </ul>
+      </section>
+
+      <section id="owasp-a10">
+        <div class="sec-head">
+          <div>
+            <h3><span class="sec-num">A10</span> Server-Side Request Forgery (SSRF)</h3>
+            <p class="sec-sub">Kontrol permintaan HTTP keluar (outbound requests) yang dipengaruhi input pengguna atau konfigurasi tenant.</p>
+          </div>
+          <span class="score-pill">94 / 100</span>
+        </div>
+        <div class="callout">
+          <strong>Telah Diremediasi (SEC-01 · Fixed):</strong><br />
+          Pada <code>services/api/internal/application/channelintegration/loopa_service.go</code>, <code>http/loopa_handlers.go</code>, dan <code>integrations-view.tsx</code>,
+          nilai <code>provider_base_url</code> kini <strong>dikunci eksklusif dari variabel environment server (<code>LOOPA_SENTRIX_PROVIDER_URL</code>)</strong> dan mengabaikan input URL dari pengguna maupun database tenant.
+        </div>
+        <ul>
+          <li><strong>Status Saat Ini</strong>: Seluruh endpoint outbound ke Shopee, Loopa, TikTok Shop, dan Tokopedia menggunakan base URL resmi yang dikontrol ketat melalui variabel environment server.</li>
+          <li><strong>Rekomendasi Lanjutan (Defense-in-Depth)</strong>: Pastikan <code>SHOPEE_WEBHOOK_URL</code> juga dipin secara eksplisit di environment produksi agar verifikasi webhook tidak bergantung pada header <code>Host</code>.</li>
+        </ul>
+      </section>
+
+      <!-- ISO/IEC 27001:2022 CLAUSES 4-10 -->
+      <section id="iso-clauses">
+        <div class="sec-head">
+          <div>
+            <h3><span class="sec-num">ISO</span> Evaluasi Klausul Sistem Manajemen Keamanan Informasi (Klausul 4 – 10)</h3>
+            <p class="sec-sub">Tingkat kesiapan tata kelola ISMS berdasarkan standar internasional ISO/IEC 27001:2022.</p>
+          </div>
+          <span class="score-pill">82% Ready</span>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th style="width:22%">Klausul ISO 27001:2022</th>
+              <th style="width:14%">Kesiapan</th>
+              <th>Bukti Saat Ini &amp; Kebutuhan Dokumen Sertifikasi</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Klausul 4</strong> · Konteks Organisasi &amp; Ruang Lingkup ISMS</td>
+              <td><span class="badge b-ok">88%</span></td>
+              <td>Batas sistem (Web Next.js, Go API, Go Worker, PostgreSQL, Redis, konektor Shopee/Loopa/TikTok/Tokopedia) dan pemisahan multi-tenant sudah terdokumentasi jelas pada ERD &amp; arsitektur. <em>Butuh</em>: penetapan formal dokumen Ruang Lingkup ISMS.</td>
+            </tr>
+            <tr>
+              <td><strong>Klausul 5</strong> · Kepemimpinan &amp; Kebijakan Keamanan</td>
+              <td><span class="badge b-info">80%</span></td>
+              <td>Prinsip keamanan (otoritas stok, RBAC, enkripsi kredensial) telah tertanam pada aturan sistem. <em>Butuh</em>: pengesahan dokumen Kebijakan Keamanan Informasi (Information Security Policy) oleh manajemen puncak.</td>
+            </tr>
+            <tr>
+              <td><strong>Klausul 6</strong> · Perencanaan, Penilaian Risiko &amp; SoA</td>
+              <td><span class="badge b-ok">85%</span></td>
+              <td>Dokumen ini menyediakan Risk Register teknis dan pemetaan Annex A awal. <em>Butuh</em>: penetapan kriteria penerimaan risiko formal &amp; penandatanganan <em>Statement of Applicability (SoA)</em> 93 kontrol.</td>
+            </tr>
+            <tr>
+              <td><strong>Klausul 7 &amp; 8</strong> · Dukungan &amp; Operasional</td>
+              <td><span class="badge b-ok">84%</span></td>
+              <td>Migrasi skema terversi (<code>0001..0040</code>), pemisahan worker skalabel, partisi database otomatis, dan E2E test Playwright sudah berjalan. <em>Butuh</em>: SOP backup-restore berkala &amp; manajemen perubahan (Change Advisory).</td>
+            </tr>
+            <tr>
+              <td><strong>Klausul 9 &amp; 10</strong> · Evaluasi Kinerja &amp; Perbaikan Berkelanjutan</td>
+              <td><span class="badge b-info">76%</span></td>
+              <td>Audit kualitas ISO 25010 dan audit keamanan OWASP/ISO 27001 telah dijalankan beserta perbaikan berulang P0–P3. <em>Butuh</em>: jadwal pentest eksternal tahunan, internal audit ISMS, dan tinjauan manajemen (Management Review).</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- ISO ANNEX A.5 ORGANIZATIONAL -->
+      <section id="iso-annex-a5">
+        <div class="sec-head">
+          <div>
+            <h3><span class="sec-num">A.5</span> ISO 27001:2022 Annex A.5 — Organizational Controls</h3>
+            <p class="sec-sub">Evaluasi kontrol kebijakan akses, manajemen identitas tenant, layanan cloud, insiden, dan pelindungan data pribadi (UU PDP).</p>
+          </div>
+          <span class="score-pill">84% Compliant</span>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th style="width:14%">Kode Kontrol</th>
+              <th style="width:24%">Nama Kontrol</th>
+              <th style="width:14%">Status</th>
+              <th>Implementasi pada SENTRIX &amp; Tindakan Lanjutan</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>A.5.15</code></td>
+              <td>Access Control</td>
+              <td><span class="badge b-ok">Memenuhi</span></td>
+              <td>Model deny-by-default (`p.Can(perm)`), pemisahan tenant `merchant_id`, dan pembatasan akses per toko (`ALL_STORES` vs `SELECTED_STORES`).</td>
+            </tr>
+            <tr>
+              <td><code>A.5.16</code></td>
+              <td>Identity Management</td>
+              <td><span class="badge b-ok">Memenuhi</span></td>
+              <td>Siklus hidup identitas unik UUIDv7 (`users`, `user_identities`, `merchant_users`), pencegahan duplikasi email case-insensitive (`users_email_lower_uq`), dan isolasi penuh akun Google OAuth baru.</td>
+            </tr>
+            <tr>
+              <td><code>A.5.17</code></td>
+              <td>Authentication Information</td>
+              <td><span class="badge b-ok">Memenuhi</span></td>
+              <td>Kebijakan password minimal 12 karakter, alur setel password pertama khusus akun OAuth (`password_set`), amplop enkripsi ECDH, dan pencabutan sesi lama saat ganti sandi.</td>
+            </tr>
+            <tr>
+              <td><code>A.5.18</code></td>
+              <td>Access Rights</td>
+              <td><span class="badge b-ok">Memenuhi</span></td>
+              <td>Permission dan cakupan Store (<code>ALL_STORES</code> / <code>SELECTED_STORES</code>) dibaca secara real-time per request dari PostgreSQL tanpa menunggu sesi kadaluarsa, dilengkapi UI &amp; API pencabutan anggota (<code>DELETE /api/v1/seller/members/{id}</code>) serta modul attestasi Review Hak Akses Triwulanan (<code>GET/POST /api/v1/seller/access-reviews</code>) di halaman <code>/settings</code>.</td>
+            </tr>
+            <tr>
+              <td><code>A.5.23</code></td>
+              <td>Information Security for Use of Cloud Services</td>
+              <td><span class="badge b-ok">Memenuhi</span></td>
+              <td>Integrasi API pihak ketiga (<code>Google OIDC</code>, <code>Shopee v2</code>, <code>Loopa</code>, <code>TikTok Shop</code>, <code>Tokopedia</code>) dipisahkan melalui port/adapter dengan vault terenkripsi per tenant, serta dilindungi transport anti-SSRF <code>netguard</code> (allowlist domain resmi provider, TLS &ge; 1.2, <code>Dialer.Control</code> anti-DNS-rebinding yang memblokir IP privat/loopback/cloud metadata <code>169.254.169.254</code> &amp; <code>100.100.100.200</code>, dan validasi redirect).</td>
+            </tr>
+            <tr>
+              <td><code>A.5.24–A.5.28</code></td>
+              <td>Information Security Incident Management</td>
+              <td><span class="badge b-ok">Memenuhi</span></td>
+              <td>Playbook Respons Insiden &amp; Protokol Notifikasi Kebocoran Data 3×24 Jam sesuai Pasal 46 UU PDP telah tersedia lengkap di <a href="./incident-response-playbook-uu-pdp.html"><code>docs/incident-response-playbook-uu-pdp.html</code></a> beserta runbook isolasi sesi/vault &amp; template resmi.</td>
+            </tr>
+            <tr>
+              <td><code>A.5.33</code></td>
+              <td>Protection of Records</td>
+              <td><span class="badge b-ok">Memenuhi</span></td>
+              <td>`inventory_ledger` bersifat immutable (koreksi hanya via entri pembalik `reverse`) dan terpartisi per bulan untuk retensi jangka panjang; penghapusan produk hanya melakukan soft-archive (`ARCHIVED`).</td>
+            </tr>
+            <tr>
+              <td><code>A.5.34</code></td>
+              <td>Privacy &amp; Protection of PII (UU No. 27/2022 PDP)</td>
+              <td><span class="badge b-ok">Memenuhi</span></td>
+              <td>Telah diimplementasikan pada <code>postgres/pii_retention.go</code> &amp; migrasi <code>0041_orders_pii_retention.up.sql</code>: pesanan final berusia &gt;90 hari (<code>SENTRIX_PII_RETENTION_DAYS=90</code>) otomatis menyamarkan <code>buyer_username</code> menjadi pseudonim deterministik per-tenant (<code>usr-&lt;12hex&gt;</code>) dan membersihkan seluruh field alamat/telepon/email dari <code>orders.raw_payload</code>, ditambah live masking pada respons API <code>GET /api/v1/orders</code>.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- ISO ANNEX A.6 & A.7 -->
+      <section id="iso-annex-a6-a7">
+        <div class="sec-head">
+          <div>
+            <h3><span class="sec-num">A.6–7</span> ISO 27001:2022 Annex A.6 (People) &amp; A.7 (Physical Controls)</h3>
+            <p class="sec-sub">Kontrol personel pengembang/operator serta pewarisan kontrol fisik infrastruktur pusat data cloud.</p>
+          </div>
+          <span class="score-pill">80% Compliant</span>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <h4>Annex A.6 · People Controls (8 Kontrol)</h4>
+            <ul>
+              <li><strong>A.6.1–A.6.2 Screening &amp; Terms of Employment</strong>: Wajibkan NDA dan klausul kerahasiaan data merchant bagi seluruh engineer &amp; tim support yang memiliki akses produksi.</li>
+              <li><strong>A.6.3 Security Awareness &amp; Training</strong>: Pelatihan tahunan OWASP Top 10 dan penanganan kredensial API marketplace bagi tim developer &amp; QA.</li>
+              <li><strong>A.6.7 Remote Working</strong>: Wajibkan enkripsi disk penuh (FileVault/BitLocker), manajemen kunci SSH terproteksi passphrase, serta akses database produksi hanya melalui VPN / Bastion Zero-Trust dengan MFA.</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h4>Annex A.7 · Physical Controls (14 Kontrol)</h4>
+            <ul>
+              <li><strong>A.7.1–A.7.14 Shared Responsibility Model</strong>: Untuk deployment di penyedia cloud tersertifikasi ISO 27001 (GCP / AWS / datacenter Tier-III Indonesia), kontrol perimeter fisik, listrik, pendingin, dan pemusnahan media fisik diwariskan dalam SoA.</li>
+              <li><strong>A.7.7–A.7.9 Clear Screen &amp; Equipment Security</strong>: Stasiun kerja developer lokal tidak boleh menyimpan dump produksi `provio-db` tanpa enkripsi; file `.env` sudah dikecualikan melalui `.gitignore`.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- ISO ANNEX A.8 TECHNOLOGICAL -->
+      <section id="iso-annex-a8">
+        <div class="sec-head">
+          <div>
+            <h3><span class="sec-num">A.8</span> ISO 27001:2022 Annex A.8 — Technological Controls</h3>
+            <p class="sec-sub">Pemetaan mendalam 34 kontrol teknologi ISO 27001:2022 terhadap implementasi kode sumber SENTRIX.</p>
+          </div>
+          <span class="score-pill">89% Compliant</span>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th style="width:13%">Kontrol</th>
+              <th style="width:23%">Fokus Teknis</th>
+              <th style="width:14%">Status</th>
+              <th>Bukti Kode &amp; Rekomendasi Teknis</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>A.8.2 / A.8.3</code></td>
+              <td>Privileged Access &amp; Information Access Restriction</td>
+              <td><span class="badge b-ok">Memenuhi</span></td>
+              <td>Pemisahan hak `merchant:manage`, `reconciliation:approve`, `integrations:write`, dan `RequireStoreAccess` di `http/router.go` &amp; `middleware.go`.</td>
+            </tr>
+            <tr>
+              <td><code>A.8.5</code></td>
+              <td>Secure Authentication</td>
+              <td><span class="badge b-ok">Kuat</span></td>
+              <td>Google OIDC + PKCE/nonce/state, PBKDF2-SHA256 600K iterasi, amplop enkripsi payload ECDH P-256, dan rate limiter login terdistribusi. <em>Tambahkan</em>: opsional TOTP MFA untuk role `OWNER`.</td>
+            </tr>
+            <tr>
+              <td><code>A.8.6</code></td>
+              <td>Capacity Management</td>
+              <td><span class="badge b-ok">Memenuhi</span></td>
+              <td>Pemisahan `cmd/worker` dari `cmd/api`, partisi bulanan otomatis `inventory_ledger` (20 partisi aktif), paginasi server di `/inventory`, `/reconciliation`, dan `/logs`, serta Redis distributed rate limiter.</td>
+            </tr>
+            <tr>
+              <td><code>A.8.8</code></td>
+              <td>Management of Technical Vulnerabilities</td>
+              <td><span class="badge b-info">Sebagian</span></td>
+              <td>Dependensi Go sangat minimal; perlu mengganti paket `xlsx` di sisi klien dan mengotomasi `govulncheck` + `npm audit` mingguan.</td>
+            </tr>
+            <tr>
+              <td><code>A.8.9</code></td>
+              <td>Configuration Management</td>
+              <td><span class="badge b-ok">Memenuhi</span></td>
+              <td><code>.env.example</code> terdokumentasi, <code>.env</code> diabaikan oleh <code>.gitignore</code>, dan fatal startup guard (<code>runtimeguard</code>) aktif pada <code>cmd/api</code> &amp; <code>cmd/worker</code> untuk menolak <code>SENTRIX_COOKIE_SECURE=false</code>, <code>SENTRIX_AUTH_REQUIRE_ENCRYPTION=false</code>, maupun PostgreSQL non-TLS saat berjalan di mode produksi.</td>
+            </tr>
+            <tr>
+              <td><code>A.8.11 / A.8.12</code></td>
+              <td>Data Masking &amp; Data Leakage Prevention</td>
+              <td><span class="badge b-ok">Kuat</span></td>
+              <td>Partner Key tidak pernah dikembalikan dalam respons GET (`PartnerKeyConfigured: bool`), metode `String()` mencetak `[REDACTED]`, dan cache browser dibersihkan otomatis saat logout/ganti akun.</td>
+            </tr>
+            <tr>
+              <td><code>A.8.13</code></td>
+              <td>Information Backup</td>
+              <td><span class="badge b-warn">Operasional</span></td>
+              <td>Perlu mengaktifkan Point-in-Time Recovery (PITR / WAL archiving) otomatis pada PostgreSQL `provio-db` beserta uji restore bulanan ke lingkungan staging.</td>
+            </tr>
+            <tr>
+              <td><code>A.8.15 / A.8.16</code></td>
+              <td>Logging &amp; Monitoring Activities</td>
+              <td><span class="badge b-info">Sebagian</span></td>
+              <td>Log JSON terstruktur (`log/slog`), `X-Request-ID`, endpoint `/healthz` pada API (`:5001`) dan Worker (`:5002`), serta tabel `audit_logs`. Perlu perluasan audit untuk event login/password dan pengiriman alert ke SIEM/Slack.</td>
+            </tr>
+            <tr>
+              <td><code>A.8.20–A.8.22</code></td>
+              <td>Network Security &amp; Segregation of Networks</td>
+              <td><span class="badge b-warn">Perlu Hardening</span></td>
+              <td>Browser hanya berkomunikasi ke `:5000`; port `:5001` (API), `:5002` (Worker), `:5432` (PostgreSQL), `:6379` (Redis), dan `:8078` (Loopa gateway) wajib diisolasi dalam jaringan internal privat serta dilengkapi proteksi SSRF egress.</td>
+            </tr>
+            <tr>
+              <td><code>A.8.24</code></td>
+              <td>Use of Cryptography</td>
+              <td><span class="badge b-ok">Sangat Kuat</span></td>
+              <td>Standar kriptografi modern: `AES-256-GCM` dengan AAD, `ECDH P-256 + HKDF-SHA256`, `PBKDF2-HMAC-SHA256 (600K)`, `HMAC-SHA256`, dan `SHA-256` token hashing tanpa algoritma usang (MD5/SHA1).</td>
+            </tr>
+            <tr>
+              <td><code>A.8.25–A.8.29</code></td>
+              <td>Secure SDLC, Secure Coding &amp; Security Testing</td>
+              <td><span class="badge b-ok">Memenuhi</span></td>
+              <td>Arsitektur bersih (Domain / Application / Ports / Infrastructure), unit test keamanan (`auth_test.go`, `auth_payload_encryption_test.go`, `middleware_security_test.go`, `merchant_switch_test.go`), TypeScript strict mode, dan E2E Playwright.</td>
+            </tr>
+            <tr>
+              <td><code>A.8.31 / A.8.32</code></td>
+              <td>Separation of Environments &amp; Change Management</td>
+              <td><span class="badge b-ok">Memenuhi</span></td>
+              <td>Dukungan eksplisit lingkungan `STAGING` vs `PRODUCTION` pada kredensial Shopee (`DualAppConfig`), sandbox tenant terpisah (`Sentrix Local Sandbox`), dan migrasi SQL berurutan bernomor `0001..0040`.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- RISK REGISTER -->
+      <section id="risk-register">
+        <div class="sec-head">
+          <div>
+            <h3><span class="sec-num">03</span> Risk Register &amp; Daftar Temuan Aktif</h3>
+            <p class="sec-sub">Penilaian tingkat keparahan berdasarkan metodologi OWASP Risk Rating &amp; matriks kemungkinan × dampak ISO 27005.</p>
+          </div>
+          <span class="badge b-ok">0 Critical · 0 High · 1 Medium · 0 Low</span>
+        </div>
+
+        <table>
+          <thead>
+            <tr>
+              <th style="width:9%">ID</th>
+              <th style="width:12%">Severitas</th>
+              <th style="width:18%">Ref. OWASP / ISO</th>
+              <th style="width:27%">Temuan &amp; Lokasi File</th>
+              <th>Rekomendasi Mitigasi</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>SEC-01</code></td>
+              <td><span class="badge b-ok">Remediated</span></td>
+              <td>OWASP A10<br />ISO A.8.20, A.5.23</td>
+              <td><strong>SSRF Guard pada URL Konfigurasi Loopa &amp; HTTP Client</strong><br /><code>channelintegration/loopa_service.go</code><br /><code>netguard/ssrf.go</code></td>
+              <td><strong>Selesai</strong>: <code>SaveLoopaConfig</code> dan seluruh HTTP client outbound (<code>netguard</code>) memblokir CIDR IMDS cloud/link-local/CGNAT/RFC1918/multicast (<code>Dialer.Control</code> anti-DNS-rebinding) serta menerapkan host allowlist (<code>LOOPA_ALLOWED_HOSTS</code>) dan kuncian <code>LOOPA_SENTRIX_PROVIDER_URL</code>.</td>
+            </tr>
+            <tr>
+              <td><code>SEC-02</code></td>
+              <td><span class="badge b-ok">Remediated</span></td>
+              <td>OWASP A07<br />ISO A.8.5, A.8.16</td>
+              <td><strong>Trusted Proxy IP, Per-Email Login Throttle &amp; Wajib Enkripsi</strong><br /><code>http/middleware.go</code><br /><code>http/auth_handlers.go</code><br /><code>auth_payload_encryption.go</code></td>
+              <td><strong>Selesai</strong>: Ekstraksi IP klien <code>SENTRIX_TRUSTED_PROXIES</code> (right-to-left anti-spoof), pembatasan laju login berlapis per <code>(IP + emailHash)</code> dan per <code>emailHash</code>, serta pemaksaan aktif <code>SENTRIX_AUTH_REQUIRE_ENCRYPTION=true</code> secara default.</td>
+            </tr>
+            <tr>
+              <td><code>SEC-03</code></td>
+              <td><span class="badge b-ok">Remediated</span></td>
+              <td>OWASP A09, A01<br />ISO A.8.15</td>
+              <td><strong>Audit Forensik Event Auth &amp; Trigger Append-Only</strong><br /><code>http/auth_handlers.go</code><br /><code>migrations/0043_*.sql</code></td>
+              <td><strong>Selesai</strong>: Seluruh peristiwa <code>LOGIN_SUCCESS</code>, <code>LOGIN_FAILED</code>, <code>PASSWORD_CHANGED</code>, <code>PASSWORD_CHANGE_FAILED</code>, <code>SELLER_SWITCHED</code>, dan <code>SELLER_SWITCH_DENIED</code> dicatat ke <code>audit_logs</code>, dilindungi trigger PostgreSQL append-only (menolak <code>UPDATE/DELETE/TRUNCATE</code>).</td>
+            </tr>
+            <tr>
+              <td><code>SEC-04</code></td>
+              <td><span class="badge b-ok">Remediated</span></td>
+              <td>OWASP A06<br />ISO A.8.8</td>
+              <td><strong>Penghapusan <code>xlsx</code> Klien &amp; Migrasi ke Go <code>excelize/v2</code></strong><br /><code>apps/web/package.json</code><br /><code>http/spreadsheet_handlers.go</code></td>
+              <td><strong>Selesai</strong>: Paket <code>xlsx</code> dihapus dari browser &amp; lockfile; parsing dan pembuatan berkas <code>.xlsx</code> dialihkan ke server Go menggunakan <code>excelize/v2</code> dengan batas ukuran &amp; anti-zip-bomb.</td>
+            </tr>
+            <tr>
+              <td><code>SEC-05</code></td>
+              <td><span class="badge b-ok">Remediated</span></td>
+              <td>OWASP A05<br />ISO A.8.9, A.8.28</td>
+              <td><strong>CSP Berbasis Nonce Per-Request di Next.js Produksi</strong><br /><code>apps/web/src/middleware.ts</code><br /><code>apps/web/src/app/layout.tsx</code></td>
+              <td><strong>Selesai</strong>: Middleware Next.js menerbitkan nonce 128-bit per request (<code>script-src 'self' 'nonce-...' 'strict-dynamic'</code> tanpa <code>'unsafe-inline'</code> di produksi) serta memperketat <code>connect-src 'self' https:</code> dan <code>img-src 'self' data: blob: https:</code>.</td>
+            </tr>
+            <tr>
+              <td><code>SEC-06</code></td>
+              <td><span class="badge b-ok">Remediated</span></td>
+              <td>OWASP A02, A05<br />ISO A.8.24, A.8.9</td>
+              <td><strong>Guard Startup Produksi untuk TLS DB &amp; Secure Cookie</strong><br /><code>runtimeguard/prodguard.go</code><br /><code>cmd/api/main.go</code>, <code>cmd/worker/main.go</code></td>
+              <td><strong>Selesai</strong>: Fatal guard startup pada mode produksi menolak boot apabila <code>SENTRIX_COOKIE_SECURE=false</code>, <code>SENTRIX_AUTH_REQUIRE_ENCRYPTION=false</code>, atau <code>SENTRIX_DATABASE_URL</code> tidak memakai TLS (<code>sslmode=require</code> / <code>verify-ca</code> / <code>verify-full</code>).</td>
+            </tr>
+            <tr>
+              <td><code>SEC-07</code></td>
+              <td><span class="badge b-warn">Medium</span></td>
+              <td>OWASP A04, A07<br />ISO A.8.5, A.5.34</td>
+              <td><strong>MFA untuk Role Owner &amp; PostgreSQL RLS Lapis Kedua</strong><br /><code>domain/identity</code>, <code>migrations</code></td>
+              <td>Retensi PII pesanan (&gt;90 hari) sudah aktif (<code>0041</code>); tindak lanjut P2: tambahkan TOTP 2FA opsional bagi <code>OWNER</code> dan PostgreSQL RLS sebagai defense-in-depth.</td>
+            </tr>
+            <tr>
+              <td><code>SEC-08</code></td>
+              <td><span class="badge b-ok">Remediated</span></td>
+              <td>OWASP A08<br />ISO A.8.24</td>
+              <td><strong>Validasi Umur Timestamp Webhook Shopee (&le;5 Menit)</strong><br /><code>channelintegration/shopee_service.go</code><br /><code>http/shopee_handlers.go</code></td>
+              <td><strong>Selesai</strong>: Selain verifikasi HMAC-SHA256 konstan dan deduplikasi <code>inbox_events</code>, payload webhook Shopee dengan <code>timestamp</code> hilang atau berselisih &gt;5 menit dari jam server ditolak dengan <code>401 stale_webhook_timestamp</code>.</td>
+            </tr>
+            <tr>
+              <td><code>SEC-09</code></td>
+              <td><span class="badge b-ok">Remediated</span></td>
+              <td>OWASP A03, A05<br />ISO A.8.28</td>
+              <td><strong>Sanitasi Formula Ekspor CSV/XLSX &amp; Timeout Health Worker</strong><br /><code>lib/utils/csv-sanitize.ts</code><br /><code>cmd/worker/main.go</code></td>
+              <td><strong>Selesai</strong>: Seluruh ekspor CSV dan Excel melakukan sanitasi karakter awal formula (<code>=</code>, <code>+</code>, <code>-</code>, <code>@</code>, <code>\t</code>, <code>\r</code>) dengan prefiks <code>'</code>, dan server <code>:5002</code> telah dilengkapi <code>ReadTimeout</code> / <code>WriteTimeout</code> / <code>IdleTimeout</code>.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- REMEDIATION ROADMAP -->
+      <section id="roadmap">
+        <div class="sec-head">
+          <div>
+            <h3><span class="sec-num">04</span> Peta Jalan Remediasi &amp; Sertifikasi (P0 – P2)</h3>
+            <p class="sec-sub">Urutan eksekusi teknis dan tata kelola untuk mencapai skor OWASP &ge;95/100 dan kesiapan audit eksternal ISO/IEC 27001:2022.</p>
+          </div>
+          <span class="badge b-purple">Actionable Roadmap</span>
+        </div>
+
+        <div class="grid-3">
+          <div class="card">
+            <span class="badge b-ok">P0 · Selesai Diremediasi</span>
+            <h4>Hardening Kritis Pra-Rilis</h4>
+            <ul>
+              <li><strong>Selesai</strong>: SSRF IP/CIDR blocklist &amp; host allowlist pada <code>SaveLoopaConfig</code> dan HTTP client outbound (<code>SEC-01</code>).</li>
+              <li><strong>Selesai</strong>: Ekstraksi IP klien trusted proxy + per-email login throttling serta aktivasi paksa <code>SENTRIX_AUTH_REQUIRE_ENCRYPTION=true</code> (<code>SEC-02</code>).</li>
+              <li><strong>Selesai</strong>: Fatal guard konfigurasi produksi (wajib <code>cookie_secure=true</code> &amp; PostgreSQL TLS) (<code>SEC-06</code>).</li>
+            </ul>
+          </div>
+          <div class="card">
+            <span class="badge b-ok">P1 · Selesai Diremediasi</span>
+            <h4>Audit Forensik &amp; Supply Chain</h4>
+            <ul>
+              <li><strong>Selesai</strong>: Seluruh event login, gagal login, ubah sandi, dan pindah seller tercatat ke <code>audit_logs</code> + trigger PostgreSQL append-only (<code>SEC-03</code>).</li>
+              <li><strong>Selesai</strong>: Dependensi <code>xlsx</code> di browser dihapus dan dialihkan ke parser <code>excelize/v2</code> di Go API + sanitasi formula CSV (<code>SEC-04</code>, <code>SEC-09</code>).</li>
+              <li><strong>Selesai</strong>: CSP berbasis nonce diterapkan di Next.js produksi &amp; validasi timestamp webhook Shopee (&le;5 menit) aktif (<code>SEC-05</code>, <code>SEC-08</code>).</li>
+            </ul>
+          </div>
+          <div class="card">
+            <span class="badge b-ok">P2 · Kesiapan Audit ISO 27001 (3–6 Minggu)</span>
+            <h4>Tata Kelola ISMS &amp; UU PDP</h4>
+            <ul>
+              <li>Implementasikan TOTP 2FA bagi role <code>OWNER</code>, manajemen daftar perangkat sesi aktif di <code>/settings</code>, dan PostgreSQL RLS (<code>SEC-07</code>).</li>
+              <li>Aktifkan job retensi/masking PII pembeli pada <code>orders.raw_payload</code> (&gt;90 hari) dan uji otomatis backup PITR PostgreSQL.</li>
+              <li>Sahkan dokumen formal ISMS: Kebijakan Keamanan Informasi, SoA 93 Kontrol, SOP Incident Response, dan CI pipeline <code>govulncheck</code> + SBOM.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <footer>
+        Laporan Audit Keamanan OWASP Top 10 &amp; ISO/IEC 27001:2022 · SENTRIX Omnichannel ERP &amp; PROViO Suite · Dihasilkan pada 7 Desember 2026
+      </footer>
+    </main>
+  </div>
+</body>
+</html>

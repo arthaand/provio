@@ -1,0 +1,66 @@
+package shopee
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+// A real get_all_cpc_ads_daily_performance answer (Shopee, Dec 2026). Note
+// broad_conversions / direct_conversions are rates, not order counts.
+const adsDailySample = `{"error":"","message":"","request_id":"r1","response":[
+{"date":"28-11-2026","impression":90935,"clicks":4150,"ctr":0.0456,"direct_order":108,"broad_order":117,"direct_conversions":0.026,"broad_conversions":0.0282,"direct_item_sold":130,"broad_item_sold":142,"direct_gmv":4499006,"broad_gmv":4751756,"expense":644038,"cost_per_conversion":5504.6,"direct_roas":6.99,"broad_roas":7.38},
+{"date":"29-11-2026","impression":87173,"clicks":3868,"ctr":0.0444,"direct_order":108,"broad_order":110,"direct_conversions":0.0279,"broad_conversions":0.0284,"direct_item_sold":139,"broad_item_sold":142,"direct_gmv":4007179,"broad_gmv":4064579,"expense":572919,"cost_per_conversion":5208.35,"direct_roas":6.99,"broad_roas":7.09}]}`
+
+func TestGetAllCPCAdsDailyPerformance(t *testing.T) {
+	var gotPath, gotStart string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath, gotStart = r.URL.Path, r.URL.Query().Get("start_date")
+		_, _ = w.Write([]byte(adsDailySample))
+	}))
+	defer srv.Close()
+	signer, _ := NewSigner(1, "partner-key")
+	c, err := NewClient(srv.URL, srv.Client(), signer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	from := time.Date(2026, 11, 28, 0, 0, 0, 0, time.UTC)
+	days, err := c.GetAllCPCAdsDailyPerformance(context.Background(), ShopAuth{ShopID: 42, AccessToken: "tok"}, from, from.AddDate(0, 0, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotPath != AdsAllCPCDailyPerformancePath || gotStart != "28-11-2026" {
+		t.Fatalf("request %s start %s", gotPath, gotStart)
+	}
+	if len(days) != 2 {
+		t.Fatalf("days = %d", len(days))
+	}
+	d := days[0]
+	if !d.Date.Equal(from) || d.Impressions != 90935 || d.Clicks != 4150 || d.Expense != 644038 ||
+		d.BroadOrders != 117 || d.DirectOrders != 108 || d.BroadItemsSold != 142 || d.BroadGMV != 4751756 || d.DirectGMV != 4499006 {
+		t.Fatalf("parsed %+v", d)
+	}
+}
+
+func TestAdsPermissionError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"error":"error_permission","message":"no permission to call this api","request_id":"r2"}`))
+	}))
+	defer srv.Close()
+	signer, _ := NewSigner(1, "partner-key")
+	c, _ := NewClient(srv.URL, srv.Client(), signer)
+	_, err := c.GetAdsTotalBalance(context.Background(), ShopAuth{ShopID: 42, AccessToken: "tok"})
+	if err == nil || !IsPermissionError(err) || !strings.Contains(err.Error(), "permission") {
+		t.Fatalf("want a permission error, got %v", err)
+	}
+}
+
+func TestCampaignMetricsReadItemsSoldFromOrderAmount(t *testing.T) {
+	m, ok := metricsFrom(map[string]any{"date": "03-12-2026", "broad_order": 5.0, "broad_order_amount": 7.0, "direct_order_amount": 6.0, "expense": 1000.0})
+	if !ok || m.BroadOrders != 5 || m.BroadItemsSold != 7 || m.DirectItemSold != 6 {
+		t.Fatalf("metrics = %+v", m)
+	}
+}

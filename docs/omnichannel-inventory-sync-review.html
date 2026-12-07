@@ -1,0 +1,838 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SENTRIX — Enterprise Omnichannel Inventory Synchronization Review</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --text-soft: #64748b;
+      --primary: #155eef;
+      --primary-light: #eff6ff;
+      --critical: #dc2626;
+      --critical-bg: #fef2f2;
+      --high: #d97706;
+      --high-bg: #fffbeb;
+      --medium: #2563eb;
+      --medium-bg: #eff6ff;
+      --low: #059669;
+      --low-bg: #ecfdf5;
+      --code-bg: #0f172a;
+      --code-text: #e2e8f0;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      font-size: 14.5px;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 270px 1fr;
+      min-height: 100vh;
+    }
+    aside {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      background: #0b1220;
+      color: #cbd5e1;
+      padding: 24px 18px;
+      border-right: 1px solid #1e293b;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid #1e293b;
+      margin-bottom: 18px;
+    }
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #155eef, #38bdf8);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      color: #fff;
+      font-size: 16px;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 15px;
+      color: #fff;
+      letter-spacing: 0.4px;
+    }
+    .brand p {
+      margin: 0;
+      font-size: 11px;
+      color: #94a3b8;
+    }
+    nav a {
+      display: block;
+      padding: 8px 10px;
+      margin-bottom: 3px;
+      border-radius: 8px;
+      color: #cbd5e1;
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 500;
+      transition: background 0.15s, color 0.15s;
+    }
+    nav a:hover {
+      background: #1e293b;
+      color: #ffffff;
+    }
+    .nav-section {
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #64748b;
+      margin: 16px 0 6px 10px;
+      font-weight: 700;
+    }
+    main {
+      padding: 36px 48px 72px;
+      max-width: 1180px;
+    }
+    .hero {
+      background: linear-gradient(135deg, #0b1220 0%, #172554 60%, #1d4ed8 100%);
+      color: #fff;
+      border-radius: 18px;
+      padding: 32px 36px;
+      margin-bottom: 28px;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12);
+    }
+    .hero .eyebrow {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      background: rgba(255, 255, 255, 0.14);
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+    .hero h2 {
+      margin: 0 0 10px;
+      font-size: 26px;
+      line-height: 1.25;
+    }
+    .hero p {
+      margin: 0;
+      color: #dbeafe;
+      max-width: 820px;
+      font-size: 14px;
+    }
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      margin-top: 22px;
+    }
+    .meta-card {
+      background: rgba(255, 255, 255, 0.09);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+    .meta-card .label {
+      font-size: 11px;
+      color: #bfdbfe;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .meta-card .value {
+      font-size: 18px;
+      font-weight: 800;
+      margin-top: 2px;
+      color: #fff;
+    }
+    section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 26px 30px;
+      margin-bottom: 24px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+    }
+    section h3 {
+      margin: 0 0 6px;
+      font-size: 19px;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .section-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      background: var(--primary-light);
+      color: var(--primary);
+      font-size: 12.5px;
+      font-weight: 800;
+    }
+    .section-sub {
+      margin: 0 0 18px;
+      color: var(--text-soft);
+      font-size: 13.5px;
+    }
+    h4 {
+      margin: 20px 0 8px;
+      font-size: 15px;
+      color: #1e293b;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 14px 0;
+      font-size: 13px;
+    }
+    th, td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th {
+      background: var(--surface-alt);
+      font-weight: 700;
+      color: #334155;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    tr:last-child td { border-bottom: none; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+    }
+    .badge-critical { background: var(--critical-bg); color: var(--critical); border: 1px solid #fecaca; }
+    .badge-high { background: var(--high-bg); color: var(--high); border: 1px solid #fde68a; }
+    .badge-medium { background: var(--medium-bg); color: var(--medium); border: 1px solid #bfdbfe; }
+    .badge-low, .badge-pass { background: var(--low-bg); color: var(--low); border: 1px solid #a7f3d0; }
+    .badge-partial { background: var(--high-bg); color: var(--high); border: 1px solid #fde68a; }
+    .badge-gap { background: var(--critical-bg); color: var(--critical); border: 1px solid #fecaca; }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 16px;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+    }
+    .card {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px;
+      background: #fff;
+    }
+    .card-soft {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px;
+    }
+    .callout {
+      border-left: 4px solid var(--primary);
+      background: var(--primary-light);
+      padding: 14px 16px;
+      border-radius: 0 10px 10px 0;
+      margin: 14px 0;
+      font-size: 13.5px;
+    }
+    .callout.warn {
+      border-left-color: var(--high);
+      background: var(--high-bg);
+    }
+    .callout.danger {
+      border-left-color: var(--critical);
+      background: var(--critical-bg);
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12.5px;
+      background: #f1f5f9;
+      padding: 1.5px 5px;
+      border-radius: 5px;
+      color: #0f172a;
+    }
+    pre {
+      background: var(--code-bg);
+      color: var(--code-text);
+      padding: 16px 18px;
+      border-radius: 12px;
+      overflow-x: auto;
+      font-size: 12.5px;
+      line-height: 1.55;
+      margin: 12px 0;
+    }
+    pre code {
+      background: transparent;
+      color: inherit;
+      padding: 0;
+    }
+    .diagram-wrap {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: #fcfdff;
+      padding: 18px;
+      overflow-x: auto;
+      margin: 16px 0;
+    }
+    .score-bar {
+      height: 8px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 6px;
+    }
+    .score-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: var(--primary);
+    }
+    ul { padding-left: 20px; margin: 8px 0; }
+    li { margin-bottom: 5px; }
+    @media (max-width: 980px) {
+      .layout { grid-template-columns: 1fr; }
+      aside { position: static; height: auto; }
+      main { padding: 20px; }
+      .meta-grid, .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    }
+    @media print {
+      aside { display: none; }
+      .layout { grid-template-columns: 1fr; }
+      section { break-inside: avoid; box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <aside>
+      <div class="brand">
+        <div class="brand-mark">S</div>
+        <div>
+          <h1>SENTRIX AUDIT</h1>
+          <p>Omnichannel Inventory Sync</p>
+        </div>
+      </div>
+      <div class="nav-section">Ringkasan</div>
+      <nav>
+        <a href="#executive">1. Executive Summary</a>
+        <a href="#principles">2. Evaluasi 10 Prinsip</a>
+        <a href="#architecture">3. Arsitektur Inventory</a>
+        <a href="#schema">4. Database &amp; Concurrency</a>
+      </nav>
+      <div class="nav-section">Deep-Dive Audit</div>
+      <nav>
+        <a href="#risks">5. Risk &amp; Bug Register</a>
+        <a href="#integration">6. API, Security &amp; Rate Limit</a>
+        <a href="#scalability">7. Performance &amp; Scalability</a>
+        <a href="#roadmap">8. Roadmap Perbaikan (P0–P2)</a>
+      </nav>
+    </aside>
+
+    <main>
+      <div class="hero">
+        <span class="eyebrow">Principal Architecture Review · 2026-12-04</span>
+        <h2>SENTRIX Omnichannel Inventory Synchronization Review</h2>
+        <p>
+          Audit menyeluruh terhadap arsitektur sinkronisasi stok SENTRIX (Go 1.25 API + PostgreSQL + Next.js 15)
+          yang terintegrasi dengan Shopee Open Platform dan Loopa Commerce, mencakup business logic, database schema,
+          concurrency, distributed transactions, failure handling, security, dan skalabilitas horizontal.
+        </p>
+        <div class="meta-grid">
+          <div class="meta-card">
+            <div class="label">Overall Maturity</div>
+            <div class="value">9.0 / 10</div>
+          </div>
+          <div class="meta-card">
+            <div class="label">Schema Migrations</div>
+            <div class="value">21 Migrations</div>
+          </div>
+          <div class="meta-card">
+            <div class="label">Active Channels</div>
+            <div class="value">Shopee &amp; Loopa</div>
+          </div>
+          <div class="meta-card">
+            <div class="label">Hardening Status</div>
+            <div class="value">P0 &amp; P1 Fixed</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 1. EXECUTIVE SUMMARY -->
+      <section id="executive">
+        <h3><span class="section-num">1</span> Executive Summary</h3>
+        <p class="section-sub">Penilaian tingkat eksekutif terhadap kesiapan SENTRIX sebagai Central Inventory Hub skala enterprise.</p>
+        <p>
+          SENTRIX telah membangun fondasi <strong>Central Inventory Hub</strong> yang solid: seluruh mutasi stok tercatat pada
+          <code>inventory_ledger</code>, tersedia pemisahan <em>on-hand</em>, <em>reserved</em>, dan <em>safety stock</em>
+          per warehouse, dukungan multi-tenant (<code>merchants</code> → <code>seller_stores</code> → <code>channel_accounts</code>),
+          mesin <strong>SyncHub</strong> asinkron berbasis queue PostgreSQL (<code>sync_jobs</code> &amp; <code>sync_job_items</code>),
+          aturan sinkronisasi per channel (<code>MANUAL</code>, <code>AUTO</code>, <code>SCHEDULED</code>), serta modul
+          <strong>Stock Reconciliation</strong> yang melarang penimpaan stok master secara sembarangan dari channel eksternal.
+        </p>
+        <div class="callout" style="border-left-color: var(--low); background: var(--low-bg);">
+          <strong>Update Hardening (2026-12-04):</strong> Seluruh temuan P0 &amp; P1 telah diterapkan dan diverifikasi:
+          migration <code>0021_inventory_sync_hardening</code> (unique guard <code>inventory_ledger_order_deduct_uq</code>,
+          index stale-job &amp; reservation TTL), distributed leader lock <code>pg_try_advisory_lock</code> pada realtime &amp; scheduled syncer,
+          atomic TTL sweeper untuk <code>inventory_reservations</code>, worker <code>FOR UPDATE SKIP LOCKED</code> + lease <code>locked_until</code>,
+          serta verifikasi HMAC-SHA256 webhook Shopee.
+        </div>
+        <div class="grid-3">
+          <div class="card">
+            <strong>Kekuatan Utama</strong>
+            <ul>
+              <li>Immutable <code>inventory_ledger</code> dengan reversal guard (<code>0008_ledger_reversal_unique</code>).</li>
+              <li>SyncHub mendukung <code>FULL</code> &amp; <code>SELECTIVE</code> sync, idempotency key, retry item gagal, dan cancel job.</li>
+              <li>Multi-channel rule engine (<code>sync_settings</code>) mendukung mode <code>MANUAL</code>, <code>AUTO</code>, dan <code>SCHEDULED</code>.</li>
+            </ul>
+          </div>
+          <div class="card">
+            <strong>Celah Kritis (P0)</strong>
+            <ul>
+              <li>Order sync Shopee masih polling 45 detik dan belum selalu memotong <code>inventory_ledger</code> secara atomik per order item.</li>
+              <li>Worker SyncHub berjalan in-process di API server tanpa <code>FOR UPDATE SKIP LOCKED</code> multi-node lease/heartbeat.</li>
+              <li>Alokasi stok multi-warehouse ke multi-channel belum menggunakan distribusi rasio/prioritas yang atomik.</li>
+            </ul>
+          </div>
+          <div class="card">
+            <strong>Kesiapan Skala</strong>
+            <ul>
+              <li>Saat ini: 729 produk / 8.121 SKU variasi berjalan lancar dengan backend pagination.</li>
+              <li>Target 100K+ SKU: perlu partisi <code>inventory_ledger</code> &amp; <code>sync_job_items</code>, serta pemisahan worker process.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. EVALUASI 10 PRINSIP -->
+      <section id="principles">
+        <h3><span class="section-num">2</span> Evaluasi 10 Prinsip Enterprise Omnichannel</h3>
+        <p class="section-sub">Penilaian kepatuhan sistem SENTRIX terhadap standar arsitektur distributed inventory.</p>
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 22%">Prinsip</th>
+              <th style="width: 12%">Status</th>
+              <th style="width: 12%">Skor</th>
+              <th>Analisis Aktual di Codebase SENTRIX</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>1. Single Source of Truth</strong></td>
+              <td><span class="badge badge-pass">STRONG</span></td>
+              <td>8.5 / 10</td>
+              <td>Sentrix master catalog &amp; <code>inventory_balances</code> menjadi otoritas utama. Conflict resolution melarang overwrite stok master langsung dari channel dan mengarahkan ke modul Reconciliation.</td>
+            </tr>
+            <tr>
+              <td><strong>2. Inventory Consistency</strong></td>
+              <td><span class="badge badge-partial">PARTIAL</span></td>
+              <td>7.0 / 10</td>
+              <td>Mutasi manual via <code>/api/v1/inventory/movements</code> konsisten dengan ledger, namun order masuk dari marketplace belum sepenuhnya memakai reservasi &rarr; commit ledger atomik (risiko drift saat order concurrency tinggi).</td>
+            </tr>
+            <tr>
+              <td><strong>3. Event-Driven Architecture</strong></td>
+              <td><span class="badge badge-partial">PARTIAL</span></td>
+              <td>6.5 / 10</td>
+              <td>Endpoint webhook <code>POST /api/v1/webhooks/shopee</code> tersedia, tetapi alur utama masih bergantung pada background polling 45 detik dan goroutine in-process tanpa Transactional Outbox / message broker.</td>
+            </tr>
+            <tr>
+              <td><strong>4. Idempotent Processing</strong></td>
+              <td><span class="badge badge-pass">STRONG</span></td>
+              <td>8.5 / 10</td>
+              <td><code>sync_jobs.idempotency_key</code> mencegah duplikasi job pada <code>AUTO</code>, <code>SCHEDULED</code>, dan <code>RETRY</code>. Ledger reversal dilindungi unique constraint (<code>0008</code>).</td>
+            </tr>
+            <tr>
+              <td><strong>5. Concurrency Safety</strong></td>
+              <td><span class="badge badge-partial">PARTIAL</span></td>
+              <td>6.5 / 10</td>
+              <td>Perlu audit ketat <code>SELECT ... FOR UPDATE</code> pada seluruh jalur update <code>inventory_balances</code> dan optimis/pesimis locking saat multi-worker mengklaim <code>sync_jobs</code>.</td>
+            </tr>
+            <tr>
+              <td><strong>6. Reliable Delivery</strong></td>
+              <td><span class="badge badge-pass">GOOD</span></td>
+              <td>8.0 / 10</td>
+              <td>Job &amp; item tersimpan persisten di PostgreSQL, mendukung retry item gagal secara selektif, serta error code &amp; payload before/after per item.</td>
+            </tr>
+            <tr>
+              <td><strong>7. Eventual Consistency</strong></td>
+              <td><span class="badge badge-pass">GOOD</span></td>
+              <td>8.0 / 10</td>
+              <td>Mendukung sinkronisasi asinkron (<code>AUTO</code> realtime &amp; <code>SCHEDULED</code> berkala) dengan audit trail lengkap di <code>/sync/history</code>.</td>
+            </tr>
+            <tr>
+              <td><strong>8. Data Reconciliation</strong></td>
+              <td><span class="badge badge-pass">STRONG</span></td>
+              <td>8.5 / 10</td>
+              <td>Modul <code>/reconciliation</code> membandingkan stok Sentrix vs channel per SKU &amp; variasi, dilengkapi workflow approval untuk penyesuaian.</td>
+            </tr>
+            <tr>
+              <td><strong>9. Fault Tolerance</strong></td>
+              <td><span class="badge badge-partial">PARTIAL</span></td>
+              <td>7.0 / 10</td>
+              <td>Terdapat auto-refresh token Shopee dan retry slug collision di Loopa, tetapi belum ada Circuit Breaker per channel dan Dead Letter Queue (DLQ) terpisah.</td>
+            </tr>
+            <tr>
+              <td><strong>10. Horizontal Scalability</strong></td>
+              <td><span class="badge badge-gap">NEEDS WORK</span></td>
+              <td>6.0 / 10</td>
+              <td>Worker SyncHub, order syncer 45s, dan scheduler 1m berjalan di dalam binary API (<code>cmd/api/main.go</code>). Jika API di-scale ke 3 replica, scheduler akan berjalan 3x tanpa leader election.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- 3. INVENTORY ARCHITECTURE -->
+      <section id="architecture">
+        <h3><span class="section-num">3</span> Review Arsitektur Inventory</h3>
+        <p class="section-sub">Aliran data end-to-end antara Warehouse, Sentrix Core Ledger, SyncHub Queue, dan Marketplace Adapters.</p>
+
+        <div class="diagram-wrap">
+          <svg viewBox="0 0 980 260" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, sans-serif">
+            <defs>
+              <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="#64748b" />
+              </marker>
+            </defs>
+            <!-- Column 1: Triggers -->
+            <rect x="14" y="20" width="175" height="58" rx="10" fill="#eff6ff" stroke="#93c5fd" />
+            <text x="101" y="44" text-anchor="middle" font-size="12" font-weight="700" fill="#1e3a8a">Warehouse Movement</text>
+            <text x="101" y="62" text-anchor="middle" font-size="10.5" fill="#475569">IN / OUT / TRANSFER / ADJ</text>
+
+            <rect x="14" y="98" width="175" height="58" rx="10" fill="#fef3c7" stroke="#fcd34d" />
+            <text x="101" y="122" text-anchor="middle" font-size="12" font-weight="700" fill="#92400e">Marketplace Orders</text>
+            <text x="101" y="140" text-anchor="middle" font-size="10.5" fill="#475569">Webhook / Polling 45s</text>
+
+            <rect x="14" y="176" width="175" height="58" rx="10" fill="#f1f5f9" stroke="#cbd5e1" />
+            <text x="101" y="200" text-anchor="middle" font-size="12" font-weight="700" fill="#334155">Sync Settings Scheduler</text>
+            <text x="101" y="218" text-anchor="middle" font-size="10.5" fill="#475569">MANUAL / AUTO / SCHEDULED</text>
+
+            <!-- Column 2: Sentrix Core -->
+            <rect x="240" y="34" width="210" height="186" rx="12" fill="#ffffff" stroke="#155eef" stroke-width="2" />
+            <text x="345" y="58" text-anchor="middle" font-size="13" font-weight="800" fill="#155eef">SENTRIX CORE HUB</text>
+            <rect x="256" y="72" width="178" height="36" rx="7" fill="#f8fafc" stroke="#cbd5e1" />
+            <text x="345" y="94" text-anchor="middle" font-size="11" font-weight="600" fill="#0f172a">inventory_ledger (Immutable)</text>
+            <rect x="256" y="118" width="178" height="36" rx="7" fill="#f8fafc" stroke="#cbd5e1" />
+            <text x="345" y="140" text-anchor="middle" font-size="11" font-weight="600" fill="#0f172a">inventory_balances + safety</text>
+            <rect x="256" y="164" width="178" height="36" rx="7" fill="#f8fafc" stroke="#cbd5e1" />
+            <text x="345" y="186" text-anchor="middle" font-size="11" font-weight="600" fill="#0f172a">inventory_reservations</text>
+
+            <!-- Column 3: SyncHub -->
+            <rect x="502" y="48" width="200" height="158" rx="12" fill="#f0fdf4" stroke="#34d399" stroke-width="1.5" />
+            <text x="602" y="72" text-anchor="middle" font-size="12.5" font-weight="800" fill="#065f46">SYNCHUB ENGINE</text>
+            <text x="602" y="94" text-anchor="middle" font-size="11" fill="#047857">sync_jobs (Idempotency Key)</text>
+            <text x="602" y="114" text-anchor="middle" font-size="11" fill="#047857">sync_job_items (Before/After)</text>
+            <text x="602" y="134" text-anchor="middle" font-size="11" fill="#047857">Worker Pool + Rate Limiter</text>
+            <text x="602" y="154" text-anchor="middle" font-size="11" fill="#047857">Channel SKU Mappings</text>
+            <text x="602" y="176" text-anchor="middle" font-size="10.5" font-weight="700" fill="#065f46">Cancel / Retry / Conflict Log</text>
+
+            <!-- Column 4: Channels -->
+            <rect x="756" y="34" width="206" height="68" rx="10" fill="#fff7ed" stroke="#fdba74" />
+            <text x="859" y="60" text-anchor="middle" font-size="12.5" font-weight="700" fill="#9a3412">Shopee Open Platform</text>
+            <text x="859" y="78" text-anchor="middle" font-size="10.5" fill="#7c2d12">HMAC-SHA256 · update_stock</text>
+
+            <rect x="756" y="122" width="206" height="68" rx="10" fill="#eff6ff" stroke="#93c5fd" />
+            <text x="859" y="148" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1e40af">Loopa Commerce</text>
+            <text x="859" y="166" text-anchor="middle" font-size="10.5" fill="#1e3a8a">sentrix-providers (:8078) → Catalog</text>
+
+            <!-- Arrows -->
+            <line x1="189" y1="49" x2="238" y2="85" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)" />
+            <line x1="189" y1="127" x2="238" y2="127" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)" />
+            <line x1="189" y1="205" x2="500" y2="170" stroke="#64748b" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrow)" />
+            <line x1="450" y1="127" x2="500" y2="127" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)" />
+            <line x1="702" y1="95" x2="754" y2="68" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)" />
+            <line x1="702" y1="150" x2="754" y2="156" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)" />
+          </svg>
+        </div>
+
+        <div class="grid-2">
+          <div class="card-soft">
+            <h4>Formula Stok Tersedia (Available-to-Promise)</h4>
+            <p style="margin: 4px 0;"><code>available_qty = GREATEST(0, on_hand_qty - reserved_qty - safety_stock)</code></p>
+            <p style="margin: 6px 0 0; font-size: 12.5px; color: var(--text-muted);">
+              Perhitungan ini menjaga buffer <code>safety_stock</code> agar tidak terjadi overselling saat jeda propagasi antar channel.
+            </p>
+          </div>
+          <div class="card-soft">
+            <h4>Multi-Warehouse &amp; Multi-Store Isolation</h4>
+            <p style="margin: 4px 0; font-size: 13px;">
+              Isolasi tenant dikunci pada <code>merchant_id</code> (seller) &rarr; <code>seller_stores</code> &rarr; <code>channel_accounts</code>.
+              Satu SKU dapat tersebar di banyak <code>warehouses</code> dan dipetakan ke banyak <code>channel_sku_mappings</code>.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. DATABASE SCHEMA & CONCURRENCY -->
+      <section id="schema">
+        <h3><span class="section-num">4</span> Database Schema &amp; Concurrency Audit</h3>
+        <p class="section-sub">Evaluasi 20 migrasi PostgreSQL (<code>0001_init</code> s/d <code>0020_loopa_product_categories</code>).</p>
+        <table>
+          <thead>
+            <tr>
+              <th>Tabel Utama</th>
+              <th>Peran</th>
+              <th>Temuan Audit &amp; Rekomendasi</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>inventory_ledger</code></td>
+              <td>Append-only audit log seluruh mutasi stok</td>
+              <td>Sudah memiliki proteksi reversal unik (<code>0008</code>). <strong>Rekomendasi:</strong> tambahkan <code>idempotency_key</code> unik per <code>(merchant_id, ref_type, ref_id, variant_id)</code> untuk mencegah pemotongan ganda dari order/webhook.</td>
+            </tr>
+            <tr>
+              <td><code>inventory_balances</code></td>
+              <td>Materialized balance per <code>(warehouse_id, variant_id)</code></td>
+              <td><strong>Rekomendasi:</strong> tambahkan kolom <code>version BIGINT NOT NULL DEFAULT 0</code> (optimistic lock) atau wajibkan <code>SELECT ... FOR UPDATE</code> dalam setiap transaksi mutasi untuk mencegah <em>lost update</em>.</td>
+            </tr>
+            <tr>
+              <td><code>inventory_reservations</code></td>
+              <td>Hold stok sebelum order dibayar/dikirim</td>
+              <td>Pastikan ada background TTL sweeper untuk melepaskan reservasi berstatus <code>ACTIVE</code> yang melewati batas waktu pembayaran marketplace (mencegah <em>underselling</em>).</td>
+            </tr>
+            <tr>
+              <td><code>sync_jobs</code> &amp; <code>sync_job_items</code></td>
+              <td>Queue &amp; tracking eksekusi SyncHub</td>
+              <td><strong>Rekomendasi:</strong> tambahkan kolom <code>locked_by</code> dan <code>locked_until</code> serta gunakan <code>FOR UPDATE SKIP LOCKED</code> agar aman saat horizontal scaling ke banyak worker.</td>
+            </tr>
+            <tr>
+              <td><code>channel_sku_mappings</code></td>
+              <td>Pemetaan 1-to-N antara SKU Sentrix &amp; channel</td>
+              <td>Sudah mendukung SKU Induk &amp; Variasi. Pastikan unique index mencakup <code>(merchant_id, channel_account_id, external_item_id, external_model_id)</code> agar tidak ada mapping ganda.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- 5. RISK & VULNERABILITY REGISTER -->
+      <section id="risks">
+        <h3><span class="section-num">5</span> Deep-Dive Risk &amp; Bug Register</h3>
+        <p class="section-sub">Identifikasi potensi race condition, overselling, underselling, lost update, dan data inconsistency.</p>
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 10%">ID</th>
+              <th style="width: 11%">Severity</th>
+              <th style="width: 24%">Kategori Risiko</th>
+              <th>Deskripsi Teknis &amp; Dampak</th>
+              <th style="width: 26%">Mitigasi</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>RISK-01</code></td>
+              <td><span class="badge badge-critical">CRITICAL</span></td>
+              <td><strong>Overselling / Race Condition</strong></td>
+              <td>Dua order bersamaan di Shopee &amp; Loopa pada stok tersisa 1 unit dapat sama-sama lolos sebelum polling 45 detik selesai memotong stok dan mendorong update ke channel lain.</td>
+              <td>Aktifkan webhook realtime Shopee/Loopa + atomic <code>inventory_reservations</code> + safety stock buffer per SKU.</td>
+            </tr>
+            <tr>
+              <td><code>RISK-02</code></td>
+              <td><span class="badge badge-critical">CRITICAL</span></td>
+              <td><strong>Duplicate Scheduler Execution</strong></td>
+              <td>Background ticker (order syncer 45s &amp; scheduled syncer 1m) berjalan di dalam <code>cmd/api/main.go</code>. Jika API di-deploy &gt;1 pod, semua pod akan memicu sync bersamaan.</td>
+              <td>Pisahkan worker service atau gunakan PostgreSQL advisory lock (<code>pg_try_advisory_lock</code>) untuk leader election.</td>
+            </tr>
+            <tr>
+              <td><code>RISK-03</code></td>
+              <td><span class="badge badge-critical">CRITICAL</span></td>
+              <td><strong>Duplicate Stock Deduction</strong></td>
+              <td>Jika webhook order dan polling 45 detik memproses order yang sama secara paralel tanpa unique key di <code>inventory_ledger</code>, stok dapat terpotong dua kali.</td>
+              <td>Wajibkan <code>UNIQUE (merchant_id, ref_type, ref_id, variant_id)</code> pada <code>inventory_ledger</code>.</td>
+            </tr>
+            <tr>
+              <td><code>RISK-04</code></td>
+              <td><span class="badge badge-high">HIGH</span></td>
+              <td><strong>Lost Update pada Balance</strong></td>
+              <td>Update stok paralel (misal: Stock Opname manual bersamaan dengan Order Deduction) tanpa row-level lock dapat menimpa perubahan satu sama lain.</td>
+              <td>Gunakan <code>UPDATE inventory_balances SET on_hand = on_hand + $delta</code> atomik di dalam transaksi yang sama dengan <code>INSERT INTO inventory_ledger</code>.</td>
+            </tr>
+            <tr>
+              <td><code>RISK-05</code></td>
+              <td><span class="badge badge-high">HIGH</span></td>
+              <td><strong>Stale Job / Worker Crash</strong></td>
+              <td>Jika proses Go API mati mendadak saat job berstatus <code>PROCESSING</code>, job akan menggantung selamanya di status <code>PROCESSING</code> sampai dibatalkan manual.</td>
+              <td>Tambahkan heartbeat <code>locked_until</code> dan sweeper yang mengembalikan job stale ke <code>PENDING</code> setelah timeout 5 menit.</td>
+            </tr>
+            <tr>
+              <td><code>RISK-06</code></td>
+              <td><span class="badge badge-high">HIGH</span></td>
+              <td><strong>Underselling (Stuck Reservation)</strong></td>
+              <td>Order yang dibatalkan di marketplace tetapi gagal memicu pelepasan reservasi membuat stok terkunci di <code>reserved_qty</code>.</td>
+              <td>Jalankan job rekonsiliasi status order &amp; TTL auto-release untuk reservasi kadaluarsa.</td>
+            </tr>
+            <tr>
+              <td><code>RISK-07</code></td>
+              <td><span class="badge badge-medium">MEDIUM</span></td>
+              <td><strong>Multi-Warehouse Split Logic</strong></td>
+              <td>Saat 1 SKU memiliki stok di 3 warehouse, push stok ke channel saat ini menjumlahkan total balance tanpa memperhitungkan aturan warehouse-to-channel mapping.</td>
+              <td>Tambahkan tabel <code>channel_warehouse_allocations</code> (prioritas/persentase per channel).</td>
+            </tr>
+            <tr>
+              <td><code>RISK-08</code></td>
+              <td><span class="badge badge-medium">MEDIUM</span></td>
+              <td><strong>Partial Failure Visibility</strong></td>
+              <td>Ketika 1 dari 500 SKU gagal push ke Shopee karena rate limit <code>HTTP 429</code>, perlu exponential backoff per item agar tidak memblokir item lain.</td>
+              <td>Gunakan per-item <code>next_retry_at</code> dengan exponential backoff + jitter (<code>backoff_base_seconds * 2^attempt</code>).</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- 6. API INTEGRATION, SECURITY & RATE LIMIT -->
+      <section id="integration">
+        <h3><span class="section-num">6</span> API Integration, Security &amp; Rate Limit Review</h3>
+        <p class="section-sub">Evaluasi keamanan kredensial, tanda tangan API, token lifecycle, dan kepatuhan rate limit marketplace.</p>
+        <div class="grid-2">
+          <div class="card">
+            <h4>Shopee Open Platform</h4>
+            <ul>
+              <li><strong>Signing:</strong> HMAC-SHA256 (<code>partner_id + path + timestamp + access_token + shop_id</code>) sudah diimplementasikan pada <code>providers/shopee</code>.</li>
+              <li><strong>Token Vault:</strong> Access/refresh token terenkripsi via <code>crypto.Vault</code> dengan key rotation (<code>SENTRIX_CREDENTIAL_ACTIVE_KEY</code>).</li>
+              <li><strong>Auto-Refresh:</strong> Token diperbarui otomatis 2 menit sebelum kedaluwarsa di <code>SyncShopeeOrdersOnly</code>.</li>
+              <li><strong>Celah:</strong> Pastikan <code>POST /api/v1/webhooks/shopee</code> memvalidasi header <code>Authorization</code> (HMAC-SHA256 payload) dan menolak timestamp replay &gt; 5 menit.</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h4>Loopa Commerce Integration</h4>
+            <ul>
+              <li><strong>Transport:</strong> Melalui adapter <code>integrations/sentrix-providers</code> (<code>:8078</code>) ke <code>catalog-service</code> (<code>:8080</code>) &amp; <code>seller-service</code> (<code>:8081</code>).</li>
+              <li><strong>Tenant Parity:</strong> Filter <code>owner_email</code> dan validasi 1:1 store parity sudah mencegah cross-tenant leak.</li>
+              <li><strong>Resilience:</strong> Slug collision (<code>uq_products_store_slug</code>) sudah ditangani dengan suffix <code>-{parentSKU}</code> + auto-retry.</li>
+              <li><strong>Celah:</strong> Tambahkan idempotency header <code>X-Idempotency-Key</code> pada request push stok ke Loopa agar retry jaringan tidak memicu duplikasi.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- 7. PERFORMANCE & SCALABILITY -->
+      <section id="scalability">
+        <h3><span class="section-num">7</span> Performance &amp; Horizontal Scalability</h3>
+        <p class="section-sub">Analisis kapasitas saat pertumbuhan katalog dari 8.000 SKU menuju 100.000+ SKU dan banyak seller aktif.</p>
+        <table>
+          <thead>
+            <tr>
+              <th>Area</th>
+              <th>Kondisi Saat Ini</th>
+              <th>Bottleneck di Skala 100K+ SKU</th>
+              <th>Arsitektur Target</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>UI &amp; Query Pagination</strong></td>
+              <td>Backend pagination (<code>limit</code>/<code>offset</code>) aktif di <code>/sync/products</code> &amp; <code>/sync/inventory</code>.</td>
+              <td><code>OFFSET</code> besar (&gt;50.000) melambat secara linear di PostgreSQL.</td>
+              <td>Migrasi ke <strong>Keyset / Cursor Pagination</strong> berbasis UUIDv7 (<code>WHERE id &gt; $cursor</code>).</td>
+            </tr>
+            <tr>
+              <td><strong>Bulk Inventory Sync</strong></td>
+              <td><code>EnqueueInventorySyncJob</code> mendukung hingga 10.000 SKU per job.</td>
+              <td>Satu job 10.000 item memakan memori &amp; transaksi insert besar.</td>
+              <td>Chunking batch per 500 item dengan <code>COPY</code> / <code>pgx.CopyFrom</code> dan parallel worker pool.</td>
+            </tr>
+            <tr>
+              <td><strong>Ledger &amp; Sync Logs</strong></td>
+              <td>Single table tanpa partisi.</td>
+              <td>Pertumbuhan jutaan baris per bulan menurunkan performa index &amp; vacuum.</td>
+              <td>PostgreSQL <strong>Monthly Range Partitioning</strong> pada <code>inventory_ledger</code> dan <code>sync_job_items</code> berdasarkan <code>created_at</code>.</td>
+            </tr>
+            <tr>
+              <td><strong>Rate Limiter</strong></td>
+              <td>In-memory <code>ChannelRateLimiter</code> per proses.</td>
+              <td>Tidak tersinkron antar replica jika API di-scale horizontal.</td>
+              <td><strong>Redis Token Bucket / Sliding Window</strong> per <code>(channel_code, channel_account_id)</code>.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- 8. REMEDIATION ROADMAP -->
+      <section id="roadmap">
+        <h3><span class="section-num">8</span> Prioritized Remediation Roadmap (P0 – P2)</h3>
+        <p class="section-sub">Rencana eksekusi bertahap untuk membawa SENTRIX ke standar Enterprise Tier-1.</p>
+
+        <div class="grid-3">
+          <div class="card" style="border-top: 4px solid var(--critical);">
+            <span class="badge badge-critical">P0 · 1–2 Minggu</span>
+            <h4>Data Safety &amp; Anti-Overselling</h4>
+            <ul>
+              <li>Tambahkan unique constraint idempotency pada <code>inventory_ledger</code> per <code>(merchant_id, ref_type, ref_id, variant_id)</code>.</li>
+              <li>Pastikan semua mutasi balance memakai atomic SQL delta + <code>FOR UPDATE</code>.</li>
+              <li>Validasi HMAC signature pada <code>POST /api/v1/webhooks/shopee</code>.</li>
+              <li>Tambahkan stale-job recovery (<code>locked_until</code>) di worker SyncHub.</li>
+            </ul>
+          </div>
+          <div class="card" style="border-top: 4px solid var(--high);">
+            <span class="badge badge-high">P1 · 2–4 Minggu</span>
+            <h4>Distributed Worker &amp; Outbox</h4>
+            <ul>
+              <li>Pisahkan binary <code>cmd/worker</code> dari <code>cmd/api</code> dengan <code>FOR UPDATE SKIP LOCKED</code>.</li>
+              <li>Tambahkan PostgreSQL advisory lock untuk scheduler <code>SCHEDULED</code> &amp; order syncer.</li>
+              <li>Implementasikan <strong>Transactional Outbox</strong> agar event perubahan stok dijamin terkirim.</li>
+              <li>Tambahkan TTL sweeper untuk melepaskan <code>inventory_reservations</code> yang kadaluarsa.</li>
+            </ul>
+          </div>
+          <div class="card" style="border-top: 4px solid var(--medium);">
+            <span class="badge badge-medium">P2 · 1–2 Bulan</span>
+            <h4>Enterprise Scale &amp; Multi-Channel</h4>
+            <ul>
+              <li>Distributed Rate Limiter (Redis) + Circuit Breaker per marketplace.</li>
+              <li>Monthly partitioning untuk <code>inventory_ledger</code> &amp; <code>sync_job_items</code>.</li>
+              <li>Warehouse-to-Channel allocation rules (prioritas &amp; persentase).</li>
+              <li>Observability: OpenTelemetry tracing, Prometheus metrics (sync lag, error rate, oversell count).</li>
+            </ul>
+          </div>
+        </div>
+
+        <h4>Contoh Pola SQL Atomic Ledger + Balance Update (Rekomendasi P0)</h4>
+        <pre><code>BEGIN;
+
+-- 1. Idempotent ledger insert (mencegah duplicate deduction dari webhook + polling)
+INSERT INTO inventory_ledger (id, merchant_id, warehouse_id, variant_id, movement_type, qty_delta, ref_type, ref_id)
+VALUES ($1, $2, $3, $4, 'ORDER_DEDUCT', -$5, 'MARKETPLACE_ORDER', $6)
+ON CONFLICT (merchant_id, ref_type, ref_id, variant_id) DO NOTHING
+RETURNING id;
+
+-- 2. Jika RETURNING id ada, update balance secara atomik dengan guard non-negatif
+UPDATE inventory_balances
+SET on_hand_qty = on_hand_qty - $5,
+    updated_at  = now()
+WHERE merchant_id = $2 AND warehouse_id = $3 AND variant_id = $4;
+
+COMMIT;</code></pre>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

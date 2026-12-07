@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Master Prompt — Audit &amp; Review Omnichannel Inventory Management · PROViO Sentrix</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --text-soft: #64748b;
+      --primary: #007aff;
+      --primary-dark: #0b1b3f;
+      --primary-light: #e6f2ff;
+      --warn: #b45309;
+      --warn-bg: #fffbeb;
+      --ok: #047857;
+      --ok-bg: #ecfdf5;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.7;
+      font-size: 15px;
+      -webkit-font-smoothing: antialiased;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 280px 1fr;
+      min-height: 100vh;
+    }
+
+    /* Sidebar */
+    aside {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      background: #0b1220;
+      color: #cbd5e1;
+      padding: 24px 18px;
+      border-right: 1px solid #1e293b;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding-bottom: 18px;
+      margin-bottom: 18px;
+      border-bottom: 1px solid #1e293b;
+    }
+    .brand-mark {
+      width: 36px;
+      height: 36px;
+      flex-shrink: 0;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #7c3aed, #007aff 55%, #22d3ee);
+      display: grid;
+      place-items: center;
+      color: #fff;
+      font-weight: 800;
+      font-size: 15px;
+    }
+    .brand h1 { margin: 0; font-size: 15px; color: #fff; letter-spacing: 0.2px; }
+    .brand p { margin: 0; font-size: 11px; color: #94a3b8; }
+    .nav-section {
+      margin: 16px 0 6px 10px;
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #64748b;
+    }
+    nav a {
+      display: block;
+      padding: 7px 10px;
+      margin-bottom: 2px;
+      border-radius: 8px;
+      color: #cbd5e1;
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 500;
+      transition: background 0.15s, color 0.15s;
+    }
+    nav a:hover { background: #1e293b; color: #fff; }
+    nav a.sub { padding-left: 22px; font-size: 12.5px; color: #94a3b8; }
+
+    /* Content */
+    main { padding: 36px 48px 80px; max-width: 1040px; }
+    .hero {
+      margin-bottom: 28px;
+      padding: 34px 38px;
+      border-radius: 20px;
+      color: #fff;
+      background: linear-gradient(135deg, #0b1220 0%, #1e1b4b 55%, #007aff 100%);
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
+    }
+    .eyebrow {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+    .hero h2 { margin: 14px 0 6px; font-size: 30px; line-height: 1.2; letter-spacing: -0.02em; }
+    .hero .subtitle { margin: 0; font-size: 17px; font-weight: 600; color: #bfdbfe; }
+    .hero .scope { margin: 10px 0 0; font-size: 14px; color: #cbd5e1; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+    .chip {
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+
+    section.card {
+      margin-bottom: 22px;
+      padding: 26px 30px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+      scroll-margin-top: 20px;
+    }
+    .section-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px;
+      height: 30px;
+      margin-right: 10px;
+      border-radius: 9px;
+      background: var(--primary);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 800;
+      vertical-align: middle;
+    }
+    section.card > h3 {
+      margin: 0 0 4px;
+      font-size: 21px;
+      letter-spacing: -0.01em;
+    }
+    .section-lead { margin: 0 0 16px; color: var(--text-soft); font-size: 13.5px; }
+    h4 {
+      margin: 24px 0 8px;
+      font-size: 16px;
+      color: var(--primary-dark);
+      scroll-margin-top: 20px;
+    }
+    h4 .tag {
+      display: inline-block;
+      margin-right: 8px;
+      padding: 1px 8px;
+      border-radius: 6px;
+      background: var(--primary-light);
+      color: var(--primary);
+      font-size: 12.5px;
+      font-weight: 800;
+    }
+    p { margin: 8px 0; color: var(--text-muted); }
+    ul, ol { margin: 8px 0 8px 2px; padding-left: 22px; color: var(--text-muted); }
+    li { margin: 4px 0; }
+    li::marker { color: var(--primary); font-weight: 700; }
+    strong { color: var(--text); }
+
+    .channels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+    .channel {
+      padding: 14px 16px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--surface-alt);
+    }
+    .channel .n { font-size: 11px; font-weight: 700; color: var(--text-soft); letter-spacing: 0.06em; }
+    .channel .t { margin-top: 2px; font-size: 15px; font-weight: 700; color: var(--text); }
+    .channel .d { font-size: 12.5px; color: var(--text-soft); }
+    .channel.central { background: var(--primary-light); border-color: #b3d7ff; }
+
+    .goals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; padding: 0; list-style: none; }
+    .goals li {
+      display: flex;
+      gap: 10px;
+      margin: 0;
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--surface);
+      font-size: 14px;
+    }
+    .goals li::before {
+      content: "✓";
+      flex-shrink: 0;
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      background: var(--ok-bg);
+      color: var(--ok);
+      font-size: 12px;
+      font-weight: 800;
+      text-align: center;
+      line-height: 20px;
+    }
+
+    .callout {
+      display: flex;
+      gap: 12px;
+      margin: 18px 0 4px;
+      padding: 14px 16px;
+      border: 1px solid #fcd34d;
+      border-left-width: 4px;
+      border-radius: 12px;
+      background: var(--warn-bg);
+      color: #78350f;
+      font-size: 14.5px;
+      font-weight: 600;
+    }
+    .callout .icon { flex-shrink: 0; font-size: 18px; line-height: 1.4; }
+
+    .flow { display: grid; gap: 10px; margin: 12px 0; }
+    .flow-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--surface-alt);
+    }
+    .flow-label {
+      min-width: 96px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-soft);
+    }
+    .node {
+      padding: 6px 11px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      background: #fff;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+    }
+    .node.core { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .arrow { color: var(--text-soft); font-weight: 700; }
+
+    .checklist { list-style: none; padding: 0; }
+    .checklist li {
+      position: relative;
+      margin: 6px 0;
+      padding-left: 28px;
+    }
+    .checklist li::before {
+      content: "";
+      position: absolute;
+      left: 2px;
+      top: 4px;
+      width: 15px;
+      height: 15px;
+      border: 2px solid #94a3b8;
+      border-radius: 4px;
+      background: #fff;
+    }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 24px; }
+
+    .note {
+      margin-top: 22px;
+      padding: 12px 16px;
+      border: 1px dashed #cbd5e1;
+      border-radius: 12px;
+      color: var(--text-soft);
+      font-size: 13px;
+    }
+
+    footer { margin-top: 32px; color: var(--text-soft); font-size: 12px; text-align: center; }
+
+    @media (max-width: 960px) {
+      .layout { grid-template-columns: 1fr; }
+      aside { position: static; height: auto; }
+      main { padding: 24px 18px 56px; }
+      .hero { padding: 26px 22px; }
+      .hero h2 { font-size: 24px; }
+      .channels, .goals, .grid-2 { grid-template-columns: 1fr; }
+      section.card { padding: 22px 18px; }
+    }
+    @media print {
+      aside { display: none; }
+      .layout { grid-template-columns: 1fr; }
+      main { max-width: none; padding: 0; }
+      section.card { break-inside: avoid; box-shadow: none; }
+      .hero { box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <aside>
+      <div class="brand">
+        <div class="brand-mark">P</div>
+        <div>
+          <h1>PROViO Sentrix</h1>
+          <p>Central Inventory</p>
+        </div>
+      </div>
+      <nav aria-label="Daftar isi">
+        <div class="nav-section">Master Prompt</div>
+        <a href="#objective">1. Objective</a>
+        <a href="#architecture">2. System Architecture Review</a>
+        <a class="sub" href="#central-inventory">A. Central Inventory</a>
+        <a class="sub" href="#channel-architecture">B. Channel Architecture</a>
+        <a class="sub" href="#source-of-truth">C. Source of Truth</a>
+      </nav>
+    </aside>
+
+    <main>
+      <header class="hero">
+        <span class="eyebrow">Master Prompt</span>
+        <h2>Audit &amp; Review Omnichannel Inventory Management</h2>
+        <p class="subtitle">PROViO Sentrix — Central Inventory</p>
+        <p class="scope">Marketplace Integration: Shopee &amp; Loopa</p>
+        <div class="chips">
+          <span class="chip">Inventory Stock Lifecycle</span>
+          <span class="chip">Single Source of Truth</span>
+          <span class="chip">Inventory Ledger</span>
+          <span class="chip">Channel Sync</span>
+        </div>
+      </header>
+
+      <!-- 1. OBJECTIVE -->
+      <section class="card" id="objective">
+        <h3><span class="section-num">1</span>Objective</h3>
+        <p class="section-lead">Tujuan audit</p>
+        <p>
+          Lakukan audit dan review menyeluruh terhadap sistem perubahan stok (<strong>Inventory Stock Lifecycle</strong>)
+          pada PROViO Sentrix sebagai <strong>Central Inventory Management System</strong> untuk mengelola persediaan dari
+          berbagai channel penjualan.
+        </p>
+
+        <h4>Channel yang menjadi cakupan audit</h4>
+        <div class="channels">
+          <div class="channel">
+            <div class="n">CHANNEL 1</div>
+            <div class="t">Shopee Marketplace</div>
+            <div class="d">Channel penjualan</div>
+          </div>
+          <div class="channel">
+            <div class="n">CHANNEL 2</div>
+            <div class="t">Loopa Marketplace</div>
+            <div class="d">Channel penjualan</div>
+          </div>
+          <div class="channel central">
+            <div class="n">PUSAT</div>
+            <div class="t">PROViO Sentrix</div>
+            <div class="d">Pusat pengelolaan stok (Central Inventory)</div>
+          </div>
+        </div>
+
+        <h4>Tujuan utama</h4>
+        <ul class="goals">
+          <li>Memastikan Sentrix menjadi Single Source of Truth untuk perhitungan stok.</li>
+          <li>Memastikan setiap perubahan stok memiliki alasan dan sumber transaksi yang jelas.</li>
+          <li>Mencegah overselling dan underselling.</li>
+          <li>Memastikan sinkronisasi stok antar-channel berjalan akurat.</li>
+          <li>Memastikan pesanan dari Shopee dan Loopa tidak menyebabkan pengurangan stok ganda.</li>
+          <li>Memastikan pembatalan, retur, pengiriman, dan penyesuaian stok ditangani dengan benar.</li>
+          <li>Memastikan sistem aman terhadap webhook duplikat, event terlambat, retry, dan concurrent order.</li>
+          <li>Memastikan inventory ledger dan stock balance selalu konsisten.</li>
+        </ul>
+
+        <div class="callout" role="note">
+          <span class="icon" aria-hidden="true">⚠</span>
+          <span>
+            Jangan langsung melakukan perubahan kode. Lakukan audit terlebih dahulu, identifikasi kondisi aktual,
+            temukan masalah, dan susun rekomendasi perbaikan.
+          </span>
+        </div>
+      </section>
+
+      <!-- 2. SYSTEM ARCHITECTURE REVIEW -->
+      <section class="card" id="architecture">
+        <h3><span class="section-num">2</span>System Architecture Review</h3>
+        <p class="section-lead">Tinjauan arsitektur sistem. Audit arsitektur berikut:</p>
+
+        <h4 id="central-inventory"><span class="tag">A</span>Central Inventory</h4>
+        <p>Pastikan Sentrix menjadi pusat pengelolaan:</p>
+        <ul class="checklist grid-2">
+          <li>Product master</li>
+          <li>SKU master</li>
+          <li>Channel product mapping</li>
+          <li>Warehouse</li>
+          <li>Inventory balance</li>
+          <li>Inventory reservation</li>
+          <li>Inventory movement</li>
+          <li>Inventory ledger</li>
+          <li>Stock adjustment</li>
+          <li>Stock synchronization</li>
+        </ul>
+        <p>
+          Periksa apakah stok fisik benar-benar dikelola oleh Sentrix atau masih terdapat perhitungan stok independen
+          pada masing-masing channel.
+        </p>
+
+        <h4 id="channel-architecture"><span class="tag">B</span>Channel Architecture</h4>
+        <p>Periksa alur komunikasi:</p>
+        <div class="flow" role="list">
+          <div class="flow-row" role="listitem">
+            <span class="flow-label">Inbound</span>
+            <span class="node">Shopee API</span><span class="arrow">→</span>
+            <span class="node">Shopee Adapter</span><span class="arrow">→</span>
+            <span class="node core">Sentrix Inventory Engine</span>
+          </div>
+          <div class="flow-row" role="listitem">
+            <span class="flow-label">Inbound</span>
+            <span class="node">Loopa API</span><span class="arrow">→</span>
+            <span class="node">Loopa Adapter</span><span class="arrow">→</span>
+            <span class="node core">Sentrix Inventory Engine</span>
+          </div>
+          <div class="flow-row" role="listitem">
+            <span class="flow-label">Outbound</span>
+            <span class="node core">Sentrix Inventory Engine</span><span class="arrow">→</span>
+            <span class="node">Channel Sync Engine</span><span class="arrow">→</span>
+            <span class="node">Shopee API / Loopa API</span>
+          </div>
+        </div>
+        <p>
+          Pastikan setiap channel memiliki adapter tersendiri. Business logic inventory tidak boleh tersebar dan
+          diimplementasikan secara berbeda pada setiap adapter.
+        </p>
+
+        <h4 id="source-of-truth"><span class="tag">C</span>Source of Truth</h4>
+        <p>Verifikasi bahwa:</p>
+        <ul class="checklist">
+          <li>Sentrix menjadi sumber utama perhitungan stok.</li>
+          <li>Shopee dan Loopa berfungsi sebagai channel penjualan.</li>
+          <li>Perubahan stok eksternal tidak langsung menimpa stok Sentrix tanpa validasi.</li>
+          <li>Perubahan stok dari luar sistem harus masuk melalui proses reconciliation atau adjustment yang tercatat.</li>
+        </ul>
+
+        <p class="note">
+          Bagian berikutnya dari master prompt belum disertakan dalam dokumen ini.
+        </p>
+      </section>
+
+      <footer>PROViO · Business Technology Platform — PROViO Sentrix Central Inventory</footer>
+    </main>
+  </div>
+</body>
+</html>

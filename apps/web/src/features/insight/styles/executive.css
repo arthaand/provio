@@ -1,0 +1,409 @@
+/* PROViO Insight > Executive Report. Builds on sales, ad-cost, adengine and profitos CSS. */
+
+.pv-scope .pv-ex-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Health status: colour always comes with a text label */
+.pv-scope .pv-ex-health {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.8fr) minmax(0, 1.6fr);
+  gap: 16px 24px;
+  align-items: center;
+  padding: 18px 20px;
+  border: 1px solid rgba(0, 0, 0, 0.07);
+  border-radius: 14px;
+  background: #fff;
+}
+
+.pv-scope .pv-ex-health.is-bad {
+  border-color: rgba(255, 59, 48, 0.3);
+  background: linear-gradient(0deg, rgba(255, 59, 48, 0.05), rgba(255, 59, 48, 0.05)), #fff;
+}
+
+.pv-scope .pv-ex-health.is-warn {
+  border-color: rgba(255, 149, 0, 0.35);
+  background: linear-gradient(0deg, rgba(255, 149, 0, 0.06), rgba(255, 149, 0, 0.06)), #fff;
+}
+
+.pv-scope .pv-ex-health.is-good {
+  border-color: rgba(52, 199, 89, 0.35);
+  background: linear-gradient(0deg, rgba(52, 199, 89, 0.06), rgba(52, 199, 89, 0.06)), #fff;
+}
+
+.pv-scope .pv-ex-health-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.pv-scope .pv-ex-health-dot {
+  width: 12px;
+  height: 12px;
+  margin-top: 26px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: #34c759;
+}
+
+.pv-scope .pv-ex-health.is-bad .pv-ex-health-dot {
+  background: #ff3b30;
+}
+
+.pv-scope .pv-ex-health.is-warn .pv-ex-health-dot {
+  background: #ff9500;
+}
+
+.pv-scope .pv-ex-health-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #6e6e73;
+}
+
+.pv-scope .pv-ex-health h2 {
+  margin: 2px 0 2px;
+  font-size: 22px;
+  font-weight: 700;
+  color: #1d1d1f;
+}
+
+.pv-scope .pv-ex-health p {
+  margin: 0;
+  font-size: 12.5px;
+  color: #3a3a3c;
+}
+
+.pv-scope .pv-ex-health-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pv-scope .pv-ex-health-list li {
+  position: relative;
+  padding-left: 16px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #1d1d1f;
+}
+
+.pv-scope .pv-ex-health-list li::before {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #8e8e93;
+}
+
+.pv-scope .pv-ex-health-list li.is-bad::before {
+  background: #ff3b30;
+}
+
+.pv-scope .pv-ex-health-list li.is-warn::before {
+  background: #ff9500;
+}
+
+.pv-scope .pv-ex-health-list li.is-good::before {
+  background: #34c759;
+}
+
+.pv-scope .pv-ex-health-list li.is-more {
+  color: #6e6e73;
+}
+
+/* Module cards */
+.pv-scope .pv-ex-modules {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.pv-scope .pv-ex-module {
+  display: flex;
+  flex-direction: column;
+}
+
+.pv-scope .pv-ex-module-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.pv-scope .pv-ex-module-head .pv-sales-link {
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.pv-scope .pv-ex-module-tag {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #8e8e93;
+}
+
+.pv-scope .pv-ex-module-rows {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  margin: 0;
+}
+
+.pv-scope .pv-ex-module-rows > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 0;
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+.pv-scope .pv-ex-module-rows > div:first-child {
+  border-top: 0;
+}
+
+.pv-scope .pv-ex-module-rows dt {
+  font-size: 12px;
+  color: #6e6e73;
+}
+
+.pv-scope .pv-ex-module-rows dd {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: right;
+  color: #1d1d1f;
+  font-variant-numeric: tabular-nums;
+}
+
+.pv-scope .pv-ex-module-rows dd.is-bad {
+  color: #c4221b;
+}
+
+.pv-scope .pv-ex-module-rows dd.is-warn {
+  color: #a15600;
+}
+
+.pv-scope .pv-ex-module-note {
+  margin: 8px 0 0;
+  font-size: 11px;
+  color: #8e8e93;
+}
+
+/* Action plan: each finding opens to its rows and steps */
+.pv-scope .pv-ex-actions {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pv-scope .pv-ex-actions > li {
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+.pv-scope .pv-ex-actions > li:first-child {
+  border-top: 0;
+}
+
+.pv-scope .pv-ex-actions summary,
+.pv-scope .pv-ex-actions-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 4px;
+}
+
+.pv-scope .pv-ex-actions summary {
+  list-style: none;
+  cursor: pointer;
+  border-radius: 10px;
+}
+
+.pv-scope .pv-ex-actions summary::-webkit-details-marker {
+  display: none;
+}
+
+.pv-scope .pv-ex-actions summary:hover {
+  background: #f8fafc;
+}
+
+.pv-scope .pv-ex-actions-no {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: #f2f2f7;
+  font-size: 12px;
+  font-weight: 700;
+  color: #3a3a3c;
+}
+
+.pv-scope .pv-ex-actions li.is-bad .pv-ex-actions-no {
+  background: rgba(255, 59, 48, 0.12);
+  color: #c4221b;
+}
+
+.pv-scope .pv-ex-actions li.is-warn .pv-ex-actions-no {
+  background: rgba(255, 149, 0, 0.14);
+  color: #a15600;
+}
+
+.pv-scope .pv-ex-actions li.is-good .pv-ex-actions-no {
+  background: rgba(52, 199, 89, 0.14);
+  color: #1f7a35;
+}
+
+.pv-scope .pv-ex-actions-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pv-scope .pv-ex-actions-text strong {
+  font-size: 13.5px;
+  color: #1d1d1f;
+}
+
+.pv-scope .pv-ex-actions-text span {
+  font-size: 12.5px;
+  color: #6e6e73;
+}
+
+.pv-scope .pv-ex-actions-toggle {
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border-right: 2px solid #8e8e93;
+  border-bottom: 2px solid #8e8e93;
+  transform: rotate(45deg);
+  transition: transform 0.15s;
+}
+
+.pv-scope .pv-ex-actions details[open] .pv-ex-actions-toggle {
+  transform: rotate(-135deg);
+}
+
+.pv-scope .pv-ex-actions-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 4px 14px 44px;
+}
+
+.pv-scope .pv-ex-actions-steps {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: #f5f5f7;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #3a3a3c;
+}
+
+.pv-scope .pv-ex-actions-steps b {
+  color: #1d1d1f;
+}
+
+.pv-scope .pv-ex-actions-items {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid rgba(0, 0, 0, 0.07);
+  border-radius: 10px;
+}
+
+.pv-scope .pv-ex-actions-items li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 12px;
+  border-top: 1px solid rgba(0, 0, 0, 0.05);
+}
+
+.pv-scope .pv-ex-actions-items li:first-child {
+  border-top: 0;
+}
+
+.pv-scope .pv-ex-actions-items li > div {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.pv-scope .pv-ex-item-label {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 500;
+  color: #1d1d1f;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pv-scope .pv-ex-item-sub {
+  font-size: 11.5px;
+  color: #6e6e73;
+  font-variant-numeric: tabular-nums;
+}
+
+.pv-scope .pv-ex-item-value {
+  flex-shrink: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: #1d1d1f;
+  font-variant-numeric: tabular-nums;
+}
+
+.pv-scope .pv-ex-item-value.is-bad {
+  color: #c4221b;
+}
+
+.pv-scope .pv-ex-item-value.is-warn {
+  color: #a15600;
+}
+
+.pv-scope .pv-ex-actions-note {
+  margin: 0;
+  font-size: 12px;
+  color: #6e6e73;
+}
+
+.pv-scope .pv-ex-actions .pv-topbar-btn {
+  white-space: nowrap;
+}
+
+@media (max-width: 1280px) {
+  .pv-scope .pv-ex-modules {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .pv-scope .pv-ex-health {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pv-scope .pv-ex-modules {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

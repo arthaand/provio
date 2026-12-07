@@ -1,0 +1,369 @@
+// Shopee Open Platform v2 Product, Model/Variation & Stock Reader.
+//
+// Official Shopee Open Platform v2 endpoints implemented:
+//   - GET /api/v2/product/get_item_list      (v2.product.get_item_list)
+//   - GET /api/v2/product/get_item_base_info (v2.product.get_item_base_info)
+//   - GET /api/v2/product/get_model_list     (v2.product.get_model_list)
+package shopee
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"strconv"
+	"strings"
+)
+
+const (
+	GetItemListPath     = "/api/v2/product/get_item_list"
+	GetItemBaseInfoPath = "/api/v2/product/get_item_base_info"
+	GetModelListPath    = "/api/v2/product/get_model_list"
+)
+
+type ItemIndexEntry struct {
+	ItemID     int64  `json:"item_id"`
+	ItemStatus string `json:"item_status"`
+	UpdateTime int64  `json:"update_time"`
+}
+
+type ItemListPage struct {
+	Items       []ItemIndexEntry
+	TotalCount  int
+	HasNextPage bool
+	NextOffset  int
+}
+
+type PriceEntry struct {
+	Currency      string  `json:"currency"`
+	OriginalPrice float64 `json:"original_price"`
+	CurrentPrice  float64 `json:"current_price"`
+}
+
+type StockSummary struct {
+	TotalReservedStock  int64 `json:"total_reserved_stock"`
+	TotalAvailableStock int64 `json:"total_available_stock"`
+}
+
+type SellerStockLoc struct {
+	LocationID string `json:"location_id"`
+	Stock      int64  `json:"stock"`
+}
+
+type StockInfoV2 struct {
+	SummaryInfo StockSummary     `json:"summary_info"`
+	SellerStock []SellerStockLoc `json:"seller_stock"`
+}
+
+// AvailableAndReserved extracts available and reserved stock from stock_info_v2.
+func (s StockInfoV2) AvailableAndReserved() (available int, reserved int) {
+	avail := int(s.SummaryInfo.TotalAvailableStock)
+	res := int(s.SummaryInfo.TotalReservedStock)
+	if avail == 0 && len(s.SellerStock) > 0 {
+		for _, loc := range s.SellerStock {
+			if loc.Stock > 0 {
+				avail += int(loc.Stock)
+			}
+		}
+	}
+	if avail < 0 {
+		avail = 0
+	}
+	if res < 0 {
+		res = 0
+	}
+	return avail, res
+}
+
+type ItemBaseInfo struct {
+	ItemID      int64
+	CategoryID  int64
+	ItemName    string
+	Description string
+	ImageURL    string
+	ImageURLs   []string
+	ItemSKU     string
+	ItemStatus  string
+	HasModel    bool
+	BrandName   string
+	WeightGrams int
+	Price       float64
+	OrigPrice   float64
+	Available   int
+	Reserved    int
+	LocationID  string
+}
+
+type ModelDetail struct {
+	ModelID     int64
+	ModelName   string
+	ModelSKU    string
+	ModelStatus string
+	ImageURL    string
+	Price       float64
+	OrigPrice   float64
+	Available   int
+	Reserved    int
+	LocationID  string
+}
+
+// GetItemList fetches one page of product IDs from GET /api/v2/product/get_item_list.
+func (c *Client) GetItemList(ctx context.Context, auth ShopAuth, offset, pageSize int, statuses []string) (ItemListPage, error) {
+	if pageSize <= 0 || pageSize > 100 {
+		pageSize = 50
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	if len(statuses) == 0 {
+		statuses = []string{"NORMAL", "UNLIST"}
+	}
+	params := url.Values{}
+	params.Set("offset", strconv.Itoa(offset))
+	params.Set("page_size", strconv.Itoa(pageSize))
+	for _, st := range statuses {
+		if trimmed := strings.TrimSpace(st); trimmed != "" {
+			params.Add("item_status", trimmed)
+		}
+	}
+
+	var env struct {
+		Error     string `json:"error"`
+		Message   string `json:"message"`
+		RequestID string `json:"request_id"`
+		Response  struct {
+			Item        []ItemIndexEntry `json:"item"`
+			TotalCount  int              `json:"total_count"`
+			HasNextPage bool             `json:"has_next_page"`
+			NextOffset  int              `json:"next_offset"`
+		} `json:"response"`
+	}
+	if err := c.doShopGET(ctx, auth, GetItemListPath, params, &env); err != nil {
+		return ItemListPage{}, err
+	}
+	if hasError(env.Error) {
+		return ItemListPage{}, &APIError{
+			Code:      normalizeCode(env.Error),
+			Message:   env.Message,
+			RequestID: env.RequestID,
+			Class:     Classify(env.Error, env.Message),
+		}
+	}
+	return ItemListPage{
+		Items:       env.Response.Item,
+		TotalCount:  env.Response.TotalCount,
+		HasNextPage: env.Response.HasNextPage,
+		NextOffset:  env.Response.NextOffset,
+	}, nil
+}
+
+// GetItemBaseInfo fetches base product details and stock_info_v2 for up to 50 item_ids
+// via GET /api/v2/product/get_item_base_info.
+func (c *Client) GetItemBaseInfo(ctx context.Context, auth ShopAuth, itemIDs []int64) ([]ItemBaseInfo, error) {
+	if len(itemIDs) == 0 || len(itemIDs) > 50 {
+		return nil, fmt.Errorf("%w: item_id_list must contain 1..50 item_ids", ErrInvalidRequest)
+	}
+	strs := make([]string, len(itemIDs))
+	for i, id := range itemIDs {
+		strs[i] = strconv.FormatInt(id, 10)
+	}
+	params := url.Values{}
+	params.Set("item_id_list", strings.Join(strs, ","))
+
+	var env struct {
+		Error     string `json:"error"`
+		Message   string `json:"message"`
+		RequestID string `json:"request_id"`
+		Response  struct {
+			ItemList []struct {
+				ItemID      int64           `json:"item_id"`
+				CategoryID  int64           `json:"category_id"`
+				ItemName    string          `json:"item_name"`
+				Description string          `json:"description"`
+				ItemSKU     string          `json:"item_sku"`
+				ItemStatus  string          `json:"item_status"`
+				HasModel    bool            `json:"has_model"`
+				Weight      json.RawMessage `json:"weight"`
+				Image       struct {
+					ImageURLList []string `json:"image_url_list"`
+				} `json:"image"`
+				Brand       struct {
+					OriginalBrandName string `json:"original_brand_name"`
+				} `json:"brand"`
+				PriceInfo   []PriceEntry `json:"price_info"`
+				StockInfoV2 StockInfoV2  `json:"stock_info_v2"`
+			} `json:"item_list"`
+		} `json:"response"`
+	}
+	if err := c.doShopGET(ctx, auth, GetItemBaseInfoPath, params, &env); err != nil {
+		return nil, err
+	}
+	if hasError(env.Error) {
+		return nil, &APIError{
+			Code:      normalizeCode(env.Error),
+			Message:   env.Message,
+			RequestID: env.RequestID,
+			Class:     Classify(env.Error, env.Message),
+		}
+	}
+
+	out := make([]ItemBaseInfo, 0, len(env.Response.ItemList))
+	for _, raw := range env.Response.ItemList {
+		avail, res := raw.StockInfoV2.AvailableAndReserved()
+		var locID string
+		if len(raw.StockInfoV2.SellerStock) > 0 {
+			locID = raw.StockInfoV2.SellerStock[0].LocationID
+		}
+		var price, orig float64
+		if len(raw.PriceInfo) > 0 {
+			price = raw.PriceInfo[0].CurrentPrice
+			orig = raw.PriceInfo[0].OriginalPrice
+			if price <= 0 {
+				price = orig
+			}
+		}
+		var imgURLs []string
+		for _, u := range raw.Image.ImageURLList {
+			if t := strings.TrimSpace(u); t != "" {
+				imgURLs = append(imgURLs, t)
+			}
+		}
+		primaryImg := ""
+		if len(imgURLs) > 0 {
+			primaryImg = imgURLs[0]
+		}
+		out = append(out, ItemBaseInfo{
+			ItemID:      raw.ItemID,
+			CategoryID:  raw.CategoryID,
+			ItemName:    strings.TrimSpace(raw.ItemName),
+			Description: strings.TrimSpace(raw.Description),
+			ImageURL:    primaryImg,
+			ImageURLs:   imgURLs,
+			ItemSKU:     strings.TrimSpace(raw.ItemSKU),
+			ItemStatus:  strings.TrimSpace(raw.ItemStatus),
+			HasModel:    raw.HasModel,
+			BrandName:   strings.TrimSpace(raw.Brand.OriginalBrandName),
+			WeightGrams: parseWeightKgToGrams(raw.Weight),
+			Price:       price,
+			OrigPrice:   orig,
+			Available:   avail,
+			Reserved:    res,
+			LocationID:  locID,
+		})
+	}
+	return out, nil
+}
+
+// GetModelList fetches variation/model SKUs and per-model stock_info_v2 for an item
+// via GET /api/v2/product/get_model_list.
+func (c *Client) GetModelList(ctx context.Context, auth ShopAuth, itemID int64) ([]ModelDetail, error) {
+	if itemID <= 0 {
+		return nil, fmt.Errorf("%w: item_id must be positive", ErrInvalidRequest)
+	}
+	params := url.Values{}
+	params.Set("item_id", strconv.FormatInt(itemID, 10))
+
+	var env struct {
+		Error     string `json:"error"`
+		Message   string `json:"message"`
+		RequestID string `json:"request_id"`
+		Response  struct {
+			TierVariation []struct {
+				Name       string `json:"name"`
+				OptionList []struct {
+					Option string `json:"option"`
+					Image  struct {
+						ImageURL string `json:"image_url"`
+					} `json:"image"`
+				} `json:"option_list"`
+			} `json:"tier_variation"`
+			Model []struct {
+				ModelID     int64        `json:"model_id"`
+				TierIndex   []int        `json:"tier_index"`
+				ModelName   string       `json:"model_name"`
+				ModelSKU    string       `json:"model_sku"`
+				ModelStatus string       `json:"model_status"`
+				PriceInfo   []PriceEntry `json:"price_info"`
+				StockInfoV2 StockInfoV2  `json:"stock_info_v2"`
+			} `json:"model"`
+		} `json:"response"`
+	}
+	if err := c.doShopGET(ctx, auth, GetModelListPath, params, &env); err != nil {
+		return nil, err
+	}
+	if hasError(env.Error) {
+		return nil, &APIError{
+			Code:      normalizeCode(env.Error),
+			Message:   env.Message,
+			RequestID: env.RequestID,
+			Class:     Classify(env.Error, env.Message),
+		}
+	}
+
+	out := make([]ModelDetail, 0, len(env.Response.Model))
+	for _, m := range env.Response.Model {
+		name := strings.TrimSpace(m.ModelName)
+		modelImg := ""
+		if len(m.TierIndex) > 0 {
+			var parts []string
+			for tierPos, optIdx := range m.TierIndex {
+				if tierPos < len(env.Response.TierVariation) {
+					opts := env.Response.TierVariation[tierPos].OptionList
+					if optIdx >= 0 && optIdx < len(opts) {
+						if strings.TrimSpace(opts[optIdx].Option) != "" {
+							parts = append(parts, strings.TrimSpace(opts[optIdx].Option))
+						}
+						if modelImg == "" && strings.TrimSpace(opts[optIdx].Image.ImageURL) != "" {
+							modelImg = strings.TrimSpace(opts[optIdx].Image.ImageURL)
+						}
+					}
+				}
+			}
+			if name == "" {
+				name = strings.Join(parts, " / ")
+			}
+		}
+		if name == "" {
+			name = fmt.Sprintf("Model %d", m.ModelID)
+		}
+
+		avail, res := m.StockInfoV2.AvailableAndReserved()
+		var locID string
+		if len(m.StockInfoV2.SellerStock) > 0 {
+			locID = m.StockInfoV2.SellerStock[0].LocationID
+		}
+		var price, orig float64
+		if len(m.PriceInfo) > 0 {
+			price = m.PriceInfo[0].CurrentPrice
+			orig = m.PriceInfo[0].OriginalPrice
+			if price <= 0 {
+				price = orig
+			}
+		}
+		out = append(out, ModelDetail{
+			ModelID:     m.ModelID,
+			ModelName:   name,
+			ModelSKU:    strings.TrimSpace(m.ModelSKU),
+			ModelStatus: strings.TrimSpace(m.ModelStatus),
+			ImageURL:    modelImg,
+			Price:       price,
+			OrigPrice:   orig,
+			Available:   avail,
+			Reserved:    res,
+			LocationID:  locID,
+		})
+	}
+	return out, nil
+}
+
+func parseWeightKgToGrams(raw json.RawMessage) int {
+	if len(raw) == 0 {
+		return 0
+	}
+	s := strings.Trim(string(raw), `" `)
+	f, err := strconv.ParseFloat(s, 64)
+	if err != nil || f <= 0 {
+		return 0
+	}
+	return int(f * 1000)
+}

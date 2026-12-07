@@ -1,0 +1,827 @@
+"use client";
+
+import { useIsFetching } from "@tanstack/react-query";
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Inbox,
+  LoaderCircle,
+  RotateCcw,
+  Search,
+  TriangleAlert,
+  X,
+} from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { escapeCsvCell } from "@/lib/utils/csv-sanitize";
+import { cn, formatNumber } from "@/lib/utils/format";
+
+/* ==================== PAGE HEADER ==================== */
+
+export function EnterprisePageHeader({
+  category,
+  title,
+  description,
+  actions,
+}: {
+  category?: string;
+  title: string;
+  description: string;
+  actions?: React.ReactNode;
+}) {
+  return (
+    <div className="mb-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+      <div>
+        {category && (
+          <p className="mb-1 text-[11px] font-semibold tracking-[0.04em] text-[#8E8E93] uppercase">{category}</p>
+        )}
+        <h1 className="text-[24px] leading-tight font-bold tracking-[-0.022em] text-[#1D1D1F] sm:text-[26px]">
+          {title}
+        </h1>
+        <p className="mt-1 max-w-3xl text-[13px] leading-relaxed text-[#6E6E73]">{description}</p>
+      </div>
+      {actions && <div className="flex flex-wrap items-center gap-2.5">{actions}</div>}
+    </div>
+  );
+}
+
+/* ==================== KPI STRIP ==================== */
+
+export function EnterpriseKpiCard({
+  label,
+  value,
+  subtext,
+  trend,
+  trendPositive = true,
+  icon,
+  tone = "default",
+}: {
+  label: string;
+  value: string;
+  subtext?: string;
+  trend?: string;
+  trendPositive?: boolean;
+  icon?: React.ReactNode;
+  tone?: "default" | "blue" | "amber" | "red" | "emerald";
+}) {
+  // Solid system-colour tiles, as in macOS System Settings.
+  const iconBg =
+    tone === "red"
+      ? "bg-[#FF3B30] text-white"
+      : tone === "amber"
+        ? "bg-[#FF9500] text-white"
+        : tone === "emerald"
+          ? "bg-[#34C759] text-white"
+          : "bg-[#007AFF] text-white";
+
+  return (
+    <div className="flex items-start justify-between gap-3 rounded-2xl border border-black/[0.06] bg-white p-4 shadow-xs">
+      <div className="min-w-0">
+        <p className="truncate text-[12px] font-medium text-[#6E6E73]">{label}</p>
+        <p className="mt-1 text-[22px] leading-tight font-semibold tracking-[-0.02em] text-[#1D1D1F] tabular-nums">
+          {value}
+        </p>
+        {(trend || subtext) && (
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11.5px]">
+            {trend && (
+              <span
+                className={cn(
+                  "rounded-md px-1.5 py-0.5 font-semibold",
+                  trendPositive ? "bg-[#ECFDF5] text-[#059669]" : "bg-[#FEF2F2] text-[#DC2626]",
+                )}
+              >
+                {trend}
+              </span>
+            )}
+            {subtext && <span className="truncate text-[#64748B]">{subtext}</span>}
+          </div>
+        )}
+      </div>
+      {icon && (
+        <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-lg shadow-xs", iconBg)}>{icon}</span>
+      )}
+    </div>
+  );
+}
+
+/* ==================== STATUS BADGE ==================== */
+
+const STATUS_MAP: Record<string, { bg: string; label?: string }> = {
+  SYNCED: { bg: "bg-[#DCFCE7] text-[#15803D]", label: "Synced" },
+  CONNECTED: { bg: "bg-[#DCFCE7] text-[#15803D]", label: "Connected" },
+  HEALTHY: { bg: "bg-[#DCFCE7] text-[#15803D]", label: "Healthy" },
+  ACTIVE: { bg: "bg-[#DCFCE7] text-[#15803D]", label: "Active" },
+  APPROVED: { bg: "bg-[#DCFCE7] text-[#15803D]", label: "Approved" },
+  APPLIED: { bg: "bg-[#DCFCE7] text-[#15803D]", label: "Applied" },
+  COMPLETED: { bg: "bg-[#DCFCE7] text-[#15803D]", label: "Completed" },
+  COMMITTED: { bg: "bg-[#DCFCE7] text-[#15803D]", label: "Fulfilled" },
+  MATCHED: { bg: "bg-[#DCFCE7] text-[#15803D]", label: "Matched" },
+  RESOLVED: { bg: "bg-[#DCFCE7] text-[#15803D]", label: "Resolved" },
+  RECEIVED: { bg: "bg-[#DCFCE7] text-[#15803D]", label: "Received" },
+  CONFIRMED: { bg: "bg-[#DCFCE7] text-[#15803D]", label: "Confirmed (API)" },
+  ESTIMATED: { bg: "bg-[#FEF3C7] text-[#B45309]", label: "Estimated" },
+  INCOMPLETE: { bg: "bg-[#FEE2E2] text-[#B91C1C]", label: "Incomplete (Missing HPP/SKU)" },
+  READY_TO_SHIP: { bg: "bg-[#CCE4FF] text-[#0062CC]", label: "Ready to Ship" },
+  PROCESSED: { bg: "bg-[#CCE4FF] text-[#0062CC]", label: "Processed" },
+  PICKING: { bg: "bg-[#E0E7FF] text-[#4338CA]", label: "Picking" },
+  PACKING: { bg: "bg-[#E0E7FF] text-[#4338CA]", label: "Packing" },
+  SHIPPED: { bg: "bg-[#CCE4FF] text-[#0062CC]", label: "Shipped" },
+  DELIVERED: { bg: "bg-[#DCFCE7] text-[#15803D]", label: "Delivered" },
+  SPLIT_WAREHOUSE: { bg: "bg-[#FEF3C7] text-[#B45309]", label: "Split Fulfillment" },
+  TO_RETURN: { bg: "bg-[#FEE2E2] text-[#B91C1C]", label: "Return / Refund" },
+  SUSPENDED: { bg: "bg-[#F1F5F9] text-[#64748B]", label: "Deactivated" },
+  POSTED: { bg: "bg-[#DCFCE7] text-[#15803D]", label: "Posted to Inventory" },
+  ORDERED: { bg: "bg-[#CCE4FF] text-[#0062CC]", label: "Ordered (Incoming)" },
+  PARTIALLY_RECEIVED: { bg: "bg-[#FEF3C7] text-[#B45309]", label: "Partially Received" },
+  CANCELLED: { bg: "bg-[#F1F5F9] text-[#64748B]", label: "Cancelled" },
+  BLACKLISTED: { bg: "bg-[#FEE2E2] text-[#B91C1C]", label: "Blacklisted" },
+  FAST_MOVING: { bg: "bg-[#CCE4FF] text-[#0062CC]", label: "Fast Moving" },
+  PROCESSING: { bg: "bg-[#CCE4FF] text-[#0062CC]", label: "Processing" },
+  IN_PROGRESS: { bg: "bg-[#CCE4FF] text-[#0062CC]", label: "In Progress" },
+  IN_TRANSIT: { bg: "bg-[#CCE4FF] text-[#0062CC]", label: "In Transit" },
+  PENDING: { bg: "bg-[#FEF3C7] text-[#B45309]", label: "Pending" },
+  PENDING_APPROVAL: { bg: "bg-[#FEF3C7] text-[#B45309]", label: "Pending Approval" },
+  DEGRADED: { bg: "bg-[#FEF3C7] text-[#B45309]", label: "Degraded" },
+  RATE_LIMITED: { bg: "bg-[#FEF3C7] text-[#B45309]", label: "Rate Limited" },
+  LOW_STOCK: { bg: "bg-[#FEF3C7] text-[#B45309]", label: "Low Stock" },
+  SLOW_MOVING: { bg: "bg-[#FEF3C7] text-[#B45309]", label: "Slow Moving" },
+  INVESTIGATING: { bg: "bg-[#FEF3C7] text-[#B45309]", label: "Investigating" },
+  DRAFT: { bg: "bg-[#F1F5F9] text-[#475569]", label: "Draft" },
+  RELEASED: { bg: "bg-[#F1F5F9] text-[#475569]", label: "Released" },
+  PAUSED: { bg: "bg-[#F1F5F9] text-[#475569]", label: "Paused" },
+  INACTIVE: { bg: "bg-[#F1F5F9] text-[#475569]", label: "Inactive" },
+  EXPIRED: { bg: "bg-[#F1F5F9] text-[#475569]", label: "Expired" },
+  FAILED: { bg: "bg-[#FEE2E2] text-[#B91C1C]", label: "Failed" },
+  CONFLICT: { bg: "bg-[#FEE2E2] text-[#B91C1C]", label: "Conflict" },
+  DISCREPANCY: { bg: "bg-[#FEE2E2] text-[#B91C1C]", label: "Discrepancy" },
+  MISMATCHED: { bg: "bg-[#FEE2E2] text-[#B91C1C]", label: "Mismatched" },
+  OUT_OF_STOCK: { bg: "bg-[#FEE2E2] text-[#B91C1C]", label: "Out of Stock" },
+  DEAD_STOCK: { bg: "bg-[#FEE2E2] text-[#B91C1C]", label: "Dead Stock" },
+  REJECTED: { bg: "bg-[#FEE2E2] text-[#B91C1C]", label: "Rejected" },
+  ERROR: { bg: "bg-[#FEE2E2] text-[#B91C1C]", label: "Error" },
+  DLQ: { bg: "bg-[#FEE2E2] text-[#B91C1C]", label: "Dead Letter" },
+  COMPLETED_WITH_ERRORS: { bg: "bg-[#FEF3C7] text-[#B45309]", label: "Completed with Errors" },
+  DISCONNECTED: { bg: "bg-[#F1F5F9] text-[#64748B]", label: "Disconnected" },
+  VALIDATED: { bg: "bg-[#DCFCE7] text-[#15803D]", label: "Validated" },
+  SUCCESS: { bg: "bg-[#DCFCE7] text-[#15803D]", label: "Success" },
+  UNMAPPED: { bg: "bg-[#FEF3C7] text-[#B45309]", label: "Unmapped" },
+  OPEN: { bg: "bg-[#FEF3C7] text-[#B45309]", label: "Open Conflict" },
+  MANUAL_REVIEW: { bg: "bg-[#E0E7FF] text-[#4338CA]", label: "Manual Review" },
+};
+
+export function EnterpriseStatusBadge({ status, label }: { status: string; label?: string }) {
+  const key = status.toUpperCase().replace(/\s+/g, "_");
+  const entry = STATUS_MAP[key] ?? { bg: "bg-[#F1F5F9] text-[#334155]" };
+  return (
+    <span className={cn("inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap", entry.bg)}>
+      {label ?? entry.label ?? status}
+    </span>
+  );
+}
+
+/* ==================== DETAIL DRAWER ==================== */
+
+export function DetailDrawer({
+  open,
+  onClose,
+  title,
+  subtitle,
+  badge,
+  children,
+  footer,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  subtitle?: string;
+  badge?: React.ReactNode;
+  children: React.ReactNode;
+  footer?: React.ReactNode;
+}) {
+  useEffect(() => {
+    if (!open) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") onClose();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label={title}>
+      <div className="fixed inset-0 bg-black/20" onClick={onClose} />
+      <div className="relative z-10 m-0 flex h-full w-full max-w-xl flex-col overflow-hidden border-black/[0.1] bg-white/90 shadow-xl backdrop-blur-2xl sm:m-2 sm:h-[calc(100%-1rem)] sm:rounded-2xl sm:border">
+        <div className="flex items-start justify-between gap-4 border-b border-black/[0.08] px-5 py-3.5">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="truncate text-[15px] font-semibold tracking-[-0.01em] text-[#1D1D1F]">{title}</h2>
+              {badge}
+            </div>
+            {subtitle && <p className="mt-0.5 text-[12px] text-[#6E6E73]">{subtitle}</p>}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup panel detail"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-black/[0.06] text-black/50 transition hover:bg-black/[0.1] hover:text-black/70"
+          >
+            <X className="h-3.5 w-3.5" strokeWidth={2.5} />
+          </button>
+        </div>
+
+        <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5 text-[13px]">{children}</div>
+
+        {footer && (
+          <div className="flex items-center justify-end gap-2.5 border-t border-black/[0.08] bg-black/[0.02] px-5 py-3">
+            {footer}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ==================== CONFIRMATION / APPROVAL DIALOG ==================== */
+
+export function ConfirmDialog({
+  open,
+  onClose,
+  onConfirm,
+  title,
+  description,
+  confirmLabel = "Konfirmasi",
+  tone = "primary",
+  requireNote = false,
+  notePlaceholder = "Masukkan catatan persetujuan / alasan audit...",
+}: {
+  open: boolean;
+  onClose: () => void;
+  onConfirm: (note: string) => void;
+  title: string;
+  description: string;
+  confirmLabel?: string;
+  tone?: "primary" | "danger";
+  requireNote?: boolean;
+  notePlaceholder?: string;
+}) {
+  const [note, setNote] = useState("");
+
+  if (!open) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="alertdialog" aria-modal="true" aria-label={title}>
+      <div className="fixed inset-0 bg-black/20" onClick={onClose} />
+      <div
+        className={cn(
+          "relative z-10 w-full rounded-2xl border border-black/[0.1] bg-white/90 p-5 text-center shadow-xl backdrop-blur-2xl",
+          requireNote ? "max-w-sm" : "max-w-[300px]",
+        )}
+      >
+        <span
+          className={cn(
+            "mx-auto flex h-11 w-11 items-center justify-center rounded-xl text-white shadow-sm",
+            tone === "danger" ? "bg-[#FF3B30]" : "bg-[#007AFF]",
+          )}
+          aria-hidden="true"
+        >
+          <TriangleAlert className="h-5 w-5" />
+        </span>
+        <h3 className="mt-3 text-[14px] font-semibold text-[#1D1D1F]">{title}</h3>
+        <p className="mt-1 text-[12px] leading-relaxed text-[#3C3C43]/80">{description}</p>
+
+        {requireNote && (
+          <div className="mt-3 text-left">
+            <label className="mb-1 block text-[11.5px] font-medium text-[#6E6E73]">
+              Catatan audit <span className="text-[#FF3B30]">*</span>
+            </label>
+            <textarea
+              rows={3}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder={notePlaceholder}
+              className="w-full rounded-lg border border-black/[0.12] bg-white px-2.5 py-2 text-[12.5px] text-[#1D1D1F]"
+            />
+          </div>
+        )}
+
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-8 rounded-lg bg-black/[0.06] text-[13px] font-medium text-[#1D1D1F] transition hover:bg-black/[0.1]"
+          >
+            Batal
+          </button>
+          <button
+            type="button"
+            disabled={requireNote && note.trim().length < 3}
+            onClick={() => {
+              onConfirm(note.trim());
+              setNote("");
+            }}
+            className={cn(
+              "h-8 rounded-lg text-[13px] font-medium text-white shadow-xs transition disabled:cursor-not-allowed disabled:opacity-50",
+              tone === "danger" ? "bg-[#FF3B30] hover:bg-[#E0352B]" : "bg-[#007AFF] hover:bg-[#0062CC]",
+            )}
+          >
+            {confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ==================== ENTERPRISE DATA TABLE ==================== */
+
+export type TableColumn<T> = {
+  key: string;
+  header: string;
+  align?: "left" | "right" | "center";
+  sortValue?: (row: T) => string | number;
+  csvValue?: (row: T) => string | number;
+  render: (row: T) => React.ReactNode;
+};
+
+export type FilterDef = {
+  key: string;
+  label: string;
+  options: { value: string; label: string }[];
+};
+
+export type BulkAction<T> = {
+  label: string;
+  tone?: "default" | "danger";
+  onExecute: (rows: T[], clearSelection: () => void) => void;
+};
+
+export function exportRowsToCSV<T>(filename: string, columns: TableColumn<T>[], rows: T[]) {
+  const headers = columns.map((c) => escapeCsvCell(c.header)).join(",");
+  const lines = rows.map((row) =>
+    columns
+      .map((col) => {
+        const raw = col.csvValue ? col.csvValue(row) : col.sortValue ? col.sortValue(row) : "";
+        return escapeCsvCell(raw);
+      })
+      .join(","),
+  );
+  const csv = [headers, ...lines].join("\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename.endsWith(".csv") ? filename : `${filename}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+export function EnterpriseDataTable<T>({
+  data,
+  columns,
+  getRowId,
+  searchPlaceholder = "Cari SKU, nama produk, atau referensi...",
+  searchMatcher,
+  filters = [],
+  filterMatcher,
+  bulkActions = [],
+  exportFilename = "sentrix-export.csv",
+  onRowClick,
+  isLoading = false,
+  error = null,
+  onRetry,
+  emptyTitle = "Tidak ada data yang cocok",
+  emptyDescription = "Coba ubah kata kunci pencarian atau reset filter yang aktif.",
+  toolbarRight,
+  defaultPageSize = 10,
+}: {
+  data: T[];
+  columns: TableColumn<T>[];
+  getRowId: (row: T) => string;
+  searchPlaceholder?: string;
+  searchMatcher?: (row: T, query: string) => boolean;
+  filters?: FilterDef[];
+  filterMatcher?: (row: T, activeFilters: Record<string, string>) => boolean;
+  bulkActions?: BulkAction<T>[];
+  exportFilename?: string;
+  onRowClick?: (row: T) => void;
+  isLoading?: boolean;
+  error?: unknown;
+  onRetry?: () => void;
+  emptyTitle?: string;
+  emptyDescription?: string;
+  toolbarRight?: React.ReactNode;
+  defaultPageSize?: number;
+}) {
+  const globalFetching = useIsFetching();
+  const effectiveLoading = isLoading || (data.length === 0 && globalFetching > 0);
+  const [search, setSearch] = useState("");
+  const [activeFilters, setActiveFilters] = useState<Record<string, string>>({});
+  const [sortKey, setSortKey] = useState<string | null>(null);
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(defaultPageSize);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return data.filter((row) => {
+      if (q && searchMatcher && !searchMatcher(row, q)) return false;
+      if (filterMatcher && !filterMatcher(row, activeFilters)) return false;
+      return true;
+    });
+  }, [data, search, searchMatcher, activeFilters, filterMatcher]);
+
+  const sorted = useMemo(() => {
+    if (!sortKey) return filtered;
+    const col = columns.find((c) => c.key === sortKey);
+    if (!col?.sortValue) return filtered;
+    const copy = [...filtered];
+    copy.sort((a, b) => {
+      const va = col.sortValue!(a);
+      const vb = col.sortValue!(b);
+      if (typeof va === "number" && typeof vb === "number") {
+        return sortDir === "asc" ? va - vb : vb - va;
+      }
+      return sortDir === "asc"
+        ? String(va).localeCompare(String(vb), "id")
+        : String(vb).localeCompare(String(va), "id");
+    });
+    return copy;
+  }, [filtered, sortKey, sortDir, columns]);
+
+  const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const paged = useMemo(
+    () => sorted.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [sorted, safePage, pageSize],
+  );
+
+  function toggleSort(key: string) {
+    if (sortKey === key) {
+      setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+    } else {
+      setSortKey(key);
+      setSortDir("asc");
+    }
+  }
+
+  const pageIds = paged.map(getRowId);
+  const allPageSelected = pageIds.length > 0 && pageIds.every((id) => selectedIds.has(id));
+
+  function toggleSelectAllPage() {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allPageSelected) {
+        pageIds.forEach((id) => next.delete(id));
+      } else {
+        pageIds.forEach((id) => next.add(id));
+      }
+      return next;
+    });
+  }
+
+  function toggleRow(id: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  const selectedRows = useMemo(
+    () => sorted.filter((r) => selectedIds.has(getRowId(r))),
+    [sorted, selectedIds, getRowId],
+  );
+
+  const hasFilterActive = search.trim() !== "" || Object.values(activeFilters).some((v) => v && v !== "ALL");
+
+  return (
+    <div className="overflow-hidden rounded-2xl border border-black/[0.06] bg-white shadow-xs">
+      {/* Filter & Search Toolbar */}
+      <div className="flex flex-col gap-2.5 border-b border-black/[0.06] px-3.5 py-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-1 flex-wrap items-center gap-2.5">
+          {searchMatcher && (
+            <div className="relative min-w-[230px] flex-1 sm:max-w-xs">
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-black/40" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
+                placeholder={searchPlaceholder}
+                className="h-8 w-full rounded-lg border border-transparent bg-black/[0.05] pr-3 pl-8 text-[13px] text-[#1D1D1F] placeholder:text-black/40 focus:bg-white"
+              />
+            </div>
+          )}
+
+          {filters.map((f) => (
+            <select
+              key={f.key}
+              aria-label={f.label}
+              value={activeFilters[f.key] ?? "ALL"}
+              onChange={(e) => {
+                setActiveFilters((prev) => ({ ...prev, [f.key]: e.target.value }));
+                setPage(1);
+              }}
+              className="h-8 rounded-md border border-black/[0.1] bg-white px-2.5 text-[12.5px] text-[#1D1D1F] shadow-xs"
+            >
+              <option value="ALL">{f.label}: Semua</option>
+              {f.options.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          ))}
+
+          {hasFilterActive && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearch("");
+                setActiveFilters({});
+                setPage(1);
+              }}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[12px] font-medium text-[#007AFF] hover:bg-[#007AFF]/[0.08]"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>Reset</span>
+            </button>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {toolbarRight}
+          <button
+            type="button"
+            onClick={() => exportRowsToCSV(exportFilename, columns, sorted)}
+            disabled={sorted.length === 0}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-black/[0.1] bg-white px-2.5 text-[12.5px] font-medium text-[#1D1D1F] shadow-xs transition hover:bg-black/[0.03] disabled:opacity-50"
+          >
+            <Download className="h-3.5 w-3.5 text-black/55" />
+            <span>Export CSV</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Bulk Action Bar */}
+      {bulkActions.length > 0 && selectedRows.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#CCE4FF] bg-[#E6F2FF] px-4 py-2.5">
+          <span className="text-[12.5px] font-semibold text-[#004A99]">
+            {formatNumber(selectedRows.length)} item dipilih
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {bulkActions.map((ba) => (
+              <button
+                key={ba.label}
+                type="button"
+                onClick={() => ba.onExecute(selectedRows, () => setSelectedIds(new Set()))}
+                className={cn(
+                  "h-8 rounded-lg px-3 text-[12px] font-semibold transition",
+                  ba.tone === "danger"
+                    ? "bg-[#DC2626] text-white hover:bg-[#B91C1C]"
+                    : "bg-[#007AFF] text-white hover:bg-[#0062CC]",
+                )}
+              >
+                {ba.label}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => setSelectedIds(new Set())}
+              className="h-8 rounded-lg px-2.5 text-[12px] font-medium text-[#475569] hover:bg-white/70"
+            >
+              Batalkan
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Loading / Error / Empty / Table States */}
+      {effectiveLoading ? (
+        <div className="flex flex-col items-center justify-center gap-2 py-16 text-[#64748B]">
+          <LoaderCircle className="h-6 w-6 animate-spin text-[#007AFF]" />
+          <p className="text-[13px] font-medium">Memuat data...</p>
+        </div>
+      ) : error ? (
+        <div className="flex flex-col items-center justify-center gap-3 py-14 text-center">
+          <TriangleAlert className="h-7 w-7 text-[#DC2626]" />
+          <div>
+            <p className="text-[14px] font-bold text-[#0F172A]">Gagal memuat data</p>
+            <p className="mt-0.5 text-[12.5px] text-[#64748B]">Periksa koneksi layanan API lalu coba kembali.</p>
+          </div>
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="h-9 rounded-xl bg-[#007AFF] px-4 text-[12.5px] font-semibold text-white hover:bg-[#0062CC]"
+            >
+              Coba Lagi
+            </button>
+          )}
+        </div>
+      ) : sorted.length === 0 ? (
+        <div className="flex flex-col items-center justify-center gap-2 py-16 text-center">
+          <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#F1F5F9] text-[#64748B]">
+            <Inbox className="h-5 w-5" />
+          </span>
+          <p className="mt-1 text-[14px] font-bold text-[#0F172A]">{emptyTitle}</p>
+          <p className="max-w-sm text-[12.5px] text-[#64748B]">{emptyDescription}</p>
+        </div>
+      ) : (
+        <>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[780px] border-collapse text-left">
+              <thead>
+                <tr className="border-b border-black/[0.08] bg-white text-[11.5px] font-semibold text-[#6E6E73]">
+                  {bulkActions.length > 0 && (
+                    <th className="w-10 py-3 pr-1 pl-4">
+                      <input
+                        type="checkbox"
+                        checked={allPageSelected}
+                        onChange={toggleSelectAllPage}
+                        aria-label="Pilih semua baris di halaman ini"
+                        className="h-4 w-4 rounded border-[#CBD5E1] accent-[#007AFF]"
+                      />
+                    </th>
+                  )}
+                  {columns.map((col) => {
+                    const sortable = !!col.sortValue;
+                    const active = sortKey === col.key;
+                    return (
+                      <th
+                        key={col.key}
+                        className={cn(
+                          "px-4 py-2",
+                          col.align === "right" ? "text-right" : col.align === "center" ? "text-center" : "text-left",
+                        )}
+                      >
+                        {sortable ? (
+                          <button
+                            type="button"
+                            onClick={() => toggleSort(col.key)}
+                            className={cn(
+                              "inline-flex items-center gap-1 font-semibold hover:text-[#1D1D1F]",
+                              active ? "text-[#1D1D1F]" : "text-[#6E6E73]",
+                            )}
+                          >
+                            <span>{col.header}</span>
+                            {active ? (
+                              sortDir === "asc" ? (
+                                <ArrowUp className="h-3.5 w-3.5" />
+                              ) : (
+                                <ArrowDown className="h-3.5 w-3.5" />
+                              )
+                            ) : (
+                              <ArrowUpDown className="h-3 w-3 opacity-45" />
+                            )}
+                          </button>
+                        ) : (
+                          col.header
+                        )}
+                      </th>
+                    );
+                  })}
+                </tr>
+              </thead>
+              <tbody className="text-[13px] text-[#1D1D1F]">
+                {paged.map((row) => {
+                  const id = getRowId(row);
+                  const checked = selectedIds.has(id);
+                  return (
+                    <tr
+                      key={id}
+                      onClick={onRowClick ? () => onRowClick(row) : undefined}
+                      className={cn(
+                        // Alternating rows, as in macOS tables.
+                        "transition-colors odd:bg-white even:bg-[#F5F5F7]",
+                        onRowClick ? "cursor-pointer hover:!bg-[#007AFF]/[0.07]" : "hover:!bg-black/[0.03]",
+                        checked && "!bg-[#007AFF]/[0.12]",
+                      )}
+                    >
+                      {bulkActions.length > 0 && (
+                        <td className="py-3 pr-1 pl-4" onClick={(e) => e.stopPropagation()}>
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleRow(id)}
+                            aria-label={`Pilih ${id}`}
+                            className="h-4 w-4 rounded border-[#CBD5E1] accent-[#007AFF]"
+                          />
+                        </td>
+                      )}
+                      {columns.map((col) => (
+                        <td
+                          key={col.key}
+                          className={cn(
+                            "px-4 py-2.5 align-middle",
+                            col.align === "right"
+                              ? "text-right tabular-nums"
+                              : col.align === "center"
+                                ? "text-center"
+                                : "text-left",
+                          )}
+                        >
+                          {col.render(row)}
+                        </td>
+                      ))}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Pagination Footer */}
+          <div className="flex flex-col items-center justify-between gap-3 border-t border-black/[0.06] px-4 py-2.5 text-[12px] text-[#6E6E73] sm:flex-row">
+            <div className="flex items-center gap-2">
+              <span>
+                Menampilkan{" "}
+                <strong className="font-semibold text-[#0F172A]">
+                  {formatNumber((safePage - 1) * pageSize + 1)}–
+                  {formatNumber(Math.min(safePage * pageSize, sorted.length))}
+                </strong>{" "}
+                dari <strong className="font-semibold text-[#0F172A]">{formatNumber(sorted.length)}</strong> baris
+              </span>
+              <select
+                aria-label="Jumlah baris per halaman"
+                value={pageSize}
+                onChange={(e) => {
+                  setPageSize(Number(e.target.value));
+                  setPage(1);
+                }}
+                className="ml-2 h-7 rounded-md border border-black/[0.1] bg-white px-2 text-[12px] text-[#1D1D1F] shadow-xs"
+              >
+                <option value={10}>10 / hal</option>
+                <option value={25}>25 / hal</option>
+                <option value={50}>50 / hal</option>
+              </select>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={safePage <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-black/[0.1] bg-white text-black/60 shadow-xs hover:bg-black/[0.03] disabled:opacity-40"
+                aria-label="Halaman sebelumnya"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <span className="px-2 font-semibold text-[#0F172A]">
+                Hal {safePage} / {totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={safePage >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-black/[0.1] bg-white text-black/60 shadow-xs hover:bg-black/[0.03] disabled:opacity-40"
+                aria-label="Halaman berikutnya"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+export function EnterprisePreviewBanner({
+  moduleName,
+  productionAlternative,
+}: {
+  moduleName: string;
+  productionAlternative?: { label: string; href: string };
+}) {
+  return (
+    <div className="flex flex-col justify-between gap-2 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-4 py-3 text-[12.5px] text-[#92400E] sm:flex-row sm:items-center">
+      <div>
+        <span className="mr-2 inline-block rounded-md bg-[#F59E0B] px-2 py-0.5 text-[10.5px] font-extrabold uppercase tracking-wide text-white">
+          Preview · Segera Hadir
+        </span>
+        <span className="font-medium">
+          Modul <b>{moduleName}</b> saat ini berjalan sebagai simulasi antarmuka (prototipe WMS bin-level). Perubahan di
+          layar ini belum disimpan ke server maupun memotong saldo gudang.
+        </span>
+      </div>
+      {productionAlternative && (
+        <a
+          href={productionAlternative.href}
+          className="shrink-0 rounded-lg border border-[#F59E0B]/40 bg-white px-3 py-1.5 text-[12px] font-bold text-[#92400E] hover:bg-[#FEF3C7]"
+        >
+          {productionAlternative.label} →
+        </a>
+      )}
+    </div>
+  );
+}

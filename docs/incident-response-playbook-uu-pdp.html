@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SENTRIX (PROViO Suite) — Playbook Respons Insiden &amp; Notifikasi 3×24 Jam UU PDP</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --soft: #64748b;
+      --primary: #007aff;
+      --primary-bg: #eff6ff;
+      --ok: #059669;
+      --ok-bg: #ecfdf5;
+      --warn: #d97706;
+      --warn-bg: #fffbeb;
+      --bad: #dc2626;
+      --bad-bg: #fef2f2;
+      --purple: #7c3aed;
+      --purple-bg: #f5f3ff;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.64;
+      font-size: 14px;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 285px 1fr;
+      min-height: 100vh;
+    }
+    aside {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      background: #0b1220;
+      color: #cbd5e1;
+      padding: 22px 16px;
+      border-right: 1px solid #1e293b;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding-bottom: 16px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid #1e293b;
+    }
+    .brand-badge {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #dc2626, #f97316);
+      color: #fff;
+      font-weight: 800;
+      font-size: 13px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .brand h1 { margin: 0; font-size: 14.5px; color: #fff; }
+    .brand p { margin: 0; font-size: 11px; color: #94a3b8; }
+    .nav-group {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #64748b;
+      margin: 14px 0 5px 10px;
+    }
+    aside nav a {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 10px;
+      margin-bottom: 2px;
+      border-radius: 8px;
+      color: #cbd5e1;
+      text-decoration: none;
+      font-size: 12.3px;
+      transition: background 0.15s, color 0.15s;
+    }
+    aside nav a:hover { background: #1e293b; color: #fff; }
+    aside nav a .tag {
+      font-family: ui-monospace, Menlo, monospace;
+      font-size: 10.5px;
+      color: #fca5a5;
+    }
+    main {
+      padding: 34px 44px 80px;
+      max-width: 1220px;
+    }
+    .hero {
+      background: linear-gradient(135deg, #0f172a 0%, #7f1d1d 55%, #dc2626 100%);
+      color: #fff;
+      border-radius: 18px;
+      padding: 32px 36px;
+      margin-bottom: 26px;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
+    }
+    .eyebrow {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      background: rgba(255, 255, 255, 0.16);
+      padding: 4px 11px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+    .hero h2 { margin: 0 0 8px; font-size: 25px; line-height: 1.28; }
+    .hero p { margin: 0; color: #fee2e2; max-width: 880px; font-size: 14px; }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-top: 22px;
+    }
+    .kpi {
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+    .kpi .lbl { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em; color: #fecaca; }
+    .kpi .val { font-size: 19px; font-weight: 800; margin-top: 2px; color: #fff; }
+    .kpi .sub { font-size: 11px; color: #fee2e2; }
+
+    section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 26px 30px;
+      margin-bottom: 22px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+    }
+    .sec-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .sec-head h3 {
+      margin: 0;
+      font-size: 18px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .sec-num {
+      display: inline-grid;
+      place-items: center;
+      min-width: 34px;
+      height: 28px;
+      padding: 0 8px;
+      border-radius: 8px;
+      background: var(--bad-bg);
+      color: var(--bad);
+      font-size: 12px;
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+    .sec-sub { margin: 4px 0 0; color: var(--soft); font-size: 13px; }
+
+    h4 { margin: 16px 0 8px; font-size: 14.5px; color: #1e293b; }
+    p { margin: 6px 0 10px; }
+    ul, ol { margin: 6px 0 10px; padding-left: 20px; }
+    li { margin-bottom: 5px; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      background: #f1f5f9;
+      color: #0f172a;
+      padding: 1.5px 5px;
+      border-radius: 5px;
+      border: 1px solid #e2e8f0;
+    }
+    pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 14px 16px;
+      border-radius: 12px;
+      overflow-x: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      line-height: 1.55;
+      margin: 10px 0;
+    }
+    table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 12.8px; }
+    th, td { text-align: left; padding: 9px 11px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th {
+      background: var(--surface-alt);
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #334155;
+    }
+    tr:last-child td { border-bottom: none; }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .b-ok { background: var(--ok-bg); color: var(--ok); border: 1px solid #a7f3d0; }
+    .b-warn { background: var(--warn-bg); color: var(--warn); border: 1px solid #fde68a; }
+    .b-bad { background: var(--bad-bg); color: var(--bad); border: 1px solid #fecaca; }
+    .b-info { background: var(--primary-bg); color: var(--primary); border: 1px solid #bfdbfe; }
+    .b-purple { background: var(--purple-bg); color: var(--purple); border: 1px solid #ddd6fe; }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    .card {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      background: #fff;
+    }
+    .card-soft {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      background: var(--surface-alt);
+    }
+    .callout-law {
+      border-left: 4px solid #dc2626;
+      background: #fef2f2;
+      padding: 13px 16px;
+      border-radius: 0 10px 10px 0;
+      font-size: 13px;
+      margin: 12px 0;
+    }
+    .template-box {
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      border-radius: 12px;
+      padding: 18px 20px;
+      font-size: 13px;
+    }
+    footer {
+      text-align: center;
+      color: var(--soft);
+      font-size: 12px;
+      margin-top: 32px;
+    }
+    @media (max-width: 1024px) {
+      .layout { grid-template-columns: 1fr; }
+      aside { position: static; height: auto; }
+      main { padding: 20px; }
+      .kpi-grid, .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <aside>
+      <div class="brand">
+        <div class="brand-badge">CSIRT</div>
+        <div>
+          <h1>SENTRIX · PROViO</h1>
+          <p>SOP Respons Insiden &amp; UU PDP</p>
+        </div>
+      </div>
+      <nav>
+        <div class="nav-group">Dasar Hukum &amp; Ruang Lingkup</div>
+        <a href="#dasar-hukum"><span>01 · Mandat UU PDP &amp; ISO 27001</span><span class="tag">Pasal 46</span></a>
+        <a href="#klasifikasi"><span>02 · Klasifikasi Severitas</span><span class="tag">SEV 1–4</span></a>
+        <a href="#raci"><span>03 · Tim CSIRT &amp; Matriks RACI</span><span class="tag">DPO</span></a>
+
+        <div class="nav-group">Alur SLA 3×24 Jam (72 Jam)</div>
+        <a href="#sla-72h"><span>04 · Peta Waktu 3×24 Jam</span><span class="tag">&le;72 Jam</span></a>
+        <a href="#runbook-teknis"><span>05 · Runbook Isolasi SENTRIX</span><span class="tag">CLI/SQL</span></a>
+        <a href="#forensik"><span>06 · Bukti Forensik &amp; Audit Log</span><span class="tag">A.5.28</span></a>
+
+        <div class="nav-group">Notifikasi &amp; Pemulihan</div>
+        <a href="#template-notifikasi"><span>07 · Template Resmi UU PDP</span><span class="tag">Wajib</span></a>
+        <a href="#post-incident"><span>08 · Post-Incident &amp; Retensi PII</span><span class="tag">A.5.27</span></a>
+      </nav>
+    </aside>
+
+    <main>
+      <header class="hero">
+        <span class="eyebrow">Standard Operating Procedure · ISO/IEC 27001:2022 A.5.24–A.5.28 &amp; UU No. 27/2022</span>
+        <h2>Playbook Respons Insiden Keamanan Informasi &amp; Protokol Notifikasi Kebocoran Data 3×24 Jam (UU PDP)</h2>
+        <p>
+          Panduan operasional darurat bagi tim Engineering, Keamanan Informasi (CSIRT), Pejabat Pelaksana Pelindungan Data Pribadi (DPO),
+          dan Manajemen SENTRIX dalam menangani insiden keamanan siber serta memenuhi kewajiban pemberitahuan tertulis maksimal
+          <strong>3×24 jam (72 jam)</strong> sesuai Undang-Undang Nomor 27 Tahun 2022 tentang Pelindungan Data Pribadi.
+        </p>
+        <div class="kpi-grid">
+          <div class="kpi">
+            <div class="lbl">Batas Waktu UU PDP</div>
+            <div class="val">&le; 3×24 Jam</div>
+            <div class="sub">Pasal 46 Ayat (1) &amp; (2)</div>
+          </div>
+          <div class="kpi">
+            <div class="lbl">Target Triase Awal</div>
+            <div class="val">&le; 30 Menit</div>
+            <div class="sub">Sejak alert / laporan diterima</div>
+          </div>
+          <div class="kpi">
+            <div class="lbl">Target Containment</div>
+            <div class="val">&le; 2 Jam</div>
+            <div class="sub">Isolasi sesi, token &amp; kunci vault</div>
+          </div>
+          <div class="kpi">
+            <div class="lbl">Minimisasi PII Aktif</div>
+            <div class="val">90 Hari</div>
+            <div class="sub">Auto-scrub <code>orders.raw_payload</code></div>
+          </div>
+        </div>
+      </header>
+
+      <!-- SECTION 1 -->
+      <section id="dasar-hukum">
+        <div class="sec-head">
+          <div>
+            <h3><span class="sec-num">01</span> Dasar Hukum UU No. 27/2022 (UU PDP) &amp; Peran SENTRIX</h3>
+            <p class="sec-sub">Kewajiban hukum Pengendali Data Pribadi (Seller/Merchant) dan Prosesor Data Pribadi (Platform SENTRIX).</p>
+          </div>
+          <span class="badge b-bad">Kepatuhan Wajib</span>
+        </div>
+
+        <div class="callout-law">
+          <strong>Pasal 46 Ayat (1) &amp; (2) UU No. 27 Tahun 2022 tentang Pelindungan Data Pribadi:</strong><br />
+          Dalam hal terjadi kegagalan Pelindungan Data Pribadi, Pengendali Data Pribadi wajib menyampaikan pemberitahuan secara tertulis paling lambat
+          <strong>3×24 (tiga kali dua puluh empat) jam</strong> kepada: <strong>(1) Subjek Data Pribadi</strong> dan <strong>(2) Lembaga Pelindungan Data Pribadi / Kementerian Komunikasi dan Digital (Komdigi)</strong>.
+          Pemberitahuan wajib paling sedikit memuat: <em>(a) Data Pribadi yang terungkap, (b) kapan dan bagaimana Data Pribadi terungkap, dan (c) upaya penanganan dan pemulihan oleh Pengendali Data Pribadi</em>.
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <h4>SENTRIX sebagai Pengendali Data (Data Controller)</h4>
+            <ul>
+              <li>Data akun pengguna langsung platform SENTRIX: alamat email pemilik/anggota toko (<code>users.email</code>), identitas OAuth Google (<code>user_identities</code>), log aktivitas (<code>audit_logs</code>), dan sesi (<code>sessions</code>).</li>
+              <li><strong>Kewajiban bila bocor</strong>: SENTRIX wajib melapor langsung secara tertulis kepada pengguna terdampak dan Lembaga PDP / Komdigi dalam &le; 3×24 jam.</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h4>SENTRIX sebagai Prosesor Data (Data Processor)</h4>
+            <ul>
+              <li>Data pesanan pembeli akhir milik Seller/Tenant dari Shopee &amp; Loopa (<code>orders.buyer_username</code>, kota/provinsi pengiriman, dan <code>orders.raw_payload</code> sebelum masa retensi 90 hari berakhir).</li>
+              <li><strong>Kewajiban bila bocor</strong>: SENTRIX wajib memberitahu Seller/Tenant terdampak paling lambat <strong>&le; 24 jam</strong> sejak terkonfirmasi agar Seller memiliki waktu cukup memenuhi batas 3×24 jam kepada pembeli dan Lembaga PDP.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 2 -->
+      <section id="klasifikasi">
+        <div class="sec-head">
+          <div>
+            <h3><span class="sec-num">02</span> Klasifikasi Tingkat Keparahan Insiden (Severity Matrix)</h3>
+            <p class="sec-sub">Kriteria penentuan level insiden dan pemicu arloji hitung mundur 3×24 jam (72-Hour Breach Clock).</p>
+          </div>
+          <span class="badge b-info">ISO 27001 A.5.25</span>
+        </div>
+
+        <table>
+          <thead>
+            <tr>
+              <th style="width:12%">Level</th>
+              <th style="width:28%">Indikator pada Sistem SENTRIX</th>
+              <th style="width:16%">SLA Respons</th>
+              <th>Status Notifikasi 3×24 Jam UU PDP</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="badge b-bad">SEV-1 · Kritis</span></td>
+              <td>Eksfiltrasi tabel <code>users</code>, <code>orders</code>, atau <code>channel_credentials</code>; kompromi kunci <code>SENTRIX_CREDENTIAL_KEYS</code>; akses lintas-tenant terbukti (kebocoran data milik tenant lain); kompromi server database produksi.</td>
+              <td>Triase &le; 15 mnt<br />Containment &le; 1 jam</td>
+              <td><strong>WAJIB AKTIF</strong> — Hitung mundur 72 jam dimulai sejak kegagalan pelindungan data terkonfirmasi (<em>Time of Confirmation / T0</em>).</td>
+            </tr>
+            <tr>
+              <td><span class="badge b-warn">SEV-2 · Tinggi</span></td>
+              <td>Kompromi satu akun <code>OWNER</code> tenant akibat pencurian sesi/kredensial; kebocoran satu token OAuth toko Shopee/Loopa; lonjakan abnormal mutasi stok massal tanpa otorisasi.</td>
+              <td>Triase &le; 30 mnt<br />Containment &le; 2 jam</td>
+              <td><strong>WAJIB BILA ADA PII TERUNGKAP</strong> — Notifikasi ke pemilik tenant segera (&le; 12 jam) dan Lembaga PDP (&le; 72 jam) bila PII ikut terekspos.</td>
+            </tr>
+            <tr>
+              <td><span class="badge b-info">SEV-3 · Sedang</span></td>
+              <td>Serangan brute-force login masif yang diblokir rate limiter; kegagalan verifikasi tanda tangan webhook Shopee berulang; celah keamanan ditemukan sebelum dieksploitasi.</td>
+              <td>Triase &le; 2 jam<br />Mitigasi &le; 24 jam</td>
+              <td>Tidak memicu pelaporan eksternal apabila terverifikasi <strong>0 baris Data Pribadi terungkap</strong> (catat di log insiden internal).</td>
+            </tr>
+            <tr>
+              <td><span class="badge b-ok">SEV-4 · Rendah</span></td>
+              <td>Percobaan akses <code>403 Forbidden</code> oleh anggota internal toko; temuan pemindaian dependensi non-eksploitabel.</td>
+              <td>Triase &le; 1 hari kerja</td>
+              <td>Tidak memerlukan notifikasi eksternal; ditindaklanjuti melalui backlog pemeliharaan rutin.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- SECTION 3 -->
+      <section id="raci">
+        <div class="sec-head">
+          <div>
+            <h3><span class="sec-num">03</span> Struktur Tim Respons Insiden (CSIRT) &amp; Matriks RACI</h3>
+            <p class="sec-sub">Pembagian komando agar proses isolasi teknis dan pelaporan hukum berjalan paralel tanpa hambatan.</p>
+          </div>
+          <span class="badge b-purple">ISO 27001 A.5.24</span>
+        </div>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Peran Tim</th>
+              <th>Tanggung Jawab Utama saat Insiden SEV-1 / SEV-2</th>
+              <th>Wewenang Eksekusi</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Incident Commander (IC)</strong><br />CTO / Head of Engineering</td>
+              <td>Memimpin ruang komando insiden (War Room), menetapkan level SEV, menyetujui penghentian layanan sementara (kill-switch) bila diperlukan.</td>
+              <td>Otorisasi isolasi produksi &amp; rotasi kunci master vault.</td>
+            </tr>
+            <tr>
+              <td><strong>Data Protection Officer (DPO)</strong><br />Pejabat Pelaksana PDP &amp; Legal</td>
+              <td>Menilai dampak terhadap Subjek Data Pribadi, mengawasi arloji 3×24 jam, menyusun dan mengirimkan surat resmi ke Lembaga PDP/Komdigi, BSSN, dan Subjek Data.</td>
+              <td>Persetujuan akhir naskah pemberitahuan tertulis Pasal 46.</td>
+            </tr>
+            <tr>
+              <td><strong>AppSec &amp; Backend Lead</strong><br />Tim Go API &amp; Worker</td>
+              <td>Menutup vektor serangan, mencabut sesi &amp; token OAuth terdampak, memutar kunci <code>AES-256-GCM</code> / <code>ECDH P-256</code>, dan menambal kode.</td>
+              <td>Deploy hotfix darurat &amp; eksekusi skrip pencabutan kredensial.</td>
+            </tr>
+            <tr>
+              <td><strong>DBA &amp; Infrastructure Lead</strong><br />Database &amp; Cloud Ops</td>
+              <td>Mengamankan snapshot forensik disk/WAL PostgreSQL sebelum perubahan, memutus akses jaringan penyerang, serta memulihkan data bersih (PITR).</td>
+              <td>Isolasi firewall, rotasi password DB, snapshot bukti forensik.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- SECTION 4 -->
+      <section id="sla-72h">
+        <div class="sec-head">
+          <div>
+            <h3><span class="sec-num">04</span> Peta Waktu Operasional 3×24 Jam (72-Hour Breach Notification Timeline)</h3>
+            <p class="sec-sub">Tahapan jam-demi-jam sejak kegagalan pelindungan data terdeteksi hingga pemberitahuan resmi terkirim.</p>
+          </div>
+          <span class="badge b-bad">Batas Maksimum: Jam ke-72</span>
+        </div>
+
+        <table>
+          <thead>
+            <tr>
+              <th style="width:18%">Jendela Waktu</th>
+              <th style="width:22%">Fase ISO 27001 / NIST</th>
+              <th>Daftar Tindakan Wajib (Checklist)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Jam 00:00 – 02:00</strong><br /><span class="badge b-bad">Deteksi &amp; Triase</span></td>
+              <td>Detection, Triage &amp; Declaration (A.5.25)</td>
+              <td>
+                1. Catat waktu tepat insiden ditemukan dan waktu terkonfirmasi sebagai pelanggaran data (<strong>T0</strong>).<br />
+                2. Buka kanal War Room terbatas, tunjuk <em>Incident Commander</em> dan <em>DPO</em>.<br />
+                3. Amankan bukti awal (log <code>slog</code>, <code>audit_logs</code>, snapshot volume DB) <strong>sebelum</strong> me-restart container/proses (rantai bukti ISO A.5.28).
+              </td>
+            </tr>
+            <tr>
+              <td><strong>Jam 02:00 – 12:00</strong><br /><span class="badge b-warn">Containment</span></td>
+              <td>Containment &amp; Credential Revocation (A.5.26)</td>
+              <td>
+                1. Hentikan kebocoran aktif: blokir IP/kredensial penyerang, cabut seluruh sesi aktif (<code>sessions.revoked_at = now()</code>).<br />
+                2. Putuskan atau rotasi token OAuth Shopee &amp; Partner Key Loopa yang berpotensi terdampak.<br />
+                3. Rotasi kunci aktif vault <code>SENTRIX_CREDENTIAL_ACTIVE_KEY</code> dan kunci amplop login <code>SENTRIX_LOGIN_PAYLOAD_PRIVATE_KEY</code>.
+              </td>
+            </tr>
+            <tr>
+              <td><strong>Jam 12:00 – 36:00</strong><br /><span class="badge b-info">Forensik &amp; Cakupan</span></td>
+              <td>Root Cause &amp; Data Subject Impact Analysis</td>
+              <td>
+                1. Telusuri melalui <code>correlation_id</code> / <code>X-Request-ID</code> daftar pasti <code>merchant_id</code>, pengguna, dan rentang pesanan yang diakses.<br />
+                2. Klasifikasikan jenis Data Pribadi yang terungkap (Data Pribadi Umum: nama/email/username vs Data Pribadi Spesifik: data keuangan/escrow).<br />
+                3. Apabila menyangkut data pesanan milik Seller Tenant (SENTRIX sebagai Prosesor Data), kirim pemberitahuan awal ke <code>OWNER</code> Seller paling lambat <strong>Jam ke-24</strong>.
+              </td>
+            </tr>
+            <tr>
+              <td><strong>Jam 36:00 – 60:00</strong><br /><span class="badge b-purple">Eradikasi &amp; Draf</span></td>
+              <td>Eradication, Patching &amp; Legal Drafting</td>
+              <td>
+                1. Deploy patch permanen beserta regression test otomatis untuk menutup celah keamanan.<br />
+                2. DPO menyusun pemberitahuan tertulis resmi sesuai 4 unsur Pasal 46 ayat (2) UU PDP.<br />
+                3. Siapkan saluran bantuan khusus (helpdesk insiden &amp; kontak DPO) bagi Subjek Data/Tenant untuk bertanya atau melapor dampak lanjutan.
+              </td>
+            </tr>
+            <tr>
+              <td><strong>Jam 60:00 – &le;72:00</strong><br /><span class="badge b-ok">Notifikasi Resmi</span></td>
+              <td>Mandatory Regulatory &amp; Subject Notification</td>
+              <td>
+                1. Kirimkan pemberitahuan tertulis resmi kepada <strong>Lembaga Pelindungan Data Pribadi / Kementerian Komunikasi dan Digital (Komdigi)</strong> (serta koordinasi BSSN bila berdampak sistem elektronik strategis).<br />
+                2. Kirimkan pemberitahuan tertulis individual melalui email terdaftar kepada seluruh <strong>Subjek Data Pribadi / Pemilik Tenant</strong> terdampak sebelum <strong>Jam ke-72:00</strong>.<br />
+                3. Arsipkan tanda terima elektronik &amp; timestamp pengiriman sebagai bukti kepatuhan hukum.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- SECTION 5 -->
+      <section id="runbook-teknis">
+        <div class="sec-head">
+          <div>
+            <h3><span class="sec-num">05</span> Runbook Teknis Isolasi Darurat pada Infrastruktur SENTRIX</h3>
+            <p class="sec-sub">Perintah siap-pakai bagi tim On-Call untuk menghentikan akses tidak sah dalam hitungan menit.</p>
+          </div>
+          <span class="badge b-bad">Emergency Playbook</span>
+        </div>
+
+        <h4>A. Pencabutan Massal Seluruh Sesi Login (Darurat Global / Per-Tenant)</h4>
+        <pre>-- 1. Darurat Per-Tenant (ganti UUID dengan merchant_id terdampak):
+UPDATE sessions
+SET revoked_at = now()
+WHERE merchant_id = '00000000-0000-0000-0000-000000000000'
+  AND revoked_at IS NULL;
+
+-- 2. Darurat Global (paksa login ulang seluruh pengguna di semua tenant):
+UPDATE sessions SET revoked_at = now() WHERE revoked_at IS NULL;
+DELETE FROM oauth_states WHERE used_at IS NULL;</pre>
+
+        <h4>B. Pemutusan Darurat Koneksi Kanal Marketplace &amp; Jeda Worker</h4>
+        <pre>-- Jeda penarikan &amp; pengiriman otomatis serta tandai akun kanal terdampak untuk re-otorisasi:
+UPDATE channel_accounts
+SET connection_status = 'DISCONNECTED', updated_at = now()
+WHERE merchant_id = '00000000-0000-0000-0000-000000000000';
+
+UPDATE sync_jobs
+SET status = 'CANCELLED', finished_at = now(), error_summary = 'Emergency security containment'
+WHERE status IN ('PENDING', 'PROCESSING')
+  AND merchant_id = '00000000-0000-0000-0000-000000000000';</pre>
+
+        <h4>C. Rotasi Kunci Vault AES-256-GCM Tanpa Kehilangan Pembacaan Data Lama</h4>
+        <pre># 1. Buat kunci 32-byte baru (k2):
+openssl rand -base64 32
+
+# 2. Tambahkan k2 ke key-ring dan jadikan k2 sebagai kunci aktif di secret manager / .env:
+SENTRIX_CREDENTIAL_ACTIVE_KEY=k2
+SENTRIX_CREDENTIAL_KEYS=k1:&lt;base64_lama&gt;,k2:&lt;base64_baru&gt;
+
+# 3. Rotasi kunci privat ECDH P-256 pembungkus payload login/password:
+SENTRIX_LOGIN_PAYLOAD_SEED=&lt;seed_acak_baru_minimal_32_byte&gt;
+SENTRIX_AUTH_REQUIRE_ENCRYPTION=true</pre>
+      </section>
+
+      <!-- SECTION 6 -->
+      <section id="forensik">
+        <div class="sec-head">
+          <div>
+            <h3><span class="sec-num">06</span> Akuisisi Bukti Forensik &amp; Kueri Investigasi Audit Log</h3>
+            <p class="sec-sub">Memenuhi kontrol ISO/IEC 27001:2022 A.5.28 (Collection of Evidence) untuk penelusuran cakupan data.</p>
+          </div>
+          <span class="badge b-info">Forensics Ready</span>
+        </div>
+
+        <pre>-- Lacak seluruh aktivitas mutasi &amp; percobaan akses yang ditolak (403) dalam rentang waktu insiden:
+SELECT created_at AT TIME ZONE 'Asia/Jakarta' AS waktu_wib,
+       merchant_id::text,
+       actor_user_id::text,
+       actor_type,
+       action,
+       entity_type,
+       entity_id::text,
+       correlation_id::text,
+       after_state
+FROM audit_logs
+WHERE created_at BETWEEN $1 AND $2
+ORDER BY created_at ASC;</pre>
+        <ul>
+          <li><strong>Aturan Preservasi Bukti</strong>: Ekspor hasil kueri beserta file log JSON <code>cmd/api</code> dan <code>cmd/worker</code> ke penyimpanan objek <em>Write-Once-Read-Many (WORM)</em> dan hitung nilai hash <code>SHA-256</code> atas setiap berkas bukti beserta berita acara waktu akuisisi.</li>
+        </ul>
+      </section>
+
+      <!-- SECTION 7 -->
+      <section id="template-notifikasi">
+        <div class="sec-head">
+          <div>
+            <h3><span class="sec-num">07</span> Template Resmi Pemberitahuan Tertulis Pelanggaran Data Pribadi (&le; 3×24 Jam)</h3>
+            <p class="sec-sub">Disusun sesuai syarat minimum wajib Pasal 46 Ayat (2) UU Nomor 27 Tahun 2022.</p>
+          </div>
+          <span class="badge b-ok">Sesuai Pasal 46 Ayat (2)</span>
+        </div>
+
+        <div class="template-box">
+          <p><strong>Nomor Dokumen:</strong> [NOMOR/DPO-SENTRIX/BULAN/TAHUN]<br />
+          <strong>Sifat:</strong> Penting &amp; Segera (Pemberitahuan Pelindungan Data Pribadi — Maks. 3×24 Jam)<br />
+          <strong>Kepada Yth.:</strong> [Lembaga Pelindungan Data Pribadi — Kementerian Komunikasi dan Digital RI / Subjek Data Pribadi / Pemilik Tenant]<br />
+          <strong>Perihal:</strong> Pemberitahuan Tertulis Kejadian Kegagalan Pelindungan Data Pribadi pada Sistem SENTRIX</p>
+
+          <hr style="border:none; border-top:1px solid #cbd5e1; margin:12px 0;" />
+
+          <p>Dengan hormat,</p>
+          <p>
+            Merujuk pada ketentuan Pasal 46 Undang-Undang Nomor 27 Tahun 2022 tentang Pelindungan Data Pribadi (UU PDP), bersama ini kami menyampaikan
+            pemberitahuan resmi secara tertulis mengenai insiden keamanan informasi yang berdampak pada Data Pribadi dengan rincian sebagai berikut:
+          </p>
+
+          <ol>
+            <li>
+              <strong>Data Pribadi yang Terungkap (Pasal 46 ayat (2) huruf a):</strong><br />
+              Kategori data yang terdampak meliputi: <em>[Contoh: alamat email akun pengguna / username pembeli marketplace pada periode tanggal X s.d. Y sebanyak N baris]</em>.
+              Kami memastikan bahwa <strong>kata sandi akun tersimpan dalam bentuk hash kriptografis PBKDF2-HMAC-SHA256 (600.000 iterasi)</strong>,
+              kunci API marketplace terenkripsi <strong>AES-256-GCM</strong>, serta pesanan yang telah melewati masa retensi 90 hari telah melalui proses
+              penyamaran otomatis (pseudonimisasi &amp; penghapusan alamat detail).
+            </li>
+            <li>
+              <strong>Kapan dan Bagaimana Data Pribadi Terungkap (Pasal 46 ayat (2) huruf b):</strong><br />
+              Insiden terjadi pada <em>[Tanggal &amp; Jam WIB]</em> dan terkonfirmasi oleh tim keamanan kami pada <em>[Tanggal &amp; Jam WIB — T0]</em>,
+              yang disebabkan oleh <em>[uraian ringkas vektor teknis yang terverifikasi]</em>.
+            </li>
+            <li>
+              <strong>Upaya Penanganan dan Pemulihan yang Telah Dilakukan (Pasal 46 ayat (2) huruf c):</strong><br />
+              <ul>
+                <li>Mengisolasi komponen terdampak dan menutup celah akses pada <em>[Tanggal &amp; Jam WIB]</em> (&le; 2 jam sejak terkonfirmasi);</li>
+                <li>Mencabut seluruh sesi aktif, memutar kunci enkripsi kriptografi server, dan mewajibkan otorisasi ulang kanal yang terdampak;</li>
+                <li>Melakukan audit menyeluruh atas log forensik untuk memastikan tidak ada aktivitas lanjutan yang tidak sah.</li>
+              </ul>
+            </li>
+            <li>
+              <strong>Langkah Perlindungan yang Disarankan bagi Pengguna / Tenant:</strong><br />
+              Kami menyarankan Anda untuk segera memperbarui kata sandi melalui menu <code>Settings &gt; Keamanan</code>, memeriksa daftar akun kanal pada menu
+              <code>Integrations</code>, serta mewaspadai pesan/tautan mencurigakan (phishing) yang mengatasnamakan SENTRIX/PROViO.
+            </li>
+          </ol>
+
+          <p>
+            <strong>Narahubung Pejabat Pelaksana Pelindungan Data Pribadi (DPO):</strong><br />
+            Nama: [Nama DPO SENTRIX] · Email: <code>dpo@provio.id</code> / <code>security@provio.id</code> · Hotline Darurat 24/7: [Nomor Kontak]
+          </p>
+        </div>
+      </section>
+
+      <!-- SECTION 8 -->
+      <section id="post-incident">
+        <div class="sec-head">
+          <div>
+            <h3><span class="sec-num">08</span> Evaluasi Pasca-Insiden (ISO A.5.27) &amp; Kebijakan Retensi PII Otomatis (ISO A.5.34)</h3>
+            <p class="sec-sub">Pencegahan berulang dan minimalisasi dampak kebocoran melalui penghapusan PII otomatis pada tabel <code>orders</code>.</p>
+          </div>
+          <span class="badge b-ok">Aktif di Kode Produksi</span>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <h4>Kontrol Teknis Minimisasi Dampak (A.5.34) yang Telah Aktif</h4>
+            <ul>
+              <li><strong>Auto-Scrubbing PII &gt; 90 Hari</strong> (<code>postgres/pii_retention.go</code> &amp; migrasi <code>0041_orders_pii_retention.up.sql</code>): Pesanan berstatus final (<code>COMPLETED</code>, <code>CANCELLED</code>, <code>RETURNED</code>) yang berusia lebih dari <code>SENTRIX_PII_RETENTION_DAYS</code> (default 90 hari) secara otomatis menyamarkan <code>buyer_username</code> menjadi pseudonim per-tenant (<code>usr-&lt;12hex&gt;</code>) dan menghapus seluruh atribut alamat/telepon/email dari <code>orders.raw_payload</code>, serta mencatat bukti eksekusi <code>ORDER_PII_RETENTION_SCRUBBED</code> ke <code>audit_logs</code>.</li>
+              <li><strong>Live Display Masking (&lt; 90 Hari)</strong>: Respons API <code>GET /api/v1/orders</code> melewati <code>SanitizeOrderPayloadForDisplay</code> sehingga alamat jalan lengkap dan nomor telepon di dalam <code>raw_payload</code> disamarkan saat ditampilkan ke klien.</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h4>Kewajiban Post-Incident Review (Maks. H+5 Hari Kerja)</h4>
+            <ul>
+              <li>Menyelenggarakan rapat <em>Blameless Post-Mortem</em> paling lambat 5 hari kerja setelah insiden ditutup.</li>
+              <li>Memperbarui Risk Register di <code>docs/owasp-top10-iso-27001-review.html</code> dan menambahkan automated security test agar vektor serupa tidak pernah terulang di rilis berikutnya.</li>
+              <li>Menjalankan simulasi <em>Tabletop Exercise</em> kebocoran data 3×24 jam minimal setiap 6 bulan sekali bersama tim Engineering, Ops, dan Legal/DPO.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <footer>
+        Playbook Respons Insiden &amp; Kepatuhan Notifikasi 3×24 Jam UU No. 27/2022 (UU PDP) · SENTRIX Omnichannel ERP &amp; PROViO Suite · Desember 2026
+      </footer>
+    </main>
+  </div>
+</body>
+</html>

@@ -1,0 +1,262 @@
+package repositories
+
+import (
+	"context"
+	"time"
+
+	"sentrix/api/internal/domain/ledger"
+)
+
+// ---------------------------------------------------------------------------
+// Master data
+// ---------------------------------------------------------------------------
+
+type Warehouse struct {
+	ID        string
+	Code      string
+	Name      string
+	Status    string
+	CreatedAt time.Time
+}
+
+type VariantInput struct {
+	SKU         string
+	Barcode     string
+	ImageURL    string
+	Attributes  map[string]string
+	Unit        string
+	WeightGrams *int
+	LengthMM    *int
+	WidthMM     *int
+	HeightMM    *int
+}
+
+type CategoryNode struct {
+	ID            string         `json:"id"`
+	ParentID      string         `json:"parent_id,omitempty"`
+	Code          string         `json:"code"`
+	Name          string         `json:"name"`
+	Slug          string         `json:"slug"`
+	Icon          string         `json:"icon,omitempty"`
+	Color         string         `json:"color,omitempty"`
+	Level         int            `json:"level"`
+	SortOrder     int            `json:"sort_order"`
+	IsLeaf        bool           `json:"is_leaf"`
+	IsActive      bool           `json:"is_active"`
+	Subcategories []CategoryNode `json:"subcategories,omitempty"`
+}
+
+type RegenerateSKUsResult struct {
+	ProductsClassified int `json:"products_classified"`
+	ParentSKUsUpdated  int `json:"parent_skus_updated"`
+	VariantSKUsUpdated int `json:"variant_skus_updated"`
+}
+
+type VariantCostPriceUpdate struct {
+	VariantID string  `json:"variant_id,omitempty"`
+	SKU       string  `json:"sku,omitempty"`
+	ParentSKU string  `json:"parent_sku,omitempty"`
+	CostPrice float64 `json:"cost_price"`
+}
+
+type VariantCostPriceResult struct {
+	Updated  int      `json:"updated"`
+	NotFound []string `json:"not_found"`
+}
+
+type ProductInput struct {
+	InternalSKU   string
+	Name          string
+	Barcode       string
+	ImageURL      string
+	Brand         string
+	Category      string
+	Subcategory   string
+	CategoryID    string
+	SubcategoryID string
+	CategoryCode  string
+	UOM           string
+	ProductType   string
+	TrackingType  string
+	Variants      []VariantInput
+}
+
+type VariantView struct {
+	ID          string
+	ProductID   string
+	SKU         string
+	Barcode     string
+	ImageURL    string
+	Attributes  map[string]string
+	Unit        string
+	WeightGrams *int
+	LengthMM    *int
+	WidthMM     *int
+	HeightMM    *int
+	Status      string
+}
+
+type ProductView struct {
+	ID            string
+	InternalSKU   string
+	Name          string
+	Barcode       string
+	ImageURL      string
+	Brand         string
+	Category      string
+	Subcategory   string
+	CategoryID    string
+	SubcategoryID string
+	CategoryCode  string
+	UOM           string
+	ProductType   string
+	TrackingType  string
+	Status        string
+	CreatedAt     time.Time
+	Variants      []VariantView
+}
+
+type MasterDataRepository interface {
+	CreateWarehouse(ctx context.Context, merchantID, code, name string) (Warehouse, error)
+	ListWarehouses(ctx context.Context, merchantID string) ([]Warehouse, error)
+	ListCategories(ctx context.Context) ([]CategoryNode, error)
+	UpsertCategories(ctx context.Context, roots []CategoryNode) (int, error)
+	ReclassifyAndRegenerateSKUs(ctx context.Context, merchantID string) (RegenerateSKUsResult, error)
+	BulkUpdateVariantCostPrices(ctx context.Context, merchantID string, items []VariantCostPriceUpdate) (VariantCostPriceResult, error)
+	CreateProduct(ctx context.Context, merchantID string, in ProductInput) (ProductView, error)
+	ListProducts(ctx context.Context, merchantID, afterSKU string, limit int) ([]ProductView, error)
+	GetProduct(ctx context.Context, merchantID, productID string) (ProductView, error)
+	// FindVariantBySKU returns ErrNotFound for an unknown SKU.
+	FindVariantBySKU(ctx context.Context, merchantID, sku string) (VariantView, error)
+}
+
+// ---------------------------------------------------------------------------
+// Ledger
+// ---------------------------------------------------------------------------
+
+type MovementInput struct {
+	WarehouseID     string
+	VariantID       string
+	Type            ledger.MovementType
+	Quantity        int
+	Deltas          ledger.Deltas
+	ReferenceType   string
+	ReferenceID     string
+	IdempotencyKey  string
+	ActorType       string // USER, SYSTEM, CHANNEL
+	ActorID         string
+	Reason          string
+	ReversesEntryID string
+	CorrelationID   string
+}
+
+type LedgerEntry struct {
+	ID              string
+	WarehouseID     string
+	WarehouseCode   string
+	VariantID       string
+	SKU             string
+	ProductName     string
+	VariantName     string
+	Type            ledger.MovementType
+	Quantity        int
+	Deltas          ledger.Deltas
+	OnHandAfter     int
+	ReservedAfter   int
+	DamagedAfter    int
+	ReferenceType   string
+	ReferenceID     string
+	IdempotencyKey  string
+	ActorType       string
+	ActorID         string
+	Reason          string
+	ReversesEntryID string
+	ReversedBy      string
+	CreatedAt       time.Time
+}
+
+type BalanceView struct {
+	WarehouseID   string
+	WarehouseCode string
+	VariantID     string
+	SKU           string
+	ledger.Balance
+	UpdatedAt time.Time
+}
+
+type LedgerFilter struct {
+	SKU         string
+	WarehouseID string
+	Before      *time.Time
+	Limit       int
+}
+
+// BalanceCheck runs with the locked balance before move i is applied and can
+// reject the whole operation.
+type BalanceCheck func(i int, before ledger.Balance) error
+
+type ReservationInput struct {
+	MerchantID     string
+	WarehouseID    string
+	VariantID      string
+	OrderRef       string
+	ChannelCode    string
+	StoreID        string
+	Quantity       int
+	ExpiresAt      time.Time
+	IdempotencyKey string
+	ActorType      string
+	ActorID        string
+}
+
+type ReservationView struct {
+	ID            string
+	WarehouseID   string
+	WarehouseCode string
+	VariantID     string
+	SKU           string
+	OrderRef      string
+	ChannelCode   string
+	StoreID       string
+	Quantity      int
+	Status        string
+	ExpiresAt     time.Time
+	CreatedAt     time.Time
+	FinishedAt    *time.Time
+	// Marketplace order holds: order number and status, managed automatically.
+	OrderSN      string
+	OrderStatus  string
+	OrderManaged bool
+	ProductName  string
+	VariantName  string
+}
+
+type ReservationFilter struct {
+	Status   string
+	OrderRef string
+	Limit    int
+}
+
+type LedgerRepository interface {
+	// Post writes all moves atomically and updates balances, the snapshot
+	// projection and the outbox. If the first move's idempotency key was used
+	// before, the existing entries are returned with replayed=true.
+	Post(ctx context.Context, merchantID string, moves []MovementInput, check BalanceCheck) (entries []LedgerEntry, replayed bool, err error)
+	GetEntry(ctx context.Context, merchantID, entryID string) (LedgerEntry, error)
+	ListEntries(ctx context.Context, merchantID string, f LedgerFilter) ([]LedgerEntry, error)
+	ListBalances(ctx context.Context, merchantID, sku string, limit int) ([]BalanceView, error)
+	SetSafetyStock(ctx context.Context, merchantID, warehouseID, variantID string, qty int) (BalanceView, error)
+
+	// Reserve atomically checks availability and holds stock (SALES_RESERVATION).
+	Reserve(ctx context.Context, in ReservationInput) (res ReservationView, replayed bool, err error)
+	// Transition moves a PENDING reservation to COMMITTED, RELEASED or EXPIRED.
+	// Repeating the same target is a no-op.
+	Transition(ctx context.Context, merchantID, reservationID, to, actorType, actorID string) (ReservationView, error)
+	DueReservations(ctx context.Context, now time.Time, limit int) ([]ReservationRef, error)
+	ListReservations(ctx context.Context, merchantID string, f ReservationFilter) ([]ReservationView, error)
+}
+
+type ReservationRef struct {
+	ID         string
+	MerchantID string
+}

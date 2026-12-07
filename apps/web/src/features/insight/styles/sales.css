@@ -1,0 +1,457 @@
+/* PROViO Insight > Penjualan. Scoped to .pv-scope like the other Insight styles. */
+
+.pv-scope .pv-topbar-btn.pv-topbar-btn--primary {
+  border-color: #007aff;
+  background: #007aff;
+  color: #fff;
+  box-shadow: 0 1px 2px rgba(0, 122, 255, 0.35);
+}
+
+.pv-scope .pv-topbar-btn.pv-topbar-btn--primary:hover {
+  background: #0070eb;
+}
+
+.pv-scope .pv-topbar-btn.pv-topbar-btn--primary:active {
+  background: #0062cc;
+}
+
+.pv-scope .pv-spin {
+  animation: spin 0.9s linear infinite;
+}
+
+.pv-scope .pv-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.pv-scope .pv-sales {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Sync status strip */
+.pv-scope .pv-sales-sync {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid rgba(52, 199, 89, 0.25);
+  border-radius: 12px;
+  background: rgba(52, 199, 89, 0.08);
+}
+
+.pv-scope .pv-sales-sync.is-pending {
+  border-color: rgba(255, 149, 0, 0.3);
+  background: rgba(255, 149, 0, 0.08);
+}
+
+.pv-scope .pv-sales-sync-dot {
+  width: 8px;
+  height: 8px;
+  margin-top: 5px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: #34c759;
+}
+
+.pv-scope .pv-sales-sync.is-pending .pv-sales-sync-dot {
+  background: #ff9500;
+}
+
+.pv-scope .pv-sales-sync-text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #3a3a3c;
+}
+
+.pv-scope .pv-sales-sync-text strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: #1d1d1f;
+}
+
+.pv-scope .pv-sales-link {
+  color: #007aff;
+  font-weight: 500;
+}
+
+.pv-scope .pv-sales-link:hover {
+  text-decoration: underline;
+}
+
+.pv-scope .pv-sales-notice {
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.pv-scope .pv-sales-notice.is-success {
+  background: rgba(0, 122, 255, 0.08);
+  color: #0050b3;
+}
+
+.pv-scope .pv-sales-notice.is-error {
+  background: rgba(255, 59, 48, 0.08);
+  color: #c4221b;
+}
+
+/* KPI tiles */
+.pv-scope .pv-sales-kpis {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.pv-scope .pv-sales-kpi {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.pv-scope .pv-sales-kpi-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: #6e6e73;
+}
+
+.pv-scope .pv-sales-kpi-value {
+  overflow: hidden;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: #1d1d1f;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pv-scope .pv-sales-kpi-hint {
+  font-size: 11px;
+  color: #8e8e93;
+}
+
+/* Cards */
+.pv-scope .pv-sales-card {
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.pv-scope .pv-sales-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+.pv-scope .pv-sales-search {
+  display: flex;
+  min-width: 240px;
+  flex: 1 1 280px;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  border-radius: 8px;
+  background: #fff;
+  color: #8e8e93;
+}
+
+.pv-scope .pv-sales-search:focus-within,
+.pv-scope .pv-sales-date input:focus {
+  border-color: #007aff;
+  box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.2);
+}
+
+.pv-scope .pv-sales-search input {
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  background: transparent;
+  font-size: 13px;
+  color: #1d1d1f;
+  outline: none;
+}
+
+.pv-scope .pv-sales-date {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #6e6e73;
+}
+
+.pv-scope .pv-sales-date input {
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  border-radius: 8px;
+  background: #fff;
+  font-size: 13px;
+  color: #1d1d1f;
+  outline: none;
+}
+
+/* Table */
+.pv-scope .pv-sales-table-wrap {
+  overflow-x: auto;
+  transition: opacity 0.15s ease;
+}
+
+.pv-scope .pv-sales-table-wrap.is-loading {
+  opacity: 0.55;
+}
+
+.pv-scope .pv-sales-table {
+  width: 100%;
+  min-width: 920px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.pv-scope .pv-sales-table th {
+  padding: 10px 16px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+  background: #fafafa;
+  font-size: 11.5px;
+  font-weight: 600;
+  text-align: left;
+  color: #6e6e73;
+  white-space: nowrap;
+}
+
+.pv-scope .pv-sales-table td {
+  padding: 10px 16px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+  vertical-align: top;
+  color: #1d1d1f;
+}
+
+.pv-scope .pv-sales-table tbody tr:nth-child(even) td {
+  background: #fbfbfd;
+}
+
+.pv-scope .pv-sales-table tbody tr:hover td {
+  background: rgba(0, 122, 255, 0.04);
+}
+
+.pv-scope .pv-sales-table .is-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pv-scope .pv-sales-sn {
+  display: block;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.pv-scope .pv-sales-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: #8e8e93;
+}
+
+.pv-scope .pv-sales-nowrap {
+  white-space: nowrap;
+}
+
+.pv-scope .pv-sales-product {
+  max-width: 340px;
+}
+
+.pv-scope .pv-sales-pname {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.pv-scope .pv-sales-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 40px 16px;
+  font-size: 13px;
+  text-align: center;
+  color: #6e6e73;
+}
+
+.pv-scope .pv-sales-empty.is-error {
+  color: #c4221b;
+}
+
+.pv-scope .pv-sales-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 16px;
+  font-size: 12.5px;
+  color: #6e6e73;
+}
+
+.pv-scope .pv-sales-pager div {
+  display: flex;
+  gap: 8px;
+}
+
+/* Ads report card */
+
+
+
+
+
+/* The native file input is hidden; a button-styled label opens it. */
+
+
+
+@media (max-width: 1200px) {
+  .pv-scope .pv-sales-kpis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .pv-scope .pv-sales-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pv-scope .pv-sales-kpi-value {
+    font-size: 16px;
+  }
+
+  .pv-scope .pv-sales-search {
+    min-width: 0;
+    flex-basis: 100%;
+  }
+}
+
+.pv-scope .pv-sales-sync {
+  align-items: center;
+}
+
+.pv-scope .pv-sales-sync-text {
+  flex: 1;
+}
+
+.pv-scope .pv-sales-sync-error {
+  font-weight: 600;
+  color: #c4221b;
+}
+
+/* Data completeness panel */
+.pv-scope .pv-dq {
+  padding: 16px;
+}
+
+.pv-scope .pv-dq-head h2 {
+  margin: 0 0 2px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #1d1d1f;
+}
+
+.pv-scope .pv-dq-head p {
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  color: #6e6e73;
+}
+
+.pv-scope .pv-dq-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 24px;
+  list-style: none;
+}
+
+.pv-scope .pv-dq-row {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 0;
+  border-top: 1px solid rgba(0, 0, 0, 0.05);
+}
+
+.pv-scope .pv-dq-label {
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+  font-weight: 500;
+  color: #1d1d1f;
+}
+
+.pv-scope .pv-dq-meter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pv-scope .pv-dq-bar {
+  position: relative;
+  height: 6px;
+  flex: 1;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.06);
+}
+
+.pv-scope .pv-dq-bar span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 999px;
+}
+
+.pv-scope .pv-dq-bar .is-good { background: #34c759; }
+.pv-scope .pv-dq-bar .is-warn { background: #ff9500; }
+.pv-scope .pv-dq-bar .is-bad { background: #ff3b30; }
+
+.pv-scope .pv-dq-value {
+  min-width: 128px;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.pv-scope .pv-dq-value.is-good { color: #248a3d; }
+.pv-scope .pv-dq-value.is-warn { color: #c93400; }
+.pv-scope .pv-dq-value.is-bad { color: #c4221b; }
+
+.pv-scope .pv-dq-fix {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #6e6e73;
+}
+
+@media (max-width: 900px) {
+  .pv-scope .pv-dq-list {
+    grid-template-columns: 1fr;
+  }
+}

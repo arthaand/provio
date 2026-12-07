@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SENTRIX — Review Fitur Sync Settings</title>
+<style>
+  :root { --bg:#f8fafc; --card:#fff; --border:#e2e8f0; --text:#0f172a; --muted:#64748b; --primary:#155eef;
+    --ok:#059669; --okbg:#ecfdf5; --warn:#d97706; --warnbg:#fffbeb; --bad:#dc2626; --badbg:#fef2f2; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",sans-serif; background:var(--bg); color:var(--text); line-height:1.65; font-size:14.5px; }
+  main { max-width:1080px; margin:0 auto; padding:36px 28px 72px; }
+  .hero { background:linear-gradient(135deg,#0b1220,#1d4ed8); color:#fff; border-radius:18px; padding:30px 34px; margin-bottom:26px; }
+  .hero small { text-transform:uppercase; letter-spacing:.1em; font-weight:700; font-size:11px; color:#bfdbfe; }
+  .hero h1 { margin:8px 0 8px; font-size:26px; }
+  .hero p { margin:0; color:#dbeafe; }
+  .kpis { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-top:20px; }
+  .kpi { background:rgba(255,255,255,.1); border:1px solid rgba(255,255,255,.18); border-radius:12px; padding:10px 14px; }
+  .kpi b { display:block; font-size:20px; }
+  .kpi span { font-size:11px; color:#bfdbfe; text-transform:uppercase; }
+  section { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:24px 28px; margin-bottom:22px; }
+  h2 { margin:0 0 4px; font-size:19px; }
+  .sub { margin:0 0 16px; color:var(--muted); font-size:13.5px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; margin-top:10px; }
+  th,td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--border); vertical-align:top; }
+  th { background:#f1f5f9; font-size:11.5px; text-transform:uppercase; letter-spacing:.04em; color:#334155; }
+  code { font-family:ui-monospace,Menlo,monospace; font-size:12.5px; background:#f1f5f9; padding:1px 5px; border-radius:5px; }
+  .b { display:inline-block; padding:2px 9px; border-radius:999px; font-size:11px; font-weight:700; white-space:nowrap; }
+  .ok { background:var(--okbg); color:var(--ok); } .warn { background:var(--warnbg); color:var(--warn); } .bad { background:var(--badbg); color:var(--bad); }
+  .grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
+  .card { border:1px solid var(--border); border-radius:12px; padding:16px; }
+  .card h3 { margin:0 0 6px; font-size:15px; }
+  .callout { border-left:4px solid var(--primary); background:#eff6ff; padding:12px 16px; border-radius:0 10px 10px 0; margin:12px 0; font-size:13.5px; }
+  .callout.warn { border-left-color:var(--warn); background:var(--warnbg); }
+  pre { background:#0f172a; color:#e2e8f0; padding:14px 16px; border-radius:12px; overflow-x:auto; font-size:12.5px; }
+  ul { margin:6px 0; padding-left:20px; } li { margin-bottom:4px; }
+  @media (max-width:860px){ .kpis,.grid3{ grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="hero">
+    <small>Feature Review · /sync/settings · 2026-12-06</small>
+    <h1>Review Fitur Sync Settings</h1>
+    <p>Evaluasi UI, kontrak API, dan sejauh mana setiap pengaturan benar-benar dijalankan oleh SyncHub engine (Go API) untuk sinkronisasi Sentrix ⇄ Shopee ⇄ Loopa.</p>
+    <div class="kpis">
+      <div class="kpi"><span>Pengaturan di UI</span><b>11</b></div>
+      <div class="kpi"><span>Sudah Berfungsi</span><b>7</b></div>
+      <div class="kpi"><span>Sebagian</span><b>2</b></div>
+      <div class="kpi"><span>Belum Dijalankan</span><b>2</b></div>
+    </div>
+  </div>
+
+  <section>
+    <h2>1. Ringkasan</h2>
+    <p class="sub">Gambaran umum fitur dan kesimpulan review.</p>
+    <p>Halaman <code>/sync/settings</code> (<code>apps/web/src/features/synchub/sync-settings-view.tsx</code>) menyimpan aturan per scope <code>GLOBAL</code> (Semua Toko), <code>SHOPEE</code>, dan <code>LOOPA</code> melalui <code>GET/PUT /api/v1/sync-hub/settings</code>. Aturan disimpan di tabel <code>sync_settings</code> dan <code>sync_field_mappings</code>, lalu dibaca oleh SyncHub engine (<code>services/api/internal/application/synchub/engine.go</code>) dan scheduler di <code>cmd/api/main.go</code>.</p>
+    <div class="callout">
+      <b>Kesimpulan:</b> Mode sinkronisasi (Manual / Terjadwal / Otomatis), retry, backoff, rate limit, dan aturan konflik sudah dijalankan oleh backend. Pilihan <b>Sinkronisasi Stok → "Cek selisih dulu sebelum kirim"</b> dan toggle <b>Data Produk yang Disinkronkan</b> (termasuk Harga Jual) masih tersimpan saja dan belum memengaruhi proses sync.
+    </div>
+  </section>
+
+  <section>
+    <h2>2. Matriks Pengaturan vs Implementasi Backend</h2>
+    <p class="sub">Status tiap kontrol di UI terhadap kode yang benar-benar menjalankannya.</p>
+    <table>
+      <thead><tr><th>Pengaturan (UI)</th><th>Field</th><th>Status</th><th>Perilaku di Backend</th></tr></thead>
+      <tbody>
+        <tr><td>Mode Sinkronisasi · Manual</td><td><code>sync_mode=MANUAL</code></td><td><span class="b ok">BERFUNGSI</span></td><td>Tidak ada auto-sync maupun terjadwal. Sync hanya dari tombol di <code>/sync/inventory</code>, <code>/sync/products</code>, atau Approve Fix di Reconciliation.</td></tr>
+        <tr><td>Mode Sinkronisasi · Otomatis</td><td><code>sync_mode=AUTO</code> + <code>auto_sync_enabled</code></td><td><span class="b ok">BERFUNGSI</span></td><td><code>TriggerAutoInventorySync</code> berjalan saat ada mutasi gudang atau order baru (setelah stok dipotong di ledger). Route dipilih otomatis: Shopee, Loopa, atau All Channels.</td></tr>
+        <tr><td>Mode Sinkronisasi · Terjadwal</td><td><code>sync_mode=SCHEDULED</code></td><td><span class="b ok">BERFUNGSI</span></td><td><code>RunScheduledSyncTick</code> dicek tiap 1 menit (dengan advisory lock), lalu menjalankan FULL inventory sync sesuai interval.</td></tr>
+        <tr><td>Jadwal Rutin (10m – Harian)</td><td><code>sync_interval_minutes</code>, <code>scheduled_cron</code></td><td><span class="b warn">SEBAGIAN</span></td><td>Interval memakai <code>menit_unix % interval == 0</code>. Opsi "Harian" berjalan pada 00:00 UTC (07:00 WIB), bukan 02:00 seperti cron <code>0 2 * * *</code>. Field <code>scheduled_cron</code> tidak dibaca.</td></tr>
+        <tr><td>Fallback Semua Toko</td><td>scope <code>GLOBAL</code></td><td><span class="b ok">BERFUNGSI</span></td><td><code>effectiveChannelSyncRule</code> memakai aturan GLOBAL jika channel belum punya baris sendiri. Tetapi saat ini UI selalu menyimpan ketiga scope, jadi aturan channel selalu menang.</td></tr>
+        <tr><td>Sinkronisasi Stok</td><td><code>inventory_sync_rule</code></td><td><span class="b bad">BELUM</span></td><td>Opsi <code>RECONCILE_BEFORE_PUSH</code> tidak dibaca engine. Push stok selalu langsung (<code>WAREHOUSE_TO_SENTRIX_TO_CHANNEL</code>).</td></tr>
+        <tr><td>Jika Ada Data Berbeda</td><td><code>conflict_resolution_rule</code></td><td><span class="b ok">BERFUNGSI</span></td><td>Dipakai saat import produk inbound. <code>MANUAL_REVIEW</code> membuat konflik di <code>/sync/history?tab=conflicts</code> dan menahan propagasi.</td></tr>
+        <tr><td>Data Produk yang Disinkronkan</td><td><code>sync_field_mappings[].enabled</code></td><td><span class="b bad">BELUM</span></td><td>Toggle disimpan tetapi engine memakai <code>selected_fields</code> dari job (atau default). Mematikan "Harga Jual" di sini tidak mencegah harga ikut terkirim.</td></tr>
+        <tr><td>Harga Jual (GLOBAL)</td><td><code>sync_selling_price</code></td><td><span class="b warn">SEBAGIAN</span></td><td>Tersimpan, tetapi tidak dibaca saat membangun payload produk.</td></tr>
+        <tr><td>Maks. Coba Ulang</td><td><code>max_retries</code></td><td><span class="b ok">BERFUNGSI</span></td><td>Batas percobaan per item sebelum status FAILED.</td></tr>
+        <tr><td>Jeda Ulang (detik)</td><td><code>backoff_base_seconds</code></td><td><span class="b ok">BERFUNGSI</span></td><td>Exponential backoff per item (<code>BackoffDelay</code>, maks 5 menit).</td></tr>
+        <tr><td>Batas Request / Menit</td><td><code>rate_limit_per_minute</code></td><td><span class="b ok">BERFUNGSI</span></td><td><code>ChannelRateLimiter.Wait</code> per channel. Limiter ada di memori proses, jadi tidak dibagi antar replica.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>3. Alur Eksekusi per Mode</h2>
+    <p class="sub">Urutan proses setelah pengaturan disimpan.</p>
+    <div class="grid3">
+      <div class="card"><h3>Manual</h3><ul><li>Seller memilih SKU dan arah di <code>/sync/inventory</code>.</li><li>Job <code>SELECTIVE</code>/<code>FULL</code> masuk ke antrean.</li><li>Worker memproses dengan retry/backoff/rate limit.</li></ul></div>
+      <div class="card"><h3>Otomatis</h3><ul><li>Order masuk (polling 45 detik) atau ada mutasi gudang.</li><li>Stok dipotong atomik di <code>inventory_ledger</code> (idempoten).</li><li>Varian yang terpengaruh di-push ke channel yang mode-nya AUTO.</li></ul></div>
+      <div class="card"><h3>Terjadwal</h3><ul><li>Ticker 1 menit + <code>pg_try_advisory_lock</code>.</li><li>Jika interval jatuh tempo, jalankan FULL inventory sync.</li><li>Idempotency key per menit mencegah job ganda.</li></ul></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>4. Temuan UX &amp; Validasi</h2>
+    <p class="sub">Masalah yang dapat membingungkan seller atau memicu konfigurasi yang salah.</p>
+    <table>
+      <thead><tr><th>#</th><th>Prioritas</th><th>Temuan</th><th>Rekomendasi</th></tr></thead>
+      <tbody>
+        <tr><td>U1</td><td><span class="b bad">TINGGI</span></td><td>Opsi "Cek selisih dulu sebelum kirim" dan toggle field tampil seolah aktif padahal belum dijalankan.</td><td>Jalankan di engine (lihat bagian 5) atau beri label "Segera hadir".</td></tr>
+        <tr><td>U2</td><td><span class="b warn">SEDANG</span></td><td>Default LOOPA = <code>AUTO</code> di frontend, sedangkan default backend = <code>KEEP_SENTRIX</code>/MANUAL. Seller baru bisa langsung mengaktifkan auto-push tanpa sadar setelah klik Simpan.</td><td>Samakan default ke <code>MANUAL</code> dan tampilkan konfirmasi saat beralih ke Otomatis.</td></tr>
+        <tr><td>U3</td><td><span class="b warn">SEDANG</span></td><td>Tab "Semua Toko" tidak benar-benar mewarisi ke channel karena tiap channel selalu tersimpan.</td><td>Tambahkan opsi "Ikuti Semua Toko" per channel (hapus baris channel saat dipilih).</td></tr>
+        <tr><td>U4</td><td><span class="b warn">SEDANG</span></td><td>Tidak ada indikator perubahan belum disimpan; pindah halaman membuat perubahan hilang.</td><td>Tampilkan badge "Belum disimpan" + peringatan <code>beforeunload</code>.</td></tr>
+        <tr><td>U5</td><td><span class="b ok">RENDAH</span></td><td>Label "Harian" tidak menyebut jam eksekusi.</td><td>Tampilkan "Harian · 02:00 WIB" dan sesuaikan scheduler.</td></tr>
+        <tr><td>U6</td><td><span class="b ok">RENDAH</span></td><td>Input lanjutan hanya divalidasi minimum di client.</td><td>Validasi rentang di <code>SaveSyncSettings</code> (retry 1–12, backoff 1–120, rate 10–600).</td></tr>
+        <tr><td>U7</td><td><span class="b ok">RENDAH</span></td><td>Tidak ada info kapan sync terjadwal berikutnya berjalan.</td><td>Tampilkan "Sync berikutnya: HH:mm" dan "Terakhir: HH:mm" per channel.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>5. Rekomendasi Implementasi</h2>
+    <p class="sub">Langkah perbaikan agar semua pengaturan benar-benar berfungsi.</p>
+    <ol>
+      <li><b>Jalankan <code>RECONCILE_BEFORE_PUSH</code></b>: sebelum push item inventory, bandingkan <code>available</code> Sentrix dengan stok channel terakhir. Jika selisih melewati ambang (misal &gt; 0), tandai item <code>NEEDS_REVIEW</code> dan buat entri di Reconciliation, bukan langsung push.</li>
+      <li><b>Pakai <code>sync_field_mappings</code></b> saat membuat job produk: <code>selected_fields</code> = field yang diminta ∩ field yang <code>enabled</code> untuk channel tujuan. <code>selling_price</code> juga mengikuti <code>sync_selling_price</code>.</li>
+      <li><b>Scheduler berbasis cron</b>: parse <code>scheduled_cron</code> dengan zona waktu <code>Asia/Jakarta</code>, lalu simpan <code>last_scheduled_run_at</code> per channel agar tidak bergantung pada modulo menit.</li>
+      <li><b>Samakan default</b> frontend–backend ke <code>MANUAL</code> + <code>MANUAL_REVIEW</code>.</li>
+      <li><b>Distributed rate limiter</b> (Redis/PostgreSQL token bucket) jika API dijalankan lebih dari satu replica.</li>
+      <li><b>Audit log</b> perubahan pengaturan (siapa, kapan, nilai lama → baru) agar mudah ditelusuri.</li>
+    </ol>
+    <pre><code>// Contoh: filter field produk berdasarkan sync_field_mappings
+func effectiveFields(requested []string, maps []SyncFieldMappingRecord, channel string, s SyncSettingRecord) []string {
+    enabled := map[string]bool{}
+    for _, m := range maps {
+        if strings.EqualFold(m.ChannelCode, channel) &amp;&amp; m.Enabled {
+            enabled[m.SentrixField] = true
+        }
+    }
+    if !s.SyncSellingPrice { delete(enabled, "selling_price") }
+    out := []string{}
+    for _, f := range requested { if enabled[f] { out = append(out, f) } }
+    return out
+}</code></pre>
+  </section>
+
+  <section>
+    <h2>6. Skenario Uji yang Disarankan</h2>
+    <p class="sub">Checklist QA untuk memastikan setiap aturan berjalan.</p>
+    <table>
+      <thead><tr><th>Skenario</th><th>Langkah</th><th>Hasil yang Diharapkan</th></tr></thead>
+      <tbody>
+        <tr><td>Manual tidak auto-push</td><td>Set Shopee &amp; Loopa = Manual, lakukan Stock IN.</td><td>Tidak ada job baru di <code>/sync/history</code>.</td></tr>
+        <tr><td>Otomatis hanya Loopa</td><td>Shopee = Manual, Loopa = Otomatis, buat order Shopee.</td><td>Stok dipotong sekali di ledger, lalu job <code>SENTRIX_TO_LOOPA</code> SELECTIVE.</td></tr>
+        <tr><td>Terjadwal 10 menit</td><td>Set Terjadwal 10 menit, tunggu 1 interval.</td><td>Tepat 1 job FULL per interval walau API restart.</td></tr>
+        <tr><td>Konflik Manual Review</td><td>Ubah nama produk di Shopee, jalankan Shopee → Sentrix.</td><td>Konflik muncul di tab Conflict Resolution, tidak diteruskan ke Loopa.</td></tr>
+        <tr><td>Retry &amp; backoff</td><td>Matikan Loopa service, jalankan push.</td><td>Item dicoba ulang sesuai <code>max_retries</code> dengan jeda bertambah, lalu FAILED + bisa Retry.</td></tr>
+        <tr><td>Harga Jual off</td><td>Matikan Harga Jual, sync produk.</td><td><i>(Saat ini gagal)</i> harga di channel tidak boleh berubah.</td></tr>
+      </tbody>
+    </table>
+  </section>
+</main>
+</body>
+</html>

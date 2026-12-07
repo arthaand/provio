@@ -1,0 +1,505 @@
+/* PROViO Insight > ProfitOS Overview. Builds on sales.css, ad-cost.css and adengine.css. */
+
+.pv-scope .pv-pf-period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  font-size: 12.5px;
+  color: #6e6e73;
+}
+
+.pv-scope .pv-pf-period strong {
+  font-size: 14px;
+  color: #1d1d1f;
+}
+
+.pv-scope .pv-pf-no-orders {
+  padding: 10px 14px;
+  border: 1px solid rgba(0, 122, 255, 0.14);
+  border-radius: 10px;
+  background: rgba(0, 122, 255, 0.05);
+  color: #5b6472;
+  font-size: 12.5px;
+}
+
+.pv-scope .pv-pf-kpis {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.pv-scope .pv-sales-kpi.is-loss .pv-sales-kpi-value {
+  color: #c4221b;
+}
+
+.pv-scope .pv-pf-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 16px;
+}
+
+/* Profit and loss */
+.pv-scope .pv-pf-pl {
+  display: flex;
+  flex-direction: column;
+}
+
+.pv-scope .pv-pf-pl-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(80px, 1fr) 130px 56px;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 0;
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
+  font-size: 13px;
+  color: #1d1d1f;
+  font-variant-numeric: tabular-nums;
+}
+
+.pv-scope .pv-pf-pl-row:first-child {
+  border-top: 0;
+}
+
+.pv-scope .pv-pf-pl-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pv-scope .pv-pf-pl-label small {
+  font-size: 11.5px;
+  color: #8e8e93;
+}
+
+.pv-scope .pv-pf-pl-bar {
+  display: block;
+  height: 8px;
+  border-radius: 0 4px 4px 0;
+  background: rgba(118, 118, 128, 0.1);
+  overflow: hidden;
+}
+
+.pv-scope .pv-pf-pl-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 0 4px 4px 0;
+  background: #007aff;
+}
+
+.pv-scope .pv-pf-pl-bar.is-cost > span {
+  background: #8e8e93;
+}
+
+.pv-scope .pv-pf-pl-amount,
+.pv-scope .pv-pf-pl-pct {
+  text-align: right;
+}
+
+.pv-scope .pv-pf-pl-pct {
+  color: #6e6e73;
+  font-size: 12px;
+}
+
+.pv-scope .pv-pf-pl-row.is-total,
+.pv-scope .pv-pf-pl-row.is-result {
+  font-weight: 700;
+}
+
+.pv-scope .pv-pf-pl-row.is-result {
+  margin-top: 4px;
+  border-top: 2px solid rgba(0, 0, 0, 0.12);
+}
+
+.pv-scope .pv-pf-pl-row.is-result .pv-pf-pl-bar > span {
+  background: #34c759;
+}
+
+.pv-scope .pv-pf-pl-row.is-result.is-loss {
+  color: #c4221b;
+}
+
+.pv-scope .pv-pf-pl-row.is-result.is-loss .pv-pf-pl-bar > span {
+  background: #ff3b30;
+}
+
+.pv-scope .pv-pf-manage {
+  margin-top: 12px;
+}
+
+/* Trend chart */
+.pv-scope .pv-pf-bar {
+  fill: #007aff;
+  opacity: 0.35;
+}
+
+.pv-scope .pv-pf-bar.is-hover {
+  opacity: 0.6;
+}
+
+.pv-scope .pv-pf-line {
+  fill: none;
+  stroke: #1d1d1f;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.pv-scope .pv-pf-dot {
+  fill: #1d1d1f;
+  stroke: #fff;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.pv-scope .pv-pf-zero {
+  stroke: rgba(0, 0, 0, 0.25);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.pv-scope .pv-pf-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #3a3a3c;
+}
+
+.pv-scope .pv-pf-key {
+  display: inline-block;
+  width: 12px;
+  margin-left: 8px;
+}
+
+.pv-scope .pv-pf-key.is-bar {
+  height: 10px;
+  border-radius: 2px;
+  background: rgba(0, 122, 255, 0.35);
+}
+
+.pv-scope .pv-pf-key.is-line {
+  height: 2px;
+  background: #1d1d1f;
+}
+
+.pv-scope .pv-pf-name {
+  max-width: 320px;
+}
+
+@media (max-width: 1100px) {
+  .pv-scope .pv-pf-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pv-scope .pv-pf-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ---- Tidy-up ---- */
+.pv-scope .pv-pf-period {
+  justify-content: space-between;
+}
+
+.pv-scope .pv-pf-period strong {
+  font-size: 13px;
+}
+
+.pv-scope .pv-pf-callout {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid rgba(255, 149, 0, 0.3);
+  border-radius: 12px;
+  background: rgba(255, 149, 0, 0.07);
+}
+
+.pv-scope .pv-pf-callout p {
+  flex: 1;
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #3a3a3c;
+}
+
+.pv-scope .pv-pf-callout strong {
+  color: #1d1d1f;
+}
+
+.pv-scope .pv-pf-callout-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: #ff9500;
+  font-size: 13px;
+  font-weight: 800;
+  color: #fff;
+}
+
+.pv-scope .pv-pf-callout .pv-topbar-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.pv-scope .pv-pf-grid {
+  align-items: stretch;
+}
+
+.pv-scope .pv-pf-grid > section {
+  display: flex;
+  flex-direction: column;
+}
+
+.pv-scope .pv-pf-manage {
+  margin-top: auto;
+  padding-top: 12px;
+}
+
+/* Ratios: label/value rows */
+.pv-scope .pv-pf-ratios {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  margin: 0;
+}
+
+.pv-scope .pv-pf-ratios > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "dt dd" "small dd";
+  align-items: center;
+  column-gap: 12px;
+  padding: 11px 0;
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+.pv-scope .pv-pf-ratios > div:first-child {
+  border-top: 0;
+  padding-top: 2px;
+}
+
+.pv-scope .pv-pf-ratios dt {
+  grid-area: dt;
+  font-size: 13px;
+  font-weight: 600;
+  color: #1d1d1f;
+}
+
+.pv-scope .pv-pf-ratios small {
+  grid-area: small;
+  font-size: 11.5px;
+  color: #8e8e93;
+  font-variant-numeric: tabular-nums;
+}
+
+.pv-scope .pv-pf-ratios dd {
+  grid-area: dd;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: #1d1d1f;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pv-scope .pv-pf-ratios dd.is-bad {
+  color: #c4221b;
+}
+
+.pv-scope .pv-pf-ratios dd .pv-adcost-delta {
+  font-size: 11px;
+}
+
+.pv-scope .pv-pf-chart-note {
+  margin-top: 10px;
+}
+
+.pv-scope .pv-pf-line {
+  stroke: #5856d6;
+  stroke-width: 2.5;
+}
+
+.pv-scope .pv-pf-dot {
+  fill: #5856d6;
+}
+
+.pv-scope .pv-pf-key.is-line {
+  height: 3px;
+  background: #5856d6;
+}
+
+.pv-scope .pv-pf-table-head {
+  padding: 18px 20px 0;
+}
+
+.pv-scope .pv-pf-table-head .pv-ae-card-sub {
+  margin-bottom: 4px;
+}
+
+.pv-scope .pv-pf-est {
+  color: #a15600;
+  font-weight: 600;
+}
+
+@media (max-width: 760px) {
+  .pv-scope .pv-pf-callout {
+    flex-wrap: wrap;
+  }
+}
+
+.pv-scope .pv-ae-table .pv-pf-name {
+  max-width: 260px;
+}
+
+.pv-scope .pv-pf-noimg {
+  display: inline-block;
+  border: 1px dashed rgba(0, 0, 0, 0.12);
+}
+
+.pv-scope .pv-ae-table .pv-pf-name {
+  display: -webkit-box;
+  max-width: 300px;
+  overflow: hidden;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.35;
+}
+
+.pv-scope .pv-pf-basis {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #6e6e73;
+}
+
+.pv-scope .pv-pf-basis > span {
+  flex: 1 1 320px;
+}
+
+/* ---- Product Profitability ---- */
+.pv-scope .pv-ae-bar-row.is-selected {
+  background: rgba(0, 122, 255, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(0, 122, 255, 0.35);
+}
+
+.pv-scope .pv-pp-row {
+  cursor: pointer;
+}
+
+.pv-scope .pv-pp-row:hover td {
+  background: #f5f9ff;
+}
+
+.pv-scope .pv-pp-table .pv-ae-badge {
+  font-size: 10.5px;
+  padding: 1px 6px;
+}
+
+.pv-scope .pv-pp-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  background: transparent;
+}
+
+.pv-scope .pv-pp-detail h4 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: #1d1d1f;
+}
+
+.pv-scope .pv-pp-detail-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pv-scope .pv-pp-detail-img {
+  width: 64px;
+  height: 64px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  object-fit: cover;
+  background: #f2f2f7;
+}
+
+.pv-scope .pv-pp-detail-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pv-scope .pv-pp-detail-kpis {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+.pv-scope .pv-pp-detail-kpis > div,
+.pv-scope .pv-pp-detail-meta > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid rgba(0, 0, 0, 0.07);
+  border-radius: 12px;
+  background: #fafafc;
+}
+
+.pv-scope .pv-pp-detail-kpis dt,
+.pv-scope .pv-pp-detail-meta dt {
+  font-size: 12px;
+  color: #6e6e73;
+}
+
+.pv-scope .pv-pp-detail-kpis dd {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: #1d1d1f;
+  font-variant-numeric: tabular-nums;
+}
+
+.pv-scope .pv-pp-detail-kpis dd.is-bad {
+  color: #c4221b;
+}
+
+.pv-scope .pv-pp-detail-kpis small {
+  font-size: 11.5px;
+  color: #8e8e93;
+}
+
+.pv-scope .pv-pp-detail-meta {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.pv-scope .pv-pp-detail-meta dd {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #1d1d1f;
+}
+
+.pv-scope .pv-pp-pl-row {
+  grid-template-columns: minmax(0, 1fr) 120px 52px;
+}
+
+.pv-scope .pv-pp-detail .pv-topbar-btn {
+  align-self: flex-start;
+}

@@ -1,0 +1,24 @@
+DROP VIEW IF EXISTS supplier_price_histories;
+DROP VIEW IF EXISTS goods_receipt_items;
+DROP VIEW IF EXISTS goods_receipts;
+DROP VIEW IF EXISTS warehouse_transfers;
+DROP VIEW IF EXISTS channel_sync_logs;
+DROP VIEW IF EXISTS channel_products;
+DROP VIEW IF EXISTS sku_mappings;
+DROP VIEW IF EXISTS store_users;
+DROP VIEW IF EXISTS stores;
+DROP VIEW IF EXISTS seller_users;
+DROP VIEW IF EXISTS permissions;
+DROP VIEW IF EXISTS roles;
+
+DROP TABLE IF EXISTS dead_letter_events CASCADE;
+DROP TABLE IF EXISTS report_snapshots CASCADE;
+DROP TABLE IF EXISTS report_jobs CASCADE;
+DROP TABLE IF EXISTS shipment_items CASCADE;
+DROP TABLE IF EXISTS shipments CASCADE;
+DROP TABLE IF EXISTS fulfillment_orders CASCADE;
+DROP TABLE IF EXISTS order_status_histories CASCADE;
+DROP TABLE IF EXISTS order_payments CASCADE;
+DROP TABLE IF EXISTS channel_account_permissions CASCADE;
+DROP TABLE IF EXISTS store_warehouses CASCADE;
+DROP TABLE IF EXISTS store_settings CASCADE;

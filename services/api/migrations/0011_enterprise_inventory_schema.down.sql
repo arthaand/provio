@@ -1,0 +1,20 @@
+-- 0011_enterprise_inventory_schema.down.sql
+DROP VIEW IF EXISTS stock_sync_logs;
+DROP VIEW IF EXISTS stock_sync_jobs;
+DROP TABLE IF EXISTS inventory_audit_logs;
+DROP TABLE IF EXISTS inventory_forecasts;
+DROP TABLE IF EXISTS stock_reconciliations;
+DROP TABLE IF EXISTS stock_opname_items;
+DROP TABLE IF EXISTS stock_opnames;
+DROP TABLE IF EXISTS inventory_transfer_items;
+DROP TABLE IF EXISTS inventory_transfers;
+DROP TABLE IF EXISTS stock_adjustments;
+DROP TABLE IF EXISTS stock_movements;
+DROP TABLE IF EXISTS stock_allocations;
+DROP TABLE IF EXISTS channel_inventory_snapshots;
+DROP TABLE IF EXISTS channel_product_mappings;
+DROP TABLE IF EXISTS channel_accounts;
+DROP TABLE IF EXISTS sales_channels;
+DROP TABLE IF EXISTS inventory_items;
+DROP TABLE IF EXISTS warehouse_locations;
+DROP TABLE IF EXISTS product_bundles;

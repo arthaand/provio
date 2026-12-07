@@ -1,0 +1,20 @@
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+
+# macOS / OS
+.DS_Store
+
+# Node / Next.js
+node_modules/
+.next/
+*.tsbuildinfo
+
+# Go build artifacts
+/services/api/api
+/services/api/worker
+/services/api/sentrixctl
+*.exe
+*.out
+coverage.txt

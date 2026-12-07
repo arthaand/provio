@@ -1,0 +1,1173 @@
+// Package finance implements PROViO Finance (schema `finance`):
+// Cost Management (`finance.costs`, `finance.cost_categories`, `finance.calculation_types`,
+// `finance.cost_source_types`), Operational Expense Ledger (`finance.expense_entries`),
+// Marketplace Escrow & Settlement Reconciliation, and Seller/Store P&L Overview.
+package finance
+
+import (
+	"context"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+//go:embed schema.sql
+var financeSchemaSQL string
+
+var (
+	ErrNotFound     = errors.New("data keuangan tidak ditemukan")
+	ErrInvalidInput = errors.New("input keuangan tidak valid")
+)
+
+const nilSentinelUUID = "00000000-0000-0000-0000-000000000000"
+
+type Module struct {
+	pool *pgxpool.Pool
+}
+
+func New(pool *pgxpool.Pool) *Module {
+	return &Module{pool: pool}
+}
+
+// EnsureSchema applies migration 0054 idempotently at API startup.
+func EnsureSchema(ctx context.Context, pool *pgxpool.Pool) error {
+	if _, err := pool.Exec(ctx, financeSchemaSQL); err != nil {
+		return fmt.Errorf("apply PROViO Finance schema (0054): %w", err)
+	}
+	return nil
+}
+
+// Scope carries tenant & store access boundaries for every PROViO Finance query.
+type Scope struct {
+	MerchantID      string
+	StoreID         string   // Single active store UUID (or code resolved via ResolveScope)
+	AllowedStoreIDs []string // Populated when Restricted == true and StoreID == ""
+	Restricted      bool     // true when Principal has SELECTED_STORES
+}
+
+func (m *Module) ResolveStoreUUID(ctx context.Context, merchantID, raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" || strings.EqualFold(s, "ALL") || strings.EqualFold(s, "ALL_STORES") {
+		return ""
+	}
+	if s == nilSentinelUUID {
+		return s
+	}
+	var id string
+	err := m.pool.QueryRow(ctx, `
+		SELECT id::text FROM sentrix.seller_stores
+		WHERE seller_id = $1 AND (id::text = $2 OR UPPER(store_code) = UPPER($2))
+		LIMIT 1`, merchantID, s).Scan(&id)
+	if err != nil || id == "" {
+		return nilSentinelUUID
+	}
+	return id
+}
+
+func effectiveStoreUUIDs(ctx context.Context, m *Module, sc Scope) (filterByList bool, uuids []string) {
+	if sc.StoreID != "" {
+		resolved := m.ResolveStoreUUID(ctx, sc.MerchantID, sc.StoreID)
+		if resolved == nilSentinelUUID {
+			return true, []string{}
+		}
+		return true, []string{resolved}
+	}
+	if sc.Restricted {
+		clean := make([]string, 0, len(sc.AllowedStoreIDs))
+		for _, raw := range sc.AllowedStoreIDs {
+			r := m.ResolveStoreUUID(ctx, sc.MerchantID, raw)
+			if r != "" && r != nilSentinelUUID {
+				clean = append(clean, r)
+			}
+		}
+		return true, clean
+	}
+	return false, nil
+}
+
+// ============================================================================
+// Models
+// ============================================================================
+
+type DailyFinancePoint struct {
+	Date            string  `json:"date"`
+	Orders          int     `json:"orders"`
+	NetSales        float64 `json:"net_sales"`
+	SettledEscrow   float64 `json:"settled_escrow"`
+	MarketplaceFees float64 `json:"marketplace_fees"`
+	COGS            float64 `json:"cogs"`
+	AdSpend         float64 `json:"ad_spend"`
+	OperatingCosts  float64 `json:"operating_costs"`
+	NetProfit       float64 `json:"net_profit"`
+}
+
+type CategorySpend struct {
+	CategoryID   int64   `json:"category_id"`
+	CategoryName string  `json:"category_name"`
+	RuleImpact   float64 `json:"rule_impact"`
+	ExpenseTotal float64 `json:"expense_total"`
+	TotalAmount  float64 `json:"total_amount"`
+}
+
+type MissingHPPItem struct {
+	VariantID       string  `json:"variant_id"`
+	ProductID       string  `json:"product_id"`
+	SKU             string  `json:"sku"`
+	ExternalSKU     string  `json:"external_sku"`
+	ProductName     string  `json:"product_name"`
+	VariationName   string  `json:"variation_name"`
+	MappingStatus   string  `json:"mapping_status"`
+	OrdersCount     int     `json:"orders_count"`
+	UnitsSold       int     `json:"units_sold"`
+	AvgSellingPrice float64 `json:"avg_selling_price"`
+	RevenueAmount   float64 `json:"revenue_amount"`
+	LastPOUnitCost  float64 `json:"last_po_unit_cost"`
+	CanEdit         bool    `json:"can_edit"`
+}
+
+type FinanceOverview struct {
+	From                    string              `json:"from"`
+	To                      string              `json:"to"`
+	Days                    int                 `json:"days"`
+	AvailableMonths         []string            `json:"available_months"`
+	TotalOrders             int                 `json:"total_orders"`
+	TotalUnits              int                 `json:"total_units"`
+	GrossSales              float64             `json:"gross_sales"`
+	SellerDiscounts         float64             `json:"seller_discounts"`
+	NetSales                float64             `json:"net_sales"`
+	OnlineOrders            int                 `json:"online_orders"`
+	OnlineNetSales          float64             `json:"online_net_sales"`
+	OfflineOrders           int                 `json:"offline_orders"`
+	OfflineNetSales         float64             `json:"offline_net_sales"`
+	BuyerPaidTotal          float64             `json:"buyer_paid_total"`
+	ConfirmedEscrow         float64             `json:"confirmed_escrow"`
+	EstimatedPendingEscrow  float64             `json:"estimated_pending_escrow"`
+	ConfirmedOrdersCount    int                 `json:"confirmed_orders_count"`
+	PendingSettlementOrders int                 `json:"pending_settlement_orders"`
+	CommissionFees          float64             `json:"commission_fees"`
+	ServiceFees             float64             `json:"service_fees"`
+	TransactionFees         float64             `json:"transaction_fees"`
+	ShippingNetCost         float64             `json:"shipping_net_cost"`
+	RefundTotal             float64             `json:"refund_total"`
+	TotalMarketplaceFees    float64             `json:"total_marketplace_fees"`
+	PlatformTakeRatePct     float64             `json:"platform_take_rate_pct"`
+	COGS                    float64             `json:"cogs"`
+	GrossProfit             float64             `json:"gross_profit"`
+	AdSpend                 float64             `json:"ad_spend"`
+	ConfiguredCostRulesAmt  float64             `json:"configured_cost_rules_amt"`
+	ActiveCostRulesCount    int                 `json:"active_cost_rules_count"`
+	PostedExpensesAmt       float64             `json:"posted_expenses_amt"`
+	PostedExpensesCount     int                 `json:"posted_expenses_count"`
+	NetOperatingProfit      float64             `json:"net_operating_profit"`
+	NetMarginPct            float64             `json:"net_margin_pct"`
+	MissingHPPSKUsCount     int                 `json:"missing_hpp_skus_count"`
+	MissingHPPUnitsCount    int                 `json:"missing_hpp_units_count"`
+	MissingHPPOrdersCount   int                 `json:"missing_hpp_orders_count"`
+	MissingHPPRevenue       float64             `json:"missing_hpp_revenue"`
+	MissingHPPItems         []MissingHPPItem    `json:"missing_hpp_items"`
+	DailyTrend              []DailyFinancePoint `json:"daily_trend"`
+	CategoryBreakdown       []CategorySpend     `json:"category_breakdown"`
+}
+
+type SettlementRow struct {
+	OrderID            string   `json:"order_id"`
+	ExternalOrderSN    string   `json:"external_order_sn"`
+	OrderDate          string   `json:"order_date"`
+	SellerStoreID      string   `json:"seller_store_id"`
+	StoreCode          string   `json:"store_code"`
+	StoreName          string   `json:"store_name"`
+	Channel            string   `json:"channel"`
+	ShopName           string   `json:"shop_name"`
+	OrderStatus        string   `json:"order_status"`
+	VerificationStatus string   `json:"verification_status"`
+	BuyerPaidAmount    float64  `json:"buyer_paid_amount"`
+	CommissionFee      float64  `json:"commission_fee"`
+	ServiceFee         float64  `json:"service_fee"`
+	TransactionFee     float64  `json:"transaction_fee"`
+	ShippingFee        float64  `json:"shipping_fee"`
+	ShippingRebate     float64  `json:"shipping_rebate"`
+	SellerDiscount     float64  `json:"seller_discount"`
+	RefundAmount       float64  `json:"refund_amount"`
+	TotalDeductions    float64  `json:"total_deductions"`
+	EscrowAmount       *float64 `json:"escrow_amount"`
+	ExpectedNetPayout  float64  `json:"expected_net_payout"`
+}
+
+type SettlementPage struct {
+	Items                    []SettlementRow `json:"items"`
+	Total                    int             `json:"total"`
+	AvailableMonths          []string        `json:"available_months"`
+	ConfirmedCount           int             `json:"confirmed_count"`
+	EstimatedCount           int             `json:"estimated_count"`
+	TotalBuyerPaid           float64         `json:"total_buyer_paid"`
+	TotalMarketplaceFees     float64         `json:"total_marketplace_fees"`
+	TotalConfirmedEscrow     float64         `json:"total_confirmed_escrow"`
+	TotalEstimatedReceivable float64         `json:"total_estimated_receivable"`
+}
+
+type ExpenseEntry struct {
+	ID            string    `json:"id"`
+	EntryCode     string    `json:"entry_code"`
+	MerchantID    string    `json:"merchant_id"`
+	SellerStoreID string    `json:"seller_store_id"`
+	StoreCode     string    `json:"store_code"`
+	StoreName     string    `json:"store_name"`
+	CategoryID    int64     `json:"category_id"`
+	CategoryName  string    `json:"category_name"`
+	EntryDate     string    `json:"entry_date"`
+	Title         string    `json:"title"`
+	Vendor        string    `json:"vendor"`
+	PaymentMethod string    `json:"payment_method"`
+	Amount        float64   `json:"amount"`
+	Status        string    `json:"status"`
+	ReferenceNo   string    `json:"reference_no"`
+	Notes         string    `json:"notes"`
+	CreatedByMail string    `json:"created_by_email"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
+}
+
+type ExpenseInput struct {
+	SellerStoreID string  `json:"seller_store_id"`
+	CategoryID    int64   `json:"category_id"`
+	EntryDate     string  `json:"entry_date"`
+	Title         string  `json:"title"`
+	Vendor        string  `json:"vendor"`
+	PaymentMethod string  `json:"payment_method"`
+	Amount        float64 `json:"amount"`
+	Status        string  `json:"status"`
+	ReferenceNo   string  `json:"reference_no"`
+	Notes         string  `json:"notes"`
+}
+
+func parsePeriodWIB(fromStr, toStr string) (fromDate, toDate time.Time, fromWIB, toExclWIB time.Time, days int) {
+	wib := time.FixedZone("WIB", 7*3600)
+	nowWIB := time.Now().In(wib)
+	today := time.Date(nowWIB.Year(), nowWIB.Month(), nowWIB.Day(), 0, 0, 0, 0, time.UTC)
+	toDate = today
+	fromDate = today.AddDate(0, 0, -29)
+
+	if t, err := time.Parse("2006-01-02", strings.TrimSpace(fromStr)); err == nil {
+		fromDate = t
+	}
+	if t, err := time.Parse("2006-01-02", strings.TrimSpace(toStr)); err == nil {
+		toDate = t
+	}
+	if fromDate.After(toDate) {
+		fromDate = toDate.AddDate(0, 0, -29)
+	}
+	days = int(toDate.Sub(fromDate)/(24*time.Hour)) + 1
+	if days < 1 {
+		days = 1
+	}
+	if days > 366 {
+		fromDate = toDate.AddDate(0, 0, -365)
+		days = 366
+	}
+	fromWIB = time.Date(fromDate.Year(), fromDate.Month(), fromDate.Day(), 0, 0, 0, 0, wib)
+	toExclWIB = time.Date(toDate.Year(), toDate.Month(), toDate.Day(), 0, 0, 0, 0, wib).AddDate(0, 0, 1)
+	return fromDate, toDate, fromWIB, toExclWIB, days
+}
+
+func (m *Module) loadOrderSpanAndMonths(
+	ctx context.Context,
+	merchantID string,
+	filterStores bool,
+	storeUUIDs []string,
+) (minDate, maxDate *time.Time, months []string) {
+	months = []string{}
+	_ = m.pool.QueryRow(ctx, `
+		SELECT
+			MIN((o.order_date AT TIME ZONE 'Asia/Jakarta')::date),
+			MAX((o.order_date AT TIME ZONE 'Asia/Jakarta')::date),
+			COALESCE(
+				ARRAY_AGG(DISTINCT to_char((o.order_date AT TIME ZONE 'Asia/Jakarta')::date, 'YYYY-MM')
+				          ORDER BY to_char((o.order_date AT TIME ZONE 'Asia/Jakarta')::date, 'YYYY-MM') DESC),
+				'{}'
+			)
+		FROM sentrix.orders o
+		WHERE o.merchant_id = $1
+		  AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
+		  AND (NOT $2::bool OR o.seller_store_id = ANY($3::uuid[]))`,
+		merchantID, filterStores, storeUUIDs,
+	).Scan(&minDate, &maxDate, &months)
+	if months == nil {
+		months = []string{}
+	}
+	return minDate, maxDate, months
+}
+
+// ============================================================================
+// 1. Finance Overview & P&L
+// ============================================================================
+
+func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr string) (FinanceOverview, error) {
+	filterStores, storeUUIDs := effectiveStoreUUIDs(ctx, m, sc)
+	if filterStores && len(storeUUIDs) == 0 {
+		fromDate, toDate, _, _, days := parsePeriodWIB(fromStr, toStr)
+		return FinanceOverview{
+			From:              fromDate.Format("2006-01-02"),
+			To:                toDate.Format("2006-01-02"),
+			Days:              days,
+			AvailableMonths:   []string{},
+			MissingHPPItems:   []MissingHPPItem{},
+			DailyTrend:        []DailyFinancePoint{},
+			CategoryBreakdown: []CategorySpend{},
+		}, nil
+	}
+
+	minOrd, maxOrd, availMonths := m.loadOrderSpanAndMonths(ctx, sc.MerchantID, filterStores, storeUUIDs)
+	effFrom, effTo := strings.TrimSpace(fromStr), strings.TrimSpace(toStr)
+	if effFrom == "" && effTo == "" && minOrd != nil && maxOrd != nil {
+		effFrom = minOrd.Format("2006-01-02")
+		effTo = maxOrd.Format("2006-01-02")
+	}
+
+	fromDate, toDate, fromWIB, toExclWIB, days := parsePeriodWIB(effFrom, effTo)
+	out := FinanceOverview{
+		From:              fromDate.Format("2006-01-02"),
+		To:                toDate.Format("2006-01-02"),
+		Days:              days,
+		AvailableMonths:   availMonths,
+		MissingHPPItems:   []MissingHPPItem{},
+		DailyTrend:        []DailyFinancePoint{},
+		CategoryBreakdown: []CategorySpend{},
+	}
+
+	// 1. Daily Order Sales, Escrow & Marketplace Fees + Variant COGS
+	dailyMap := map[string]*DailyFinancePoint{}
+	ordRows, err := m.pool.Query(ctx, `
+		WITH filtered_orders AS (
+			SELECT
+				o.id,
+				o.merchant_id,
+				(UPPER(COALESCE(sc.code, '')) = 'OFFLINE_POS' OR UPPER(COALESCE(sc.category, '')) = 'POS') AS is_offline,
+				to_char((o.order_date AT TIME ZONE 'Asia/Jakarta')::date, 'YYYY-MM-DD') AS dt,
+				COALESCE(o.buyer_paid_amount, 0)::float8 AS buyer_paid,
+				COALESCE(mfd.commission_fee, 0)::float8 AS comm_fee,
+				COALESCE(mfd.service_fee, 0)::float8 AS svc_fee,
+				COALESCE(mfd.seller_transaction_fee, 0)::float8 AS txn_fee,
+				GREATEST(0, COALESCE(mfd.shipping_fee, 0) - COALESCE(mfd.shipping_rebate, 0))::float8 AS ship_net,
+				COALESCE(mfd.seller_discount, 0)::float8 AS ord_disc,
+				COALESCE(mfd.refund_amount, 0)::float8 AS refund_amt,
+				mfd.escrow_amount::float8 AS escrow_amt,
+				COALESCE(mfd.verification_status, 'ESTIMATED') AS ver_status
+			FROM sentrix.orders o
+			JOIN sentrix.sales_channels sc ON sc.id = o.sales_channel_id
+			LEFT JOIN sentrix.marketplace_fee_details mfd
+			  ON mfd.order_id = o.id AND mfd.merchant_id = o.merchant_id
+			WHERE o.merchant_id = $1
+			  AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
+			  AND o.order_date >= $2 AND o.order_date < $3
+			  AND (NOT $4::bool OR o.seller_store_id = ANY($5::uuid[]))
+		),
+		line_agg AS (
+			SELECT
+				oi.order_id,
+				COALESCE(SUM(oi.quantity), 0)::int AS units,
+				COALESCE(SUM(oi.quantity * COALESCE(NULLIF(oi.original_price, 0), oi.deal_price, 0)), 0)::float8 AS gross_sales,
+				COALESCE(SUM(oi.quantity * COALESCE(oi.deal_price, 0)), 0)::float8 AS deal_sales,
+				COALESCE(SUM(COALESCE(oi.seller_discount, 0)), 0)::float8 AS item_disc,
+				COALESCE(SUM(oi.quantity * COALESCE(pv.cost_price, 0)), 0)::float8 AS line_cogs
+			FROM sentrix.order_items oi
+			JOIN filtered_orders fo ON fo.id = oi.order_id
+			LEFT JOIN LATERAL (
+				SELECT v.cost_price
+				FROM sentrix.product_variants v
+				WHERE v.merchant_id = $1
+				  AND (v.id = oi.variant_id OR (oi.variant_id IS NULL AND v.sku = oi.internal_sku))
+				LIMIT 1
+			) pv ON true
+			WHERE oi.merchant_id = $1
+			GROUP BY oi.order_id
+		)
+		SELECT
+			fo.dt,
+			COUNT(*)::int AS orders_cnt,
+			COALESCE(SUM(la.units), 0)::int AS units_cnt,
+			COALESCE(SUM(CASE WHEN COALESCE(la.gross_sales, 0) > 0 THEN la.gross_sales ELSE fo.buyer_paid END), 0)::float8 AS gross_sum,
+			COALESCE(SUM(GREATEST(COALESCE(la.item_disc, 0), fo.ord_disc)), 0)::float8 AS disc_sum,
+			COALESCE(SUM(fo.buyer_paid), 0)::float8 AS buyer_paid_sum,
+			COALESCE(SUM(fo.comm_fee), 0)::float8 AS comm_sum,
+			COALESCE(SUM(fo.svc_fee), 0)::float8 AS svc_sum,
+			COALESCE(SUM(fo.txn_fee), 0)::float8 AS txn_sum,
+			COALESCE(SUM(fo.ship_net), 0)::float8 AS ship_sum,
+			COALESCE(SUM(fo.refund_amt), 0)::float8 AS refund_sum,
+			COALESCE(SUM(CASE WHEN fo.ver_status = 'CONFIRMED' AND fo.escrow_amt IS NOT NULL THEN fo.escrow_amt ELSE 0 END), 0)::float8 AS confirmed_escrow,
+			COALESCE(SUM(CASE WHEN fo.ver_status <> 'CONFIRMED' OR fo.escrow_amt IS NULL
+				THEN GREATEST(0, fo.buyer_paid - fo.comm_fee - fo.svc_fee - fo.txn_fee - fo.ship_net - fo.refund_amt)
+				ELSE 0 END), 0)::float8 AS pending_escrow,
+			COUNT(*) FILTER (WHERE fo.ver_status = 'CONFIRMED' AND fo.escrow_amt IS NOT NULL)::int AS confirmed_cnt,
+			COUNT(*) FILTER (WHERE fo.ver_status <> 'CONFIRMED' OR fo.escrow_amt IS NULL)::int AS pending_cnt,
+			COALESCE(SUM(la.line_cogs), 0)::float8 AS cogs_sum,
+			COUNT(*) FILTER (WHERE fo.is_offline)::int AS offline_cnt,
+			COALESCE(SUM(CASE WHEN fo.is_offline THEN
+				GREATEST(0, (CASE WHEN COALESCE(la.gross_sales, 0) > 0 THEN la.gross_sales ELSE fo.buyer_paid END) - GREATEST(COALESCE(la.item_disc, 0), fo.ord_disc) - fo.refund_amt)
+			ELSE 0 END), 0)::float8 AS offline_net_sum
+		FROM filtered_orders fo
+		LEFT JOIN line_agg la ON la.order_id = fo.id
+		GROUP BY fo.dt
+		ORDER BY fo.dt ASC`,
+		sc.MerchantID, fromWIB, toExclWIB, filterStores, storeUUIDs)
+	if err != nil {
+		return out, fmt.Errorf("query finance orders overview: %w", err)
+	}
+	for ordRows.Next() {
+		var (
+			dt                                                    string
+			ordCnt, unitCnt, confCnt, pendCnt, offCnt             int
+			gross, disc, buyerPaid, comm, svc, txn, ship, refund float64
+			confEsc, pendEsc, cogs, offNet                        float64
+		)
+		if err := ordRows.Scan(
+			&dt, &ordCnt, &unitCnt, &gross, &disc, &buyerPaid,
+			&comm, &svc, &txn, &ship, &refund,
+			&confEsc, &pendEsc, &confCnt, &pendCnt, &cogs,
+			&offCnt, &offNet,
+		); err != nil {
+			ordRows.Close()
+			return out, err
+		}
+		netSales := math.Max(0, gross-disc-refund)
+		if netSales == 0 && buyerPaid > 0 {
+			netSales = buyerPaid
+		}
+		if offNet > netSales {
+			offNet = netSales
+		}
+		mpFees := comm + svc + txn + ship
+		out.TotalOrders += ordCnt
+		out.TotalUnits += unitCnt
+		out.GrossSales += gross
+		out.SellerDiscounts += disc
+		out.NetSales += netSales
+		out.OfflineOrders += offCnt
+		out.OfflineNetSales += math.Round(offNet)
+		out.OnlineOrders += max(0, ordCnt-offCnt)
+		out.OnlineNetSales += math.Max(0, math.Round(netSales-offNet))
+		out.BuyerPaidTotal += buyerPaid
+		out.CommissionFees += comm
+		out.ServiceFees += svc
+		out.TransactionFees += txn
+		out.ShippingNetCost += ship
+		out.RefundTotal += refund
+		out.TotalMarketplaceFees += mpFees
+		out.ConfirmedEscrow += confEsc
+		out.EstimatedPendingEscrow += pendEsc
+		out.ConfirmedOrdersCount += confCnt
+		out.PendingSettlementOrders += pendCnt
+		out.COGS += cogs
+
+		dailyMap[dt] = &DailyFinancePoint{
+			Date:            dt,
+			Orders:          ordCnt,
+			NetSales:        math.Round(netSales),
+			SettledEscrow:   math.Round(confEsc),
+			MarketplaceFees: math.Round(mpFees),
+			COGS:            math.Round(cogs),
+		}
+	}
+	ordRows.Close()
+
+	// 2. Daily Shopee Ads Spend over [fromDate, toDate]
+	adRows, err := m.pool.Query(ctx, `
+		SELECT
+			to_char(d.date, 'YYYY-MM-DD') AS dt,
+			COALESCE(SUM(d.expense), 0)::float8
+		FROM insight.shopee_ads_daily d
+		JOIN sentrix.channel_accounts ca ON ca.id = d.channel_account_id AND ca.merchant_id = d.merchant_id
+		WHERE d.merchant_id = $1
+		  AND d.date >= $2::date AND d.date <= $3::date
+		  AND (NOT $4::bool OR ca.seller_store_id = ANY($5::uuid[]))
+		GROUP BY d.date`,
+		sc.MerchantID, out.From, out.To, filterStores, storeUUIDs)
+	if err == nil {
+		for adRows.Next() {
+			var dt string
+			var exp float64
+			if adRows.Scan(&dt, &exp) == nil {
+				out.AdSpend += exp
+				pt := dailyMap[dt]
+				if pt == nil {
+					pt = &DailyFinancePoint{Date: dt}
+					dailyMap[dt] = pt
+				}
+				pt.AdSpend = math.Round(exp)
+			}
+		}
+		adRows.Close()
+	}
+
+	// 3. Configured Cost Rules from finance.costs (PER_ORDER, PER_MONTH, TOTAL_REVENUE)
+	catByID := map[int64]*CategorySpend{}
+	catRows, err := m.pool.Query(ctx, `SELECT id, name FROM finance.cost_categories ORDER BY id ASC`)
+	if err == nil {
+		for catRows.Next() {
+			var cid int64
+			var cname string
+			if catRows.Scan(&cid, &cname) == nil {
+				catByID[cid] = &CategorySpend{CategoryID: cid, CategoryName: cname}
+			}
+		}
+		catRows.Close()
+	}
+
+	var dailyFixedRule float64
+	var perOrderRule float64
+	var pctRevRule float64
+	costRows, err := m.pool.Query(ctx, `
+		SELECT
+			c.category_id,
+			ct.code,
+			COALESCE(c.value, 0)::float8,
+			COALESCE(c.value_type, 'amount')
+		FROM finance.costs c
+		JOIN finance.calculation_types ct ON ct.id = c.calculation_type_id
+		WHERE c.merchant_id = $1
+		  AND c.is_active = true
+		  AND (NOT $2::bool OR c.seller_store_id IS NULL OR c.seller_store_id = ANY($3::uuid[]))`,
+		sc.MerchantID, filterStores, storeUUIDs)
+	if err == nil {
+		for costRows.Next() {
+			var catID int64
+			var calcCode, valType string
+			var val float64
+			if costRows.Scan(&catID, &calcCode, &val, &valType) == nil {
+				out.ActiveCostRulesCount++
+				var impact float64
+				switch {
+				case strings.EqualFold(valType, "percentage") || calcCode == "TOTAL_REVENUE":
+					rate := val
+					if rate > 1 {
+						rate = rate / 100.0
+					}
+					pctRevRule += rate
+					impact = rate * out.NetSales
+				case calcCode == "PER_ORDER":
+					perOrderRule += val
+					impact = val * float64(out.TotalOrders)
+				default:
+					dailyFixedRule += val / 30.0
+					impact = (val * float64(days)) / 30.0
+				}
+				out.ConfiguredCostRulesAmt += impact
+				if cs := catByID[catID]; cs != nil {
+					cs.RuleImpact += math.Round(impact)
+				}
+			}
+		}
+		costRows.Close()
+	}
+
+	// 4. Posted Expense Entries from finance.expense_entries
+	expRows, err := m.pool.Query(ctx, `
+		SELECT
+			to_char(e.entry_date, 'YYYY-MM-DD') AS dt,
+			e.category_id,
+			COALESCE(SUM(e.amount), 0)::float8,
+			COUNT(*)::int
+		FROM finance.expense_entries e
+		WHERE e.merchant_id = $1
+		  AND e.status = 'POSTED'
+		  AND e.entry_date >= $2::date AND e.entry_date <= $3::date
+		  AND (NOT $4::bool OR e.seller_store_id = ANY($5::uuid[]))
+		GROUP BY e.entry_date, e.category_id`,
+		sc.MerchantID, out.From, out.To, filterStores, storeUUIDs)
+	if err == nil {
+		for expRows.Next() {
+			var dt string
+			var catID int64
+			var amt float64
+			var cnt int
+			if expRows.Scan(&dt, &catID, &amt, &cnt) == nil {
+				out.PostedExpensesAmt += amt
+				out.PostedExpensesCount += cnt
+				if cs := catByID[catID]; cs != nil {
+					cs.ExpenseTotal += math.Round(amt)
+				}
+				pt := dailyMap[dt]
+				if pt == nil {
+					pt = &DailyFinancePoint{Date: dt}
+					dailyMap[dt] = pt
+				}
+				pt.OperatingCosts += amt
+			}
+		}
+		expRows.Close()
+	}
+
+	// Build contiguous daily series across [fromDate, toDate]
+	for d := fromDate; !d.After(toDate); d = d.AddDate(0, 0, 1) {
+		key := d.Format("2006-01-02")
+		pt := dailyMap[key]
+		if pt == nil {
+			pt = &DailyFinancePoint{Date: key}
+		}
+		ruleForDay := dailyFixedRule + perOrderRule*float64(pt.Orders) + pctRevRule*pt.NetSales
+		pt.OperatingCosts = math.Round(pt.OperatingCosts + ruleForDay)
+		pt.NetProfit = math.Round(pt.NetSales - pt.COGS - pt.MarketplaceFees - pt.AdSpend - pt.OperatingCosts)
+		out.DailyTrend = append(out.DailyTrend, *pt)
+	}
+
+	for _, cs := range catByID {
+		cs.TotalAmount = math.Round(cs.RuleImpact + cs.ExpenseTotal)
+		if cs.TotalAmount > 0 {
+			out.CategoryBreakdown = append(out.CategoryBreakdown, *cs)
+		}
+	}
+
+	out.GrossSales = math.Round(out.GrossSales)
+	out.SellerDiscounts = math.Round(out.SellerDiscounts)
+	out.NetSales = math.Round(out.NetSales)
+	out.BuyerPaidTotal = math.Round(out.BuyerPaidTotal)
+	out.ConfirmedEscrow = math.Round(out.ConfirmedEscrow)
+	out.EstimatedPendingEscrow = math.Round(out.EstimatedPendingEscrow)
+	out.CommissionFees = math.Round(out.CommissionFees)
+	out.ServiceFees = math.Round(out.ServiceFees)
+	out.TransactionFees = math.Round(out.TransactionFees)
+	out.ShippingNetCost = math.Round(out.ShippingNetCost)
+	out.RefundTotal = math.Round(out.RefundTotal)
+	out.TotalMarketplaceFees = math.Round(out.TotalMarketplaceFees)
+	out.COGS = math.Round(out.COGS)
+	out.AdSpend = math.Round(out.AdSpend)
+	out.ConfiguredCostRulesAmt = math.Round(out.ConfiguredCostRulesAmt)
+	out.PostedExpensesAmt = math.Round(out.PostedExpensesAmt)
+	out.GrossProfit = math.Round(out.NetSales - out.COGS - out.TotalMarketplaceFees)
+	out.NetOperatingProfit = math.Round(out.GrossProfit - out.AdSpend - out.ConfiguredCostRulesAmt - out.PostedExpensesAmt)
+	if out.NetSales > 0 {
+		out.PlatformTakeRatePct = math.Round((out.TotalMarketplaceFees/out.NetSales)*10000) / 100
+		out.NetMarginPct = math.Round((out.NetOperatingProfit/out.NetSales)*10000) / 100
+	}
+
+	// 5. Diagnostic list of sold SKUs in this exact Store & Period with HPP / COGS = 0.
+	// Note: Does NOT alter COGS, GrossProfit, or NetOperatingProfit above.
+	missingRows, err := m.pool.Query(ctx, `
+		WITH filtered_orders AS (
+			SELECT o.id
+			FROM sentrix.orders o
+			WHERE o.merchant_id = $1
+			  AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
+			  AND o.order_date >= $2 AND o.order_date < $3
+			  AND (NOT $4::bool OR o.seller_store_id = ANY($5::uuid[]))
+		),
+		zero_hpp_lines AS (
+			SELECT
+				oi.order_id,
+				oi.quantity,
+				GREATEST(
+					0,
+					(oi.quantity * COALESCE(NULLIF(oi.deal_price, 0), oi.original_price, 0)) - COALESCE(oi.seller_discount, 0)
+				)::float8 AS line_rev,
+				pv.id AS resolved_variant_id,
+				COALESCE(pv.product_id, oi.product_id) AS resolved_product_id,
+				COALESCE(NULLIF(TRIM(pv.sku), ''), NULLIF(TRIM(oi.internal_sku), ''), NULLIF(TRIM(oi.external_sku), ''), 'TANPA-SKU') AS eff_sku,
+				COALESCE(NULLIF(TRIM(oi.external_sku), ''), '') AS ext_sku,
+				COALESCE(NULLIF(TRIM(p.name), ''), NULLIF(TRIM(oi.product_name), ''), 'Produk Tanpa Nama') AS prod_name,
+				COALESCE(
+					NULLIF(TRIM(pv.variant_name), ''),
+					NULLIF(TRIM(pv.attributes->>'variation'), ''),
+					NULLIF(TRIM(oi.variation_name), ''),
+					''
+				) AS var_name
+			FROM sentrix.order_items oi
+			JOIN filtered_orders fo ON fo.id = oi.order_id
+			LEFT JOIN LATERAL (
+				SELECT v.id, v.product_id, v.sku, v.variant_name, v.attributes, v.cost_price
+				FROM sentrix.product_variants v
+				WHERE v.merchant_id = $1
+				  AND (v.id = oi.variant_id OR (oi.variant_id IS NULL AND v.sku = oi.internal_sku))
+				LIMIT 1
+			) pv ON true
+			LEFT JOIN sentrix.products p
+			  ON p.id = COALESCE(pv.product_id, oi.product_id) AND p.merchant_id = $1
+			WHERE oi.merchant_id = $1
+			  AND oi.quantity > 0
+			  AND COALESCE(pv.cost_price, 0) <= 0
+		),
+		grouped_missing AS (
+			SELECT
+				z.resolved_variant_id,
+				MAX(z.resolved_product_id::text) AS product_id_txt,
+				MAX(z.eff_sku) AS eff_sku,
+				MAX(z.ext_sku) AS ext_sku,
+				MAX(z.prod_name) AS prod_name,
+				MAX(z.var_name) AS var_name,
+				COUNT(DISTINCT z.order_id)::int AS orders_cnt,
+				COALESCE(SUM(z.quantity), 0)::int AS units_sold,
+				COALESCE(SUM(z.line_rev), 0)::float8 AS rev_amt
+			FROM zero_hpp_lines z
+			GROUP BY
+				z.resolved_variant_id,
+				CASE WHEN z.resolved_variant_id IS NOT NULL THEN '' ELSE z.eff_sku END,
+				CASE WHEN z.resolved_variant_id IS NOT NULL THEN '' ELSE z.prod_name END,
+				CASE WHEN z.resolved_variant_id IS NOT NULL THEN '' ELSE z.var_name END
+		)
+		SELECT
+			COALESCE(g.resolved_variant_id::text, '') AS variant_id,
+			COALESCE(g.product_id_txt, '') AS product_id,
+			g.eff_sku,
+			g.ext_sku,
+			g.prod_name,
+			g.var_name,
+			g.orders_cnt,
+			g.units_sold,
+			g.rev_amt,
+			COALESCE(po_last.unit_cost, 0)::float8 AS last_po_cost
+		FROM grouped_missing g
+		LEFT JOIN LATERAL (
+			SELECT COALESCE(gi.landed_unit_cost, poi.unit_cost)::float8 AS unit_cost
+			FROM procure.purchase_order_items poi
+			LEFT JOIN procure.goods_receiving_items gi
+			  ON gi.po_item_id = poi.id AND gi.merchant_id = poi.merchant_id
+			WHERE poi.merchant_id = $1
+			  AND g.resolved_variant_id IS NOT NULL
+			  AND poi.variant_id = g.resolved_variant_id
+			  AND COALESCE(gi.landed_unit_cost, poi.unit_cost, 0) > 0
+			ORDER BY poi.created_at DESC
+			LIMIT 1
+		) po_last ON true
+		ORDER BY g.rev_amt DESC, g.units_sold DESC`,
+		sc.MerchantID, fromWIB, toExclWIB, filterStores, storeUUIDs)
+	if err != nil {
+		return out, fmt.Errorf("query finance missing hpp items: %w", err)
+	}
+	for missingRows.Next() {
+		var it MissingHPPItem
+		if scanErr := missingRows.Scan(
+			&it.VariantID,
+			&it.ProductID,
+			&it.SKU,
+			&it.ExternalSKU,
+			&it.ProductName,
+			&it.VariationName,
+			&it.OrdersCount,
+			&it.UnitsSold,
+			&it.RevenueAmount,
+			&it.LastPOUnitCost,
+		); scanErr != nil {
+			missingRows.Close()
+			return out, scanErr
+		}
+		it.RevenueAmount = math.Round(it.RevenueAmount)
+		it.LastPOUnitCost = math.Round(it.LastPOUnitCost)
+		if it.UnitsSold > 0 {
+			it.AvgSellingPrice = math.Round(it.RevenueAmount / float64(it.UnitsSold))
+		}
+		if it.VariantID != "" {
+			it.MappingStatus = "MAPPED"
+			it.CanEdit = true
+		} else {
+			it.MappingStatus = "UNMAPPED"
+			it.CanEdit = false
+		}
+		out.MissingHPPItems = append(out.MissingHPPItems, it)
+		out.MissingHPPSKUsCount++
+		out.MissingHPPUnitsCount += it.UnitsSold
+		out.MissingHPPRevenue += it.RevenueAmount
+	}
+	missingRows.Close()
+	out.MissingHPPRevenue = math.Round(out.MissingHPPRevenue)
+	if out.MissingHPPSKUsCount > 0 {
+		_ = m.pool.QueryRow(ctx, `
+			SELECT COUNT(DISTINCT oi.order_id)::int
+			FROM sentrix.order_items oi
+			JOIN sentrix.orders o ON o.id = oi.order_id AND o.merchant_id = oi.merchant_id
+			LEFT JOIN LATERAL (
+				SELECT v.cost_price
+				FROM sentrix.product_variants v
+				WHERE v.merchant_id = $1
+				  AND (v.id = oi.variant_id OR (oi.variant_id IS NULL AND v.sku = oi.internal_sku))
+				LIMIT 1
+			) pv ON true
+			WHERE o.merchant_id = $1
+			  AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
+			  AND o.order_date >= $2 AND o.order_date < $3
+			  AND (NOT $4::bool OR o.seller_store_id = ANY($5::uuid[]))
+			  AND oi.quantity > 0
+			  AND COALESCE(pv.cost_price, 0) <= 0`,
+			sc.MerchantID, fromWIB, toExclWIB, filterStores, storeUUIDs,
+		).Scan(&out.MissingHPPOrdersCount)
+	}
+
+	return out, nil
+}
+
+// ============================================================================
+// 2. Marketplace Escrow & Settlement Reconciliation
+// ============================================================================
+
+func (m *Module) ListSettlements(
+	ctx context.Context,
+	sc Scope,
+	fromStr, toStr, verificationFilter, search string,
+	limit, offset int,
+) (SettlementPage, error) {
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	out := SettlementPage{Items: []SettlementRow{}, AvailableMonths: []string{}}
+
+	filterStores, storeUUIDs := effectiveStoreUUIDs(ctx, m, sc)
+	if filterStores && len(storeUUIDs) == 0 {
+		return out, nil
+	}
+
+	minOrd, maxOrd, availMonths := m.loadOrderSpanAndMonths(ctx, sc.MerchantID, filterStores, storeUUIDs)
+	out.AvailableMonths = availMonths
+	effFrom, effTo := strings.TrimSpace(fromStr), strings.TrimSpace(toStr)
+	if effFrom == "" && effTo == "" && minOrd != nil && maxOrd != nil {
+		effFrom = minOrd.Format("2006-01-02")
+		effTo = maxOrd.Format("2006-01-02")
+	}
+	_, _, fromWIB, toExclWIB, _ := parsePeriodWIB(effFrom, effTo)
+
+	ver := strings.ToUpper(strings.TrimSpace(verificationFilter))
+	if ver == "ALL" {
+		ver = ""
+	}
+	q := "%" + strings.TrimSpace(search) + "%"
+
+	err := m.pool.QueryRow(ctx, `
+		SELECT
+			COUNT(*)::int,
+			COUNT(*) FILTER (WHERE COALESCE(mfd.verification_status, 'ESTIMATED') = 'CONFIRMED' AND mfd.escrow_amount IS NOT NULL)::int,
+			COUNT(*) FILTER (WHERE COALESCE(mfd.verification_status, 'ESTIMATED') <> 'CONFIRMED' OR mfd.escrow_amount IS NULL)::int,
+			COALESCE(SUM(o.buyer_paid_amount), 0)::float8,
+			COALESCE(SUM(COALESCE(mfd.commission_fee,0) + COALESCE(mfd.service_fee,0) + COALESCE(mfd.seller_transaction_fee,0) + GREATEST(0, COALESCE(mfd.shipping_fee,0) - COALESCE(mfd.shipping_rebate,0))), 0)::float8,
+			COALESCE(SUM(CASE WHEN COALESCE(mfd.verification_status, 'ESTIMATED') = 'CONFIRMED' AND mfd.escrow_amount IS NOT NULL THEN mfd.escrow_amount ELSE 0 END), 0)::float8,
+			COALESCE(SUM(CASE WHEN COALESCE(mfd.verification_status, 'ESTIMATED') <> 'CONFIRMED' OR mfd.escrow_amount IS NULL
+				THEN GREATEST(0, COALESCE(o.buyer_paid_amount,0) - COALESCE(mfd.commission_fee,0) - COALESCE(mfd.service_fee,0) - COALESCE(mfd.seller_transaction_fee,0) - GREATEST(0, COALESCE(mfd.shipping_fee,0) - COALESCE(mfd.shipping_rebate,0)) - COALESCE(mfd.refund_amount,0))
+				ELSE 0 END), 0)::float8
+		FROM sentrix.orders o
+		LEFT JOIN sentrix.marketplace_fee_details mfd ON mfd.order_id = o.id AND mfd.merchant_id = o.merchant_id
+		WHERE o.merchant_id = $1
+		  AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
+		  AND o.order_date >= $2 AND o.order_date < $3
+		  AND (NOT $4::bool OR o.seller_store_id = ANY($5::uuid[]))
+		  AND ($6 = '' OR COALESCE(mfd.verification_status, 'ESTIMATED') = $6)
+		  AND ($7 = '%%' OR o.external_order_sn ILIKE $7)`,
+		sc.MerchantID, fromWIB, toExclWIB, filterStores, storeUUIDs, ver, q,
+	).Scan(
+		&out.Total,
+		&out.ConfirmedCount,
+		&out.EstimatedCount,
+		&out.TotalBuyerPaid,
+		&out.TotalMarketplaceFees,
+		&out.TotalConfirmedEscrow,
+		&out.TotalEstimatedReceivable,
+	)
+	if err != nil {
+		return out, fmt.Errorf("count settlements: %w", err)
+	}
+
+	rows, err := m.pool.Query(ctx, `
+		SELECT
+			o.id::text,
+			o.external_order_sn,
+			to_char(o.order_date AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI'),
+			COALESCE(o.seller_store_id::text, ''),
+			COALESCE(ss.store_code, 'UNASSIGNED'),
+			COALESCE(ss.store_name, 'Unassigned Store'),
+			sc.name,
+			COALESCE(ca.store_name, ss.store_name, sc.name),
+			o.order_status,
+			COALESCE(mfd.verification_status, 'ESTIMATED'),
+			COALESCE(o.buyer_paid_amount, 0)::float8,
+			COALESCE(mfd.commission_fee, 0)::float8,
+			COALESCE(mfd.service_fee, 0)::float8,
+			COALESCE(mfd.seller_transaction_fee, 0)::float8,
+			COALESCE(mfd.shipping_fee, 0)::float8,
+			COALESCE(mfd.shipping_rebate, 0)::float8,
+			COALESCE(mfd.seller_discount, 0)::float8,
+			COALESCE(mfd.refund_amount, 0)::float8,
+			mfd.escrow_amount::float8
+		FROM sentrix.orders o
+		JOIN sentrix.sales_channels sc ON sc.id = o.sales_channel_id
+		LEFT JOIN sentrix.seller_stores ss ON ss.id = o.seller_store_id AND ss.seller_id = o.merchant_id
+		LEFT JOIN sentrix.channel_accounts ca ON ca.id = o.channel_account_id AND ca.merchant_id = o.merchant_id
+		LEFT JOIN sentrix.marketplace_fee_details mfd ON mfd.order_id = o.id AND mfd.merchant_id = o.merchant_id
+		WHERE o.merchant_id = $1
+		  AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
+		  AND o.order_date >= $2 AND o.order_date < $3
+		  AND (NOT $4::bool OR o.seller_store_id = ANY($5::uuid[]))
+		  AND ($6 = '' OR COALESCE(mfd.verification_status, 'ESTIMATED') = $6)
+		  AND ($7 = '%%' OR o.external_order_sn ILIKE $7)
+		ORDER BY o.order_date DESC
+		LIMIT $8 OFFSET $9`,
+		sc.MerchantID, fromWIB, toExclWIB, filterStores, storeUUIDs, ver, q, limit, offset)
+	if err != nil {
+		return out, fmt.Errorf("list settlements: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var r SettlementRow
+		if err := rows.Scan(
+			&r.OrderID, &r.ExternalOrderSN, &r.OrderDate,
+			&r.SellerStoreID, &r.StoreCode, &r.StoreName,
+			&r.Channel, &r.ShopName, &r.OrderStatus, &r.VerificationStatus,
+			&r.BuyerPaidAmount, &r.CommissionFee, &r.ServiceFee, &r.TransactionFee,
+			&r.ShippingFee, &r.ShippingRebate, &r.SellerDiscount, &r.RefundAmount,
+			&r.EscrowAmount,
+		); err != nil {
+			return out, err
+		}
+		shipNet := math.Max(0, r.ShippingFee-r.ShippingRebate)
+		r.TotalDeductions = math.Round(r.CommissionFee + r.ServiceFee + r.TransactionFee + shipNet + r.RefundAmount)
+		r.ExpectedNetPayout = math.Max(0, math.Round(r.BuyerPaidAmount-r.TotalDeductions))
+		out.Items = append(out.Items, r)
+	}
+	out.TotalBuyerPaid = math.Round(out.TotalBuyerPaid)
+	out.TotalMarketplaceFees = math.Round(out.TotalMarketplaceFees)
+	out.TotalConfirmedEscrow = math.Round(out.TotalConfirmedEscrow)
+	out.TotalEstimatedReceivable = math.Round(out.TotalEstimatedReceivable)
+	return out, rows.Err()
+}
+
+// ============================================================================
+// 3. Operational Expense Ledger (finance.expense_entries)
+// ============================================================================
+
+func (m *Module) ListExpenses(
+	ctx context.Context,
+	sc Scope,
+	fromStr, toStr, statusFilter, search string,
+	categoryID int64,
+) ([]ExpenseEntry, error) {
+	filterStores, storeUUIDs := effectiveStoreUUIDs(ctx, m, sc)
+	if filterStores && len(storeUUIDs) == 0 {
+		return []ExpenseEntry{}, nil
+	}
+	st := strings.ToUpper(strings.TrimSpace(statusFilter))
+	if st == "ALL" {
+		st = ""
+	}
+	q := "%" + strings.TrimSpace(search) + "%"
+
+	rows, err := m.pool.Query(ctx, `
+		SELECT
+			e.id::text,
+			e.entry_code,
+			e.merchant_id::text,
+			COALESCE(e.seller_store_id::text, ''),
+			COALESCE(ss.store_code, ''),
+			COALESCE(ss.store_name, 'Semua Store (Umum)'),
+			e.category_id,
+			cat.name,
+			to_char(e.entry_date, 'YYYY-MM-DD'),
+			e.title,
+			e.vendor,
+			e.payment_method,
+			e.amount::float8,
+			e.status,
+			e.reference_no,
+			e.notes,
+			COALESCE(u.email, ''),
+			e.created_at,
+			e.updated_at
+		FROM finance.expense_entries e
+		JOIN finance.cost_categories cat ON cat.id = e.category_id
+		LEFT JOIN sentrix.seller_stores ss ON ss.id = e.seller_store_id AND ss.seller_id = e.merchant_id
+		LEFT JOIN identity.users u ON u.id = e.created_by
+		WHERE e.merchant_id = $1
+		  AND ($2 = '' OR e.entry_date >= $2::date)
+		  AND ($3 = '' OR e.entry_date <= $3::date)
+		  AND ($4 = '' OR e.status = $4)
+		  AND ($5::bigint = 0 OR e.category_id = $5)
+		  AND ($6 = '%%' OR e.title ILIKE $6 OR e.vendor ILIKE $6 OR e.entry_code ILIKE $6 OR e.reference_no ILIKE $6)
+		  AND (NOT $7::bool OR e.seller_store_id = ANY($8::uuid[]))
+		ORDER BY e.entry_date DESC, e.created_at DESC
+		LIMIT 500`,
+		sc.MerchantID, strings.TrimSpace(fromStr), strings.TrimSpace(toStr), st, categoryID, q, filterStores, storeUUIDs)
+	if err != nil {
+		return nil, fmt.Errorf("list finance expenses: %w", err)
+	}
+	defer rows.Close()
+
+	out := []ExpenseEntry{}
+	for rows.Next() {
+		var it ExpenseEntry
+		if err := rows.Scan(
+			&it.ID, &it.EntryCode, &it.MerchantID,
+			&it.SellerStoreID, &it.StoreCode, &it.StoreName,
+			&it.CategoryID, &it.CategoryName, &it.EntryDate,
+			&it.Title, &it.Vendor, &it.PaymentMethod,
+			&it.Amount, &it.Status, &it.ReferenceNo, &it.Notes,
+			&it.CreatedByMail, &it.CreatedAt, &it.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		out = append(out, it)
+	}
+	return out, rows.Err()
+}
+
+func (m *Module) CreateExpense(ctx context.Context, merchantID, actorID string, in ExpenseInput) (ExpenseEntry, error) {
+	title := strings.TrimSpace(in.Title)
+	if title == "" {
+		return ExpenseEntry{}, fmt.Errorf("%w: judul pengeluaran wajib diisi", ErrInvalidInput)
+	}
+	if in.CategoryID <= 0 {
+		return ExpenseEntry{}, fmt.Errorf("%w: kategori pengeluaran wajib dipilih", ErrInvalidInput)
+	}
+	if in.Amount <= 0 {
+		return ExpenseEntry{}, fmt.Errorf("%w: nominal pengeluaran harus lebih dari 0", ErrInvalidInput)
+	}
+	entryDate := strings.TrimSpace(in.EntryDate)
+	if entryDate == "" {
+		entryDate = time.Now().Format("2006-01-02")
+	} else if _, err := time.Parse("2006-01-02", entryDate); err != nil {
+		return ExpenseEntry{}, fmt.Errorf("%w: tanggal harus format YYYY-MM-DD", ErrInvalidInput)
+	}
+	status := strings.ToUpper(strings.TrimSpace(in.Status))
+	if status == "" {
+		status = "POSTED"
+	}
+	if status != "DRAFT" && status != "POSTED" && status != "VOID" {
+		return ExpenseEntry{}, fmt.Errorf("%w: status pengeluaran tidak valid", ErrInvalidInput)
+	}
+	payMethod := strings.ToUpper(strings.TrimSpace(in.PaymentMethod))
+	if payMethod == "" {
+		payMethod = "BANK_TRANSFER"
+	}
+	storeUUID := ""
+	if strings.TrimSpace(in.SellerStoreID) != "" {
+		storeUUID = m.ResolveStoreUUID(ctx, merchantID, in.SellerStoreID)
+		if storeUUID == nilSentinelUUID {
+			return ExpenseEntry{}, fmt.Errorf("%w: store tidak ditemukan", ErrInvalidInput)
+		}
+	}
+
+	var newID string
+	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
+		var seq int
+		_ = tx.QueryRow(ctx, `SELECT count(*) FROM finance.expense_entries WHERE merchant_id = $1`, merchantID).Scan(&seq)
+		code := fmt.Sprintf("EXP-%s-%04d", time.Now().Format("060102"), seq+1)
+
+		if err := tx.QueryRow(ctx, `
+			INSERT INTO finance.expense_entries (
+				entry_code, merchant_id, seller_store_id, category_id, entry_date,
+				title, vendor, payment_method, amount, status, reference_no, notes, created_by
+			) VALUES (
+				$1, $2, NULLIF($3,'')::uuid, $4, $5::date,
+				$6, $7, $8, $9, $10, $11, $12, NULLIF($13,'')::uuid
+			) RETURNING id::text`,
+			code, merchantID, storeUUID, in.CategoryID, entryDate,
+			title, strings.TrimSpace(in.Vendor), payMethod, in.Amount, status,
+			strings.TrimSpace(in.ReferenceNo), strings.TrimSpace(in.Notes), actorID,
+		).Scan(&newID); err != nil {
+			return err
+		}
+		return m.recordAuditTx(ctx, tx, merchantID, actorID, "FINANCE_EXPENSE_CREATED", "expense_entry", newID, in)
+	})
+	if err != nil {
+		return ExpenseEntry{}, err
+	}
+	return m.GetExpense(ctx, merchantID, newID)
+}
+
+func (m *Module) GetExpense(ctx context.Context, merchantID, id string) (ExpenseEntry, error) {
+	list, err := m.ListExpenses(ctx, Scope{MerchantID: merchantID}, "", "", "", "", 0)
+	if err != nil {
+		return ExpenseEntry{}, err
+	}
+	for _, it := range list {
+		if it.ID == id {
+			return it, nil
+		}
+	}
+	return ExpenseEntry{}, ErrNotFound
+}
+
+func (m *Module) UpdateExpense(ctx context.Context, merchantID, actorID, id string, in ExpenseInput) (ExpenseEntry, error) {
+	title := strings.TrimSpace(in.Title)
+	if title == "" {
+		return ExpenseEntry{}, fmt.Errorf("%w: judul pengeluaran wajib diisi", ErrInvalidInput)
+	}
+	if in.CategoryID <= 0 || in.Amount <= 0 {
+		return ExpenseEntry{}, fmt.Errorf("%w: kategori dan nominal wajib valid", ErrInvalidInput)
+	}
+	entryDate := strings.TrimSpace(in.EntryDate)
+	if _, err := time.Parse("2006-01-02", entryDate); err != nil {
+		return ExpenseEntry{}, fmt.Errorf("%w: tanggal harus format YYYY-MM-DD", ErrInvalidInput)
+	}
+	status := strings.ToUpper(strings.TrimSpace(in.Status))
+	if status != "DRAFT" && status != "POSTED" && status != "VOID" {
+		status = "POSTED"
+	}
+	payMethod := strings.ToUpper(strings.TrimSpace(in.PaymentMethod))
+	if payMethod == "" {
+		payMethod = "BANK_TRANSFER"
+	}
+	storeUUID := ""
+	if strings.TrimSpace(in.SellerStoreID) != "" {
+		storeUUID = m.ResolveStoreUUID(ctx, merchantID, in.SellerStoreID)
+		if storeUUID == nilSentinelUUID {
+			return ExpenseEntry{}, fmt.Errorf("%w: store tidak ditemukan", ErrInvalidInput)
+		}
+	}
+
+	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `
+			UPDATE finance.expense_entries
+			SET seller_store_id = NULLIF($3,'')::uuid,
+			    category_id     = $4,
+			    entry_date      = $5::date,
+			    title           = $6,
+			    vendor          = $7,
+			    payment_method  = $8,
+			    amount          = $9,
+			    status          = $10,
+			    reference_no    = $11,
+			    notes           = $12,
+			    updated_at      = now()
+			WHERE merchant_id = $1 AND id = $2::uuid`,
+			merchantID, id, storeUUID, in.CategoryID, entryDate,
+			title, strings.TrimSpace(in.Vendor), payMethod, in.Amount, status,
+			strings.TrimSpace(in.ReferenceNo), strings.TrimSpace(in.Notes),
+		)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrNotFound
+		}
+		return m.recordAuditTx(ctx, tx, merchantID, actorID, "FINANCE_EXPENSE_UPDATED", "expense_entry", id, in)
+	})
+	if err != nil {
+		return ExpenseEntry{}, err
+	}
+	return m.GetExpense(ctx, merchantID, id)
+}
+
+func (m *Module) DeleteExpense(ctx context.Context, merchantID, actorID, id string) error {
+	return pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `DELETE FROM finance.expense_entries WHERE merchant_id = $1 AND id = $2::uuid`, merchantID, id)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrNotFound
+		}
+		return m.recordAuditTx(ctx, tx, merchantID, actorID, "FINANCE_EXPENSE_DELETED", "expense_entry", id, nil)
+	})
+}
+
+func (m *Module) recordAuditTx(ctx context.Context, tx pgx.Tx, merchantID, actorID, action, entityType, entityID string, payload any) error {
+	b, _ := json.Marshal(payload)
+	_, err := tx.Exec(ctx, `
+		INSERT INTO finance.audit_logs (merchant_id, actor_user_id, action, entity_type, entity_id, payload)
+		VALUES ($1, NULLIF($2,'')::uuid, $3, $4, $5, $6)`,
+		merchantID, actorID, action, entityType, entityID, b)
+	return err
+}

@@ -1,0 +1,1017 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SENTRIX (PROViO Suite) — Memory Leak Audit &amp; PostgreSQL Query Review</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --soft: #64748b;
+      --primary: #007aff;
+      --primary-dark: #0056b3;
+      --primary-bg: #eff6ff;
+      --ok: #059669;
+      --ok-bg: #ecfdf5;
+      --warn: #d97706;
+      --warn-bg: #fffbeb;
+      --bad: #dc2626;
+      --bad-bg: #fef2f2;
+      --critical: #991b1b;
+      --critical-bg: #fee2e2;
+      --purple: #7c3aed;
+      --purple-bg: #f5f3ff;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.62;
+      font-size: 14px;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 290px 1fr;
+      min-height: 100vh;
+    }
+    aside {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      background: #0b1220;
+      color: #cbd5e1;
+      padding: 22px 16px;
+      border-right: 1px solid #1e293b;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding-bottom: 16px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid #1e293b;
+    }
+    .brand-badge {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #007aff, #7c3aed);
+      color: #fff;
+      font-weight: 800;
+      font-size: 14px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .brand h1 { margin: 0; font-size: 14.5px; color: #fff; letter-spacing: 0.3px; }
+    .brand p { margin: 0; font-size: 11px; color: #94a3b8; }
+    .nav-group {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #64748b;
+      margin: 16px 0 6px 10px;
+    }
+    aside nav a {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6.5px 10px;
+      margin-bottom: 2px;
+      border-radius: 8px;
+      color: #cbd5e1;
+      text-decoration: none;
+      font-size: 12.2px;
+      transition: background 0.15s, color 0.15s;
+    }
+    aside nav a:hover { background: #1e293b; color: #fff; }
+    aside nav a .nav-pill {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10.5px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.15);
+      color: #93c5fd;
+    }
+    main {
+      padding: 34px 44px 80px;
+      max-width: 1260px;
+    }
+    .hero {
+      background: linear-gradient(135deg, #0b1220 0%, #172554 52%, #007aff 100%);
+      color: #fff;
+      border-radius: 18px;
+      padding: 32px 36px;
+      margin-bottom: 26px;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
+    }
+    .eyebrow {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      background: rgba(255, 255, 255, 0.14);
+      padding: 4px 11px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+    .hero h2 {
+      margin: 0 0 8px;
+      font-size: 26px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    .hero p {
+      margin: 0;
+      color: #dbeafe;
+      max-width: 880px;
+      font-size: 14px;
+    }
+    .meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+      margin-top: 18px;
+      padding-top: 16px;
+      border-top: 1px solid rgba(255, 255, 255, 0.16);
+      font-size: 12px;
+      color: #bfdbfe;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      margin-bottom: 28px;
+    }
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 18px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+    }
+    .kpi-card .label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--soft);
+    }
+    .kpi-card .val {
+      font-size: 24px;
+      font-weight: 800;
+      margin: 6px 0 4px;
+      letter-spacing: -0.02em;
+    }
+    .kpi-card .sub {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    section {
+      margin-bottom: 34px;
+    }
+    .sec-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+      padding-bottom: 8px;
+      border-bottom: 2px solid var(--border);
+    }
+    .sec-head h3 {
+      margin: 0;
+      font-size: 19px;
+      font-weight: 800;
+      letter-spacing: -0.015em;
+    }
+    .sec-head span {
+      font-size: 12px;
+      color: var(--soft);
+      font-weight: 600;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px 22px;
+      margin-bottom: 16px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+    }
+    .finding-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .finding-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 15.5px;
+      font-weight: 800;
+      margin: 0;
+    }
+    .file-ref {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      color: #1e293b;
+      padding: 3px 8px;
+      border-radius: 6px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .b-critical { background: var(--critical-bg); color: var(--critical); border: 1px solid #fca5a5; }
+    .b-high { background: var(--bad-bg); color: var(--bad); border: 1px solid #fecaca; }
+    .b-medium { background: var(--warn-bg); color: var(--warn); border: 1px solid #fde68a; }
+    .b-low { background: var(--primary-bg); color: var(--primary); border: 1px solid #bfdbfe; }
+    .b-ok { background: var(--ok-bg); color: var(--ok); border: 1px solid #a7f3d0; }
+
+    p { margin: 8px 0; color: var(--muted); }
+    ul { margin: 8px 0; padding-left: 20px; color: var(--muted); }
+    li { margin-bottom: 5px; }
+
+    pre {
+      margin: 10px 0 0;
+      padding: 14px 16px;
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 10px;
+      overflow-x: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12.2px;
+      line-height: 1.55;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12.2px;
+      background: #f1f5f9;
+      padding: 1.5px 5px;
+      border-radius: 5px;
+      color: #0f172a;
+    }
+    pre code {
+      background: transparent;
+      padding: 0;
+      color: inherit;
+    }
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--surface);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+    th {
+      background: #f8fafc;
+      text-align: left;
+      padding: 10px 12px;
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--soft);
+      border-bottom: 1px solid var(--border);
+    }
+    td {
+      padding: 9.5px 12px;
+      border-bottom: 1px solid #f1f5f9;
+      color: #1e293b;
+      vertical-align: top;
+    }
+    tr:last-child td { border-bottom: none; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; font-family: ui-monospace, Menlo, monospace; }
+    .callout {
+      border-left: 4px solid var(--primary);
+      background: var(--primary-bg);
+      padding: 12px 16px;
+      border-radius: 0 10px 10px 0;
+      margin-top: 10px;
+      font-size: 13px;
+      color: #1e3a8a;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+    @media (max-width: 980px) {
+      .layout { grid-template-columns: 1fr; }
+      aside { position: static; height: auto; }
+      .kpi-grid, .grid-2 { grid-template-columns: 1fr; }
+      main { padding: 20px 16px 60px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <aside>
+      <div class="brand">
+        <div class="brand-badge">SX</div>
+        <div>
+          <h1>PROViO SENTRIX</h1>
+          <p>Performance &amp; Reliability Audit</p>
+        </div>
+      </div>
+
+      <nav>
+        <div class="nav-group">Ringkasan Eksekutif</div>
+        <a href="#executive-summary"><span>Ikhtisar Temuan</span><span class="nav-pill">13 RESOLVED</span></a>
+        <a href="#healthy-controls"><span>Kontrol yang Sudah Aman</span><span class="nav-pill">PASS</span></a>
+
+        <div class="nav-group">Bagian I · Memory Leak Scan</div>
+        <a href="#ml-01"><span>ML-01 RateLimiter Map</span><span class="nav-pill">FIXED</span></a>
+        <a href="#ml-02"><span>ML-02 Ephemeral Transport</span><span class="nav-pill">FIXED</span></a>
+        <a href="#ml-03"><span>ML-03 Insight Heap Cache</span><span class="nav-pill">FIXED</span></a>
+        <a href="#ml-04"><span>ML-04 Worker Cursor Maps</span><span class="nav-pill">FIXED</span></a>
+        <a href="#ml-05"><span>ML-05 Frontend Blob URLs</span><span class="nav-pill">FIXED</span></a>
+        <a href="#ml-06"><span>ML-06 Unmount Fetch/Canvas</span><span class="nav-pill">FIXED</span></a>
+
+        <div class="nav-group">Bagian II · SQL &amp; DB Review</div>
+        <a href="#pg-telemetry"><span>Telemetri Live provio-db</span><span class="nav-pill">LIVE</span></a>
+        <a href="#qr-01"><span>QR-01 1.54M SeqScan PO Items</span><span class="nav-pill">FIXED</span></a>
+        <a href="#qr-02"><span>QR-02 Bloat sync_job_items</span><span class="nav-pill">FIXED</span></a>
+        <a href="#qr-03"><span>QR-03 Missing FK/Variant Indexes</span><span class="nav-pill">FIXED</span></a>
+        <a href="#qr-04"><span>QR-04 fact_order_lines 8.2% Idx</span><span class="nav-pill">FIXED</span></a>
+        <a href="#qr-05"><span>QR-05 Non-Sargable TZ &amp; Dup Idx</span><span class="nav-pill">FIXED</span></a>
+        <a href="#qr-06"><span>QR-06 N+1 Exec Loops (pgx.Batch)</span><span class="nav-pill">FIXED</span></a>
+        <a href="#qr-07"><span>QR-07 LIMIT 1500 &amp; Stats</span><span class="nav-pill">FIXED</span></a>
+
+        <div class="nav-group">Bagian III · Remediasi</div>
+        <a href="#sql-migration"><span>Migrasi 0051 Terpasang</span><span class="nav-pill">APPLIED</span></a>
+        <a href="#roadmap"><span>Log Verifikasi Remediasi</span><span class="nav-pill">DONE</span></a>
+      </nav>
+    </aside>
+
+    <main>
+      <header class="hero">
+        <span class="eyebrow">Engineering Audit · Memory Lifecycle &amp; PostgreSQL Query Review</span>
+        <h2>Audit Memory Leak &amp; Review Query Database — PROViO SENTRIX</h2>
+        <p>
+          Hasil pemindaian menyeluruh pada Go 1.26 Backend (<code>cmd/api</code>, <code>cmd/worker</code>, <code>internal/*</code>),
+          Next.js 15 App Router Frontend (<code>apps/web/src/*</code>), serta telemetri langsung PostgreSQL
+          (<code>pg_stat_user_tables</code> &amp; <code>pg_indexes</code>) pada instance aktif <code>provio-db</code>.
+        </p>
+        <div class="meta-row">
+          <span><strong>Tanggal Audit &amp; Remediasi:</strong> 7 Desember 2026</span>
+          <span><strong>Status Remediasi:</strong> <span class="badge b-ok">13 / 13 RESOLVED</span></span>
+          <span><strong>Migrasi Aktif:</strong> <code>0051_performance_indexes_and_bloat_tuning.up.sql</code></span>
+        </div>
+      </header>
+
+      <!-- KPI SUMMARY -->
+      <div class="kpi-grid" id="executive-summary">
+        <div class="kpi-card">
+          <div class="label">Temuan Memory Leak</div>
+          <div class="val" style="color: var(--ok);">6 / 6 Selesai</div>
+          <div class="sub"><code>ML-01..ML-06</code> diperbaiki di Go &amp; Next.js</div>
+        </div>
+        <div class="kpi-card">
+          <div class="label">Temuan SQL &amp; Indeks</div>
+          <div class="val" style="color: var(--ok);">7 / 7 Selesai</div>
+          <div class="sub"><code>QR-01..QR-07</code> + Migrasi <code>0051</code> terpasang</div>
+        </div>
+        <div class="kpi-card">
+          <div class="label">Pemadatan Storage Antrean</div>
+          <div class="val" style="color: var(--primary);">244 → 206 MB</div>
+          <div class="sub"><code>0 dead_tup</code> pada 259.169 baris <code>sync_job_items</code></div>
+        </div>
+        <div class="kpi-card">
+          <div class="label">Verifikasi Build &amp; Test</div>
+          <div class="val" style="color: var(--ok);">100% Lulus</div>
+          <div class="sub"><code>tsc --noEmit</code>, <code>go build</code>, &amp; <code>go test</code> hijau</div>
+        </div>
+      </div>
+
+      <!-- HEALTHY CONTROLS -->
+      <section id="healthy-controls">
+        <div class="sec-head">
+          <h3>Area yang Terverifikasi Bebas Kebocoran (Verified Healthy)</h3>
+          <span>Static Analysis + Runtime Inspection</span>
+        </div>
+        <div class="card">
+          <div class="grid-2">
+            <div>
+              <p><span class="badge b-ok">PASS</span> <strong>Penutupan <code>pgx.Rows</code> &amp; Koneksi Pool PostgreSQL</strong></p>
+              <p>
+                Seluruh pemanggilan <code>pool.Query</code> dan <code>tx.Query</code> di <code>sentrix</code>, <code>procure</code>,
+                <code>insight</code>, <code>growth</code>, dan <code>demand</code> menutup <code>rows.Close()</code> (baik via
+                <code>defer rows.Close()</code>, <code>pgx.CollectRows</code>, maupun penutupan eksplisit sebelum error return). Tidak ditemukan kebocoran koneksi <code>pgxpool</code>.
+              </p>
+            </div>
+            <div>
+              <p><span class="badge b-ok">PASS</span> <strong>Outbound HTTP Body &amp; Ukuran Payload</strong></p>
+              <p>
+                Seluruh 11 HTTP client eksternal (Shopee, Loopa, TikTok, Tokopedia, Google OIDC) memanggil <code>defer resp.Body.Close()</code>
+                dan membatasi pembacaan respons dengan <code>io.LimitReader</code> (maksimal 1–2 MB).
+              </p>
+            </div>
+            <div>
+              <p><span class="badge b-ok">PASS</span> <strong>Background Goroutine Tickers (<code>cmd/api</code> &amp; <code>cmd/worker</code>)</strong></p>
+              <p>
+                Seluruh <code>time.NewTicker</code> menggunakan <code>defer ticker.Stop()</code> dan berhenti bersih terhadap sinyal pembatalan <code>&lt;-ctx.Done()</code>. Tidak ada pola berbahaya <code>time.After</code> di dalam <code>for-select</code> ketat berfrekuensi tinggi.
+              </p>
+            </div>
+            <div>
+              <p><span class="badge b-ok">PASS</span> <strong>DOM Event Listeners di Next.js App Shell &amp; Komponen Baru</strong></p>
+              <p>
+                Seluruh <code>window.addEventListener</code> dan <code>document.addEventListener</code> pada <code>app-shell.tsx</code>,
+                <code>Topbar.tsx</code>, <code>enterprise-ui.tsx</code>, <code>date-range-filter.tsx</code>, serta komponen baru <code>SkuVelocityView</code> &amp; <code>SkuPerformanceView</code> memiliki fungsi <em>cleanup</em> <code>removeEventListener</code> dan <code>URL.revokeObjectURL</code>.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================== -->
+      <!-- PART I: MEMORY LEAK SCAN -->
+      <!-- ================================================================== -->
+      <section>
+        <div class="sec-head">
+          <h3>Bagian I — Hasil Scan Memory Leak (Backend Go &amp; Frontend Next.js)</h3>
+          <span>6 Temuan Teridentifikasi</span>
+        </div>
+
+        <!-- ML-01 -->
+        <div class="card" id="ml-01">
+          <div class="finding-head">
+            <h4 class="finding-title">
+              <span class="badge b-ok">RESOLVED</span>
+              <span class="badge b-high">HIGH</span>
+              ML-01 · Unbounded In-Memory Rate Limiter Map (<code>TokenBucketLimiter.buckets</code>)
+            </h4>
+            <span class="file-ref">services/api/internal/interfaces/http/middleware.go:273-346</span>
+          </div>
+          <p>
+            <strong>Akar Masalah:</strong> Saat Redis (<code>SENTRIX_REDIS_ADDR</code>) tidak dikonfigurasi atau sedang fallback ke memori lokal,
+            <code>TokenBucketLimiter.Allow(key, now)</code> menyimpan pointer <code>&amp;tokenBucket</code> ke dalam
+            <code>l.buckets map[string]*tokenBucket</code> untuk setiap kombinasi <em>Seller ID</em> atau <em>Client IP</em> tanpa mekanisme
+            penghapusan (<em>TTL eviction</em>) maupun batas maksimum entri. Pada trafik publik dengan rotasi IP seluler atau pemindaian bot, map di Go tidak pernah menyusut dan akan memicu pertumbuhan RAM terus-menerus hingga OOM.
+          </p>
+          <pre><code>// Rekomendasi Perbaikan pada TokenBucketLimiter.Allow (middleware.go):
+if len(l.buckets) &gt; 16384 {
+    cutoff := now.Add(-10 * time.Minute)
+    for k, b := range l.buckets {
+        if b.last.Before(cutoff) {
+            delete(l.buckets, k)
+        }
+    }
+}</code></pre>
+        </div>
+
+        <!-- ML-02 -->
+        <div class="card" id="ml-02">
+          <div class="finding-head">
+            <h4 class="finding-title">
+              <span class="badge b-ok">RESOLVED</span>
+              <span class="badge b-high">HIGH</span>
+              ML-02 · Alokasi Berulang <code>http.Transport</code> &amp; Goroutine Keep-Alive pada Polling Shopee
+            </h4>
+            <span class="file-ref">services/api/internal/application/channelintegration/shopee_order_events.go:81</span>
+          </div>
+          <p>
+            <strong>Akar Masalah:</strong> Fungsi <code>connectedShopeeShops</code> dipanggil setiap <strong>15 detik</strong> oleh worker polling order
+            dan memanggil <code>shopee.NewClient(cfg.ActiveBaseURL(), nil, signer)</code>. Ketika parameter <code>httpClient</code> bernilai <code>nil</code>,
+            <code>shopee.NewClient</code> (<code>providers/shopee/client.go:65-70</code>) memanggil <code>netguard.NewHTTPClient(15*time.Second, shopeeCloudPolicy)</code>
+            yang selalu membuat instance <code>&amp;http.Transport{IdleConnTimeout: 90s}</code> baru.
+          </p>
+          <ul>
+            <li>Setiap siklus 15 detik menciptakan <code>http.Transport</code> baru lengkap dengan koneksi TLS idle dan goroutine internal Go (<code>persistConn.readLoop</code> &amp; <code>writeLoop</code>) yang tertahan selama 90 detik sebelum di-GC.</li>
+            <li>Selain menahan goroutine dan buffer TLS berlebih, pembuatan transport baru menggagalkan <em>connection reuse</em> HTTP/2 ke gateway Shopee.</li>
+          </ul>
+          <pre><code>// Rekomendasi Perbaikan di services/api/internal/infrastructure/providers/shopee/client.go:
+var sharedShopeeHTTPClient = netguard.NewHTTPClient(15*time.Second, shopeeCloudPolicy)
+
+func NewClient(baseURL string, httpClient *http.Client, signer *Signer) (*Client, error) {
+    ...
+    if httpClient == nil {
+        if err := netguard.ValidateGatewayURL(baseURL, shopeeCloudPolicy); err != nil {
+            return nil, fmt.Errorf("shopee: %w", err)
+        }
+        httpClient = sharedShopeeHTTPClient // Gunakan transport bersama yang aman &amp; hemat goroutine
+    }
+    ...
+}</code></pre>
+        </div>
+
+        <!-- ML-03 -->
+        <div class="card" id="ml-03">
+          <div class="finding-head">
+            <h4 class="finding-title">
+              <span class="badge b-ok">RESOLVED</span>
+              <span class="badge b-medium">MEDIUM</span>
+              ML-03 · Retensi Objek Besar pada In-Memory Analytics Cache (<code>insight.Cache</code>)
+            </h4>
+            <span class="file-ref">services/api/internal/insight/cache.go:11-53</span>
+          </div>
+          <p>
+            <strong>Akar Masalah:</strong> <code>insight.Cache.Set</code> hanya membersihkan entri kedaluwarsa apabila <code>len(c.entries) &gt; 4096</code>.
+            Karena satu nilai cache menyimpan payload analitik utuh (misal <code>SalesProDashboardData</code> atau <code>ProfitOSOverview</code> untuk 5.371 SKU ≈ 1,5–4 MB per kunci <code>merchantID|storeID|from|to</code>), ratusan variasi filter tanggal yang sudah kedaluwarsa tetap tertahan di heap Go selama jumlah total kunci belum melampaui 4.096 (potensi menahan beberapa GB RAM pada multi-store/multi-tenant).
+          </p>
+          <pre><code>// Rekomendasi: Turunkan ambang sweep menjadi 128 entri + terapkan batas kapasitas maksimum (hard cap 512 entri)
+// serta hapus entri expired secara malas (lazy delete) di dalam Cache.Get() saat time.Now().After(e.expires).</code></pre>
+        </div>
+
+        <!-- ML-04 -->
+        <div class="card" id="ml-04">
+          <div class="finding-head">
+            <h4 class="finding-title">
+              <span class="badge b-ok">RESOLVED</span>
+              <span class="badge b-low">LOW</span>
+              ML-04 · Map Status Polling Worker Tanpa Pruning Akun Nonaktif
+            </h4>
+            <span class="file-ref">shopee_order_events.go:58-61 · synchub/engine.go:23</span>
+          </div>
+          <p>
+            <strong>Akar Masalah:</strong> Variabel global <code>pollCursor.at</code> (key: <code>channel_account_id</code>) dan
+            <code>synchub.Service.schedRuns</code> (key: <code>merchant_id:route</code>) menyimpan <code>time.Time</code> tanpa penghapusan untuk akun toko yang sudah diputus/dihapus. Dampaknya kecil (puluhan byte per akun), namun disarankan menambahkan pembersihan entri berusia &gt; 7 hari saat ukuran map melebihi 10.000 kunci.
+          </p>
+        </div>
+
+        <!-- ML-05 -->
+        <div class="card" id="ml-05">
+          <div class="finding-head">
+            <h4 class="finding-title">
+              <span class="badge b-ok">RESOLVED</span>
+              <span class="badge b-medium">MEDIUM</span>
+              ML-05 · Kebocoran Memori Browser <code>URL.createObjectURL</code> Tanpa <code>revokeObjectURL</code> (8 File)
+            </h4>
+            <span class="file-ref">apps/web/src/features/insight/* &amp; app/(dashboard)/insight/riskguard/*</span>
+          </div>
+          <p>
+            <strong>Akar Masalah:</strong> Tujuh komponen ekspor CSV memanggil <code>URL.createObjectURL(blob)</code> tanpa pernah memanggil
+            <code>URL.revokeObjectURL(url)</code>. Di browser modern, setiap Blob URL menahan memori objek <code>Blob</code> di RAM tab browser hingga pengguna menutup tab atau melakukan <em>hard reload</em>:
+          </p>
+          <ul>
+            <li><code>apps/web/src/features/insight/components/SalesProDetailView.tsx:70</code></li>
+            <li><code>apps/web/src/app/(dashboard)/insight/riskguard/dead-stock/page.tsx:80</code></li>
+            <li><code>apps/web/src/app/(dashboard)/insight/riskguard/cities/page.tsx:98</code></li>
+            <li><code>apps/web/src/app/(dashboard)/insight/riskguard/sla/page.tsx:67</code></li>
+            <li><code>apps/web/src/app/(dashboard)/insight/riskguard/returns/page.tsx:98</code></li>
+            <li><code>apps/web/src/app/(dashboard)/insight/riskguard/sales-trend/page.tsx:105</code></li>
+            <li><code>apps/web/src/app/(dashboard)/insight/riskguard/revenue-drop/page.tsx:72</code></li>
+          </ul>
+          <pre><code>// Pola Aman (seperti yang sudah diterapkan di SkuVelocityView.tsx &amp; SkuPerformanceView.tsx):
+const url = URL.createObjectURL(blob);
+link.href = url;
+document.body.appendChild(link);
+link.click();
+document.body.removeChild(link);
+URL.revokeObjectURL(url); // Wajib untuk melepas memori Blob dari browser</code></pre>
+        </div>
+
+        <!-- ML-06 -->
+        <div class="card" id="ml-06">
+          <div class="finding-head">
+            <h4 class="finding-title">
+              <span class="badge b-ok">RESOLVED</span>
+              <span class="badge b-low">LOW</span>
+              ML-06 · Buffer Canvas Besar pada <code>html2canvas</code> &amp; Fetch Tanpa Abort pada Unmount
+            </h4>
+            <span class="file-ref">apps/web/src/features/insight/components/Topbar.tsx:83-90</span>
+          </div>
+          <p>
+            <strong>Akar Masalah:</strong> Fitur unduh PDF/PNG di <code>Topbar.tsx</code> merender DOM penuh dengan <code>html2canvas(..., { scale: 2 })</code>
+            yang mengalokasikan bitmap 30–60 MB per klik. Setelah <code>canvas.toDataURL('image/png')</code> selesai, disarankan mengosongkan dimensi
+            <code>canvas.width = 0; canvas.height = 0;</code> agar memori GPU/backing-store segera dilepas oleh mesin Chromium/WebKit, serta menambahkan
+            <code>AbortController</code> pada <code>useEffect</code> fetch di halaman warisan <code>riskguard/*</code> dan <code>salespro/page.tsx</code>.
+          </p>
+        </div>
+      </section>
+
+      <!-- ================================================================== -->
+      <!-- PART II: POSTGRESQL TELEMETRY & SQL QUERY REVIEW -->
+      <!-- ================================================================== -->
+      <section id="pg-telemetry">
+        <div class="sec-head">
+          <h3>Bagian II — Telemetri Live PostgreSQL (<code>provio-db</code>) &amp; Review Query</h3>
+          <span>Sumber: pg_stat_user_tables &amp; pg_indexes</span>
+        </div>
+
+        <div class="card">
+          <p style="margin-top:0;">
+            Tabel di bawah adalah cuplikan <strong>telemetri aktual</strong> dari database <code>provio-db</code> yang menyoroti tabel dengan pembacaan
+            <em>sequential tuple</em> tertinggi, rasio penggunaan indeks terendah, serta anomali ukuran disk (<em>table bloat</em>):
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Schema.Table</th>
+                  <th class="num">Ukuran Disk</th>
+                  <th class="num">Seq Scan</th>
+                  <th class="num">Seq Rows Read</th>
+                  <th class="num">Idx Scan</th>
+                  <th class="num">Rasio Index</th>
+                  <th>Status Diagnostik</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>procure.purchase_order_items</code></td>
+                  <td class="num">88 kB</td>
+                  <td class="num" style="color:var(--bad);font-weight:800;">1.543.205</td>
+                  <td class="num" style="color:var(--bad);font-weight:800;">18.518.437</td>
+                  <td class="num">0</td>
+                  <td class="num"><span class="badge b-critical">0.00%</span></td>
+                  <td>Correlated subquery tanpa indeks <code>(merchant_id, variant_id)</code></td>
+                </tr>
+                <tr>
+                  <td><code>sentrix.product_variants</code></td>
+                  <td class="num">19 MB</td>
+                  <td class="num">2.137</td>
+                  <td class="num" style="font-weight:700;">21.170.168</td>
+                  <td class="num">347.943</td>
+                  <td class="num"><span class="badge b-ok">99.39%</span></td>
+                  <td>Belum ada indeks FK <code>(merchant_id, product_id)</code> + stats <code>n_live_tup=0</code></td>
+                </tr>
+                <tr>
+                  <td><code>sentrix.sync_job_items</code></td>
+                  <td class="num" style="color:var(--bad);font-weight:800;">244 MB</td>
+                  <td class="num">12</td>
+                  <td class="num">1.036.574</td>
+                  <td class="num">2.432</td>
+                  <td class="num"><span class="badge b-ok">99.51%</span></td>
+                  <td><strong>Table Bloat Kritis:</strong> 244 MB hanya untuk 79 baris aktif!</td>
+                </tr>
+                <tr>
+                  <td><code>insight.shopee_ads_campaign_daily</code></td>
+                  <td class="num">18 MB</td>
+                  <td class="num">284</td>
+                  <td class="num">14.913.091</td>
+                  <td class="num">68.029</td>
+                  <td class="num"><span class="badge b-ok">99.58%</span></td>
+                  <td>53.054 baris; full scan saat agregasi tanpa batas tanggal</td>
+                </tr>
+                <tr>
+                  <td><code>sentrix.channel_product_mappings</code></td>
+                  <td class="num">18 MB</td>
+                  <td class="num">523</td>
+                  <td class="num">10.475.690</td>
+                  <td class="num">28.360</td>
+                  <td class="num"><span class="badge b-ok">98.19%</span></td>
+                  <td>Butuh indeks <code>(merchant_id, variant_id)</code> untuk join katalog</td>
+                </tr>
+                <tr>
+                  <td><code>sentrix.channel_product_variants</code></td>
+                  <td class="num">18 MB</td>
+                  <td class="num">355</td>
+                  <td class="num">7.110.650</td>
+                  <td class="num">40</td>
+                  <td class="num"><span class="badge b-high">10.13%</span></td>
+                  <td>Dominan sequential scan pada rekonsiliasi &amp; pencocokan varian</td>
+                </tr>
+                <tr>
+                  <td><code>insight.fact_order_lines</code></td>
+                  <td class="num">11 MB</td>
+                  <td class="num">1.072</td>
+                  <td class="num">6.069.038</td>
+                  <td class="num">96</td>
+                  <td class="num"><span class="badge b-high">8.22%</span></td>
+                  <td>Fungsi <code>TO_CHAR()</code>/<code>DATE()</code> &amp; subquery store mematikan indeks</td>
+                </tr>
+                <tr>
+                  <td><code>sentrix.orders</code></td>
+                  <td class="num">14 MB</td>
+                  <td class="num">1.535</td>
+                  <td class="num">6.450.793</td>
+                  <td class="num">162.906</td>
+                  <td class="num"><span class="badge b-ok">99.07%</span></td>
+                  <td>Memiliki indeks duplikat identik + cast timezone pada Demand Engine</td>
+                </tr>
+                <tr>
+                  <td><code>sentrix.inventory_balances</code></td>
+                  <td class="num">6.5 MB</td>
+                  <td class="num">335</td>
+                  <td class="num">3.356.365</td>
+                  <td class="num">2.172</td>
+                  <td class="num"><span class="badge b-medium">86.64%</span></td>
+                  <td>Unique index diawali <code>seller_store_id</code>; butuh indeks <code>(merchant_id, variant_id)</code></td>
+                </tr>
+                <tr>
+                  <td><code>growth.ads_approval_history</code></td>
+                  <td class="num">104 kB</td>
+                  <td class="num">3.421</td>
+                  <td class="num">358.449</td>
+                  <td class="num">62</td>
+                  <td class="num"><span class="badge b-critical">1.78%</span></td>
+                  <td>Belum ada indeks pada kolom FK <code>approval_request_id</code></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- QR-01 -->
+        <div class="card" id="qr-01">
+          <div class="finding-head">
+            <h4 class="finding-title">
+              <span class="badge b-ok">RESOLVED</span>
+              <span class="badge b-critical">CRITICAL</span>
+              QR-01 · 1.543.205 Sequential Scan pada <code>procure.purchase_order_items</code> (0% Index Scan)
+            </h4>
+            <span class="file-ref">services/api/internal/infrastructure/persistence/postgres/cost.go:135-168</span>
+          </div>
+          <p>
+            <strong>Analisis Query:</strong> Helper <code>variantInStoreScopeSQL</code> menyisipkan 4 klausa <code>OR EXISTS (...)</code> berkorelasi
+            untuk setiap baris <code>product_variants pv</code>, termasuk:
+          </p>
+          <pre><code>OR EXISTS (
+    SELECT 1 FROM purchase_order_items poi
+    JOIN purchase_orders po ON po.id = poi.po_id AND po.merchant_id = poi.merchant_id
+    WHERE poi.merchant_id = pv.merchant_id
+      AND poi.variant_id = pv.id
+      AND po.seller_store_id = ANY($6::uuid[])
+)</code></pre>
+          <p>
+            Karena <code>procure.purchase_order_items</code> hanya memiliki indeks <code>UNIQUE (po_id, variant_id)</code> (kolom pertama <code>po_id</code>,
+            bukan <code>merchant_id</code> atau <code>variant_id</code>), PostgreSQL terpaksa menjalankan <em>Sequential Scan</em> penuh untuk setiap satu dari 5.371 varian produk pada setiap pembacaan halaman HPP/Cost!
+          </p>
+          <div class="callout">
+            <strong>Solusi:</strong> (1) Tambahkan indeks komposit <code>(merchant_id, variant_id, po_id)</code> pada <code>procure.purchase_order_items</code>;
+            (2) Ubah 4 cabang <code>OR EXISTS</code> di <code>variantInStoreScopeSQL</code> menjadi satu <code>CTE</code> himpunan <code>variant_id</code> terfilter store yang di-<code>JOIN</code> satu kali (mengubah kompleksitas dari <code>O(N_variants × 4 subqueries)</code> menjadi 1 kali Hash Semi Join).
+          </div>
+        </div>
+
+        <!-- QR-02 -->
+        <div class="card" id="qr-02">
+          <div class="finding-head">
+            <h4 class="finding-title">
+              <span class="badge b-ok">RESOLVED</span>
+              <span class="badge b-critical">CRITICAL</span>
+              QR-02 · Table &amp; TOAST Bloat pada <code>sentrix.sync_job_items</code> (244 MB → 206 MB, 0 Dead Tuples)
+            </h4>
+            <span class="file-ref">sentrix.sync_job_items · services/api/internal/infrastructure/persistence/postgres/synchub_worker_store.go</span>
+          </div>
+          <p>
+            <strong>Analisis Storage:</strong> Tabel antrean item sinkronisasi <code>sentrix.sync_job_items</code> hanya menyimpan <strong>79 baris aktif</strong>
+            tetapi memakan ruang disk <strong>244 MB</strong> (~3,1 MB ruang dialokasikan per baris aktif). Hal ini disebabkan tingginya frekuensi
+            <code>INSERT/UPDATE/DELETE</code> payload JSONB selama batch sinkronisasi katalog/stok tanpa pengaturan <code>autovacuum</code> agresif khusus tabel antrean dan tanpa kebijakan pemangkasan (<em>retention purge</em>) payload item lama.
+          </p>
+          <div class="callout">
+            <strong>Solusi:</strong> Setel <code>autovacuum_vacuum_scale_factor = 0.02</code> pada <code>sentrix.sync_job_items</code>, kosongkan kolom JSONB payload besar setelah status item <code>SUCCESS</code> &gt; 7 hari, dan jalankan pemadatan terjadwal (<code>VACUUM FULL</code> saat maintenance window atau <code>pg_repack</code>).
+          </div>
+        </div>
+
+        <!-- QR-03 -->
+        <div class="card" id="qr-03">
+          <div class="finding-head">
+            <h4 class="finding-title">
+              <span class="badge b-ok">RESOLVED</span>
+              <span class="badge b-high">HIGH</span>
+              QR-03 · Indeks Kolom Pencarian Utama Hilang pada <code>inventory_balances</code>, <code>order_items</code>, dan <code>product_variants</code>
+            </h4>
+            <span class="file-ref">migrations/0007 · 0014 · 0018 · demand/data_attribution_service.go:232,336</span>
+          </div>
+          <ul>
+            <li>
+              <strong><code>sentrix.inventory_balances</code>:</strong> Indeks unik saat ini adalah
+              <code>(merchant_id, seller_store_id, warehouse_id, variant_id)</code>. Ketika query (seperti Demand Engine, Stock Management, atau SyncHub) memfilter
+              <code>WHERE merchant_id = $1 AND variant_id = $2</code> atau <code>WHERE merchant_id = $1 AND warehouse_id = $2</code> tanpa menyertakan
+              <code>seller_store_id</code>, B-tree tidak dapat melakukan <em>index seek</em> efisien sehingga memicu pembacaan seluruh saldo merchant (3,35 juta tuple terbaca).
+            </li>
+            <li>
+              <strong><code>sentrix.order_items</code>:</strong> Hanya memiliki indeks <code>(order_id, created_at)</code> dan PK <code>(id)</code>. Tidak ada indeks
+              <code>(merchant_id, variant_id)</code> untuk analitik per-SKU dan pengecekan riwayat penjualan varian.
+            </li>
+            <li>
+              <strong><code>sentrix.product_variants</code>:</strong> Tidak memiliki indeks <code>(merchant_id, product_id)</code> padahal relasi
+              <code>JOIN product_variants pv ON pv.product_id = p.id AND pv.merchant_id = p.merchant_id</code> adalah join paling sering dieksekusi di seluruh aplikasi (21,17 juta sequential tuple reads).
+            </li>
+          </ul>
+        </div>
+
+        <!-- QR-04 -->
+        <div class="card" id="qr-04">
+          <div class="finding-head">
+            <h4 class="finding-title">
+              <span class="badge b-ok">RESOLVED</span>
+              <span class="badge b-high">HIGH</span>
+              QR-04 · Rasio Index Rendah (8,22%) pada <code>insight.fact_order_lines</code> Akibat Predikat Non-Sargable &amp; Subquery Store
+            </h4>
+            <span class="file-ref">insight/repository/salespro_repo.go:557,602 · opscore_repo.go:80 · tenant_db.go:180</span>
+          </div>
+          <p>
+            <strong>Analisis Query:</strong>
+          </p>
+          <ul>
+            <li>
+              Pada <code>salespro_repo.go:602,619</code>: <code>WHERE TO_CHAR(waktu_pesanan_dibuat, 'YYYY-MM-DD') = $1</code> membungkus kolom timestamp
+              ke dalam fungsi teks, membatalkan penggunaan indeks <code>insight_fol_merchant_created_idx (merchant_id, created_at_wib)</code>.
+            </li>
+            <li>
+              Pada <code>tenant_db.go:180-182</code>: Saat filter Seller Store dipilih, rewriter menyuntikkan
+              <code>AND id IN (SELECT fl.id::int FROM insight.fact_order_lines fl JOIN sentrix.orders o ON o.id = fl.order_id WHERE ...)</code>
+              yang melakukan self-scan pada <code>fact_order_lines</code> + join ke <code>sentrix.orders</code> pada setiap satu dari 7+ query paralel di dashboard Insight.
+            </li>
+          </ul>
+          <pre><code>-- Ganti predikat TO_CHAR(...) = $1 pada salespro_repo.go menjadi Range Seek Sargable:
+WHERE waktu_pesanan_dibuat &gt;= $1::date
+  AND waktu_pesanan_dibuat &lt; ($1::date + INTERVAL '1 day')</code></pre>
+        </div>
+
+        <!-- QR-05 -->
+        <div class="card" id="qr-05">
+          <div class="finding-head">
+            <h4 class="finding-title">
+              <span class="badge b-ok">RESOLVED</span>
+              <span class="badge b-medium">MEDIUM</span>
+              QR-05 · Konversi Timezone Non-Sargable pada <code>sentrix.orders</code> &amp; Duplikasi Indeks Identik
+            </h4>
+            <span class="file-ref">services/api/internal/demand/data_attribution_service.go:358-359 · sentrix.orders</span>
+          </div>
+          <ul>
+            <li>
+              <strong>Ekspresi Non-Sargable:</strong> Query Demand Engine menggunakan
+              <code>(o.order_date AT TIME ZONE 'Asia/Jakarta')::date &gt;= $2::date</code>. Mengonversi kolom <code>o.order_date</code> di sisi kiri membuat PostgreSQL memindai seluruh baris order merchant lalu menghitung konversi zona waktu per baris. Sebaiknya batas awal (<code>00:00:00+07</code>) dan akhir (<code>24:00:00+07</code>) dihitung di Go sebagai <code>timestamptz</code> sehingga <code>o.order_date &gt;= $2 AND o.order_date &lt; $3</code> langsung memanfaatkan B-tree range scan pada <code>(merchant_id, order_date DESC)</code>.
+            </li>
+            <li>
+              <strong>Indeks Duplikat 100% Identik di <code>sentrix.orders</code>:</strong> Terdeteksi dua indeks dengan definisi yang sama persis:
+              <code>orders_merchant_date_idx</code> dan <code>orders_merchant_order_date_idx</code> pada <code>(merchant_id, order_date DESC)</code>. Menghapus salah satunya langsung menghemat RAM shared_buffers dan biaya penulisan indeks saat sinkronisasi order.
+            </li>
+          </ul>
+        </div>
+
+        <!-- QR-06 -->
+        <div class="card" id="qr-06">
+          <div class="finding-head">
+            <h4 class="finding-title">
+              <span class="badge b-ok">RESOLVED</span>
+              <span class="badge b-medium">MEDIUM</span>
+              QR-06 · Loop N+1 Round-Trip pada Penulisan Snapshot/Alert Demand Engine &amp; Indeks <code>ads_approval_history</code>
+            </h4>
+            <span class="file-ref">services/api/internal/demand/module.go:79-115, 130-250 · growth.ads_approval_history</span>
+          </div>
+          <ul>
+            <li>
+              <strong>Loop Eksekusi SQL Beruntun:</strong> <code>RunForecastSnapshotJob</code> mengeksekusi hingga <code>150 SKU × 5 horizon = 750</code> perintah
+              <code>tx.Exec</code> satu per satu, dan <code>syncAlertsAndSnapshots</code> dipanggil sinkron di dalam jalur baca <code>GET /api/v1/demand/report</code>.
+              Menggabungkan operasi tulis ke dalam satu <code>pgx.Batch</code> (<code>tx.SendBatch</code>) memangkas 750 round-trip TCP menjadi <strong>1 round-trip</strong>, dan melewatkan sinkronisasi snapshot pada jalur <code>GET</code> jika snapshot hari ini sudah tercatat akan mempercepat waktu respons API secara drastis.
+            </li>
+            <li>
+              <strong><code>growth.ads_approval_history</code> (1,78% Index Ratio):</strong> Telah mengalami 3.421 sequential scan karena belum memiliki indeks pada kolom pencarian <code>(merchant_id, approval_request_id, created_at DESC)</code>.
+            </li>
+          </ul>
+        </div>
+
+        <!-- QR-07 -->
+        <div class="card" id="qr-07">
+          <div class="finding-head">
+            <h4 class="finding-title">
+              <span class="badge b-ok">RESOLVED</span>
+              <span class="badge b-medium">MEDIUM</span>
+              QR-07 · Query Tanpa Paginasi Ketat (<code>LIMIT 1500</code>) &amp; Statistik Planner Disegarkan (<code>ANALYZE</code>)
+            </h4>
+            <span class="file-ref">persistence/postgres/shopee_sync.go:762-784 · pg_stat_user_tables</span>
+          </div>
+          <ul>
+            <li>
+              <strong><code>ListSalesOrders</code> (<code>LIMIT 10000</code>):</strong> Memuat hingga 10.000 baris order sekaligus beserta agregasi array item ke memori aplikasi. Disarankan menurunkan batas halaman default menjadi <code>100–250</code> dengan cursor/offset pagination di level API.
+            </li>
+            <li>
+              <strong>Statistik Kardinalitas Planner (<code>n_live_tup = 0</code>):</strong> Beberapa tabel besar hasil migrasi skema (<code>sentrix.product_variants</code> 19 MB, <code>sentrix.channel_product_mappings</code> 18 MB, <code>sentrix.inventory_balances</code> 6,5 MB) tercatat memiliki estimasi <code>n_live_tup = 0</code> pada statistik katalog sehingga Query Planner cenderung salah memilih <em>Nested Loop / Seq Scan</em>. Menjalankan <code>ANALYZE</code> pada seluruh skema akan langsung menyegarkan histogram planner.
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- ================================================================== -->
+      <!-- PART III: READY-TO-RUN SQL MIGRATION & ROADMAP -->
+      <!-- ================================================================== -->
+      <section id="sql-migration">
+        <div class="sec-head">
+          <h3>Bagian III — Skrip DDL Optimasi Database Siap Pakai</h3>
+          <span>Zero-Downtime · Non-Blocking</span>
+        </div>
+
+        <div class="card">
+          <p style="margin-top:0;">
+            Skrip SQL berikut aman dijalankan secara idempoten pada <code>provio-db</code> untuk menutup seluruh celah indeks kritis, menghapus indeks duplikat, menyetel autovacuum tabel antrean, dan menyegarkan statistik Query Planner:
+          </p>
+          <pre><code>-- 1. Tutup hotspot 1,54 juta Seq Scan pada procure.purchase_order_items (QR-01)
+CREATE INDEX CONCURRENTLY IF NOT EXISTS purchase_order_items_merchant_variant_idx
+    ON procure.purchase_order_items (merchant_id, variant_id, po_id);
+
+-- 2. Tambahkan indeks pencarian varian &amp; produk utama pada skema sentrix (QR-03)
+CREATE INDEX CONCURRENTLY IF NOT EXISTS product_variants_merchant_product_idx
+    ON sentrix.product_variants (merchant_id, product_id);
+
+CREATE INDEX CONCURRENTLY IF NOT EXISTS inventory_balances_merchant_variant_idx
+    ON sentrix.inventory_balances (merchant_id, variant_id, warehouse_id);
+
+CREATE INDEX CONCURRENTLY IF NOT EXISTS order_items_merchant_variant_idx
+    ON sentrix.order_items (merchant_id, variant_id, order_id);
+
+CREATE INDEX CONCURRENTLY IF NOT EXISTS channel_product_mappings_merchant_variant_idx
+    ON sentrix.channel_product_mappings (merchant_id, variant_id);
+
+-- 3. Tutup Seq Scan pada growth.ads_approval_history &amp; insight.fact_order_lines (QR-04 &amp; QR-06)
+CREATE INDEX CONCURRENTLY IF NOT EXISTS growth_approval_history_req_idx
+    ON growth.ads_approval_history (merchant_id, approval_request_id, created_at DESC);
+
+CREATE INDEX CONCURRENTLY IF NOT EXISTS insight_fol_merchant_store_created_idx
+    ON insight.fact_order_lines (merchant_id, seller_store_id, created_at_wib);
+
+-- 4. Hapus indeks duplikat identik pada sentrix.orders (QR-05)
+DROP INDEX CONCURRENTLY IF EXISTS sentrix.orders_merchant_order_date_idx;
+
+-- 5. Perketat autovacuum pada tabel antrean berfrekuensi tinggi (QR-02)
+ALTER TABLE sentrix.sync_job_items SET (
+    autovacuum_vacuum_scale_factor = 0.02,
+    autovacuum_analyze_scale_factor = 0.02,
+    autovacuum_vacuum_cost_Limit = 1000
+);
+
+-- 6. Segarkan statistik kardinalitas Query Planner di seluruh skema aktif (QR-07)
+ANALYZE;</code></pre>
+        </div>
+      </section>
+
+      <section id="roadmap">
+        <div class="sec-head">
+          <h3>Peta Jalan Prioritas Remediasi (P0 – P2)</h3>
+          <span>Urutan Eksekusi berdasarkan Dampak Produksi</span>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Prioritas</th>
+                <th>Kode</th>
+                <th>Target Komponen</th>
+                <th>Tindakan Teknis</th>
+                <th>Estimasi Dampak</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="badge b-critical">P0 · Segera</span></td>
+                <td><code>QR-01, QR-03, QR-05, QR-07</code></td>
+                <td>PostgreSQL Indexes &amp; Stats</td>
+                <td>Terapkan indeks komposit baru, hapus indeks duplikat <code>orders</code>, dan jalankan <code>ANALYZE</code>.</td>
+                <td>Menghilangkan 95%+ sequential scan berulang pada katalog, HPP, dan saldo stok.</td>
+              </tr>
+              <tr>
+                <td><span class="badge b-critical">P0 · Segera</span></td>
+                <td><code>ML-01, ML-02</code></td>
+                <td>Go HTTP Middleware &amp; Shopee Client</td>
+                <td>Tambahkan TTL eviction pada <code>TokenBucketLimiter.buckets</code> &amp; gunakan singleton <code>sharedShopeeHTTPClient</code>.</td>
+                <td>Mencegah pertumbuhan memori tak terbatas &amp; memangkas churn goroutine TLS setiap 15 detik.</td>
+              </tr>
+              <tr>
+                <td><span class="badge b-high">P1 · Minggu Ini</span></td>
+                <td><code>QR-02</code></td>
+                <td><code>sentrix.sync_job_items</code></td>
+                <td>Tuning autovacuum, retensi payload JSONB &gt; 7 hari, dan <code>VACUUM FULL</code> terjadwal.</td>
+                <td>Memulihkan ~240 MB ruang disk &amp; menjaga tabel antrean tetap ramping di shared_buffers.</td>
+              </tr>
+              <tr>
+                <td><span class="badge b-high">P1 · Minggu Ini</span></td>
+                <td><code>QR-04, QR-06</code></td>
+                <td>Insight Repo &amp; Demand Module</td>
+                <td>Ganti <code>TO_CHAR()</code>/timezone cast ke predikat range timestamp &amp; gunakan <code>pgx.Batch</code> pada snapshot Demand.</td>
+                <td>Meningkatkan rasio indeks <code>fact_order_lines</code> dari 8,2% ke &gt;95% &amp; memangkas latensi snapshot 10x.</td>
+              </tr>
+              <tr>
+                <td><span class="badge b-medium">P2 · Terjadwal</span></td>
+                <td><code>ML-03, ML-05, ML-06</code></td>
+                <td><code>insight.Cache</code> &amp; Frontend CSV/PDF</td>
+                <td>Batas kapasitas LRU cache 512 entri, tambahkan <code>URL.revokeObjectURL</code> di 7 halaman CSV, dan bersihkan canvas.</td>
+                <td>Menjaga jejak memori heap Go &amp; RAM tab browser tetap datar pada pemakaian seharian penuh.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

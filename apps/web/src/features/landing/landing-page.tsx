@@ -1,0 +1,445 @@
+import {
+  ArrowRight,
+  Check,
+  FileLock2,
+  KeyRound,
+  LayoutDashboard,
+  Link2,
+  Lock,
+  RefreshCw,
+  ScrollText,
+  ShieldCheck,
+  UserCheck,
+  Warehouse,
+  type LucideIcon,
+} from "lucide-react";
+import Link from "next/link";
+import { PRODUCTS, ProductTile, ProvioAppIcon, ProvioWordmark } from "@/components/brand/provio";
+import { LoopaBadge, ShopeeBadge } from "@/components/ui/marketplace-icons";
+import { cn } from "@/lib/utils/format";
+
+// Copy for the landing page. Every capability listed here exists in the product today.
+const PRODUCT_COPY: Record<string, string> = {
+  Sentrix:
+    "Pusat kendali stok omnichannel: satu sumber data untuk inventori, pesanan, dan gudang yang tersinkron otomatis ke marketplace.",
+  Procure:
+    "Alur pembelian dari Purchase Order, persetujuan berlapis, hingga penerimaan barang yang langsung menambah stok.",
+  Insight:
+    "Profit per pesanan, produk, dan channel, lengkap dengan analitik performa dan peramalan kebutuhan stok.",
+};
+
+const STEPS: { icon: LucideIcon; title: string; body: string }[] = [
+  {
+    icon: Link2,
+    title: "Hubungkan channel",
+    body: "Sambungkan toko Shopee dan Loopa. Katalog, stok, dan pesanan tertarik otomatis.",
+  },
+  {
+    icon: Warehouse,
+    title: "Kelola stok terpusat",
+    body: "Setiap barang masuk, keluar, dan terjual tercatat di ledger yang tidak dapat diubah.",
+  },
+  {
+    icon: RefreshCw,
+    title: "Sinkron otomatis",
+    body: "Perubahan stok dikirim ke semua marketplace tanpa input ulang di setiap toko.",
+  },
+  {
+    icon: LayoutDashboard,
+    title: "Pantau kinerja",
+    body: "Lihat estimasi penghasilan, margin, dan performa per pesanan, produk, dan channel.",
+  },
+];
+
+const SECURITY: { icon: LucideIcon; title: string; body: string }[] = [
+  { icon: ScrollText, title: "Ledger append-only", body: "Mutasi stok tidak dapat diedit atau dihapus, hanya dikoreksi dengan entri baru." },
+  { icon: UserCheck, title: "Kontrol akses berbasis peran", body: "Setiap pengguna hanya melihat dan mengubah modul sesuai perannya." },
+  { icon: FileLock2, title: "Audit log", body: "Setiap perubahan penting tercatat lengkap dengan pelaku dan waktunya." },
+  { icon: ShieldCheck, title: "Dual control", body: "Purchase Order wajib disetujui oleh pengguna selain pembuatnya." },
+  { icon: Lock, title: "Kredensial terenkripsi", body: "Token marketplace disimpan dengan enkripsi AES-256-GCM." },
+  { icon: KeyRound, title: "Masuk dengan Google", body: "Single sign-on dengan akun Google organisasi Anda." },
+];
+
+const NAV = [
+  { href: "#produk", label: "Produk" },
+  { href: "#alur", label: "Alur Kerja" },
+  { href: "#integrasi", label: "Integrasi" },
+  { href: "#keamanan", label: "Keamanan" },
+];
+
+const glassCard =
+  "rounded-[22px] border border-white/70 bg-white/60 shadow-[0_0_0_0.5px_rgba(0,0,0,0.05),0_12px_36px_rgba(0,0,0,0.08)] backdrop-blur-xl";
+
+function PrimaryLink({ href, children, className }: { href: string; children: React.ReactNode; className?: string }) {
+  return (
+    <Link
+      href={href}
+      className={cn(
+        "inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#007AFF] px-5 text-[15px] font-semibold text-white",
+        "shadow-[0_1px_2px_rgba(0,0,0,0.12),0_8px_20px_-6px_rgba(0,122,255,0.6),inset_0_1px_0_rgba(255,255,255,0.2)]",
+        "transition hover:bg-[#0070EB] active:bg-[#0062CC]",
+        className,
+      )}
+    >
+      {children}
+    </Link>
+  );
+}
+
+function SecondaryLink({ href, children, className }: { href: string; children: React.ReactNode; className?: string }) {
+  return (
+    <Link
+      href={href}
+      className={cn(
+        "inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-black/[0.1] bg-white/70 px-5 text-[15px] font-semibold text-[#1D1D1F]",
+        "shadow-xs backdrop-blur transition hover:bg-white",
+        className,
+      )}
+    >
+      {children}
+    </Link>
+  );
+}
+
+function SectionHeading({ eyebrow, title, body }: { eyebrow: string; title: string; body: string }) {
+  return (
+    <div className="mx-auto max-w-2xl text-center">
+      <p className="text-[12px] font-semibold tracking-[0.16em] text-[#007AFF] uppercase">{eyebrow}</p>
+      <h2 className="mt-2 text-[28px] leading-tight font-bold tracking-[-0.025em] text-[#1D1D1F] sm:text-[36px]">
+        {title}
+      </h2>
+      <p className="mt-3 text-[15px] leading-relaxed text-[#6E6E73] sm:text-[16px]">{body}</p>
+    </div>
+  );
+}
+
+/** Illustrative macOS window with a dashboard skeleton (no real or invented figures). */
+function ProductWindow() {
+  const bars = [38, 52, 44, 66, 58, 74, 62, 81, 70, 88, 79, 92];
+  return (
+    <div className="relative">
+      <div className="absolute -inset-6 -z-10 rounded-[40px] bg-[radial-gradient(closest-side,rgba(0,122,255,0.22),transparent)] blur-2xl" />
+      <div className="overflow-hidden rounded-[16px] border border-black/[0.08] bg-white/70 shadow-[0_30px_80px_-20px_rgba(15,30,80,0.35),0_0_0_0.5px_rgba(0,0,0,0.06)] backdrop-blur-2xl">
+        {/* Title bar */}
+        <div className="flex h-9 items-center gap-2 border-b border-black/[0.06] bg-white/60 px-3">
+          <span className="h-3 w-3 rounded-full bg-[#FF5F57]" />
+          <span className="h-3 w-3 rounded-full bg-[#FEBC2E]" />
+          <span className="h-3 w-3 rounded-full bg-[#28C840]" />
+          <span className="ml-3 truncate text-[12px] font-semibold text-black/55">PROViO Inventory — Inventory Overview</span>
+        </div>
+        <div className="flex">
+          {/* Sidebar */}
+          <div className="hidden w-[150px] shrink-0 space-y-1.5 border-r border-black/[0.06] bg-[#F6F6F8]/70 p-3 sm:block">
+            {["Dashboard", "Master SKU", "Stock", "Orders", "Sync"].map((item, i) => (
+              <div
+                key={item}
+                className={cn(
+                  "flex h-6 items-center gap-2 rounded-md px-2 text-[11px]",
+                  i === 0 ? "bg-black/[0.07] font-semibold text-[#1D1D1F]" : "text-black/55",
+                )}
+              >
+                <span className="h-2.5 w-2.5 rounded-[3px] bg-[#007AFF]/70" />
+                {item}
+              </div>
+            ))}
+          </div>
+          {/* Content */}
+          <div className="min-w-0 flex-1 space-y-3 p-4">
+            <div className="grid grid-cols-3 gap-2.5">
+              {[
+                ["Stok tersedia", "bg-[#007AFF]"],
+                ["Pesanan", "bg-[#34C759]"],
+                ["Tersinkron", "bg-[#AF52DE]"],
+              ].map(([label, color]) => (
+                <div key={label} className="rounded-xl border border-black/[0.05] bg-white p-2.5">
+                  <span className={cn("block h-5 w-5 rounded-md", color)} />
+                  <p className="mt-2 text-[10px] text-black/45">{label}</p>
+                  <span className="mt-1 block h-2.5 w-3/4 rounded-full bg-black/[0.1]" />
+                </div>
+              ))}
+            </div>
+            <div className="rounded-xl border border-black/[0.05] bg-white p-3">
+              <div className="flex items-center justify-between">
+                <span className="h-2.5 w-24 rounded-full bg-black/[0.12]" />
+                <span className="h-2.5 w-10 rounded-full bg-black/[0.08]" />
+              </div>
+              <div className="mt-3 flex h-24 items-end gap-1.5">
+                {bars.map((h, i) => (
+                  <span
+                    key={i}
+                    className="flex-1 rounded-t-[4px] bg-gradient-to-t from-[#007AFF] to-[#5AC8FA]"
+                    style={{ height: `${h}%`, opacity: 0.55 + i * 0.035 }}
+                  />
+                ))}
+              </div>
+            </div>
+            <div className="space-y-1.5 rounded-xl border border-black/[0.05] bg-white p-3">
+              {[0, 1, 2].map((r) => (
+                <div key={r} className="flex items-center gap-2">
+                  <span className="h-5 w-5 rounded-md bg-black/[0.06]" />
+                  <span className="h-2 flex-1 rounded-full bg-black/[0.08]" />
+                  <span className="h-4 w-12 rounded-full bg-[#34C759]/20" />
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+      {/* Floating product icons */}
+      <div className="absolute -bottom-6 left-1/2 flex -translate-x-1/2 gap-3 rounded-[20px] border border-white/70 bg-white/45 p-2.5 shadow-[0_12px_30px_rgba(0,0,0,0.12)] backdrop-blur-2xl">
+        {PRODUCTS.map((p) => (
+          <ProductTile key={p.name} product={p} className="h-11 w-11" />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function LandingPage({ signedIn }: { signedIn: boolean }) {
+  const primary = signedIn
+    ? { href: "/dashboard", label: "Buka Dashboard" }
+    : { href: "/login", label: "Masuk ke PROViO" };
+  const year = new Date().getFullYear();
+
+  return (
+    <div className="mac-wallpaper min-h-screen overflow-x-clip text-[#1D1D1F]">
+      {/* Navigation */}
+      <header className="sticky top-0 z-40 border-b border-black/[0.06] bg-white/60 backdrop-blur-2xl backdrop-saturate-150">
+        <nav className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6" aria-label="Navigasi utama">
+          <Link href="/" className="flex items-center gap-2" aria-label="PROViO, beranda">
+            <ProvioAppIcon className="h-7 w-7 drop-shadow-none" priority />
+            <ProvioWordmark className="w-[92px]" />
+          </Link>
+          <div className="hidden items-center gap-7 text-[14px] font-medium text-black/60 md:flex">
+            {NAV.map((n) => (
+              <a key={n.href} href={n.href} className="transition hover:text-[#1D1D1F]">
+                {n.label}
+              </a>
+            ))}
+          </div>
+          <div className="flex items-center gap-2">
+            {!signedIn && (
+              <Link
+                href="/register"
+                className="hidden h-9 items-center rounded-lg px-3 text-[14px] font-semibold text-[#1D1D1F] transition hover:bg-black/[0.05] sm:inline-flex"
+              >
+                Daftar
+              </Link>
+            )}
+            <Link
+              href={primary.href}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#007AFF] px-3.5 text-[14px] font-semibold text-white shadow-xs transition hover:bg-[#0070EB]"
+            >
+              {signedIn ? "Buka Dashboard" : "Masuk"}
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
+        </nav>
+      </header>
+
+      <main>
+        {/* Hero */}
+        <section className="mx-auto grid max-w-6xl items-center gap-14 px-4 pt-14 pb-20 sm:px-6 sm:pt-20 lg:grid-cols-[1.05fr_1fr] lg:gap-12 lg:pt-24">
+          <div className="text-center lg:text-left">
+            <p className="inline-flex items-center gap-2 rounded-full border border-white/70 bg-white/60 px-3 py-1 text-[12px] font-semibold tracking-[0.12em] text-black/55 uppercase shadow-xs backdrop-blur">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#34C759]" />
+              PROVIO Business Solutions
+            </p>
+            <h1 className="mt-5 text-[38px] leading-[1.06] font-bold tracking-[-0.035em] text-[#1D1D1F] sm:text-[52px] lg:text-[58px]">
+              Kendalikan operasional, pengadaan, dan analitik bisnis dalam{" "}
+              <span className="bg-gradient-to-r from-[#007AFF] via-[#5856D6] to-[#AF52DE] bg-clip-text text-transparent">
+                satu platform
+              </span>
+              .
+            </h1>
+            <p className="mx-auto mt-5 max-w-xl text-[16px] leading-relaxed text-[#6E6E73] sm:text-[18px] lg:mx-0">
+              PROViO menyatukan stok, pesanan, pembelian, dan profit dari semua channel penjualan Anda: tersinkron
+              otomatis, tercatat rapi, dan siap diaudit.
+            </p>
+            <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row lg:justify-start">
+              <PrimaryLink href={primary.href} className="w-full sm:w-auto">
+                {primary.label}
+                <ArrowRight className="h-4 w-4" />
+              </PrimaryLink>
+              <SecondaryLink href="#produk" className="w-full sm:w-auto">
+                Jelajahi Produk
+              </SecondaryLink>
+            </div>
+            <p className="mt-6 text-[13px] text-black/45">Business Technology Platform · Terhubung dengan Shopee dan Loopa</p>
+          </div>
+          <div className="mx-auto w-full max-w-[560px] pb-6">
+            <ProductWindow />
+          </div>
+        </section>
+
+        {/* Products */}
+        <section id="produk" className="scroll-mt-20 px-4 py-20 sm:px-6">
+          <SectionHeading
+            eyebrow="Product Ecosystem"
+            title="Satu ekosistem, tiga produk"
+            body="Setiap produk fokus pada satu bagian bisnis Anda, dan semuanya berbagi data yang sama."
+          />
+          <div className="mx-auto mt-12 grid max-w-6xl gap-5 md:grid-cols-3">
+            {PRODUCTS.map((p) => (
+              <article key={p.name} className={cn(glassCard, "flex flex-col p-6")}>
+                <ProductTile product={p} className="h-14 w-14" />
+                <h3 className="mt-5 text-[20px] font-bold tracking-[-0.02em]">
+                  <span className="text-black/35">PROViO</span> {p.name}
+                </h3>
+                <p className="mt-0.5 text-[14px] font-semibold text-[#3A3A3C]">{p.category}</p>
+                <p className="mt-3 text-[14px] leading-relaxed text-[#6E6E73]">{PRODUCT_COPY[p.name]}</p>
+                <ul className="mt-5 space-y-2 border-t border-black/[0.06] pt-4">
+                  {p.features.map((f) => (
+                    <li key={f} className="flex items-center gap-2 text-[14px] text-[#1D1D1F]">
+                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#007AFF]/10">
+                        <Check className="h-3 w-3 text-[#007AFF]" strokeWidth={3} />
+                      </span>
+                      {f}
+                    </li>
+                  ))}
+                </ul>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        {/* How it works */}
+        <section id="alur" className="scroll-mt-20 px-4 py-20 sm:px-6">
+          <SectionHeading
+            eyebrow="Alur Kerja"
+            title="Dari pesanan masuk hingga laporan profit"
+            body="Data mengalir otomatis antar channel dan modul, sehingga tim fokus pada keputusan, bukan input ulang."
+          />
+          <ol className="mx-auto mt-12 grid max-w-6xl gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {STEPS.map((step, i) => {
+              const Icon = step.icon;
+              return (
+                <li key={step.title} className={cn(glassCard, "relative p-5")}>
+                  <span className="absolute top-5 right-5 text-[13px] font-bold text-black/20 tabular-nums">
+                    0{i + 1}
+                  </span>
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#007AFF] text-white shadow-[0_6px_14px_-4px_rgba(0,122,255,0.6)]">
+                    <Icon className="h-5 w-5" />
+                  </span>
+                  <h3 className="mt-4 text-[16px] font-semibold">{step.title}</h3>
+                  <p className="mt-1.5 text-[14px] leading-relaxed text-[#6E6E73]">{step.body}</p>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+
+        {/* Integrations */}
+        <section id="integrasi" className="scroll-mt-20 px-4 py-20 sm:px-6">
+          <div className={cn(glassCard, "mx-auto grid max-w-6xl items-center gap-8 p-8 sm:p-10 lg:grid-cols-[1fr_auto]")}>
+            <div>
+              <p className="text-[12px] font-semibold tracking-[0.16em] text-[#007AFF] uppercase">Integrasi</p>
+              <h2 className="mt-2 text-[26px] leading-tight font-bold tracking-[-0.025em] sm:text-[32px]">
+                Terhubung langsung dengan marketplace Anda
+              </h2>
+              <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-[#6E6E73]">
+                Integrasi resmi Shopee Open Platform dan Loopa Marketplace untuk katalog, stok, pesanan, dan rincian
+                penghasilan, dengan kredensial yang tersimpan terenkripsi.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-4">
+              {[
+                { name: "Shopee", Badge: ShopeeBadge },
+                { name: "Loopa", Badge: LoopaBadge },
+              ].map(({ name, Badge }) => (
+                <div
+                  key={name}
+                  className="flex w-36 flex-col items-center rounded-2xl border border-white/80 bg-white/70 px-4 py-5 shadow-xs"
+                >
+                  <Badge className="h-12 w-12" />
+                  <p className="mt-3 text-[15px] font-semibold">{name}</p>
+                  <p className="mt-1 inline-flex items-center gap-1 text-[12px] font-medium text-[#34C759]">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#34C759]" />
+                    Integrasi tersedia
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Security */}
+        <section id="keamanan" className="scroll-mt-20 px-4 py-20 sm:px-6">
+          <SectionHeading
+            eyebrow="Keamanan & Kontrol"
+            title="Dirancang untuk data yang harus bisa dipertanggungjawabkan"
+            body="Setiap angka stok dan setiap keputusan pembelian dapat ditelusuri kembali ke sumbernya."
+          />
+          <div className="mx-auto mt-12 grid max-w-6xl gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {SECURITY.map((item) => {
+              const Icon = item.icon;
+              return (
+                <div key={item.title} className={cn(glassCard, "flex gap-4 p-5")}>
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/80 bg-white/70 text-[#007AFF] shadow-xs">
+                    <Icon className="h-5 w-5" />
+                  </span>
+                  <div>
+                    <h3 className="text-[15px] font-semibold">{item.title}</h3>
+                    <p className="mt-1 text-[14px] leading-relaxed text-[#6E6E73]">{item.body}</p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Closing call to action */}
+        <section className="px-4 pt-8 pb-20 sm:px-6">
+          <div className="relative mx-auto max-w-6xl overflow-hidden rounded-[28px] bg-gradient-to-br from-[#007AFF] via-[#3B5BDB] to-[#6E3BD8] px-6 py-14 text-center text-white shadow-[0_30px_70px_-25px_rgba(30,60,180,0.6)] sm:px-12">
+            <div className="pointer-events-none absolute -top-24 -right-16 h-64 w-64 rounded-full bg-white/15 blur-3xl" />
+            <div className="pointer-events-none absolute -bottom-24 -left-16 h-64 w-64 rounded-full bg-white/10 blur-3xl" />
+            <h2 className="relative text-[28px] leading-tight font-bold tracking-[-0.025em] sm:text-[38px]">
+              Siap menyatukan operasional bisnis Anda?
+            </h2>
+            <p className="relative mx-auto mt-3 max-w-xl text-[15px] text-white/80 sm:text-[17px]">
+              Masuk dengan akun Anda atau daftar menggunakan Google untuk mulai memakai PROViO.
+            </p>
+            <div className="relative mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+              <Link
+                href={primary.href}
+                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-white px-6 text-[15px] font-semibold text-[#0050C8] shadow-sm transition hover:bg-white/90 sm:w-auto"
+              >
+                {primary.label}
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+              {!signedIn && (
+                <Link
+                  href="/register"
+                  className="inline-flex h-11 w-full items-center justify-center rounded-xl border border-white/40 bg-white/10 px-6 text-[15px] font-semibold text-white backdrop-blur transition hover:bg-white/20 sm:w-auto"
+                >
+                  Daftar dengan Google
+                </Link>
+              )}
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer className="border-t border-black/[0.06] bg-white/40 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 py-8 text-[13px] text-black/50 sm:flex-row sm:px-6">
+          <div className="flex items-center gap-2">
+            <ProvioAppIcon className="h-5 w-5 drop-shadow-none" />
+            <span>
+              © {year} PROVIO Business Solutions · Business Technology Platform
+            </span>
+          </div>
+          <div className="flex items-center gap-5">
+            {NAV.map((n) => (
+              <a key={n.href} href={n.href} className="hover:text-[#1D1D1F]">
+                {n.label}
+              </a>
+            ))}
+            <Link href="/login" className="font-semibold text-[#007AFF] hover:underline">
+              Masuk
+            </Link>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}

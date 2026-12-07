@@ -1,0 +1,2 @@
+DROP INDEX IF EXISTS product_variants_merchant_sku_prefix_idx;
+DROP INDEX IF EXISTS products_merchant_internal_sku_prefix_idx;

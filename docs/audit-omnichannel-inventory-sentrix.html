@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Laporan Audit — Omnichannel Inventory Management · PROViO Sentrix</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --text-soft: #64748b;
+      --primary: #007aff;
+      --primary-dark: #0b1b3f;
+      --primary-light: #e6f2ff;
+      --critical: #b91c1c;
+      --critical-bg: #fef2f2;
+      --high: #c2410c;
+      --high-bg: #fff7ed;
+      --medium: #a16207;
+      --medium-bg: #fefce8;
+      --low: #1d4ed8;
+      --low-bg: #eff6ff;
+      --ok: #047857;
+      --ok-bg: #ecfdf5;
+      --code-bg: #0f172a;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.68;
+      font-size: 14.5px;
+      -webkit-font-smoothing: antialiased;
+    }
+    .layout { display: grid; grid-template-columns: 280px 1fr; min-height: 100vh; }
+
+    aside {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      background: #0b1220;
+      color: #cbd5e1;
+      padding: 24px 18px;
+      border-right: 1px solid #1e293b;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; padding-bottom: 18px; margin-bottom: 14px; border-bottom: 1px solid #1e293b; }
+    .brand-mark {
+      width: 36px; height: 36px; flex-shrink: 0; border-radius: 10px;
+      background: linear-gradient(135deg, #7c3aed, #007aff 55%, #22d3ee);
+      display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 15px;
+    }
+    .brand h1 { margin: 0; font-size: 15px; color: #fff; }
+    .brand p { margin: 0; font-size: 11px; color: #94a3b8; }
+    .nav-section { margin: 14px 0 6px 10px; font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #64748b; }
+    nav a {
+      display: block; padding: 6px 10px; margin-bottom: 1px; border-radius: 8px;
+      color: #cbd5e1; text-decoration: none; font-size: 13px; font-weight: 500;
+    }
+    nav a:hover { background: #1e293b; color: #fff; }
+    nav a.sub { padding-left: 22px; font-size: 12.5px; color: #94a3b8; }
+
+    main { padding: 36px 44px 80px; max-width: 1120px; }
+    .hero {
+      margin-bottom: 24px; padding: 32px 36px; border-radius: 20px; color: #fff;
+      background: linear-gradient(135deg, #0b1220 0%, #1e1b4b 55%, #007aff 100%);
+      box-shadow: 0 12px 32px rgba(15, 23, 42, .14);
+    }
+    .eyebrow { display: inline-block; padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,.14); font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+    .hero h2 { margin: 14px 0 6px; font-size: 29px; line-height: 1.2; letter-spacing: -.02em; }
+    .hero .subtitle { margin: 0; font-size: 16px; font-weight: 600; color: #bfdbfe; }
+    .meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+    .meta span { padding: 5px 12px; border-radius: 999px; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.18); font-size: 12.5px; font-weight: 600; }
+
+    section.card {
+      margin-bottom: 22px; padding: 26px 30px; background: var(--surface);
+      border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 1px 2px rgba(15,23,42,.04);
+      scroll-margin-top: 20px;
+    }
+    .num { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; margin-right: 10px; border-radius: 9px; background: var(--primary); color: #fff; font-size: 14px; font-weight: 800; vertical-align: middle; }
+    section.card > h3 { margin: 0 0 6px; font-size: 21px; letter-spacing: -.01em; }
+    .lead { margin: 0 0 14px; color: var(--text-soft); font-size: 13.5px; }
+    h4 { margin: 22px 0 8px; font-size: 16px; color: var(--primary-dark); scroll-margin-top: 20px; }
+    p { margin: 8px 0; color: var(--text-muted); }
+    ul, ol { margin: 8px 0; padding-left: 22px; color: var(--text-muted); }
+    li { margin: 4px 0; }
+    strong { color: var(--text); }
+    code {
+      padding: 1px 6px; border-radius: 6px; background: var(--surface-alt);
+      font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; color: #0f172a;
+    }
+
+    .callout { display: flex; gap: 12px; margin: 14px 0; padding: 13px 16px; border-radius: 12px; border: 1px solid var(--border); border-left-width: 4px; font-size: 14px; }
+    .callout.warn { background: var(--high-bg); border-color: #fdba74; color: #7c2d12; }
+    .callout.info { background: var(--low-bg); border-color: #93c5fd; color: #1e3a8a; }
+    .callout.ok { background: var(--ok-bg); border-color: #6ee7b7; color: #064e3b; }
+    .callout strong { color: inherit; }
+
+    .verdict { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 18px 20px; margin-bottom: 16px; border-radius: 14px; background: var(--critical-bg); border: 1px solid #fecaca; }
+    .verdict .big { font-size: 20px; font-weight: 800; color: var(--critical); }
+    .verdict p { margin: 0; flex: 1 1 380px; color: #7f1d1d; }
+
+    .tiles { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; margin: 14px 0 6px; }
+    .tile { padding: 14px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+    .tile .v { font-size: 22px; font-weight: 800; letter-spacing: -.01em; color: var(--text); font-variant-numeric: tabular-nums; }
+    .tile .l { font-size: 12px; color: var(--text-soft); line-height: 1.4; }
+    .tile.bad .v { color: var(--critical); }
+    .tile.good .v { color: var(--ok); }
+
+    table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 13.5px; }
+    th { text-align: left; padding: 9px 12px; background: var(--surface-alt); color: var(--text-soft); font-size: 12px; font-weight: 700; letter-spacing: .02em; border-bottom: 1px solid var(--border); }
+    td { padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; color: var(--text-muted); }
+    td:first-child { color: var(--text); font-weight: 600; }
+    .tbl-wrap { overflow-x: auto; }
+
+    .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+    .b-critical { background: var(--critical-bg); color: var(--critical); border: 1px solid #fecaca; }
+    .b-high { background: var(--high-bg); color: var(--high); border: 1px solid #fed7aa; }
+    .b-medium { background: var(--medium-bg); color: var(--medium); border: 1px solid #fde68a; }
+    .b-low { background: var(--low-bg); color: var(--low); border: 1px solid #bfdbfe; }
+    .b-ok { background: var(--ok-bg); color: var(--ok); border: 1px solid #a7f3d0; }
+    .b-partial { background: var(--medium-bg); color: var(--medium); border: 1px solid #fde68a; }
+    .b-no { background: var(--critical-bg); color: var(--critical); border: 1px solid #fecaca; }
+
+    .flow { display: grid; gap: 10px; margin: 12px 0; }
+    .flow-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-alt); }
+    .flow-label { min-width: 150px; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--text-soft); }
+    .node { padding: 6px 11px; border: 1px solid var(--border); border-radius: 9px; background: #fff; font-size: 12.5px; font-weight: 600; color: var(--text); }
+    .node.core { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .node.bad { background: var(--critical-bg); border-color: #fecaca; color: var(--critical); }
+    .arrow { color: var(--text-soft); font-weight: 700; }
+    .flow-note { flex-basis: 100%; font-size: 12.5px; color: var(--text-soft); }
+
+    .finding { margin: 16px 0; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; scroll-margin-top: 20px; }
+    .finding header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 16px; background: var(--surface-alt); border-bottom: 1px solid var(--border); }
+    .finding header .id { font-family: "SF Mono", ui-monospace, Menlo, monospace; font-size: 12.5px; font-weight: 700; color: var(--text-soft); }
+    .finding header h5 { margin: 0; font-size: 15px; color: var(--text); flex: 1 1 320px; }
+    .finding .body { padding: 6px 16px 14px; }
+    .finding dl { display: grid; grid-template-columns: 150px 1fr; gap: 6px 14px; margin: 8px 0 0; }
+    .finding dt { font-size: 12px; font-weight: 700; color: var(--text-soft); text-transform: uppercase; letter-spacing: .04em; padding-top: 2px; }
+    .finding dd { margin: 0; color: var(--text-muted); }
+    .finding dd ul { margin: 0; }
+
+    .good-list { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; }
+    .good-list li { margin: 0; padding: 12px 14px; border: 1px solid #a7f3d0; border-radius: 12px; background: var(--ok-bg); color: #065f46; font-size: 13.5px; }
+    .good-list li strong { display: block; color: #064e3b; }
+
+    .roadmap { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; margin-top: 10px; }
+    .phase { border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; background: var(--surface); }
+    .phase h5 { margin: 0 0 2px; font-size: 15px; }
+    .phase .when { font-size: 12px; color: var(--text-soft); margin-bottom: 8px; }
+    .phase ol { padding-left: 18px; font-size: 13.5px; }
+    .phase.p0 { border-top: 4px solid var(--critical); }
+    .phase.p1 { border-top: 4px solid var(--high); }
+    .phase.p2 { border-top: 4px solid var(--low); }
+
+    pre { margin: 10px 0; padding: 12px 14px; border-radius: 10px; background: var(--code-bg); color: #e2e8f0; font-size: 12px; overflow-x: auto; line-height: 1.55; }
+
+    footer { margin-top: 30px; color: var(--text-soft); font-size: 12px; text-align: center; }
+
+    @media (max-width: 1000px) {
+      .layout { grid-template-columns: 1fr; }
+      aside { position: static; height: auto; }
+      main { padding: 22px 16px 56px; }
+      .hero { padding: 24px 20px; }
+      .hero h2 { font-size: 23px; }
+      .tiles { grid-template-columns: repeat(2, minmax(0,1fr)); }
+      .good-list, .roadmap { grid-template-columns: 1fr; }
+      .finding dl { grid-template-columns: 1fr; }
+      section.card { padding: 20px 16px; }
+    }
+    @media print {
+      aside { display: none; }
+      .layout { grid-template-columns: 1fr; }
+      main { max-width: none; padding: 0; }
+      section.card, .finding { break-inside: avoid; box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+<div class="layout">
+  <aside>
+    <div class="brand">
+      <div class="brand-mark">P</div>
+      <div>
+        <h1>PROViO Sentrix</h1>
+        <p>Laporan Audit Inventory</p>
+      </div>
+    </div>
+    <nav aria-label="Daftar isi">
+      <div class="nav-section">Ringkasan</div>
+      <a href="#ringkasan">1. Ringkasan Eksekutif</a>
+      <a href="#metode">2. Ruang Lingkup &amp; Metode</a>
+      <a href="#arsitektur">3. Arsitektur Aktual</a>
+      <div class="nav-section">Review Arsitektur</div>
+      <a href="#central">4. A. Central Inventory</a>
+      <a href="#channel">5. B. Channel Architecture</a>
+      <a href="#sot">6. C. Source of Truth</a>
+      <div class="nav-section">Temuan</div>
+      <a href="#temuan">7. Daftar Temuan</a>
+      <a class="sub" href="#f01">F-01 Overwrite stok Shopee</a>
+      <a class="sub" href="#f02">F-02 Antrian sinkronisasi macet</a>
+      <a class="sub" href="#f03">F-03 Pull Loopa 45 detik</a>
+      <a class="sub" href="#f04">F-04 Tanpa reservasi</a>
+      <a class="sub" href="#f05">F-05 Retur</a>
+      <a class="sub" href="#f06">F-06 Logika stok tersebar</a>
+      <a class="sub" href="#f07">F-07 Webhook</a>
+      <a class="sub" href="#f08">F-08 Alokasi &amp; buffer</a>
+      <a class="sub" href="#f09">F-09 Race push absolut</a>
+      <a class="sub" href="#f10">F-10 Kegagalan push berulang</a>
+      <a class="sub" href="#f11">F-11 Data mapping</a>
+      <a class="sub" href="#f12">F-12 Pengurangan stok pesanan</a>
+      <div class="nav-section">Tindak Lanjut</div>
+      <a href="#baik">8. Yang Sudah Baik</a>
+      <a href="#rekomendasi">9. Rekomendasi &amp; Roadmap</a>
+      <a href="#lampiran">10. Lampiran Bukti</a>
+    </nav>
+  </aside>
+
+  <main>
+    <header class="hero">
+      <span class="eyebrow">Laporan Audit &amp; Review</span>
+      <h2>Omnichannel Inventory Management</h2>
+      <p class="subtitle">PROViO Sentrix — Central Inventory · Integrasi Shopee &amp; Loopa</p>
+      <div class="meta">
+        <span>Tanggal: 5 Desember 2026, ±12.15 WIB</span>
+        <span>Merchant diaudit: Diamonic Mall</span>
+        <span>Lingkungan: provio-db lokal (data produksi toko)</span>
+        <span>Acuan: Master Prompt Audit &amp; Review</span>
+      </div>
+    </header>
+
+    <!-- 1 -->
+    <section class="card" id="ringkasan">
+      <h3><span class="num">1</span>Ringkasan Eksekutif</h3>
+      <div class="verdict">
+        <div class="big">Belum memenuhi syarat Central Inventory</div>
+        <p>
+          Pencatatan stok di Sentrix sudah rapi dan konsisten (ledger = balance untuk 8.121 SKU), tetapi
+          Sentrix <strong>belum menjadi satu-satunya sumber kebenaran</strong>: sinkronisasi katalog Shopee dan Loopa
+          masih bisa menimpa stok Sentrix, dan pengiriman stok ke channel tertahan berjam-jam di antrian.
+          Kombinasi keduanya membuka risiko <strong>overselling</strong>.
+        </p>
+      </div>
+
+      <div class="tiles">
+        <div class="tile good"><div class="v">0</div><div class="l">selisih ledger vs balance dari 8.121 SKU</div></div>
+        <div class="tile bad"><div class="v">± 3 jam</div><div class="l">job push stok terlama yang masih berjalan (8.121 item per job)</div></div>
+        <div class="tile bad"><div class="v">0</div><div class="l">reservasi stok aktif; job pelepasan reservasi gagal setiap menit</div></div>
+        <div class="tile bad"><div class="v">0</div><div class="l">webhook Shopee yang pernah diterima/diproses</div></div>
+      </div>
+
+      <h4>Penilaian per tujuan utama</h4>
+      <div class="tbl-wrap">
+      <table>
+        <thead><tr><th style="width:38%">Tujuan</th><th style="width:12%">Status</th><th>Kondisi aktual</th></tr></thead>
+        <tbody>
+          <tr><td>Sentrix sebagai Single Source of Truth</td><td><span class="badge b-no">Belum</span></td><td>Sinkronisasi penuh Shopee menimpa stok Sentrix tanpa validasi; pull Loopa tiap 45 detik menimpa SKU khusus Loopa (<a href="#f01">F-01</a>, <a href="#f03">F-03</a>).</td></tr>
+          <tr><td>Setiap perubahan stok punya alasan &amp; sumber</td><td><span class="badge b-ok">Sesuai</span></td><td>Ledger append-only (dijaga trigger) dengan <code>reference_type</code>, <code>reference_id</code>, <code>reason</code>, aktor; seluruh saldo dapat ditelusuri ke ledger.</td></tr>
+          <tr><td>Mencegah overselling &amp; underselling</td><td><span class="badge b-no">Belum</span></td><td>Push stok ke channel tertunda berjam-jam, tanpa reservasi, tanpa buffer/alokasi; stok lama dari channel dapat mengembalikan stok yang sudah terjual (<a href="#f02">F-02</a>, <a href="#f04">F-04</a>, <a href="#f08">F-08</a>).</td></tr>
+          <tr><td>Sinkronisasi antar-channel akurat</td><td><span class="badge b-no">Belum</span></td><td>Job terjadwal penuh menumpuk; ratusan item gagal berulang (produk Shopee abnormal, Loopa tidak terjangkau, SKU belum terpetakan) (<a href="#f02">F-02</a>, <a href="#f10">F-10</a>).</td></tr>
+          <tr><td>Tidak ada pengurangan stok ganda</td><td><span class="badge b-ok">Sesuai*</span></td><td>Unique index per (pesanan, varian) + idempotency key. *Pengurangan stok dari pesanan baru berjalan sejak 5 Des 11.55 WIB; sebelumnya tidak ada pengurangan sama sekali (<a href="#f12">F-12</a>).</td></tr>
+          <tr><td>Pembatalan, retur, pengiriman, penyesuaian</td><td><span class="badge b-partial">Sebagian</span></td><td>Pembatalan mengembalikan stok (reversal) dan penyesuaian manual lewat engine sudah benar; retur tidak pernah mengembalikan stok; tidak ada siklus reservasi → pengiriman (<a href="#f04">F-04</a>, <a href="#f05">F-05</a>).</td></tr>
+          <tr><td>Aman terhadap webhook duplikat, event terlambat, retry, concurrent order</td><td><span class="badge b-partial">Sebagian</span></td><td>Idempotency key, unique index, row lock, dan advisory lock tersedia; webhook tidak dikonsumsi; snapshot channel yang sudah basi tetap bisa menimpa (<a href="#f07">F-07</a>, <a href="#f09">F-09</a>).</td></tr>
+          <tr><td>Ledger dan stock balance selalu konsisten</td><td><span class="badge b-ok">Sesuai</span></td><td>8.121 dari 8.121 saldo sama persis dengan jumlah <code>on_hand_delta</code> dan <code>reserved_delta</code> di ledger.</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </section>
+
+    <!-- 2 -->
+    <section class="card" id="metode">
+      <h3><span class="num">2</span>Ruang Lingkup &amp; Metode</h3>
+      <p class="lead">Audit dilakukan tanpa mengubah kode maupun data.</p>
+      <ul>
+        <li><strong>Code review</strong> pada <code>services/api</code>: engine stok (<code>application/stock</code>, <code>persistence/postgres/stock.go</code>), adapter Shopee &amp; Loopa (<code>providers/shopee</code>, <code>providers/loopa</code>, <code>application/channelintegration</code>), penyimpanan sinkronisasi (<code>shopee_sync.go</code>, <code>loopa_integration.go</code>), engine sinkronisasi (<code>application/synchub</code>), pengurangan stok pesanan (<code>order_stock.go</code>), serta scheduler di <code>cmd/api/main.go</code>.</li>
+        <li><strong>Pemeriksaan data</strong> di <code>provio-db</code> (read-only): konsistensi ledger vs balance, komposisi ledger, mapping channel, pesanan, reservasi, alokasi, webhook, dan antrian <code>sync_jobs</code>/<code>sync_job_items</code> 24 jam terakhir.</li>
+        <li><strong>Log API</strong> setelah restart terakhir (peringatan berulang, aktivitas sinkronisasi).</li>
+      </ul>
+      <div class="callout info">
+        <span><strong>Catatan konteks.</strong> Sebelum audit ini, pada 5 Des 2026 pagi, telah diterapkan perbaikan pengurangan stok dari pesanan marketplace
+        (<code>postgres.OrderStockStore</code>, baseline 11.55.32 WIB). Kondisi yang dilaporkan di sini sudah termasuk perbaikan tersebut. Skenario
+        concurrent order dinilai melalui code review (mekanisme lock &amp; idempotensi), bukan uji beban.</span>
+      </div>
+    </section>
+
+    <!-- 3 -->
+    <section class="card" id="arsitektur">
+      <h3><span class="num">3</span>Arsitektur Aktual</h3>
+      <p class="lead">Alur yang benar-benar berjalan saat ini. Simpul merah menulis stok tanpa melewati Inventory Engine.</p>
+      <div class="flow">
+        <div class="flow-row">
+          <span class="flow-label">Shopee · pesanan (tiap 45 dtk)</span>
+          <span class="node">Shopee API (polling 1 hari)</span><span class="arrow">→</span>
+          <span class="node">channelintegration</span><span class="arrow">→</span>
+          <span class="node">orders / order_items</span><span class="arrow">→</span>
+          <span class="node bad">OrderStockStore (SQL langsung)</span><span class="arrow">→</span>
+          <span class="node">ledger + balance</span>
+        </div>
+        <div class="flow-row">
+          <span class="flow-label">Shopee · katalog (manual)</span>
+          <span class="node">Shopee API</span><span class="arrow">→</span>
+          <span class="node">SyncShopeeAccount</span><span class="arrow">→</span>
+          <span class="node bad">shopee_sync.go: timpa on_hand &amp; reserved</span>
+          <span class="flow-note">Dipicu tombol sinkronisasi toko, koneksi akun baru, dan <code>sentrixctl sync-shopee</code>.</span>
+        </div>
+        <div class="flow-row">
+          <span class="flow-label">Loopa · katalog + pesanan (tiap 45 dtk)</span>
+          <span class="node">Loopa (sentrix-providers)</span><span class="arrow">→</span>
+          <span class="node">SyncLoopaAccount</span><span class="arrow">→</span>
+          <span class="node bad">loopa_integration.go: timpa SKU khusus Loopa</span>
+        </div>
+        <div class="flow-row">
+          <span class="flow-label">UI · stock in/out, transfer, opname, GRN</span>
+          <span class="node">Stock API</span><span class="arrow">→</span>
+          <span class="node core">Inventory Engine (postInTx)</span><span class="arrow">→</span>
+          <span class="node">ledger + balance</span>
+        </div>
+        <div class="flow-row">
+          <span class="flow-label">Outbound · push stok</span>
+          <span class="node core">Sentrix balance</span><span class="arrow">→</span>
+          <span class="node">SyncHub queue (2 worker)</span><span class="arrow">→</span>
+          <span class="node">Shopee update_stock / Loopa provider</span>
+          <span class="flow-note">Dipicu: perubahan stok gudang (EVENT), pesanan baru (EVENT), dan jadwal (SCHEDULED, FULL 8.121 SKU).</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4 -->
+    <section class="card" id="central">
+      <h3><span class="num">4</span>A. Central Inventory</h3>
+      <p class="lead">Apakah Sentrix benar-benar mengelola setiap komponen?</p>
+      <div class="tbl-wrap">
+      <table>
+        <thead><tr><th style="width:24%">Komponen</th><th style="width:12%">Status</th><th>Kondisi aktual</th></tr></thead>
+        <tbody>
+          <tr><td>Product master</td><td><span class="badge b-partial">Sebagian</span></td><td>Tabel <code>products</code> di Sentrix (729 produk, <code>sync_source_of_truth = SENTRIX</code>), namun isinya berasal dari impor katalog Shopee/Loopa dan dapat diperbarui ulang oleh sinkronisasi katalog.</td></tr>
+          <tr><td>SKU master</td><td><span class="badge b-ok">Sesuai</span></td><td>8.121 varian di <code>product_variants</code>, SKU unik per merchant (<code>product_variants_sku_uq</code>), format SKU baku (<code>skuformat</code>).</td></tr>
+          <tr><td>Channel product mapping</td><td><span class="badge b-partial">Sebagian</span></td><td>8.114 SKU terpetakan ke Shopee dan Loopa, 7 SKU hanya Loopa, 1 mapping duplikat (akun + external variant). Beberapa SKU belum terpetakan ke Shopee sehingga push gagal berulang (<a href="#f10">F-10</a>, <a href="#f11">F-11</a>).</td></tr>
+          <tr><td>Warehouse</td><td><span class="badge b-ok">Sesuai</span></td><td>Semua saldo berada di gudang <code>WH-UTAMA</code>; stok tidak dipecah per store.</td></tr>
+          <tr><td>Inventory balance</td><td><span class="badge b-ok">Sesuai</span></td><td>8.121 saldo, total on_hand 37.847; constraint non-negatif; versi optimistik; konsisten dengan ledger.</td></tr>
+          <tr><td>Inventory reservation</td><td><span class="badge b-no">Belum</span></td><td>Tabel <code>inventory_reservations</code> kosong dan tidak dipakai; job pelepasan reservasi gagal tiap menit (<a href="#f04">F-04</a>).</td></tr>
+          <tr><td>Inventory movement</td><td><span class="badge b-partial">Sebagian</span></td><td>Pergerakan dari UI lewat engine; pergerakan dari channel/pesanan ditulis dengan SQL langsung di lima tempat berbeda (<a href="#f06">F-06</a>).</td></tr>
+          <tr><td>Inventory ledger</td><td><span class="badge b-ok">Sesuai</span></td><td>Append-only (trigger menolak UPDATE/DELETE/TRUNCATE), idempotency key unik, reversal unik.</td></tr>
+          <tr><td>Stock adjustment</td><td><span class="badge b-partial">Sebagian</span></td><td>Adjustment manual benar; namun selisih dari channel dicatat otomatis sebagai <code>STOCK_COUNT_ADJUSTMENT</code> tanpa persetujuan (77 entri dari Shopee).</td></tr>
+          <tr><td>Stock synchronization</td><td><span class="badge b-no">Belum</span></td><td>Antrian SyncHub macet oleh job terjadwal penuh; push pesanan menunggu berjam-jam (<a href="#f02">F-02</a>).</td></tr>
+        </tbody>
+      </table>
+      </div>
+      <p><strong>Kesimpulan A:</strong> stok fisik memang dihitung di Sentrix (satu ledger, satu saldo per SKU per gudang), tetapi
+      angka tersebut masih dapat diganti oleh angka channel. Tidak ada perhitungan stok independen yang berjalan paralel; masalahnya
+      adalah arah aliran data yang dua arah.</p>
+    </section>
+
+    <!-- 5 -->
+    <section class="card" id="channel">
+      <h3><span class="num">5</span>B. Channel Architecture</h3>
+      <p class="lead">Adapter per channel dan letak business logic inventory.</p>
+      <div class="tbl-wrap">
+      <table>
+        <thead><tr><th style="width:32%">Pemeriksaan</th><th style="width:12%">Status</th><th>Kondisi aktual</th></tr></thead>
+        <tbody>
+          <tr><td>Adapter terpisah per channel</td><td><span class="badge b-ok">Sesuai</span></td><td><code>providers/shopee</code> (client, oauth, orders, products, pusher) dan <code>providers/loopa</code> (sentrix-provider, inventory) terpisah dengan port yang jelas.</td></tr>
+          <tr><td>Shopee API → Adapter → Inventory Engine</td><td><span class="badge b-partial">Sebagian</span></td><td>Pesanan masuk ke <code>orders</code> lalu dikurangi oleh <code>OrderStockStore</code>; katalog melewati engine dan langsung menulis saldo.</td></tr>
+          <tr><td>Loopa API → Adapter → Inventory Engine</td><td><span class="badge b-partial">Sebagian</span></td><td>Katalog dan pesanan ditarik tiap 45 detik; saldo SKU khusus Loopa ditimpa langsung oleh persistence layer.</td></tr>
+          <tr><td>Inventory Engine → Sync Engine → Channel</td><td><span class="badge b-partial">Sebagian</span></td><td>Desain benar (SyncHub dengan job, item, retry, snapshot), tetapi penjadwalan dan prioritas menyebabkan keterlambatan berjam-jam.</td></tr>
+          <tr><td>Business logic inventory terpusat</td><td><span class="badge b-no">Belum</span></td><td>Aturan stok diimplementasikan berbeda di <code>stock.go</code>, <code>shopee_sync.go</code>, <code>loopa_integration.go</code>, <code>order_stock.go</code>, dan <code>main.go</code> (<a href="#f06">F-06</a>).</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </section>
+
+    <!-- 6 -->
+    <section class="card" id="sot">
+      <h3><span class="num">6</span>C. Source of Truth</h3>
+      <div class="tbl-wrap">
+      <table>
+        <thead><tr><th style="width:40%">Verifikasi</th><th style="width:12%">Status</th><th>Kondisi aktual</th></tr></thead>
+        <tbody>
+          <tr><td>Sentrix menjadi sumber utama perhitungan stok</td><td><span class="badge b-partial">Sebagian</span></td><td>Perhitungan available (<code>on_hand − damaged − quarantined − reserved − safety</code>) dilakukan Sentrix dan dipush ke channel, tetapi angka dasarnya dapat ditimpa channel.</td></tr>
+          <tr><td>Shopee dan Loopa hanya channel penjualan</td><td><span class="badge b-partial">Sebagian</span></td><td>Benar untuk pesanan; untuk katalog, Shopee (sinkronisasi penuh) dan Loopa (SKU khusus Loopa) masih bertindak sebagai sumber stok.</td></tr>
+          <tr><td>Perubahan stok eksternal tidak menimpa tanpa validasi</td><td><span class="badge b-no">Belum</span></td><td>Selisih langsung diterapkan sebagai <code>STOCK_COUNT_ADJUSTMENT</code> tanpa pemeriksaan pesanan yang belum terkirim atau persetujuan (<a href="#f01">F-01</a>).</td></tr>
+          <tr><td>Perubahan dari luar lewat reconciliation/adjustment yang tercatat</td><td><span class="badge b-partial">Sebagian</span></td><td>Tercatat di ledger, tetapi tidak melalui modul Stock Reconciliation yang sudah tersedia; tidak ada tahap review.</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </section>
+
+    <!-- 7 -->
+    <section class="card" id="temuan">
+      <h3><span class="num">7</span>Daftar Temuan</h3>
+      <p class="lead">Diurutkan dari yang paling berdampak.</p>
+
+      <div class="finding" id="f01">
+        <header><span class="id">F-01</span><h5>Sinkronisasi katalog Shopee menimpa stok Sentrix tanpa validasi</h5><span class="badge b-critical">Critical</span></header>
+        <div class="body"><dl>
+          <dt>Kondisi</dt><dd><code>UpsertSyncedCatalog</code> menghitung <code>on_hand = available + reserved</code> dari Shopee lalu, bila berbeda, menulis <code>STOCK_COUNT_ADJUSTMENT</code> dan mengganti <code>on_hand</code> serta <code>reserved</code> Sentrix. Tidak ada pengecualian untuk SKU yang juga dijual di Loopa.</dd>
+          <dt>Bukti</dt><dd><code>persistence/postgres/shopee_sync.go:315–410</code>; ledger berisi 77 entri <code>SHOPEE_SYNC · STOCK_COUNT_ADJUSTMENT</code>. Dipicu oleh tombol sinkronisasi di halaman Stores/Integrations, koneksi akun baru (<code>shopee_service.go:686</code>), dan <code>sentrixctl sync-shopee</code>.</dd>
+          <dt>Dampak</dt><dd>Penjualan Loopa yang sudah mengurangi stok Sentrix akan "dikembalikan" bila Shopee belum menerima push terbaru (lihat F-02) → overselling. Snapshot Shopee yang diambil sebelum pesanan terbaru juga dapat menghapus pengurangan yang baru terjadi.</dd>
+          <dt>Rekomendasi</dt><dd>Hentikan penulisan saldo dari katalog channel. Simpan angka channel hanya di <code>channel_inventory_snapshots</code>; bila berbeda dengan Sentrix, buat item di modul Stock Reconciliation untuk ditinjau, dan biarkan push Sentrix yang mengoreksi channel. Impor awal (OPENING_BALANCE) tetap boleh hanya untuk SKU yang belum punya saldo.</dd>
+        </dl></div>
+      </div>
+
+      <div class="finding" id="f02">
+        <header><span class="id">F-02</span><h5>Antrian sinkronisasi tersumbat: push stok pesanan tertahan berjam-jam</h5><span class="badge b-critical">Critical</span></header>
+        <div class="body"><dl>
+          <dt>Kondisi</dt><dd>Scheduler membuat job <strong>FULL</strong> berisi 8.121 SKU setiap interval, tanpa memeriksa apakah job sebelumnya masih berjalan (idempotensi hanya per menit). Dua worker sedang memproses job terjadwal sejak 09.35 dan 10.14; job lain (09.15, 12.00) menunggu. Job EVENT dari pesanan baru (12.05 dan 12.11, masing-masing 1 SKU) berstatus PENDING di belakangnya.</dd>
+          <dt>Bukti</dt><dd><code>application/synchub/engine.go:297–345</code> (<code>RunScheduledSyncTick</code>); data <code>sync_jobs</code> pukul 12.11 WIB (lihat <a href="#lampiran">Lampiran</a>).</dd>
+          <dt>Dampak</dt><dd>Shopee dan Loopa menampilkan stok lama selama berjam-jam setelah penjualan di channel lain → overselling, terutama untuk SKU cepat laku dengan stok kecil.</dd>
+          <dt>Rekomendasi</dt><dd>(1) Prioritas: job EVENT diproses lebih dulu atau oleh worker khusus. (2) Jangan enqueue job terjadwal bila ada job terjadwal PENDING/PROCESSING untuk route yang sama. (3) Ubah sinkronisasi terjadwal menjadi delta: hanya SKU yang available-nya berubah sejak push terakhir. (4) Pantau umur job EVENT tertua sebagai metrik utama.</dd>
+        </dl></div>
+      </div>
+
+      <div class="finding" id="f03">
+        <header><span class="id">F-03</span><h5>Pull Loopa tiap 45 detik menimpa stok SKU khusus Loopa; kegagalan tidak terlihat</h5><span class="badge b-high">High</span></header>
+        <div class="body"><dl>
+          <dt>Kondisi</dt><dd>Realtime syncer memanggil <code>SyncLoopaAccount</code> (katalog + stok + pesanan) setiap 45 detik. Untuk SKU yang tidak terpetakan ke channel lain (<code>otherMappings == 0</code>), saldo Sentrix diganti angka Loopa. Error dari sinkronisasi ini diabaikan tanpa log.</dd>
+          <dt>Bukti</dt><dd><code>channelintegration/loopa_service.go:578</code>, <code>persistence/postgres/loopa_integration.go:748–790</code>; 7 SKU khusus Loopa; 357 item push gagal karena sentrix-providers tidak terjangkau dalam 24 jam.</dd>
+          <dt>Dampak</dt><dd>Untuk 7 SKU tersebut Loopa yang menjadi source of truth; pengurangan dari pesanan di Sentrix dapat tertimpa. Gangguan koneksi Loopa tidak terdeteksi.</dd>
+          <dt>Rekomendasi</dt><dd>Perlakukan sama dengan F-01 (snapshot + reconciliation). Pisahkan pull pesanan (sering) dari pull katalog (jarang). Catat dan tampilkan kegagalan integrasi di Sync Monitor.</dd>
+        </dl></div>
+      </div>
+
+      <div class="finding" id="f04">
+        <header><span class="id">F-04</span><h5>Tidak ada reservasi stok; job pelepasan reservasi rusak</h5><span class="badge b-high">High</span></header>
+        <div class="body"><dl>
+          <dt>Kondisi</dt><dd>Stok baru berkurang saat pesanan dibayar (SALES_COMMIT). Pesanan belum dibayar tidak menahan stok di Sentrix (Shopee sendiri menahannya). Tabel <code>inventory_reservations</code> kosong. <code>releaseExpiredReservations</code> memakai kolom <code>quantity</code> yang tidak ada (kolom sebenarnya <code>reserved_qty</code>) sehingga gagal setiap menit.</dd>
+          <dt>Bukti</dt><dd><code>cmd/api/main.go:445–453</code>; log: <code>release expired reservations failed … column "quantity" does not exist</code> (12 kali sejak restart).</dd>
+          <dt>Dampak</dt><dd>Unit yang sedang dipesan (belum bayar) di satu channel masih bisa terjual di channel lain; status "reserved" di dashboard tidak bermakna.</dd>
+          <dt>Rekomendasi</dt><dd>Siklus: pesanan masuk → <code>SALES_RESERVATION</code> (dengan kedaluwarsa untuk belum bayar) → dikirim → <code>SALES_COMMIT</code>; batal/kedaluwarsa → <code>RESERVATION_RELEASE</code>. Perbaiki kolom pada job pelepasan atau nonaktifkan sampai reservasi dipakai.</dd>
+        </dl></div>
+      </div>
+
+      <div class="finding" id="f05">
+        <header><span class="id">F-05</span><h5>Retur dan refund tidak mengembalikan stok</h5><span class="badge b-high">High</span></header>
+        <div class="body"><dl>
+          <dt>Kondisi</dt><dd>Pesanan <code>TO_RETURN</code> (Shopee) dan <code>REFUNDED</code> (Loopa, dipetakan ke TO_RETURN) tetap terhitung sebagai penjualan. Jenis pergerakan <code>CUSTOMER_RETURN</code> tersedia di ledger tetapi tidak pernah dipakai. Aplikasi Shopee belum memiliki izin API retur.</dd>
+          <dt>Bukti</dt><dd><code>order_stock.go</code> (TO_RETURN termasuk status terbayar), <code>loopa_service.go:402</code>; 6 pesanan Shopee dan 2 pesanan Loopa berstatus TO_RETURN.</dd>
+          <dt>Dampak</dt><dd>Barang retur yang kembali ke gudang tidak menambah stok kecuali diinput manual → underselling dan selisih saat opname.</dd>
+          <dt>Rekomendasi</dt><dd>Daftar "retur menunggu diterima"; saat barang diterima dan diinspeksi, posting <code>CUSTOMER_RETURN</code> (layak jual) atau <code>STOCK_DAMAGE</code>. Ajukan izin <code>v2.returns.*</code> ke Shopee.</dd>
+        </dl></div>
+      </div>
+
+      <div class="finding" id="f06">
+        <header><span class="id">F-06</span><h5>Logika perubahan stok tersebar di lima penulis berbeda</h5><span class="badge b-high">High</span></header>
+        <div class="body"><dl>
+          <dt>Kondisi</dt><dd>Hanya pergerakan dari UI yang melewati engine (<code>postInTx</code>: lock terurut, validasi <code>ledger.Apply</code>, idempotensi, auto-push). Penulis lain menulis SQL langsung dengan aturan masing-masing: <code>shopee_sync.go</code>, <code>loopa_integration.go</code>, <code>order_stock.go</code>, dan <code>main.go</code> (pelepasan reservasi).</dd>
+          <dt>Bukti</dt><dd>Hasil <code>grep</code> penulis <code>inventory_balances</code>/<code>inventory_ledger</code> (lihat Lampiran).</dd>
+          <dt>Dampak</dt><dd>Aturan (pembulatan ke nol, versi, pemicu push, validasi) tidak seragam; setiap perubahan aturan harus diulang di banyak tempat dan mudah terlewat.</dd>
+          <dt>Rekomendasi</dt><dd>Satu API Inventory Engine untuk semua sumber (pesanan, pembatalan, retur, impor channel, reconciliation), dengan adapter hanya menerjemahkan data channel.</dd>
+        </dl></div>
+      </div>
+
+      <div class="finding" id="f07">
+        <header><span class="id">F-07</span><h5>Webhook diterima dan dideduplikasi, tetapi tidak memproses pesanan</h5><span class="badge b-medium">Medium</span></header>
+        <div class="body"><dl>
+          <dt>Kondisi</dt><dd>Endpoint webhook memverifikasi tanda tangan dan mencatat event di <code>inbox_events</code> (unik per consumer + event_id), lalu berhenti. Pesanan hanya masuk lewat polling 45 detik. Tabel <code>inbox_events</code> kosong: belum ada webhook yang pernah diterima.</dd>
+          <dt>Bukti</dt><dd><code>interfaces/http/shopee_handlers.go:415</code>, <code>channelintegration/shopee_service.go:758</code>, <code>shopee_integration.go:952</code>.</dd>
+          <dt>Dampak</dt><dd>Latensi pesanan minimal 45 detik ditambah antrian (F-02); perilaku event terlambat atau berurutan terbalik belum pernah teruji di produksi.</dd>
+          <dt>Rekomendasi</dt><dd>Konsumsi event <code>order_status_push</code> dari inbox → ambil detail pesanan → pipeline yang sama; abaikan event dengan <code>update_time</code> lebih lama dari data tersimpan. Polling tetap sebagai cadangan.</dd>
+        </dl></div>
+      </div>
+
+      <div class="finding" id="f08">
+        <header><span class="id">F-08</span><h5>Tanpa alokasi per channel dan tanpa safety stock</h5><span class="badge b-medium">Medium</span></header>
+        <div class="body"><dl>
+          <dt>Kondisi</dt><dd>Push mengirim available yang sama ke Shopee dan Loopa. <code>stock_allocations</code> dan <code>inventory_allocations</code> kosong dan tidak dibaca oleh push; <code>safety_stock</code> = 0 untuk 8.121 saldo.</dd>
+          <dt>Bukti</dt><dd><code>persistence/postgres/synchub_worker_store.go:1477–1489</code>.</dd>
+          <dt>Dampak</dt><dd>Unit terakhir dapat terjual bersamaan di dua channel dalam jeda sinkronisasi.</dd>
+          <dt>Rekomendasi</dt><dd>Safety stock default untuk SKU cepat laku dan/atau buffer per channel; terapkan alokasi pada perhitungan push.</dd>
+        </dl></div>
+      </div>
+
+      <div class="finding" id="f09">
+        <header><span class="id">F-09</span><h5>Push berupa nilai absolut rentan race dengan pesanan yang belum masuk</h5><span class="badge b-medium">Medium</span></header>
+        <div class="body"><dl>
+          <dt>Kondisi</dt><dd>Sentrix mengirim nilai stok absolut. Bila pesanan terjadi di Shopee setelah Sentrix menghitung tetapi sebelum push diterapkan, Shopee menerima angka yang terlalu tinggi sampai siklus berikutnya. Hal serupa berlaku untuk snapshot channel yang menimpa Sentrix (F-01).</dd>
+          <dt>Dampak</dt><dd>Jendela overselling kecil namun nyata pada SKU dengan penjualan tinggi.</dd>
+          <dt>Rekomendasi</dt><dd>Kurangi available dengan pesanan yang belum diproses; push ulang setelah setiap pesanan baru; jangan pernah menerapkan snapshot channel yang lebih lama dari ledger terakhir.</dd>
+        </dl></div>
+      </div>
+
+      <div class="finding" id="f10">
+        <header><span class="id">F-10</span><h5>Kegagalan push berulang tanpa karantina</h5><span class="badge b-medium">Medium</span></header>
+        <div class="body"><dl>
+          <dt>Kondisi</dt><dd>Dalam 24 jam: 603 item gagal karena status produk Shopee abnormal, 357 karena Loopa tidak terjangkau, dan SKU yang belum terpetakan ke Shopee gagal di setiap job (±14–17 kali per SKU). 64 job manual dan 12 job terjadwal selesai dengan error.</dd>
+          <dt>Dampak</dt><dd>Job menjadi lambat (memperparah F-02) dan error penting tenggelam di antara error yang sama.</dd>
+          <dt>Rekomendasi</dt><dd>Karantina SKU dengan error permanen (produk abnormal, belum terpetakan) dan keluarkan dari job berikutnya sampai diperbaiki; tampilkan daftarnya di Sync Monitor.</dd>
+        </dl></div>
+      </div>
+
+      <div class="finding" id="f11">
+        <header><span class="id">F-11</span><h5>Kebersihan data mapping</h5><span class="badge b-low">Low</span></header>
+        <div class="body"><dl>
+          <dt>Kondisi</dt><dd>1 duplikat mapping (akun channel + external variant yang sama). Sinkronisasi Shopee mengimpor <code>reserved</code> Shopee ke <code>reserved</code> Sentrix, padahal maknanya berbeda.</dd>
+          <dt>Rekomendasi</dt><dd>Unique constraint pada (<code>channel_account_id</code>, <code>external_variant_id</code>); jangan menyalin reserved dari channel.</dd>
+        </dl></div>
+      </div>
+
+      <div class="finding" id="f12">
+        <header><span class="id">F-12</span><h5>Pengurangan stok dari pesanan: sebelumnya tidak berjalan, kini sudah diperbaiki</h5><span class="badge b-ok">Sudah ditangani · pantau</span></header>
+        <div class="body"><dl>
+          <dt>Kondisi</dt><dd>Sampai 5 Des 11.55 WIB, query pengurangan stok memakai kolom yang tidak ada sehingga tidak ada satu pun <code>SALES_COMMIT</code> di ledger. Perbaikan (<code>OrderStockStore</code>) kini mengurangi stok pesanan terbayar sekali per baris pesanan dan mengembalikannya bila pesanan dibatalkan; baseline mencegah pesanan lama terpotong ulang.</dd>
+          <dt>Bukti</dt><dd>Pengurangan nyata pertama: pesanan <code>261205487PCFE1</code>, 12.05.09 WIB, on_hand 729 → 728. Unit test integrasi lulus (bayar, belum bayar → bayar, batal, idempotensi).</dd>
+          <dt>Catatan</dt><dd>Pesanan sebelum baseline tidak diproses ulang; stok saat ini bergantung pada impor terakhir dari Shopee. Push hasil pengurangan masih terkena F-02.</dd>
+          <dt>Rekomendasi</dt><dd>Pantau harian: jumlah pesanan terbayar baru vs jumlah <code>SALES_COMMIT</code>; jalankan opname/reconciliation sekali untuk menetapkan stok awal yang disepakati.</dd>
+        </dl></div>
+      </div>
+    </section>
+
+    <!-- 8 -->
+    <section class="card" id="baik">
+      <h3><span class="num">8</span>Yang Sudah Baik</h3>
+      <ul class="good-list">
+        <li><strong>Ledger append-only</strong>Trigger menolak UPDATE, DELETE, dan TRUNCATE; koreksi lewat reversal.</li>
+        <li><strong>Ledger = balance</strong>8.121 dari 8.121 saldo sama persis dengan jumlah delta ledger.</li>
+        <li><strong>Idempotensi berlapis</strong>Unique index idempotency key, pengurangan per (pesanan, varian), dan reversal.</li>
+        <li><strong>Konkurensi</strong>Lock baris terurut (<code>FOR UPDATE</code>), versi saldo, advisory lock untuk scheduler dan batch.</li>
+        <li><strong>Adapter terpisah</strong>Shopee dan Loopa memiliki adapter sendiri dengan klien, OAuth, dan kredensial terenkripsi.</li>
+        <li><strong>Stok gudang lewat engine</strong>Stock in/out, transfer, opname, dan GRN memakai engine dan memicu push otomatis.</li>
+        <li><strong>Pembatalan</strong>Pesanan batal setelah dipotong mengembalikan stok tepat satu kali.</li>
+        <li><strong>Jejak sumber</strong>Setiap entri ledger punya tipe referensi, ID referensi, aktor, dan alasan.</li>
+      </ul>
+    </section>
+
+    <!-- 9 -->
+    <section class="card" id="rekomendasi">
+      <h3><span class="num">9</span>Rekomendasi &amp; Roadmap</h3>
+      <div class="roadmap">
+        <div class="phase p0">
+          <h5>P0 · Segera</h5>
+          <div class="when">Menutup risiko overselling</div>
+          <ol>
+            <li>Hentikan overwrite saldo dari katalog Shopee &amp; Loopa; selisih → Stock Reconciliation (F-01, F-03). <strong>✓ Selesai</strong></li>
+            <li>Prioritaskan job EVENT; cegah job terjadwal bertumpuk; batalkan backlog job FULL lama (F-02). <strong>✓ Selesai</strong></li>
+            <li>Perbaiki atau nonaktifkan job pelepasan reservasi (F-04). <strong>✓ Selesai</strong></li>
+            <li>Pantau pengurangan stok pesanan harian (F-12). <strong>✓ Selesai</strong></li>
+          </ol>
+        </div>
+        <div class="phase p1">
+          <h5>P1 · Jangka pendek</h5>
+          <div class="when">Siklus stok lengkap</div>
+          <ol>
+            <li>Satu Inventory Engine untuk semua sumber perubahan (F-06). <strong>✓ Selesai</strong></li>
+            <li>Reservasi → commit → release (F-04). <strong>✓ Selesai</strong></li>
+            <li>Alur retur: terima, inspeksi, <code>CUSTOMER_RETURN</code>/<code>STOCK_DAMAGE</code> (F-05). <strong>✓ Selesai</strong></li>
+            <li>Konsumsi webhook pesanan dengan pengecekan urutan event (F-07). <strong>✓ Selesai</strong></li>
+            <li>Sinkronisasi terjadwal berbasis delta + karantina error permanen (F-02, F-10). <strong>✓ Selesai</strong></li>
+          </ol>
+        </div>
+        <div class="phase p2">
+          <h5>P2 · Penguatan</h5>
+          <div class="when">Ketahanan &amp; observabilitas</div>
+          <ol>
+            <li>Safety stock dan alokasi/buffer per channel (F-08).</li>
+            <li>Kurangi available dengan pesanan yang belum diproses (F-09).</li>
+            <li>Dashboard kesehatan: umur job EVENT tertua, selisih ledger, kegagalan integrasi.</li>
+            <li>Bersihkan mapping duplikat dan unique constraint (F-11).</li>
+            <li>Opname/reconciliation awal untuk menyepakati stok dasar.</li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- 9a -->
+    <section class="card" id="status-p0">
+      <h3><span class="num">9a</span>Status Perbaikan P0 · 5 Desember 2026</h3>
+      <ul>
+        <li><strong>F-01 / F-03 · Katalog tidak lagi menimpa saldo.</strong> Sinkronisasi katalog Shopee dan Loopa hanya membuat saldo pembuka untuk varian yang belum pernah punya stok. Setelah itu stok channel dibandingkan dengan stok tersedia SENTRIX (rumus push yang sama). Selisih dicatat sebagai satu konflik <code>INVENTORY_MISMATCH</code> per varian per akun, diperbarui setiap sinkronisasi, dan ditutup otomatis (<code>AUTO_MATCHED</code>) ketika channel kembali sama. Reserved dari channel tidak lagi disalin ke reservasi SENTRIX. Proyeksi <code>inventory_snapshots</code> mengikuti saldo SENTRIX, bukan angka channel. Resolusi <code>KEEP_SENTRIX</code> langsung mengirim ulang stok SENTRIX ke channel; <code>USE_SOURCE</code> tetap ditolak untuk stok.</li>
+        <li><strong>F-02 · Antrian.</strong> Worker mengambil job EVENT lebih dulu, lalu MANUAL/RETRY, baru SCHEDULED. Scheduler melewati tick selama job terjadwal sebelumnya masih aktif, dan indeks unik <code>sync_jobs_one_active_scheduled_uq</code> menjamin satu job terjadwal aktif per merchant. Tujuh job FULL lama dibatalkan dan lima job EVENT yang tertahan selesai dalam satu menit setelah restart. Advisory lock scheduler dan syncer pesanan kini dilepas pada koneksi yang sama dengan yang mengambilnya.</li>
+        <li><strong>F-04 · Pelepasan reservasi.</strong> Query rusak (<code>quantity</code>) diganti. Reservasi kedaluwarsa dilepas lewat ledger (<code>RESERVATION_RELEASE</code>, idempotent per reservasi), lalu stok yang bebas di-push ke channel.</li>
+        <li><strong>F-12 · Pemantauan.</strong> Endpoint <code>GET /api/v1/inventory/order-deductions?days=14</code> dan panel di halaman Stock Reconciliation menampilkan per hari: baris pesanan dibayar, yang sudah memotong stok, yang belum, yang tanpa saldo atau belum dipetakan, pembatalan yang sudah dan belum dikembalikan, serta unit yang kurang. Syncer pesanan mencatat peringatan setiap 15 menit bila ada baris yang tertunda lebih dari 10 menit.</li>
+        <li><strong>Migrasi &amp; uji.</strong> Migrasi <code>0029_inventory_authority</code> (diterapkan otomatis saat start). Uji integrasi <code>TestInventoryAuthority</code> dan <code>TestOrderStockDeductsPaidOrdersAndRestocksCancellations</code> lulus. Setelah restart, seluruh saldo tetap sama dengan ledger.</li>
+        <li><strong>Temuan baru.</strong> Konflik pertama: <code>SKU-TASPRELRG5-HUR</code>, SENTRIX 43 dan Loopa 44. Job terjadwal hanya mengirim ke Shopee, sehingga stok Loopa belum pernah dikoreksi. Perlu ditinjau di Sync Hub → Konflik.</li>
+      </ul>
+    </section>
+
+    <!-- 9b -->
+    <section class="card" id="status-p1">
+      <h3><span class="num">9b</span>Status Perbaikan P1 · 5 Desember 2026</h3>
+      <ul>
+        <li><strong>F-06 · Satu Inventory Engine.</strong> Semua perubahan stok kini lewat <code>postInTx</code> (lock terurut, <code>ledger.Apply</code>, proyeksi, outbox): pesanan, pembatalan, retur, saldo pembuka dari katalog Shopee/Loopa, dan kedaluwarsa reservasi. Penulis SQL langsung di <code>order_stock.go</code>, <code>shopee_sync.go</code>, <code>loopa_integration.go</code>, dan job pelepasan di <code>main.go</code> sudah dihapus. Test arsitektur <code>TestInventoryEngineIsTheOnlyStockWriter</code> gagal bila ada file lain yang menulis <code>inventory_balances</code>/<code>inventory_ledger</code>. Rumus stok tersedia disamakan dengan domain ledger (<code>damaged</code> bukan bagian <code>on_hand</code>, jadi tidak dikurangi dua kali).</li>
+        <li><strong>F-04 · Reservasi → commit → release.</strong> Pesanan belum dikirim (UNPAID … PROCESSED) membuat <code>SALES_RESERVATION</code> di <code>stock_reservations</code>. Pesanan belum bayar ditahan 3 hari; pesanan terbayar ditahan sampai batas kirim + 4 hari. Pesanan dikirim (SHIPPED … TO_RETURN) membuat <code>SALES_COMMIT</code> (on_hand dan reserved turun bersama). Pesanan batal sebelum dikirim membuat <code>RESERVATION_RELEASE</code>. Reservasi kedaluwarsa dilepas oleh engine (<code>ExpireDue</code>) dan stoknya di-push. Pesanan yang melebihi stok tetap ditahan (oversold terlihat, available = 0). Deduksi lama (dipotong saat bayar) tetap dihormati: tidak ditahan ulang, dan dikembalikan bila batal sebelum dikirim.</li>
+        <li><strong>F-05 · Retur.</strong> Pesanan <code>TO_RETURN</code> dan pesanan batal setelah dikirim (gagal kirim) masuk ke <code>order_returns</code> dengan status <em>Menunggu diterima</em>, tanpa mengubah stok. Di menu <em>Warehouse → Retur Pesanan</em>, barang diterima dan diinspeksi: ledger mencatat <code>CUSTOMER_RETURN</code> untuk semua unit yang kembali dan <code>STOCK_DAMAGE</code> untuk unit rusak, lalu stok layak jual di-push. Retur tanpa barang kembali bisa ditutup dengan alasan. Izin API <code>v2.returns.*</code> Shopee masih perlu diajukan.</li>
+        <li><strong>F-07 · Webhook pesanan.</strong> <code>order_status_push</code> yang terverifikasi diantrikan di <code>channel_order_events</code> dan diproses setiap 5 detik. Event yang <code>update_time</code>-nya tidak lebih baru dari pesanan tersimpan ditandai STALE tanpa memanggil Shopee; event lain mengambil detail pesanan lalu menjalankan siklus stok. Upsert pesanan menolak snapshot yang lebih lama dari data tersimpan. Polling cadangan kini berbasis <code>update_time</code> sejak polling terakhir (overlap 10 menit), sehingga perubahan status pesanan lama ikut tertangkap; sebelumnya hanya pesanan yang dibuat sehari terakhir. Uji dengan pesanan nyata: event baru diterapkan, event lama STALE.</li>
+        <li><strong>F-02 · Sinkronisasi delta.</strong> Scheduler hanya mengirim SKU yang stok tersedianya berbeda dari angka terakhir yang di-push atau dilaporkan channel, ditambah maksimal 300 SKU yang belum diperbarui lebih dari 24 jam (refresh bergilir sebagai pengganti job FULL). Saat diterapkan, yang berbeda hanya 13 SKU Loopa dan 10 SKU Shopee, dibanding 8.121 SKU per job FULL sebelumnya.</li>
+        <li><strong>F-10 · Karantina.</strong> SKU yang ditolak permanen oleh channel (produk abnormal, terhapus, belum dipetakan) dikarantina per channel selama 24 jam. Job otomatis melewatinya tanpa memanggil channel, channel lain tetap di-push, push manual tetap mencoba, dan push yang berhasil melepas karantina. Daftar dan tombol <em>Lepas</em> ada di Sync Monitor. Error sementara (Loopa tidak terjangkau) tetap di-retry dan tidak dikarantina.</li>
+        <li><strong>Migrasi &amp; uji.</strong> Migrasi <code>0030_stock_lifecycle</code>. Test baru: <code>TestOrderStockLifecycle</code> (tahan, perpanjang, kirim, batal, deduksi lama, oversold, retur, terima rusak, ledger = saldo), <code>TestPermanentPushErrorsQuarantineTheSKU</code>, <code>TestIsPermanentPushError</code>, <code>TestProcessOrderEventsDropsStaleEvents</code>, dan test arsitektur. Seluruh suite Go lulus. Setelah restart, 8.121 saldo tetap sama dengan ledger.</li>
+        <li><strong>Ikut diperbaiki.</strong> Daftar konflik Sync Hub gagal dimuat (<code>inconsistent types deduced for parameter $3</code>), sehingga panel selisih stok P0 tidak menampilkan data. Job FULL sisa scheduler lama dibatalkan.</li>
+      </ul>
+    </section>
+
+    <!-- 10 -->
+    <section class="card" id="lampiran">
+      <h3><span class="num">10</span>Lampiran Bukti</h3>
+
+      <h4>Konsistensi ledger vs balance (merchant Diamonic Mall)</h4>
+      <pre>balances | onhand_mismatch | reserved_mismatch | no_ledger_but_stock | total_abs_diff
+8121     | 0               | 0                 | 0                   | 0</pre>
+
+      <h4>Komposisi ledger</h4>
+      <pre>reference_type    | movement_type          | jumlah | Σ on_hand_delta
+SHOPEE_SYNC       | OPENING_BALANCE        | 3972   | 37661
+SHOPEE_SYNC       | STOCK_COUNT_ADJUSTMENT | 77     | 115
+LOOPA_SYNC        | OPENING_BALANCE        | 6      | 71
+MANUAL            | STOCK_ADJUSTMENT       | 2      | 0
+MARKETPLACE_ORDER | SALES_COMMIT           | 1      | -1
+MANUAL            | PURCHASE_RECEIPT       | 1      | 1</pre>
+
+      <h4>Antrian sync_jobs pukul 12.11 WIB</h4>
+      <pre>dibuat  | tipe      | status     | mulai | item
+08.30   | SCHEDULED | PROCESSING | 09.35 | 8121
+08.45   | SCHEDULED | PROCESSING | 10.14 | 8121
+09.15   | SCHEDULED | PENDING    |   -   | 8121
+12.00   | SCHEDULED | PENDING    |   -   | 8121
+12.05   | EVENT     | PENDING    |   -   | 1   ← push setelah pesanan 261205487PCFE1
+12.11   | EVENT     | PENDING    |   -   | 1</pre>
+
+      <h4>Kegagalan item push 24 jam (teratas)</h4>
+      <pre>603  shopee error_busi: product status is abnormal
+357  loopa sentrix-providers: gateway unreachable (connection refused)
+±15× per SKU  SKU belum terpetakan ke akun SHOPEE yang aktif</pre>
+
+      <h4>Penulis inventory_balances / inventory_ledger</h4>
+      <pre>internal/infrastructure/persistence/postgres/stock.go         (Inventory Engine)
+internal/infrastructure/persistence/postgres/order_stock.go   (pesanan &amp; pembatalan)
+internal/infrastructure/persistence/postgres/shopee_sync.go   (katalog Shopee)
+internal/infrastructure/persistence/postgres/loopa_integration.go (katalog Loopa)
+cmd/api/main.go                                               (pelepasan reservasi)</pre>
+
+      <h4>Data lain</h4>
+      <ul>
+        <li>Mapping: Shopee 8.114, Loopa 8.121 (8.114 dipakai bersama, 7 khusus Loopa), 1 duplikat.</li>
+        <li>Pesanan di Unified Orders: Shopee 4.157, Loopa 19.</li>
+        <li><code>inventory_reservations</code>, <code>stock_allocations</code>, <code>inventory_allocations</code>, <code>inbox_events</code>: 0 baris.</li>
+        <li><code>safety_stock</code> = 0 pada 8.121 saldo.</li>
+      </ul>
+    </section>
+
+    <footer>PROViO · Business Technology Platform — Laporan audit disusun tanpa perubahan kode maupun data; status perbaikan P0 dan P1 ditambahkan di bagian 9a dan 9b.</footer>
+  </main>
+</div>
+</body>
+</html>

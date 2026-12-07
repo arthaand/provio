@@ -1,0 +1,128 @@
+// Central API client for browser code. All calls go to /api/v1 on this origin
+// (proxied to the Go API). The session cookie is HttpOnly and sent automatically.
+
+export type ApiIssue = { index: number; code: string; message: string };
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    public code: string,
+    message: string,
+    public issues?: ApiIssue[],
+    public details?: Record<string, unknown>,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+type Query = Record<string, string | number | boolean | undefined | null>;
+
+type Options = {
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  body?: unknown;
+  query?: Query;
+  headers?: Record<string, string>;
+};
+
+function buildURL(path: string, query?: Query): string {
+  const url = "/api/v1" + path;
+  if (!query) return url;
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(query)) {
+    if (v !== undefined && v !== null && v !== "") params.set(k, String(v));
+  }
+  const qs = params.toString();
+  return qs ? `${url}?${qs}` : url;
+}
+
+let activeStoreScopeHeader = "";
+
+/**
+ * Synchronizes the active Store ID / code chosen in TopBarStoreSwitcher with the
+ * central API client so store-scoped backend endpoints receive X-Store-ID automatically.
+ */
+export function setActiveStoreHeader(storeIdOrCode: string): void {
+  activeStoreScopeHeader = storeIdOrCode.trim();
+}
+
+function shouldAttachActiveStoreHeader(path: string): boolean {
+  if (!activeStoreScopeHeader || activeStoreScopeHeader === "ALL" || activeStoreScopeHeader === "NONE") {
+    return false;
+  }
+  if (
+    path === "/me" ||
+    path.startsWith("/auth/") ||
+    path.startsWith("/seller-stores") ||
+    path.startsWith("/seller/")
+  ) {
+    return false;
+  }
+  return true;
+}
+
+export async function api<T>(path: string, opts: Options = {}): Promise<T> {
+  const method = opts.method ?? "GET";
+  const headers: Record<string, string> = { Accept: "application/json", ...opts.headers };
+  if (!headers["X-Store-ID"] && shouldAttachActiveStoreHeader(path)) {
+    headers["X-Store-ID"] = activeStoreScopeHeader;
+  }
+  // The API rejects state-changing requests without a JSON content type (CSRF guard).
+  if (method !== "GET") headers["Content-Type"] = "application/json";
+
+  let res: Response;
+  try {
+    res = await fetch(buildURL(path, opts.query), {
+      method,
+      headers,
+      body:
+        opts.body === undefined
+          ? method === "GET"
+            ? undefined
+            : "{}"
+          : typeof opts.body === "string"
+            ? opts.body
+            : JSON.stringify(opts.body),
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+  } catch {
+    throw new ApiError(0, "network_error", "Tidak dapat terhubung ke server SENTRIX.");
+  }
+
+  const text = await res.text();
+  let data: unknown = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = null;
+    }
+  }
+
+  if (!res.ok) {
+    const err = (data as { error?: Record<string, unknown> & { code?: string; message?: string; issues?: ApiIssue[] } } | null)?.error;
+    if (res.status === 401 && typeof window !== "undefined" && !path.startsWith("/auth/")) {
+      const next = encodeURIComponent(window.location.pathname);
+      window.location.assign(`/login?next=${next}`);
+    }
+    throw new ApiError(res.status, err?.code ?? "http_error", err?.message ?? `HTTP ${res.status}`, err?.issues, err);
+  }
+  return data as T;
+}
+
+export function errorMessage(err: unknown): string {
+  if (err instanceof ApiError) {
+    switch (err.status) {
+      case 0:
+        return err.message;
+      case 403:
+        return "Anda tidak memiliki izin untuk tindakan ini.";
+      case 404:
+        return "Data tidak ditemukan.";
+      default:
+        return err.message;
+    }
+  }
+  return "Terjadi kesalahan yang tidak terduga.";
+}

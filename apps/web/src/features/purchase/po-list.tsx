@@ -1,0 +1,247 @@
+"use client";
+
+import { Edit3, Eye, Plus, Truck } from "lucide-react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useMemo, useState } from "react";
+import {
+  EnterpriseDataTable,
+  EnterpriseKpiCard,
+  EnterprisePageHeader,
+  EnterpriseStatusBadge,
+  type TableColumn,
+} from "@/components/enterprise/enterprise-ui";
+import { PO_EDITABLE, PO_RECEIVABLE, usePurchaseOrders, type PurchaseOrder } from "@/features/purchase/api";
+import { ReplenishmentRequestsPanel } from "@/features/purchase/replenishment-requests-panel";
+import { ErrorBanner } from "@/features/purchase/ui";
+import { errorMessage } from "@/lib/api/client";
+import { useCan } from "@/lib/auth/session";
+import { formatIDR, formatIDRCompact } from "@/lib/enterprise/mock-data";
+import { useSellerStores } from "@/lib/enterprise/seller-store-context";
+import { formatNumber } from "@/lib/utils/format";
+
+const STATUS_OPTIONS = [
+  { value: "DRAFT", label: "Draft" },
+  { value: "PENDING_APPROVAL", label: "Pending Approval" },
+  { value: "APPROVED", label: "Approved" },
+  { value: "ORDERED", label: "Ordered" },
+  { value: "PARTIALLY_RECEIVED", label: "Partially Received" },
+  { value: "COMPLETED", label: "Completed" },
+  { value: "CANCELLED", label: "Cancelled" },
+];
+
+const linkBtn =
+  "inline-flex items-center gap-1 rounded-lg border border-[#DCE3EE] bg-white px-2 py-1 text-[11.5px] font-semibold text-[#334155] hover:bg-[#F8FAFC]";
+
+export function PurchaseOrderListView() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const canWrite = useCan("inventory:write");
+  const { activeStore, visibleStores, canViewAllStores, selectedStoreScope } = useSellerStores();
+  const ordersQuery = usePurchaseOrders();
+  const orders = useMemo(() => {
+    if (selectedStoreScope === "NONE") return [];
+    const all = ordersQuery.data ?? [];
+    const allowedIds = new Set(visibleStores.map((s) => s.id));
+    const allowedCodes = new Set(visibleStores.map((s) => s.storeCode.toUpperCase()));
+    return all.filter((o) => {
+      if (!canViewAllStores) {
+        const ok =
+          (o.storeId && allowedIds.has(o.storeId)) ||
+          (o.storeCode && allowedCodes.has(o.storeCode.toUpperCase()));
+        if (!ok) return false;
+      }
+      if (!activeStore) return true;
+      if (o.storeId === activeStore.id || o.storeCode === activeStore.storeCode) return true;
+      return canViewAllStores && !o.storeId && !o.storeCode;
+    });
+  }, [ordersQuery.data, activeStore, visibleStores, canViewAllStores, selectedStoreScope]);
+  const [notice, setNotice] = useState<string | null>(searchParams.get("notice"));
+
+  const warehouseCodes = useMemo(() => [...new Set(orders.map((o) => o.warehouseCode))].sort(), [orders]);
+  const storeFilterOptions = useMemo(
+    () => [
+      ...(canViewAllStores ? [{ value: "GENERAL_ALL", label: "Semua Store (Umum)" }] : []),
+      ...visibleStores.map((st) => ({ value: st.id, label: `${st.storeCode} — ${st.storeName}` })),
+    ],
+    [visibleStores, canViewAllStores],
+  );
+  const count = (s: PurchaseOrder["status"]) => orders.filter((p) => p.status === s).length;
+  const activeValue = orders.filter((p) => p.status !== "CANCELLED").reduce((s, p) => s + p.totalAmount, 0);
+
+  const columns: TableColumn<PurchaseOrder>[] = [
+    {
+      key: "poNumber",
+      header: "No. PO & Tanggal",
+      sortValue: (r) => r.createdAt,
+      csvValue: (r) => `${r.poNumber} (${r.orderDate})`,
+      render: (r) => (
+        <div>
+          <p className="font-mono text-[12.5px] font-bold text-[#0F172A]">{r.poNumber}</p>
+          <p className="text-[11px] text-[#64748B]">
+            Order {r.orderDate} · Tiba {r.expectedDeliveryDate}
+          </p>
+        </div>
+      ),
+    },
+    {
+      key: "supplierName",
+      header: "Supplier, Store & Gudang",
+      sortValue: (r) => r.supplierName,
+      csvValue: (r) => `${r.supplierName} | ${r.storeCode || "SEMUA STORE"} | ${r.warehouseCode}`,
+      render: (r) => (
+        <div>
+          <p className="font-semibold text-[#0F172A]">{r.supplierName}</p>
+          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+            <span className="rounded-md bg-[#F1F5F9] px-1.5 py-0.5 font-semibold text-[#334155]">
+              {r.storeId ? `${r.storeCode} · ${r.storeName}` : "Semua Store"}
+            </span>
+            <span className="font-mono font-semibold text-[#007AFF]">{r.warehouseCode}</span>
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: "items",
+      header: "Produk & Qty",
+      align: "right",
+      sortValue: (r) => r.items.reduce((s, i) => s + i.orderedQty, 0),
+      csvValue: (r) => r.items.reduce((s, i) => s + i.orderedQty, 0),
+      render: (r) => {
+        const ordered = r.items.reduce((s, i) => s + i.orderedQty, 0);
+        const accepted = r.items.reduce((s, i) => s + i.acceptedQty, 0);
+        return (
+          <div>
+            <p className="font-bold text-[#0F172A]">{formatNumber(ordered)} unit</p>
+            <p className="text-[11px] text-[#64748B]">
+              {r.items.length} SKU · Diterima {formatNumber(accepted)}
+            </p>
+          </div>
+        );
+      },
+    },
+    {
+      key: "totalAmount",
+      header: "Total",
+      align: "right",
+      sortValue: (r) => r.totalAmount,
+      csvValue: (r) => r.totalAmount,
+      render: (r) => (
+        <span className="inline-flex flex-col items-end">
+          <span className="font-extrabold text-[#0F172A]">{formatIDR(r.totalAmount)}</span>
+          {(r.additionalCostTotal ?? 0) > 0 && (
+            <span className="text-[11px] font-medium text-[#64748B]">+ {formatIDR(r.additionalCostTotal)} biaya tambahan</span>
+          )}
+        </span>
+      ),
+    },
+    {
+      key: "status",
+      header: "Status",
+      sortValue: (r) => r.status,
+      csvValue: (r) => r.status,
+      render: (r) => <EnterpriseStatusBadge status={r.status} />,
+    },
+    {
+      key: "actions",
+      header: "Aksi",
+      align: "right",
+      render: (r) => (
+        <div className="inline-flex flex-wrap items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
+          <Link href={`/purchase/orders/${r.id}`} className={linkBtn}>
+            <Eye className="h-3 w-3" />
+            <span>Detail</span>
+          </Link>
+          {canWrite && PO_EDITABLE.includes(r.status) && (
+            <Link href={`/purchase/orders/${r.id}/edit`} className={linkBtn}>
+              <Edit3 className="h-3 w-3" />
+              <span>Edit</span>
+            </Link>
+          )}
+          {canWrite && PO_RECEIVABLE.includes(r.status) && (
+            <Link
+              href={`/purchase/receiving/new?po=${r.id}`}
+              className="inline-flex items-center gap-1 rounded-lg bg-[#007AFF] px-2 py-1 text-[11.5px] font-semibold text-white hover:bg-[#0062CC]"
+            >
+              <Truck className="h-3 w-3" />
+              <span>Terima</span>
+            </Link>
+          )}
+        </div>
+      ),
+    },
+  ];
+
+  return (
+    <div className="space-y-5">
+      <EnterprisePageHeader
+        category="PURCHASE MANAGEMENT · PURCHASE ORDERS"
+        title="Purchase Orders"
+        description="Buat PO multi-produk, ajukan approval (disetujui user lain), kirim ke supplier, lalu terima barang. PO yang sudah dikirim dicatat sebagai incoming stock; stok fisik bertambah saat barang diterima."
+        actions={
+          canWrite && (
+            <Link
+              href="/purchase/orders/new"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 text-[12.5px] font-semibold text-white hover:bg-[#0062CC]"
+            >
+              <Plus className="h-4 w-4" />
+              <span>Buat Purchase Order</span>
+            </Link>
+          )
+        }
+      />
+
+      <ReplenishmentRequestsPanel />
+
+      {notice && (
+        <div className="flex items-center justify-between rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] px-4 py-2.5 text-[13px] font-medium text-[#166534]">
+          <span>{notice}</span>
+          <button type="button" onClick={() => setNotice(null)} className="text-xs underline">
+            Tutup
+          </button>
+        </div>
+      )}
+      <ErrorBanner message={ordersQuery.isError ? errorMessage(ordersQuery.error) : null} />
+
+      <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-5">
+        <EnterpriseKpiCard label="Total PO" value={formatNumber(orders.length)} />
+        <EnterpriseKpiCard label="Menunggu Approval" value={formatNumber(count("PENDING_APPROVAL"))} tone="amber" />
+        <EnterpriseKpiCard label="Dikirim (Incoming)" value={formatNumber(count("ORDERED"))} />
+        <EnterpriseKpiCard label="Diterima Sebagian" value={formatNumber(count("PARTIALLY_RECEIVED"))} tone="amber" />
+        <EnterpriseKpiCard label="Nilai PO Aktif" value={formatIDRCompact(activeValue)} tone="emerald" />
+      </div>
+
+      <EnterpriseDataTable
+        data={orders}
+        columns={columns}
+        getRowId={(r) => r.id}
+        isLoading={ordersQuery.isLoading}
+        searchPlaceholder="Cari nomor PO, supplier, store, SKU, atau gudang..."
+        searchMatcher={(r, q) =>
+          r.poNumber.toLowerCase().includes(q) ||
+          r.supplierName.toLowerCase().includes(q) ||
+          r.warehouseCode.toLowerCase().includes(q) ||
+          (r.storeCode || "semua store").toLowerCase().includes(q) ||
+          (r.storeName || "").toLowerCase().includes(q) ||
+          r.items.some((i) => i.sku.toLowerCase().includes(q) || i.productName.toLowerCase().includes(q))
+        }
+        filters={[
+          { key: "status", label: "Status PO", options: STATUS_OPTIONS },
+          { key: "storeScope", label: "Peruntukan Store", options: storeFilterOptions },
+          { key: "warehouse", label: "Gudang", options: warehouseCodes.map((c) => ({ value: c, label: c })) },
+        ]}
+        filterMatcher={(r, f) => {
+          if (f.status && f.status !== "ALL" && r.status !== f.status) return false;
+          if (f.storeScope && f.storeScope !== "ALL") {
+            if (f.storeScope === "GENERAL_ALL" && r.storeId !== "") return false;
+            if (f.storeScope !== "GENERAL_ALL" && r.storeId !== f.storeScope) return false;
+          }
+          if (f.warehouse && f.warehouse !== "ALL" && r.warehouseCode !== f.warehouse) return false;
+          return true;
+        }}
+        exportFilename="sentrix-purchase-orders.csv"
+        onRowClick={(r) => router.push(`/purchase/orders/${r.id}`)}
+      />
+    </div>
+  );
+}
