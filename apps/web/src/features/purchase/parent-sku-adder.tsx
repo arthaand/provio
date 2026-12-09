@@ -45,13 +45,16 @@ export function ParentSkuAdder({
   onClose,
   products,
   chosenIds,
+  purchasePriceOf,
   onAdd,
 }: {
   open: boolean;
   onClose: () => void;
   products: MasterSkuRecord[];
   chosenIds: Set<string>;
-  onAdd: (items: { product: MasterSkuRecord; qty: number }[]) => void;
+  /** Harga beli terakhir per variant (bukan HPP). */
+  purchasePriceOf: (variantId: string) => number;
+  onAdd:(items: { product: MasterSkuRecord; qty: number }[]) => void;
 }) {
   const groups = useMemo(() => groupByParent(products), [products]);
   const [query, setQuery] = useState("");
@@ -95,7 +98,7 @@ export function ParentSkuAdder({
   const addable = parent ? parent.variants.filter((v) => picked.has(v.id) && !chosenIds.has(v.id)) : [];
   const invalidQty = addable.some((v) => !(qty[v.id] > 0));
   const units = addable.reduce((s, v) => s + (qty[v.id] || 0), 0);
-  const value = addable.reduce((s, v) => s + (qty[v.id] || 0) * (v.costPrice || 0), 0);
+  const value = addable.reduce((s, v) => s + (qty[v.id] || 0) * purchasePriceOf(v.id), 0);
 
   return (
     <DetailDrawer
@@ -257,7 +260,9 @@ export function ParentSkuAdder({
                     </p>
                     <p className="truncate font-mono text-[11px] text-[#007AFF]">{v.sku}</p>
                     <p className="text-[11px] text-[#64748B]">
-                      stok {formatNumber(v.physicalStock)} · HPP {v.costPrice > 0 ? rupiah(v.costPrice) : "belum diisi"}
+                      stok {formatNumber(v.physicalStock)} · Beli terakhir{" "}
+                      {purchasePriceOf(v.id) > 0 ? rupiah(purchasePriceOf(v.id)) : "belum ada"} · HPP{" "}
+                      {v.costPrice > 0 ? rupiah(v.costPrice) : "belum diisi"}
                       {already ? " · sudah di PO" : ""}
                     </p>
                   </div>

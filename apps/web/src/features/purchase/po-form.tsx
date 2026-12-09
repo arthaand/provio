@@ -11,6 +11,7 @@ import {
   PO_EDITABLE,
   usePurchaseMutations,
   usePurchaseOrder,
+  usePurchaseOrders,
   useSuppliers,
   type PurchaseOrderInput,
   paymentTermShort,
@@ -68,6 +69,7 @@ export function PurchaseOrderFormView({ poId }: { poId?: string }) {
   const requestedIdsParam = searchParams.get("requests") ?? "";
   const poQuery = usePurchaseOrder(poId);
   const suppliersQuery = useSuppliers();
+  const ordersQuery = usePurchaseOrders();
   const warehousesQuery = useWarehouses();
   const demandReplQuery = useQuery({
     queryKey: ["procure-demand-replenishments", "PENDING_PROCURE_REVIEW"],
@@ -101,12 +103,29 @@ export function PurchaseOrderFormView({ poId }: { poId?: string }) {
   const [saving, setSaving] = useState<"draft" | "submit" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [adderOpen, setAdderOpen] = useState(false);
+  const [bulkQty, setBulkQty] = useState("");
+  const [bulkPrice, setBulkPrice] = useState("");
 
   const suppliers = useMemo(() => suppliersQuery.data ?? [], [suppliersQuery.data]);
   const warehouses = useMemo(() => warehousesQuery.data ?? [], [warehousesQuery.data]);
   const productById = useMemo(() => new Map(centralInventory.map((p) => [p.id, p])), [centralInventory]);
   // Deleted (archived) SKUs cannot be ordered.
   const purchasable = useMemo(() => centralInventory.filter((p) => p.status !== "INACTIVE"), [centralInventory]);
+  // Harga Satuan (harga beli) is the price paid to the supplier, taken from the latest PO line of each SKU.
+  // HPP (product.costPrice) is the landed cost after receiving and is never used as a purchase price.
+  const lastPurchasePriceByVariant = useMemo(() => {
+    const map = new Map<string, number>();
+    const orders = (ordersQuery.data ?? [])
+      .filter((o) => o.status !== "DRAFT" && o.status !== "CANCELLED" && o.id !== poId)
+      .sort((a, b) => (b.orderDate || b.createdAt).localeCompare(a.orderDate || a.createdAt));
+    for (const po of orders) {
+      for (const it of po.items ?? []) {
+        if (it.unitCost > 0 && !map.has(it.variantId)) map.set(it.variantId, it.unitCost);
+      }
+    }
+    return map;
+  }, [ordersQuery.data, poId]);
+  const purchasePriceOf = (variantId: string) => lastPurchasePriceByVariant.get(variantId) ?? 0;
 
   // Defaults for a new order: first active supplier, active/all store scope, and first warehouse.
   useEffect(() => {
@@ -153,7 +172,7 @@ export function PurchaseOrderFormView({ poId }: { poId?: string }) {
             productName: it.productName,
             variant: it.variantName || "Default",
             barcode: it.barcode,
-            costPrice: it.unitCost,
+            costPrice: 0,
             physicalStock: 0,
           } as MasterSkuRecord),
         orderedQty: it.orderedQty,
@@ -214,7 +233,7 @@ export function PurchaseOrderFormView({ poId }: { poId?: string }) {
 
     const draftLines: DraftLine[] = Array.from(mergedByVariant.values()).map(({ item: r, totalQty }) => {
       const existing = productById.get(r.variant_id);
-      const unitCost = r.estimated_unit_cost > 0 ? r.estimated_unit_cost : (existing?.costPrice ?? 0);
+      const unitCost = r.estimated_unit_cost > 0 ? r.estimated_unit_cost : purchasePriceOf(r.variant_id);
       const product: MasterSkuRecord =
         existing ??
         ({
@@ -225,7 +244,7 @@ export function PurchaseOrderFormView({ poId }: { poId?: string }) {
           variant: r.variant_name || "Default",
           imageUrl: r.image_url || "",
           parentImageUrl: r.image_url || "",
-          costPrice: unitCost,
+          costPrice: 0,
           physicalStock: r.available_stock,
           availableStock: r.available_stock,
           incomingStock: r.incoming_stock,
@@ -294,10 +313,40 @@ export function PurchaseOrderFormView({ poId }: { poId?: string }) {
         key: `l${++lineSeq}`,
         product: it.product,
         orderedQty: it.qty,
-        unitCost: it.product.costPrice || 0,
+        unitCost: purchasePriceOf(it.product.id),
       })),
     ]);
   }
+
+  /** Applies one Jumlah and/or Harga Satuan to every product line; an empty field leaves that value unchanged. */
+  function applyBulkToAllLines() {
+    const qty = bulkQty.trim() === "" ? null : Math.max(1, Math.floor(Number(bulkQty)));
+    const price = bulkPrice.trim() === "" ? null : Math.max(0, Number(bulkPrice));
+    if (qty === null && price === null) return;
+    setLines((prev) =>
+      prev.map((l) =>
+        l.product
+          ? {
+              ...l,
+              ...(qty !== null ? { orderedQty: qty } : {}),
+              ...(price !== null ? { unitCost: price } : {}),
+            }
+          : l,
+      ),
+    );
+  }
+
+  /** Sets every product line's Harga Satuan to that SKU's last purchase price (lines without one keep their price). */
+  function applyLastPurchaseToAllLines() {
+    setLines((prev) =>
+      prev.map((l) => {
+        const price = l.product ? purchasePriceOf(l.product.id) : 0;
+        return price > 0 ? { ...l, unitCost: price } : l;
+      }),
+    );
+  }
+
+  const hasLastPurchaseLines = lines.some((l) => l.product && purchasePriceOf(l.product.id) > 0);
 
   function removeLines(keys: Set<string>) {
     setLines((prev) => {
@@ -583,9 +632,19 @@ export function PurchaseOrderFormView({ poId }: { poId?: string }) {
 
       <FormSection
         title={`Produk (${lines.filter((l) => l.product).length} SKU · ${formatNumber(totalUnits)} unit)`}
-        description="Harga satuan otomatis diisi dari harga pokok (HPP) produk dan bisa diubah."
+        description="Harga satuan adalah harga beli ke supplier (default: harga beli terakhir SKU). HPP hanya info dan tidak dipakai sebagai harga beli."
         actions={
           <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={applyLastPurchaseToAllLines}
+              disabled={!canWrite || !hasLastPurchaseLines}
+              title="Isi ulang Harga Satuan semua produk dengan harga beli terakhir masing-masing SKU"
+              className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#F1F5F9] px-3 text-[12px] font-semibold text-[#334155] hover:bg-[#E2E8F0] disabled:opacity-50"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>Terapkan Harga Beli Terakhir</span>
+            </button>
             <button
               type="button"
               onClick={() => setAdderOpen(true)}
@@ -605,6 +664,42 @@ export function PurchaseOrderFormView({ poId }: { poId?: string }) {
           </div>
         }
       >
+        {lines.some((l) => l.product) && (
+          <div className="mb-3 flex flex-wrap items-end gap-2 rounded-2xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-2.5">
+            <label className="flex flex-col gap-1 text-[11px] font-semibold text-[#64748B]">
+              Jumlah semua baris
+              <input
+                type="number"
+                min={1}
+                value={bulkQty}
+                onChange={(e) => setBulkQty(e.target.value)}
+                placeholder="Tidak diubah"
+                aria-label="Jumlah untuk semua baris"
+                className={cn(inputCls, "h-9 w-32 text-right")}
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-[11px] font-semibold text-[#64748B]">
+              Harga satuan semua baris
+              <input
+                type="number"
+                min={0}
+                value={bulkPrice}
+                onChange={(e) => setBulkPrice(e.target.value)}
+                placeholder="Tidak diubah"
+                aria-label="Harga satuan untuk semua baris"
+                className={cn(inputCls, "h-9 w-40 text-right")}
+              />
+            </label>
+            <button
+              type="button"
+              onClick={applyBulkToAllLines}
+              disabled={!canWrite || (bulkQty.trim() === "" && bulkPrice.trim() === "")}
+              className="inline-flex h-9 items-center gap-1 rounded-lg bg-[#007AFF] px-3 text-[12px] font-semibold text-white hover:bg-[#0062CC] disabled:opacity-50"
+            >
+              Terapkan ke Semua
+            </button>
+          </div>
+        )}
         <div className="hidden grid-cols-12 gap-2 px-1 pb-1.5 text-[11px] font-bold text-[#64748B] uppercase sm:grid">
           <span className="col-span-6">Produk / SKU</span>
           <span className="col-span-2 text-right">Jumlah</span>
@@ -660,7 +755,9 @@ export function PurchaseOrderFormView({ poId }: { poId?: string }) {
                             products={purchasable}
                             value={line.product}
                             excludeIds={chosenIds}
-                            onSelect={(p) => updateLine(line.key, { product: p, unitCost: p.costPrice || line.unitCost })}
+                            onSelect={(p) =>
+                              updateLine(line.key, { product: p, unitCost: purchasePriceOf(p.id) || line.unitCost })
+                            }
                           />
                         </div>
                       </div>
@@ -672,14 +769,21 @@ export function PurchaseOrderFormView({ poId }: { poId?: string }) {
                         aria-label="Jumlah"
                         className={cn(inputCls, "col-span-4 text-right sm:col-span-2")}
                       />
-                      <input
-                        type="number"
-                        min={0}
-                        value={line.unitCost}
-                        onChange={(e) => updateLine(line.key, { unitCost: Math.max(0, Number(e.target.value)) })}
-                        aria-label="Harga satuan"
-                        className={cn(inputCls, "col-span-4 text-right sm:col-span-2")}
-                      />
+                      <div className="col-span-4 sm:col-span-2">
+                        <input
+                          type="number"
+                          min={0}
+                          value={line.unitCost}
+                          onChange={(e) => updateLine(line.key, { unitCost: Math.max(0, Number(e.target.value)) })}
+                          aria-label="Harga satuan"
+                          className={cn(inputCls, "w-full text-right")}
+                        />
+                        {line.product && (
+                          <p className="mt-0.5 truncate text-right text-[10.5px] text-[#64748B]">
+                            HPP {line.product.costPrice > 0 ? formatIDR(line.product.costPrice) : "belum diisi"}
+                          </p>
+                        )}
+                      </div>
                       <div className="col-span-4 flex h-10 items-center justify-end gap-1.5 sm:col-span-2">
                         <span className="text-[12.5px] font-bold text-[#0F172A]">
                           {formatIDR(line.product ? line.orderedQty * line.unitCost : 0)}
@@ -706,6 +810,7 @@ export function PurchaseOrderFormView({ poId }: { poId?: string }) {
           onClose={() => setAdderOpen(false)}
           products={purchasable}
           chosenIds={chosenIds}
+          purchasePriceOf={purchasePriceOf}
           onAdd={addVariants}
         />
       </FormSection>

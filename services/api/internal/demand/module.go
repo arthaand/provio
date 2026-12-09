@@ -708,7 +708,15 @@ func (m *Module) ListReplenishmentRequests(
 			r.forecast_daily_demand::float8,
 			r.target_horizon_days,
 			r.recommended_qty,
-			CASE WHEN r.estimated_unit_cost > 0 THEN r.estimated_unit_cost::float8 ELSE COALESCE(pv.cost_price, 0)::float8 END,
+			CASE WHEN r.estimated_unit_cost > 0 THEN r.estimated_unit_cost::float8 ELSE COALESCE((
+				-- Fallback is the last purchase price (harga beli), never HPP (pv.cost_price).
+				SELECT poi.unit_cost::float8
+				FROM procure.purchase_order_items poi
+				JOIN procure.purchase_orders lpo ON lpo.id = poi.po_id AND lpo.merchant_id = poi.merchant_id
+				WHERE poi.merchant_id = r.merchant_id AND poi.variant_id = r.variant_id
+				  AND lpo.status NOT IN ('DRAFT', 'CANCELLED') AND poi.unit_cost > 0
+				ORDER BY lpo.order_date DESC, lpo.created_at DESC
+				LIMIT 1), 0)::float8 END,
 			to_char(r.required_purchase_date, 'YYYY-MM-DD'),
 			COALESCE(to_char(r.estimated_stockout_date, 'YYYY-MM-DD'), ''),
 			r.status,
