@@ -18,6 +18,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"sentrix/api/internal/application/apperr"
 	"sentrix/api/internal/ports/repositories"
@@ -87,37 +88,39 @@ type HistoryEvent struct {
 }
 
 type PurchaseOrder struct {
-	ID                   string         `json:"id"`
-	PONumber             string         `json:"poNumber"`
-	StoreID              string         `json:"storeId"`
-	StoreCode            string         `json:"storeCode"`
-	StoreName            string         `json:"storeName"`
-	SupplierID           string         `json:"supplierId"`
-	SupplierName         string         `json:"supplierName"`
-	WarehouseID          string         `json:"warehouseId"`
-	WarehouseCode        string         `json:"warehouseCode"`
-	OrderDate            string         `json:"orderDate"`
-	ExpectedDeliveryDate string         `json:"expectedDeliveryDate"`
-	Subtotal             float64        `json:"subtotal"`
-	DiscountAmount       float64        `json:"discountAmount"`
-	TaxPct               float64        `json:"taxPct"`
-	TaxAmount            float64        `json:"taxAmount"`
-	ShippingCost         float64        `json:"shippingCost"`
-	TotalAmount          float64        `json:"totalAmount"`
-	AttachmentName       string         `json:"attachmentName"`
-	Status               string         `json:"status"`
-	Notes                string         `json:"notes"`
-	CreatedBy            string         `json:"createdBy"`
-	CreatedByName        string         `json:"createdByName"`
-	ApprovedBy           string         `json:"approvedBy"`
-	ApprovedByName       string         `json:"approvedByName"`
-	OrderedAt            *time.Time     `json:"orderedAt"`
-	CompletedAt          *time.Time     `json:"completedAt"`
-	CancelledAt          *time.Time     `json:"cancelledAt"`
-	CreatedAt            time.Time      `json:"createdAt"`
-	UpdatedAt            time.Time      `json:"updatedAt"`
-	Items                []POLine       `json:"items"`
-	History              []HistoryEvent `json:"history"`
+	ID                   string  `json:"id"`
+	PONumber             string  `json:"poNumber"`
+	StoreID              string  `json:"storeId"`
+	StoreCode            string  `json:"storeCode"`
+	StoreName            string  `json:"storeName"`
+	SupplierID           string  `json:"supplierId"`
+	SupplierName         string  `json:"supplierName"`
+	WarehouseID          string  `json:"warehouseId"`
+	WarehouseCode        string  `json:"warehouseCode"`
+	OrderDate            string  `json:"orderDate"`
+	ExpectedDeliveryDate string  `json:"expectedDeliveryDate"`
+	Subtotal             float64 `json:"subtotal"`
+	DiscountAmount       float64 `json:"discountAmount"`
+	TaxPct               float64 `json:"taxPct"`
+	TaxAmount            float64 `json:"taxAmount"`
+	ShippingCost         float64 `json:"shippingCost"`
+	TotalAmount          float64 `json:"totalAmount"`
+	// OrderReference is the supplier's own order / invoice number, or a link to it.
+	OrderReference string         `json:"orderReference"`
+	AttachmentName string         `json:"attachmentName"`
+	Status         string         `json:"status"`
+	Notes          string         `json:"notes"`
+	CreatedBy      string         `json:"createdBy"`
+	CreatedByName  string         `json:"createdByName"`
+	ApprovedBy     string         `json:"approvedBy"`
+	ApprovedByName string         `json:"approvedByName"`
+	OrderedAt      *time.Time     `json:"orderedAt"`
+	CompletedAt    *time.Time     `json:"completedAt"`
+	CancelledAt    *time.Time     `json:"cancelledAt"`
+	CreatedAt      time.Time      `json:"createdAt"`
+	UpdatedAt      time.Time      `json:"updatedAt"`
+	Items          []POLine       `json:"items"`
+	History        []HistoryEvent `json:"history"`
 	// Additional costs added after the order was created (shipping, customs …).
 	AdditionalCosts     []AdditionalCost `json:"additionalCosts"`
 	AdditionalCostTotal float64          `json:"additionalCostTotal"`
@@ -178,18 +181,20 @@ type POLineInput struct {
 // POInput is what a user enters on the create / edit page. Submit=true sends the
 // order for approval; false keeps it as a draft.
 type POInput struct {
-	StoreID              string        `json:"storeId"` // empty or "ALL" means all stores (general PO)
-	SupplierID           string        `json:"supplierId"`
-	WarehouseID          string        `json:"warehouseId"`
-	OrderDate            string        `json:"orderDate"`
-	ExpectedDeliveryDate string        `json:"expectedDeliveryDate"`
-	DiscountAmount       float64       `json:"discountAmount"`
-	TaxPct               float64       `json:"taxPct"`
-	ShippingCost         float64       `json:"shippingCost"`
-	AttachmentName       string        `json:"attachmentName"`
-	Notes                string        `json:"notes"`
-	Submit               bool          `json:"submit"`
-	Items                []POLineInput `json:"items"`
+	StoreID              string  `json:"storeId"` // empty or "ALL" means all stores (general PO)
+	SupplierID           string  `json:"supplierId"`
+	WarehouseID          string  `json:"warehouseId"`
+	OrderDate            string  `json:"orderDate"`
+	ExpectedDeliveryDate string  `json:"expectedDeliveryDate"`
+	DiscountAmount       float64 `json:"discountAmount"`
+	TaxPct               float64 `json:"taxPct"`
+	ShippingCost         float64 `json:"shippingCost"`
+	// OrderReference is the supplier's own order / invoice number, or a link to it.
+	OrderReference string        `json:"orderReference"`
+	AttachmentName string        `json:"attachmentName"`
+	Notes          string        `json:"notes"`
+	Submit         bool          `json:"submit"`
+	Items          []POLineInput `json:"items"`
 }
 
 // PODraft is a validated POInput with its totals computed, ready to be stored.
@@ -339,12 +344,13 @@ var (
 )
 
 const (
-	maxLines    = 200
-	maxQty      = 1_000_000
-	maxMoney    = 1e13 // numeric(16,2)
-	maxNotesLen = 2000
-	maxLinks    = 20
-	dateLayout  = "2006-01-02"
+	maxLines          = 200
+	maxQty            = 1_000_000
+	maxMoney          = 1e13 // numeric(16,2)
+	maxNotesLen       = 2000
+	maxLinks          = 20
+	maxOrderReference = 200
+	dateLayout        = "2006-01-02"
 )
 
 func invalid(format string, a ...any) error {
@@ -471,6 +477,7 @@ func (s *Service) draftFrom(in POInput) (PODraft, error) {
 	}
 	in.SupplierID = strings.TrimSpace(in.SupplierID)
 	in.WarehouseID = strings.TrimSpace(in.WarehouseID)
+	in.OrderReference = strings.TrimSpace(in.OrderReference)
 	in.AttachmentName = strings.TrimSpace(in.AttachmentName)
 	in.Notes = strings.TrimSpace(in.Notes)
 	if !IsUUID(in.SupplierID) {
@@ -522,6 +529,9 @@ func (s *Service) draftFrom(in POInput) (PODraft, error) {
 		return PODraft{}, invalid("PPN harus 0-100%%")
 	}
 	in.TaxPct = math.Round(in.TaxPct*100) / 100
+	if utf8.RuneCountInString(in.OrderReference) > maxOrderReference {
+		return PODraft{}, invalid("referensi order maksimal %d karakter", maxOrderReference)
+	}
 	if len(in.AttachmentName) > 255 {
 		return PODraft{}, invalid("nama lampiran maksimal 255 karakter")
 	}

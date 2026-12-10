@@ -275,6 +275,58 @@ func (h *insightHandlers) routes(mux *http.ServeMux, read, write, sharedDeadStoc
 		return m.ComparisonDrilldown(ctx, insight.MerchantFrom(ctx), r.URL.Query().Get("metric"), parseComparisonReq(r))
 	})))
 
+	// Heat Map Analytics
+	heatmapLoad := func(load func(ctx context.Context, r *http.Request) (any, error)) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			q := r.URL.Query()
+			// Stock and purchase values belong to readers of the inventory.
+			if src := q.Get("source"); src == "stock" || src == "purchase" {
+				p, ok := requirePrincipal(w, r)
+				if !ok {
+					return
+				}
+				if !p.Can(dom.PermInventoryRead) {
+					insightError(w, http.StatusForbidden, "Anda tidak memiliki akses ke data stok dan pembelian")
+					return
+				}
+			}
+			ctx, merchantID, ok := h.scope(w, r)
+			if !ok {
+				return
+			}
+			key := "heatmap|" + r.URL.Path + "|store=" + insight.StoreScopeCacheKey(ctx) + "?" + r.URL.RawQuery
+			if v, hit := m.Cache.Get(merchantID, key); hit {
+				writeJSON(w, http.StatusOK, v)
+				return
+			}
+			data, err := load(ctx, r)
+			switch {
+			case errors.Is(err, insight.ErrHeatmapRequest):
+				insightError(w, http.StatusBadRequest, "Pilihan heatmap atau periode tidak valid")
+			case err != nil:
+				h.logger.Error("insight query failed", "endpoint", "heatmap", "err", err)
+				insightError(w, http.StatusInternalServerError, "Gagal memuat data heatmap")
+			default:
+				m.Cache.Set(merchantID, key, data)
+				writeJSON(w, http.StatusOK, data)
+			}
+		}
+	}
+	mux.Handle("GET /api/v1/insight/heatmap", read(heatmapLoad(func(ctx context.Context, r *http.Request) (any, error) {
+		q := r.URL.Query()
+		return m.Heatmap(ctx, insight.MerchantFrom(ctx), insight.HeatmapRequest{
+			Source: q.Get("source"), Row: q.Get("row"), Column: q.Get("column"), RankBy: q.Get("rank"),
+			Limit: queryInt(r, "limit", 10), From: q.Get("from"), To: q.Get("to"),
+		})
+	})))
+	mux.Handle("GET /api/v1/insight/heatmap/overview", read(heatmapLoad(func(ctx context.Context, r *http.Request) (any, error) {
+		return m.HeatmapOverview(ctx, insight.MerchantFrom(ctx), r.URL.Query().Get("from"), r.URL.Query().Get("to"))
+	})))
+	mux.Handle("GET /api/v1/insight/heatmap/conversion", read(heatmapLoad(func(ctx context.Context, r *http.Request) (any, error) {
+		q := r.URL.Query()
+		return m.ConversionReport(ctx, insight.MerchantFrom(ctx), q.Get("from"), q.Get("to"), q.Get("category"))
+	})))
+
 	// ProfitOS
 	withStatus := func(key string, fn func(ctx context.Context, status string) (any, error)) http.Handler {
 		return read(h.cached(key, func(ctx context.Context, r *http.Request) (any, error) {

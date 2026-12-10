@@ -101,6 +101,8 @@ type FinanceOverview = {
   service_fees: number;
   transaction_fees: number;
   shipping_net_cost: number;
+  return_shipping_cost: number;
+  other_charges: number;
   refund_total: number;
   total_marketplace_fees: number;
   platform_take_rate_pct: number;
@@ -295,15 +297,29 @@ export default function FinanceOverviewPage() {
     const base = Math.max(1, ov.net_sales);
     return [
       { key: "gross", label: "Penjualan Kotor (Gross Sales)", amount: ov.gross_sales, pct: (ov.gross_sales / base) * 100, tone: "neutral" },
-      { key: "disc", label: "Diskon Seller & Refund", amount: -(ov.seller_discounts + ov.refund_total), pct: ((ov.seller_discounts + ov.refund_total) / base) * 100, tone: "deduct" },
+      { key: "disc", label: "Diskon Seller", amount: -ov.seller_discounts, pct: (ov.seller_discounts / base) * 100, tone: "deduct" },
+      { key: "refund", label: "Refund", amount: -ov.refund_total, pct: (ov.refund_total / base) * 100, tone: "deduct" },
       { key: "net", label: "Penjualan Bersih (Net Sales)", amount: ov.net_sales, pct: 100, tone: "subtotal" },
       { key: "cogs", label: "Harga Pokok Penjualan (HPP / COGS)", amount: -ov.cogs, pct: (ov.cogs / base) * 100, tone: "deduct" },
-      { key: "mp_fee", label: "Potongan Biaya Marketplace (Komisi, Layanan, Transaksi, Ongkir)", amount: -ov.total_marketplace_fees, pct: (ov.total_marketplace_fees / base) * 100, tone: "deduct" },
+      { key: "mp_fee", label: "Potongan Biaya Marketplace", amount: -ov.total_marketplace_fees, pct: (ov.total_marketplace_fees / base) * 100, tone: "deduct" },
       { key: "gp", label: "Laba Kotor (Gross Profit)", amount: ov.gross_profit, pct: (ov.gross_profit / base) * 100, tone: "subtotal" },
       { key: "ads", label: "Biaya Iklan Marketplace (Ad Spend)", amount: -ov.ad_spend, pct: (ov.ad_spend / base) * 100, tone: "deduct" },
       { key: "rules", label: `Aturan Biaya Operasional (Cost Management · ${ov.active_cost_rules_count} aturan)`, amount: -ov.configured_cost_rules_amt, pct: (ov.configured_cost_rules_amt / base) * 100, tone: "deduct" },
       { key: "exp", label: `Jurnal Pengeluaran Aktual (Expense Ledger · ${ov.posted_expenses_count} transaksi)`, amount: -ov.posted_expenses_amt, pct: (ov.posted_expenses_amt / base) * 100, tone: "deduct" },
     ];
+  }, [ov]);
+
+  const feeBreakdown = useMemo(() => {
+    if (!ov) return [];
+    const base = Math.max(1, ov.net_sales);
+    return [
+      { key: "commission", label: "Komisi", value: ov.commission_fees },
+      { key: "service", label: "Layanan", value: ov.service_fees },
+      { key: "transaction", label: "Transaksi", value: ov.transaction_fees },
+      { key: "shipping", label: "Ongkir (setelah subsidi)", value: ov.shipping_net_cost },
+      { key: "return_shipping", label: "Ongkir Retur", value: ov.return_shipping_cost },
+      ...(ov.other_charges ? [{ key: "other", label: "Biaya Lainnya", value: ov.other_charges }] : []),
+    ].map((f) => ({ ...f, pct: (f.value / base) * 100 }));
   }, [ov]);
 
   return (
@@ -571,9 +587,9 @@ export default function FinanceOverviewPage() {
                 <strong className="font-semibold text-[#92400E]">
                   {formatNumber(ov?.missing_hpp_orders_count ?? 0)} pesanan
                 </strong>{" "}
-                pada periode ini yang belum memiliki Harga Modal di master produk. Perhitungan PROViO Finance tetap
-                menggunakan <strong className="font-semibold">HPP aktual (tanpa estimasi % fallback)</strong> — perbarui
-                HPP SKU tersebut agar nilai COGS dan Laba Bersih tercatat penuh.
+                pada periode ini yang belum memiliki Harga Modal, baik di master produk, harga PO terakhir, maupun data
+                HPP Insight. SKU ini dihitung dengan <strong className="font-semibold">HPP Rp 0</strong> — perbarui HPP
+                SKU tersebut agar nilai COGS dan Laba Bersih tercatat penuh.
               </p>
             </div>
           </div>
@@ -704,37 +720,51 @@ export default function FinanceOverviewPage() {
 
           <div className="divide-y divide-[#F1F5F9] text-[12.5px]">
             {plLines.map((row) => (
-              <div
-                key={row.key}
-                className={cn(
-                  "flex items-center justify-between gap-2 py-2",
-                  row.tone === "subtotal" && "bg-[#F8FAFC] px-2 font-bold text-[#0F172A]",
-                )}
-              >
-                <div className="flex flex-wrap items-center gap-1.5 pr-2">
-                  <span className={cn(row.tone === "deduct" ? "text-[#475569]" : "text-[#0F172A]")}>
-                    {row.label}
-                  </span>
-                  {row.key === "cogs" && missingSkusCount > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setHppFeedback(null);
-                        setMissingDrawerOpen(true);
-                      }}
-                      className="inline-flex items-center gap-1 rounded-full border border-[#FCD34D] bg-[#FFFBEB] px-2 py-0.5 text-[10.5px] font-bold text-[#B45309] transition hover:bg-[#FEF3C7]"
-                    >
-                      <AlertTriangle className="h-3 w-3" />
-                      <span>{formatNumber(missingSkusCount)} SKU Tanpa HPP · Perbarui</span>
-                    </button>
+              <div key={row.key}>
+                <div
+                  className={cn(
+                    "flex items-center justify-between gap-2 py-2",
+                    row.tone === "subtotal" && "bg-[#F8FAFC] px-2 font-bold text-[#0F172A]",
                   )}
+                >
+                  <div className="flex flex-wrap items-center gap-1.5 pr-2">
+                    <span className={cn(row.tone === "deduct" ? "text-[#475569]" : "text-[#0F172A]")}>
+                      {row.label}
+                    </span>
+                    {row.key === "cogs" && missingSkusCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHppFeedback(null);
+                          setMissingDrawerOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-full border border-[#FCD34D] bg-[#FFFBEB] px-2 py-0.5 text-[10.5px] font-bold text-[#B45309] transition hover:bg-[#FEF3C7]"
+                      >
+                        <AlertTriangle className="h-3 w-3" />
+                        <span>{formatNumber(missingSkusCount)} SKU Tanpa HPP · Perbarui</span>
+                      </button>
+                    )}
+                  </div>
+                  <div className="shrink-0 text-right font-mono">
+                    <span className={cn(row.amount < 0 ? "text-[#DC2626]" : "text-[#0F172A]")}>
+                      {formatIDR(row.amount || 0) /* -0 → 0 */}
+                    </span>
+                    <span className="ml-2 text-[11px] text-[#94A3B8]">{row.pct.toFixed(1)}%</span>
+                  </div>
                 </div>
-                <div className="shrink-0 text-right font-mono">
-                  <span className={cn(row.amount < 0 ? "text-[#DC2626]" : "text-[#0F172A]")}>
-                    {formatIDR(row.amount)}
-                  </span>
-                  <span className="ml-2 text-[11px] text-[#94A3B8]">{row.pct.toFixed(1)}%</span>
-                </div>
+                {row.key === "mp_fee" && (
+                  <ul className="mb-2 ml-1 space-y-1 border-l-2 border-[#E2E8F0] pl-3 text-[12px]">
+                    {feeBreakdown.map((f) => (
+                      <li key={f.key} className="flex items-center justify-between gap-2">
+                        <span className="text-[#64748B]">{f.label}</span>
+                        <span className="shrink-0 font-mono text-[#475569]">
+                          {formatIDR(f.value > 0 ? -f.value : 0)}
+                          <span className="ml-2 text-[11px] text-[#94A3B8]">{f.pct.toFixed(1)}%</span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             ))}
 

@@ -158,6 +158,7 @@ func (m *Module) queryOnePeriod(
 	filterStores bool,
 	storeUUIDs []string,
 	channelFilter, categoryFilter, skuFilter string,
+	productIDs []string,
 ) (periodQueryOutput, error) {
 	var out periodQueryOutput
 	out.byDate = map[string]*dailyRawBucket{}
@@ -185,7 +186,11 @@ func (m *Module) queryOnePeriod(
 	if s := strings.TrimSpace(skuFilter); s != "" {
 		skuParam = "%" + s + "%"
 	}
-	hasItemFilter := catParam != "" || skuParam != ""
+	byProduct := len(productIDs) > 0
+	if !byProduct {
+		productIDs = []string{}
+	}
+	hasItemFilter := catParam != "" || skuParam != "" || byProduct
 
 	var raw RawPeriodTotals
 	getDay := func(dt string) *dailyRawBucket {
@@ -200,7 +205,15 @@ func (m *Module) queryOnePeriod(
 	// 1. Unfiltered store Net Revenue in [fromWIB, toExclWIB) to compute pro-rata share when Channel/Category/SKU filters are active
 	var unfilteredStoreNetRev float64
 	hasSubFilter := chParam != "" || hasItemFilter
-	if hasSubFilter {
+	if byProduct {
+		// Costs of the whole store are shared out by net revenue, so the base is
+		// the net revenue of every product, computed the same way.
+		whole, err := m.queryOnePeriod(ctx, merchantID, win, filterStores, storeUUIDs, "", "", "", nil)
+		if err != nil {
+			return out, err
+		}
+		unfilteredStoreNetRev = whole.financials.NetRevenue
+	} else if hasSubFilter {
 		_ = m.pool.QueryRow(ctx, `
 			SELECT COALESCE(SUM(o.buyer_paid_amount), 0)::float8
 			FROM sentrix.orders o
@@ -245,6 +258,7 @@ func (m *Module) queryOnePeriod(
 				COALESCE(oi.seller_discount, 0)::float8 AS item_disc,
 				COALESCE(oi.internal_sku, oi.external_sku, '') AS eff_sku,
 				COALESCE(p.category, 'General') AS prod_cat,
+				COALESCE(oi.product_id, pv.product_id) AS prod_id,
 				COALESCE(oi.product_name, '') AS prod_name,
 				COALESCE(NULLIF(pv.cost_price, 0), NULLIF(po_cost.unit_cost, 0), 0)::float8 AS actual_unit_cogs,
 				CASE
@@ -281,7 +295,8 @@ func (m *Module) queryOnePeriod(
 		order_totals AS (
 			SELECT
 				order_id,
-				SUM(quantity * deal_price)::float8 AS total_deal_rev
+				SUM(quantity * deal_price)::float8 AS total_deal_rev,
+				SUM(item_disc)::float8 AS total_item_disc
 			FROM all_order_lines
 			GROUP BY order_id
 		),
@@ -290,6 +305,7 @@ func (m *Module) queryOnePeriod(
 			FROM all_order_lines al
 			WHERE ($7 = '' OR LOWER(al.prod_cat) = LOWER($7))
 			  AND ($8 = '' OR al.eff_sku ILIKE $8 OR al.prod_name ILIKE $8)
+			  AND (cardinality($9::uuid[]) = 0 OR al.prod_id = ANY($9::uuid[]))
 		),
 		line_agg AS (
 			SELECT
@@ -317,6 +333,7 @@ func (m *Module) queryOnePeriod(
 			bo.ord_disc,
 			bo.refund_amt,
 			COALESCE(ot.total_deal_rev, 0)::float8,
+			COALESCE(ot.total_item_disc, 0)::float8,
 			COALESCE(la.units, 0)::int,
 			COALESCE(la.gross_sales, 0)::float8,
 			COALESCE(la.deal_sales, 0)::float8,
@@ -330,20 +347,24 @@ func (m *Module) queryOnePeriod(
 		FROM base_orders bo
 		LEFT JOIN order_totals ot ON ot.order_id = bo.id
 		LEFT JOIN line_agg la ON la.order_id = bo.id`,
-		merchantID, fromWIB, toExclWIB, filterStores, storeUUIDs, chParam, catParam, skuParam)
+		merchantID, fromWIB, toExclWIB, filterStores, storeUUIDs, chParam, catParam, skuParam, productIDs)
 	if err != nil {
 		return out, fmt.Errorf("query comparison period orders: %w", err)
 	}
 
 	skuSet := map[string]bool{}
 	missingSkuSet := map[string]bool{}
+	// Orders bearing the per-order costs: with a product filter, an order counts
+	// for the share of those products in it.
+	var costedOrders float64
 
 	for ordRows.Next() {
 		var (
 			dt                                                    string
 			isRec, feeConf, matchedLines                          bool
 			buyerPaid, mpFee, shipCost, otherChg, ordDisc, refund float64
-			totalDealRev, grossSales, dealSales, itemDisc         float64
+			totalDealRev, totalItemDisc                           float64
+			grossSales, dealSales, itemDisc                       float64
 			actCogs, estCogs                                      float64
 			units, missUnits                                      int
 			skus, missSkus                                        []string
@@ -351,7 +372,7 @@ func (m *Module) queryOnePeriod(
 		if err := ordRows.Scan(
 			&dt, &isRec, &feeConf,
 			&buyerPaid, &mpFee, &shipCost, &otherChg, &ordDisc, &refund,
-			&totalDealRev, &units, &grossSales, &dealSales, &itemDisc,
+			&totalDealRev, &totalItemDisc, &units, &grossSales, &dealSales, &itemDisc,
 			&actCogs, &estCogs, &missUnits, &skus, &missSkus, &matchedLines,
 		); err != nil {
 			ordRows.Close()
@@ -376,6 +397,10 @@ func (m *Module) queryOnePeriod(
 			ordGross = buyerPaid
 		}
 		ordDiscEff := math.Max(itemDisc, ordDisc*share)
+		if byProduct {
+			// Only what the lines do not carry is shared, so products add up.
+			ordDiscEff = itemDisc + math.Max(0, ordDisc-totalItemDisc)*share
+		}
 		ordRefundEff := refund * share
 		ordNet := math.Max(0, ordGross-ordDiscEff-ordRefundEff)
 		if ordNet == 0 && !hasItemFilter && buyerPaid > 0 {
@@ -388,6 +413,11 @@ func (m *Module) queryOnePeriod(
 		cogsEff := actCogs + estCogs
 
 		raw.OrdersCount++
+		if byProduct {
+			costedOrders += share
+		} else {
+			costedOrders++
+		}
 		raw.UnitsSold += units
 		raw.MissingHPPUnits += missUnits
 		raw.GrossRevenue += ordGross
@@ -466,10 +496,10 @@ func (m *Module) queryOnePeriod(
 	// 3. Marketing Costs (PROViO Growth / Shopee Ads Daily — single source, zero duplicate calculation)
 	if chParam == "" || chParam == "SHOPEE" {
 		adAlloc := 1.0
-		if hasItemFilter {
+		if hasItemFilter && !byProduct {
 			adAlloc = filterAllocShare
 		}
-		adRows, adErr := m.pool.Query(ctx, `
+		adSQL, adArgs := `
 			SELECT
 				to_char(d.date, 'YYYY-MM-DD') AS dt,
 				COALESCE(SUM(d.expense), 0)::float8
@@ -478,8 +508,15 @@ func (m *Module) queryOnePeriod(
 			WHERE d.merchant_id = $1
 			  AND d.date >= $2::date AND d.date <= $3::date
 			  AND (NOT $4::bool OR ca.seller_store_id = ANY($5::uuid[]))
-			GROUP BY d.date`,
-			merchantID, win.From, win.To, filterStores, storeUUIDs)
+			GROUP BY d.date`, []any{merchantID, win.From, win.To, filterStores, storeUUIDs}
+		if byProduct {
+			// The campaigns of the products themselves, not a share of all ads.
+			adSQL, adArgs = `SELECT to_char(a.date, 'YYYY-MM-DD'), COALESCE(SUM(a.expense), 0)::float8 FROM `+ProductAdsSQL+` GROUP BY a.date`, append(adArgs, productIDs)
+		}
+		adRows, adErr := m.pool.Query(ctx, adSQL, adArgs...)
+		if adErr != nil && byProduct {
+			return out, fmt.Errorf("query product ads: %w", adErr)
+		}
 		if adErr == nil {
 			for adRows.Next() {
 				var dt string
@@ -537,7 +574,7 @@ func (m *Module) queryOnePeriod(
 						out.ruleDaily.opexPctRev += rate
 					}
 				case calcCode == "PER_ORDER":
-					impact = val * float64(raw.OrdersCount)
+					impact = val * costedOrders
 					switch bucket {
 					case "MARKETPLACE":
 						out.ruleDaily.mpPerOrd += val
@@ -637,6 +674,19 @@ func (m *Module) queryOnePeriod(
 	return out, nil
 }
 
+// ProductAdsSQL is the FROM and WHERE of the ad campaigns (a) of master products:
+// $1 merchant, $2 from, $3 to (inclusive), $4 filter stores, $5 stores, $6 products.
+// A Shopee campaign promotes one product; shop-level ads belong to none.
+const ProductAdsSQL = `insight.shopee_ads_campaign_daily a
+	JOIN insight.shopee_ads_campaigns c
+	  ON c.merchant_id = a.merchant_id AND c.channel_account_id = a.channel_account_id AND c.campaign_id = a.campaign_id
+	JOIN sentrix.channel_accounts ca ON ca.id = a.channel_account_id AND ca.merchant_id = a.merchant_id
+	WHERE a.merchant_id = $1 AND a.date BETWEEN $2::date AND $3::date
+	  AND (NOT $4::bool OR ca.seller_store_id = ANY($5::uuid[]))
+	  AND (SELECT cp.master_product_id FROM sentrix.channel_products cp
+	       WHERE cp.merchant_id = a.merchant_id AND cp.channel_account_id = a.channel_account_id AND cp.external_product_id = c.item_ids[1]::text
+	       LIMIT 1) = ANY($6::uuid[])`
+
 func classifyFinanceCategoryBucket(categoryName, sourceCode string) string {
 	low := strings.ToLower(strings.TrimSpace(categoryName))
 	switch {
@@ -662,11 +712,11 @@ func (m *Module) ComparisonSummary(ctx context.Context, merchantID string, req C
 
 	filterStores, storeUUIDs := effectiveComparisonStores(ctx)
 
-	curOut, err := m.queryOnePeriod(ctx, merchantID, windows.Current, filterStores, storeUUIDs, req.Channel, req.Category, req.SKU)
+	curOut, err := m.queryOnePeriod(ctx, merchantID, windows.Current, filterStores, storeUUIDs, req.Channel, req.Category, req.SKU, req.ProductIDs)
 	if err != nil {
 		return ComparisonSummaryResponse{}, err
 	}
-	compOut, err := m.queryOnePeriod(ctx, merchantID, windows.Comparison, filterStores, storeUUIDs, req.Channel, req.Category, req.SKU)
+	compOut, err := m.queryOnePeriod(ctx, merchantID, windows.Comparison, filterStores, storeUUIDs, req.Channel, req.Category, req.SKU, req.ProductIDs)
 	if err != nil {
 		return ComparisonSummaryResponse{}, err
 	}
@@ -679,7 +729,7 @@ func (m *Module) ComparisonSummary(ctx context.Context, merchantID string, req C
 		{Window: windows.Comparison, Financials: prev},
 	}
 	for _, addWin := range windows.Additional {
-		addOut, addErr := m.queryOnePeriod(ctx, merchantID, addWin, filterStores, storeUUIDs, req.Channel, req.Category, req.SKU)
+		addOut, addErr := m.queryOnePeriod(ctx, merchantID, addWin, filterStores, storeUUIDs, req.Channel, req.Category, req.SKU, req.ProductIDs)
 		if addErr == nil {
 			multi = append(multi, PeriodSnapshot{Window: addWin, Financials: addOut.financials})
 		}
@@ -1013,7 +1063,7 @@ func (m *Module) ComparisonDrilldown(
 	win := windows.Current
 	filterStores, storeUUIDs := effectiveComparisonStores(ctx)
 
-	curOut, err := m.queryOnePeriod(ctx, merchantID, win, filterStores, storeUUIDs, req.Channel, req.Category, req.SKU)
+	curOut, err := m.queryOnePeriod(ctx, merchantID, win, filterStores, storeUUIDs, req.Channel, req.Category, req.SKU, req.ProductIDs)
 	if err != nil {
 		return ComparisonDrilldownResponse{}, err
 	}

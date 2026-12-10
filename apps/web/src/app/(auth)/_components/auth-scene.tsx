@@ -31,9 +31,11 @@ function MenuBar() {
           PROViO
         </span>
         <span className="hidden font-medium text-black/60 sm:inline">Business Solutions</span>
-        <span className="hidden text-black/45 md:inline">Sentrix</span>
-        <span className="hidden text-black/45 md:inline">Procure</span>
-        <span className="hidden text-black/45 md:inline">Insight</span>
+        {PRODUCTS.map((p) => (
+          <span key={p.name} className="hidden text-black/45 md:inline">
+            {p.name}
+          </span>
+        ))}
       </div>
       <span className="font-medium">
         <MenuBarClock />
@@ -74,7 +76,7 @@ function BrandBlockCompact() {
   );
 }
 
-/** The three PROViO products. Compact on phones (features as text), pills from `sm` up. */
+/** The PROViO products. Compact on phones (features as text), pills from `sm` up. */
 function EcosystemList() {
   return (
     <div>
@@ -115,7 +117,7 @@ function EcosystemList() {
 function ProductDock() {
   return (
     <div className="rounded-[20px] border border-white/60 bg-white/40 px-3 pt-2.5 pb-2 shadow-[0_10px_30px_rgba(0,0,0,0.12)] backdrop-blur-2xl">
-      <ul className="flex items-end gap-3 sm:gap-4" aria-label="Produk PROViO">
+      <ul className="grid grid-cols-3 gap-x-4 gap-y-3 sm:flex sm:items-end" aria-label="Produk PROViO">
         {PRODUCTS.map((p) => (
           <li key={p.name} className="group flex w-[72px] flex-col items-center" title={`${p.name} · ${p.category}`}>
             <ProductTile

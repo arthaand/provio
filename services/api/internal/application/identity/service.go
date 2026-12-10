@@ -68,7 +68,7 @@ func NewService(
 }
 
 // WithInviteOnlyAccess restricts all logins and password recovery strictly to the specified
-// primary owner email(s) (e.g. diamondinc.mall@gmail.com) plus emails with an unrevoked
+// primary owner email(s) (e.g. diamonic.mall@gmail.com) plus emails with an unrevoked
 // invitation in merchant_invitations.
 func (s *Service) WithInviteOnlyAccess(repo repositories.InviteAccessRepository, ownerEmails ...string) *Service {
 	allowed := make(map[string]bool, len(ownerEmails))

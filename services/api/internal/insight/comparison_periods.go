@@ -44,6 +44,8 @@ type ComparisonRequest struct {
 	Channel          string            `json:"channel"`            // ALL or channel code (SHOPEE, LOOPA, OFFLINE_POS, etc.)
 	Category         string            `json:"category"`           // ALL or product category
 	SKU              string            `json:"sku"`                // Optional SKU or product search filter
+	// ProductIDs (master products) limits the figures to those products; empty = all.
+	ProductIDs       []string          `json:"product_ids,omitempty"`
 	Thresholds       *ClassificationThresholds `json:"thresholds,omitempty"`
 }
 

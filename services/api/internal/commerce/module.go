@@ -57,6 +57,7 @@ type Scope struct {
 	StoreID         string
 	AllowedStoreIDs []string
 	Restricted      bool
+	ProductIDs      []string // GetOverview sales figures only: master products, empty = all
 }
 
 func (m *Module) ResolveStoreUUID(ctx context.Context, merchantID, raw string) string {
@@ -477,7 +478,14 @@ func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 		sc.MerchantID, filterStores, storeUUIDs).Scan(&out.PendingTempoOrders, &out.PendingTempoAmount)
 	out.PendingTempoAmount = math.Round(out.PendingTempoAmount)
 
-	// Channel & daily breakdown across all active orders in [fromWIB, toExclWIB)
+	productIDs := sc.ProductIDs
+	if productIDs == nil {
+		productIDs = []string{}
+	}
+
+	// Channel & daily breakdown across all active orders in [fromWIB, toExclWIB).
+	// With a product filter, order-level amounts count for the share of those
+	// products in the order.
 	rows, err := m.pool.Query(ctx, `
 		WITH filtered AS (
 			SELECT
@@ -508,7 +516,17 @@ func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 				oi.order_id,
 				COALESCE(SUM(oi.quantity), 0)::int AS units,
 				COALESCE(SUM(oi.quantity * COALESCE(NULLIF(oi.original_price, 0), oi.deal_price, 0)), 0)::float8 AS gross_sales,
-				COALESCE(SUM(COALESCE(oi.seller_discount, 0)), 0)::float8 AS item_disc
+				COALESCE(SUM(COALESCE(oi.seller_discount, 0)), 0)::float8 AS item_disc,
+				COALESCE(SUM(oi.quantity * COALESCE(oi.deal_price, 0)), 0)::float8 AS deal_sales
+			FROM commerce.order_items oi
+			JOIN filtered f ON f.id = oi.order_id
+			WHERE oi.merchant_id = $1
+			  AND (cardinality($6::uuid[]) = 0 OR oi.product_id = ANY($6::uuid[]))
+			GROUP BY oi.order_id
+		),
+		order_value AS (
+			SELECT oi.order_id, SUM(oi.quantity * COALESCE(oi.deal_price, 0))::float8 AS deal_sales,
+			       SUM(COALESCE(oi.seller_discount, 0))::float8 AS item_disc
 			FROM commerce.order_items oi
 			JOIN filtered f ON f.id = oi.order_id
 			WHERE oi.merchant_id = $1
@@ -521,15 +539,21 @@ func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 			f.cat,
 			COUNT(*)::int AS ord_cnt,
 			COALESCE(SUM(la.units), 0)::int AS unit_cnt,
-			COALESCE(SUM(CASE WHEN COALESCE(la.gross_sales, 0) > 0 THEN la.gross_sales ELSE f.buyer_paid END), 0)::float8 AS gross_sum,
-			COALESCE(SUM(GREATEST(COALESCE(la.item_disc, 0), f.ord_disc)), 0)::float8 AS disc_sum,
-			COALESCE(SUM(f.refund_amt), 0)::float8 AS ref_sum,
-			COALESCE(SUM(f.buyer_paid), 0)::float8 AS bp_sum,
-			COALESCE(SUM(f.fees), 0)::float8 AS fee_sum
+			COALESCE(SUM(CASE WHEN COALESCE(la.gross_sales, 0) > 0 THEN la.gross_sales ELSE f.buyer_paid * s.share END), 0)::float8 AS gross_sum,
+			COALESCE(SUM(COALESCE(la.item_disc, 0) + GREATEST(0, f.ord_disc - COALESCE(ov.item_disc, 0)) * s.share), 0)::float8 AS disc_sum,
+			COALESCE(SUM(f.refund_amt * s.share), 0)::float8 AS ref_sum,
+			COALESCE(SUM(f.buyer_paid * s.share), 0)::float8 AS bp_sum,
+			COALESCE(SUM(f.fees * s.share), 0)::float8 AS fee_sum
 		FROM filtered f
 		LEFT JOIN line_agg la ON la.order_id = f.id
+		LEFT JOIN order_value ov ON ov.order_id = f.id
+		CROSS JOIN LATERAL (
+			SELECT CASE WHEN cardinality($6::uuid[]) = 0 THEN 1
+			            ELSE COALESCE(LEAST(1, la.deal_sales / NULLIF(ov.deal_sales, 0)), 0) END::float8 AS share
+		) s
+		WHERE cardinality($6::uuid[]) = 0 OR la.order_id IS NOT NULL
 		GROUP BY f.dt, f.eff_code, f.ch_name, f.cat`,
-		sc.MerchantID, fromWIB, toExclWIB, filterStores, storeUUIDs)
+		sc.MerchantID, fromWIB, toExclWIB, filterStores, storeUUIDs, productIDs)
 	if err != nil {
 		return out, fmt.Errorf("query commerce overview: %w", err)
 	}

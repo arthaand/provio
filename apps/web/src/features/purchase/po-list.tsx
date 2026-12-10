@@ -85,6 +85,20 @@ export function PurchaseOrderListView() {
       ),
     },
     {
+      key: "orderReference",
+      header: "Referensi Order",
+      sortValue: (r) => r.orderReference,
+      csvValue: (r) => r.orderReference,
+      render: (r) =>
+        r.orderReference ? (
+          <p className="max-w-[170px] truncate font-mono text-[12px] font-semibold text-[#334155]" title={r.orderReference}>
+            {r.orderReference}
+          </p>
+        ) : (
+          <span className="text-[#94A3B8]">—</span>
+        ),
+    },
+    {
       key: "supplierName",
       header: "Supplier, Store & Gudang",
       sortValue: (r) => r.supplierName,
@@ -216,9 +230,10 @@ export function PurchaseOrderListView() {
         columns={columns}
         getRowId={(r) => r.id}
         isLoading={ordersQuery.isLoading}
-        searchPlaceholder="Cari nomor PO, supplier, store, SKU, atau gudang..."
+        searchPlaceholder="Cari nomor PO, referensi order, supplier, store, SKU, atau gudang..."
         searchMatcher={(r, q) =>
           r.poNumber.toLowerCase().includes(q) ||
+          r.orderReference.toLowerCase().includes(q) ||
           r.supplierName.toLowerCase().includes(q) ||
           r.warehouseCode.toLowerCase().includes(q) ||
           (r.storeCode || "semua store").toLowerCase().includes(q) ||

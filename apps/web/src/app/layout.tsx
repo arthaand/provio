@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
+import { PRODUCT_NAMES } from "@/components/brand/provio";
 import "./globals.css";
 import { Providers } from "./providers";
 
 export const metadata: Metadata = {
   title: "PROViO",
-  description: "PROViO Business Technology Platform: Sentrix, Procure, dan Insight dalam satu platform.",
+  description: `PROViO Business Technology Platform: ${PRODUCT_NAMES} dalam satu platform.`,
   applicationName: "PROViO",
 };
 

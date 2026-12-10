@@ -42,6 +42,8 @@ export type Product = {
   /** One word for the dock. */
   short: string;
   category: string;
+  /** What the product does. Every capability named here and in features exists today. */
+  description: string;
   features: string[];
   icon: LucideIcon;
   /** Glyph colour (the product colour; the glass itself is clear). */
@@ -56,6 +58,8 @@ export const PRODUCTS: Product[] = [
     name: "Inventory",
     short: "Inventory",
     category: "Central Inventory & Warehouse",
+    description:
+      "Satu sumber data stok untuk semua gudang dan channel, dengan sinkronisasi ke marketplace dan peramalan kebutuhan stok.",
     features: ["Inventory", "Warehouse", "SyncHub", "Demand Engine"],
     icon: Boxes,
     ink: "text-[#007AFF]",
@@ -65,6 +69,8 @@ export const PRODUCTS: Product[] = [
     name: "Commerce",
     short: "Omnichannel",
     category: "Sentrix Omnichannel, Orders & Mini POS",
+    description:
+      "Pesanan marketplace, kasir toko, dan penjualan offline dikelola dari satu tempat, termasuk retur dan alokasi stok per channel.",
     features: ["Sentrix Omnichannel", "Marketplace Orders", "Mini POS", "Offline Sales"],
     icon: Store,
     ink: "text-[#EA580C]",
@@ -74,6 +80,8 @@ export const PRODUCTS: Product[] = [
     name: "Procure",
     short: "Purchasing",
     category: "Purchasing & Procurement Management",
+    description:
+      "Alur pembelian dari Purchase Order, persetujuan, hingga penerimaan barang yang langsung menambah stok dan memperbarui HPP.",
     features: ["Purchase Orders", "Suppliers", "Goods Receiving"],
     icon: ShoppingBag,
     ink: "text-[#1C3D8F]",
@@ -83,7 +91,9 @@ export const PRODUCTS: Product[] = [
     name: "Insight",
     short: "Analytics",
     category: "Business Intelligence & Analytics",
-    features: ["Profit", "Performance", "Forecasting", "AI Insights"],
+    description:
+      "Analisis omzet, profit, dan performa per produk, channel, dan waktu, lengkap dengan deteksi risiko penjualan dan retur.",
+    features: ["Revenue & Profit", "Heat Map", "SKU Performance", "Risk Analysis"],
     icon: Sparkles,
     ink: "text-[#7C3AED]",
     tint: "bg-[radial-gradient(circle_at_50%_85%,rgba(124,58,237,0.28),transparent_70%)]",
@@ -92,6 +102,8 @@ export const PRODUCTS: Product[] = [
     name: "Growth",
     short: "Marketing",
     category: "Marketing, AdEngine & AI Ads Automation",
+    description:
+      "Pantau biaya dan hasil Shopee Ads, terima rekomendasi AI, lalu jalankan optimasi lewat persetujuan dan aturan otomatis.",
     features: ["PROViO AdEngine", "Marketing Funnel", "Ad Cost & CPS", "AI Ads Automation"],
     icon: Megaphone,
     ink: "text-[#0284C7]",
@@ -101,12 +113,17 @@ export const PRODUCTS: Product[] = [
     name: "Finance",
     short: "Finance",
     category: "Financial, Settlement & Cost Management",
+    description:
+      "Laba rugi, dana cair marketplace, dan biaya operasional dalam satu laporan, dari penjualan kotor sampai laba bersih.",
     features: ["P&L Overview", "Escrow & Settlements", "Cost Management", "Expense Ledger"],
     icon: Landmark,
     ink: "text-[#059669]",
     tint: "bg-[radial-gradient(circle_at_50%_85%,rgba(5,150,105,0.28),transparent_70%)]",
   },
 ];
+
+/** "Inventory, Commerce, …, dan Finance", for page descriptions. */
+export const PRODUCT_NAMES = new Intl.ListFormat("id-ID").format(PRODUCTS.map((p) => p.name));
 
 /**
  * Product icon as clear macOS "Liquid Glass": an almost transparent frosted tile that lets

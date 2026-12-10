@@ -22,6 +22,8 @@ const (
 	AdsProductCampaignIDListPath    = "/api/v2/ads/get_product_level_campaign_id_list"
 	AdsProductCampaignSettingPath   = "/api/v2/ads/get_product_level_campaign_setting_info"
 	AdsProductCampaignDailyPerfPath = "/api/v2/ads/get_product_campaign_daily_performance"
+	AdsAllCPCHourlyPerformancePath  = "/api/v2/ads/get_all_cpc_ads_hourly_performance"
+	AdsProductCampaignHourlyPath    = "/api/v2/ads/get_product_campaign_hourly_performance"
 	AdsEditManualProductAdsPath     = "/api/v2/ads/edit_manual_product_ads"
 	AdsEditAutoProductAdsPath       = "/api/v2/ads/edit_auto_product_ads"
 
@@ -41,6 +43,12 @@ type AdsMetrics struct {
 	DirectItemSold int64
 	BroadGMV       float64
 	DirectGMV      float64
+}
+
+// AdsHourMetrics is the ad performance of one hour (shop time) of Date.
+type AdsHourMetrics struct {
+	Hour int
+	AdsMetrics
 }
 
 // AdsCampaign is a product-level ads campaign (Iklan Produk).
@@ -231,6 +239,82 @@ func (c *Client) GetAllCPCAdsDailyPerformance(ctx context.Context, auth ShopAuth
 	for _, r := range rows {
 		if m, ok := metricsFrom(r); ok {
 			out = append(out, m)
+		}
+	}
+	return out, nil
+}
+
+// hourMetricsFrom reads one hourly record; a record without its hour is dropped.
+func hourMetricsFrom(m map[string]any) (AdsHourMetrics, bool) {
+	if str(m, "hour") == "" {
+		return AdsHourMetrics{}, false
+	}
+	h := int(num(m, "hour"))
+	day, ok := metricsFrom(m)
+	return AdsHourMetrics{Hour: h, AdsMetrics: day}, ok && h >= 0 && h <= 23
+}
+
+// GetAllCPCAdsHourlyPerformance returns the shop-level performance of all CPC
+// ads for each hour of one day. Shopee keeps six months.
+func (c *Client) GetAllCPCAdsHourlyPerformance(ctx context.Context, auth ShopAuth, date time.Time) ([]AdsHourMetrics, error) {
+	params := url.Values{}
+	params.Set("performance_date", date.Format(adsDateLayout))
+	raw, err := c.adsGET(ctx, auth, AdsAllCPCHourlyPerformancePath, params)
+	if err != nil {
+		return nil, err
+	}
+	var rows []map[string]any
+	if err := json.Unmarshal(raw, &rows); err != nil {
+		return nil, fmt.Errorf("decode ads hourly performance: %w", err)
+	}
+	out := make([]AdsHourMetrics, 0, len(rows))
+	for _, r := range rows {
+		if m, ok := hourMetricsFrom(r); ok {
+			out = append(out, m)
+		}
+	}
+	return out, nil
+}
+
+// GetProductCampaignHourlyPerformance returns the performance of product
+// campaigns for each hour of one day, 100 campaigns per call.
+func (c *Client) GetProductCampaignHourlyPerformance(ctx context.Context, auth ShopAuth, campaignIDs []int64, date time.Time) (map[int64][]AdsHourMetrics, error) {
+	out := map[int64][]AdsHourMetrics{}
+	for start := 0; start < len(campaignIDs); start += 100 {
+		ids := make([]string, 0, 100)
+		for _, id := range campaignIDs[start:min(start+100, len(campaignIDs))] {
+			ids = append(ids, strconv.FormatInt(id, 10))
+		}
+		params := url.Values{}
+		params.Set("performance_date", date.Format(adsDateLayout))
+		params.Set("campaign_id_list", strings.Join(ids, ","))
+		raw, err := c.adsGET(ctx, auth, AdsProductCampaignHourlyPath, params)
+		if err != nil {
+			return nil, err
+		}
+		type shopPage struct {
+			CampaignList []struct {
+				CampaignID  int64            `json:"campaign_id"`
+				MetricsList []map[string]any `json:"metrics_list"`
+			} `json:"campaign_list"`
+		}
+		// Like the daily call: a list of shops, or one object.
+		var shops []shopPage
+		if err := json.Unmarshal(raw, &shops); err != nil {
+			var one shopPage
+			if json.Unmarshal(raw, &one) != nil {
+				return nil, fmt.Errorf("decode campaign hourly performance: %w", err)
+			}
+			shops = []shopPage{one}
+		}
+		for _, sh := range shops {
+			for _, cp := range sh.CampaignList {
+				for _, r := range cp.MetricsList {
+					if m, ok := hourMetricsFrom(r); ok {
+						out[cp.CampaignID] = append(out[cp.CampaignID], m)
+					}
+				}
+			}
 		}
 	}
 	return out, nil

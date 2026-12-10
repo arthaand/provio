@@ -17,11 +17,13 @@ import {
   Coins,
   FileBarChart2,
   FileSpreadsheet,
+  Flame,
   GitMerge,
   History,
   KeyRound,
   LayoutDashboard,
   LogOut,
+  Mail,
   MapPin,
   Maximize2,
   Menu,
@@ -175,6 +177,7 @@ const SECTIONS: NavSection[] = [
     items: [
       { href: "/insight", label: "Performance Dashboard", icon: LayoutDashboard, permission: "integrations:read", exact: true },
       { href: "/insight/revenue-profit", label: "Revenue & Profit Analytics", icon: TrendingUp, permission: "integrations:read" },
+      { href: "/insight/heatmap", label: "Heat Map", icon: Flame, permission: "integrations:read" },
       { href: "/consolidated", label: "Consolidated Analytics", icon: BarChart3, permission: "integrations:read" },
       { href: "/reports/channels", label: "Channel Performance", icon: BarChart3, permission: "integrations:read" },
     ],
@@ -520,6 +523,8 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     currentItem?.label ??
     (pathname === "/settings/members" || pathname.startsWith("/settings/members/")
       ? "Manajemen Member & Hak Akses"
+      : pathname === "/settings/reports"
+        ? "Business Performance Summary"
       : isActive("/settings")
         ? "RBAC & Approval Settings"
         : isActive("/profile")
@@ -664,6 +669,21 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               >
                 <Users className="h-[15px] w-[15px] shrink-0 text-[#007AFF]" strokeWidth={1.9} />
                 {!compact && <span>Manajemen Member</span>}
+              </Link>
+              <Link
+                href="/settings/reports"
+                onClick={() => setMobileOpen(false)}
+                title={compact ? "Laporan Email" : undefined}
+                className={cn(
+                  "flex items-center rounded-md text-[13px] transition-colors",
+                  compact ? "h-8 justify-center" : "h-7 gap-2 px-2",
+                  pathname === "/settings/reports"
+                    ? "bg-black/[0.08] font-medium text-[#1D1D1F]"
+                    : "text-[#1D1D1F]/85 hover:bg-black/[0.04]",
+                )}
+              >
+                <Mail className="h-[15px] w-[15px] shrink-0 text-[#007AFF]" strokeWidth={1.9} />
+                {!compact && <span>Laporan Email</span>}
               </Link>
               <Link
                 href="/profile"

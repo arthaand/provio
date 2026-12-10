@@ -64,3 +64,44 @@ func TestCampaignMetricsReadItemsSoldFromOrderAmount(t *testing.T) {
 		t.Fatalf("metrics = %+v", m)
 	}
 }
+
+func TestAdsHourlyPerformance(t *testing.T) {
+	calls := map[string]string{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls[r.URL.Path] = r.URL.Query().Get("performance_date") + "|" + r.URL.Query().Get("campaign_id_list")
+		if r.URL.Path == AdsAllCPCHourlyPerformancePath {
+			_, _ = w.Write([]byte(`{"error":"","response":[
+				{"hour":0,"date":"04-12-2026","impression":900,"clicks":40,"broad_order":1,"broad_conversions":0.025,"broad_gmv":30000,"expense":5000},
+				{"hour":20,"date":"04-12-2026","impression":5000,"clicks":300,"broad_order":12,"broad_conversions":0.04,"broad_gmv":400000,"expense":60000},
+				{"date":"04-12-2026","clicks":7},
+				{"hour":24,"date":"04-12-2026","clicks":7}]}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"error":"","response":[{"shop_id":42,"campaign_list":[
+			{"campaign_id":11,"metrics_list":[{"hour":20,"date":"04-12-2026","clicks":90,"broad_order":4,"broad_order_amount":6}]},
+			{"campaign_id":12,"metrics_list":[]}]}]}`))
+	}))
+	defer srv.Close()
+	signer, _ := NewSigner(1, "partner-key")
+	c, _ := NewClient(srv.URL, srv.Client(), signer)
+	date, auth := time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC), ShopAuth{ShopID: 42, AccessToken: "tok"}
+
+	hours, err := c.GetAllCPCAdsHourlyPerformance(context.Background(), auth, date)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Records without a valid hour must not land on midnight.
+	if len(hours) != 2 || hours[0].Hour != 0 || hours[0].Clicks != 40 || hours[1].Hour != 20 || hours[1].BroadOrders != 12 || !hours[1].Date.Equal(date) {
+		t.Fatalf("hours = %+v", hours)
+	}
+	camps, err := c.GetProductCampaignHourlyPerformance(context.Background(), auth, []int64{11, 12}, date)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(camps) != 1 || len(camps[11]) != 1 || camps[11][0].Clicks != 90 || camps[11][0].BroadOrders != 4 {
+		t.Fatalf("campaigns = %+v", camps)
+	}
+	if calls[AdsAllCPCHourlyPerformancePath] != "04-12-2026|" || calls[AdsProductCampaignHourlyPath] != "04-12-2026|11,12" {
+		t.Fatalf("calls = %v", calls)
+	}
+}

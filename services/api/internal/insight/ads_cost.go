@@ -67,6 +67,40 @@ CREATE TABLE IF NOT EXISTS insight.shopee_ads_campaign_daily (
     PRIMARY KEY (merchant_id, channel_account_id, campaign_id, date)
 );
 CREATE INDEX IF NOT EXISTS shopee_ads_campaign_daily_date_idx ON insight.shopee_ads_campaign_daily (merchant_id, date);
+-- Performance per hour of the day (WIB), for conversion by hour. A day is listed
+-- in shopee_ads_hourly_days once pulled, also when it had no clicks.
+CREATE TABLE IF NOT EXISTS insight.shopee_ads_hourly (
+    merchant_id        uuid          NOT NULL,
+    channel_account_id uuid          NOT NULL,
+    date               date          NOT NULL,
+    hour               smallint      NOT NULL CHECK (hour BETWEEN 0 AND 23),
+    impressions        bigint        NOT NULL DEFAULT 0,
+    clicks             bigint        NOT NULL DEFAULT 0,
+    expense            numeric(16,2) NOT NULL DEFAULT 0,
+    broad_orders       integer       NOT NULL DEFAULT 0,
+    broad_gmv          numeric(16,2) NOT NULL DEFAULT 0,
+    PRIMARY KEY (merchant_id, channel_account_id, date, hour)
+);
+CREATE TABLE IF NOT EXISTS insight.shopee_ads_campaign_hourly (
+    merchant_id        uuid          NOT NULL,
+    channel_account_id uuid          NOT NULL,
+    campaign_id        bigint        NOT NULL,
+    date               date          NOT NULL,
+    hour               smallint      NOT NULL CHECK (hour BETWEEN 0 AND 23),
+    impressions        bigint        NOT NULL DEFAULT 0,
+    clicks             bigint        NOT NULL DEFAULT 0,
+    expense            numeric(16,2) NOT NULL DEFAULT 0,
+    broad_orders       integer       NOT NULL DEFAULT 0,
+    broad_gmv          numeric(16,2) NOT NULL DEFAULT 0,
+    PRIMARY KEY (merchant_id, channel_account_id, date, campaign_id, hour)
+);
+CREATE TABLE IF NOT EXISTS insight.shopee_ads_hourly_days (
+    merchant_id        uuid        NOT NULL,
+    channel_account_id uuid        NOT NULL,
+    date               date        NOT NULL,
+    synced_at          timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (merchant_id, channel_account_id, date)
+);
 CREATE TABLE IF NOT EXISTS insight.shopee_ads_sync (
     merchant_id        uuid        NOT NULL,
     channel_account_id uuid        NOT NULL,
@@ -168,6 +202,7 @@ func EnsureAdsCostSchema(ctx context.Context, m *Module) error {
 // ShopeeAdsFetcher pulls Shopee Ads data (channelintegration.Service).
 type ShopeeAdsFetcher interface {
 	FetchShopeeAds(ctx context.Context, sellerID string, from, to time.Time, withRaw bool) ([]channelintegration.ShopeeAdsResult, error)
+	FetchShopeeAdsHourly(ctx context.Context, sellerID, channelAccountID string, days []channelintegration.ShopeeAdsHourlyDay, save func(channelintegration.ShopeeAdsHourlyResult) error) error
 }
 
 // SetAdsFetcher connects the Shopee Ads source; without it sync is disabled.
@@ -321,6 +356,13 @@ func (m *Module) RunAdsSyncAll(ctx context.Context, logger *slog.Logger) {
 			logger.Warn("ads sync failed", "merchant_id", id, "err", err)
 		case len(res.Shops) > 0:
 			logger.Info("ads sync", "merchant_id", id, "days", res.DaysSaved, "campaigns", res.Campaigns)
+		}
+		// Hours are a detail on top of the days: their failure never blocks them.
+		switch saved, err := m.SyncShopeeAdsHourly(ctx, id, adsHourlyDaysPerRun); {
+		case err != nil:
+			logger.Warn("ads hourly sync failed", "merchant_id", id, "days", saved, "err", err)
+		case saved > 0:
+			logger.Info("ads hourly sync", "merchant_id", id, "days", saved)
 		}
 	}
 }

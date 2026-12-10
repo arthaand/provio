@@ -19,14 +19,8 @@ import { LoopaBadge, ShopeeBadge } from "@/components/ui/marketplace-icons";
 import { cn } from "@/lib/utils/format";
 
 // Copy for the landing page. Every capability listed here exists in the product today.
-const PRODUCT_COPY: Record<string, string> = {
-  Sentrix:
-    "Pusat kendali stok omnichannel: satu sumber data untuk inventori, pesanan, dan gudang yang tersinkron otomatis ke marketplace.",
-  Procure:
-    "Alur pembelian dari Purchase Order, persetujuan berlapis, hingga penerimaan barang yang langsung menambah stok.",
-  Insight:
-    "Profit per pesanan, produk, dan channel, lengkap dengan analitik performa dan peramalan kebutuhan stok.",
-};
+const COUNT_WORDS = ["nol", "satu", "dua", "tiga", "empat", "lima", "enam", "tujuh", "delapan", "sembilan"];
+const PRODUCT_COUNT = COUNT_WORDS[PRODUCTS.length] ?? String(PRODUCTS.length);
 
 const STEPS: { icon: LucideIcon; title: string; body: string }[] = [
   {
@@ -186,9 +180,9 @@ function ProductWindow() {
         </div>
       </div>
       {/* Floating product icons */}
-      <div className="absolute -bottom-6 left-1/2 flex -translate-x-1/2 gap-3 rounded-[20px] border border-white/70 bg-white/45 p-2.5 shadow-[0_12px_30px_rgba(0,0,0,0.12)] backdrop-blur-2xl">
+      <div className="absolute -bottom-6 left-1/2 flex -translate-x-1/2 gap-2 sm:gap-3 rounded-[20px] border border-white/70 bg-white/45 p-2.5 shadow-[0_12px_30px_rgba(0,0,0,0.12)] backdrop-blur-2xl">
         {PRODUCTS.map((p) => (
-          <ProductTile key={p.name} product={p} className="h-11 w-11" />
+          <ProductTile key={p.name} product={p} className="h-10 w-10 sm:h-11 sm:w-11" />
         ))}
       </div>
     </div>
@@ -276,10 +270,10 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
         <section id="produk" className="scroll-mt-20 px-4 py-20 sm:px-6">
           <SectionHeading
             eyebrow="Product Ecosystem"
-            title="Satu ekosistem, tiga produk"
+            title={`Satu ekosistem, ${PRODUCT_COUNT} produk`}
             body="Setiap produk fokus pada satu bagian bisnis Anda, dan semuanya berbagi data yang sama."
           />
-          <div className="mx-auto mt-12 grid max-w-6xl gap-5 md:grid-cols-3">
+          <div className="mx-auto mt-12 grid max-w-6xl gap-5 md:grid-cols-2 lg:grid-cols-3">
             {PRODUCTS.map((p) => (
               <article key={p.name} className={cn(glassCard, "flex flex-col p-6")}>
                 <ProductTile product={p} className="h-14 w-14" />
@@ -287,7 +281,7 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
                   <span className="text-black/35">PROViO</span> {p.name}
                 </h3>
                 <p className="mt-0.5 text-[14px] font-semibold text-[#3A3A3C]">{p.category}</p>
-                <p className="mt-3 text-[14px] leading-relaxed text-[#6E6E73]">{PRODUCT_COPY[p.name]}</p>
+                <p className="mt-3 text-[14px] leading-relaxed text-[#6E6E73]">{p.description}</p>
                 <ul className="mt-5 space-y-2 border-t border-black/[0.06] pt-4">
                   {p.features.map((f) => (
                     <li key={f} className="flex items-center gap-2 text-[14px] text-[#1D1D1F]">

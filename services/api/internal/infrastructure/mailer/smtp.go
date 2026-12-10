@@ -276,6 +276,11 @@ func buildPasswordResetHTML(toEmail, resetURL, clientIP, requestedAt, expiresAt,
 }
 
 func (m *Mailer) sendHTML(ctx context.Context, headerFromAddr, toEmail, subject, htmlBody string) error {
+	return m.deliver(ctx, headerFromAddr, toEmail, buildMIMEMessage(m.cfg.FromName, headerFromAddr, m.cfg.Host, toEmail, subject, htmlBody))
+}
+
+// deliver sends one complete MIME message to one recipient.
+func (m *Mailer) deliver(ctx context.Context, headerFromAddr, toEmail, msg string) error {
 	addr := net.JoinHostPort(m.cfg.Host, m.cfg.Port)
 	tlsCfg := &tls.Config{
 		MinVersion: tls.VersionTLS12,
@@ -343,7 +348,6 @@ func (m *Mailer) sendHTML(ctx context.Context, headerFromAddr, toEmail, subject,
 	if err != nil {
 		return fmt.Errorf("mailer: DATA failed: %w", err)
 	}
-	msg := buildMIMEMessage(m.cfg.FromName, headerFromAddr, m.cfg.Host, toEmail, subject, htmlBody)
 	if _, err := fmt.Fprint(wc, msg); err != nil {
 		_ = wc.Close()
 		return fmt.Errorf("mailer: write body failed: %w", err)

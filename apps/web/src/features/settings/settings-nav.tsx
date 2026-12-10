@@ -1,6 +1,6 @@
 "use client";
 
-import { KeyRound, ShieldCheck, Users } from "lucide-react";
+import { KeyRound, Mail, ShieldCheck, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCan } from "@/lib/auth/session";
@@ -30,6 +30,13 @@ export function SettingsNav() {
       active: pathname === "/settings/members" || pathname.startsWith("/settings/members/"),
     },
     {
+      href: "/settings/reports",
+      label: "Business Performance Summary",
+      subtitle: "Laporan email harian, mingguan & bulanan",
+      icon: Mail,
+      active: pathname === "/settings/reports",
+    },
+    {
       href: "/profile",
       label: "Profil & Ubah Password",
       subtitle: "Informasi akun & keamanan kata sandi Anda",
@@ -41,7 +48,7 @@ export function SettingsNav() {
   return (
     <nav
       aria-label="Menu Pengaturan & Akses Seller"
-      className="grid grid-cols-1 gap-2.5 rounded-2xl border border-[#E6ECF5] bg-white p-2 sm:grid-cols-3"
+      className="grid grid-cols-1 gap-2.5 rounded-2xl border border-[#E6ECF5] bg-white p-2 sm:grid-cols-2 xl:grid-cols-4"
     >
       {tabs.map((tab) => {
         const Icon = tab.icon;

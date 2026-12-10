@@ -114,6 +114,8 @@ export type PurchaseOrder = {
   taxAmount: number;
   shippingCost: number;
   totalAmount: number;
+  /** The supplier's own order / invoice number, or a link to it. */
+  orderReference: string;
   attachmentName: string;
   status: PurchaseOrderStatus;
   notes: string;
@@ -144,6 +146,8 @@ export type PurchaseOrderInput = {
   discountAmount: number;
   taxPct: number;
   shippingCost: number;
+  /** The supplier's own order / invoice number, or a link to it. */
+  orderReference: string;
   attachmentName: string;
   notes: string;
   submit: boolean;

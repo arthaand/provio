@@ -96,6 +96,7 @@ export function PurchaseOrderFormView({ poId }: { poId?: string }) {
   const [discount, setDiscount] = useState(0);
   const [taxPct, setTaxPct] = useState(11);
   const [shippingCost, setShippingCost] = useState(0);
+  const [orderReference, setOrderReference] = useState("");
   const [attachmentName, setAttachmentName] = useState("");
   const [notes, setNotes] = useState("");
   const [lines, setLines] = useState<DraftLine[]>(() => [newLine()]);
@@ -159,6 +160,7 @@ export function PurchaseOrderFormView({ poId }: { poId?: string }) {
     setDiscount(po.discountAmount);
     setTaxPct(po.taxPct);
     setShippingCost(po.shippingCost);
+    setOrderReference(po.orderReference);
     setAttachmentName(po.attachmentName);
     setNotes(po.notes);
     setLines(
@@ -387,6 +389,7 @@ export function PurchaseOrderFormView({ poId }: { poId?: string }) {
       discountAmount: discount,
       taxPct,
       shippingCost,
+      orderReference,
       attachmentName,
       notes,
       submit,
@@ -621,8 +624,23 @@ export function PurchaseOrderFormView({ poId }: { poId?: string }) {
               className={inputCls}
             />
           </Field>
+          <Field
+            label="Referensi Order"
+            hint="No. pesanan / invoice dari supplier, atau tautannya (mis. 1688, Alibaba)."
+            className="lg:col-span-2"
+          >
+            <input
+              type="text"
+              value={orderReference}
+              maxLength={200}
+              onChange={(e) => setOrderReference(e.target.value)}
+              placeholder="Opsional"
+              aria-label="Referensi Order"
+              className={inputCls}
+            />
+          </Field>
           {selectedSupplier && (
-            <div className="rounded-xl bg-[#F8FAFC] px-3 py-2 text-[12px] text-[#475569] sm:col-span-2 lg:col-span-2">
+            <div className="rounded-xl bg-[#F8FAFC] px-3 py-2 text-[12px] text-[#475569] sm:col-span-2 lg:col-span-6">
               PIC <strong className="text-[#0F172A]">{selectedSupplier.contactPerson || "—"}</strong> ·{" "}
               {selectedSupplier.phone || "—"} · {selectedSupplier.email || "—"}
             </div>

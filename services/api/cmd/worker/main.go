@@ -29,6 +29,7 @@ import (
 	syncdomain "sentrix/api/internal/domain/synchronization"
 	"sentrix/api/internal/infrastructure/crypto"
 	"sentrix/api/internal/infrastructure/envfile"
+	"sentrix/api/internal/infrastructure/mailer"
 	"sentrix/api/internal/infrastructure/messaging"
 	"sentrix/api/internal/infrastructure/persistence/postgres"
 	"sentrix/api/internal/infrastructure/providers/loopa"
@@ -37,9 +38,12 @@ import (
 	"sentrix/api/internal/infrastructure/providers/tokopedia"
 	"sentrix/api/internal/infrastructure/redislimiter"
 	"sentrix/api/internal/infrastructure/runtimeguard"
+	"sentrix/api/internal/commerce"
 	"sentrix/api/internal/demand"
+	"sentrix/api/internal/finance"
 	"sentrix/api/internal/growth"
 	"sentrix/api/internal/insight"
+	"sentrix/api/internal/reports"
 )
 
 func main() {
@@ -94,6 +98,7 @@ func main() {
 	_ = insight.EnsureSchema(ctx, pool)
 	_ = growth.EnsureSchema(ctx, pool)
 	_ = demand.EnsureSchema(ctx, pool)
+	_ = reports.EnsureSchema(ctx, pool)
 	_ = postgres.EnsurePIIRetentionSchema(ctx, pool)
 	_ = postgres.EnsureAuditLogImmutability(ctx, pool)
 	_, _ = postgres.ScrubExpiredOrderPII(ctx, pool, postgres.ConfiguredPIIRetentionDays())
@@ -202,7 +207,20 @@ func main() {
 	// 5. PROViO Insight incremental warehouse & Shopee Ads sync
 	go runInsightLoops(ctx, pool, insightMod, channelSvc != nil, logger)
 
-	// 6. Optional Kubernetes / supervisor health endpoint
+	// 6. Business Performance Summary e-mails (Settings > Laporan Email), each minute
+	webURL := strings.TrimSpace(os.Getenv("SENTRIX_PUBLIC_WEB_URL"))
+	if webURL == "" {
+		webURL = "http://localhost:5000"
+	}
+	reportsMod := reports.New(pool, insightMod, commerce.New(pool), finance.New(pool), postgres.NewCostStore(pool), webURL, logger)
+	if smtp := mailer.NewFromEnv(); smtp != nil {
+		reportsMod.SetMailer(smtp)
+	} else {
+		logger.Warn("SMTP_USERNAME/SMTP_PASSWORD not set; business reports are not sent")
+	}
+	go reportsMod.RunScheduler(ctx, func(lctx context.Context, fn func()) { withAdvisoryLock(lctx, pool, 884210, fn) })
+
+	// 7. Optional Kubernetes / supervisor health endpoint
 	var healthSrv *http.Server
 	if !strings.EqualFold(healthAddr, "off") {
 		mux := http.NewServeMux()

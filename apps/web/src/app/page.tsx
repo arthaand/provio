@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { PRODUCT_NAMES } from "@/components/brand/provio";
 import { LandingPage } from "@/features/landing/landing-page";
 import { getMe } from "@/lib/api/server";
 
 export const metadata: Metadata = {
   title: "PROViO — Business Technology Platform",
   description:
-    "PROVIO Business Solutions: Sentrix (Omnichannel Operations), Procure (Purchasing & Procurement Management), dan Insight (Business Intelligence & Analytics) dalam satu platform.",
+    `PROVIO Business Solutions: ${PRODUCT_NAMES} dalam satu platform, dari stok dan pesanan sampai iklan dan laba rugi.`,
 };
 
 type HomeProps = {

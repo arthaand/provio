@@ -322,6 +322,10 @@ func (s *CostStore) ListCosts(ctx context.Context, merchantID string, f reposito
 	if err != nil {
 		return page, err
 	}
+	productIDs := f.ProductIDs
+	if productIDs == nil {
+		productIDs = []string{}
+	}
 	order := map[string]string{
 		"SKU":     "sku ASC",
 		"ON_HAND": "on_hand DESC, sku",
@@ -368,6 +372,7 @@ func (s *CostStore) ListCosts(ctx context.Context, merchantID string, f reposito
 		      AND ($2::text = '' OR pv.sku ILIKE '%' || $2::text || '%' OR p.internal_sku ILIKE '%' || $2::text || '%'
 		           OR p.name ILIKE '%' || $2::text || '%')
 		      AND ($3::text = '' OR p.category = $3::text)
+		      AND (cardinality($7::uuid[]) = 0 OR p.id = ANY($7::uuid[]))
 		)
 		SELECT variant_id, sku, parent_sku, product_name, variant_name, image_url, category, on_hand, cost, cost_source,
 		       cost_updated_at, price, last_cost, posted_at, grn, supplier, stock_value, count(*) OVER ()
@@ -375,7 +380,7 @@ func (s *CostStore) ListCosts(ctx context.Context, merchantID string, f reposito
 		WHERE `+statusCond+`
 		ORDER BY `+order+`
 		LIMIT $4 OFFSET $5`,
-		merchantID, strings.TrimSpace(f.Search), f.Category, f.Limit, f.Offset, storeUUIDs)
+		merchantID, strings.TrimSpace(f.Search), f.Category, f.Limit, f.Offset, storeUUIDs, productIDs)
 	if err != nil {
 		return page, fmt.Errorf("query costs: %w", err)
 	}
@@ -422,13 +427,15 @@ func (s *CostStore) ListCosts(ctx context.Context, merchantID string, f reposito
 		        WHERE h.merchant_id = $1
 		          AND h.created_at > now() - interval '30 days'
 		          AND pv.status <> 'ARCHIVED'
+		          AND (cardinality($3::uuid[]) = 0 OR pv.product_id = ANY($3::uuid[]))
 		          AND `+variantInStoreScopeSQL("$2::uuid[]")+`)
 		FROM product_variants pv
 		JOIN products p ON p.id = pv.product_id AND p.merchant_id = pv.merchant_id
 		LEFT JOIN stock st ON st.variant_id = pv.id
 		WHERE pv.merchant_id = $1
 		  AND p.status <> 'ARCHIVED' AND pv.status <> 'ARCHIVED'
-		  AND `+variantInStoreScopeSQL("$2::uuid[]"), merchantID, storeUUIDs).Scan(
+		  AND (cardinality($3::uuid[]) = 0 OR p.id = ANY($3::uuid[]))
+		  AND `+variantInStoreScopeSQL("$2::uuid[]"), merchantID, storeUUIDs, productIDs).Scan(
 		&page.Summary.TotalSKUs, &page.Summary.WithCost, &page.Summary.MissingCost,
 		&page.Summary.MissingWithStock, &page.Summary.InventoryValue, &page.Summary.ChangedLast30d); err != nil {
 		return page, fmt.Errorf("cost summary: %w", err)
@@ -682,7 +689,7 @@ func applyReceiptCosts(ctx context.Context, tx pgx.Tx, merchantID, poID, grnNumb
 	if err != nil {
 		return nil, err
 	}
-		source := repositories.CostSourceGRNAverage
+	source := repositories.CostSourceGRNAverage
 	if set.Method == costing.LastPurchase {
 		source = repositories.CostSourceGRNLast
 	}

@@ -29,6 +29,7 @@ import (
 	"sentrix/api/internal/growth"
 	"sentrix/api/internal/insight"
 	"sentrix/api/internal/ports/repositories"
+	"sentrix/api/internal/reports"
 )
 
 // Deps are the collaborators required by the HTTP layer. Mappings and Inventory
@@ -50,6 +51,7 @@ type Deps struct {
 	Commerce           *commerce.Module    // nil disables the PROViO Commerce routes
 	Demand             *demand.Module      // nil disables the PROViO Sentrix Demand Engine routes
 	Approvals          *approval.Service   // Settings > Approval; nil disables the routes
+	Reports            *reports.Module     // Settings > Laporan Email; nil disables the routes
 	Overview           repositories.OverviewRepository
 	OrderStock         repositories.OrderStockMonitor // nil disables the order deduction check
 	Returns            *orderreturns.Service          // nil disables the returns routes
@@ -211,6 +213,17 @@ func NewRouter(d Deps) http.Handler {
 		// merchant manager changes them.
 		mux.Handle("GET /api/v1/settings/approvals", protected(dom.PermInventoryRead, ah.list))
 		mux.Handle("PUT /api/v1/settings/approvals/{module}", protected(dom.PermMerchantManage, ah.save))
+	}
+
+	if d.Reports != nil {
+		rh := &reportHandlers{m: d.Reports, logger: logger}
+		mux.Handle("GET /api/v1/settings/reports", protected(dom.PermMerchantManage, rh.list))
+		mux.Handle("GET /api/v1/settings/reports/products", protected(dom.PermMerchantManage, rh.products))
+		mux.Handle("POST /api/v1/settings/reports", protected(dom.PermMerchantManage, rh.save))
+		mux.Handle("PUT /api/v1/settings/reports/{id}", protected(dom.PermMerchantManage, rh.save))
+		mux.Handle("DELETE /api/v1/settings/reports/{id}", protected(dom.PermMerchantManage, rh.delete))
+		mux.Handle("POST /api/v1/settings/reports/preview", protected(dom.PermMerchantManage, rh.preview))
+		mux.Handle("POST /api/v1/settings/reports/test", protected(dom.PermMerchantManage, rh.test))
 	}
 
 	if d.HPP != nil {

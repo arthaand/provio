@@ -46,6 +46,7 @@ import (
 	"sentrix/api/internal/insight"
 	httpapi "sentrix/api/internal/interfaces/http"
 	"sentrix/api/internal/ports/repositories"
+	"sentrix/api/internal/reports"
 )
 
 func main() {
@@ -154,6 +155,9 @@ func main() {
 		if err := demand.EnsureSchema(context.Background(), pool); err != nil {
 			logger.Error("PROViO Sentrix Demand Engine schema (0050) not applied", "err", err)
 		}
+		if err := reports.EnsureSchema(context.Background(), pool); err != nil {
+			logger.Error("business reports schema (0057) not applied", "err", err)
+		}
 		if err := postgres.EnsurePIIRetentionSchema(context.Background(), pool); err != nil {
 			logger.Error("orders PII retention schema (0041) not applied", "err", err)
 		} else {
@@ -244,13 +248,20 @@ func main() {
 		logger.Error("identity service", "err", err)
 		os.Exit(1)
 	}
-	allowedOwnerEmails := envOr("SENTRIX_ALLOWED_OWNER_EMAILS", "diamondinc.mall@gmail.com")
+	allowedOwnerEmails := envOr("SENTRIX_ALLOWED_OWNER_EMAILS", postgres.PrimaryOwnerEmail)
 	if invRepo, ok := identityRepos.memberships.(repositories.InviteAccessRepository); ok {
 		identitySvc.WithInviteOnlyAccess(invRepo, allowedOwnerEmails)
 		logger.Info("invite-only login guard active", "allowed_owners", allowedOwnerEmails)
 	}
+	publicWebURL := envOr("SENTRIX_PUBLIC_WEB_URL", "http://localhost:5000")
+	var reportsMod *reports.Module
+	if pool != nil {
+		reportsMod = reports.New(pool, insightMod, commerceMod, financeMod, postgres.NewCostStore(pool), publicWebURL, logger)
+	}
 	if smtpMailer := mailer.NewFromEnv(); smtpMailer != nil {
-		publicWebURL := envOr("SENTRIX_PUBLIC_WEB_URL", "http://localhost:5000")
+		if reportsMod != nil {
+			reportsMod.SetMailer(smtpMailer)
+		}
 		identitySvc.WithInvitations(smtpMailer, publicWebURL)
 		if resetRepo, ok := identityRepos.users.(repositories.PasswordResetRepository); ok {
 			identitySvc.WithPasswordReset(resetRepo, smtpMailer, publicWebURL)
@@ -317,6 +328,7 @@ func main() {
 			Commerce:           commerceMod,
 			Demand:             demandMod,
 			Approvals:          approvalSvc,
+			Reports:            reportsMod,
 			DistributedLimiter: redisLim,
 			CookieSecure:       cookieSecure,
 			Logger:             logger,
@@ -507,6 +519,12 @@ func main() {
 			}
 		}()
 		logger.Info("insight batch enabled", "interval", "2m", "full_every", "6h")
+	}
+
+	// Settings > Laporan Email: send the reports that are due, each minute.
+	if embeddedWorkers && reportsMod != nil {
+		go reportsMod.RunScheduler(ctx, func(lctx context.Context, fn func()) { withAdvisoryLock(lctx, pool, 884210, fn) })
+		logger.Info("business report scheduler enabled", "interval", "1m")
 	}
 
 	// Ad Cost: Shopee Ads spend and performance from the Shopee Open API, every

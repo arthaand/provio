@@ -262,8 +262,11 @@ func defaultMerchantNameFromEmail(email string) string {
 	return strings.Join(parts, " ") + " Store"
 }
 
+// PrimaryOwnerEmail owns Diamonic Mall (changed by migration 0058).
+const PrimaryOwnerEmail = "diamonic.mall@gmail.com"
+
 // EnsureTenantOwnershipIsolation applies migration 0040 idempotently so Diamonic Mall
-// belongs exclusively to diamondinc.mall@gmail.com and any non-owner accounts previously
+// belongs exclusively to PrimaryOwnerEmail and any non-owner accounts previously
 // attached by legacy OAuth provisioning are isolated into their own tenant workspaces.
 func EnsureTenantOwnershipIsolation(ctx context.Context, pool *pgxpool.Pool) error {
 	_, err := pool.Exec(ctx, `
@@ -276,8 +279,12 @@ DECLARE
     target_role_id uuid;
     tenant_name text;
 BEGIN
-    SELECT id INTO diamonic_uid FROM users WHERE lower(email) = 'diamondinc.mall@gmail.com' LIMIT 1;
     SELECT id INTO diamonic_mid FROM merchants WHERE name = 'Diamonic Mall' ORDER BY created_at ASC LIMIT 1;
+    -- Only while the owner is a member: otherwise the members removed below
+    -- would leave Diamonic Mall without anyone.
+    SELECT u.id INTO diamonic_uid FROM users u
+    JOIN merchant_users mu ON mu.user_id = u.id AND mu.merchant_id = diamonic_mid AND mu.status = 'ACTIVE'
+    WHERE lower(u.email) = '`+PrimaryOwnerEmail+`' LIMIT 1;
 
     IF diamonic_mid IS NOT NULL AND diamonic_uid IS NOT NULL THEN
         -- 1. Purge synthetic test accounts leaked onto Diamonic Mall.
@@ -285,7 +292,7 @@ BEGIN
         USING users u
         WHERE mu.user_id = u.id
           AND mu.merchant_id = diamonic_mid
-          AND lower(u.email) <> 'diamondinc.mall@gmail.com'
+          AND lower(u.email) <> '`+PrimaryOwnerEmail+`'
           AND lower(u.email) LIKE 'stranger-%@example.com';
 
         DELETE FROM users
@@ -298,7 +305,7 @@ BEGIN
             FROM merchant_users mu
             JOIN users u ON u.id = mu.user_id
             WHERE mu.merchant_id = diamonic_mid
-              AND lower(u.email) <> 'diamondinc.mall@gmail.com'
+              AND lower(u.email) <> '`+PrimaryOwnerEmail+`'
         LOOP
             target_mid := NULL;
             target_role_id := NULL;

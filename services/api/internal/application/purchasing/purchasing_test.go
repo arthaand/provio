@@ -2,6 +2,7 @@ package purchasing
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"sentrix/api/internal/application/apperr"
@@ -60,6 +61,7 @@ func TestDraftValidation(t *testing.T) {
 		"duplicate variant": func(p *POInput) { p.Items = append(p.Items, POLineInput{VariantID: v1, OrderedQty: 1}) },
 		"tax over 100":      func(p *POInput) { p.TaxPct = 101 },
 		"discount > sub":    func(p *POInput) { p.DiscountAmount = 6000 },
+		"long reference":    func(p *POInput) { p.OrderReference = strings.Repeat("é", 201) },
 		"bad store id":      func(p *POInput) { p.StoreID = "not-a-uuid" },
 	}
 	for name, mutate := range cases {
@@ -83,6 +85,11 @@ func TestDraftValidation(t *testing.T) {
 	specificStorePO.StoreID = "01a23e65-f63f-7e58-a4bb-0b22efe0c199"
 	if d, err := s.draftFrom(specificStorePO); err != nil || d.StoreID != specificStorePO.StoreID {
 		t.Fatalf("valid StoreID should be preserved, got %q err=%v", d.StoreID, err)
+	}
+	withReference := validPO()
+	withReference.OrderReference = "  " + strings.Repeat("é", 200) + " " // limit in characters, not bytes
+	if d, err := s.draftFrom(withReference); err != nil || d.OrderReference != strings.Repeat("é", 200) {
+		t.Fatalf("order reference should be trimmed and kept, got %q err=%v", d.OrderReference, err)
 	}
 	two := validPO()
 	two.Items = append(two.Items, POLineInput{VariantID: v2, OrderedQty: 1, UnitCost: 0})

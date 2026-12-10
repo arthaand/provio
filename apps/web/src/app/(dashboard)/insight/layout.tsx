@@ -9,6 +9,8 @@ import "@/features/insight/styles/insight-shell.css";
 // Pages where PROViO hid the branded report footer.
 const NO_FOOTER = ["/insight/profitos", "/insight/profitos/performance"];
 
+const PLAIN_PAGES = ["/insight/revenue-profit", "/insight/heatmap"];
+
 /**
  * PROViO Insight: the PROViO analytics pages inside the SENTRIX shell. Their
  * stylesheet is scoped to .pv-scope so it cannot affect the rest of SENTRIX.
@@ -16,7 +18,7 @@ const NO_FOOTER = ["/insight/profitos", "/insight/profitos/performance"];
 export default function InsightLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   // Enterprise Tailwind pages under /insight render cleanly without legacy .pv-scope overrides.
-  if (pathname === "/insight/revenue-profit" || pathname.startsWith("/insight/revenue-profit/")) {
+  if (PLAIN_PAGES.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
     return <InsightAuthProvider>{children}</InsightAuthProvider>;
   }
   return (

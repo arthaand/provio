@@ -228,10 +228,12 @@ func (s *PurchasingStore) DeleteSupplier(ctx context.Context, merchantID, actorI
 // Purchase orders
 // ---------------------------------------------------------------------------
 
-// EnsurePurchaseOrderStoreSchema applies migration 0045 (idempotent): nullable seller_store_id on purchase_orders.
+// EnsurePurchaseOrderStoreSchema applies migrations 0045 and 0056 (idempotent):
+// nullable seller_store_id and order_reference on purchase_orders.
 func EnsurePurchaseOrderStoreSchema(ctx context.Context, pool *pgxpool.Pool) error {
 	stmts := []string{
 		`ALTER TABLE procure.purchase_orders ADD COLUMN IF NOT EXISTS seller_store_id uuid REFERENCES sentrix.seller_stores (id) ON DELETE SET NULL`,
+		`ALTER TABLE procure.purchase_orders ADD COLUMN IF NOT EXISTS order_reference varchar(200)`,
 		`CREATE INDEX IF NOT EXISTS purchase_orders_store_idx ON procure.purchase_orders (merchant_id, seller_store_id)`,
 	}
 	for _, stmt := range stmts {
@@ -249,7 +251,7 @@ const poSelect = `
 	       to_char(po.order_date, 'YYYY-MM-DD'), to_char(po.expected_delivery_date, 'YYYY-MM-DD'),
 	       po.subtotal::float8, po.discount_amount::float8, po.tax_pct::float8, po.tax_amount::float8,
 	       po.shipping_cost::float8, po.total_amount::float8,
-	       COALESCE(po.attachment_name, ''), po.status, COALESCE(po.notes, ''),
+	       COALESCE(po.order_reference, ''), COALESCE(po.attachment_name, ''), po.status, COALESCE(po.notes, ''),
 	       COALESCE(po.created_by::text, ''), COALESCE(cu.email, ''),
 	       COALESCE(po.approved_by::text, ''), COALESCE(au.email, ''),
 	       po.ordered_at, po.completed_at, po.cancelled_at, po.created_at, po.updated_at
@@ -267,7 +269,7 @@ func scanPO(row pgx.Row) (purchasing.PurchaseOrder, error) {
 		&p.SupplierID, &p.SupplierName, &p.WarehouseID, &p.WarehouseCode,
 		&p.OrderDate, &p.ExpectedDeliveryDate,
 		&p.Subtotal, &p.DiscountAmount, &p.TaxPct, &p.TaxAmount, &p.ShippingCost, &p.TotalAmount,
-		&p.AttachmentName, &p.Status, &p.Notes,
+		&p.OrderReference, &p.AttachmentName, &p.Status, &p.Notes,
 		&p.CreatedBy, &p.CreatedByName, &p.ApprovedBy, &p.ApprovedByName,
 		&p.OrderedAt, &p.CompletedAt, &p.CancelledAt, &p.CreatedAt, &p.UpdatedAt)
 	p.Items, p.History = []purchasing.POLine{}, []purchasing.HistoryEvent{}
@@ -519,12 +521,12 @@ func (s *PurchasingStore) CreatePurchaseOrder(ctx context.Context, merchantID, a
 			INSERT INTO purchase_orders
 			    (id, merchant_id, po_number, seller_store_id, supplier_id, warehouse_id, order_date, expected_delivery_date,
 			     subtotal, discount_amount, tax_pct, tax_amount, shipping_cost, total_amount,
-			     attachment_name, status, notes, created_by)
+			     attachment_name, status, notes, created_by, order_reference)
 			VALUES ($1, $2, $3, NULLIF($4, '')::uuid, $5, $6, $7::date, $8::date, $9, $10, $11, $12, $13, $14,
-			        NULLIF($15, ''), $16, NULLIF($17, ''), $18)`,
+			        NULLIF($15, ''), $16, NULLIF($17, ''), $18, NULLIF($19, ''))`,
 			id, merchantID, number, d.StoreID, d.SupplierID, d.WarehouseID, d.OrderDate, d.ExpectedDeliveryDate,
 			d.Subtotal, d.DiscountAmount, d.TaxPct, d.TaxAmount, d.ShippingCost, d.Total,
-			d.AttachmentName, d.Status, d.Notes, nullStr(actorID)); err != nil {
+			d.AttachmentName, d.Status, d.Notes, nullStr(actorID), d.OrderReference); err != nil {
 			return fmt.Errorf("insert purchase order: %w", err)
 		}
 		if err := insertPOItems(ctx, tx, merchantID, id, d, skus); err != nil {
@@ -609,11 +611,12 @@ func (s *PurchasingStore) UpdatePurchaseOrder(ctx context.Context, merchantID, a
 			    supplier_id = $4, warehouse_id = $5, order_date = $6::date, expected_delivery_date = $7::date,
 			    subtotal = $8, discount_amount = $9, tax_pct = $10, tax_amount = $11, shipping_cost = $12,
 			    total_amount = $13, attachment_name = NULLIF($14, ''), status = $15, notes = NULLIF($16, ''),
+			    order_reference = NULLIF($17, ''),
 			    updated_at = now()
 			WHERE merchant_id = $1 AND id = $2`,
 			merchantID, id, d.StoreID, d.SupplierID, d.WarehouseID, d.OrderDate, d.ExpectedDeliveryDate,
 			d.Subtotal, d.DiscountAmount, d.TaxPct, d.TaxAmount, d.ShippingCost, d.Total,
-			d.AttachmentName, nextStatus, d.Notes); err != nil {
+			d.AttachmentName, nextStatus, d.Notes, d.OrderReference); err != nil {
 			return fmt.Errorf("update purchase order: %w", err)
 		}
 		// An editable order has no receipts (received == 0), so its lines can be replaced wholesale.

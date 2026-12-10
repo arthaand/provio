@@ -141,6 +141,52 @@ func (s *Service) FetchShopeeAds(ctx context.Context, sellerID string, from, to 
 	return out, nil
 }
 
+// ShopeeAdsHourlyDay asks for the hours of one day: the whole shop, and the
+// campaigns that ran on it.
+type ShopeeAdsHourlyDay struct {
+	Date        time.Time
+	CampaignIDs []int64
+}
+
+// ShopeeAdsHourlyResult is the hourly performance of one day.
+type ShopeeAdsHourlyResult struct {
+	Date      time.Time
+	Shop      []shopee.AdsHourMetrics
+	Campaigns map[int64][]shopee.AdsHourMetrics
+}
+
+// FetchShopeeAdsHourly pulls hourly ads performance of one connected shop, day
+// by day, and hands every day to save as soon as it is in, so an interrupted
+// run keeps what it has. It stops at the first error.
+func (s *Service) FetchShopeeAdsHourly(ctx context.Context, sellerID, channelAccountID string, days []ShopeeAdsHourlyDay, save func(ShopeeAdsHourlyResult) error) error {
+	if strings.TrimSpace(channelAccountID) == "" {
+		return ErrAccountNotFound
+	}
+	shop, err := s.findConnectedShopeeShop(ctx, sellerID, channelAccountID)
+	if err != nil {
+		return err
+	}
+	for _, day := range days {
+		res := ShopeeAdsHourlyResult{Date: day.Date}
+		if res.Shop, err = shop.client.GetAllCPCAdsHourlyPerformance(ctx, shop.auth, day.Date); err != nil {
+			return err
+		}
+		if res.Campaigns, err = shop.client.GetProductCampaignHourlyPerformance(ctx, shop.auth, day.CampaignIDs, day.Date); err != nil {
+			return err
+		}
+		if err := save(res); err != nil {
+			return err
+		}
+		// One call per day adds up in a backfill; stay below the shop's rate limit.
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
+	return nil
+}
+
 func (s *Service) findConnectedShopeeShop(ctx context.Context, sellerID, channelAccountID string) (shopeeShop, error) {
 	shops, err := s.connectedShopeeShops(ctx, sellerID)
 	if err != nil {

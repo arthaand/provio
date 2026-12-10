@@ -41,13 +41,14 @@ type CostRow struct {
 // CostFilter: Status ALL | MISSING (no HPP) | SET | DEVIATION (HPP differs
 // over 10% from the last purchase) | NEGATIVE_MARGIN (HPP above selling price).
 type CostFilter struct {
-	Search    string
-	Category  string
-	Status    string
-	Sort      string   // STOCK_VALUE | SKU | ON_HAND | COST | UPDATED
-	StoreRefs []string // empty = all stores; non-empty = store IDs or store_codes
-	Limit     int
-	Offset    int
+	Search     string
+	Category   string
+	Status     string
+	Sort       string   // STOCK_VALUE | SKU | ON_HAND | COST | UPDATED
+	StoreRefs  []string // empty = all stores; non-empty = store IDs or store_codes
+	ProductIDs []string // master products, empty = all
+	Limit      int
+	Offset     int
 }
 
 type costStoreScopeKey struct{}
@@ -146,4 +147,23 @@ type CostRepository interface {
 	// ApplyCostToAll refuses (ErrPrecondition) when the targets belong to
 	// products with different names.
 	ApplyCostToAll(ctx context.Context, merchantID string, in ApplyAllInput) (ApplyAllResult, error)
+}
+
+// StoreProduct is a product that can be chosen for a report.
+type StoreProduct struct {
+	ID       string `json:"id"`
+	SKU      string `json:"sku"`
+	Name     string `json:"name"`
+	ImageURL string `json:"image_url"`
+	Sold30d  int64  `json:"sold_30d"` // units, last 30 days
+}
+
+// StockHealth is the stock position of a merchant now.
+type StockHealth struct {
+	Units       int64 // on hand
+	SKUsInStock int64
+	// SKUs sold in the last 30 days of the reference date that have nothing
+	// available, or run out within two weeks at that pace.
+	SoldOutSKUs int64
+	AtRiskSKUs  int64
 }

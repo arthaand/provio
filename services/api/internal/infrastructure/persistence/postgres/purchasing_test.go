@@ -23,8 +23,8 @@ func newPurchaseEnv(t *testing.T) *purchaseEnv {
 	t.Helper()
 	base := newStockEnv(t)
 	e := &purchaseEnv{stockEnv: base, svc: purchasing.NewService(NewPurchasingStore(base.pool))}
-	if err := EnsurePurchaseCostsSchema(context.Background(), base.pool); err != nil {
-		t.Fatalf("purchase costs schema: %v", err)
+	if err := errors.Join(EnsurePurchaseCostsSchema(context.Background(), base.pool), EnsurePurchaseOrderStoreSchema(context.Background(), base.pool)); err != nil {
+		t.Fatalf("purchase schema: %v", err)
 	}
 	e.creator = seedUser(t, base.syncEnv)
 	e.approver = seedUser(t, base.syncEnv)
@@ -84,21 +84,21 @@ func TestPurchaseOrderToGoodsReceivingPostsLedger(t *testing.T) {
 
 	po, err := e.svc.CreatePurchaseOrder(ctx, e.merchantID, e.creator, purchasing.POInput{
 		SupplierID: sup.ID, WarehouseID: e.main.ID, OrderDate: "2026-12-04", ExpectedDeliveryDate: "2026-12-11",
-		TaxPct: 11, ShippingCost: 10_000, Items: []purchasing.POLineInput{{VariantID: e.variantID, OrderedQty: 10, UnitCost: 5_000}},
+		OrderReference: "1688-2871", TaxPct: 11, ShippingCost: 10_000, Items: []purchasing.POLineInput{{VariantID: e.variantID, OrderedQty: 10, UnitCost: 5_000}},
 	})
 	if err != nil {
 		t.Fatalf("create po: %v", err)
 	}
-	if po.Status != "DRAFT" || !strings.HasPrefix(po.PONumber, "PO-") || po.TotalAmount != 65_500 || po.TaxPct != 11 {
+	if po.Status != "DRAFT" || !strings.HasPrefix(po.PONumber, "PO-") || po.TotalAmount != 65_500 || po.TaxPct != 11 || po.OrderReference != "1688-2871" {
 		t.Fatalf("po = %+v", po)
 	}
 
 	// Edit while draft, then submit.
 	po, err = e.svc.UpdatePurchaseOrder(ctx, e.merchantID, e.creator, po.ID, purchasing.POInput{
 		SupplierID: sup.ID, WarehouseID: e.main.ID, OrderDate: "2026-12-04", ExpectedDeliveryDate: "2026-12-12",
-		TaxPct: 11, Submit: true, Items: []purchasing.POLineInput{{VariantID: e.variantID, OrderedQty: 12, UnitCost: 5_000}},
+		OrderReference: "INV/77", TaxPct: 11, Submit: true, Items: []purchasing.POLineInput{{VariantID: e.variantID, OrderedQty: 12, UnitCost: 5_000}},
 	})
-	if err != nil || po.Status != "PENDING_APPROVAL" || po.Items[0].OrderedQty != 12 {
+	if err != nil || po.Status != "PENDING_APPROVAL" || po.Items[0].OrderedQty != 12 || po.OrderReference != "INV/77" {
 		t.Fatalf("update po: %+v %v", po, err)
 	}
 

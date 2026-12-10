@@ -179,6 +179,18 @@ export function PurchaseOrderDetailView({ poId }: { poId: string }) {
       <div className="grid gap-5 lg:grid-cols-3">
         <FormSection title="Informasi PO">
           <dl className="space-y-2 text-[13px]">
+            <div className="flex justify-between gap-3">
+              <dt className="shrink-0 text-[#64748B]">Referensi Order</dt>
+              <dd className="min-w-0 text-right font-semibold break-words text-[#0F172A]">
+                {/^https?:\/\//i.test(po.orderReference) ? (
+                  <a href={po.orderReference} target="_blank" rel="noopener noreferrer" className="break-all text-[#007AFF] hover:underline">
+                    {po.orderReference}
+                  </a>
+                ) : (
+                  po.orderReference || "—"
+                )}
+              </dd>
+            </div>
             {[
               ["Supplier", po.supplierName],
               ["Peruntukan Store", po.storeId ? `${po.storeCode} — ${po.storeName}` : "Semua Store (Umum)"],
