@@ -9,7 +9,7 @@ import "@/features/insight/styles/insight-shell.css";
 // Pages where PROViO hid the branded report footer.
 const NO_FOOTER = ["/insight/profitos", "/insight/profitos/performance"];
 
-const PLAIN_PAGES = ["/insight/revenue-profit", "/insight/heatmap"];
+const PLAIN_PAGES = ["/insight/revenue-profit", "/insight/heatmap", "/insight/product-trends"];
 
 /**
  * PROViO Insight: the PROViO analytics pages inside the SENTRIX shell. Their

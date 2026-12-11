@@ -22,8 +22,11 @@ self.addEventListener("activate", (event) => {
       for (const key of await caches.keys()) {
         if (key.startsWith("provio-") && key !== CACHE) await caches.delete(key);
       }
-      // Lets the page request start while this worker wakes up.
-      if (self.registration.navigationPreload) await self.registration.navigationPreload.enable();
+      // Never enable navigation preload: for the /api/ pages this worker leaves to the
+      // browser it sends every request twice, and the second Google or Shopee callback
+      // is refused because its code is used. Earlier versions enabled it, and the browser
+      // remembers that until it is switched off.
+      if (self.registration.navigationPreload) await self.registration.navigationPreload.disable();
       await self.clients.claim();
     })(),
   );
@@ -41,7 +44,7 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(
     (async () => {
       try {
-        return (await event.preloadResponse) || (await fetch(request));
+        return await fetch(request);
       } catch {
         return (await caches.match(OFFLINE)) ?? Response.error();
       }

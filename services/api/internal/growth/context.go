@@ -12,6 +12,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"sentrix/api/internal/application/channelintegration"
+
+	"sentrix/api/internal/domain/settlement"
 )
 
 // ============================================================================
@@ -495,19 +497,19 @@ func (m *Module) BuildUnifiedContexts(ctx context.Context, merchantID, storeFilt
 				itemsAttributed = int(math.Round(u.Insight.AdRevenue / u.Insight.SellingPrice))
 			}
 			u.Insight.GrossProfit = math.Round(u.Insight.AdRevenue - (float64(itemsAttributed) * u.Procure.FinalHPP))
-			u.Insight.ContributionProfit = math.Round(u.Insight.AdRevenue*contribMarginRatio)
-			u.Insight.ActualAdProfit = math.Round(u.Insight.ContributionProfit - u.Insight.AdSpend)
+			u.Insight.ContributionProfit = math.Round(u.Insight.AdRevenue * contribMarginRatio)
+			u.Insight.ActualAdProfit = math.Round(u.Insight.ContributionProfit - settlement.AdsCost(u.Insight.AdSpend))
 			u.Insight.NetProfit = u.Insight.ActualAdProfit
 			if u.Insight.AdRevenue > 0 {
 				u.Insight.ProfitMarginPct = math.Round((u.Insight.ActualAdProfit/u.Insight.AdRevenue)*10000) / 100
 			}
 			if contribMarginRatio > 0.01 {
-				u.Insight.BreakevenROAS = math.Round((1.0/contribMarginRatio)*100) / 100
+				u.Insight.BreakevenROAS = breakEvenROAS(contribMarginRatio)
 			} else {
 				u.Insight.BreakevenROAS = 99.99
 			}
 			if u.Insight.AdSpend > 0 {
-				u.Insight.AdvertisingROI = math.Round(((u.Insight.ActualAdProfit)/u.Insight.AdSpend)*10000) / 100
+				u.Insight.AdvertisingROI = math.Round((u.Insight.ActualAdProfit/settlement.AdsCost(u.Insight.AdSpend))*10000) / 100
 			}
 		}
 

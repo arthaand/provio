@@ -169,7 +169,7 @@ func TestRender(t *testing.T) {
 	if !strings.HasPrefix(msg.Subject, "[TES] Harian") || !strings.Contains(msg.Text, "Revenue Bersih: Rp1.000.000 (+25,0%) - setelah diskon") {
 		t.Errorf("subject %q, text:\n%s", msg.Subject, msg.Text)
 	}
-	for _, want := range []string{"- Potongan Biaya Marketplace −Rp200.000 [20,0%]\n   - Komisi −Rp150.000 [15,0%]\n", "- Refund Rp0 [0,0%]\n", "- Laba Bersih Operasional −Rp200.000 [−20,0%]\n", "- Gaji Rp2\n- Sewa Rp1\n"} {
+	for _, want := range []string{"- Potongan Biaya Marketplace −Rp200.000 [20,0%]\n   - Biaya Administrasi −Rp150.000 [15,0%]\n", "- Refund Rp0 [0,0%]\n", "- Laba Bersih Operasional −Rp200.000 [−20,0%]\n", "- Gaji Rp2\n- Sewa Rp1\n"} {
 		if !strings.Contains(msg.Text, want) {
 			t.Errorf("text misses %q:\n%s", want, msg.Text)
 		}

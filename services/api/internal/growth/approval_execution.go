@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"sentrix/api/internal/domain/settlement"
 )
 
 // ============================================================================
@@ -112,15 +114,15 @@ func (m *Module) loadApprovalHistory(ctx context.Context, merchantID, approvalID
 
 // checkLiveDrift compares the snapshot digest captured when the recommendation was
 // created against live Sentrix inventory & Procure HPP (Section 9 & 11).
-func (m *Module) checkLiveDrift(ctx context.Context, merchantID, recID string) ( drifted bool, reason string, liveSummary map[string]any ) {
+func (m *Module) checkLiveDrift(ctx context.Context, merchantID, recID string) (drifted bool, reason string, liveSummary map[string]any) {
 	policy, _ := m.GetPolicy(ctx, merchantID)
 	var (
-		recType    string
-		prodID     string
-		varID      string
-		expiresAt  time.Time
-		digestRaw  []byte
-		lastReval  *time.Time
+		recType   string
+		prodID    string
+		varID     string
+		expiresAt time.Time
+		digestRaw []byte
+		lastReval *time.Time
 	)
 	err := m.pool.QueryRow(ctx, `
 		SELECT
@@ -878,9 +880,9 @@ func (m *Module) upsertPerformanceEvaluationTx(
 
 	marginRatio := 0.25
 	if rec.BreakevenROAS != nil && *rec.BreakevenROAS > 1.0 {
-		marginRatio = 1.0 / (*rec.BreakevenROAS)
+		marginRatio = settlement.AdsCost(1) / *rec.BreakevenROAS
 	}
-	profitBefore := math.Round(revBefore*marginRatio - spendBefore)
+	profitBefore := math.Round(revBefore*marginRatio - settlement.AdsCost(spendBefore))
 	profitAfter := math.Round(rec.ExpectedAdProfit)
 	spendAfter := math.Round(rec.ExpectedAdSpend)
 	revAfter := math.Round(rec.ExpectedRevenue)

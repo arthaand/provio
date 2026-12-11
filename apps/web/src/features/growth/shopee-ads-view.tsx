@@ -209,7 +209,7 @@ function ShopeeAdsBody() {
                       {c.procure_available ? (
                         <>
                           <p className="font-semibold">{formatRupiah(c.final_hpp)}</p>
-                          <p className="text-[11px] text-slate-500">
+                          <p className="text-[11px] text-slate-500" title="BE: ROAS minimal agar margin menutup iklan dan PPN 11%">
                             Margin {c.contribution_margin_pct.toFixed(1)}% · BE {c.breakeven_roas.toFixed(2)}x
                           </p>
                         </>

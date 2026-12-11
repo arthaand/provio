@@ -134,6 +134,17 @@ type FinanceOverview = {
   net_margin_pct: number;
   /** Deductions Shopee will still make; not in the figures above. */
   upcoming?: { orders: number; affiliate: number; shipping_program: number; sample: number };
+  /** Seller Center's sales for the same days and what separates it from net_sales. */
+  shopee_sales?: {
+    orders: number;
+    sales: number;
+    cancelled: number;
+    cancelled_orders: number;
+    reasons: { reason: string; orders: number; amount: number }[];
+    other_channels: number;
+    other_orders: number;
+    adjustment: number;
+  };
   missing_hpp_skus_count: number;
   missing_hpp_units_count: number;
   missing_hpp_orders_count: number;
@@ -157,6 +168,20 @@ type ProfitSettlement = {
   net_sales: number;
   cogs: number;
   marketplace_fees: number;
+  order_status: string;
+  commission_fee: number;
+  service_fee: number;
+  transaction_fee: number;
+  shipping_fee: number;
+  shipping_rebate: number;
+  return_shipping_fee: number;
+  /** Includes the five below it. */
+  other_charges: number;
+  processing_fee: number;
+  tax_withheld: number;
+  affiliate_fee: number;
+  shipping_program_fee: number;
+  seller_voucher: number;
   allocated_ad_spend: number;
   /** That day's ad spend on the order's products, shared by that many orders. */
   ad_product_spend: number;
@@ -174,6 +199,31 @@ function returnOnHPP(profit: number, cogs: number): string {
   return `${((profit / cogs) * 100).toLocaleString("id-ID", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
 }
 
+/** What marketplace_fees of an order consists of, under the names the P&L uses. */
+function orderFees(row: ProfitSettlement): { label: string; value: number }[] {
+  const other =
+    row.other_charges - row.processing_fee - row.tax_withheld - row.affiliate_fee - row.shipping_program_fee - row.seller_voucher;
+  return [
+    { label: "Biaya Administrasi", value: row.commission_fee },
+    { label: "Biaya Layanan (program)", value: row.service_fee },
+    { label: "Biaya Transaksi (pembayaran)", value: row.transaction_fee },
+    { label: "Ongkir ditanggung seller", value: Math.max(0, row.shipping_fee - row.shipping_rebate) },
+    { label: "Ongkir Retur", value: row.return_shipping_fee },
+    { label: "Komisi Affiliate", value: row.affiliate_fee },
+    { label: "Program Hemat Biaya Kirim", value: row.shipping_program_fee },
+    { label: "Proses Pesanan", value: row.processing_fee },
+    { label: "Pajak", value: row.tax_withheld },
+    { label: "Voucher Toko", value: row.seller_voucher },
+    { label: other < 0 ? "Kompensasi & penyesuaian" : "Biaya Lainnya", value: other },
+  ].filter((f) => Math.abs(f.value) >= 1);
+}
+
+/** Shopee charges these only days after the sale, so an open order may still get them. */
+function feesToCome(row: ProfitSettlement): string[] {
+  if (!row.channel.toLowerCase().includes("shopee") || row.order_status === "COMPLETED" || row.order_status === "TO_RETURN") return [];
+  return [...(row.affiliate_fee ? [] : ["Komisi Affiliate"]), ...(row.shipping_program_fee ? [] : ["Program Hemat Biaya Kirim"])];
+}
+
 type ProfitSettlementPage = {
   items: ProfitSettlement[];
   total: number;
@@ -181,6 +231,71 @@ type ProfitSettlementPage = {
   /** Spent on products nobody ordered that day: part of the period's costs, of no order. */
   ads_without_orders: number;
 };
+
+const CANCEL_REASONS: Record<string, string> = {
+  OUT_OF_STOCK: "Stok habis",
+  NOT_SHIPPED: "Tidak dikirim tepat waktu",
+  BUYER: "Dibatalkan pembeli",
+  FAILED_DELIVERY: "Gagal kirim atau paket hilang",
+  OTHER: "Lainnya",
+};
+
+/** Why Seller Center shows more sales than PROViO does. */
+function ShopeeSalesBox({ sales, refund, net }: { sales: NonNullable<FinanceOverview["shopee_sales"]>; refund: number; net: number }) {
+  const ours = sales.reasons.filter((r) => r.reason === "OUT_OF_STOCK" || r.reason === "NOT_SHIPPED");
+  const line = "flex items-center justify-between gap-2";
+  return (
+    <div className="mt-2 rounded-xl border border-[#E2E8F0] px-3 py-2.5 text-[12.5px] text-[#475569]">
+      <p className="mb-1 font-bold text-[#0F172A]">Cocokkan dengan Shopee</p>
+      <div className={line}>
+        <span>Penjualan versi Shopee ({formatNumber(sales.orders)} pesanan)</span>
+        <span className="shrink-0 font-mono">{formatIDR(sales.sales)}</span>
+      </div>
+      <div className={cn(line, "mt-0.5")}>
+        <span>Pesanan batal ({formatNumber(sales.cancelled_orders)} pesanan)</span>
+        <span className="shrink-0 font-mono">{formatIDR(-sales.cancelled || 0)}</span>
+      </div>
+      {sales.reasons.map((r) => (
+        <div key={r.reason} className={cn(line, "mt-0.5 pl-3 text-[12px] text-[#64748B]")}>
+          <span>
+            {CANCEL_REASONS[r.reason] ?? r.reason} ({formatNumber(r.orders)})
+          </span>
+          <span className="shrink-0 font-mono">{formatIDR(-r.amount || 0)}</span>
+        </div>
+      ))}
+      {sales.other_orders > 0 && (
+        <div className={cn(line, "mt-0.5")}>
+          <span>Penjualan di luar Shopee ({formatNumber(sales.other_orders)} pesanan)</span>
+          <span className="shrink-0 font-mono">{formatIDR(sales.other_channels)}</span>
+        </div>
+      )}
+      {Math.abs(sales.adjustment) >= 1 && (
+        <div className={cn(line, "mt-0.5")}>
+          <span>Diskon tingkat pesanan &amp; penyesuaian</span>
+          <span className="shrink-0 font-mono">{formatIDR(sales.adjustment)}</span>
+        </div>
+      )}
+      <div className={cn(line, "mt-0.5")}>
+        <span>Refund</span>
+        <span className="shrink-0 font-mono">{formatIDR(-refund || 0)}</span>
+      </div>
+      <div className={cn(line, "mt-1.5 font-bold text-[#0F172A]")}>
+        <span>Penjualan Bersih PROViO</span>
+        <span className="shrink-0 font-mono">{formatIDR(net)}</span>
+      </div>
+      {ours.length > 0 && (
+        <p className="mt-1.5 text-[11.5px] leading-relaxed text-[#B45309]">
+          {formatNumber(ours.reduce((n, r) => n + r.orders, 0))} pesanan senilai {formatIDR(ours.reduce((n, r) => n + r.amount, 0))} batal karena stok
+          habis atau terlambat dikirim.
+        </p>
+      )}
+      <p className="mt-1.5 text-[11.5px] leading-relaxed text-[#64748B]">
+        Shopee ikut menghitung pesanan yang sudah dibayar atau COD lalu batal. Samakan tanggalnya saat membandingkan: &ldquo;30 hari terakhir&rdquo; di
+        Shopee berakhir kemarin, di PROViO termasuk hari ini.
+      </p>
+    </div>
+  );
+}
 
 export default function FinanceOverviewPage() {
   const me = useSession();
@@ -351,7 +466,8 @@ export default function FinanceOverviewPage() {
     if (profitHoverTimeout.current !== null) window.clearTimeout(profitHoverTimeout.current);
     const rect = target.getBoundingClientRect();
     const width = 320;
-    const height = 396;
+    // Grows with the fee lines; the pop-up itself never exceeds the window and scrolls.
+    const height = Math.min(window.innerHeight - 24, 396 + orderFees(row).length * 21 + (feesToCome(row).length > 0 ? 38 : 0));
     const left = Math.max(12, Math.min(rect.right - width, window.innerWidth - width - 12));
     const top = rect.top > height + 20
       ? rect.top - height - 12
@@ -544,9 +660,9 @@ export default function FinanceOverviewPage() {
     if (!ov) return [];
     const base = Math.max(1, ov.net_sales);
     const fees: { key: string; label: string; value: number; later?: number }[] = [
-      { key: "commission", label: "Komisi", value: ov.commission_fees },
-      { key: "service", label: "Layanan", value: ov.service_fees },
-      { key: "transaction", label: "Transaksi", value: ov.transaction_fees },
+      { key: "commission", label: "Biaya Administrasi", value: ov.commission_fees },
+      { key: "service", label: "Biaya Layanan (program)", value: ov.service_fees },
+      { key: "transaction", label: "Biaya Transaksi (pembayaran)", value: ov.transaction_fees },
       { key: "shipping", label: "Ongkir ditanggung seller", value: ov.shipping_net_cost },
       { key: "return_shipping", label: "Ongkir Retur", value: ov.return_shipping_cost },
       // Always listed: Shopee charges these two days after the sale, so Rp 0 may not last.
@@ -891,7 +1007,7 @@ export default function FinanceOverviewPage() {
                   <div className="mt-4 grid grid-cols-2 gap-y-3 border-t border-white/20 pt-4 sm:grid-cols-4 sm:divide-x sm:divide-white/20">
                     <div className="px-3 sm:pl-0"><div className="flex items-center gap-2 text-xl font-extrabold tabular-nums"><ShoppingCart className="h-5 w-5 text-cyan-100" />{formatNumber(ov?.total_orders ?? 0)}</div><p className="mt-1 text-xs text-blue-50">Transaksi</p></div>
                     <div className="px-3"><div className="text-sm font-extrabold tabular-nums sm:text-base">{formatIDRCompact(ov?.net_sales ?? 0)}</div><p className="mt-1 text-xs text-blue-50">Penjualan bersih</p></div>
-                    <div className="px-3"><div className="text-sm font-extrabold tabular-nums sm:text-base">{formatIDRCompact(ov?.net_operating_profit ?? 0)}</div><p className="mt-1 text-xs text-blue-50">Laba operasional</p></div>
+                    <div className="px-3"><div className="text-sm font-extrabold tabular-nums sm:text-base">{formatIDRCompact(ov?.cogs ?? 0)}</div><p className="mt-1 text-xs text-blue-50">HPP (Modal)</p></div>
                     <div className="px-3" title="Laba bersih ÷ HPP"><div className="text-sm font-extrabold tabular-nums sm:text-base">{returnOnHPP(ov?.net_operating_profit ?? 0, ov?.cogs ?? 0)}</div><p className="mt-1 text-xs text-blue-50">Return on HPP</p></div>
                   </div>
                 </div>
@@ -969,7 +1085,7 @@ export default function FinanceOverviewPage() {
           }}
           onMouseLeave={() => setProfitHover(null)}
           style={{ left: profitHover.left, top: profitHover.top, width: 320 }}
-          className="fixed z-[120] overflow-hidden rounded-2xl border border-violet-100 bg-white shadow-[0_18px_55px_rgba(49,30,100,0.24)] ring-1 ring-black/5"
+          className="fixed z-[120] max-h-[calc(100vh-24px)] overflow-y-auto rounded-2xl border border-violet-100 bg-white shadow-[0_18px_55px_rgba(49,30,100,0.24)] ring-1 ring-black/5"
         >
           <div className="bg-gradient-to-r from-violet-700 via-violet-600 to-indigo-600 px-4 py-3 text-white">
             <div className="flex items-center gap-2.5">
@@ -987,7 +1103,19 @@ export default function FinanceOverviewPage() {
               ...(profitHover.row.per_order_costs > 0 ? [["Biaya per pesanan", profitHover.row.per_order_costs]] : []),
               ["Bagian gaji & biaya tetap", profitHover.row.allocated_operating_costs - (profitHover.row.per_order_costs ?? 0)],
             ].map(([label, amount]) => (
-              <div key={String(label)} className="flex items-center justify-between gap-3"><span className="flex items-center gap-1.5 text-slate-500"><span className="flex h-4 w-4 items-center justify-center rounded-full bg-rose-50 text-[11px] font-bold text-rose-500">−</span>{label}</span><span className="font-mono font-semibold tabular-nums text-slate-700">{formatIDR(Number(amount ?? 0))}</span></div>
+              <div key={String(label)}>
+                <div className="flex items-center justify-between gap-3"><span className="flex items-center gap-1.5 text-slate-500"><span className="flex h-4 w-4 items-center justify-center rounded-full bg-rose-50 text-[11px] font-bold text-rose-500">−</span>{label}</span><span className="font-mono font-semibold tabular-nums text-slate-700">{formatIDR(Number(amount ?? 0))}</span></div>
+                {label === "Biaya marketplace" && (
+                  <div className="ml-2 mt-1.5 space-y-1 border-l-2 border-slate-200 pl-3 text-[11px] text-slate-500">
+                    {orderFees(profitHover.row).map((f) => (
+                      <div key={f.label} className="flex items-center justify-between gap-3"><span>{f.label}</span><span className="font-mono tabular-nums">{formatIDR(f.value)}</span></div>
+                    ))}
+                    {feesToCome(profitHover.row).length > 0 && (
+                      <p className="leading-relaxed text-amber-700">{feesToCome(profitHover.row).join(" dan ")} bisa menyusul.</p>
+                    )}
+                  </div>
+                )}
+              </div>
             ))}
             <p className="pl-5.5 text-[11px] leading-relaxed text-slate-500">
               {profitHover.row.ad_product_spend > 0
@@ -1280,6 +1408,7 @@ export default function FinanceOverviewPage() {
                 </p>
               </div>
             )}
+            {ov?.shopee_sales && <ShopeeSalesBox sales={ov.shopee_sales} refund={ov.refund_total} net={ov.net_sales} />}
           </div>
 
           {(ov?.category_breakdown?.length ?? 0) > 0 && (
@@ -1594,7 +1723,7 @@ export default function FinanceOverviewPage() {
                                 Item pesanan belum terhubung ke varian master katalog.
                               </p>
                               <Link
-                                href="/sync-hub/sku-mappings"
+                                href="/sync/sku-mapping"
                                 className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#F59E0B]/50 bg-white px-2.5 text-[11.5px] font-bold text-[#92400E] transition hover:bg-[#FEF3C7]"
                               >
                                 <span>Petakan Master SKU</span>

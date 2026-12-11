@@ -10,37 +10,39 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"sentrix/api/internal/domain/settlement"
 )
 
 type generatedCandidate struct {
-	Ctx                  UnifiedIntelligenceContext
-	RecType              string
-	ActionType           string
-	OperationCode        string
-	Priority             string
-	RiskLevel            string
-	ConfidencePct        float64
-	InsightUsed          bool
-	ProcureUsed          bool
-	SentricUsed          bool
-	CurrentDailyBudget   float64
-	ProposedDailyBudget  float64
-	BudgetDeltaPct       float64
-	ExpectedAdSpend      float64
-	ExpectedRevenue      float64
-	ExpectedAdProfit     float64
-	ExpectedProfitDelta  float64
-	BusinessProblem      string
-	RootCause            string
-	Opportunity          string
-	ProposedAction       string
-	ExpectedImpact       string
-	RiskAssessment       string
-	InventoryImpact      string
-	GuardrailNotes       string
-	CurrentConfig        map[string]any
-	ProposedConfig       map[string]any
-	Score                float64
+	Ctx                 UnifiedIntelligenceContext
+	RecType             string
+	ActionType          string
+	OperationCode       string
+	Priority            string
+	RiskLevel           string
+	ConfidencePct       float64
+	InsightUsed         bool
+	ProcureUsed         bool
+	SentricUsed         bool
+	CurrentDailyBudget  float64
+	ProposedDailyBudget float64
+	BudgetDeltaPct      float64
+	ExpectedAdSpend     float64
+	ExpectedRevenue     float64
+	ExpectedAdProfit    float64
+	ExpectedProfitDelta float64
+	BusinessProblem     string
+	RootCause           string
+	Opportunity         string
+	ProposedAction      string
+	ExpectedImpact      string
+	RiskAssessment      string
+	InventoryImpact     string
+	GuardrailNotes      string
+	CurrentConfig       map[string]any
+	ProposedConfig      map[string]any
+	Score               float64
 }
 
 func formatIDR(v float64) string {
@@ -102,11 +104,11 @@ func evaluateCampaignContext(u UnifiedIntelligenceContext, rule AutomationRule, 
 	baseConf = math.Min(98, baseConf)
 
 	curConfig := map[string]any{
-		"campaign_id":   u.ExternalCampaignID,
-		"status":        u.CampaignStatus,
-		"daily_budget":  curBudget,
-		"bidding_mode":  u.BiddingMode,
-		"placement":     u.Placement,
+		"campaign_id":  u.ExternalCampaignID,
+		"status":       u.CampaignStatus,
+		"daily_budget": curBudget,
+		"bidding_mode": u.BiddingMode,
+		"placement":    u.Placement,
 	}
 
 	// -------------------------------------------------------------------------
@@ -138,7 +140,7 @@ func evaluateCampaignContext(u UnifiedIntelligenceContext, rule AutomationRule, 
 			ExpectedAdSpend:     0,
 			ExpectedRevenue:     0,
 			ExpectedAdProfit:    0,
-			ExpectedProfitDelta: math.Round(savedSpend),
+			ExpectedProfitDelta: math.Round(settlement.AdsCost(savedSpend)),
 			BusinessProblem:     fmt.Sprintf("Kampanye '%s' masih berstatus ONGOING padahal Available Stock di gudang PROViO Sentrix adalah 0 pcs.", u.CampaignName),
 			RootCause:           fmt.Sprintf("Stok fisik terpakai/tereservasi habis (On-Hand %d pcs, Reserved %d pcs, Available 0 pcs).%s", u.Sentrix.OnHandStock, u.Sentrix.ReservedStock, incomingNote),
 			Opportunity:         fmt.Sprintf("Menghentikan pemborosan biaya iklan sia-sia sebesar ~%s selama 14 hari ke depan sampai stok diterima gudang.", formatIDR(savedSpend)),
@@ -159,8 +161,8 @@ func evaluateCampaignContext(u UnifiedIntelligenceContext, rule AutomationRule, 
 			(u.Insight.ROAS > 0 && u.Insight.ROAS < rule.MinROAS*0.55 && u.Insight.AdSpend >= 100000)
 		if severeLoss && isOngoing {
 			lossPrevented := math.Abs(u.Insight.ActualAdProfit)
-			if lossPrevented < u.Insight.AdSpend*0.5 {
-				lossPrevented = u.Insight.AdSpend * 0.6
+			if lossPrevented < settlement.AdsCost(u.Insight.AdSpend)*0.5 {
+				lossPrevented = settlement.AdsCost(u.Insight.AdSpend) * 0.6
 			}
 			problem := fmt.Sprintf("Kampanye membakar biaya iklan %s dengan ROAS %.2fx jauh di bawah ambang sehat.", formatIDR(u.Insight.AdSpend), u.Insight.ROAS)
 			cause := fmt.Sprintf("Konversi iklan rendah (%d pesanan dari %d klik, CVR %.2f%%) sehingga pendapatan iklan (%s) tidak menutup biaya klik.", u.Insight.AdOrders, u.Insight.Clicks, u.Insight.ConversionRate, formatIDR(u.Insight.AdRevenue))
@@ -219,7 +221,7 @@ func evaluateCampaignContext(u UnifiedIntelligenceContext, rule AutomationRule, 
 		deltaPct := math.Round(((newBudget-curBudget)/curBudget)*1000) / 10
 		projSpend := newBudget * horizon
 		projRev := projSpend * math.Max(u.Insight.ROAS, 1.5)
-		projProfit := projRev*(u.Insight.ContributionMarginPct/100.0) - projSpend
+		projProfit := projRev*(u.Insight.ContributionMarginPct/100.0) - settlement.AdsCost(projSpend)
 		curProjProfit := (curBudget*horizon)*u.Insight.ROAS*(u.Insight.ContributionMarginPct/100.0) - (curBudget * horizon)
 		return generatedCandidate{
 			Ctx:                 u,
@@ -480,7 +482,7 @@ func evaluateCampaignContext(u UnifiedIntelligenceContext, rule AutomationRule, 
 		}
 		discountedPrice := u.Insight.SellingPrice * (1.0 - promoDiscountPct/100.0)
 		feeAfterPromo := discountedPrice * (u.Insight.EffectivePlatformFeePct / 100.0)
-		adCostPerUnit := discountedPrice * (estAdCostPct / 100.0)
+		adCostPerUnit := settlement.AdsCost(discountedPrice * (estAdCostPct / 100.0))
 		netUnitAfterPromoAndAds := discountedPrice - u.Procure.FinalHPP - feeAfterPromo - adCostPerUnit
 		postPromoMarginPct := 0.0
 		if discountedPrice > 0 {
@@ -541,7 +543,7 @@ func estimateProfit(u UnifiedIntelligenceContext, spend, rev float64) float64 {
 	if u.Procure.Meta.Available && u.Insight.SellingPrice > 0 {
 		marginRatio = u.Insight.ContributionMarginPct / 100.0
 	}
-	return rev*marginRatio - spend
+	return rev*marginRatio - settlement.AdsCost(spend)
 }
 
 func inventorySummaryText(u UnifiedIntelligenceContext) string {

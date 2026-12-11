@@ -22,7 +22,8 @@ type OrderReturnView struct {
 	QtyExpected   int        `json:"qty_expected"`
 	QtySellable   int        `json:"qty_sellable"`
 	QtyDamaged    int        `json:"qty_damaged"`
-	Status        string     `json:"status"` // AWAITING | RECEIVED | CLOSED
+	Status        string     `json:"status"`     // AWAITING | RECEIVED | CLOSED
+	AddsStock     bool       `json:"adds_stock"` // false: the opening stock has these goods already
 	Note          string     `json:"note"`
 	HandledBy     string     `json:"handled_by"`
 	HandledAt     *time.Time `json:"handled_at"`

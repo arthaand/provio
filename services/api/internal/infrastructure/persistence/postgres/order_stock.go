@@ -21,7 +21,7 @@ import (
 //	order shipped (SHIPPED … TO_RETURN) → SALES_COMMIT     on_hand −= qty, reserved −= qty
 //	order cancelled before shipping  → RESERVATION_RELEASE reserved −= qty
 //	cancelled after a legacy commit  → reversal (stock returned at once)
-//	returned / failed delivery        → order_returns AWAITING; stock comes back
+//	returned / refunded / failed delivery → order_returns AWAITING; stock comes back
 //	                                    when the goods are received (F-05)
 //
 // Every step is idempotent: the ledger allows one SALES_RESERVATION and one
@@ -323,6 +323,41 @@ func (s *OrderStockStore) Apply(ctx context.Context, merchantID string) (OrderSt
 		return res, fmt.Errorf("open returns: %w", err)
 	}
 	res.ReturnsOpened = int(tag.RowsAffected())
+
+	// 7. Refunded orders the channel completed without ever calling them a return: the
+	//    goods may be back, so they await receipt too. A partial refund counts when the
+	//    buyer sent something back. Orders completed before the baseline are in the
+	//    opening stock: receiving them corrects their cost only.
+	tag, err = s.pool.Exec(ctx, `
+		INSERT INTO order_returns
+		    (id, merchant_id, order_id, variant_id, warehouse_id, channel_code, order_sn, source, qty_expected, commit_entry_id, adds_stock)
+		SELECT uuid_generate_v7(), o.merchant_id, o.id, l.variant_id, COALESCE(c.warehouse_id, w.id), sc.code,
+		       o.external_order_sn, 'RETURN', l.qty, c.id,
+		       c.id IS NOT NULL OR COALESCE(o.status_updated_at, o.completed_at, o.order_date) >= $2
+		FROM marketplace_fee_details f
+		JOIN orders o ON o.id = f.order_id AND o.merchant_id = f.merchant_id
+		JOIN sales_channels sc ON sc.id = o.sales_channel_id
+		JOIN LATERAL (
+		    SELECT SUM(oi.quantity * COALESCE(oi.deal_price, 0)) AS amount
+		    FROM order_items oi WHERE oi.order_id = o.id AND oi.merchant_id = o.merchant_id) sold ON true
+		JOIN LATERAL (
+		    SELECT oi.variant_id, SUM(oi.quantity)::int AS qty
+		    FROM order_items oi
+		    WHERE oi.order_id = o.id AND oi.merchant_id = o.merchant_id
+		      AND oi.variant_id IS NOT NULL AND oi.quantity > 0
+		    GROUP BY oi.variant_id) l ON true
+		LEFT JOIN inventory_ledger c
+		       ON c.merchant_id = o.merchant_id AND c.reference_type = 'MARKETPLACE_ORDER'
+		      AND c.movement_type = 'SALES_COMMIT' AND c.reference_id = o.id::text AND c.variant_id = l.variant_id
+		LEFT JOIN warehouses w ON w.id = o.warehouse_id AND w.merchant_id = o.merchant_id
+		WHERE f.merchant_id = $1 AND f.refund_amount > 0 AND o.order_status = 'COMPLETED'
+		  AND (f.refund_amount >= sold.amount - 1 OR COALESCE(f.reverse_shipping_fee, 0) > 0)
+		  AND NOT EXISTS (SELECT 1 FROM inventory_ledger rv WHERE rv.reverses_entry_id = c.id)
+		ON CONFLICT (merchant_id, order_id, variant_id) DO NOTHING`, merchantID, since)
+	if err != nil {
+		return res, fmt.Errorf("open refunded orders: %w", err)
+	}
+	res.ReturnsOpened += int(tag.RowsAffected())
 
 	for v := range changed {
 		res.VariantIDs = append(res.VariantIDs, v)

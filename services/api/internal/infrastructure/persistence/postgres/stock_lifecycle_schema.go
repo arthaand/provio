@@ -10,9 +10,20 @@ import (
 //go:embed stock_lifecycle_0030.sql
 var stockLifecycleSchema string
 
-// EnsureStockLifecycleSchema applies migration 0030 (idempotent): returns,
-// sync quarantine and the order event queue.
+//go:embed return_adds_stock_0066.sql
+var returnAddsStockSchema string
+
+// EnsureStockLifecycleSchema applies migrations 0030 and 0066 (idempotent):
+// returns, sync quarantine and the order event queue.
 func EnsureStockLifecycleSchema(ctx context.Context, pool *pgxpool.Pool) error {
-	_, err := pool.Exec(ctx, stockLifecycleSchema)
+	if _, err := pool.Exec(ctx, stockLifecycleSchema); err != nil {
+		return err
+	}
+	var done bool // an ALTER would lock the table at every start
+	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM information_schema.columns
+		WHERE table_schema = 'sentrix' AND table_name = 'order_returns' AND column_name = 'adds_stock')`).Scan(&done); err != nil || done {
+		return err
+	}
+	_, err := pool.Exec(ctx, returnAddsStockSchema)
 	return err
 }

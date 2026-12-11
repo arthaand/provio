@@ -27,7 +27,7 @@ const orderReturnSelect = `
 	       t.variant_id::text, v.sku, COALESCE(p.name, ''),
 	       COALESCE(NULLIF(v.variant_name, ''), v.attributes->>'variation', ''),
 	       COALESCE(t.warehouse_id::text, ''), COALESCE(w.code, ''),
-	       t.qty_expected, t.qty_sellable, t.qty_damaged, t.status,
+	       t.qty_expected, t.qty_sellable, t.qty_damaged, t.status, t.adds_stock,
 	       COALESCE(t.note, ''), COALESCE(t.handled_by, ''), t.handled_at, o.order_status, t.created_at
 	FROM order_returns t
 	JOIN orders o ON o.id = t.order_id AND o.merchant_id = t.merchant_id
@@ -39,7 +39,7 @@ func scanOrderReturn(row pgx.Row) (repositories.OrderReturnView, error) {
 	var r repositories.OrderReturnView
 	err := row.Scan(&r.ID, &r.OrderID, &r.OrderSN, &r.ChannelCode, &r.Source,
 		&r.VariantID, &r.SKU, &r.ProductName, &r.VariantName, &r.WarehouseID, &r.WarehouseCode,
-		&r.QtyExpected, &r.QtySellable, &r.QtyDamaged, &r.Status,
+		&r.QtyExpected, &r.QtySellable, &r.QtyDamaged, &r.Status, &r.AddsStock,
 		&r.Note, &r.HandledBy, &r.HandledAt, &r.OrderStatus, &r.CreatedAt)
 	return r, err
 }
@@ -73,34 +73,34 @@ func (s *OrderReturnStore) get(ctx context.Context, q querier, merchantID, id st
 }
 
 // lockAwaiting locks an AWAITING return line.
-func lockAwaiting(ctx context.Context, tx pgx.Tx, merchantID, id string) (variantID, warehouseID, orderSN string, expected int, err error) {
+func lockAwaiting(ctx context.Context, tx pgx.Tx, merchantID, id string) (variantID, warehouseID, orderSN string, expected int, addsStock bool, err error) {
 	var status string
 	err = tx.QueryRow(ctx, `
-		SELECT status, variant_id::text, COALESCE(warehouse_id::text, ''), order_sn, qty_expected
+		SELECT status, variant_id::text, COALESCE(warehouse_id::text, ''), order_sn, qty_expected, adds_stock
 		FROM order_returns WHERE id = $1 AND merchant_id = $2 FOR UPDATE`, id, merchantID).
-		Scan(&status, &variantID, &warehouseID, &orderSN, &expected)
+		Scan(&status, &variantID, &warehouseID, &orderSN, &expected, &addsStock)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", "", "", 0, repositories.ErrNotFound
+		return "", "", "", 0, false, repositories.ErrNotFound
 	}
 	if err != nil {
-		return "", "", "", 0, err
+		return "", "", "", 0, false, err
 	}
 	if status != "AWAITING" {
-		return "", "", "", 0, fmt.Errorf("%w: return is already %s", repositories.ErrConflict, status)
+		return "", "", "", 0, false, fmt.Errorf("%w: return is already %s", repositories.ErrConflict, status)
 	}
-	return variantID, warehouseID, orderSN, expected, nil
+	return variantID, warehouseID, orderSN, expected, addsStock, nil
 }
 
 func (s *OrderReturnStore) ReceiveReturn(ctx context.Context, merchantID, id string, in repositories.ReceiveReturnInput) (repositories.OrderReturnView, error) {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		variantID, warehouseID, orderSN, expected, err := lockAwaiting(ctx, tx, merchantID, id)
+		variantID, warehouseID, orderSN, expected, addsStock, err := lockAwaiting(ctx, tx, merchantID, id)
 		if err != nil {
 			return err
 		}
 		if in.WarehouseID != "" {
 			warehouseID = in.WarehouseID
 		}
-		if warehouseID == "" {
+		if warehouseID == "" && addsStock {
 			return fmt.Errorf("%w: choose the warehouse that receives the goods", repositories.ErrPrecondition)
 		}
 		total := in.Sellable + in.Damaged
@@ -121,12 +121,14 @@ func (s *OrderReturnStore) ReceiveReturn(ctx context.Context, merchantID, id str
 				Reason: reason + " (hasil inspeksi: rusak)",
 			})
 		}
-		if _, err := postInTx(ctx, tx, merchantID, moves, nil); err != nil {
-			return err
+		if addsStock { // else the opening stock counted these goods
+			if _, err := postInTx(ctx, tx, merchantID, moves, nil); err != nil {
+				return err
+			}
 		}
 		_, err = tx.Exec(ctx, `
 			UPDATE order_returns
-			SET status = 'RECEIVED', warehouse_id = $3, qty_sellable = $4, qty_damaged = $5,
+			SET status = 'RECEIVED', warehouse_id = NULLIF($3, '')::uuid, qty_sellable = $4, qty_damaged = $5,
 			    note = NULLIF($6, ''), handled_by = NULLIF($7, ''), handled_at = now(), updated_at = now()
 			WHERE id = $1 AND merchant_id = $2`,
 			id, merchantID, warehouseID, in.Sellable, in.Damaged, truncateStr(in.Note, 500), truncateStr(in.ActorID, 100))
@@ -140,7 +142,7 @@ func (s *OrderReturnStore) ReceiveReturn(ctx context.Context, merchantID, id str
 
 func (s *OrderReturnStore) CloseReturn(ctx context.Context, merchantID, id, note, actorID string) (repositories.OrderReturnView, error) {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if _, _, _, _, err := lockAwaiting(ctx, tx, merchantID, id); err != nil {
+		if _, _, _, _, _, err := lockAwaiting(ctx, tx, merchantID, id); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `

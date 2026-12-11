@@ -131,7 +131,7 @@ export default function FinanceSettlementsPage() {
     },
     {
       key: "fees",
-      header: "Komisi & Layanan",
+      header: "Administrasi & Layanan",
       align: "right",
       sortValue: (r) => r.total_deductions,
       csvValue: (r) => r.total_deductions,
@@ -139,7 +139,7 @@ export default function FinanceSettlementsPage() {
         <div className="text-right">
           <p className="font-mono font-semibold text-[#DC2626]">-{formatIDR(r.total_deductions)}</p>
           <p className="text-[10.5px] text-[#64748B]">
-            Komisi {formatIDR(r.commission_fee)} · Layanan {formatIDR(r.service_fee + r.transaction_fee)}
+            Administrasi {formatIDR(r.commission_fee)} · Layanan & transaksi {formatIDR(r.service_fee + r.transaction_fee)}
           </p>
         </div>
       ),

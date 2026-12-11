@@ -6,6 +6,8 @@ import (
 	"math"
 	"sort"
 	"strings"
+
+	"sentrix/api/internal/domain/settlement"
 )
 
 // ============================================================================
@@ -20,6 +22,12 @@ import (
 // ============================================================================
 
 const diminishingAlpha = 0.72
+
+// breakEvenROAS is the ROAS, as Shopee shows it, at which the margin of the sales just
+// pays for the ads and their PPN.
+func breakEvenROAS(marginRatio float64) float64 {
+	return math.Round(settlement.AdsCost(1)/marginRatio*100) / 100
+}
 
 func (m *Module) SimulateProfitOptimization(ctx context.Context, merchantID string, in ProfitOptimizationInput) (ProfitOptimizationResult, error) {
 	res, _, err := m.simulateProfitOptimization(ctx, merchantID, in)
@@ -59,19 +67,19 @@ func (m *Module) simulateProfitOptimization(ctx context.Context, merchantID stri
 
 	// Filter to active or historically active campaigns so the simulation focuses on live portfolio
 	type optState struct {
-		u              UnifiedIntelligenceContext
-		baseDaily      float64
-		baseROAS       float64
-		adjHPP         float64
-		marginRatio    float64
-		breakevenROAS  float64
-		sellingPrice   float64
-		maxStockDaily  float64 // daily budget ceiling imposed by AvailableStock
-		maxRuleDaily   float64
-		allocDaily     float64
-		eligible       bool
-		stockCapped    bool
-		pauseReason    string
+		u                  UnifiedIntelligenceContext
+		baseDaily          float64
+		baseROAS           float64
+		adjHPP             float64
+		marginRatio        float64
+		breakevenROAS      float64
+		sellingPrice       float64
+		maxStockDaily      float64 // daily budget ceiling imposed by AvailableStock
+		maxRuleDaily       float64
+		allocDaily         float64
+		eligible           bool
+		stockCapped        bool
+		pauseReason        string
 		unconstrainedDaily float64
 	}
 
@@ -99,11 +107,11 @@ func (m *Module) simulateProfitOptimization(ctx context.Context, merchantID stri
 			fee := price * (u.Insight.EffectivePlatformFeePct / 100.0)
 			marginRatio = (price - adjHPP - fee) / price
 			if marginRatio > 0.01 {
-				beROAS = math.Round((1.0/marginRatio)*100) / 100
+				beROAS = breakEvenROAS(marginRatio)
 			}
 		} else {
 			marginRatio = 0.20
-			beROAS = 5.0
+			beROAS = breakEvenROAS(marginRatio)
 		}
 
 		histROAS := u.Insight.ROAS
@@ -158,10 +166,10 @@ func (m *Module) simulateProfitOptimization(ctx context.Context, merchantID stri
 
 		// Compute unconstrained profit-optimal daily budget (ignoring stock cap) to detect Lost Sales from Stock Cap!
 		if st.eligible && histROAS > 0 && marginRatio > 0 {
-			// d/dB [ R0 * (B/B0)^alpha * marginRatio - B ] = 0
-			// => alpha * R0 * marginRatio * B^(alpha-1) / B0^alpha = 1
-			// where R0 = B0 * histROAS => alpha * histROAS * marginRatio * (B/B0)^(alpha-1) = 1
-			ratio := math.Pow(diminishingAlpha*histROAS*marginRatio, 1.0/(1.0-diminishingAlpha))
+			// With t = what one rupiah of ads costs including PPN:
+			// d/dB [ R0 * (B/B0)^alpha * marginRatio - t*B ] = 0, where R0 = B0 * histROAS
+			// => (B/B0)^(1-alpha) = alpha * histROAS * marginRatio / t
+			ratio := math.Pow(diminishingAlpha*histROAS*marginRatio/settlement.AdsCost(1), 1.0/(1.0-diminishingAlpha))
 			st.unconstrainedDaily = math.Min(st.maxRuleDaily, roundBudget5k(b0*ratio))
 		}
 
@@ -216,7 +224,7 @@ func (m *Module) simulateProfitOptimization(ctx context.Context, merchantID stri
 				revH = maxRev
 			}
 		}
-		profH = revH*st.marginRatio - spendH
+		profH = revH*st.marginRatio - settlement.AdsCost(spendH)
 		return spendH, revH, profH
 	}
 
@@ -298,7 +306,7 @@ func (m *Module) simulateProfitOptimization(ctx context.Context, merchantID stri
 				sp := st.unconstrainedDaily * float64(in.HorizonDays)
 				bsp := st.baseDaily * float64(in.HorizonDays)
 				rv := (bsp * st.baseROAS) * math.Pow(sp/math.Max(1, bsp), diminishingAlpha)
-				return sp, rv, rv*st.marginRatio - sp
+				return sp, rv, rv*st.marginRatio - settlement.AdsCost(sp)
 			}()
 			uncUnits := int(math.Ceil(uncRev / st.sellingPrice))
 			if uncUnits > u.Sentrix.AvailableStock {
@@ -367,7 +375,7 @@ func (m *Module) simulateProfitOptimization(ctx context.Context, merchantID stri
 		case OptPause:
 			act.ProfitLift = math.Round(-curProf)
 			if st.baseROAS <= 0 { // no sales at all: the spend itself is what is saved
-				act.ProfitLift = math.Round(u.Insight.AdSpend / float64(in.PeriodDays) * float64(in.HorizonDays))
+				act.ProfitLift = math.Round(settlement.AdsCost(u.Insight.AdSpend) / float64(in.PeriodDays) * float64(in.HorizonDays))
 			}
 		case OptResume, OptIncrease, OptDecrease, OptManual:
 			act.spend, act.revenue, act.profit = profitAtDaily(st, act.Budget)

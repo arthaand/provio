@@ -40,6 +40,7 @@ const PAGES: Record<string, [string, string]> = {
   "/insight/ad-cost": ["Ad Cost", "Biaya dan performa Iklan Shopee, ditarik langsung dari Shopee Open API."],
   "/insight/adengine/cost-per-sale": ["Cost per Sale", "Biaya iklan per produk terjual dibanding batas impas dari margin HPP."],
 
+  "/insight/product-trends": ["Product Trend Intelligence", "Potensi pasar setiap produk: pertumbuhan permintaan, profit, persaingan, dan risiko stok."],
   "/insight/profitos": ["ProfitOS Overview", "Insight profit dan optimasi performa bisnis."],
   "/insight/profitos/ringkasan": ["Executive Report", "Tinjauan performa finansial, operasional, pemasaran, dan risiko bisnis."],
   "/insight/profitos/performance": ["Product Profitability", "Profit per unit, efisiensi iklan, dan skor performa setiap produk."],

@@ -73,6 +73,9 @@ func TestAdsPerOrderOnPostgres(t *testing.T) {
 				t.Errorf("%s: %v over %d orders, want %v", r.ExternalOrderSN, r.AdProductSpend, r.AdProductOrders, spent)
 			}
 		}
+		if named := r.ProcessingFee + r.TaxWithheld + r.AffiliateFee + r.ShippingProgramFee + r.SellerVoucher; r.ProcessingFee > 0 && r.RefundAmount == 0 && math.Abs(r.OtherCharges-named) > 1 {
+			t.Errorf("%s: other charges %v, named parts %v", r.ExternalOrderSN, r.OtherCharges, named)
+		}
 		if got := r.NetSales - r.COGS - r.MarketplaceFees - r.AllocatedAdSpend - r.AllocatedOpex; math.Abs(got-r.ProfitContribution) > 2 {
 			t.Errorf("%s: profit %v, parts give %v", r.ExternalOrderSN, r.ProfitContribution, got)
 		}

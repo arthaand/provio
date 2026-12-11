@@ -308,6 +308,7 @@ func (m *Module) queryOnePeriod(
 			SELECT
 				oi.order_id,
 				oi.quantity,
+				`+settlement.KeptUnitsSQL+` AS kept,
 				COALESCE(NULLIF(oi.original_price, 0), oi.deal_price, 0)::float8 AS orig_price,
 				COALESCE(oi.deal_price, 0)::float8 AS deal_price,
 				COALESCE(oi.seller_discount, 0)::float8 AS item_disc,
@@ -369,8 +370,8 @@ func (m *Module) queryOnePeriod(
 				SUM(fl.quantity * fl.orig_price)::float8 AS gross_sales,
 				SUM(fl.quantity * fl.deal_price)::float8 AS deal_sales,
 				SUM(fl.item_disc)::float8 AS item_disc,
-				SUM(fl.quantity * fl.actual_unit_cogs)::float8 AS actual_cogs,
-				SUM(fl.quantity * fl.est_unit_cogs)::float8 AS est_cogs,
+				SUM(fl.kept * fl.actual_unit_cogs)::float8 AS actual_cogs,
+				SUM(fl.kept * fl.est_unit_cogs)::float8 AS est_cogs,
 				SUM(CASE WHEN fl.actual_unit_cogs = 0 AND fl.est_unit_cogs = 0 THEN fl.quantity ELSE 0 END)::int AS missing_hpp_units,
 				ARRAY_AGG(DISTINCT fl.eff_sku) FILTER (WHERE fl.eff_sku <> '') AS skus,
 				ARRAY_AGG(DISTINCT fl.eff_sku) FILTER (WHERE fl.eff_sku <> '' AND fl.actual_unit_cogs = 0 AND fl.est_unit_cogs = 0) AS missing_skus
@@ -1133,7 +1134,7 @@ func (m *Module) ComparisonDrilldown(
 				MAX(oi.product_name),
 				SUM(oi.quantity)::int AS qty,
 				MAX(COALESCE(NULLIF(pv.cost_price, 0), 0))::float8 AS unit_hpp,
-				SUM(oi.quantity * COALESCE(NULLIF(pv.cost_price, 0), 0))::float8 AS tot_cogs,
+				SUM(`+settlement.KeptUnitsSQL+` * COALESCE(NULLIF(pv.cost_price, 0), 0))::float8 AS tot_cogs,
 				SUM(oi.quantity * COALESCE(oi.deal_price, 0))::float8 AS tot_rev
 			FROM sentrix.order_items oi
 			JOIN sentrix.orders o ON o.id = oi.order_id AND o.merchant_id = oi.merchant_id
@@ -1344,7 +1345,7 @@ func (m *Module) ComparisonDrilldown(
 			res.ActualAmount = cur.ShippingCosts.ActualAmount
 			res.EstimatedAmount = cur.ShippingCosts.EstimatedAmount
 		} else {
-			res.MetricLabel = "Marketplace Fees (Komisi, Biaya Layanan & Transaksi)"
+			res.MetricLabel = "Marketplace Fees (Biaya Administrasi, Layanan & Transaksi)"
 			res.TotalAmount = cur.MarketplaceFees.Total
 			res.ActualAmount = cur.MarketplaceFees.ActualAmount
 			res.EstimatedAmount = cur.MarketplaceFees.EstimatedAmount

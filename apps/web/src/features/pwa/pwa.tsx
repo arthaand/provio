@@ -36,7 +36,17 @@ export function PwaRuntime() {
     onNetwork();
     // Not while developing: there the server restarts often and nobody is offline.
     if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).catch(() => {});
+      const workers = navigator.serviceWorker;
+      // An earlier worker switched navigation preload on, which sent every sign-in callback
+      // twice. Switch it off at once: register() may take seconds to update that worker.
+      workers
+        .getRegistration()
+        .then((registration) => registration?.navigationPreload?.disable())
+        .catch(() => {});
+      workers
+        .register("/sw.js", { updateViaCache: "none" })
+        .then((registration) => registration.update())
+        .catch(() => {});
     }
     return () => {
       window.removeEventListener("beforeinstallprompt", onOffer);

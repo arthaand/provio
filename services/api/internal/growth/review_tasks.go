@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"sentrix/api/internal/domain/settlement"
 )
 
 // UpdateReviewTaskInput updates workflow progress, checklist, notes & target relaunch budget.
@@ -71,10 +73,10 @@ func buildFunnelDiagnostic(
 		netAfterFee := sellingPrice*(1.0-feePct/100.0) - finalHPP
 		contribPct = round2((netAfterFee / sellingPrice) * 100.0)
 	}
-	maxSafeACOS := math.Max(0, contribPct)
+	maxSafeACOS := math.Max(0, round2(contribPct/settlement.AdsCost(1)))
 	var breakevenROAS float64
 	if contribPct > 0 {
-		breakevenROAS = round2(100.0 / contribPct)
+		breakevenROAS = breakEvenROAS(contribPct / 100)
 	} else {
 		breakevenROAS = 99.0
 	}
@@ -83,11 +85,11 @@ func buildFunnelDiagnostic(
 	if refOrderVal <= 0 && sellingPrice > 0 {
 		refOrderVal = sellingPrice
 	}
-	maxSafeCPA := math.Max(0, math.Round(refOrderVal*(contribPct/100.0)))
-	adProfit := math.Round(adRevenue*(contribPct/100.0) - adSpend)
+	maxSafeCPA := math.Max(0, math.Round(refOrderVal*(contribPct/100.0)/settlement.AdsCost(1)))
+	adProfit := math.Round(adRevenue*(contribPct/100.0) - settlement.AdsCost(adSpend))
 	var netAdROI float64
 	if adSpend > 0 {
-		netAdROI = round2((adProfit / adSpend) * 100.0)
+		netAdROI = round2((adProfit / settlement.AdsCost(adSpend)) * 100.0)
 	}
 
 	// Determine primary bottleneck stage & health score

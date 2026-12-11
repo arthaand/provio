@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"sentrix/api/internal/domain/settlement"
 )
 
 //go:embed schema.sql
@@ -27,14 +29,14 @@ type InsightFeedbackFunc func(merchantID, reason string)
 
 // Module coordinates all separated adapters and domain services of PROViO Growth.
 type Module struct {
-	pool             *pgxpool.Pool
-	insightAdapter   *ProvioInsightAdapter
-	procureAdapter   *ProvioProcureAdapter
-	sentrixAdapter   *ProvioSentrixAdapter
-	shopeeAds        *ShopeeAdsAdapter
-	insightFeedback  InsightFeedbackFunc
-	booster          ShopeeBooster // nil: Product Boost only shows its ranking
-	promoter         ShopeePromoter // nil: the Promotion Engine only recommends
+	pool            *pgxpool.Pool
+	insightAdapter  *ProvioInsightAdapter
+	procureAdapter  *ProvioProcureAdapter
+	sentrixAdapter  *ProvioSentrixAdapter
+	shopeeAds       *ShopeeAdsAdapter
+	insightFeedback InsightFeedbackFunc
+	booster         ShopeeBooster  // nil: Product Boost only shows its ranking
+	promoter        ShopeePromoter // nil: the Promotion Engine only recommends
 }
 
 func New(pool *pgxpool.Pool, adsProvider ShopeeAdsLiveProvider, insightFeedback InsightFeedbackFunc) *Module {
@@ -255,7 +257,7 @@ func (m *Module) GetOverview(ctx context.Context, merchantID, storeFilter string
 	// Daily Ad Spend / Revenue / Estimated Profit trend
 	avgMarginRatio := 0.28
 	if out.AdRevenue > 0 {
-		contribTotal := out.ActualAdvertisingProfit + out.AdSpend
+		contribTotal := out.ActualAdvertisingProfit + settlement.AdsCost(out.AdSpend)
 		if contribTotal > 0 && contribTotal < out.AdRevenue {
 			avgMarginRatio = contribTotal / out.AdRevenue
 		}
@@ -285,7 +287,7 @@ func (m *Module) GetOverview(ctx context.Context, merchantID, storeFilter string
 			if err := tRows.Scan(&pt.Date, &pt.AdSpend, &pt.AdRevenue, &pt.Orders); err == nil {
 				pt.AdSpend = math.Round(pt.AdSpend)
 				pt.AdRevenue = math.Round(pt.AdRevenue)
-				pt.EstimatedProfit = math.Round(pt.AdRevenue*avgMarginRatio - pt.AdSpend)
+				pt.EstimatedProfit = math.Round(pt.AdRevenue*avgMarginRatio - settlement.AdsCost(pt.AdSpend))
 				if pt.AdSpend > 0 {
 					pt.ROAS = math.Round((pt.AdRevenue/pt.AdSpend)*100) / 100
 				}

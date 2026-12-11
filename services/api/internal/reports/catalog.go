@@ -381,9 +381,9 @@ func profitAndLoss(d *data) List {
 		total("Penjualan Bersih (Net Sales)", f.NetSales),
 		cogs,
 		cost("Potongan Biaya Marketplace", f.TotalMarketplaceFees),
-		part("Komisi", f.CommissionFees),
-		part("Layanan", f.ServiceFees),
-		part("Transaksi", f.TransactionFees),
+		part("Biaya Administrasi", f.CommissionFees),
+		part("Biaya Layanan (program)", f.ServiceFees),
+		part("Biaya Transaksi (pembayaran)", f.TransactionFees),
 		part("Ongkir ditanggung seller", f.ShippingNetCost),
 		part("Ongkir Retur", f.ReturnShippingCost),
 	}}

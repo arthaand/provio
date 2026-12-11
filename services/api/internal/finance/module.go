@@ -182,7 +182,8 @@ type FinanceOverview struct {
 	PostedExpensesCount    int                 `json:"posted_expenses_count"`
 	NetOperatingProfit     float64             `json:"net_operating_profit"`
 	NetMarginPct           float64             `json:"net_margin_pct"`
-	Upcoming               *UpcomingFees       `json:"upcoming,omitempty"` // not in the figures above
+	Upcoming               *UpcomingFees       `json:"upcoming,omitempty"`     // not in the figures above
+	ShopeeSales            *ShopeeSales        `json:"shopee_sales,omitempty"` // Seller Center's figure against NetSales
 	MissingHPPSKUsCount    int                 `json:"missing_hpp_skus_count"`
 	MissingHPPUnitsCount   int                 `json:"missing_hpp_units_count"`
 	MissingHPPOrdersCount  int                 `json:"missing_hpp_orders_count"`
@@ -223,7 +224,12 @@ type SettlementRow struct {
 	ShippingFee        float64  `json:"shipping_fee"`
 	ShippingRebate     float64  `json:"shipping_rebate"`
 	ReturnShippingFee  float64  `json:"return_shipping_fee"`
-	OtherCharges       float64  `json:"other_charges"`
+	OtherCharges       float64  `json:"other_charges"` // includes the five below
+	ProcessingFee      float64  `json:"processing_fee"`
+	TaxWithheld        float64  `json:"tax_withheld"`
+	AffiliateFee       float64  `json:"affiliate_fee"`
+	ShippingProgramFee float64  `json:"shipping_program_fee"`
+	SellerVoucher      float64  `json:"seller_voucher"`
 	SellerDiscount     float64  `json:"seller_discount"`
 	RefundAmount       float64  `json:"refund_amount"`
 	TotalDeductions    float64  `json:"total_deductions"`
@@ -485,7 +491,7 @@ func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 				COALESCE(SUM(oi.quantity * COALESCE(NULLIF(oi.original_price, 0), oi.deal_price, 0)), 0)::float8 AS gross_sales,
 				COALESCE(SUM(oi.quantity * COALESCE(oi.deal_price, 0)), 0)::float8 AS deal_sales,
 				COALESCE(SUM(COALESCE(oi.seller_discount, 0)), 0)::float8 AS item_disc,
-				COALESCE(SUM(oi.quantity * unit_hpp.cost), 0)::float8 AS line_cogs
+				COALESCE(SUM(`+settlement.KeptUnitsSQL+` * unit_hpp.cost), 0)::float8 AS line_cogs
 			FROM sentrix.order_items oi
 			JOIN whole_orders wo ON wo.id = oi.order_id`+unitCostJoinsSQL+`
 			WHERE oi.merchant_id = $1
@@ -820,6 +826,9 @@ func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 		if out.Upcoming, err = m.upcomingFees(ctx, sc.MerchantID, fromWIB, toExclWIB, filterStores, storeUUIDs); err != nil {
 			return out, err
 		}
+		if out.ShopeeSales, err = m.shopeeSales(ctx, sc.MerchantID, fromWIB, toExclWIB, filterStores, storeUUIDs, out.NetSales, out.RefundTotal); err != nil {
+			return out, err
+		}
 	}
 
 	// 5. Diagnostic list of sold SKUs in this exact Store & Period without any known HPP.
@@ -1090,7 +1099,12 @@ func (m *Module) listSettlements(
 			COALESCE(order_profit.gross_sales, 0)::float8,
 			COALESCE(order_profit.item_discount, 0)::float8,
 			COALESCE(order_profit.cogs, 0)::float8,
-			COALESCE(order_profit.missing_hpp, false)
+			COALESCE(order_profit.missing_hpp, false),
+			COALESCE(mfd.processing_fee, 0)::float8,
+			COALESCE(mfd.tax_withheld, 0)::float8,
+			COALESCE(mfd.affiliate_fee, 0)::float8,
+			COALESCE(mfd.shipping_program_fee, 0)::float8,
+			CASE WHEN mfd.processing_fee IS NULL THEN 0 ELSE COALESCE(mfd.voucher_from_seller, 0) END::float8
 		FROM sentrix.orders o
 		JOIN sentrix.sales_channels sc ON sc.id = o.sales_channel_id
 		LEFT JOIN sentrix.seller_stores ss ON ss.id = o.seller_store_id AND ss.seller_id = o.merchant_id
@@ -1100,7 +1114,7 @@ func (m *Module) listSettlements(
 			SELECT
 				COALESCE(SUM(oi.quantity * COALESCE(NULLIF(oi.original_price, 0), oi.deal_price, 0)), 0)::float8 AS gross_sales,
 				COALESCE(SUM(COALESCE(oi.seller_discount, 0)), 0)::float8 AS item_discount,
-				COALESCE(SUM(oi.quantity * unit_hpp.cost), 0)::float8 AS cogs,
+				COALESCE(SUM(`+settlement.KeptUnitsSQL+` * unit_hpp.cost), 0)::float8 AS cogs,
 				BOOL_OR(unit_hpp.cost = 0) AS missing_hpp
 			FROM sentrix.order_items oi`+unitCostJoinsSQL+`
 			WHERE oi.merchant_id = $1 AND oi.order_id = o.id
@@ -1128,6 +1142,7 @@ func (m *Module) listSettlements(
 			&r.BuyerPaidAmount, &r.CommissionFee, &r.ServiceFee, &r.TransactionFee,
 			&r.ShippingFee, &r.ShippingRebate, &r.ReturnShippingFee, &r.OtherCharges, &r.SellerDiscount, &r.RefundAmount,
 			&r.EscrowAmount, &r.grossSales, &r.itemDiscount, &r.cogs, &r.MissingHPP,
+			&r.ProcessingFee, &r.TaxWithheld, &r.AffiliateFee, &r.ShippingProgramFee, &r.SellerVoucher,
 		); err != nil {
 			return out, err
 		}

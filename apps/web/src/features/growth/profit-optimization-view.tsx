@@ -207,7 +207,7 @@ function ProfitOptimizationBody() {
                 {formatRupiah(data.expected_revenue)}
               </p>
               <p className="mt-1 text-[11.5px] text-slate-500">
-                Est. Ad Spend: {formatRupiah(data.expected_ad_spend)}
+                Est. Ad Spend: {formatRupiah(data.expected_ad_spend)} (belum PPN)
               </p>
             </div>
 
@@ -223,6 +223,7 @@ function ProfitOptimizationBody() {
                 {data.net_profit_uplift >= 0 ? "+" : ""}
                 {formatRupiah(data.net_profit_uplift)} vs baseline
               </p>
+              <p className="mt-1 text-[11.5px] text-slate-500">Sudah dikurangi iklan + PPN 11%</p>
             </div>
 
             <div className={card}>
@@ -359,7 +360,7 @@ function ProfitOptimizationBody() {
 
                     <td className="px-3 py-3 text-right tabular-nums">
                       <p className="font-semibold">{al.historical_roas.toFixed(2)}x</p>
-                      <p className="text-[11px] text-slate-400">
+                      <p className="text-[11px] text-slate-400" title="BE: ROAS minimal agar margin menutup iklan dan PPN 11%">
                         BE {al.breakeven_roas.toFixed(2)}x · Mgn {al.contribution_margin_pct.toFixed(1)}%
                       </p>
                     </td>

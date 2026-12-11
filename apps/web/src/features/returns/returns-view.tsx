@@ -31,6 +31,8 @@ type OrderReturn = {
   qty_sellable: number;
   qty_damaged: number;
   status: "AWAITING" | "RECEIVED" | "CLOSED";
+  /** False when the opening stock has these goods already: only the cost is corrected. */
+  adds_stock: boolean;
   note: string;
   handled_at: string | null;
   order_status: string;
@@ -96,6 +98,7 @@ export function ReturnsView() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["returns"] }),
       queryClient.invalidateQueries({ queryKey: ["inventory"] }),
+      queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith("provio-finance") }),
     ]);
   }
 
@@ -114,7 +117,9 @@ export function ReturnsView() {
       });
       setToast({
         tone: "ok",
-        msg: `Retur ${receiving.order_sn} diterima: ${form.sellable} unit kembali ke stok, ${form.damaged} unit dicatat rusak.`,
+        msg: receiving.adds_stock
+          ? `Retur ${receiving.order_sn} diterima: ${form.sellable} unit kembali ke stok, ${form.damaged} unit dicatat rusak.`
+          : `Retur ${receiving.order_sn} diterima: HPP ${form.sellable} unit dikoreksi, stok tidak berubah.`,
       });
       setReceiving(null);
       await refresh();
@@ -142,7 +147,7 @@ export function ReturnsView() {
 
   const total = form.sellable + form.damaged;
   const formValid =
-    !!receiving && form.sellable >= 0 && form.damaged >= 0 && total >= 1 && total <= receiving.qty_expected && !!form.warehouseId;
+    !!receiving && form.sellable >= 0 && form.damaged >= 0 && total >= 1 && total <= receiving.qty_expected && (!!form.warehouseId || !receiving.adds_stock);
 
   const columns: TableColumn<OrderReturn>[] = [
     {
@@ -158,6 +163,7 @@ export function ReturnsView() {
             <p className="text-[11px] text-[#64748B]">
               {r.source === "RETURN" ? "Retur pembeli" : "Gagal kirim"} · {formatDate(r.created_at)}
             </p>
+            {!r.adds_stock && <p className="text-[11px] font-semibold text-[#B45309]">Hanya koreksi HPP</p>}
           </div>
         </div>
       ),
@@ -250,7 +256,7 @@ export function ReturnsView() {
       <EnterprisePageHeader
         category="WAREHOUSE · ORDER RETURNS"
         title="Order Returns"
-        description="Barang dari retur pembeli atau pengiriman gagal. Stok baru bertambah setelah barang diterima dan diinspeksi: unit layak jual kembali ke stok, unit rusak dicatat terpisah dan tidak dijual."
+        description="Barang dari retur pembeli atau pengiriman gagal. Stok baru bertambah setelah barang diterima dan diinspeksi: unit layak jual kembali ke stok dan HPP-nya dikurangi dari laba rugi, unit rusak dicatat terpisah dan tidak dijual. Pesanan yang uangnya dikembalikan penuh otomatis masuk ke sini."
         actions={
           <button
             type="button"
@@ -290,7 +296,7 @@ export function ReturnsView() {
         />
         <EnterpriseKpiCard
           label="Kembali ke stok"
-          value={formatNumber(received.reduce((s, r) => s + r.qty_sellable, 0))}
+          value={formatNumber(received.reduce((s, r) => s + (r.adds_stock ? r.qty_sellable : 0), 0))}
           subtext="unit layak jual"
           tone="emerald"
         />
@@ -360,7 +366,7 @@ export function ReturnsView() {
               disabled={!formValid || busy}
               className="h-9 rounded-xl bg-[#007AFF] px-4 text-[12.5px] font-semibold text-white hover:bg-[#0062CC] disabled:opacity-50"
             >
-              {busy ? "Menyimpan…" : "Terima & posting stok"}
+              {busy ? "Menyimpan…" : receiving?.adds_stock === false ? "Terima & koreksi HPP" : "Terima & posting stok"}
             </button>
           </div>
         }
@@ -398,7 +404,13 @@ export function ReturnsView() {
             {total > receiving.qty_expected && (
               <p className="text-[12px] text-[#DC2626]">Jumlah melebihi {receiving.qty_expected} unit yang diretur.</p>
             )}
-            <label className="block space-y-1">
+            {!receiving.adds_stock && (
+              <p className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-3 text-[#92400E]">
+                Pesanan ini selesai sebelum stok awal dicatat di PROViO, jadi barangnya dianggap sudah ada di stok. Menerimanya hanya mengurangi HPP,
+                stok tidak bertambah.
+              </p>
+            )}
+            <label className={cn("block space-y-1", !receiving.adds_stock && "hidden")}>
               <span className="text-[12px] font-semibold text-[#334155]">Gudang penerima</span>
               <select
                 value={form.warehouseId}
@@ -424,7 +436,7 @@ export function ReturnsView() {
                 className="w-full rounded-lg border border-[#E2E8F0] px-3 py-2"
               />
             </label>
-            <p className="text-[11.5px] text-[#64748B]">
+            <p className={cn("text-[11.5px] text-[#64748B]", !receiving.adds_stock && "hidden")}>
               Ledger mencatat <code>CUSTOMER_RETURN</code> {total} unit
               {form.damaged > 0 ? (
                 <>

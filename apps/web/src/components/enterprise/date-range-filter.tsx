@@ -1,7 +1,8 @@
 "use client";
 
-import { CalendarDays, Check, ChevronDown } from "lucide-react";
+import { CalendarDays, Check, ChevronDown, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils/format";
 
 // Date range filter shared by Consolidated Seller Analytics and Unified Orders:
@@ -143,7 +144,11 @@ export function DateRangeSelect({
   align?: "start" | "end";
 }) {
   const [open, setOpen] = useState(false);
+  // On a phone the panel is a sheet at the bottom of the screen, outside whatever holds
+  // the button: next to it, it would run off the screen or be cut off by a pop-up.
+  const [sheet, setSheet] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const today = toLocalDateKey(new Date());
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -160,10 +165,13 @@ export function DateRangeSelect({
       setTo("");
     }
     function onDown(e: MouseEvent) {
-      if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false);
+      const target = e.target as Node;
+      if (!boxRef.current?.contains(target) && !panelRef.current?.contains(target)) setOpen(false);
     }
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key !== "Escape") return;
+      e.stopPropagation(); // closes the panel only, not the pop-up it was opened from
+      setOpen(false);
     }
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
@@ -173,6 +181,24 @@ export function DateRangeSelect({
     };
   }, [open, value]);
 
+  useEffect(() => {
+    const phone = window.matchMedia("(max-width: 639px)");
+    const update = () => setSheet(phone.matches);
+    update();
+    phone.addEventListener("change", update);
+    return () => phone.removeEventListener("change", update);
+  }, []);
+
+  // The page behind the sheet stays where it is.
+  useEffect(() => {
+    if (!open || !sheet) return;
+    const before = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = before;
+    };
+  }, [open, sheet]);
+
   function choose(v: DateRangeValue) {
     onChange(v);
     setOpen(false);
@@ -180,6 +206,91 @@ export function DateRangeSelect({
 
   const customValid = !!from && !!to && from <= to;
   const isCustom = value.startsWith("CUSTOM:");
+
+  const panel = (
+    <div className="grid gap-3 sm:grid-cols-[170px_1fr]">
+      <div className="grid grid-cols-2 gap-2 sm:block sm:space-y-0.5 sm:border-r sm:border-[#F1F5F9] sm:pr-3">
+        <p className="col-span-2 text-[11px] sm:px-2 sm:pb-1 sm:text-[10.5px] font-bold tracking-wide text-[#94A3B8] uppercase">Cepat</p>
+        {PRESETS.map((p) => (
+          <button
+            key={p.value}
+            type="button"
+            onClick={() => choose(p.value)}
+            className={cn(
+              "flex h-11 w-full items-center justify-between rounded-lg border px-3 text-left text-[13.5px] font-semibold sm:h-auto sm:border-0 sm:px-2 sm:py-1.5 sm:text-[12.5px]",
+              value === p.value ? "border-[#007AFF] bg-[#E6F2FF] text-[#007AFF]" : "border-[#E2E8F0] text-[#334155] hover:bg-[#F8FAFC]",
+            )}
+          >
+            {p.label}
+            {value === p.value && <Check className="h-3.5 w-3.5" />}
+          </button>
+        ))}
+      </div>
+
+      <div className="space-y-3">
+        <div className={cn(months.length === 0 && "hidden")}>
+          <p className="pb-1.5 text-[10.5px] font-bold tracking-wide text-[#94A3B8] uppercase">Per bulan</p>
+          <div className="flex max-h-[148px] flex-wrap gap-2 overflow-auto sm:max-h-[104px] sm:gap-1.5">
+            {months.map((ym) => {
+              const v = `MONTH:${ym}`;
+              return (
+                <button
+                  key={ym}
+                  type="button"
+                  onClick={() => choose(v)}
+                  className={cn(
+                    "h-11 rounded-lg border px-3 text-[13.5px] font-semibold sm:h-auto sm:px-2.5 sm:py-1 sm:text-[12px]",
+                    value === v
+                      ? "border-[#007AFF] bg-[#007AFF] text-white"
+                      : "border-[#E2E8F0] text-[#334155] hover:bg-[#F8FAFC]",
+                  )}
+                >
+                  {formatMonthLabel(ym)}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="rounded-xl bg-[#F8FAFC] p-2.5">
+          <p className="pb-1.5 text-[10.5px] font-bold tracking-wide text-[#94A3B8] uppercase">
+            Rentang kustom{isCustom ? " · aktif" : ""}
+          </p>
+          <div className="grid grid-cols-2 items-end gap-2 sm:flex sm:flex-wrap">
+            <label className="min-w-0 text-[12px] font-semibold sm:text-[11px] text-[#64748B]">
+              Dari
+              <input
+                type="date"
+                value={from}
+                max={to || today}
+                onChange={(e) => setFrom(e.target.value)}
+                className="mt-0.5 block h-11 w-full min-w-0 appearance-none rounded-lg border border-[#DCE3EE] bg-white px-2 text-[16px] text-[#0F172A] sm:h-8 sm:w-auto sm:appearance-auto sm:text-[12.5px]"
+              />
+            </label>
+            <label className="min-w-0 text-[12px] font-semibold sm:text-[11px] text-[#64748B]">
+              Sampai
+              <input
+                type="date"
+                value={to}
+                min={from || undefined}
+                max={today}
+                onChange={(e) => setTo(e.target.value)}
+                className="mt-0.5 block h-11 w-full min-w-0 appearance-none rounded-lg border border-[#DCE3EE] bg-white px-2 text-[16px] text-[#0F172A] sm:h-8 sm:w-auto sm:appearance-auto sm:text-[12.5px]"
+              />
+            </label>
+            <button
+              type="button"
+              disabled={!customValid}
+              onClick={() => choose(`CUSTOM:${from}:${to}`)}
+              className="col-span-2 h-11 rounded-lg bg-[#007AFF] px-3 text-[14px] sm:h-8 sm:text-[12px] font-semibold text-white hover:bg-[#0062CC] disabled:opacity-40"
+            >
+              Terapkan
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 
   return (
     <div ref={boxRef} className={cn("relative", className)}>
@@ -198,8 +309,9 @@ export function DateRangeSelect({
         <ChevronDown className={cn("h-3.5 w-3.5 text-[#94A3B8] transition", open && "rotate-180")} />
       </button>
 
-      {open && (
+      {open && !sheet && (
         <div
+          ref={panelRef}
           role="dialog"
           aria-label="Pilih rentang waktu"
           className={cn(
@@ -207,90 +319,36 @@ export function DateRangeSelect({
             align === "start" ? "left-0" : "right-0",
           )}
         >
-          <div className="grid gap-3 sm:grid-cols-[170px_1fr]">
-            <div className="space-y-0.5 sm:border-r sm:border-[#F1F5F9] sm:pr-3">
-              <p className="px-2 pb-1 text-[10.5px] font-bold tracking-wide text-[#94A3B8] uppercase">Cepat</p>
-              {PRESETS.map((p) => (
-                <button
-                  key={p.value}
-                  type="button"
-                  onClick={() => choose(p.value)}
-                  className={cn(
-                    "flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-[12.5px] font-semibold",
-                    value === p.value ? "bg-[#E6F2FF] text-[#007AFF]" : "text-[#334155] hover:bg-[#F8FAFC]",
-                  )}
-                >
-                  {p.label}
-                  {value === p.value && <Check className="h-3.5 w-3.5" />}
-                </button>
-              ))}
-            </div>
-
-            <div className="space-y-3">
-              <div>
-                <p className="pb-1.5 text-[10.5px] font-bold tracking-wide text-[#94A3B8] uppercase">Per bulan</p>
-                <div className="flex max-h-[104px] flex-wrap gap-1.5 overflow-auto">
-                  {months.map((ym) => {
-                    const v = `MONTH:${ym}`;
-                    return (
-                      <button
-                        key={ym}
-                        type="button"
-                        onClick={() => choose(v)}
-                        className={cn(
-                          "rounded-lg border px-2.5 py-1 text-[12px] font-semibold",
-                          value === v
-                            ? "border-[#007AFF] bg-[#007AFF] text-white"
-                            : "border-[#E2E8F0] text-[#334155] hover:bg-[#F8FAFC]",
-                        )}
-                      >
-                        {formatMonthLabel(ym)}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="rounded-xl bg-[#F8FAFC] p-2.5">
-                <p className="pb-1.5 text-[10.5px] font-bold tracking-wide text-[#94A3B8] uppercase">
-                  Rentang kustom{isCustom ? " · aktif" : ""}
-                </p>
-                <div className="flex flex-wrap items-end gap-2">
-                  <label className="text-[11px] font-semibold text-[#64748B]">
-                    Dari
-                    <input
-                      type="date"
-                      value={from}
-                      max={to || today}
-                      onChange={(e) => setFrom(e.target.value)}
-                      className="mt-0.5 block h-8 rounded-lg border border-[#DCE3EE] bg-white px-2 text-[12.5px] text-[#0F172A]"
-                    />
-                  </label>
-                  <label className="text-[11px] font-semibold text-[#64748B]">
-                    Sampai
-                    <input
-                      type="date"
-                      value={to}
-                      min={from || undefined}
-                      max={today}
-                      onChange={(e) => setTo(e.target.value)}
-                      className="mt-0.5 block h-8 rounded-lg border border-[#DCE3EE] bg-white px-2 text-[12.5px] text-[#0F172A]"
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    disabled={!customValid}
-                    onClick={() => choose(`CUSTOM:${from}:${to}`)}
-                    className="h-8 rounded-lg bg-[#007AFF] px-3 text-[12px] font-semibold text-white hover:bg-[#0062CC] disabled:opacity-40"
-                  >
-                    Terapkan
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
+          {panel}
         </div>
       )}
+      {open &&
+        sheet &&
+        createPortal(
+          <div className="fixed inset-0 z-[130] flex items-end bg-slate-950/45">
+            <div
+              ref={panelRef}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Pilih rentang waktu"
+              className="max-h-[88dvh] w-full overflow-y-auto overscroll-contain rounded-t-3xl bg-white px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl"
+            >
+              <div className="mb-2 flex items-center justify-between">
+                <p className="text-[15px] font-bold text-[#0F172A]">Pilih tanggal</p>
+                <button
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  aria-label="Tutup pilihan tanggal"
+                  className="-mr-2 flex h-11 w-11 items-center justify-center rounded-xl text-[#64748B]"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+              {panel}
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

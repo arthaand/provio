@@ -275,6 +275,38 @@ func (h *insightHandlers) routes(mux *http.ServeMux, read, write, sharedDeadStoc
 		return m.ComparisonDrilldown(ctx, insight.MerchantFrom(ctx), r.URL.Query().Get("metric"), parseComparisonReq(r))
 	})))
 
+	// Product Trend Intelligence (?period=7|30|90|180|365)
+	trendLoad := func(load func(ctx context.Context, r *http.Request, period int) (any, error)) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			ctx, merchantID, ok := h.scope(w, r)
+			if !ok {
+				return
+			}
+			key := "trend|" + r.URL.Path + "|store=" + insight.StoreScopeCacheKey(ctx) + "?" + r.URL.RawQuery
+			if v, hit := m.Cache.Get(merchantID, key); hit {
+				writeJSON(w, http.StatusOK, v)
+				return
+			}
+			data, err := load(ctx, r, queryInt(r, "period", 30))
+			switch {
+			case errors.Is(err, insight.ErrTrendRequest):
+				insightError(w, http.StatusBadRequest, "Periode atau produk tidak valid")
+			case err != nil:
+				h.logger.Error("insight query failed", "endpoint", "product-trends", "err", err)
+				insightError(w, http.StatusInternalServerError, "Gagal memuat analisis tren produk")
+			default:
+				m.Cache.Set(merchantID, key, data)
+				writeJSON(w, http.StatusOK, data)
+			}
+		}
+	}
+	mux.Handle("GET /api/v1/insight/product-trends", read(trendLoad(func(ctx context.Context, _ *http.Request, period int) (any, error) {
+		return m.ProductTrends(ctx, insight.MerchantFrom(ctx), period)
+	})))
+	mux.Handle("GET /api/v1/insight/product-trends/{product_id}", read(trendLoad(func(ctx context.Context, r *http.Request, period int) (any, error) {
+		return m.ProductTrendDetail(ctx, insight.MerchantFrom(ctx), period, r.PathValue("product_id"))
+	})))
+
 	// Heat Map Analytics
 	heatmapLoad := func(load func(ctx context.Context, r *http.Request) (any, error)) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {

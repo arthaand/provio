@@ -62,6 +62,7 @@ func TestOrderStockLifecycle(t *testing.T) {
 			`DELETE FROM inventory_snapshots WHERE merchant_id = '` + merchant + `'`,
 			`DELETE FROM inventory_ledger WHERE merchant_id = '` + merchant + `'`,
 			`DELETE FROM inventory_balances WHERE merchant_id = '` + merchant + `'`,
+			`DELETE FROM marketplace_fee_details WHERE merchant_id = '` + merchant + `'`,
 			`DELETE FROM order_items WHERE merchant_id = '` + merchant + `'`,
 			`DELETE FROM orders WHERE merchant_id = '` + merchant + `'`,
 			`DELETE FROM product_variants WHERE merchant_id = '` + merchant + `'`,
@@ -286,5 +287,44 @@ func TestOrderStockLifecycle(t *testing.T) {
 	}
 	if shipped != 2 || committed != 2 || missing != 0 || pending != 0 || rep.StaleMissing != 0 {
 		t.Fatalf("daily report %+v: shipped %d committed %d missing %d pending %d", rep, shipped, committed, missing, pending)
+	}
+
+	// Orders the channel refunded and completed without a return: one completed after the
+	// baseline, one before it, and two partial refunds of which one had goods sent back.
+	refunded := func(n, sn string, completed time.Time, refund, returnShipping int) {
+		t.Helper()
+		addOrder(n, sn, "COMPLETED", since.Add(-240*time.Hour), 2)
+		exec(`UPDATE orders SET status_updated_at = $2 WHERE id = $1`, order(n), completed)
+		exec(`INSERT INTO marketplace_fee_details (id, merchant_id, order_id, sales_channel_id, source_endpoint, refund_amount, reverse_shipping_fee)
+		      VALUES (gen_random_uuid(), $1, $2, $3, 'get_escrow_detail', $4, $5)`, merchant, order(n), shopee, refund, returnShipping)
+	}
+	refunded("7", "OST-R1", since.Add(time.Hour), 20000, 0)
+	refunded("8", "OST-R2", since.Add(-time.Hour), 20000, 5000)
+	refunded("9", "OST-R3", since.Add(time.Hour), 5000, 5000)
+	refunded("a", "OST-R4", since.Add(time.Hour), 5000, 0)
+	onHand, _, _ := bal()
+	if res := apply("refunds"); res.ReturnsOpened != 3 || res.Changed() {
+		t.Fatalf("refunds: %+v", res)
+	}
+	if res := apply("refunds again"); res.ReturnsOpened != 0 {
+		t.Fatalf("refunds opened twice: %+v", res)
+	}
+	list, err = returns.ListReturns(ctx, merchant, "AWAITING", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	adds := map[string]bool{}
+	for _, r := range list {
+		adds[r.OrderSN] = r.AddsStock
+		if _, err := returns.ReceiveReturn(ctx, merchant, r.ID, repositories.ReceiveReturnInput{Sellable: 1, Damaged: 1, ActorID: "tester"}); err != nil {
+			t.Fatalf("receive %s: %v", r.OrderSN, err)
+		}
+	}
+	if len(adds) != 3 || !adds["OST-R1"] || adds["OST-R2"] || !adds["OST-R3"] {
+		t.Fatalf("refunded orders awaiting receipt: %v", adds)
+	}
+	// Two of the three add one sellable unit each; the third was in the opening stock.
+	if oh, _, _ := bal(); oh != onHand+2 {
+		t.Fatalf("on hand %d after the refunds, want %d", oh, onHand+2)
 	}
 }

@@ -84,6 +84,7 @@ type variantSalesAgg struct {
 	ReturnedOrders  int
 	UnitsSold       int
 	AvgSellingPrice float64
+	FeesTotal       float64
 	ActualFeePct    float64
 	FirstHalfSales  float64
 	SecondHalfSales float64
@@ -92,9 +93,9 @@ type variantSalesAgg struct {
 func (a *ProvioInsightAdapter) LoadMerchantBundle(ctx context.Context, merchantID, storeUUID string, from, to time.Time, maxStaleHours int) (insightBulkBundle, error) {
 	periodStr := fmt.Sprintf("%s..%s", from.Format("2006-01-02"), to.Format("2006-01-02"))
 	out := insightBulkBundle{
-		ByCampaign:     map[string]InsightCampaignIntel{},
-		ByVariantSales: map[string]variantSalesAgg{},
-		ByProductSales: map[string]variantSalesAgg{},
+		ByCampaign:      map[string]InsightCampaignIntel{},
+		ByVariantSales:  map[string]variantSalesAgg{},
+		ByProductSales:  map[string]variantSalesAgg{},
 		CompletenessPct: 100,
 	}
 
@@ -268,16 +269,15 @@ func (a *ProvioInsightAdapter) LoadMerchantBundle(ctx context.Context, merchantI
 		for sRows.Next() {
 			var pid, vid string
 			var agg variantSalesAgg
-			var feesTotal float64
 			if err := sRows.Scan(
-				&pid, &vid, &agg.GrossSales, &agg.NetSales, &agg.SettledEscrow, &feesTotal,
+				&pid, &vid, &agg.GrossSales, &agg.NetSales, &agg.SettledEscrow, &agg.FeesTotal,
 				&agg.TotalOrders, &agg.ConfirmedOrders, &agg.CancelledOrders, &agg.ReturnedOrders,
 				&agg.UnitsSold, &agg.AvgSellingPrice, &agg.FirstHalfSales, &agg.SecondHalfSales,
 			); err != nil {
 				return err
 			}
-			if agg.NetSales > 0 && feesTotal > 0 {
-				agg.ActualFeePct = math.Min(40, (feesTotal/agg.NetSales)*100)
+			if agg.NetSales > 0 && agg.FeesTotal > 0 {
+				agg.ActualFeePct = math.Min(40, (agg.FeesTotal/agg.NetSales)*100)
 			} else {
 				agg.ActualFeePct = out.PlatformFeePct
 			}
@@ -288,6 +288,7 @@ func (a *ProvioInsightAdapter) LoadMerchantBundle(ctx context.Context, merchantI
 				cur := out.ByProductSales[pid]
 				cur.GrossSales += agg.GrossSales
 				cur.NetSales += agg.NetSales
+				cur.FeesTotal += agg.FeesTotal
 				cur.SettledEscrow += agg.SettledEscrow
 				cur.TotalOrders += agg.TotalOrders
 				cur.ConfirmedOrders += agg.ConfirmedOrders
@@ -301,8 +302,10 @@ func (a *ProvioInsightAdapter) LoadMerchantBundle(ctx context.Context, merchantI
 				} else if cur.UnitsSold > 0 && cur.NetSales > 0 {
 					cur.AvgSellingPrice = cur.NetSales / float64(cur.UnitsSold)
 				}
-				if agg.ActualFeePct > 0 {
-					cur.ActualFeePct = agg.ActualFeePct
+				// The rate of the whole product, not of whichever variant came last.
+				cur.ActualFeePct = out.PlatformFeePct
+				if cur.NetSales > 0 && cur.FeesTotal > 0 {
+					cur.ActualFeePct = math.Min(40, (cur.FeesTotal/cur.NetSales)*100)
 				}
 				out.ByProductSales[pid] = cur
 			}

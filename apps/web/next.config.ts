@@ -31,6 +31,10 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [{ source: "/api/v1/:path*", destination: `${apiURL}/api/v1/:path*` }];
   },
+  // Old address of the SKU mapping page, still in links people saved.
+  async redirects() {
+    return [{ source: "/sync-hub/sku-mappings", destination: "/sync/sku-mapping", permanent: true }];
+  },
   async headers() {
     return [
       { source: "/:path*", headers: baseSecurityHeaders },
