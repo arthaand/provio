@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"sentrix/api/internal/application/channelintegration"
+	"sentrix/api/internal/domain/settlement"
 	"sentrix/api/internal/domain/skuformat"
 )
 
@@ -601,12 +602,13 @@ func (s *ShopeeIntegrationStore) UpsertSyncedOrders(
 				     commission_fee, service_fee, seller_transaction_fee, seller_discount,
 				     shipping_fee, shipping_rebate, other_charges, refund_amount,
 				     escrow_amount, actual_payout_amount, verification_status, synced_at,
-				     voucher_from_seller, voucher_from_shopee, coins, buyer_paid_shipping_fee, reverse_shipping_fee)
+				     voucher_from_seller, voucher_from_shopee, coins, buyer_paid_shipping_fee, reverse_shipping_fee,
+				     processing_fee, tax_withheld, affiliate_fee, ads_topup_fee, shipping_program_fee)
 				VALUES ($1, $2, $3, $4, $5,
 				        $6, $7, $8, $9,
 				        $10, $11, 0, $12,
 				        $13, $13, $14, now(),
-				        $15, $16, $17, $18, $19)
+				        $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)
 				ON CONFLICT (order_id) DO UPDATE SET
 				    source_endpoint        = EXCLUDED.source_endpoint,
 				    commission_fee         = EXCLUDED.commission_fee,
@@ -624,14 +626,25 @@ func (s *ShopeeIntegrationStore) UpsertSyncedOrders(
 				    coins                  = COALESCE(EXCLUDED.coins, marketplace_fee_details.coins),
 				    buyer_paid_shipping_fee = COALESCE(EXCLUDED.buyer_paid_shipping_fee, marketplace_fee_details.buyer_paid_shipping_fee),
 				    reverse_shipping_fee   = COALESCE(EXCLUDED.reverse_shipping_fee, marketplace_fee_details.reverse_shipping_fee),
+				    processing_fee         = EXCLUDED.processing_fee,
+				    tax_withheld           = EXCLUDED.tax_withheld,
+				    affiliate_fee          = EXCLUDED.affiliate_fee,
+				    ads_topup_fee          = EXCLUDED.ads_topup_fee,
+				    shipping_program_fee   = EXCLUDED.shipping_program_fee,
 				    synced_at              = now()`,
 				feeID, sellerID, orderID, salesChannelID, srcEndpoint,
 				maxFloat(0, ord.CommissionFee), maxFloat(0, ord.ServiceFee), maxFloat(0, ord.SellerTransactionFee),
 				sellerDiscount, maxFloat(0, ord.ShippingFee), maxFloat(0, ord.ShippingRebate),
 				maxFloat(0, ord.RefundAmount), ord.EscrowAmount, verStatus,
 				ord.VoucherFromSeller, ord.VoucherFromShopee, ord.Coins, ord.BuyerPaidShippingFee, ord.ReverseShippingFee,
+				ord.ProcessingFee, ord.TaxWithheld, ord.AffiliateFee, ord.AdsTopUpFee, ord.ShippingProgramFee,
 			); err != nil {
 				return fmt.Errorf("upsert marketplace_fee_details %s: %w", ord.ExternalOrderSN, err)
+			}
+			if ord.ProcessingFee != nil {
+				if _, err := tx.Exec(ctx, settlement.BalanceSQL, sellerID, []string{orderID}); err != nil {
+					return fmt.Errorf("balance settlement %s: %w", ord.ExternalOrderSN, err)
+				}
 			}
 
 		}
@@ -821,7 +834,7 @@ func (s *ShopeeIntegrationStore) ListSalesOrders(ctx context.Context, sellerID, 
 		       COALESCE(mfd.service_fee, 0)::float8,
 		       COALESCE(mfd.seller_transaction_fee, 0)::float8,
 		       COALESCE(mfd.shipping_fee, 0)::float8,
-		       COALESCE(mfd.shipping_rebate, 0)::float8,
+		       `+settlement.ShippingCreditSQL+`::float8,
 		       COALESCE(mfd.other_charges, 0)::float8,
 		       (COALESCE(mfd.verification_status, 'ESTIMATED') = 'CONFIRMED'),
 		       COALESCE(mfd.source_endpoint, 'get_order_detail'),

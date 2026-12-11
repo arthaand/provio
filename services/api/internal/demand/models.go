@@ -201,6 +201,12 @@ type SKUDemandProfile struct {
 	ProjectedInvPosition int                 `json:"projected_inventory_position"`
 	ReplenishmentNeeded  bool                `json:"replenishment_needed"`
 	RecommendedOrderQty  int                 `json:"recommended_order_qty"`
+	ImageURL             string              `json:"image_url,omitempty"`
+	// Profit impact (see profit_priority.go); nil without HPP or price, and the
+	// impact and priority only when replenishment is needed.
+	UnitProfit           *float64            `json:"unit_profit"`
+	ProfitImpact         *float64            `json:"profit_impact"`
+	ProfitPriority       string              `json:"profit_priority"`
 	RequiredPurchaseDate string              `json:"required_purchase_date"`
 
 	// Safety Stock (Section 11)
@@ -337,6 +343,9 @@ type ProcureReplenishmentItem struct {
 	TargetHorizonDays     int        `json:"target_horizon_days"`
 	RecommendedQty        int        `json:"recommended_qty"`
 	EstimatedUnitCost     float64    `json:"estimated_unit_cost"`
+	UnitProfit            *float64   `json:"unit_profit"`
+	ProfitImpact          *float64   `json:"profit_impact"`
+	ProfitPriority        string     `json:"profit_priority"`
 	RequiredPurchaseDate  string     `json:"required_purchase_date"`
 	EstimatedStockoutDate string     `json:"estimated_stockout_date,omitempty"`
 	Status                string     `json:"status"`
@@ -370,6 +379,10 @@ type ProcureReplenishmentRequest struct {
 	TotalReorderPoint    int                        `json:"total_reorder_point"`
 	TotalRecommendedQty  int                        `json:"total_recommended_qty"`
 	TotalEstimatedAmount float64                    `json:"total_estimated_amount"`
+	ProfitImpact         *float64                   `json:"profit_impact"`
+	ProfitPriority       string                     `json:"profit_priority"`
+	HighPrioritySKUs     int                        `json:"high_priority_skus"`
+	UnknownProfitSKUs    int                        `json:"unknown_profit_skus"`
 	EarliestRequiredDate string                     `json:"earliest_required_date"`
 	PONumber             string                     `json:"po_number,omitempty"`
 	RejectedReason       string                     `json:"rejected_reason,omitempty"`

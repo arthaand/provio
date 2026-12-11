@@ -22,6 +22,12 @@ import (
 const diminishingAlpha = 0.72
 
 func (m *Module) SimulateProfitOptimization(ctx context.Context, merchantID string, in ProfitOptimizationInput) (ProfitOptimizationResult, error) {
+	res, _, err := m.simulateProfitOptimization(ctx, merchantID, in)
+	return res, err
+}
+
+// simulateProfitOptimization also returns the campaigns' contexts by campaign id.
+func (m *Module) simulateProfitOptimization(ctx context.Context, merchantID string, in ProfitOptimizationInput) (ProfitOptimizationResult, map[string]UnifiedIntelligenceContext, error) {
 	if in.PeriodDays <= 0 || in.PeriodDays > 180 {
 		in.PeriodDays = 30
 	}
@@ -48,7 +54,7 @@ func (m *Module) SimulateProfitOptimization(ctx context.Context, merchantID stri
 
 	contexts, periodStr, err := m.BuildUnifiedContexts(ctx, merchantID, in.StoreID, in.PeriodDays)
 	if err != nil {
-		return ProfitOptimizationResult{}, err
+		return ProfitOptimizationResult{}, nil, err
 	}
 
 	// Filter to active or historically active campaigns so the simulation focuses on live portfolio
@@ -247,13 +253,21 @@ func (m *Module) SimulateProfitOptimization(ctx context.Context, merchantID stri
 	res := ProfitOptimizationResult{
 		AnalysisPeriod:        periodStr,
 		HorizonDays:           in.HorizonDays,
+		DailyBudgetLimit:      in.TotalDailyBudget,
 		TotalBudgetLimit:      in.TotalDailyBudget * float64(in.HorizonDays),
 		CurrentDailyBudgetSum: math.Round(curDailySum),
 		RecommendedDailySum:   math.Round(allocatedSum),
 	}
 
+	history, err := m.loadOptimizationHistory(ctx, merchantID)
+	if err != nil {
+		return ProfitOptimizationResult{}, nil, err
+	}
+	byCampaign := make(map[string]UnifiedIntelligenceContext, len(states))
+
 	for _, st := range states {
 		u := st.u
+		byCampaign[u.CampaignUUID] = u
 		isOngoing := strings.EqualFold(u.CampaignStatus, "ongoing")
 		curDaily := 0.0
 		if isOngoing {
@@ -348,7 +362,24 @@ func (m *Module) SimulateProfitOptimization(ctx context.Context, merchantID stri
 			risk = "MEDIUM"
 		}
 
+		act := planOptimizationAction(u, resolveEffectiveRule(rules, u), st.allocDaily, st.adjHPP, st.marginRatio, conf, history)
+		switch act.Kind {
+		case OptPause:
+			act.ProfitLift = math.Round(-curProf)
+			if st.baseROAS <= 0 { // no sales at all: the spend itself is what is saved
+				act.ProfitLift = math.Round(u.Insight.AdSpend / float64(in.PeriodDays) * float64(in.HorizonDays))
+			}
+		case OptResume, OptIncrease, OptDecrease, OptManual:
+			act.spend, act.revenue, act.profit = profitAtDaily(st, act.Budget)
+			act.ProfitLift = math.Round(act.profit - curProf)
+			if act.Kind == OptResume && act.ProfitLift <= 0 {
+				act.Kind, act.ProfitLift, act.Check = OptBlocked, 0, ""
+				act.Reason = "Budget lamanya terlalu besar untuk untung. Kecilkan dulu di Seller Center, baru aktifkan."
+			}
+		}
+
 		res.Allocations = append(res.Allocations, CampaignAllocationSim{
+			Action:                  act,
 			CampaignID:              u.CampaignUUID,
 			ExternalCampaignID:      u.ExternalCampaignID,
 			CampaignName:            u.CampaignName,
@@ -387,8 +418,8 @@ func (m *Module) SimulateProfitOptimization(ctx context.Context, merchantID stri
 		}
 		return res.Allocations[i].ExpectedAdProfit > res.Allocations[j].ExpectedAdProfit
 	})
-	if len(res.Allocations) > 50 {
-		res.Allocations = res.Allocations[:50]
+	if len(res.Allocations) > 300 {
+		res.Allocations = res.Allocations[:300]
 	}
 
 	res.CurrentExpectedSpend = math.Round(res.CurrentExpectedSpend)
@@ -403,5 +434,5 @@ func (m *Module) SimulateProfitOptimization(ctx context.Context, merchantID stri
 	if res.StockCappedCampaigns > 3 || in.SimulatedHPPDeltaPct >= 10 {
 		res.PortfolioRiskLevel = "MEDIUM"
 	}
-	return res, nil
+	return res, byCampaign, nil
 }

@@ -5,7 +5,9 @@ import { ArrowRight, CheckCircle2, Clock, Loader2, Save, Send, Sliders } from "l
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { DemandShell, PaginationFooter, useDemandEngine } from "@/features/demand/demand-shell";
+import { PROFIT_IMPACT_HELP, PROFIT_PRIORITIES, ProfitImpact, type ProfitPriority } from "@/features/demand/profit-priority";
 import { fmtIDR, type SKUDemandProfile } from "@/features/demand/types";
+import { ProductThumb } from "@/features/purchase/ui";
 import { api, errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/utils/format";
 
@@ -292,6 +294,7 @@ function ReorderPointBody() {
   const [onlyNeedsReplenishment, setOnlyNeedsReplenishment] = useState(false);
   const [banner, setBanner] = useState<string | null>(null);
   const [page, setPage] = useState(1);
+  const [priority, setPriority] = useState<ProfitPriority>("");
   const pageSize = 20;
 
   const sendBulkMut = useMutation({
@@ -316,16 +319,33 @@ function ReorderPointBody() {
 
   const allSortedSkus = useMemo(
     () =>
+      // Needed first, the largest profit impact on top.
       [...(report?.skus ?? [])].sort(
-        (a, b) => Number(b.replenishment_needed) - Number(a.replenishment_needed),
+        (a, b) =>
+          Number(b.replenishment_needed) - Number(a.replenishment_needed) ||
+          (b.profit_impact ?? -1) - (a.profit_impact ?? -1),
       ),
     [report?.skus],
   );
 
   const skus = useMemo(
-    () => (onlyNeedsReplenishment ? allSortedSkus.filter((s) => s.replenishment_needed) : allSortedSkus),
-    [allSortedSkus, onlyNeedsReplenishment],
+    () =>
+      allSortedSkus.filter((s) => (!onlyNeedsReplenishment || s.replenishment_needed) && (!priority || s.profit_priority === priority)),
+    [allSortedSkus, onlyNeedsReplenishment, priority],
   );
+
+  const priorityStats = useMemo(() => {
+    const m = new Map<string, { ids: string[]; impact: number }>();
+    for (const s of allSortedSkus) {
+      if (!s.profit_priority) continue;
+      const v = m.get(s.profit_priority) ?? { ids: [], impact: 0 };
+      v.ids.push(s.variant_id);
+      v.impact += s.profit_impact ?? 0;
+      m.set(s.profit_priority, v);
+    }
+    return m;
+  }, [allSortedSkus]);
+  const highIDs = priorityStats.get("HIGH")?.ids ?? [];
 
   const needReplenishmentIDs = useMemo(
     () => allSortedSkus.filter((s) => s.replenishment_needed).map((s) => s.variant_id),
@@ -438,6 +458,16 @@ function ReorderPointBody() {
               </button>
             )}
 
+            {highIDs.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setSelectedIDs(highIDs)}
+                className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11.5px] font-semibold text-rose-700 transition hover:bg-rose-100"
+              >
+                Pilih Prioritas Tinggi ({highIDs.length.toLocaleString("id-ID")})
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => (allFilteredSelected ? setSelectedIDs([]) : selectAllFiltered())}
@@ -477,6 +507,45 @@ function ReorderPointBody() {
           </button>
         )}
       </div>
+
+      {priorityStats.size > 0 && (
+        <div>
+          <div role="group" aria-label="Filter prioritas profit" className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+            {PROFIT_PRIORITIES.map((p) => {
+              const v = priorityStats.get(p.key);
+              const on = priority === p.key;
+              return (
+                <button
+                  key={p.key}
+                  type="button"
+                  aria-pressed={on}
+                  disabled={!v}
+                  title={p.hint}
+                  onClick={() => {
+                    setPriority(on ? "" : p.key);
+                    setPage(1);
+                  }}
+                  className={cn(
+                    "flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-left text-xs transition disabled:opacity-50",
+                    on
+                      ? "border-[#007AFF] bg-[#007AFF]/10"
+                      : isDark
+                        ? "border-slate-800 bg-slate-900/80 hover:bg-slate-800"
+                        : "border-slate-200 bg-white hover:bg-slate-50",
+                  )}
+                >
+                  <span>
+                    <span className={cn("inline-block rounded-md px-2 py-0.5 text-[10.5px] font-bold", p.tone)}>{p.label}</span>
+                    <span className="mt-1 block text-slate-500">{(v?.ids.length ?? 0).toLocaleString("id-ID")} SKU</span>
+                  </span>
+                  <span className="text-sm font-bold tabular-nums">{p.key === "UNKNOWN" ? "—" : fmtIDR(v?.impact ?? 0)}</span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-1.5 text-[11px] text-slate-500">{PROFIT_IMPACT_HELP}</p>
+        </div>
+      )}
 
       {/* Gmail-style All-Pages Selection Banner when current page is checked */}
       {allVisibleSelected && !allFilteredSelected && skus.length > visibleSkus.length && (
@@ -531,7 +600,8 @@ function ReorderPointBody() {
                     <span>Pilih</span>
                   </label>
                 </th>
-                <th className="px-3 py-2.5">SKU & Produk</th>
+                <th className="px-3 py-2.5">Produk / Variasi / PO</th>
+                <th className="px-3 py-2.5" title={PROFIT_IMPACT_HELP}>Prioritas Profit</th>
                 <th className="px-3 py-2.5 text-right">Daily Demand</th>
                 <th className="px-3 py-2.5 text-right">Lead Time</th>
                 <th className="px-3 py-2.5 text-right">Safety Stock</th>
@@ -553,8 +623,10 @@ function ReorderPointBody() {
                     />
                   </td>
                   <td className="max-w-[240px] cursor-pointer px-3 py-2.5" onClick={() => openSKUDrawer(s)}>
-                    <p className="font-mono font-bold text-[#007AFF]">{s.sku}</p>
-                    <p className="truncate text-[11px] text-slate-500">{s.product_name}</p>
+                    <div className="flex items-center gap-2"><ProductThumb src={s.image_url} alt={s.product_name} size={36} /><div className="min-w-0"><p className="font-mono font-bold text-[#007AFF]">{s.sku}</p><p className="truncate text-[11px] text-slate-500">{s.product_name}{s.variant_name ? ` · ${s.variant_name}` : ""}</p><p className="text-[10px] text-slate-500">{s.incoming_stock > 0 ? `PO berjalan · ${s.incoming_stock} unit masuk` : "Tidak ada PO masuk"}</p></div></div>
+                  </td>
+                  <td className="px-3 py-2.5">
+                    <ProfitImpact priority={s.profit_priority} impact={s.profit_impact} unitProfit={s.unit_profit} muted="text-slate-500" />
                   </td>
                   <td className="px-3 py-2.5 text-right tabular-nums">{s.forecast_daily_demand.toFixed(2)}/hr</td>
                   <td className="px-3 py-2.5 text-right tabular-nums">{s.supplier_lead_time_days} hari</td>
@@ -639,6 +711,7 @@ function SafetyStockBody() {
 
   const [msg, setMsg] = useState<string | null>(null);
   const [page, setPage] = useState(1);
+  const [sortBy, setSortBy] = useState<"sku" | "current" | "recommended" | "lead">("sku");
   const pageSize = 20;
 
   useEffect(() => {
@@ -707,7 +780,7 @@ function SafetyStockBody() {
   });
 
   if (!report) return null;
-  const skus = report.skus ?? [];
+  const skus = [...(report.skus ?? [])].sort((a, b) => sortBy === "current" ? b.current_safety_stock - a.current_safety_stock : sortBy === "recommended" ? b.recommended_safety_stock - a.recommended_safety_stock : sortBy === "lead" ? b.supplier_lead_time_days - a.supplier_lead_time_days : a.sku.localeCompare(b.sku));
 
   return (
     <div className="space-y-4">
@@ -728,6 +801,9 @@ function SafetyStockBody() {
       )}
 
       {/* Pengaturan Lead Time Keseluruhan Produk */}
+      <label className="flex items-center gap-2 text-xs font-semibold text-slate-600">Urutkan:
+        <select value={sortBy} onChange={(e) => { setSortBy(e.target.value as typeof sortBy); setPage(1); }} className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5"><option value="sku">SKU A–Z</option><option value="current">Safety stock saat ini</option><option value="recommended">Safety stock rekomendasi</option><option value="lead">Lead time</option></select>
+      </label>
       <div
         className={cn(
           "rounded-2xl border p-4",
@@ -835,7 +911,7 @@ function SafetyStockBody() {
               )}
             >
               <tr>
-                <th className="px-3.5 py-2.5">SKU & Produk</th>
+                <th className="px-3.5 py-2.5">Produk / Variasi / PO</th>
                 <th className="px-3 py-2.5 text-right">Lead Time</th>
                 <th className="px-3 py-2.5 text-right">Current Safety</th>
                 <th className="px-3 py-2.5 text-right">Recommended Safety</th>
@@ -849,8 +925,7 @@ function SafetyStockBody() {
               {skus.slice((page - 1) * pageSize, page * pageSize).map((s) => (
                 <tr key={s.variant_id} className={isDark ? "hover:bg-slate-800/40" : "hover:bg-slate-50"}>
                   <td className="max-w-[240px] px-3.5 py-2.5">
-                    <p className="font-mono font-bold text-[#007AFF]">{s.sku}</p>
-                    <p className="truncate text-[11px] text-slate-500">{s.product_name}</p>
+                    <div className="flex items-center gap-2"><ProductThumb src={s.image_url} alt={s.product_name} size={36} /><div className="min-w-0"><p className="font-mono font-bold text-[#007AFF]">{s.sku}</p><p className="truncate text-[11px] text-slate-500">{s.product_name}{s.variant_name ? ` · ${s.variant_name}` : ""}</p><p className="text-[10px] text-slate-500">{s.incoming_stock > 0 ? `PO berjalan · ${s.incoming_stock} unit masuk` : "Tidak ada PO masuk"}</p></div></div>
                   </td>
                   <td className="px-3 py-2.5 text-right font-semibold tabular-nums">
                     {s.supplier_lead_time_days} hari

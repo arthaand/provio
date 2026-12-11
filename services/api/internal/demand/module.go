@@ -53,6 +53,11 @@ func (m *Module) GetReport(ctx context.Context, merchantID string, f DemandFilte
 		return nil, err
 	}
 	rep := buildDemandReport(bundle)
+	economics, err := m.loadUnitEconomics(ctx, merchantID)
+	if err != nil {
+		return nil, err
+	}
+	prioritizeSKUs(rep.SKUs, economics)
 
 	// Persist idempotent daily snapshots & sync Demand Alerts only when not refreshed recently (QR-06)
 	var recentlyRefreshed bool
@@ -459,6 +464,11 @@ func (m *Module) SendReplenishmentToProcure(
 	// Guarantee explicitly selected variants (including 0-stock / 0-demand color/size variants) are never filtered out!
 	bundle.IncludeVariantIDs = want
 	rep := buildDemandReport(bundle)
+	economics, err := m.loadUnitEconomics(ctx, merchantID)
+	if err != nil {
+		return nil, err
+	}
+	prioritizeSKUs(rep.SKUs, economics)
 
 	var savedIDs []string
 	var reqID, reqCode string
@@ -503,21 +513,21 @@ func (m *Module) SendReplenishmentToProcure(
 					available_stock, incoming_stock, safety_stock, reorder_point,
 					forecast_daily_demand, target_horizon_days, recommended_qty,
 					estimated_unit_cost, required_purchase_date, estimated_stockout_date,
-					status, notes, created_by
+					status, notes, created_by, profit_priority
 				) VALUES (
 					$1::uuid, $2, $3, $4, $5::uuid, $6::uuid, $7,
 					NULLIF($8,'')::uuid, NULLIF($9,'')::uuid, NULLIF($10,'')::uuid, $11,
 					$12, $13, $14, $15,
 					$16, $17, $18,
 					$19, $20::date, $21::date,
-					'PENDING_PROCURE_REVIEW', $22, NULLIF($23,'')::uuid
+					'PENDING_PROCURE_REVIEW', $22, NULLIF($23,'')::uuid, $24
 				) RETURNING id::text`,
 				reqID, reqCode, code, merchantID, s.ProductID, s.VariantID, s.SKU,
 				s.StoreID, s.WarehouseID, s.SupplierID, s.SupplierLeadTimeDays,
 				s.AvailableStock, s.IncomingStock, s.RecommendedSafetyStk, s.CalculatedReorderPt,
 				s.ForecastDailyDemand, horizonDays, qty,
 				s.UnitCost, reqDate, estStockout,
-				strings.TrimSpace(notes), actorID,
+				strings.TrimSpace(notes), actorID, s.ProfitPriority,
 			).Scan(&recID); err != nil {
 				return fmt.Errorf("insert procure replenishment recommendation: %w", err)
 			}
@@ -681,6 +691,11 @@ func (m *Module) ListReplenishmentRequests(
 		st = ""
 	}
 
+	economics, err := m.loadUnitEconomics(ctx, merchantID)
+	if err != nil {
+		return nil, nil, err
+	}
+
 	rows, err := m.pool.Query(ctx, `
 		SELECT
 			r.id::text,
@@ -726,7 +741,8 @@ func (m *Module) ListReplenishmentRequests(
 			COALESCE(u.email, ''),
 			r.notes,
 			r.created_at,
-			r.updated_at
+			r.updated_at,
+			r.profit_priority
 		FROM procure.replenishment_recommendations r
 		JOIN sentrix.products p ON p.id = r.product_id AND p.merchant_id = r.merchant_id
 		LEFT JOIN sentrix.product_variants pv ON pv.id = r.variant_id AND pv.merchant_id = r.merchant_id
@@ -760,10 +776,13 @@ func (m *Module) ListReplenishmentRequests(
 			&it.ForecastDailyDemand, &it.TargetHorizonDays, &it.RecommendedQty, &it.EstimatedUnitCost,
 			&it.RequiredPurchaseDate, &it.EstimatedStockoutDate,
 			&it.Status, &it.PONumber, &it.RejectedReason, &it.RejectedAt,
-			&it.CreatedByEmail, &it.Notes, &it.CreatedAt, &it.UpdatedAt,
+			&it.CreatedByEmail, &it.Notes, &it.CreatedAt, &it.UpdatedAt, &it.ProfitPriority,
 		); err != nil {
 			return nil, nil, err
 		}
+		u := economics[it.VariantID]
+		it.UnitProfit = u.perUnit()
+		it.ProfitImpact = u.impact(it.ForecastDailyDemand, it.TargetHorizonDays, it.AvailableStock+it.IncomingStock)
 		items = append(items, it)
 
 		groupKey := it.RequestID + "|" + it.Status
@@ -837,6 +856,7 @@ func (m *Module) ListReplenishmentRequests(
 	if requests == nil {
 		requests = []ProcureReplenishmentRequest{}
 	}
+	PrioritizeRequests(requests)
 	return requests, items, rows.Err()
 }
 

@@ -83,6 +83,7 @@ func filterReplenishmentsForScope(
 		req.SKUCount = len(filteredSub)
 		outReqs = append(outReqs, req)
 	}
+	demand.PrioritizeRequests(outReqs)
 	return outReqs, outItems
 }
 

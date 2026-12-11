@@ -1,3 +1,5 @@
+import type { ProfitPriority } from "@/features/demand/profit-priority";
+
 export type DemandFilterState = {
   dateFrom: string;
   dateTo: string;
@@ -147,6 +149,12 @@ export type SKUDemandProfile = {
   projected_inventory_position: number;
   replenishment_needed: boolean;
   recommended_order_qty: number;
+  image_url?: string;
+  /** Null without HPP or selling price. */
+  unit_profit: number | null;
+  /** Profit missed within the horizon without an order; only when replenishment is needed. */
+  profit_impact: number | null;
+  profit_priority: ProfitPriority;
   required_purchase_date: string;
 
   current_safety_stock: number;
@@ -264,6 +272,9 @@ export type ProcureReplenishmentItem = {
   target_horizon_days: number;
   recommended_qty: number;
   estimated_unit_cost: number;
+  unit_profit: number | null;
+  profit_impact: number | null;
+  profit_priority: ProfitPriority;
   required_purchase_date: string;
   estimated_stockout_date?: string;
   status: string;
@@ -295,6 +306,10 @@ export type ProcureReplenishmentRequest = {
   total_reorder_point: number;
   total_recommended_qty: number;
   total_estimated_amount: number;
+  profit_impact: number | null;
+  profit_priority: ProfitPriority;
+  high_priority_skus: number;
+  unknown_profit_skus: number;
   earliest_required_date: string;
   po_number?: string;
   rejected_reason?: string;

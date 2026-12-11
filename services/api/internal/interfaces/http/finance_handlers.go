@@ -32,6 +32,9 @@ func (h *financeHandlers) routes(
 	// 1. Overview & P&L + Marketplace Settlement Reconciliation
 	mux.Handle("GET /api/v1/finance/overview", read(h.overview))
 	mux.Handle("GET /api/v1/finance/settlements", read(h.settlements))
+	mux.Handle("GET /api/v1/finance/balance", read(h.balance))
+	mux.Handle("GET /api/v1/finance/balance/orders", read(h.balanceOrders))
+	mux.Handle("GET /api/v1/finance/balance/movements", read(h.balanceMovements))
 
 	// 2. Cost Management (schema finance: finance.costs, finance.cost_categories, etc.)
 	mux.Handle("GET /api/v1/finance/costs/categories", read(h.costCategories))
@@ -126,7 +129,11 @@ func (h *financeHandlers) settlements(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	limit, _ := strconv.Atoi(q.Get("limit"))
 	offset, _ := strconv.Atoi(q.Get("offset"))
-	res, err := h.m.ListSettlements(
+	listSettlements := h.m.ListSettlements
+	if strings.EqualFold(q.Get("include_profit"), "true") {
+		listSettlements = h.m.ListSettlementsWithProfit
+	}
+	res, err := listSettlements(
 		r.Context(),
 		h.scopeFrom(r, p),
 		q.Get("from"),
@@ -141,6 +148,50 @@ func (h *financeHandlers) settlements(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
+}
+
+// ---- Seller balance and reconciliation (finance.wallet_transactions) ---------
+
+func (h *financeHandlers) balance(w http.ResponseWriter, r *http.Request) {
+	p, ok := requirePrincipal(w, r)
+	if !ok {
+		return
+	}
+	q := r.URL.Query()
+	res, err := h.m.BalanceInfo(r.Context(), h.scopeFrom(r, p), q.Get("from"), q.Get("to"))
+	if err != nil {
+		h.writeErr(w, "balance", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (h *financeHandlers) balanceOrders(w http.ResponseWriter, r *http.Request) {
+	p, ok := requirePrincipal(w, r)
+	if !ok {
+		return
+	}
+	q := r.URL.Query()
+	items, total, err := h.m.Payouts(r.Context(), h.scopeFrom(r, p), q.Get("from"), q.Get("to"), q.Get("status"), q.Get("q"))
+	if err != nil {
+		h.writeErr(w, "balance orders", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "total": total})
+}
+
+func (h *financeHandlers) balanceMovements(w http.ResponseWriter, r *http.Request) {
+	p, ok := requirePrincipal(w, r)
+	if !ok {
+		return
+	}
+	q := r.URL.Query()
+	items, total, err := h.m.BalanceMovements(r.Context(), h.scopeFrom(r, p), q.Get("from"), q.Get("to"), q.Get("category"), q.Get("q"))
+	if err != nil {
+		h.writeErr(w, "balance movements", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "total": total})
 }
 
 // ---- Cost Management (finance.costs) ---------------------------------------

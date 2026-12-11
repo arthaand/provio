@@ -298,7 +298,7 @@ var catalog = []section{
 	}},
 	{"growth", "Growth & Profitability", "GROWTH", []item{
 		{"growth.ad_spend", "Biaya Iklan", srcAds, func(d *data) Metric {
-			return d.change(Metric{Label: "Biaya Iklan", Value: rupiah(d.ads.Spend), Note: "Iklan Shopee"}, d.ads.Spend, d.adsPrev.Spend, -1, d.hasPrevAds)
+			return d.change(Metric{Label: "Biaya Iklan", Value: rupiah(d.ads.Spend), Note: "Iklan Shopee, belum termasuk PPN"}, d.ads.Spend, d.adsPrev.Spend, -1, d.hasPrevAds)
 		}, nil},
 		{"growth.ad_revenue", "Omzet dari Iklan", srcAds, func(d *data) Metric {
 			return d.change(Metric{Label: "Omzet dari Iklan", Value: rupiah(d.ads.GMV)}, d.ads.GMV, d.adsPrev.GMV, 1, d.hasPrevAds)
@@ -367,6 +367,10 @@ func profitAndLoss(d *data) List {
 	}
 	rules := cost("Aturan Biaya Operasional", f.ConfiguredCostRulesAmt)
 	rules.Detail = fmt.Sprintf("Cost Management · %d aturan", f.ActiveCostRulesCount)
+	ads := cost("Biaya Iklan Marketplace (Ad Spend)", f.AdSpend)
+	if f.AdTax > 0 {
+		ads.Detail = "termasuk PPN 11% " + rupiah(f.AdTax)
+	}
 	posted := cost("Jurnal Pengeluaran Aktual", f.PostedExpensesAmt)
 	posted.Detail = fmt.Sprintf("Expense Ledger · %d transaksi", f.PostedExpensesCount)
 
@@ -380,19 +384,43 @@ func profitAndLoss(d *data) List {
 		part("Komisi", f.CommissionFees),
 		part("Layanan", f.ServiceFees),
 		part("Transaksi", f.TransactionFees),
-		part("Ongkir (setelah subsidi)", f.ShippingNetCost),
+		part("Ongkir ditanggung seller", f.ShippingNetCost),
 		part("Ongkir Retur", f.ReturnShippingCost),
 	}}
+	// Always listed: Shopee charges these two days after the sale, so Rp0 may not last.
+	affiliate, program := part("Komisi Affiliate", f.AffiliateFees), part("Program Hemat Biaya Kirim", f.ShippingProgramFees)
+	if u := f.Upcoming; u != nil {
+		if u.Affiliate > 0 {
+			affiliate.Detail = "menyusul sekitar " + rupiah(u.Affiliate)
+		}
+		if u.ShippingProgram > 0 {
+			program.Detail = "menyusul sekitar " + rupiah(u.ShippingProgram)
+		}
+	}
+	l.Rows = append(l.Rows, affiliate, program)
+	for _, p := range []struct {
+		text string
+		v    float64
+	}{{"Proses Pesanan", f.ProcessingFees}, {"Pajak", f.TaxWithheld}, {"Voucher Toko", f.SellerVouchers}} {
+		if p.v != 0 {
+			l.Rows = append(l.Rows, part(p.text, p.v))
+		}
+	}
 	if f.OtherCharges != 0 {
 		l.Rows = append(l.Rows, part("Biaya Lainnya", f.OtherCharges))
 	}
 	l.Rows = append(l.Rows,
 		total("Laba Kotor (Gross Profit)", f.GrossProfit),
-		cost("Biaya Iklan Marketplace (Ad Spend)", f.AdSpend),
+		ads,
 		rules,
 		posted,
 		total("Laba Bersih Operasional", f.NetOperatingProfit),
 	)
+	if u := f.Upcoming; u != nil {
+		later := cost("Perkiraan potongan menyusul", u.Affiliate+u.ShippingProgram)
+		later.Detail = fmt.Sprintf("Komisi Affiliate dan Program Hemat Biaya Kirim, untuk %s pesanan yang belum selesai", number(float64(u.Orders)))
+		l.Rows = append(l.Rows, later, total("Perkiraan laba akhir", f.NetOperatingProfit-u.Affiliate-u.ShippingProgram))
+	}
 	return l
 }
 

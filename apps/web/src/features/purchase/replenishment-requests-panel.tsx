@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { PROFIT_IMPACT_HELP, ProfitImpact } from "@/features/demand/profit-priority";
 import type { ProcureReplenishmentItem, ProcureReplenishmentRequest } from "@/features/demand/types";
 import { ProductThumb } from "@/features/purchase/ui";
 import { api, errorMessage } from "@/lib/api/client";
@@ -233,7 +234,7 @@ export function ReplenishmentRequestsPanel({ compact = false }: { compact?: bool
               </h2>
             </div>
             <p className="text-[11.5px] text-[#64748B]">
-              Satu baris mewakili 1 request pengiriman dari Demand Engine. Klik <strong>Kode</strong> untuk melihat daftar SKU, centang satu atau beberapa rekomendasi untuk digabung ke Purchase Order, atau klik <strong>Reject</strong>.
+              Satu baris mewakili 1 request pengiriman dari Demand Engine. Klik <strong>Kode</strong> untuk melihat daftar SKU, centang satu atau beberapa rekomendasi untuk digabung ke Purchase Order, atau klik <strong>Reject</strong>. Diurutkan dari dampak profit terbesar.
             </p>
           </div>
         </div>
@@ -371,6 +372,7 @@ export function ReplenishmentRequestsPanel({ compact = false }: { compact?: bool
               <th className="py-2.5 pl-3 pr-3">Kode Request</th>
               <th className="py-2.5 pr-3">Ringkasan Produk & Waktu</th>
               {!compact && <th className="py-2.5 pr-3">Store / Gudang / Supplier</th>}
+              <th className="py-2.5 pr-3" title={PROFIT_IMPACT_HELP}>Prioritas Profit</th>
               <th className="py-2.5 pr-3 text-right">Cakupan SKU</th>
               <th className="py-2.5 pr-3 text-right">Total Qty Order</th>
               <th className="py-2.5 pr-3 text-right">Est. Nilai PO</th>
@@ -387,13 +389,13 @@ export function ReplenishmentRequestsPanel({ compact = false }: { compact?: bool
           <tbody className="divide-y divide-[#F1F5F9]">
             {replQuery.isLoading ? (
               <tr>
-                <td colSpan={9} className="py-8 text-center text-[12.5px] text-[#64748B]">
+                <td colSpan={10} className="py-8 text-center text-[12.5px] text-[#64748B]">
                   Memuat daftar request rekomendasi...
                 </td>
               </tr>
             ) : requests.length === 0 ? (
               <tr>
-                <td colSpan={9} className="py-8 text-center text-[12.5px] text-[#64748B]">
+                <td colSpan={10} className="py-8 text-center text-[12.5px] text-[#64748B]">
                   Tidak ada request rekomendasi pada status ini.
                 </td>
               </tr>
@@ -462,6 +464,19 @@ export function ReplenishmentRequestsPanel({ compact = false }: { compact?: bool
                         </p>
                       </td>
                     )}
+                    <td className="py-2.5 pr-3 align-middle">
+                      <ProfitImpact
+                        priority={r.profit_priority}
+                        impact={r.profit_impact}
+                        note={[
+                          r.high_priority_skus > 0 && `${formatNumber(r.high_priority_skus)} SKU tinggi`,
+                          r.unknown_profit_skus > 0 && `${formatNumber(r.unknown_profit_skus)} tanpa HPP`,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                        muted="text-[#64748B]"
+                      />
+                    </td>
                     <td className="py-2.5 pr-3 text-right align-middle tabular-nums">
                       <button
                         type="button"
@@ -631,6 +646,7 @@ export function ReplenishmentRequestsPanel({ compact = false }: { compact?: bool
                 <thead className="sticky top-0 bg-white">
                   <tr className="border-b border-[#E6ECF5] text-[10.5px] font-bold text-[#64748B] uppercase">
                     <th className="py-2 pr-3">SKU & Variasi Produk</th>
+                    <th className="py-2 pr-3" title={PROFIT_IMPACT_HELP}>Prioritas Profit</th>
                     <th className="py-2 pr-3 text-right">Available</th>
                     <th className="py-2 pr-3 text-right">Incoming</th>
                     <th className="py-2 pr-3 text-right">Safety / ROP</th>
@@ -657,6 +673,9 @@ export function ReplenishmentRequestsPanel({ compact = false }: { compact?: bool
                             <p className="text-[10.5px] text-[#64748B]">Variasi: {it.variant_name || "Default"}</p>
                           </div>
                         </div>
+                      </td>
+                      <td className="py-2.5 pr-3">
+                        <ProfitImpact priority={it.profit_priority} impact={it.profit_impact} unitProfit={it.unit_profit} muted="text-[#64748B]" />
                       </td>
                       <td className="py-2.5 pr-3 text-right tabular-nums">{formatNumber(it.available_stock)}</td>
                       <td className="py-2.5 pr-3 text-right text-[#64748B] tabular-nums">

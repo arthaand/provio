@@ -116,6 +116,16 @@ type OrderIncome struct {
 	Coins                *float64 `json:"coins"`
 	BuyerPaidShippingFee *float64 `json:"buyer_paid_shipping_fee"`
 	ReverseShippingFee   *float64 `json:"reverse_shipping_fee"`
+
+	ShippingDiscount3PL *float64 `json:"shipping_fee_discount_from_3pl"` // Indonesia
+	ProcessingFee       *float64 `json:"seller_order_processing_fee"`
+	WithholdingTax      *float64 `json:"withholding_tax"`
+	EscrowTax           *float64 `json:"escrow_tax"`
+	AffiliateFee        *float64 `json:"order_ams_commission_fee"`
+	// ShippingProgramFee is "Biaya Program Hemat Biaya Kirim".
+	ShippingProgramFee *float64 `json:"shipping_seller_protection_fee_amount"`
+	// AdsTopUpFee goes to the shop's ads balance ("Isi Saldo Otomatis (dari Penghasilan)").
+	AdsTopUpFee *float64 `json:"ads_escrow_top_up_fee_or_technical_support_fee"`
 }
 
 type EscrowDetail struct {

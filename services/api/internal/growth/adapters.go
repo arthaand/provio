@@ -241,7 +241,7 @@ func (a *ProvioInsightAdapter) LoadMerchantBundle(ctx context.Context, merchantI
 				COALESCE(SUM(fl.line_gross), 0)::float8 AS gross_sales,
 				COALESCE(SUM(fl.line_net) FILTER (WHERE fl.order_status NOT IN ('CANCELLED')), 0)::float8 AS net_sales,
 				COALESCE(SUM(COALESCE(fl.order_escrow, 0) * COALESCE(fl.line_share, 0)) FILTER (WHERE fl.escrow_confirmed), 0)::float8 AS settled_escrow,
-				COALESCE(SUM((COALESCE(fl.order_commission_fee,0) + COALESCE(fl.order_service_fee,0) + COALESCE(fl.order_transaction_fee,0)) * COALESCE(fl.line_share, 0)) FILTER (WHERE fl.order_status NOT IN ('CANCELLED')), 0)::float8 AS fees_total,
+				COALESCE(SUM((COALESCE(fl.order_commission_fee,0) + COALESCE(fl.order_service_fee,0) + COALESCE(fl.order_transaction_fee,0) + COALESCE((SELECT mfd.other_charges FROM sentrix.marketplace_fee_details mfd WHERE mfd.order_id = fl.order_id), 0)) * COALESCE(fl.line_share, 0)) FILTER (WHERE fl.order_status NOT IN ('CANCELLED')), 0)::float8 AS fees_total,
 				COUNT(DISTINCT fl.order_id)::int AS total_orders,
 				COUNT(DISTINCT fl.order_id) FILTER (WHERE fl.order_status IN ('COMPLETED', 'SHIPPED', 'PROCESSED', 'READY_TO_SHIP'))::int AS confirmed_orders,
 				COUNT(DISTINCT fl.order_id) FILTER (WHERE fl.order_status = 'CANCELLED')::int AS cancelled_orders,

@@ -46,6 +46,7 @@ import (
 	"sentrix/api/internal/insight"
 	httpapi "sentrix/api/internal/interfaces/http"
 	"sentrix/api/internal/ports/repositories"
+	"sentrix/api/internal/notifications"
 	"sentrix/api/internal/reports"
 )
 
@@ -107,6 +108,9 @@ func main() {
 		}
 		ensureInventorySyncHardening(context.Background(), pool, logger)
 		ensureOrderFulfillmentFields(context.Background(), pool, logger)
+		if err := postgres.EnsureSettlementSchema(context.Background(), pool); err != nil {
+			logger.Error("settlement breakdown schema (0062) not applied", "err", err)
+		}
 		if err := postgres.EnsureOrderStockSchema(context.Background(), pool); err != nil {
 			logger.Error("order stock schema not applied", "err", err)
 		}
@@ -255,7 +259,9 @@ func main() {
 	}
 	publicWebURL := envOr("SENTRIX_PUBLIC_WEB_URL", "http://localhost:5000")
 	var reportsMod *reports.Module
+	var notificationsMod *notifications.Module
 	if pool != nil {
+		notificationsMod = notifications.New(pool)
 		reportsMod = reports.New(pool, insightMod, commerceMod, financeMod, postgres.NewCostStore(pool), publicWebURL, logger)
 	}
 	if smtpMailer := mailer.NewFromEnv(); smtpMailer != nil {
@@ -328,6 +334,7 @@ func main() {
 			Commerce:           commerceMod,
 			Demand:             demandMod,
 			Approvals:          approvalSvc,
+			Notifications:      notificationsMod,
 			Reports:            reportsMod,
 			DistributedLimiter: redisLim,
 			CookieSecure:       cookieSecure,

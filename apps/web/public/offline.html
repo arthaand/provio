@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f5f5f7" />
+    <!-- Shown at the address that failed, so loading it again opens that page. -->
+    <meta http-equiv="refresh" content="20" />
+    <title>Tidak ada koneksi · PROViO</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #f5f5f7;
+        color: #1d1d1f;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      }
+      main { max-width: 20rem; padding: 1.5rem; text-align: center; }
+      img { width: 72px; height: 72px; }
+      h1 { margin: 1.25rem 0 0.5rem; font-size: 1.25rem; }
+      p { margin: 0 0 1.5rem; color: #55555a; font-size: 0.9375rem; line-height: 1.5; }
+      a {
+        display: inline-block;
+        padding: 0.75rem 1.5rem;
+        border-radius: 0.625rem;
+        background: #0062cc;
+        color: #fff;
+        font-size: 0.9375rem;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      a:focus-visible { outline: 3px solid #1d1d1f; outline-offset: 2px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/pwa/icon-192.png" alt="" />
+      <h1>Tidak ada koneksi</h1>
+      <p>PROViO butuh internet untuk menampilkan data terbaru. Halaman ini mencoba lagi sendiri setiap 20 detik.</p>
+      <a href="">Coba lagi</a>
+    </main>
+  </body>
+</html>

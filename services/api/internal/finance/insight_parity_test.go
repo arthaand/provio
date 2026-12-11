@@ -76,8 +76,9 @@ func TestFinanceMatchesInsight(t *testing.T) {
 			t.Logf("%s %s finance: net=%.0f cogs=%.0f fees=%.0f ads=%.0f rules=%.0f profit=%.0f missing=%d/%d | insight: net=%.0f cost=%.0f profit=%.0f",
 				from, name, f.NetSales, f.COGS, f.TotalMarketplaceFees, f.AdSpend, f.ConfiguredCostRulesAmt, f.NetOperatingProfit, f.MissingHPPSKUsCount, f.MissingHPPUnitsCount,
 				c.NetRevenue, c.TotalCost, c.NetRevenue-c.TotalCost)
-			parts := f.CommissionFees + f.ServiceFees + f.TransactionFees + f.ShippingNetCost + f.ReturnShippingCost + f.OtherCharges
-			if math.Abs(parts-f.TotalMarketplaceFees) > 3 {
+			parts := f.CommissionFees + f.ServiceFees + f.TransactionFees + f.ShippingNetCost + f.ReturnShippingCost +
+				f.ProcessingFees + f.TaxWithheld + f.AffiliateFees + f.ShippingProgramFees + f.SellerVouchers + f.OtherCharges
+			if math.Abs(parts-f.TotalMarketplaceFees) > 6 {
 				t.Errorf("%s %s: fee breakdown %.0f does not add up to %.0f", from, name, parts, f.TotalMarketplaceFees)
 			}
 			// Each side rounds its components to whole rupiah separately.

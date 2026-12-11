@@ -33,10 +33,16 @@ type Module struct {
 	sentrixAdapter   *ProvioSentrixAdapter
 	shopeeAds        *ShopeeAdsAdapter
 	insightFeedback  InsightFeedbackFunc
+	booster          ShopeeBooster // nil: Product Boost only shows its ranking
+	promoter         ShopeePromoter // nil: the Promotion Engine only recommends
 }
 
 func New(pool *pgxpool.Pool, adsProvider ShopeeAdsLiveProvider, insightFeedback InsightFeedbackFunc) *Module {
+	booster, _ := adsProvider.(ShopeeBooster)
+	promoter, _ := adsProvider.(ShopeePromoter)
 	return &Module{
+		booster:         booster,
+		promoter:        promoter,
 		pool:            pool,
 		insightAdapter:  NewProvioInsightAdapter(pool),
 		procureAdapter:  NewProvioProcureAdapter(pool),
@@ -50,6 +56,12 @@ func New(pool *pgxpool.Pool, adsProvider ShopeeAdsLiveProvider, insightFeedback 
 func EnsureSchema(ctx context.Context, pool *pgxpool.Pool) error {
 	if _, err := pool.Exec(ctx, growthSchemaSQL); err != nil {
 		return fmt.Errorf("apply PROViO Growth schema (0048): %w", err)
+	}
+	if _, err := pool.Exec(ctx, boostSchemaSQL); err != nil {
+		return fmt.Errorf("apply Product Boost schema (0060): %w", err)
+	}
+	if _, err := pool.Exec(ctx, promotionSchemaSQL); err != nil {
+		return fmt.Errorf("apply Promotion Engine schema (0061): %w", err)
 	}
 	return nil
 }

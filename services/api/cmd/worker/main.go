@@ -91,6 +91,9 @@ func main() {
 		logger.Info("inventory_ledger monthly partitions ready", "partitions", parts)
 	}
 	_ = postgres.EnsureOmnichannelProvidersSchema(ctx, pool)
+	if err := postgres.EnsureSettlementSchema(ctx, pool); err != nil {
+		logger.Error("settlement breakdown schema (0062) not applied", "err", err)
+	}
 	_ = postgres.EnsureOrderStockSchema(ctx, pool)
 	_ = postgres.EnsureInventoryAuthoritySchema(ctx, pool)
 	_ = postgres.EnsureStockLifecycleSchema(ctx, pool)
@@ -220,7 +223,13 @@ func main() {
 	}
 	go reportsMod.RunScheduler(ctx, func(lctx context.Context, fn func()) { withAdvisoryLock(lctx, pool, 884210, fn) })
 
-	// 7. Optional Kubernetes / supervisor health endpoint
+	// 7. Product Boost (Naikkan Produk) of the Shopee shops that switched it on, each minute
+	if channelSvc != nil {
+		growthMod := growth.New(pool, channelSvc, nil)
+		go growthMod.RunBoostScheduler(ctx, logger, func(lctx context.Context, fn func()) { withAdvisoryLock(lctx, pool, 884211, fn) })
+	}
+
+	// 8. Optional Kubernetes / supervisor health endpoint
 	var healthSrv *http.Server
 	if !strings.EqualFold(healthAddr, "off") {
 		mux := http.NewServeMux()
@@ -468,13 +477,15 @@ func runInsightLoops(ctx context.Context, pool *pgxpool.Pool, insightMod *insigh
 	}()
 	if hasChannels {
 		go func() {
-			t := time.NewTicker(time.Hour)
+			// Soon after a start, then hourly: restarts must not keep putting it off.
+			t := time.NewTimer(2 * time.Minute)
 			defer t.Stop()
 			for {
 				select {
 				case <-ctx.Done():
 					return
 				case <-t.C:
+					t.Reset(time.Hour)
 					aCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 					withAdvisoryLock(aCtx, pool, 884204, func() { insightMod.RunAdsSyncAll(aCtx, logger) })
 					cancel()

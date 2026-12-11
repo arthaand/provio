@@ -707,32 +707,84 @@ func (s *Service) shopeeOrdersBySN(ctx context.Context, client *shopee.Client, a
 		applyShopeeFulfilment(&synced, d)
 
 		if ed, ok := escrowBySN[d.OrderSN]; ok {
-			inc := ed.OrderIncome
-			if inc.EscrowAmount != nil || inc.CommissionFee != nil || inc.ServiceFee != nil || inc.SellerTransactionFee != nil {
-				synced.EscrowConfirmed = inc.EscrowAmount != nil
-				synced.SourceEndpoint = "get_escrow_detail"
-				synced.CommissionFee = derefFloat(inc.CommissionFee)
-				synced.ServiceFee = derefFloat(inc.ServiceFee)
-				synced.SellerTransactionFee = derefFloat(inc.SellerTransactionFee)
-				synced.SellerDiscount = derefFloat(inc.SellerDiscount)
-				synced.ShippingFee = derefFloat(inc.ActualShippingFee)
-				synced.ShippingRebate = derefFloat(inc.ShopeeShippingRebate)
-				synced.RefundAmount = derefFloat(inc.SellerReturnRefund)
-				synced.EscrowAmount = inc.EscrowAmount
-				synced.VoucherFromSeller = inc.VoucherFromSeller
-				synced.VoucherFromShopee = inc.VoucherFromShopee
-				synced.Coins = inc.Coins
-				synced.BuyerPaidShippingFee = inc.BuyerPaidShippingFee
-				synced.ReverseShippingFee = inc.ReverseShippingFee
-				if synced.BuyerPaidAmount == 0 && inc.BuyerTotalAmount != nil {
-					synced.BuyerPaidAmount = *inc.BuyerTotalAmount
-				}
-			}
+			applyShopeeEscrow(&synced, ed.OrderIncome)
 		}
 
 		out = append(out, synced)
 	}
 	return out, warnMsg
+}
+
+// applyShopeeEscrow copies what Shopee pays out for an order, and what it takes off.
+func applyShopeeEscrow(o *SyncedOrderInput, inc shopee.OrderIncome) {
+	if inc.EscrowAmount == nil && inc.CommissionFee == nil && inc.ServiceFee == nil && inc.SellerTransactionFee == nil {
+		return
+	}
+	o.EscrowConfirmed = inc.EscrowAmount != nil
+	o.SourceEndpoint = "get_escrow_detail"
+	o.CommissionFee = derefFloat(inc.CommissionFee)
+	o.ServiceFee = derefFloat(inc.ServiceFee)
+	o.SellerTransactionFee = derefFloat(inc.SellerTransactionFee)
+	o.SellerDiscount = derefFloat(inc.SellerDiscount)
+	o.ShippingFee = derefFloat(inc.ActualShippingFee)
+	o.ShippingRebate = derefFloat(inc.ShopeeShippingRebate) + derefFloat(inc.ShippingDiscount3PL)
+	o.RefundAmount = math.Abs(derefFloat(inc.SellerReturnRefund)) // Shopee reports it as a deduction, below zero
+	o.EscrowAmount = inc.EscrowAmount
+	o.VoucherFromSeller = inc.VoucherFromSeller
+	o.VoucherFromShopee = inc.VoucherFromShopee
+	o.Coins = inc.Coins
+	o.BuyerPaidShippingFee = inc.BuyerPaidShippingFee
+	o.ReverseShippingFee = inc.ReverseShippingFee
+	if o.EscrowConfirmed {
+		amount := func(parts ...*float64) *float64 {
+			var sum float64
+			for _, p := range parts {
+				sum += math.Abs(derefFloat(p))
+			}
+			return &sum
+		}
+		o.ProcessingFee = amount(inc.ProcessingFee)
+		o.TaxWithheld = amount(inc.WithholdingTax, inc.EscrowTax)
+		o.AffiliateFee = amount(inc.AffiliateFee)
+		o.ShippingProgramFee = amount(inc.ShippingProgramFee)
+		o.AdsTopUpFee = amount(inc.AdsTopUpFee)
+	}
+	if o.BuyerPaidAmount == 0 && inc.BuyerTotalAmount != nil {
+		o.BuyerPaidAmount = *inc.BuyerTotalAmount
+	}
+}
+
+// itemiseBatch is how many older orders of a shop a poll asks Shopee about again: 20 calls.
+const itemiseBatch = 1000
+
+// itemiseOlderOrders fills in the deductions of orders stored before they were itemised.
+func (s *Service) itemiseOlderOrders(ctx context.Context, sellerID string, shop shopeeShop) {
+	sns, err := s.repo.UnitemisedOrders(ctx, sellerID, shop.acc.ChannelAccountID, itemiseBatch)
+	if err != nil {
+		s.logger.Warn("older shopee settlements not loaded", "account_id", shop.acc.ChannelAccountID, "err", err)
+		return
+	}
+	for start := 0; start < len(sns); start += 50 {
+		details, err := shop.client.GetEscrowDetailBatch(ctx, shop.auth, sns[start:min(start+50, len(sns))])
+		if err != nil {
+			s.logger.Warn("older shopee settlements not itemised", "account_id", shop.acc.ChannelAccountID, "err", err)
+			return
+		}
+		orders := make([]SyncedOrderInput, 0, len(details))
+		for _, d := range details {
+			o := SyncedOrderInput{ExternalOrderSN: d.OrderSN}
+			if applyShopeeEscrow(&o, d.OrderIncome); d.OrderSN != "" && o.EscrowConfirmed {
+				orders = append(orders, o)
+			}
+		}
+		if _, err := s.repo.SaveSettlements(ctx, sellerID, shop.acc.ChannelAccountID, orders); err != nil {
+			s.logger.Warn("older shopee settlements not saved", "account_id", shop.acc.ChannelAccountID, "err", err)
+			return
+		}
+	}
+	if len(sns) > 0 {
+		s.logger.Info("older shopee settlements itemised", "account_id", shop.acc.ChannelAccountID, "orders", len(sns))
+	}
 }
 
 func (s *Service) ListUnifiedOrders(ctx context.Context, sellerID, storeID string) ([]UnifiedOrderView, error) {

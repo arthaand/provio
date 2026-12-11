@@ -390,12 +390,15 @@ type CampaignAllocationSim struct {
 	LostProfitFromStock     float64 `json:"lost_profit_from_stock"`
 	ConfidencePct           float64 `json:"confidence_pct"`
 	RiskLevel               string  `json:"risk_level"`
+
+	Action OptimizationAction `json:"action"`
 }
 
 // ProfitOptimizationResult returns portfolio summary + per-campaign optimal allocation.
 type ProfitOptimizationResult struct {
 	AnalysisPeriod          string                  `json:"analysis_period"`
 	HorizonDays             int                     `json:"horizon_days"`
+	DailyBudgetLimit        float64                 `json:"daily_budget_limit"`
 	TotalBudgetLimit        float64                 `json:"total_budget_limit"`
 	CurrentDailyBudgetSum   float64                 `json:"current_daily_budget_sum"`
 	RecommendedDailySum     float64                 `json:"recommended_daily_sum"`

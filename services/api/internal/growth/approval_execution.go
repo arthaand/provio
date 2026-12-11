@@ -17,6 +17,10 @@ import (
 // ============================================================================
 
 func (m *Module) ListApprovals(ctx context.Context, merchantID, storeFilter, statusFilter string) ([]ApprovalItem, error) {
+	return m.queryApprovals(ctx, merchantID, storeFilter, statusFilter, "")
+}
+
+func (m *Module) queryApprovals(ctx context.Context, merchantID, storeFilter, statusFilter, approvalID string) ([]ApprovalItem, error) {
 	storeUUID, _ := m.resolveStoreUUID(ctx, merchantID, storeFilter)
 	rows, err := m.pool.Query(ctx, `
 		SELECT
@@ -41,12 +45,13 @@ func (m *Module) ListApprovals(ctx context.Context, merchantID, storeFilter, sta
 		WHERE ar.merchant_id = $1
 		  AND ($2 = '' OR ar.seller_store_id = NULLIF($2,'')::uuid)
 		  AND ($3 = '' OR UPPER($3) = 'ALL' OR ar.status = UPPER($3))
+		  AND ($4 = '' OR ar.id::text = $4)
 		ORDER BY
 			CASE ar.status WHEN 'PENDING' THEN 1 WHEN 'BLOCKED_REVALIDATION' THEN 2 WHEN 'REVISION_REQUESTED' THEN 3 ELSE 4 END,
 			CASE ar.priority WHEN 'CRITICAL' THEN 1 WHEN 'HIGH' THEN 2 WHEN 'MEDIUM' THEN 3 ELSE 4 END,
 			ar.created_at DESC
 		LIMIT 100`,
-		merchantID, storeUUID, strings.TrimSpace(statusFilter))
+		merchantID, storeUUID, strings.TrimSpace(statusFilter), strings.ToLower(approvalID))
 	if err != nil {
 		return nil, fmt.Errorf("list approvals: %w", err)
 	}
@@ -73,16 +78,16 @@ func (m *Module) ListApprovals(ctx context.Context, merchantID, storeFilter, sta
 }
 
 func (m *Module) GetApproval(ctx context.Context, merchantID, approvalID string) (ApprovalItem, error) {
-	all, err := m.ListApprovals(ctx, merchantID, "", "")
+	// Looked up by id: the list stops at 100 rows, which would lose a request that
+	// was just approved behind older ones.
+	found, err := m.queryApprovals(ctx, merchantID, "", "", strings.TrimSpace(approvalID))
 	if err != nil {
 		return ApprovalItem{}, err
 	}
-	for _, it := range all {
-		if it.ID == approvalID {
-			return it, nil
-		}
+	if len(found) == 0 {
+		return ApprovalItem{}, ErrNotFound
 	}
-	return ApprovalItem{}, ErrNotFound
+	return found[0], nil
 }
 
 func (m *Module) loadApprovalHistory(ctx context.Context, merchantID, approvalID string) ([]ApprovalHistoryEntry, error) {
@@ -518,11 +523,15 @@ func (m *Module) ExecuteApprovedRequest(ctx context.Context, merchantID, approva
 
 	editAction := "change_budget"
 	targetBudget := rec.ProposedDailyBudget
-	if rec.RecommendationType == RecPauseCampaign {
+	// Requests from Profit Optimization carry the exact change a person confirmed.
+	exact, _ := reqPayload["exact"].(bool)
+	if exact && opCode == opResumeCampaign {
+		editAction, targetBudget = "resume", 0
+	} else if rec.RecommendationType == RecPauseCampaign {
 		editAction = "pause"
 		targetBudget = 0
 		opCode = "SHOPEE_ADS_PAUSE_CAMPAIGN"
-	} else if liveVerified && curCampBudget > 0 {
+	} else if liveVerified && curCampBudget > 0 && !exact {
 		isIncrease := rec.RecommendationType == RecIncreaseBudget ||
 			rec.RecommendationType == RecHighMarginPrioritization ||
 			rec.RecommendationType == RecInventoryClearance ||
@@ -573,6 +582,11 @@ func (m *Module) ExecuteApprovedRequest(ctx context.Context, merchantID, approva
 	}
 
 	buildManualGuide := func() string {
+		if editAction == "resume" {
+			return fmt.Sprintf(
+				"1. Buka Shopee Seller Center (%s) > Iklan Shopee.\n2. Cari Kampanye #%d (%s).\n3. Klik Aktifkan (Resume) sesuai persetujuan %s.",
+				nonEmptyShop(shopName), rec.ExternalCampaignID, rec.CampaignName, rec.RecommendationCode)
+		}
 		if rec.RecommendationType == RecPauseCampaign {
 			return fmt.Sprintf(
 				"1. Buka Shopee Seller Center (%s) > Iklan Shopee.\n2. Cari Kampanye #%d (%s).\n3. Klik Jeda (Pause) pada kampanye sesuai persetujuan %s.",
@@ -592,9 +606,24 @@ func (m *Module) ExecuteApprovedRequest(ctx context.Context, merchantID, approva
 		apiResp["verified_status"] = curCampStatus
 		addStep(9, "EXECUTE_SHOPEE_ADS_OPERATION", "OK",
 			fmt.Sprintf("Kampanye #%d terverifikasi sudah berstatus %s langsung di Shopee Open API v2.", rec.ExternalCampaignID, curCampStatus), apiResp)
+	} else if reason := exactAlreadyDone(exact && liveVerified, editAction, curCampStatus, curCampBudget, targetBudget, rec.CurrentDailyBudget); reason != "" {
+		// Nothing to send: Shopee already has it, or somebody went further there.
+		liveMutatedOnShopee = true
+		apiResp["mode"] = "SHOPEE_OPEN_API_V2_LIVE"
+		apiResp["result"] = "ALREADY_APPLIED_ON_SHOPEE"
+		apiResp["verified_status"] = curCampStatus
+		apiResp["verified_budget"] = curCampBudget
+		apiResp["note"] = reason
+		addStep(9, "EXECUTE_SHOPEE_ADS_OPERATION", "OK", reason, apiResp)
+	} else if exact && liveVerified && editAction == "change_budget" && !strings.EqualFold(curCampStatus, "ongoing") {
+		finalJobStatus, finalRecStatus = "FAILED", "APPROVED"
+		failureReason = fmt.Sprintf("Kampanye di Shopee berstatus %s, bukan berjalan. Budget tidak diubah dan kampanye tidak diaktifkan.", curCampStatus)
+		apiResp["mode"] = "NOT_SENT"
+		apiResp["error"] = failureReason
+		addStep(9, "EXECUTE_SHOPEE_ADS_OPERATION", "BLOCKED", failureReason, apiResp)
 	} else if m.shopeeAds != nil && m.shopeeAds.provider != nil && channelAccountID != "" && rec.ExternalCampaignID > 0 {
 		// If campaign is currently paused and recommendation changes budget (> 0), resume first then update budget.
-		if editAction == "change_budget" && strings.EqualFold(curCampStatus, "paused") && targetBudget > 0 {
+		if !exact && editAction == "change_budget" && strings.EqualFold(curCampStatus, "paused") && targetBudget > 0 {
 			_, _ = m.shopeeAds.provider.MutateShopeeCampaign(ctx, merchantID, channelAccountID, rec.ExternalCampaignID, adType, "resume", 0, referenceID+"-resume")
 		}
 		mutRes, mutErr := m.shopeeAds.provider.MutateShopeeCampaign(ctx, merchantID, channelAccountID, rec.ExternalCampaignID, adType, editAction, targetBudget, referenceID)
@@ -649,7 +678,7 @@ func (m *Module) ExecuteApprovedRequest(ctx context.Context, merchantID, approva
 			manualInstructions = buildManualGuide()
 			apiResp["mode"] = "SHOPEE_OPEN_API_V2_ERROR"
 			apiResp["error"] = mutErr.Error()
-			addStep(9, "EXECUTE_SHOPEE_ADS_OPERATION", "FAILED",
+			addStep(9, "EXECUTE_SHOPEE_ADS_OPERATION", "BLOCKED", // the log table knows no FAILED
 				fmt.Sprintf("Eksekusi ke Shopee Open API v2 gagal: %s", mutErr.Error()), apiResp)
 		}
 	} else {

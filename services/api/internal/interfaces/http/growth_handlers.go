@@ -35,6 +35,7 @@ func (h *growthHandlers) routes(
 	mux.Handle("GET /api/v1/growth/recommendations/{id}", read(h.recommendation))
 	mux.Handle("POST /api/v1/growth/recommendations/generate", write(h.generateRecommendations))
 	mux.Handle("POST /api/v1/growth/profit-optimization/simulate", read(h.simulateOptimization))
+	mux.Handle("POST /api/v1/growth/profit-optimization/apply", write(h.applyOptimization))
 	mux.Handle("GET /api/v1/growth/approvals", read(h.approvals))
 	mux.Handle("GET /api/v1/growth/approvals/{id}", read(h.approval))
 	mux.Handle("POST /api/v1/growth/approvals/{id}/revalidate", write(h.revalidateApproval))
@@ -54,6 +55,11 @@ func (h *growthHandlers) routes(
 	mux.Handle("POST /api/v1/growth/executions/run/{approvalId}", write(h.runExecution))
 	mux.Handle("GET /api/v1/growth/evaluations", read(h.listEvaluations))
 	mux.Handle("GET /api/v1/growth/settings", read(h.settings))
+	mux.Handle("GET /api/v1/growth/boost", read(h.boostShops))
+	mux.Handle("GET /api/v1/growth/boost/{accountId}", read(h.boostDetail))
+	mux.Handle("PUT /api/v1/growth/boost/{accountId}", write(h.saveBoost))
+	mux.Handle("POST /api/v1/growth/boost/{accountId}/run", write(h.runBoost))
+	h.promotionRoutes(mux, read, write)
 }
 
 func parseDaysParam(r *http.Request) int {
@@ -267,6 +273,36 @@ func (h *growthHandlers) simulateOptimization(w http.ResponseWriter, r *http.Req
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
+}
+
+// applyOptimization files the chosen changes as approval requests; approving and
+// sending them to Shopee stays with the approval endpoint and its permission.
+func (h *growthHandlers) applyOptimization(w http.ResponseWriter, r *http.Request) {
+	p, ok := requirePrincipal(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		growth.ProfitOptimizationInput
+		Picks []growth.OptimizationPick `json:"picks"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&in); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_json", "Payload JSON tidak valid")
+		return
+	}
+	if storeID := StoreIDFrom(r.Context()); storeID != "" {
+		in.StoreID = storeID
+	} else if in.StoreID != "" && !p.CanAccessStore(in.StoreID) {
+		writeError(w, http.StatusForbidden, "store_forbidden", "Akun Anda tidak memiliki akses ke Store tersebut")
+		return
+	}
+	items, err := h.m.ApplyProfitOptimization(growthScopedContext(r, p), p.MerchantID, p.UserID, in.ProfitOptimizationInput, in.Picks,
+		func(storeID, storeCode string) bool { return growthStorePermitted(p, storeID, storeCode) })
+	if err != nil {
+		writeGrowthErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
 func (h *growthHandlers) approvals(w http.ResponseWriter, r *http.Request) {

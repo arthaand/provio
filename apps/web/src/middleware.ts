@@ -28,6 +28,8 @@ function buildContentSecurityPolicy(nonce: string, isProd: boolean): string {
       "img-src 'self' data: blob: https:",
       "font-src 'self' data:",
       "connect-src 'self' https:",
+      "worker-src 'self'", // the service worker; script-src's 'strict-dynamic' would refuse it
+      "manifest-src 'self'",
       "object-src 'none'",
       "frame-ancestors 'none'",
       "base-uri 'self'",
@@ -67,5 +69,5 @@ export function middleware(req: NextRequest) {
 
 export const config = {
   // Skip API proxy, Next internals and static files.
-  matcher: ["/((?!api/|_next/|favicon.ico|.*\\.(?:svg|png|jpg|ico)$).*)"],
+  matcher: ["/((?!api/|_next/|favicon.ico|sw.js|offline.html|manifest.webmanifest|.*\\.(?:svg|png|jpg|ico)$).*)"],
 };

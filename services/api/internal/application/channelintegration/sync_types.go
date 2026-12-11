@@ -88,6 +88,11 @@ type SyncedOrderInput struct {
 	Coins                *float64
 	BuyerPaidShippingFee *float64
 	ReverseShippingFee   *float64
+	ProcessingFee        *float64 // nil: deductions not itemised
+	TaxWithheld          *float64
+	AffiliateFee         *float64
+	ShippingProgramFee   *float64
+	AdsTopUpFee          *float64 // moved to the ads balance
 }
 
 type SyncSummary struct {

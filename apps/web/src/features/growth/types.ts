@@ -189,7 +189,19 @@ export type CampaignRow = {
   sentrix_available: boolean;
 };
 
+export type OptimizationAction = {
+  kind: "PAUSE" | "RESUME" | "INCREASE" | "DECREASE" | "MANUAL" | "BLOCKED" | "NONE";
+  /** Daily budget after the step; 0 for a pause. */
+  budget: number;
+  partial: boolean;
+  reason: string;
+  check: string;
+  pending: boolean;
+  profit_lift: number;
+};
+
 export type CampaignAllocationSim = {
+  action: OptimizationAction;
   campaign_id: string;
   external_campaign_id: number;
   campaign_name: string;
@@ -223,6 +235,7 @@ export type CampaignAllocationSim = {
 export type ProfitOptimizationResult = {
   analysis_period: string;
   horizon_days: number;
+  daily_budget_limit: number;
   total_budget_limit: number;
   current_daily_budget_sum: number;
   recommended_daily_sum: number;

@@ -744,6 +744,7 @@ func buildDemandReport(b *rawDemandBundle) *DemandEngineReport {
 			ProjectedInvPosition:   projInvPos,
 			ReplenishmentNeeded:    repNeeded,
 			RecommendedOrderQty:    recOrderQty,
+			ImageURL:               vc.ImageURL,
 			RequiredPurchaseDate:   reqPurchaseDate,
 			CurrentSafetyStock:     vc.CurrentSafetyStock,
 			RecommendedSafetyStk:   recSafety,

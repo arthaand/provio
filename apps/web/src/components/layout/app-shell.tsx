@@ -7,7 +7,6 @@ import {
   ArchiveX,
   ArrowLeftRight,
   BarChart3,
-  Bell,
   Boxes,
   Calculator,
   Check,
@@ -53,6 +52,7 @@ import {
   Tags,
   Gauge,
   MapPinned,
+  TicketPercent,
   Timer,
   Megaphone,
   Target,
@@ -64,6 +64,7 @@ import {
   PackageX,
   TrendingDown,
   Repeat,
+  Rocket,
   Hourglass,
   type LucideIcon,
 } from "lucide-react";
@@ -74,6 +75,8 @@ import { DashboardPeriodProvider } from "@/components/layout/dashboard-period";
 import { PRODUCTS, ProductTile } from "@/components/brand/provio";
 import { useQueryClient } from "@tanstack/react-query";
 import { clearTenantBrowserCache } from "@/app/providers";
+import { NotificationBell } from "@/components/layout/notification-bell";
+import { InstallAppItem } from "@/features/pwa/pwa";
 import { api } from "@/lib/api/client";
 import type { Permission, ProvioModuleCode } from "@/lib/api/types";
 import { useCan, useSession } from "@/lib/auth/session";
@@ -263,6 +266,8 @@ const SECTIONS: NavSection[] = [
     items: [
       { href: "/growth", label: "Overview", icon: LayoutDashboard, permission: "integrations:read", exact: true },
       { href: "/growth/shopee-ads", label: "Shopee Ads", icon: Megaphone, permission: "integrations:read" },
+      { href: "/growth/boost", label: "Product Boost", icon: Rocket, permission: "integrations:read" },
+      { href: "/growth/promotions", label: "Promotion Engine", icon: TicketPercent, permission: "integrations:read" },
       { href: "/growth/recommendations", label: "AI Recommendations", icon: Sparkles, permission: "integrations:read" },
       { href: "/growth/profit-optimization", label: "Profit Optimization", icon: TrendingUp, permission: "integrations:read" },
       { href: "/growth/approvals", label: "Approval Center", icon: ClipboardCheck, permission: "integrations:read" },
@@ -277,6 +282,7 @@ const SECTIONS: NavSection[] = [
     title: "FINANCE & COST MANAGEMENT",
     items: [
       { href: "/finance", label: "Finance Overview", icon: LayoutDashboard, permission: "integrations:read", exact: true },
+      { href: "/finance/balance", label: "Saldo Transaksi", icon: Scale, permission: "integrations:read" },
       { href: "/finance/settlements", label: "Escrow & Settlements", icon: Wallet, permission: "integrations:read" },
       { href: "/finance/costs", label: "Cost Management", icon: Calculator, permission: "integrations:read" },
       { href: "/finance/expenses", label: "Expense Ledger", icon: FileSpreadsheet, permission: "integrations:read" },
@@ -772,13 +778,13 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         {/* Content column */}
         <div className="flex min-w-0 flex-1 flex-col bg-[#F5F5F7] lg:min-h-0 lg:overflow-hidden">
           {/* Unified toolbar */}
-          <header className="mac-toolbar sticky top-0 z-30 flex h-[52px] shrink-0 items-center justify-between gap-3 border-b border-black/[0.08] px-3 sm:px-4 lg:px-5">
-            <div className="flex min-w-0 items-center gap-2.5">
+          <header className="mac-toolbar sticky top-0 z-30 flex h-[52px] shrink-0 items-center justify-between gap-2 border-b border-black/[0.08] px-3 sm:gap-3 sm:px-4 lg:px-5">
+            <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
               <button
                 type="button"
                 onClick={() => setMobileOpen(true)}
                 aria-label="Buka navigasi"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-black/60 hover:bg-black/[0.06] lg:hidden"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-black/60 hover:bg-black/[0.06] sm:h-8 sm:w-8 lg:hidden"
               >
                 <Menu className="h-[18px] w-[18px]" />
               </button>
@@ -892,6 +898,7 @@ function WorkspaceMark({ workspace, className }: { workspace: Workspace; classNa
 }
 
 /** Header combobox that switches between the PROViO products (Sentrix, Procure, Insight). */
+// The toolbar's own blur keeps its menus from blurring what lies behind them, so they are solid.
 function WorkspaceSwitcher({
   workspaces,
   current,
@@ -922,24 +929,25 @@ function WorkspaceSwitcher({
   const CurrentIcon = current.icon;
 
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className="relative shrink-0">
       <button
         type="button"
         role="combobox"
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls="workspace-listbox"
-        aria-label="Pilih workspace"
+        aria-label={`Pilih workspace, sekarang ${current.name}`}
         onClick={() => setOpen((v) => !v)}
         className={cn(
-          "inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[12.5px] font-semibold shadow-xs transition",
+          "inline-flex h-9 items-center gap-1.5 rounded-md border px-2.5 text-[12.5px] font-semibold shadow-xs transition sm:h-8",
           current.id !== "sentrix"
             ? "border-[#007AFF]/25 bg-[#E6F2FF]/80 text-[#007AFF] hover:bg-[#E6F2FF]"
             : "border-black/[0.08] bg-white/70 text-[#1D1D1F] hover:bg-white",
         )}
       >
         <CurrentIcon className="h-4 w-4 shrink-0" />
-        <span className="max-w-[140px] truncate">{current.name}</span>
+        {/* On a phone the icon is enough: the room goes to the store. */}
+        <span className="hidden max-w-[140px] truncate sm:block">{current.name}</span>
         <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 transition-transform", open && "rotate-180")} />
       </button>
 
@@ -948,7 +956,7 @@ function WorkspaceSwitcher({
           id="workspace-listbox"
           role="listbox"
           aria-label="Workspace"
-          className="absolute left-0 z-40 mt-1.5 w-72 rounded-xl border border-black/[0.1] bg-white/85 shadow-xl backdrop-blur-xl p-1.5"
+          className="absolute left-0 z-40 mt-1.5 w-72 rounded-xl border border-black/[0.1] bg-white shadow-xl p-1.5"
         >
           {workspaces.map((ws) => {
             const Icon = ws.icon;
@@ -985,58 +993,6 @@ function WorkspaceSwitcher({
   );
 }
 
-function NotificationBell() {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    function onDoc(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    }
-    document.addEventListener("mousedown", onDoc);
-    return () => document.removeEventListener("mousedown", onDoc);
-  }, []);
-
-  return (
-    <div ref={ref} className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-label="Notifikasi"
-        className="relative inline-flex h-8 w-8 items-center justify-center rounded-md border border-black/[0.08] bg-white/70 shadow-xs transition hover:bg-white text-black/60"
-      >
-        <Bell className="h-4 w-4" />
-        <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-[#FF3B30] ring-2 ring-white" />
-      </button>
-
-      {open && (
-        <div className="absolute right-0 z-40 mt-1.5 w-80 rounded-xl border border-black/[0.1] bg-white/85 shadow-xl backdrop-blur-xl p-3.5">
-          <div className="flex items-center justify-between pb-2">
-            <p className="text-[13px] font-bold text-[#0F172A]">Operational Alerts</p>
-            <span className="rounded-md bg-[#FEF2F2] px-2 py-0.5 text-[11px] font-semibold text-[#DC2626]">
-              4 Aktif
-            </span>
-          </div>
-          <div className="divide-y divide-[#F1F5F9] text-[12px]">
-            <Link href="/stock-adjustment" onClick={() => setOpen(false)} className="block py-2 hover:bg-[#F8FAFC]">
-              <p className="font-semibold text-[#0F172A]">2 Stock Adjustment menunggu approval</p>
-              <p className="text-[#64748B]">ADJ-202612-0041 (+20 unit) & ADJ-202612-0039</p>
-            </Link>
-            <Link href="/intelligence/low-stock" onClick={() => setOpen(false)} className="block py-2 hover:bg-[#F8FAFC]">
-              <p className="font-semibold text-[#0F172A]">BTY-SRM-NIAC-30 mendekati stockout</p>
-              <p className="text-[#64748B]">Estimasi habis dalam 3,2 hari di WH-SBY-01</p>
-            </Link>
-            <Link href="/reconciliation" onClick={() => setOpen(false)} className="block py-2 hover:bg-[#F8FAFC]">
-              <p className="font-semibold text-[#0F172A]">Selisih rekonsiliasi Shopee (-8 unit)</p>
-              <p className="text-[#64748B]">SKU FTW-RUN-VELO-42 membutuhkan review</p>
-            </Link>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
 function UserMenu({ loggingOut, onLogout }: { loggingOut: boolean; onLogout: () => void }) {
   const me = useSession();
   const [open, setOpen] = useState(false);
@@ -1060,7 +1016,8 @@ function UserMenu({ loggingOut, onLogout }: { loggingOut: boolean; onLogout: () 
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex h-8 items-center gap-2 rounded-md border border-black/[0.08] bg-white/70 shadow-xs transition hover:bg-white px-2 text-[12.5px] font-semibold text-[#1D1D1F]"
+        aria-label="Menu akun"
+        className="inline-flex h-9 items-center gap-2 rounded-md border border-black/[0.08] bg-white/70 shadow-xs transition hover:bg-white px-1.5 sm:h-8 sm:px-2 text-[12.5px] font-semibold text-[#1D1D1F]"
       >
         <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#007AFF] text-[11px] font-bold text-white">
           {(me.email || roleLabel).charAt(0).toUpperCase()}
@@ -1069,11 +1026,11 @@ function UserMenu({ loggingOut, onLogout }: { loggingOut: boolean; onLogout: () 
           <p className="text-[12px] font-semibold text-[#0F172A]">{roleLabel}</p>
           {me.email ? <p className="max-w-[160px] truncate text-[10.5px] font-normal text-[#64748B]">{me.email}</p> : null}
         </div>
-        <ChevronDown className="h-3.5 w-3.5 text-[#64748B]" />
+        <ChevronDown className="hidden h-3.5 w-3.5 text-[#64748B] sm:block" />
       </button>
 
       {open && (
-        <div className="absolute right-0 z-40 mt-1.5 w-64 rounded-xl border border-black/[0.1] bg-white/85 shadow-xl backdrop-blur-xl p-1.5">
+        <div className="absolute right-0 z-40 mt-1.5 w-64 rounded-xl border border-black/[0.1] bg-white shadow-xl p-1.5">
           <div className="border-b border-[#F1F5F9] px-3 py-2">
             <p className="truncate text-[12.5px] font-bold text-[#0F172A]">{roleLabel}</p>
             {me.email ? <p className="truncate font-mono text-[11px] font-medium text-[#007AFF]">{me.email}</p> : null}
@@ -1116,6 +1073,7 @@ function UserMenu({ loggingOut, onLogout }: { loggingOut: boolean; onLogout: () 
               <span>Profil & Ubah Password</span>
             </Link>
           )}
+          <InstallAppItem />
           <button
             type="button"
             disabled={loggingOut}
@@ -1170,16 +1128,16 @@ function TopBarStoreSwitcher() {
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <div className="inline-flex h-8 items-center gap-1.5 rounded-md border border-black/[0.08] bg-white/70 shadow-xs transition hover:bg-white px-2.5">
-        <Store className="h-3.5 w-3.5 text-[#007AFF]" />
+    <div className="flex min-w-0 items-center">
+      <div className="inline-flex h-9 min-w-0 items-center gap-1.5 rounded-md sm:h-8 border border-black/[0.08] bg-white/70 shadow-xs transition hover:bg-white px-2.5">
+        <Store className="h-3.5 w-3.5 shrink-0 text-[#007AFF]" />
         <span className="hidden text-[12px] font-medium text-black/50 sm:inline">Store</span>
         <select
           aria-label="Pilih cakupan Store Seller"
           value={selectedStoreScope}
           onChange={(e) => setSelectedStoreScope(e.target.value)}
           disabled={!canViewAllStores && visibleStores.length === 1}
-          className="max-w-[240px] truncate bg-transparent text-[12.5px] font-semibold text-[#1D1D1F] focus:shadow-none focus:outline-none disabled:cursor-default"
+          className="w-full min-w-0 max-w-[240px] truncate bg-transparent text-[12.5px] font-semibold text-[#1D1D1F] focus:shadow-none focus:outline-none disabled:cursor-default"
         >
           {canViewAllStores && (
             <option value="ALL">Semua Store (Gabungan Seller · {visibleStores.length} Store)</option>

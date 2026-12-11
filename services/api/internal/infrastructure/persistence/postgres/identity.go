@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -14,12 +15,29 @@ import (
 	"sentrix/api/internal/ports/repositories"
 )
 
-// Connect opens a connection pool configured with DomainSearchPath on every
-// connection and verifies that the database is reachable.
-func Connect(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
+// minPoolConns is the least the pool may grow to. pgx defaults to one connection per
+// CPU (at least 4), but the worker's schedulers each hold one for their advisory lock
+// while the work itself needs another: on a 2-CPU server four locks left none over,
+// and every job waited until it timed out.
+const minPoolConns = 16
+
+func poolConfig(dsn string) (*pgxpool.Config, error) {
 	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("parse pool config: %w", err)
+	}
+	if !strings.Contains(dsn, "pool_max_conns") { // an explicit size wins
+		cfg.MaxConns = max(cfg.MaxConns, minPoolConns)
+	}
+	return cfg, nil
+}
+
+// Connect opens a connection pool configured with DomainSearchPath on every
+// connection and verifies that the database is reachable.
+func Connect(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
+	cfg, err := poolConfig(dsn)
+	if err != nil {
+		return nil, err
 	}
 	prevAfterConnect := cfg.AfterConnect
 	cfg.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {

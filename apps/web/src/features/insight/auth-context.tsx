@@ -53,7 +53,7 @@ function scopeCacheToMerchant(scope: string) {
   }
 }
 
-export function InsightAuthProvider({ children }: { children: ReactNode }) {
+export function InsightAuthProvider({ children, remountOnStoreChange = true }: { children: ReactNode; remountOnStoreChange?: boolean }) {
   const me = useSession();
   const router = useRouter();
   // The SENTRIX store switcher scopes Insight too: every /api/v1/insight call
@@ -147,10 +147,11 @@ export function InsightAuthProvider({ children }: { children: ReactNode }) {
     [me, activeStore, storeId, authFetch, logout],
   );
 
-  // Remount the page when the store changes so it reloads its data in scope.
+  // Remount the page when the store changes so it reloads its data in scope; pages whose
+  // queries already follow the store opt out, to keep what is open on them (a popup).
   return (
     <InsightAuthContext.Provider value={value}>
-      <div key={storeId || "ALL"} style={{ display: "contents" }}>
+      <div key={remountOnStoreChange ? storeId || "ALL" : "kept"} style={{ display: "contents" }}>
         {children}
       </div>
     </InsightAuthContext.Provider>

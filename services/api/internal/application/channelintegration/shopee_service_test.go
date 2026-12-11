@@ -25,6 +25,12 @@ type memRepo struct {
 	events      []ChannelOrderEvent
 	eventStatus map[string]string
 	updateTimes map[string]time.Time // order SN -> stored update_time
+	unitemised  []string
+	settled     []SyncedOrderInput
+
+	walletFrom, walletTo time.Time
+	walletSaves          [][2]time.Time
+	walletErr            error
 }
 
 func newMemRepo() *memRepo {
@@ -261,6 +267,35 @@ func (m *memRepo) UpsertSyncedCatalog(_ context.Context, _, _, _, _ string, item
 
 func (m *memRepo) UpsertSyncedOrders(_ context.Context, _, _, _ string, orders []SyncedOrderInput) (int, int, error) {
 	return len(orders), 0, nil
+}
+
+func (m *memRepo) WalletCoverage(context.Context, string) (time.Time, time.Time, error) {
+	return m.walletFrom, m.walletTo, nil
+}
+
+func (m *memRepo) SaveWallet(_ context.Context, _, _ string, from, to time.Time, moves []WalletMovement) error {
+	m.walletSaves = append(m.walletSaves, [2]time.Time{from, to})
+	if m.walletFrom.IsZero() || from.Before(m.walletFrom) {
+		m.walletFrom = from
+	}
+	if to.After(m.walletTo) {
+		m.walletTo = to
+	}
+	return nil
+}
+
+func (m *memRepo) FinishWallet(_ context.Context, _, _ string, _ *float64, err error) error {
+	m.walletErr = err
+	return nil
+}
+
+func (m *memRepo) UnitemisedOrders(context.Context, string, string, int) ([]string, error) {
+	return m.unitemised, nil
+}
+
+func (m *memRepo) SaveSettlements(_ context.Context, _, _ string, orders []SyncedOrderInput) (int, error) {
+	m.settled = append(m.settled, orders...)
+	return len(orders), nil
 }
 
 func (m *memRepo) TouchChannelSynced(_ context.Context, _, _, _ string) error { return nil }

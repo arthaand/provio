@@ -11,6 +11,7 @@ import {
   Megaphone,
   Moon,
   Percent,
+  Rocket,
   Settings,
   ShoppingBag,
   SlidersHorizontal,
@@ -18,6 +19,7 @@ import {
   Store,
   Sun,
   Target,
+  TicketPercent,
   TrendingUp,
 } from "lucide-react";
 import Link from "next/link";
@@ -59,6 +61,8 @@ const GROWTH_TABS = [
   { href: "/growth/adengine/cost-per-sale", label: "Cost per Sale", icon: Percent },
   { href: "/growth/ad-cost", label: "Ad Cost", icon: Coins },
   { href: "/growth/shopee-ads", label: "Shopee Ads", icon: Megaphone },
+  { href: "/growth/boost", label: "Product Boost", icon: Rocket },
+  { href: "/growth/promotions", label: "Promotion Engine", icon: TicketPercent },
   { href: "/growth/recommendations", label: "AI Recommendations", icon: Sparkles },
   { href: "/growth/profit-optimization", label: "Profit Optimization", icon: TrendingUp },
   { href: "/growth/approvals", label: "Approval Center", icon: ClipboardCheck },
@@ -72,11 +76,14 @@ export function GrowthShell({
   title,
   subtitle,
   actions,
+  hidePeriod = false,
   children,
 }: {
   title: string;
   subtitle: string;
   actions?: React.ReactNode;
+  /** For pages whose figures do not follow the analysis period. */
+  hidePeriod?: boolean;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -191,30 +198,32 @@ export function GrowthShell({
 
           <div className="flex flex-wrap items-center gap-2">
             {/* Analysis Period Switcher */}
-            <div
-              className={cn(
-                "inline-flex items-center rounded-xl border p-0.5 text-[12px] font-medium",
-                isDark ? "border-slate-800 bg-slate-900" : "border-slate-200 bg-slate-50",
-              )}
-            >
-              {[7, 14, 30, 60, 90].map((d) => (
-                <button
-                  key={d}
-                  type="button"
-                  onClick={() => updateDays(d)}
-                  className={cn(
-                    "rounded-lg px-2.5 py-1 transition",
-                    periodDays === d
-                      ? "bg-[#007AFF] font-semibold text-white shadow-xs"
-                      : isDark
-                        ? "text-slate-400 hover:text-white"
-                        : "text-slate-600 hover:text-slate-900",
-                  )}
-                >
-                  {d}H
-                </button>
-              ))}
-            </div>
+            {!hidePeriod && (
+              <div
+                className={cn(
+                  "inline-flex items-center rounded-xl border p-0.5 text-[12px] font-medium",
+                  isDark ? "border-slate-800 bg-slate-900" : "border-slate-200 bg-slate-50",
+                )}
+              >
+                {[7, 14, 30, 60, 90].map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => updateDays(d)}
+                    className={cn(
+                      "rounded-lg px-2.5 py-1 transition",
+                      periodDays === d
+                        ? "bg-[#007AFF] font-semibold text-white shadow-xs"
+                        : isDark
+                          ? "text-slate-400 hover:text-white"
+                          : "text-slate-600 hover:text-slate-900",
+                    )}
+                  >
+                    {d}H
+                  </button>
+                ))}
+              </div>
+            )}
 
             {/* Light / Dark Mode Switcher */}
             <button

@@ -29,6 +29,7 @@ import (
 	"sentrix/api/internal/growth"
 	"sentrix/api/internal/insight"
 	"sentrix/api/internal/ports/repositories"
+	"sentrix/api/internal/notifications"
 	"sentrix/api/internal/reports"
 )
 
@@ -51,6 +52,7 @@ type Deps struct {
 	Commerce           *commerce.Module    // nil disables the PROViO Commerce routes
 	Demand             *demand.Module      // nil disables the PROViO Sentrix Demand Engine routes
 	Approvals          *approval.Service   // Settings > Approval; nil disables the routes
+	Notifications      *notifications.Module // toolbar bell; nil disables the route
 	Reports            *reports.Module     // Settings > Laporan Email; nil disables the routes
 	Overview           repositories.OverviewRepository
 	OrderStock         repositories.OrderStockMonitor // nil disables the order deduction check
@@ -215,6 +217,9 @@ func NewRouter(d Deps) http.Handler {
 		mux.Handle("PUT /api/v1/settings/approvals/{module}", protected(dom.PermMerchantManage, ah.save))
 	}
 
+	if d.Notifications != nil {
+		mux.Handle("GET /api/v1/notifications", requireAuth(audit(listNotifications(d.Notifications, logger))))
+	}
 	if d.Reports != nil {
 		rh := &reportHandlers{m: d.Reports, logger: logger}
 		mux.Handle("GET /api/v1/settings/reports", protected(dom.PermMerchantManage, rh.list))

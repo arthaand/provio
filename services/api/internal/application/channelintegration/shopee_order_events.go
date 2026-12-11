@@ -138,6 +138,8 @@ func (s *Service) SyncShopeeOrdersIncremental(ctx context.Context, sellerID stri
 			continue // keep the cursor: the next poll covers the window again
 		}
 		_ = s.repo.TouchChannelSynced(ctx, sellerID, shop.acc.ChannelAccountID, shop.acc.IntegrationStoreID)
+		s.syncWallet(ctx, sellerID, shop, now)
+		s.itemiseOlderOrders(ctx, sellerID, shop)
 		pollCursor.Lock()
 		if len(pollCursor.at) > 4096 {
 			cutoff := now.Add(-7 * 24 * time.Hour)

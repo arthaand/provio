@@ -380,7 +380,7 @@ WHERE o.merchant_id = $1
 func loadProductCosts(ctx context.Context, tx pgx.Tx, merchantID string, stats *BatchStats) error {
 	if err := tx.QueryRow(ctx, `
 		SELECT COALESCE(round(100 * sum(mfd.commission_fee) / NULLIF(sum(g.gross), 0), 2), 0)::float8,
-		       COALESCE(round(100 * sum(mfd.service_fee + mfd.seller_transaction_fee) / NULLIF(sum(g.gross), 0), 2), 0)::float8
+		       COALESCE(round(100 * sum(mfd.service_fee + mfd.seller_transaction_fee + mfd.other_charges) / NULLIF(sum(g.gross), 0), 2), 0)::float8
 		FROM orders o
 		JOIN sales_channels sc ON sc.id = o.sales_channel_id
 		JOIN marketplace_fee_details mfd ON mfd.order_id = o.id AND mfd.merchant_id = o.merchant_id

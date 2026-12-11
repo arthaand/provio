@@ -167,6 +167,10 @@ CREATE TABLE IF NOT EXISTS procure.replenishment_recommendations (
     CONSTRAINT procure_replenishment_status_chk
         CHECK (status IN ('PENDING_PROCURE_REVIEW', 'REVIEWED', 'CONVERTED_TO_PO', 'REJECTED', 'DISMISSED'))
 );
+-- Profit priority the SKU was sent with: HIGH, MEDIUM, LOW, UNKNOWN; '' = older row.
+ALTER TABLE procure.replenishment_recommendations
+    ADD COLUMN IF NOT EXISTS profit_priority varchar(10) NOT NULL DEFAULT '';
+
 ALTER TABLE procure.replenishment_recommendations
     ADD COLUMN IF NOT EXISTS request_id uuid,
     ADD COLUMN IF NOT EXISTS request_code varchar(40),

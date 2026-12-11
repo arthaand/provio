@@ -24,6 +24,10 @@ const apiSecurityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Next streams metadata into <body> for everything but known bots, and browsers
+  // ignore a manifest link there: PROViO could not be installed as an app. Matching
+  // every user agent keeps it in <head>.
+  htmlLimitedBots: /.*/,
   async rewrites() {
     return [{ source: "/api/v1/:path*", destination: `${apiURL}/api/v1/:path*` }];
   },
@@ -31,6 +35,8 @@ const nextConfig: NextConfig = {
     return [
       { source: "/:path*", headers: baseSecurityHeaders },
       { source: "/api/:path*", headers: apiSecurityHeaders },
+      // A stored copy would keep an old service worker in charge.
+      { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }] },
     ];
   },
 };

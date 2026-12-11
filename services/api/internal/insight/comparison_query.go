@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"sentrix/api/internal/domain/settlement"
 	"sentrix/api/internal/insight/repository"
 )
 
@@ -139,16 +140,68 @@ type dailyRawBucket struct {
 	opexUnposted     float64
 	otherPosted      float64
 	otherUnposted    float64
+	byStore          map[string]*storeBase // "" for all stores together
+}
+
+// storeBase is what cost rules are applied to.
+type storeBase struct {
+	orders float64 // with a product filter, the share of those products in each
+	net    float64
+}
+
+func addStoreBase(m map[string]*storeBase, store string, orders, net float64) {
+	keys := []string{""}
+	if store != "" {
+		keys = append(keys, store)
+	}
+	for _, k := range keys {
+		if m[k] == nil {
+			m[k] = &storeBase{}
+		}
+		m[k].orders += orders
+		m[k].net += net
+	}
+}
+
+func storeBaseOf(m map[string]*storeBase, store string) storeBase {
+	if b := m[store]; b != nil {
+		return *b
+	}
+	return storeBase{}
+}
+
+// dailyRule is a configured cost: of one store, or of all when store is "".
+type dailyRule struct {
+	store, bucket           string
+	fixed, perOrder, pctRev float64
 }
 
 type periodQueryOutput struct {
 	financials PeriodFinancials
 	byDate     map[string]*dailyRawBucket
-	ruleDaily  struct {
-		mpFixed, mpPerOrd, mpPctRev          float64
-		opexFixed, opexPerOrd, opexPctRev    float64
-		otherFixed, otherPerOrd, otherPctRev float64
+	byStore    map[string]*storeBase
+	rules      []dailyRule
+}
+
+// rulesOn is what the configured costs come to on a day with these orders.
+func (o periodQueryOutput) rulesOn(b *dailyRawBucket) (mp, opex, other float64) {
+	var stores map[string]*storeBase
+	if b != nil {
+		stores = b.byStore
 	}
+	for _, r := range o.rules {
+		s := storeBaseOf(stores, r.store)
+		v := r.fixed + r.perOrder*s.orders + r.pctRev*s.net
+		switch r.bucket {
+		case "MARKETPLACE":
+			mp += v
+		case "OTHER":
+			other += v
+		default:
+			opex += v
+		}
+	}
+	return mp, opex, other
 }
 
 func (m *Module) queryOnePeriod(
@@ -162,6 +215,7 @@ func (m *Module) queryOnePeriod(
 ) (periodQueryOutput, error) {
 	var out periodQueryOutput
 	out.byDate = map[string]*dailyRawBucket{}
+	out.byStore = map[string]*storeBase{}
 
 	if filterStores && len(storeUUIDs) == 0 {
 		out.financials = ComputePeriodFinancials(RawPeriodTotals{})
@@ -229,12 +283,13 @@ func (m *Module) queryOnePeriod(
 		WITH base_orders AS (
 			SELECT
 				o.id,
+				COALESCE(o.seller_store_id::text, '') AS store,
 				to_char((o.order_date AT TIME ZONE 'Asia/Jakarta')::date, 'YYYY-MM-DD') AS dt,
 				o.order_status,
 				sc.code AS ch_code,
 				COALESCE(o.buyer_paid_amount, 0)::float8 AS buyer_paid,
 				COALESCE(mfd.commission_fee, 0)::float8 + COALESCE(mfd.service_fee, 0)::float8 + COALESCE(mfd.seller_transaction_fee, 0)::float8 AS mp_fee,
-				GREATEST(0, COALESCE(mfd.shipping_fee, 0) - COALESCE(mfd.shipping_rebate, 0)) + COALESCE(mfd.reverse_shipping_fee, 0)::float8 AS ship_cost,
+				`+settlement.SellerShippingSQL+` + COALESCE(mfd.reverse_shipping_fee, 0)::float8 AS ship_cost,
 				COALESCE(mfd.other_charges, 0)::float8 AS other_chg,
 				COALESCE(mfd.seller_discount, 0)::float8 AS ord_disc,
 				COALESCE(mfd.refund_amount, 0)::float8 AS refund_amt,
@@ -324,6 +379,7 @@ func (m *Module) queryOnePeriod(
 		)
 		SELECT
 			bo.dt,
+			bo.store,
 			bo.is_recognized,
 			bo.fee_confirmed,
 			bo.buyer_paid,
@@ -354,13 +410,9 @@ func (m *Module) queryOnePeriod(
 
 	skuSet := map[string]bool{}
 	missingSkuSet := map[string]bool{}
-	// Orders bearing the per-order costs: with a product filter, an order counts
-	// for the share of those products in it.
-	var costedOrders float64
-
 	for ordRows.Next() {
 		var (
-			dt                                                    string
+			dt, store                                             string
 			isRec, feeConf, matchedLines                          bool
 			buyerPaid, mpFee, shipCost, otherChg, ordDisc, refund float64
 			totalDealRev, totalItemDisc                           float64
@@ -370,7 +422,7 @@ func (m *Module) queryOnePeriod(
 			skus, missSkus                                        []string
 		)
 		if err := ordRows.Scan(
-			&dt, &isRec, &feeConf,
+			&dt, &store, &isRec, &feeConf,
 			&buyerPaid, &mpFee, &shipCost, &otherChg, &ordDisc, &refund,
 			&totalDealRev, &totalItemDisc, &units, &grossSales, &dealSales, &itemDisc,
 			&actCogs, &estCogs, &missUnits, &skus, &missSkus, &matchedLines,
@@ -403,7 +455,7 @@ func (m *Module) queryOnePeriod(
 		}
 		ordRefundEff := refund * share
 		ordNet := math.Max(0, ordGross-ordDiscEff-ordRefundEff)
-		if ordNet == 0 && !hasItemFilter && buyerPaid > 0 {
+		if grossSales == 0 && !hasItemFilter && buyerPaid > 0 {
 			ordNet = buyerPaid
 		}
 
@@ -413,11 +465,13 @@ func (m *Module) queryOnePeriod(
 		cogsEff := actCogs + estCogs
 
 		raw.OrdersCount++
+		// With a product filter, an order bears the per-order costs for the share of
+		// those products in it.
+		costed := 1.0
 		if byProduct {
-			costedOrders += share
-		} else {
-			costedOrders++
+			costed = share
 		}
+		addStoreBase(out.byStore, store, costed, ordNet)
 		raw.UnitsSold += units
 		raw.MissingHPPUnits += missUnits
 		raw.GrossRevenue += ordGross
@@ -433,6 +487,10 @@ func (m *Module) queryOnePeriod(
 		}
 
 		db := getDay(dt)
+		if db.byStore == nil {
+			db.byStore = map[string]*storeBase{}
+		}
+		addStoreBase(db.byStore, store, costed, ordNet)
 		db.orders++
 		db.units += units
 		db.grossRev += ordGross
@@ -460,7 +518,7 @@ func (m *Module) queryOnePeriod(
 			db.shipEst += shipEff
 		}
 
-		if otherEff > 0 {
+		if otherEff != 0 {
 			raw.OtherCosts.Total += otherEff
 			raw.OtherCosts.ActualAmount += otherEff
 			db.otherPosted += otherEff
@@ -522,7 +580,7 @@ func (m *Module) queryOnePeriod(
 				var dt string
 				var exp float64
 				if adRows.Scan(&dt, &exp) == nil && exp > 0 {
-					eff := exp * adAlloc
+					eff := settlement.AdsCost(exp) * adAlloc
 					raw.MarketingCosts.Total += eff
 					raw.MarketingCosts.ActualAmount += eff
 					getDay(dt).marketingActual += eff
@@ -539,7 +597,7 @@ func (m *Module) queryOnePeriod(
 			ct.code,
 			COALESCE(cst.code, 'INTERNAL'),
 			COALESCE(c.value, 0)::float8,
-			COALESCE(c.value_type, 'amount')
+			COALESCE(c.value_type, 'amount'), COALESCE(c.seller_store_id::text, '')
 		FROM finance.costs c
 		JOIN finance.cost_categories cat ON cat.id = c.category_id
 		JOIN finance.calculation_types ct ON ct.id = c.calculation_type_id
@@ -550,51 +608,31 @@ func (m *Module) queryOnePeriod(
 		merchantID, filterStores, storeUUIDs)
 	if cErr == nil {
 		for costRows.Next() {
-			var catName, calcCode, srcCode, valType string
+			var catName, calcCode, srcCode, valType, store string
 			var val float64
-			if costRows.Scan(&catName, &calcCode, &srcCode, &val, &valType) == nil && val > 0 {
+			if costRows.Scan(&catName, &calcCode, &srcCode, &val, &valType, &store) == nil && val > 0 {
 				bucket := classifyFinanceCategoryBucket(catName, srcCode)
 				if bucket == "MARKETPLACE" && chParam != "" && chParam == "OFFLINE_POS" {
 					continue
 				}
+				base := storeBaseOf(out.byStore, store)
+				rule := dailyRule{store: store, bucket: bucket}
 				var impact float64
 				switch {
 				case strings.EqualFold(valType, "percentage") || calcCode == "TOTAL_REVENUE":
-					rate := val
-					if rate > 1 {
-						rate /= 100.0
+					rule.pctRev = val
+					if val > 1 {
+						rule.pctRev = val / 100.0
 					}
-					impact = rate * raw.NetRevenue
-					switch bucket {
-					case "MARKETPLACE":
-						out.ruleDaily.mpPctRev += rate
-					case "OTHER":
-						out.ruleDaily.otherPctRev += rate
-					default:
-						out.ruleDaily.opexPctRev += rate
-					}
+					impact = rule.pctRev * base.net
 				case calcCode == "PER_ORDER":
-					impact = val * costedOrders
-					switch bucket {
-					case "MARKETPLACE":
-						out.ruleDaily.mpPerOrd += val
-					case "OTHER":
-						out.ruleDaily.otherPerOrd += val
-					default:
-						out.ruleDaily.opexPerOrd += val
-					}
+					rule.perOrder = val
+					impact = val * base.orders
 				default:
-					dailyVal := (val / 30.0) * filterAllocShare
-					impact = dailyVal * float64(win.Days)
-					switch bucket {
-					case "MARKETPLACE":
-						out.ruleDaily.mpFixed += dailyVal
-					case "OTHER":
-						out.ruleDaily.otherFixed += dailyVal
-					default:
-						out.ruleDaily.opexFixed += dailyVal
-					}
+					rule.fixed = (val / 30.0) * filterAllocShare
+					impact = rule.fixed * float64(win.Days)
 				}
+				out.rules = append(out.rules, rule)
 
 				switch bucket {
 				case "MARKETPLACE":
@@ -856,9 +894,7 @@ func buildAlignedDailySeries(curWin, compWin PeriodWindow, curOut, compOut perio
 				recMp = b.recMP
 				recShip = b.recShip
 			}
-			mpRule := curOut.ruleDaily.mpFixed + curOut.ruleDaily.mpPerOrd*float64(orders) + curOut.ruleDaily.mpPctRev*net
-			opexRule := curOut.ruleDaily.opexFixed + curOut.ruleDaily.opexPerOrd*float64(orders) + curOut.ruleDaily.opexPctRev*net
-			otherRule := curOut.ruleDaily.otherFixed + curOut.ruleDaily.otherPerOrd*float64(orders) + curOut.ruleDaily.otherPctRev*net
+			mpRule, opexRule, otherRule := curOut.rulesOn(b)
 
 			mp += mpRule
 			recMp += mpRule
@@ -908,9 +944,7 @@ func buildAlignedDailySeries(curWin, compWin PeriodWindow, curOut, compOut perio
 				recMp = pb.recMP
 				recShip = pb.recShip
 			}
-			mpRule := compOut.ruleDaily.mpFixed + compOut.ruleDaily.mpPerOrd*float64(orders) + compOut.ruleDaily.mpPctRev*net
-			opexRule := compOut.ruleDaily.opexFixed + compOut.ruleDaily.opexPerOrd*float64(orders) + compOut.ruleDaily.opexPctRev*net
-			otherRule := compOut.ruleDaily.otherFixed + compOut.ruleDaily.otherPerOrd*float64(orders) + compOut.ruleDaily.otherPctRev*net
+			mpRule, opexRule, otherRule := compOut.rulesOn(pb)
 
 			mp += mpRule
 			recMp += mpRule
@@ -1180,12 +1214,12 @@ func (m *Module) ComparisonDrilldown(
 						ID:               id,
 						Date:             dt,
 						Reference:        stCode,
-						Title:            "Shopee Ads · " + shopName,
+						Title:            "Shopee Ads (termasuk PPN) · " + shopName,
 						ChannelOrStore:   fmt.Sprintf("%d klik iklan", clicks),
 						SourceSystem:     "PROViO Growth",
 						AccountingStatus: "ACTUAL",
 						Quantity:         clicks,
-						Amount:           roundIDR(exp),
+						Amount:           roundIDR(settlement.AdsCost(exp)),
 						SecondaryAmount:  roundIDR(gmv),
 						SecondaryLabel:   "Ads GMV",
 					})
@@ -1212,7 +1246,7 @@ func (m *Module) ComparisonDrilldown(
 			SELECT
 				c.id::text, c.name, cat.name, ct.code,
 				COALESCE(cst.code, 'INTERNAL'),
-				COALESCE(c.value, 0)::float8, COALESCE(c.value_type, 'amount')
+				COALESCE(c.value, 0)::float8, COALESCE(c.value_type, 'amount'), COALESCE(c.seller_store_id::text, '')
 			FROM finance.costs c
 			JOIN finance.cost_categories cat ON cat.id = c.category_id
 			JOIN finance.calculation_types ct ON ct.id = c.calculation_type_id
@@ -1222,9 +1256,9 @@ func (m *Module) ComparisonDrilldown(
 			merchantID, filterStores, storeUUIDs)
 		if cErr == nil {
 			for cRows.Next() {
-				var id, name, catName, calcCode, srcCode, valType string
+				var id, name, catName, calcCode, srcCode, valType, store string
 				var val float64
-				if cRows.Scan(&id, &name, &catName, &calcCode, &srcCode, &val, &valType) == nil {
+				if cRows.Scan(&id, &name, &catName, &calcCode, &srcCode, &val, &valType, &store) == nil {
 					bucket := classifyFinanceCategoryBucket(catName, srcCode)
 					if (isOther && bucket != "OTHER") || (!isOther && bucket != "OPERATIONAL") {
 						continue
@@ -1236,9 +1270,9 @@ func (m *Module) ComparisonDrilldown(
 						if r > 1 {
 							r /= 100.0
 						}
-						impact = r * cur.NetRevenue
+						impact = r * storeBaseOf(curOut.byStore, store).net
 					case calcCode == "PER_ORDER":
-						impact = val * float64(cur.OrdersCount)
+						impact = val * storeBaseOf(curOut.byStore, store).orders
 					default:
 						impact = (val / 30.0) * float64(win.Days)
 					}
@@ -1319,7 +1353,7 @@ func (m *Module) ComparisonDrilldown(
 
 		feeExpr := `COALESCE(mfd.commission_fee, 0) + COALESCE(mfd.service_fee, 0) + COALESCE(mfd.seller_transaction_fee, 0)`
 		if isShip {
-			feeExpr = `GREATEST(0, COALESCE(mfd.shipping_fee, 0) - COALESCE(mfd.shipping_rebate, 0)) + COALESCE(mfd.reverse_shipping_fee, 0)`
+			feeExpr = settlement.SellerShippingSQL + ` + COALESCE(mfd.reverse_shipping_fee, 0)`
 		}
 		rows, qErr := m.pool.Query(ctx, fmt.Sprintf(`
 			SELECT

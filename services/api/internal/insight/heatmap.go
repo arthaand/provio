@@ -139,7 +139,8 @@ type heatmapSource struct {
 }
 
 const heatmapLineProfit = `(f.line_net - f.quantity * cost.unit_cost - COALESCE(f.line_share, 0) *
-	(COALESCE(f.order_commission_fee, 0) + COALESCE(f.order_service_fee, 0) + COALESCE(f.order_transaction_fee, 0)))`
+	(COALESCE(f.order_commission_fee, 0) + COALESCE(f.order_service_fee, 0) + COALESCE(f.order_transaction_fee, 0) +
+	COALESCE((SELECT mfd.other_charges FROM sentrix.marketplace_fee_details mfd WHERE mfd.order_id = f.order_id), 0)))`
 
 const (
 	heatmapActive      = `f.order_status NOT IN ('CANCELLED', 'UNPAID')`

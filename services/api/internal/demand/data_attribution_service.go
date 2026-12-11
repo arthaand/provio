@@ -18,6 +18,7 @@ type rawVariantCatalog struct {
 	SKU                 string
 	ProductName         string
 	VariantName         string
+	ImageURL            string
 	Category            string
 	SellingPrice        float64
 	UnitCost            float64
@@ -293,7 +294,8 @@ func (m *Module) loadDemandDataBundle(ctx context.Context, merchantID string, f 
 			COALESCE(inv.safety_stock, 0),
 			COALESCE(sup.supplier_id, ''),
 			COALESCE(sup.supplier_name, ''),
-			COALESCE(sup.lead_time_days, 0)
+			COALESCE(sup.lead_time_days, 0),
+			COALESCE(NULLIF(pv.image_url, ''), p.image_url, '')
 		FROM sentrix.product_variants pv
 		JOIN sentrix.products p ON p.id = pv.product_id AND p.merchant_id = pv.merchant_id
 		LEFT JOIN inv ON inv.variant_id = pv.id
@@ -313,7 +315,7 @@ func (m *Module) loadDemandDataBundle(ctx context.Context, merchantID string, f 
 			&vc.Category, &vc.SellingPrice, &vc.UnitCost, &vc.CatalogReorderPt,
 			&vc.WarehouseID, &vc.WarehouseName, &vc.OnHand, &vc.Available, &vc.Reserved,
 			&vc.Incoming, &vc.Damaged, &vc.Quarantined, &vc.CurrentSafetyStock,
-			&vc.SupplierID, &vc.SupplierName, &vc.SupplierLeadTime,
+			&vc.SupplierID, &vc.SupplierName, &vc.SupplierLeadTime, &vc.ImageURL,
 		); err != nil {
 			catRows.Close()
 			return nil, err

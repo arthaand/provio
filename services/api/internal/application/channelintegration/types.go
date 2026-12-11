@@ -220,6 +220,11 @@ type Repository interface {
 	OrderUpdateTimes(ctx context.Context, sellerID, channelCode string, orderSNs []string) (map[string]time.Time, error)
 
 	UpsertSyncedCatalog(ctx context.Context, sellerID, sellerStoreID, channelAccountID, integrationStoreID string, items []SyncedProductInput) (productsCount, variantsCount int, err error)
+	WalletCoverage(ctx context.Context, channelAccountID string) (from, to time.Time, err error)
+	SaveWallet(ctx context.Context, sellerID, channelAccountID string, from, to time.Time, moves []WalletMovement) error
+	FinishWallet(ctx context.Context, sellerID, channelAccountID string, pending *float64, syncErr error) error
+	UnitemisedOrders(ctx context.Context, sellerID, channelAccountID string, limit int) ([]string, error)
+	SaveSettlements(ctx context.Context, sellerID, channelAccountID string, orders []SyncedOrderInput) (int, error)
 	UpsertSyncedOrders(ctx context.Context, sellerID, sellerStoreID, channelAccountID string, orders []SyncedOrderInput) (ordersCount, escrowsCount int, err error)
 	TouchChannelSynced(ctx context.Context, sellerID, channelAccountID, integrationStoreID string) error
 

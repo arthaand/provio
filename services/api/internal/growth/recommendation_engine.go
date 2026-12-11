@@ -672,128 +672,11 @@ func (m *Module) GenerateRecommendations(ctx context.Context, merchantID, storeF
 			}
 			expiresAt := time.Now().UTC().Add(time.Duration(expHours) * time.Hour)
 
-			// Supersede older untouched PENDING_APPROVAL recommendation on the same campaign
-			_, _ = tx.Exec(ctx, `
-				UPDATE growth.ads_approval_requests
-				SET status = 'EXPIRED', updated_at = now()
-				WHERE merchant_id = $1 AND campaign_id = $2::uuid AND status = 'PENDING'`,
-				merchantID, u.CampaignUUID)
-			_, _ = tx.Exec(ctx, `
-				UPDATE growth.ads_recommendations
-				SET status = 'SUPERSEDED', updated_at = now()
-				WHERE merchant_id = $1 AND campaign_id = $2::uuid AND status = 'PENDING_APPROVAL'`,
-				merchantID, u.CampaignUUID)
-
-			intelSnapID, campSnapID, err := m.persistSnapshotsTx(ctx, tx, u, "AI_RECOMMENDATION")
-			if err != nil {
-				return err
-			}
-
 			recCode := fmt.Sprintf("REC-%s-%03d", time.Now().UTC().Format("060102"), idx+1)
-			var beROAS, actROAS any
-			if u.Insight.BreakevenROAS > 0 {
-				beROAS = u.Insight.BreakevenROAS
-			}
-			if u.Insight.ROAS > 0 {
-				actROAS = u.Insight.ROAS
-			}
-
-			var recID string
-			err = tx.QueryRow(ctx, `
-				INSERT INTO growth.ads_recommendations (
-					recommendation_code, merchant_id, seller_store_id, campaign_id,
-					product_id, variant_id, sku, intelligence_snapshot_id, campaign_snapshot_id,
-					recommendation_type, action_type, priority, risk_level, confidence_pct,
-					status, insight_used, procure_used, sentric_used,
-					current_daily_budget, proposed_daily_budget, budget_delta_pct,
-					expected_ad_spend, expected_revenue, expected_ad_profit, expected_profit_delta,
-					breakeven_roas, actual_roas,
-					business_problem, root_cause, opportunity, proposed_action, expected_impact, risk_assessment,
-					analysis_period, expires_at
-				) VALUES (
-					$1, $2, NULLIF($3,'')::uuid, $4::uuid,
-					NULLIF($5,'')::uuid, NULLIF($6,'')::uuid, NULLIF($7,''), $8::uuid, $9::uuid,
-					$10, $11, $12, $13, $14,
-					'PENDING_APPROVAL', $15, $16, $17,
-					$18, $19, $20,
-					$21, $22, $23, $24,
-					$25, $26,
-					$27, $28, $29, $30, $31, $32,
-					$33, $34
-				) RETURNING id::text`,
-				recCode, merchantID, u.SellerStoreID, u.CampaignUUID,
-				u.ProductID, u.VariantID, u.SKU, intelSnapID, campSnapID,
-				c.RecType, c.ActionType, c.Priority, c.RiskLevel, c.ConfidencePct,
-				c.InsightUsed, c.ProcureUsed, c.SentricUsed,
-				c.CurrentDailyBudget, c.ProposedDailyBudget, c.BudgetDeltaPct,
-				c.ExpectedAdSpend, c.ExpectedRevenue, c.ExpectedAdProfit, c.ExpectedProfitDelta,
-				beROAS, actROAS,
-				c.BusinessProblem, c.RootCause, c.Opportunity, c.ProposedAction, c.ExpectedImpact, c.RiskAssessment,
-				periodStr, expiresAt,
-			).Scan(&recID)
-			if err != nil {
-				return fmt.Errorf("insert recommendation: %w", err)
-			}
-
-			// Evidence rows
-			for _, ev := range buildEvidenceList(c) {
-				if _, err := tx.Exec(ctx, `
-					INSERT INTO growth.ads_recommendation_evidence (
-						merchant_id, recommendation_id, source_module, metric_key, metric_label,
-						metric_value, numeric_value, unit, availability,
-						source_snapshot_id, data_freshness, analysis_period, source_updated_at
-					) VALUES ($1, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
-					merchantID, recID, ev.SourceModule, ev.MetricKey, ev.MetricLabel,
-					ev.MetricValue, ev.NumericValue, ev.Unit, ev.Availability,
-					ev.SourceSnapshotID, ev.DataFreshness, ev.AnalysisPeriod, ev.SourceUpdatedAt,
-				); err != nil {
-					return fmt.Errorf("insert evidence: %w", err)
-				}
-			}
-
-			// Action payload
-			curJSON, _ := json.Marshal(c.CurrentConfig)
-			propJSON, _ := json.Marshal(c.ProposedConfig)
-			if _, err := tx.Exec(ctx, `
-				INSERT INTO growth.ads_recommendation_actions (
-					merchant_id, recommendation_id, operation_code, target_entity, target_id,
-					current_config, proposed_config, guardrail_notes
-				) VALUES ($1, $2::uuid, $3, 'CAMPAIGN', $4, $5, $6, $7)`,
-				merchantID, recID, c.OperationCode, fmt.Sprintf("%d", u.ExternalCampaignID),
-				curJSON, propJSON, c.GuardrailNotes,
-			); err != nil {
-				return fmt.Errorf("insert recommendation action: %w", err)
-			}
-
-			// Approval Center Request (default MANUAL_APPROVAL)
-			var approvalID string
-			err = tx.QueryRow(ctx, `
-				INSERT INTO growth.ads_approval_requests (
-					merchant_id, seller_store_id, recommendation_id, campaign_id,
-					status, priority, risk_level, estimated_profit_impact,
-					inventory_impact, risk_assessment, requested_by, expires_at
-				) VALUES (
-					$1, NULLIF($2,'')::uuid, $3::uuid, $4::uuid,
-					'PENDING', $5, $6, $7,
-					$8, $9, NULLIF($10,'')::uuid, $11
-				) RETURNING id::text`,
-				merchantID, u.SellerStoreID, recID, u.CampaignUUID,
-				c.Priority, c.RiskLevel, c.ExpectedProfitDelta,
-				c.InventoryImpact, c.RiskAssessment, actorUserID, expiresAt,
-			).Scan(&approvalID)
-			if err != nil {
-				return fmt.Errorf("insert approval request: %w", err)
-			}
-
-			if _, err := tx.Exec(ctx, `
-				INSERT INTO growth.ads_approval_history (
-					merchant_id, approval_request_id, recommendation_id,
-					action, from_status, to_status, actor_user_id, actor_email, note
-				) VALUES ($1, $2::uuid, $3::uuid, 'CREATED', '', 'PENDING', NULLIF($4,'')::uuid, 'AI_RECOMMENDATION_ENGINE', $5)`,
-				merchantID, approvalID, recID, actorUserID,
-				fmt.Sprintf("Rekomendasi %s dibuat otomatis dari Unified Intelligence Context (%s)", c.RecType, periodStr),
-			); err != nil {
-				return fmt.Errorf("insert approval history: %w", err)
+			if _, err := m.insertCandidateTx(ctx, tx, merchantID, actorUserID, recCode, periodStr, expiresAt, c,
+				"AI_RECOMMENDATION_ENGINE", "AI_RECOMMENDATION",
+				fmt.Sprintf("Rekomendasi %s dibuat otomatis dari Unified Intelligence Context (%s)", c.RecType, periodStr)); err != nil {
+				return err
 			}
 		}
 
@@ -807,6 +690,138 @@ func (m *Module) GenerateRecommendations(ctx context.Context, merchantID, storeF
 	}
 
 	return m.ListRecommendations(ctx, merchantID, storeFilter, "", "")
+}
+
+// insertCandidateTx stores one candidate as a recommendation with its evidence,
+// action and a pending approval request, and returns the approval request's id.
+// Anything still pending for the same campaign gives way to it.
+func (m *Module) insertCandidateTx(ctx context.Context, tx pgx.Tx, merchantID, actorUserID, recCode, periodStr string,
+	expiresAt time.Time, c generatedCandidate, origin, trigger, note string) (string, error) {
+	u := c.Ctx
+
+	// Supersede older untouched PENDING_APPROVAL recommendation on the same campaign
+	_, _ = tx.Exec(ctx, `
+		UPDATE growth.ads_approval_requests
+		SET status = 'EXPIRED', updated_at = now()
+		WHERE merchant_id = $1 AND campaign_id = $2::uuid AND status = 'PENDING'`,
+		merchantID, u.CampaignUUID)
+	_, _ = tx.Exec(ctx, `
+		UPDATE growth.ads_recommendations
+		SET status = 'SUPERSEDED', updated_at = now()
+		WHERE merchant_id = $1 AND campaign_id = $2::uuid AND status = 'PENDING_APPROVAL'`,
+		merchantID, u.CampaignUUID)
+
+	intelSnapID, campSnapID, err := m.persistSnapshotsTx(ctx, tx, u, trigger)
+	if err != nil {
+		return "", err
+	}
+
+	var beROAS, actROAS any
+	if u.Insight.BreakevenROAS > 0 {
+		beROAS = u.Insight.BreakevenROAS
+	}
+	if u.Insight.ROAS > 0 {
+		actROAS = u.Insight.ROAS
+	}
+
+	var recID string
+	err = tx.QueryRow(ctx, `
+		INSERT INTO growth.ads_recommendations (
+			recommendation_code, merchant_id, seller_store_id, campaign_id,
+			product_id, variant_id, sku, intelligence_snapshot_id, campaign_snapshot_id,
+			recommendation_type, action_type, priority, risk_level, confidence_pct,
+			status, insight_used, procure_used, sentric_used,
+			current_daily_budget, proposed_daily_budget, budget_delta_pct,
+			expected_ad_spend, expected_revenue, expected_ad_profit, expected_profit_delta,
+			breakeven_roas, actual_roas,
+			business_problem, root_cause, opportunity, proposed_action, expected_impact, risk_assessment,
+			analysis_period, expires_at
+		) VALUES (
+			$1, $2, NULLIF($3,'')::uuid, $4::uuid,
+			NULLIF($5,'')::uuid, NULLIF($6,'')::uuid, NULLIF($7,''), $8::uuid, $9::uuid,
+			$10, $11, $12, $13, $14,
+			'PENDING_APPROVAL', $15, $16, $17,
+			$18, $19, $20,
+			$21, $22, $23, $24,
+			$25, $26,
+			$27, $28, $29, $30, $31, $32,
+			$33, $34
+		) RETURNING id::text`,
+		recCode, merchantID, u.SellerStoreID, u.CampaignUUID,
+		u.ProductID, u.VariantID, u.SKU, intelSnapID, campSnapID,
+		c.RecType, c.ActionType, c.Priority, c.RiskLevel, c.ConfidencePct,
+		c.InsightUsed, c.ProcureUsed, c.SentricUsed,
+		c.CurrentDailyBudget, c.ProposedDailyBudget, c.BudgetDeltaPct,
+		c.ExpectedAdSpend, c.ExpectedRevenue, c.ExpectedAdProfit, c.ExpectedProfitDelta,
+		beROAS, actROAS,
+		c.BusinessProblem, c.RootCause, c.Opportunity, c.ProposedAction, c.ExpectedImpact, c.RiskAssessment,
+		periodStr, expiresAt,
+	).Scan(&recID)
+	if err != nil {
+		return "", fmt.Errorf("insert recommendation: %w", err)
+	}
+
+	// Evidence rows
+	for _, ev := range buildEvidenceList(c) {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO growth.ads_recommendation_evidence (
+				merchant_id, recommendation_id, source_module, metric_key, metric_label,
+				metric_value, numeric_value, unit, availability,
+				source_snapshot_id, data_freshness, analysis_period, source_updated_at
+			) VALUES ($1, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+			merchantID, recID, ev.SourceModule, ev.MetricKey, ev.MetricLabel,
+			ev.MetricValue, ev.NumericValue, ev.Unit, ev.Availability,
+			ev.SourceSnapshotID, ev.DataFreshness, ev.AnalysisPeriod, ev.SourceUpdatedAt,
+		); err != nil {
+			return "", fmt.Errorf("insert evidence: %w", err)
+		}
+	}
+
+	// Action payload
+	curJSON, _ := json.Marshal(c.CurrentConfig)
+	propJSON, _ := json.Marshal(c.ProposedConfig)
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO growth.ads_recommendation_actions (
+			merchant_id, recommendation_id, operation_code, target_entity, target_id,
+			current_config, proposed_config, guardrail_notes
+		) VALUES ($1, $2::uuid, $3, 'CAMPAIGN', $4, $5, $6, $7)`,
+		merchantID, recID, c.OperationCode, fmt.Sprintf("%d", u.ExternalCampaignID),
+		curJSON, propJSON, c.GuardrailNotes,
+	); err != nil {
+		return "", fmt.Errorf("insert recommendation action: %w", err)
+	}
+
+	// Approval Center Request (default MANUAL_APPROVAL)
+	var approvalID string
+	err = tx.QueryRow(ctx, `
+		INSERT INTO growth.ads_approval_requests (
+			merchant_id, seller_store_id, recommendation_id, campaign_id,
+			status, priority, risk_level, estimated_profit_impact,
+			inventory_impact, risk_assessment, requested_by, expires_at
+		) VALUES (
+			$1, NULLIF($2,'')::uuid, $3::uuid, $4::uuid,
+			'PENDING', $5, $6, $7,
+			$8, $9, NULLIF($10,'')::uuid, $11
+		) RETURNING id::text`,
+		merchantID, u.SellerStoreID, recID, u.CampaignUUID,
+		c.Priority, c.RiskLevel, c.ExpectedProfitDelta,
+		c.InventoryImpact, c.RiskAssessment, actorUserID, expiresAt,
+	).Scan(&approvalID)
+	if err != nil {
+		return "", fmt.Errorf("insert approval request: %w", err)
+	}
+
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO growth.ads_approval_history (
+			merchant_id, approval_request_id, recommendation_id,
+			action, from_status, to_status, actor_user_id, actor_email, note
+		) VALUES ($1, $2::uuid, $3::uuid, 'CREATED', '', 'PENDING', NULLIF($4,'')::uuid, $5, $6)`,
+		merchantID, approvalID, recID, actorUserID, origin, note,
+	); err != nil {
+		return "", fmt.Errorf("insert approval history: %w", err)
+	}
+
+	return approvalID, nil
 }
 
 func selectBalancedCandidates(all []generatedCandidate, limit int) []generatedCandidate {

@@ -26,22 +26,27 @@ export function EnterprisePageHeader({
   title,
   description,
   actions,
+  shortOnPhone = false,
 }: {
   category?: string;
   title: string;
   description: string;
   actions?: React.ReactNode;
+  /** Leaves the category and description out on phones, so the figures come first. */
+  shortOnPhone?: boolean;
 }) {
   return (
     <div className="mb-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
       <div>
         {category && (
-          <p className="mb-1 text-[11px] font-semibold tracking-[0.04em] text-[#8E8E93] uppercase">{category}</p>
+          <p className={cn("mb-1 text-[11px] font-semibold tracking-[0.04em] text-[#8E8E93] uppercase", shortOnPhone && "hidden sm:block")}>
+            {category}
+          </p>
         )}
-        <h1 className="text-[24px] leading-tight font-bold tracking-[-0.022em] text-[#1D1D1F] sm:text-[26px]">
+        <h1 className={cn("leading-tight font-bold tracking-[-0.022em] text-[#1D1D1F] sm:text-[26px]", shortOnPhone ? "text-[20px]" : "text-[24px]")}>
           {title}
         </h1>
-        <p className="mt-1 max-w-3xl text-[13px] leading-relaxed text-[#6E6E73]">{description}</p>
+        <p className={cn("mt-1 max-w-3xl text-[13px] leading-relaxed text-[#6E6E73]", shortOnPhone && "hidden sm:block")}>{description}</p>
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2.5">{actions}</div>}
     </div>

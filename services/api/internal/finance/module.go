@@ -16,6 +16,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"sentrix/api/internal/domain/settlement"
 	"sentrix/api/internal/insight"
 )
 
@@ -135,49 +136,62 @@ type MissingHPPItem struct {
 }
 
 type FinanceOverview struct {
-	From                    string              `json:"from"`
-	To                      string              `json:"to"`
-	Days                    int                 `json:"days"`
-	AvailableMonths         []string            `json:"available_months"`
-	TotalOrders             int                 `json:"total_orders"`
-	TotalUnits              int                 `json:"total_units"`
-	GrossSales              float64             `json:"gross_sales"`
-	SellerDiscounts         float64             `json:"seller_discounts"`
-	NetSales                float64             `json:"net_sales"`
-	OnlineOrders            int                 `json:"online_orders"`
-	OnlineNetSales          float64             `json:"online_net_sales"`
-	OfflineOrders           int                 `json:"offline_orders"`
-	OfflineNetSales         float64             `json:"offline_net_sales"`
-	BuyerPaidTotal          float64             `json:"buyer_paid_total"`
-	ConfirmedEscrow         float64             `json:"confirmed_escrow"`
-	EstimatedPendingEscrow  float64             `json:"estimated_pending_escrow"`
-	ConfirmedOrdersCount    int                 `json:"confirmed_orders_count"`
-	PendingSettlementOrders int                 `json:"pending_settlement_orders"`
-	CommissionFees          float64             `json:"commission_fees"`
-	ServiceFees             float64             `json:"service_fees"`
-	TransactionFees         float64             `json:"transaction_fees"`
-	ShippingNetCost         float64             `json:"shipping_net_cost"` // outbound only, after rebate
-	ReturnShippingCost      float64             `json:"return_shipping_cost"`
-	OtherCharges            float64             `json:"other_charges"`
-	RefundTotal             float64             `json:"refund_total"`
-	TotalMarketplaceFees    float64             `json:"total_marketplace_fees"`
-	PlatformTakeRatePct     float64             `json:"platform_take_rate_pct"`
-	COGS                    float64             `json:"cogs"`
-	GrossProfit             float64             `json:"gross_profit"`
-	AdSpend                 float64             `json:"ad_spend"`
-	ConfiguredCostRulesAmt  float64             `json:"configured_cost_rules_amt"`
-	ActiveCostRulesCount    int                 `json:"active_cost_rules_count"`
-	PostedExpensesAmt       float64             `json:"posted_expenses_amt"`
-	PostedExpensesCount     int                 `json:"posted_expenses_count"`
-	NetOperatingProfit      float64             `json:"net_operating_profit"`
-	NetMarginPct            float64             `json:"net_margin_pct"`
-	MissingHPPSKUsCount     int                 `json:"missing_hpp_skus_count"`
-	MissingHPPUnitsCount    int                 `json:"missing_hpp_units_count"`
-	MissingHPPOrdersCount   int                 `json:"missing_hpp_orders_count"`
-	MissingHPPRevenue       float64             `json:"missing_hpp_revenue"`
-	MissingHPPItems         []MissingHPPItem    `json:"missing_hpp_items"`
-	DailyTrend              []DailyFinancePoint `json:"daily_trend"`
-	CategoryBreakdown       []CategorySpend     `json:"category_breakdown"`
+	From                    string   `json:"from"`
+	To                      string   `json:"to"`
+	Days                    int      `json:"days"`
+	AvailableMonths         []string `json:"available_months"`
+	TotalOrders             int      `json:"total_orders"`
+	TotalUnits              int      `json:"total_units"`
+	GrossSales              float64  `json:"gross_sales"`
+	SellerDiscounts         float64  `json:"seller_discounts"`
+	NetSales                float64  `json:"net_sales"`
+	OnlineOrders            int      `json:"online_orders"`
+	OnlineNetSales          float64  `json:"online_net_sales"`
+	OfflineOrders           int      `json:"offline_orders"`
+	OfflineNetSales         float64  `json:"offline_net_sales"`
+	BuyerPaidTotal          float64  `json:"buyer_paid_total"`
+	ConfirmedEscrow         float64  `json:"confirmed_escrow"`
+	EstimatedPendingEscrow  float64  `json:"estimated_pending_escrow"`
+	ConfirmedOrdersCount    int      `json:"confirmed_orders_count"`
+	PendingSettlementOrders int      `json:"pending_settlement_orders"`
+	CommissionFees          float64  `json:"commission_fees"`
+	ServiceFees             float64  `json:"service_fees"`
+	TransactionFees         float64  `json:"transaction_fees"`
+	ShippingNetCost         float64  `json:"shipping_net_cost"` // outbound only, after rebate
+	ReturnShippingCost      float64  `json:"return_shipping_cost"`
+	// Deductions Shopee names besides the above. OtherCharges is what is left of them;
+	// below zero when Shopee compensated more than it took.
+	ProcessingFees         float64             `json:"processing_fees"`
+	TaxWithheld            float64             `json:"tax_withheld"`
+	AffiliateFees          float64             `json:"affiliate_fees"`
+	ShippingProgramFees    float64             `json:"shipping_program_fees"`
+	SellerVouchers         float64             `json:"seller_vouchers"`
+	OtherCharges           float64             `json:"other_charges"`
+	AdsTopUp               float64             `json:"ads_topup"`         // kept from payouts for the ads balance; not a cost here, AdSpend is
+	UnitemisedOrders       int                 `json:"unitemised_orders"` // deductions still incomplete
+	RefundTotal            float64             `json:"refund_total"`
+	TotalMarketplaceFees   float64             `json:"total_marketplace_fees"`
+	PlatformTakeRatePct    float64             `json:"platform_take_rate_pct"`
+	COGS                   float64             `json:"cogs"`
+	GrossProfit            float64             `json:"gross_profit"`
+	AdSpend                float64             `json:"ad_spend"` // including AdTax
+	AdTax                  float64             `json:"ad_tax"`
+	ConfiguredCostRulesAmt float64             `json:"configured_cost_rules_amt"`
+	ActiveCostRulesCount   int                 `json:"active_cost_rules_count"`
+	PostedExpensesAmt      float64             `json:"posted_expenses_amt"`
+	PostedExpensesCount    int                 `json:"posted_expenses_count"`
+	NetOperatingProfit     float64             `json:"net_operating_profit"`
+	NetMarginPct           float64             `json:"net_margin_pct"`
+	Upcoming               *UpcomingFees       `json:"upcoming,omitempty"` // not in the figures above
+	MissingHPPSKUsCount    int                 `json:"missing_hpp_skus_count"`
+	MissingHPPUnitsCount   int                 `json:"missing_hpp_units_count"`
+	MissingHPPOrdersCount  int                 `json:"missing_hpp_orders_count"`
+	MissingHPPRevenue      float64             `json:"missing_hpp_revenue"`
+	MissingHPPItems        []MissingHPPItem    `json:"missing_hpp_items"`
+	DailyTrend             []DailyFinancePoint `json:"daily_trend"`
+	CategoryBreakdown      []CategorySpend     `json:"category_breakdown"`
+
+	costs *costBase
 }
 
 type SettlementRow struct {
@@ -189,6 +203,17 @@ type SettlementRow struct {
 	StoreName          string   `json:"store_name"`
 	Channel            string   `json:"channel"`
 	ShopName           string   `json:"shop_name"`
+	ProductNames       []string `json:"product_names"`
+	ProfitContribution float64  `json:"profit_contribution"`
+	NetSales           float64  `json:"net_sales"`
+	COGS               float64  `json:"cogs"`
+	MissingHPP         bool     `json:"missing_hpp"` // an item has no known cost: COGS is too low
+	MarketplaceFees    float64  `json:"marketplace_fees"`
+	AllocatedAdSpend   float64  `json:"allocated_ad_spend"`
+	AdProductSpend     float64  `json:"ad_product_spend"`  // that day, on the products of the order …
+	AdProductOrders    int      `json:"ad_product_orders"` // … shared by this many orders
+	AllocatedOpex      float64  `json:"allocated_operating_costs"`
+	PerOrderCosts      float64  `json:"per_order_costs"` // the part of them charged per order, such as packing
 	OrderStatus        string   `json:"order_status"`
 	VerificationStatus string   `json:"verification_status"`
 	BuyerPaidAmount    float64  `json:"buyer_paid_amount"`
@@ -204,6 +229,10 @@ type SettlementRow struct {
 	TotalDeductions    float64  `json:"total_deductions"`
 	EscrowAmount       *float64 `json:"escrow_amount"`
 	ExpectedNetPayout  float64  `json:"expected_net_payout"`
+	grossSales         float64
+	itemDiscount       float64
+	cogs               float64
+	netSales           float64
 }
 
 type SettlementPage struct {
@@ -216,6 +245,9 @@ type SettlementPage struct {
 	TotalMarketplaceFees     float64         `json:"total_marketplace_fees"`
 	TotalConfirmedEscrow     float64         `json:"total_confirmed_escrow"`
 	TotalEstimatedReceivable float64         `json:"total_estimated_receivable"`
+	// With profit: the ad spend of the period, and what of it went to products nobody ordered that day.
+	AdSpend          float64 `json:"ad_spend"`
+	AdsWithoutOrders float64 `json:"ads_without_orders"`
 }
 
 type ExpenseEntry struct {
@@ -319,7 +351,7 @@ func (m *Module) loadOrderSpanAndMonths(
 // TestFinanceMatchesInsight guards that the two report the same profit.
 
 // shippingCostSQL is the order's net shipping cost, return shipping included.
-const shippingCostSQL = `(GREATEST(0, COALESCE(mfd.shipping_fee, 0) - COALESCE(mfd.shipping_rebate, 0)) + COALESCE(mfd.reverse_shipping_fee, 0))`
+const shippingCostSQL = `(` + settlement.SellerShippingSQL + ` + COALESCE(mfd.reverse_shipping_fee, 0))`
 
 // unitCostJoinsSQL resolves the HPP of order line oi ($1 = merchant) as
 // unit_hpp.cost: the product master's cost price, else the latest purchase
@@ -399,8 +431,7 @@ func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 	} else {
 		productIDs = []string{}
 	}
-	var costedOrders float64 // bearing the per-order costs
-	dailyCosted := map[string]float64{}
+	costs := newCostBase()
 
 	// 1. Daily Order Sales, Escrow & Marketplace Fees + Variant COGS
 	dailyMap := map[string]*DailyFinancePoint{}
@@ -408,6 +439,7 @@ func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 		WITH whole_orders AS (
 			SELECT
 				o.id,
+				COALESCE(o.seller_store_id::text, '') AS store,
 				o.merchant_id,
 				(UPPER(COALESCE(sc.code, '')) = 'OFFLINE_POS' OR UPPER(COALESCE(sc.category, '')) = 'POS') AS is_offline,
 				to_char((o.order_date AT TIME ZONE 'Asia/Jakarta')::date, 'YYYY-MM-DD') AS dt,
@@ -418,6 +450,13 @@ func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 				`+shippingCostSQL+`::float8 AS ship_net,
 				COALESCE(mfd.reverse_shipping_fee, 0)::float8 AS return_ship,
 				COALESCE(mfd.other_charges, 0)::float8 AS other_chg,
+				COALESCE(mfd.processing_fee, 0)::float8 AS proc_fee,
+				COALESCE(mfd.tax_withheld, 0)::float8 AS tax_fee,
+				COALESCE(mfd.affiliate_fee, 0)::float8 AS aff_fee,
+				COALESCE(mfd.shipping_program_fee, 0)::float8 AS program_fee,
+				CASE WHEN mfd.processing_fee IS NULL THEN 0 ELSE COALESCE(mfd.voucher_from_seller, 0) END::float8 AS voucher_fee,
+				COALESCE(mfd.ads_topup_fee, 0)::float8 AS topup,
+				(LEFT(mfd.source_endpoint, 4) = 'get_' AND mfd.processing_fee IS NULL) AS unitemised,
 				COALESCE(mfd.seller_discount, 0)::float8 AS ord_disc,
 				COALESCE(mfd.refund_amount, 0)::float8 AS refund_amt,
 				mfd.escrow_amount::float8 AS escrow_amt,
@@ -455,10 +494,11 @@ func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 		),
 		filtered_orders AS (
 			SELECT
-				wo.id, wo.is_offline, wo.dt, wo.ver_status, s.share,
+				wo.id, wo.store, wo.is_offline, wo.dt, wo.ver_status, s.share,
 				wo.buyer_paid * s.share AS buyer_paid, wo.comm_fee * s.share AS comm_fee, wo.svc_fee * s.share AS svc_fee,
 				wo.txn_fee * s.share AS txn_fee, wo.ship_net * s.share AS ship_net, wo.return_ship * s.share AS return_ship,
-				wo.other_chg * s.share AS other_chg, -- discount of the order not carried by its lines
+				wo.other_chg * s.share AS other_chg, wo.proc_fee * s.share AS proc_fee, wo.tax_fee * s.share AS tax_fee,
+				wo.aff_fee * s.share AS aff_fee, wo.program_fee * s.share AS program_fee, wo.voucher_fee * s.share AS voucher_fee, wo.topup * s.share AS topup, wo.unitemised, -- discount of the order not carried by its lines
 				GREATEST(0, wo.ord_disc - COALESCE(ov.item_disc, 0)) * s.share AS extra_disc, wo.refund_amt * s.share AS refund_amt,
 				wo.escrow_amt * s.share AS escrow_amt
 			FROM whole_orders wo
@@ -472,6 +512,7 @@ func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 		)
 		SELECT
 			fo.dt,
+			fo.store,
 			COUNT(*)::int AS orders_cnt,
 			COALESCE(SUM(la.units), 0)::int AS units_cnt,
 			COALESCE(SUM(CASE WHEN COALESCE(la.gross_sales, 0) > 0 THEN la.gross_sales ELSE fo.buyer_paid END), 0)::float8 AS gross_sum,
@@ -483,6 +524,13 @@ func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 			COALESCE(SUM(fo.ship_net), 0)::float8 AS ship_sum,
 			COALESCE(SUM(fo.return_ship), 0)::float8 AS return_ship_sum,
 			COALESCE(SUM(fo.other_chg), 0)::float8 AS other_sum,
+			COALESCE(SUM(fo.proc_fee), 0)::float8 AS proc_sum,
+			COALESCE(SUM(fo.tax_fee), 0)::float8 AS tax_sum,
+			COALESCE(SUM(fo.aff_fee), 0)::float8 AS aff_sum,
+			COALESCE(SUM(fo.program_fee), 0)::float8 AS program_sum,
+			COALESCE(SUM(fo.voucher_fee), 0)::float8 AS voucher_sum,
+			COALESCE(SUM(fo.topup), 0)::float8 AS topup_sum,
+			COUNT(*) FILTER (WHERE fo.unitemised)::int AS unitemised_cnt,
 			COALESCE(SUM(fo.refund_amt), 0)::float8 AS refund_sum,
 			COALESCE(SUM(CASE WHEN fo.ver_status = 'CONFIRMED' AND fo.escrow_amt IS NOT NULL THEN fo.escrow_amt ELSE 0 END), 0)::float8 AS confirmed_escrow,
 			COALESCE(SUM(CASE WHEN fo.ver_status <> 'CONFIRMED' OR fo.escrow_amt IS NULL
@@ -498,7 +546,7 @@ func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 			COALESCE(SUM(fo.share), 0)::float8 AS costed_orders
 		FROM filtered_orders fo
 		LEFT JOIN line_agg la ON la.order_id = fo.id
-		GROUP BY fo.dt
+		GROUP BY fo.dt, fo.store
 		ORDER BY fo.dt ASC`,
 		sc.MerchantID, fromWIB, toExclWIB, filterStores, storeUUIDs, productIDs)
 	if err != nil {
@@ -507,13 +555,17 @@ func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 	for ordRows.Next() {
 		var (
 			dt                                                                      string
+			store                                                                   string
 			ordCnt, unitCnt, confCnt, pendCnt, offCnt                               int
 			gross, disc, buyerPaid, comm, svc, txn, ship, returnShip, other, refund float64
 			confEsc, pendEsc, cogs, offNet, costed                                  float64
+			proc, tax, affiliate, program, voucher, topUp                           float64
+			unitemised                                                              int
 		)
 		if err := ordRows.Scan(
-			&dt, &ordCnt, &unitCnt, &gross, &disc, &buyerPaid,
-			&comm, &svc, &txn, &ship, &returnShip, &other, &refund,
+			&dt, &store, &ordCnt, &unitCnt, &gross, &disc, &buyerPaid,
+			&comm, &svc, &txn, &ship, &returnShip, &other,
+			&proc, &tax, &affiliate, &program, &voucher, &topUp, &unitemised, &refund,
 			&confEsc, &pendEsc, &confCnt, &pendCnt, &cogs,
 			&offCnt, &offNet, &costed,
 		); err != nil {
@@ -521,15 +573,14 @@ func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 			return out, err
 		}
 		netSales := math.Max(0, gross-disc-refund)
-		if netSales == 0 && buyerPaid > 0 {
+		if gross == 0 && buyerPaid > 0 {
 			netSales = buyerPaid
 		}
 		if offNet > netSales {
 			offNet = netSales
 		}
 		mpFees := comm + svc + txn + ship + other
-		costedOrders += costed
-		dailyCosted[dt] = costed
+		costs.sale(dt, store, costed, netSales)
 		out.TotalOrders += ordCnt
 		out.TotalUnits += unitCnt
 		out.GrossSales += gross
@@ -545,7 +596,14 @@ func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 		out.TransactionFees += txn
 		out.ShippingNetCost += ship - returnShip
 		out.ReturnShippingCost += returnShip
-		out.OtherCharges += other
+		out.ProcessingFees += proc
+		out.TaxWithheld += tax
+		out.AffiliateFees += affiliate
+		out.ShippingProgramFees += program
+		out.SellerVouchers += voucher
+		out.OtherCharges += other - proc - tax - affiliate - program - voucher
+		out.AdsTopUp += topUp
+		out.UnitemisedOrders += unitemised
 		out.RefundTotal += refund
 		out.TotalMarketplaceFees += mpFees
 		out.ConfirmedEscrow += confEsc
@@ -554,14 +612,16 @@ func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 		out.PendingSettlementOrders += pendCnt
 		out.COGS += cogs
 
-		dailyMap[dt] = &DailyFinancePoint{
-			Date:            dt,
-			Orders:          ordCnt,
-			NetSales:        math.Round(netSales),
-			SettledEscrow:   math.Round(confEsc),
-			MarketplaceFees: math.Round(mpFees),
-			COGS:            math.Round(cogs),
+		pt := dailyMap[dt]
+		if pt == nil {
+			pt = &DailyFinancePoint{Date: dt}
+			dailyMap[dt] = pt
 		}
+		pt.Orders += ordCnt
+		pt.NetSales += math.Round(netSales)
+		pt.SettledEscrow += math.Round(confEsc)
+		pt.MarketplaceFees += math.Round(mpFees)
+		pt.COGS += math.Round(cogs)
 	}
 	ordRows.Close()
 
@@ -597,6 +657,8 @@ func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 			var dt string
 			var exp float64
 			if adRows.Scan(&dt, &exp) == nil {
+				out.AdTax += exp * settlement.AdsTaxRate
+				exp = settlement.AdsCost(exp)
 				out.AdSpend += exp
 				pt := dailyMap[dt]
 				if pt == nil {
@@ -623,15 +685,13 @@ func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 		catRows.Close()
 	}
 
-	var dailyFixedRule float64
-	var perOrderRule float64
-	var pctRevRule float64
 	costRows, err := m.pool.Query(ctx, `
 		SELECT
 			c.category_id,
 			ct.code,
 			COALESCE(c.value, 0)::float8,
-			COALESCE(c.value_type, 'amount')
+			COALESCE(c.value_type, 'amount'),
+			COALESCE(c.seller_store_id::text, '')
 		FROM finance.costs c
 		JOIN finance.calculation_types ct ON ct.id = c.calculation_type_id
 		WHERE c.merchant_id = $1
@@ -641,9 +701,9 @@ func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 	if err == nil {
 		for costRows.Next() {
 			var catID int64
-			var calcCode, valType string
+			var calcCode, valType, store string
 			var val float64
-			if costRows.Scan(&catID, &calcCode, &val, &valType) == nil {
+			if costRows.Scan(&catID, &calcCode, &val, &valType, &store) == nil {
 				out.ActiveCostRulesCount++
 				var impact float64
 				switch {
@@ -652,14 +712,11 @@ func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 					if rate > 1 {
 						rate = rate / 100.0
 					}
-					pctRevRule += rate
-					impact = rate * out.NetSales
+					impact = costs.percentage(store, rate)
 				case calcCode == "PER_ORDER":
-					perOrderRule += val
-					impact = val * costedOrders
+					impact = costs.perOrder(store, val)
 				default:
-					dailyFixedRule += val * storeShare / 30.0
-					impact = (val * storeShare * float64(days)) / 30.0
+					impact = costs.fixed(store, val*storeShare/30.0, days)
 				}
 				out.ConfiguredCostRulesAmt += impact
 				if cs := catByID[catID]; cs != nil {
@@ -676,13 +733,14 @@ func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 			to_char(e.entry_date, 'YYYY-MM-DD') AS dt,
 			e.category_id,
 			COALESCE(SUM(e.amount), 0)::float8,
-			COUNT(*)::int
+			COUNT(*)::int,
+			COALESCE(e.seller_store_id::text, '')
 		FROM finance.expense_entries e
 		WHERE e.merchant_id = $1
 		  AND e.status = 'POSTED'
 		  AND e.entry_date >= $2::date AND e.entry_date <= $3::date
 		  AND (NOT $4::bool OR e.seller_store_id = ANY($5::uuid[]))
-		GROUP BY e.entry_date, e.category_id`,
+		GROUP BY e.entry_date, e.category_id, e.seller_store_id`,
 		sc.MerchantID, out.From, out.To, filterStores, storeUUIDs)
 	if err == nil {
 		for expRows.Next() {
@@ -690,8 +748,10 @@ func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 			var catID int64
 			var amt float64
 			var cnt int
-			if expRows.Scan(&dt, &catID, &amt, &cnt) == nil {
+			var store string
+			if expRows.Scan(&dt, &catID, &amt, &cnt, &store) == nil {
 				amt *= storeShare
+				costs.spent(store, amt)
 				out.PostedExpensesAmt += amt
 				out.PostedExpensesCount += cnt
 				if cs := catByID[catID]; cs != nil {
@@ -715,11 +775,12 @@ func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 		if pt == nil {
 			pt = &DailyFinancePoint{Date: key}
 		}
-		ruleForDay := dailyFixedRule + perOrderRule*dailyCosted[key] + pctRevRule*pt.NetSales
-		pt.OperatingCosts = math.Round(pt.OperatingCosts + ruleForDay)
+		pt.OperatingCosts = math.Round(pt.OperatingCosts + costs.rulesOn(key))
 		pt.NetProfit = math.Round(pt.NetSales - pt.COGS - pt.MarketplaceFees - pt.AdSpend - pt.OperatingCosts)
 		out.DailyTrend = append(out.DailyTrend, *pt)
 	}
+
+	out.costs = costs
 
 	for _, cs := range catByID {
 		cs.TotalAmount = math.Round(cs.RuleImpact + cs.ExpenseTotal)
@@ -739,11 +800,13 @@ func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 	out.TransactionFees = math.Round(out.TransactionFees)
 	out.ShippingNetCost = math.Round(out.ShippingNetCost)
 	out.ReturnShippingCost = math.Round(out.ReturnShippingCost)
-	out.OtherCharges = math.Round(out.OtherCharges)
+	for _, v := range []*float64{&out.ProcessingFees, &out.TaxWithheld, &out.AffiliateFees, &out.ShippingProgramFees, &out.SellerVouchers, &out.OtherCharges, &out.AdsTopUp} {
+		*v = math.Round(*v) + 0 // no -0
+	}
 	out.RefundTotal = math.Round(out.RefundTotal)
 	out.TotalMarketplaceFees = math.Round(out.TotalMarketplaceFees)
 	out.COGS = math.Round(out.COGS)
-	out.AdSpend = math.Round(out.AdSpend)
+	out.AdSpend, out.AdTax = math.Round(out.AdSpend), math.Round(out.AdTax)
 	out.ConfiguredCostRulesAmt = math.Round(out.ConfiguredCostRulesAmt)
 	out.PostedExpensesAmt = math.Round(out.PostedExpensesAmt)
 	out.GrossProfit = math.Round(out.NetSales - out.COGS - out.TotalMarketplaceFees)
@@ -751,6 +814,12 @@ func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 	if out.NetSales > 0 {
 		out.PlatformTakeRatePct = math.Round((out.TotalMarketplaceFees/out.NetSales)*10000) / 100
 		out.NetMarginPct = math.Round((out.NetOperatingProfit/out.NetSales)*10000) / 100
+	}
+
+	if !byProduct {
+		if out.Upcoming, err = m.upcomingFees(ctx, sc.MerchantID, fromWIB, toExclWIB, filterStores, storeUUIDs); err != nil {
+			return out, err
+		}
 	}
 
 	// 5. Diagnostic list of sold SKUs in this exact Store & Period without any known HPP.
@@ -904,6 +973,25 @@ func (m *Module) ListSettlements(
 	fromStr, toStr, verificationFilter, search string,
 	limit, offset int,
 ) (SettlementPage, error) {
+	return m.listSettlements(ctx, sc, fromStr, toStr, verificationFilter, search, limit, offset, false)
+}
+
+func (m *Module) ListSettlementsWithProfit(
+	ctx context.Context,
+	sc Scope,
+	fromStr, toStr, verificationFilter, search string,
+	limit, offset int,
+) (SettlementPage, error) {
+	return m.listSettlements(ctx, sc, fromStr, toStr, verificationFilter, search, limit, offset, true)
+}
+
+func (m *Module) listSettlements(
+	ctx context.Context,
+	sc Scope,
+	fromStr, toStr, verificationFilter, search string,
+	limit, offset int,
+	includeNetProfit bool,
+) (SettlementPage, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
@@ -975,6 +1063,17 @@ func (m *Module) ListSettlements(
 			COALESCE(ss.store_name, 'Unassigned Store'),
 			sc.name,
 			COALESCE(ca.store_name, ss.store_name, sc.name),
+			COALESCE((
+				SELECT array_agg(product_label ORDER BY product_label)
+				FROM (
+					SELECT DISTINCT CONCAT_WS(' · ',
+						COALESCE(NULLIF(BTRIM(oi.product_name), ''), 'Produk tanpa nama'),
+						NULLIF(BTRIM(oi.variation_name), '')
+					) AS product_label
+					FROM sentrix.order_items oi
+					WHERE oi.order_id = o.id AND oi.merchant_id = o.merchant_id
+				) order_products
+			), ARRAY[]::text[]),
 			o.order_status,
 			COALESCE(mfd.verification_status, 'ESTIMATED'),
 			COALESCE(o.buyer_paid_amount, 0)::float8,
@@ -982,17 +1081,30 @@ func (m *Module) ListSettlements(
 			COALESCE(mfd.service_fee, 0)::float8,
 			COALESCE(mfd.seller_transaction_fee, 0)::float8,
 			COALESCE(mfd.shipping_fee, 0)::float8,
-			COALESCE(mfd.shipping_rebate, 0)::float8,
+			`+settlement.ShippingCreditSQL+`::float8,
 			COALESCE(mfd.reverse_shipping_fee, 0)::float8,
 			COALESCE(mfd.other_charges, 0)::float8,
 			COALESCE(mfd.seller_discount, 0)::float8,
 			COALESCE(mfd.refund_amount, 0)::float8,
-			mfd.escrow_amount::float8
+			mfd.escrow_amount::float8,
+			COALESCE(order_profit.gross_sales, 0)::float8,
+			COALESCE(order_profit.item_discount, 0)::float8,
+			COALESCE(order_profit.cogs, 0)::float8,
+			COALESCE(order_profit.missing_hpp, false)
 		FROM sentrix.orders o
 		JOIN sentrix.sales_channels sc ON sc.id = o.sales_channel_id
 		LEFT JOIN sentrix.seller_stores ss ON ss.id = o.seller_store_id AND ss.seller_id = o.merchant_id
 		LEFT JOIN sentrix.channel_accounts ca ON ca.id = o.channel_account_id AND ca.merchant_id = o.merchant_id
 		LEFT JOIN sentrix.marketplace_fee_details mfd ON mfd.order_id = o.id AND mfd.merchant_id = o.merchant_id
+		LEFT JOIN LATERAL (
+			SELECT
+				COALESCE(SUM(oi.quantity * COALESCE(NULLIF(oi.original_price, 0), oi.deal_price, 0)), 0)::float8 AS gross_sales,
+				COALESCE(SUM(COALESCE(oi.seller_discount, 0)), 0)::float8 AS item_discount,
+				COALESCE(SUM(oi.quantity * unit_hpp.cost), 0)::float8 AS cogs,
+				BOOL_OR(unit_hpp.cost = 0) AS missing_hpp
+			FROM sentrix.order_items oi`+unitCostJoinsSQL+`
+			WHERE oi.merchant_id = $1 AND oi.order_id = o.id
+		) order_profit ON true
 		WHERE o.merchant_id = $1
 		  AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
 		  AND o.order_date >= $2 AND o.order_date < $3
@@ -1012,17 +1124,54 @@ func (m *Module) ListSettlements(
 		if err := rows.Scan(
 			&r.OrderID, &r.ExternalOrderSN, &r.OrderDate,
 			&r.SellerStoreID, &r.StoreCode, &r.StoreName,
-			&r.Channel, &r.ShopName, &r.OrderStatus, &r.VerificationStatus,
+			&r.Channel, &r.ShopName, &r.ProductNames, &r.OrderStatus, &r.VerificationStatus,
 			&r.BuyerPaidAmount, &r.CommissionFee, &r.ServiceFee, &r.TransactionFee,
 			&r.ShippingFee, &r.ShippingRebate, &r.ReturnShippingFee, &r.OtherCharges, &r.SellerDiscount, &r.RefundAmount,
-			&r.EscrowAmount,
+			&r.EscrowAmount, &r.grossSales, &r.itemDiscount, &r.cogs, &r.MissingHPP,
 		); err != nil {
 			return out, err
 		}
 		shipNet := math.Max(0, r.ShippingFee-r.ShippingRebate) + r.ReturnShippingFee
 		r.TotalDeductions = math.Round(r.CommissionFee + r.ServiceFee + r.TransactionFee + shipNet + r.OtherCharges + r.RefundAmount)
 		r.ExpectedNetPayout = math.Max(0, math.Round(r.BuyerPaidAmount-r.TotalDeductions))
+		netSales := math.Max(0, r.grossSales-r.itemDiscount-math.Max(0, r.SellerDiscount-r.itemDiscount)-r.RefundAmount)
+		if r.grossSales == 0 && r.BuyerPaidAmount > 0 {
+			netSales = r.BuyerPaidAmount
+		}
+		r.netSales = netSales
+		r.NetSales = netSales
+		r.COGS = r.cogs
+		r.MarketplaceFees = r.CommissionFee + r.ServiceFee + r.TransactionFee + shipNet + r.OtherCharges
+		r.ProfitContribution = math.Round(netSales - r.cogs - r.CommissionFee - r.ServiceFee - r.TransactionFee - shipNet - r.OtherCharges)
 		out.Items = append(out.Items, r)
+	}
+	if err := rows.Err(); err != nil {
+		return out, err
+	}
+	if includeNetProfit && len(out.Items) > 0 {
+		periodOverview, err := m.GetOverview(ctx, sc, fromStr, toStr)
+		if err != nil {
+			return out, fmt.Errorf("calculate settlement net profit: %w", err)
+		}
+		ids := make([]string, len(out.Items))
+		for i := range out.Items {
+			ids[i] = out.Items[i].OrderID
+		}
+		ads, charged, err := m.adsPerOrder(ctx, sc.MerchantID, fromWIB, toExclWIB, filterStores, storeUUIDs, ids)
+		if err != nil {
+			return out, err
+		}
+		out.AdSpend = periodOverview.AdSpend
+		out.AdsWithoutOrders = math.Max(0, math.Round(periodOverview.AdSpend-charged))
+		for i := range out.Items {
+			row := &out.Items[i]
+			a := ads[row.OrderID]
+			row.AllocatedAdSpend, row.AdProductSpend, row.AdProductOrders = a.Spend, a.ProductDay, a.ProductSold
+			perOrder, total := periodOverview.costs.ofOrder(row.SellerStoreID, row.netSales)
+			row.PerOrderCosts, row.AllocatedOpex = math.Round(perOrder), math.Round(total)
+			row.ProfitContribution -= row.AllocatedAdSpend + row.AllocatedOpex
+		}
+
 	}
 	out.TotalBuyerPaid = math.Round(out.TotalBuyerPaid)
 	out.TotalMarketplaceFees = math.Round(out.TotalMarketplaceFees)

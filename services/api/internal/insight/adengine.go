@@ -189,7 +189,8 @@ func (m *Module) AdEngine(ctx context.Context, merchantID string, from, to time.
 			       f.quantity - f.returned_quantity AS units,
 			       f.line_net - f.quantity * cost.unit_cost
 			         - COALESCE(f.line_share, 0) * (COALESCE(f.order_commission_fee, 0) + COALESCE(f.order_service_fee, 0)
-			                                        + COALESCE(f.order_transaction_fee, 0)) AS margin,
+			                                        + COALESCE(f.order_transaction_fee, 0)
+			                                        + COALESCE((SELECT mfd.other_charges FROM sentrix.marketplace_fee_details mfd WHERE mfd.order_id = f.order_id), 0)) AS margin,
 			       cost.unit_cost
 			FROM insight.fact_order_lines f
 			LEFT JOIN insight.dim_products d ON d.variant_id = f.variant_id
