@@ -259,7 +259,24 @@ func (m *Module) loadDemandDataBundle(ctx context.Context, merchantID string, f 
 			WHERE poi.merchant_id = $1
 			  AND po.status IN ('APPROVED', 'ORDERED', 'PARTIALLY_RECEIVED')
 			  AND ($2 = '' OR po.warehouse_id = NULLIF($2, '')::uuid)
+			  -- A PO for one store counts for it; a PO without a store is shared.
+			  AND ($5 = '' OR po.seller_store_id IS NULL OR po.seller_store_id = NULLIF($5, '')::uuid)
 			GROUP BY poi.variant_id
+		),
+		-- With a store chosen: the variants it sells, listed on its marketplace accounts
+		-- or ordered through it. Stock stays the shared warehouse stock.
+		store_variants AS (
+			SELECT cv.master_variant_id AS variant_id
+			FROM sentrix.channel_product_variants cv
+			JOIN sentrix.channel_accounts ca ON ca.id = cv.channel_account_id AND ca.merchant_id = cv.merchant_id
+			WHERE cv.merchant_id = $1 AND $5 <> '' AND cv.master_variant_id IS NOT NULL AND ca.seller_store_id = NULLIF($5, '')::uuid
+			UNION
+			SELECT oi.variant_id
+			FROM sentrix.order_items oi
+			JOIN sentrix.orders o ON o.id = oi.order_id AND o.merchant_id = oi.merchant_id
+			LEFT JOIN sentrix.channel_accounts ca ON ca.id = o.channel_account_id AND ca.merchant_id = o.merchant_id
+			WHERE oi.merchant_id = $1 AND $5 <> '' AND oi.variant_id IS NOT NULL
+			  AND COALESCE(o.seller_store_id, ca.seller_store_id) = NULLIF($5, '')::uuid
 		),
 		sup AS (
 			SELECT DISTINCT ON (poi.variant_id)
@@ -303,8 +320,9 @@ func (m *Module) loadDemandDataBundle(ctx context.Context, merchantID string, f 
 		LEFT JOIN sup ON sup.variant_id = pv.id
 		WHERE pv.merchant_id = $1
 		  AND ($3 = '' OR pv.product_id = NULLIF($3, '')::uuid)
-		  AND ($4 = '' OR LOWER(COALESCE(p.category, '')) = LOWER($4))`,
-		merchantID, whUUID, strings.TrimSpace(f.ProductID), strings.TrimSpace(f.Category))
+		  AND ($4 = '' OR LOWER(COALESCE(p.category, '')) = LOWER($4))
+		  AND ($5 = '' OR pv.id IN (SELECT variant_id FROM store_variants))`,
+		merchantID, whUUID, strings.TrimSpace(f.ProductID), strings.TrimSpace(f.Category), storeUUID)
 	if err != nil {
 		return nil, fmt.Errorf("load demand catalog: %w", err)
 	}

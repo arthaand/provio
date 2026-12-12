@@ -10,16 +10,16 @@ import {
   Coins,
   Layers,
   Package,
-  Percent,
   Search,
   Sparkles,
   Store,
   Target,
   TrendingUp,
+  Upload,
   Wand2,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EnterprisePageHeader } from "@/components/enterprise/enterprise-ui";
 import { useAuth } from "@/features/insight/auth-context";
 import { formatIDR } from "@/lib/enterprise/mock-data";
@@ -399,6 +399,12 @@ export default function FinanceProfitCalculatorPage() {
   const setM = (k: keyof FinanceModel) => (v: number) => setModel((prev) => ({ ...prev, [k]: v }));
   const [defaults, setDefaults] = useState<CalcDefaults | null>(null);
   const [ratesSource, setRatesSource] = useState<"store" | "product" | "manual">("store");
+  const [priceDialog, setPriceDialog] = useState(false);
+  // Rates typed before the store's defaults arrived are kept.
+  const editedRef = useRef(false);
+  useEffect(() => {
+    if (ratesSource === "manual") editedRef.current = true;
+  }, [ratesSource]);
   const [targetMargin, setTargetMargin] = useState(20);
   const [scenario, setScenario] = useState<ScenarioKey>("base");
 
@@ -435,6 +441,7 @@ export default function FinanceProfitCalculatorPage() {
       .then((d: CalcDefaults | null) => {
         if (!alive || !d) return;
         setDefaults(d);
+        if (editedRef.current) return;
         setModel(modelFrom(d.store, d));
         if (d.store.units_per_order > 0) setUnitsPerOrder(r2(d.store.units_per_order));
         setRatesSource("store");
@@ -572,6 +579,16 @@ export default function FinanceProfitCalculatorPage() {
           </div>
         }
       />
+
+      {priceDialog && selectedProduct?.variation_sku && (
+        <PriceUpdateDialog
+          sku={selectedProduct.variation_sku}
+          productName={selectedProduct.name}
+          initialPrice={hargaJual}
+          evaluate={(price) => financeCalc(model, price, hargaCogs, Math.max(1, unitsPerOrder), Math.max(1, unitsPerOrder))}
+          onClose={() => setPriceDialog(false)}
+        />
+      )}
 
       {activeTab === "single" ? (
         <div className="space-y-4">
@@ -772,6 +789,17 @@ export default function FinanceProfitCalculatorPage() {
                       </button>
                     </div>
                   )}
+                  {selectedProduct?.variation_sku && (
+                    <button
+                      type="button"
+                      disabled={hargaJual < 100}
+                      onClick={() => setPriceDialog(true)}
+                      className="mt-2 inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-[#EE4D2D] px-3 text-[12.5px] font-semibold text-white shadow-2xs transition hover:bg-[#D73211] disabled:opacity-50"
+                    >
+                      <Upload className="h-3.5 w-3.5" />
+                      Update harga {hargaJual >= 100 ? formatIDR(hargaJual) : ""} ke marketplace
+                    </button>
+                  )}
 
                   {showDropdown && (searchQuery.trim() !== "" || searchResults.length > 0) && (
                     <div className="absolute top-full right-0 left-0 z-20 mt-1.5 max-h-56 overflow-y-auto rounded-xl border border-[#DCE3EE] bg-white shadow-lg">
@@ -837,92 +865,100 @@ export default function FinanceProfitCalculatorPage() {
 
               {/* 2. Charges as PROViO Finance applies them */}
               <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5">
-                <div className="mb-3.5 flex flex-wrap items-start justify-between gap-2">
-                  <div>
+                <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0">
                     <h2 className="text-[14px] font-bold text-[#0F172A]">2. Potongan &amp; Biaya (seperti Finance)</h2>
                     <p className="text-[11.5px] text-[#64748B]">
                       {ratesSource === "product"
-                        ? "Diisi dari potongan nyata produk ini 30 hari terakhir"
+                        ? "Dari potongan nyata produk ini"
                         : ratesSource === "store"
-                          ? "Diisi dari rata-rata toko 30 hari terakhir"
+                          ? "Dari rata-rata toko"
                           : "Diubah manual"}
-                      {defaults ? ` (${defaults.from} – ${defaults.to})` : ""}
+                      {defaults ? ` · ${defaults.from} – ${defaults.to}` : ""}
                     </p>
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="inline-flex items-center gap-1 rounded-lg bg-[#F1F5F9] px-2.5 py-1 font-mono text-[11px] font-bold text-[#334155]">
-                      <Percent className="h-3 w-3 text-[#059669]" />
-                      Marketplace {fmtPct(totalPlatformPct)}%
-                    </span>
-                    {defaults && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const rates = ratesSource === "product" && defaults.product ? defaults.product : defaults.store;
-                          setModel(modelFrom(rates, defaults));
-                          if (rates.units_per_order > 0) setUnitsPerOrder(r2(rates.units_per_order));
-                        }}
-                        className="rounded-lg border border-[#DCE3EE] px-2 py-1 text-[11px] font-semibold text-[#334155] hover:bg-[#F8FAFC]"
-                      >
-                        Reset
-                      </button>
-                    )}
-                  </div>
+                  {defaults && ratesSource === "manual" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const product = defaults.product;
+                        const rates = product ?? defaults.store;
+                        setModel(modelFrom(rates, defaults));
+                        if (rates.units_per_order > 0) setUnitsPerOrder(r2(rates.units_per_order));
+                        setRatesSource(product ? "product" : "store");
+                      }}
+                      className="rounded-lg border border-[#DCE3EE] px-2.5 py-1 text-[11px] font-semibold text-[#334155] hover:bg-[#F8FAFC]"
+                    >
+                      Kembalikan ke data Finance
+                    </button>
+                  )}
                 </div>
 
-                <p className="mb-2 text-[11px] font-bold tracking-wide text-[#64748B] uppercase">Biaya Marketplace</p>
-                <div
-                  className="grid grid-cols-2 gap-3 sm:grid-cols-3"
-                  onChange={() => setRatesSource("manual")}
-                >
-                  <CalcField label="Biaya Administrasi" value={model.commission} onChange={setM("commission")} prefix="" suffix="%" />
-                  <CalcField label="Biaya Layanan (program)" value={model.service} onChange={setM("service")} prefix="" suffix="%" />
-                  <CalcField label="Biaya Transaksi (pembayaran)" value={model.transaction} onChange={setM("transaction")} prefix="" suffix="%" />
-                  <CalcField label="Komisi Affiliate" value={model.affiliate} onChange={setM("affiliate")} prefix="" suffix="%" />
-                  <CalcField label="Program Hemat Biaya Kirim" value={model.program} onChange={setM("program")} prefix="" suffix="%" />
-                  <CalcField label="Pajak" value={model.tax} onChange={setM("tax")} prefix="" suffix="%" />
-                  <CalcField label="Voucher Toko" value={model.voucher} onChange={setM("voucher")} prefix="" suffix="%" />
-                  <CalcField label={model.other < 0 ? "Kompensasi & penyesuaian" : "Biaya Lainnya"} value={model.other} onChange={setM("other")} prefix="" suffix="%" min={-100} hint="Negatif = Shopee mengembalikan" />
-                  <CalcField label="Proses Pesanan / Pesanan" value={model.processing} onChange={setM("processing")} />
-                  <CalcField label="Ongkir ditanggung seller / Pesanan" value={model.shipping} onChange={setM("shipping")} />
-                  <CalcField label="Ongkir Retur / Pesanan" value={model.returnShipping} onChange={setM("returnShipping")} />
-                </div>
-
-                <p className="mt-4 mb-2 text-[11px] font-bold tracking-wide text-[#64748B] uppercase">Iklan</p>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" onChange={() => setRatesSource("manual")}>
-                  <CalcField
-                    label="ROAS Iklan (seperti di Shopee)"
-                    value={model.roas}
-                    onChange={setM("roas")}
-                    prefix=""
-                    suffix="x"
-                    hint="0 = tanpa iklan. Biaya iklan = penjualan ÷ ROAS, ditambah PPN 11%"
-                  />
-                  <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-[11.5px] text-[#475569]">
-                    <p>
-                      Iklan / unit: <strong className="font-mono">{formatIDR(model.roas > 0 ? (hargaJual / model.roas) * (1 + PPN) : 0)}</strong>
-                    </p>
-                    <p className="mt-0.5">
-                      ROAS impas: <strong className="font-mono">{roasImpas > 0 ? `${roasImpas.toFixed(2)}x` : "—"}</strong>
-                    </p>
-                    <p className="mt-0.5 text-[10.5px] text-[#94A3B8]">Di bawah ROAS impas, iklan membuat produk rugi.</p>
-                  </div>
-                </div>
-
-                <p className="mt-4 mb-2 text-[11px] font-bold tracking-wide text-[#64748B] uppercase">Cost Management</p>
-                <div className="grid grid-cols-2 gap-3" onChange={() => setRatesSource("manual")}>
-                  <CalcField label="Biaya / Pesanan" value={model.opsPerOrder} onChange={setM("opsPerOrder")} hint="Packing dan biaya per pesanan lain" />
-                  <CalcField label="Biaya % Penjualan" value={model.opsPct} onChange={setM("opsPct")} prefix="" suffix="%" />
-                  <CalcField label="Biaya Tetap / Bulan" value={model.fixedPerMonth} onChange={setM("fixedPerMonth")} hint="Gaji, sewa, dan pengeluaran tercatat" />
-                  <CalcField
-                    label="Unit Terjual / Bulan"
-                    value={model.unitsPerMonth}
-                    onChange={setM("unitsPerMonth")}
-                    prefix=""
-                    suffix="unit"
-                    hint={`Biaya tetap / unit: ${formatIDR(model.unitsPerMonth > 0 ? model.fixedPerMonth / model.unitsPerMonth : 0)}`}
-                  />
-                </div>
+                <RateGroup
+                  title="Biaya marketplace · % penjualan"
+                  total={`${fmtPct(totalPlatformPct)}%`}
+                  onEdit={() => setRatesSource("manual")}
+                  rows={[
+                    { label: "Biaya Administrasi", value: model.commission, set: setM("commission"), suffix: "%" },
+                    { label: "Biaya Layanan (program)", value: model.service, set: setM("service"), suffix: "%" },
+                    { label: "Biaya Transaksi (pembayaran)", value: model.transaction, set: setM("transaction"), suffix: "%", optional: true },
+                    { label: "Komisi Affiliate", value: model.affiliate, set: setM("affiliate"), suffix: "%", optional: true },
+                    { label: "Program Hemat Biaya Kirim", value: model.program, set: setM("program"), suffix: "%", optional: true },
+                    { label: "Pajak", value: model.tax, set: setM("tax"), suffix: "%", optional: true },
+                    { label: "Voucher Toko", value: model.voucher, set: setM("voucher"), suffix: "%", optional: true },
+                    {
+                      label: model.other < 0 ? "Kompensasi & penyesuaian" : "Biaya Lainnya",
+                      hint: model.other < 0 ? "Negatif: Shopee mengembalikan" : undefined,
+                      value: model.other,
+                      set: setM("other"),
+                      suffix: "%",
+                      optional: true,
+                      min: -100,
+                    },
+                  ]}
+                />
+                <RateGroup
+                  title="Biaya marketplace · per pesanan"
+                  total={formatIDR(perOrderFees(model))}
+                  onEdit={() => setRatesSource("manual")}
+                  rows={[
+                    { label: "Proses Pesanan", value: model.processing, set: setM("processing"), money: true },
+                    { label: "Ongkir ditanggung seller", value: model.shipping, set: setM("shipping"), money: true, optional: true },
+                    { label: "Ongkir Retur", value: model.returnShipping, set: setM("returnShipping"), money: true, optional: true },
+                  ]}
+                />
+                <RateGroup
+                  title="Iklan"
+                  total={model.roas > 0 ? `${formatIDR((hargaJual / model.roas) * (1 + PPN))}/unit` : "tanpa iklan"}
+                  onEdit={() => setRatesSource("manual")}
+                  rows={[
+                    {
+                      label: "ROAS (seperti di Shopee)",
+                      hint: `0 = tanpa iklan · + PPN 11% · impas ${roasImpas > 0 ? `${roasImpas.toFixed(2)}x` : "—"}`,
+                      value: model.roas,
+                      set: setM("roas"),
+                      suffix: "x",
+                      tone: model.roas > 0 && roasImpas > 0 && model.roas < roasImpas ? "bad" : undefined,
+                    },
+                  ]}
+                />
+                <RateGroup
+                  title="Cost Management"
+                  total={`${formatIDR(model.opsPerOrder)}/pesanan`}
+                  onEdit={() => setRatesSource("manual")}
+                  rows={[
+                    { label: "Biaya per pesanan", hint: "Packing dll.", value: model.opsPerOrder, set: setM("opsPerOrder"), money: true },
+                    { label: "Biaya % penjualan", value: model.opsPct, set: setM("opsPct"), suffix: "%", optional: true },
+                    { label: "Biaya tetap / bulan", hint: "Gaji, sewa, pengeluaran", value: model.fixedPerMonth, set: setM("fixedPerMonth"), money: true },
+                    {
+                      label: "Unit terjual / bulan",
+                      hint: `Biaya tetap ${formatIDR(model.unitsPerMonth > 0 ? model.fixedPerMonth / model.unitsPerMonth : 0)}/unit`,
+                      value: model.unitsPerMonth,
+                      set: setM("unitsPerMonth"),
+                      suffix: "unit",
+                    },
+                  ]}
+                />
               </div>
 
               {/* 3. Target Margin & Recommended Price Card */}
@@ -1574,5 +1610,363 @@ function OrderBreakdown({ model, price, hpp, unitsPerOrder }: { model: FinanceMo
         <p className={cn("font-mono text-base font-extrabold tabular-nums", c.profit >= 0 ? "text-emerald-700" : "text-rose-600")}>{formatIDR(c.profit)}</p>
       </div>
     </div>
+  );
+}
+
+type RateRow = {
+  label: string;
+  hint?: string;
+  value: number;
+  set: (v: number) => void;
+  suffix?: string;
+  money?: boolean;
+  optional?: boolean; // hidden while 0, under "Tampilkan semua"
+  min?: number;
+  tone?: "bad";
+};
+
+/** A compact group of rates: label on the left, a small input on the right. */
+function RateGroup({ title, total, rows, onEdit }: { title: string; total: string; rows: RateRow[]; onEdit: () => void }) {
+  const [all, setAll] = useState(false);
+  const hidden = rows.filter((r) => r.optional && !r.value);
+  const shown = all ? rows : rows.filter((r) => !(r.optional && !r.value));
+  return (
+    <div className="border-t border-[#EEF2F6] py-3 first-of-type:border-t-0">
+      <div className="mb-1.5 flex items-center justify-between gap-2">
+        <p className="text-[11px] font-bold tracking-wide text-[#64748B] uppercase">{title}</p>
+        <span className="font-mono text-[11.5px] font-bold text-[#0F172A]">{total}</span>
+      </div>
+      <div className="space-y-1.5">
+        {shown.map((row) => (
+          <label key={row.label} className="flex items-center justify-between gap-3">
+            <span className="min-w-0">
+              <span className="block text-[12.5px] text-[#334155]">{row.label}</span>
+              {row.hint && <span className={cn("block text-[10.5px]", row.tone === "bad" ? "text-[#DC2626]" : "text-[#94A3B8]")}>{row.hint}</span>}
+            </span>
+            <span
+              className={cn(
+                "flex h-8 w-36 shrink-0 items-center overflow-hidden rounded-lg border bg-[#F8FAFC] focus-within:border-[#059669] focus-within:bg-white",
+                row.tone === "bad" ? "border-[#FCA5A5]" : "border-[#DCE3EE]",
+              )}
+            >
+              {row.money && <span className="pl-2 text-[11px] font-bold text-[#94A3B8]">Rp</span>}
+              <RateInput row={row} onEdit={onEdit} />
+              {row.suffix && <span className="pr-2 text-[11px] font-bold text-[#94A3B8]">{row.suffix}</span>}
+            </span>
+          </label>
+        ))}
+      </div>
+      {hidden.length > 0 && (
+        <button type="button" onClick={() => setAll((v) => !v)} className="mt-1.5 text-[11px] font-semibold text-[#059669] hover:underline">
+          {all ? "Sembunyikan yang 0" : `Tampilkan semua (${hidden.length} lainnya bernilai 0)`}
+        </button>
+      )}
+    </div>
+  );
+}
+
+type PriceTarget = {
+  id: string;
+  channel: string;
+  shop_name: string;
+  product_name: string;
+  variant_name: string;
+  external_sku: string;
+  image_url: string;
+  price: number;
+  status: string;
+  connected: boolean;
+  supported: boolean;
+};
+
+/** Confirms a new price, then sends it to the chosen marketplace listings of the SKU. */
+function PriceUpdateDialog({
+  sku,
+  productName,
+  initialPrice,
+  evaluate,
+  onClose,
+}: {
+  sku: string;
+  productName: string;
+  initialPrice: number;
+  evaluate: (price: number) => { profit: number; margin: number; revenue: number };
+  onClose: () => void;
+}) {
+  const { authFetch } = useAuth();
+  const [targets, setTargets] = useState<PriceTarget[] | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [price, setPrice] = useState(Math.round(initialPrice));
+  const [step, setStep] = useState<"choose" | "confirm" | "sending" | "done">("choose");
+  const [results, setResults] = useState<{ id: string; ok: boolean; error?: string }[]>([]);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let alive = true;
+    authFetch(`/api/v1/finance/price-targets?sku=${encodeURIComponent(sku)}`)
+      .then(async (res) => {
+        if (!res.ok) throw new Error("Listing marketplace tidak dapat dimuat");
+        const body: { items: PriceTarget[] } = await res.json();
+        if (!alive) return;
+        setTargets(body.items ?? []);
+        setPicked(new Set((body.items ?? []).filter((t) => t.supported && t.connected && t.status === "ACTIVE").map((t) => t.id)));
+      })
+      .catch((e: unknown) => alive && setLoadError(e instanceof Error ? e.message : "Listing marketplace tidak dapat dimuat"));
+    return () => {
+      alive = false;
+    };
+  }, [authFetch, sku]);
+
+  const chosen = (targets ?? []).filter((t) => picked.has(t.id));
+  const sim = evaluate(price);
+  const bigChange = chosen.some((t) => t.price > 0 && Math.abs(price - t.price) / t.price > 0.3);
+
+  async function send() {
+    setStep("sending");
+    setError("");
+    try {
+      const res = await authFetch("/api/v1/finance/price-update", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sku, price, target_ids: chosen.map((t) => t.id) }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(res.status === 403 ? "Anda tidak punya izin menjalankan sinkronisasi ke marketplace." : body?.message || body?.error || "Harga gagal dikirim");
+        setStep("confirm");
+        return;
+      }
+      setResults(body.results ?? []);
+      setStep("done");
+    } catch {
+      setError("Koneksi terputus. Cek harga di marketplace sebelum mencoba lagi.");
+      setStep("confirm");
+    }
+  }
+
+  const nameOf = (id: string) => {
+    const t = (targets ?? []).find((x) => x.id === id);
+    return t ? `${t.channel} · ${t.shop_name}${t.variant_name && t.variant_name !== "Default" ? ` · ${t.variant_name}` : ""}` : id;
+  };
+
+  return (
+    <div className="fixed inset-0 z-[130] flex items-center justify-center bg-slate-900/50 p-4" role="dialog" aria-modal="true" aria-label="Update harga ke marketplace">
+      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white shadow-2xl">
+        <div className="flex items-start justify-between gap-3 border-b border-[#EEF2F6] px-5 py-4">
+          <div className="min-w-0">
+            <h3 className="text-[15px] font-bold text-[#0F172A]">{step === "confirm" || step === "sending" ? "Konfirmasi update harga" : "Update harga ke marketplace"}</h3>
+            <p className="truncate text-[12px] text-[#64748B]">
+              {productName} · <span className="font-mono">{sku}</span>
+            </p>
+          </div>
+          <button type="button" onClick={onClose} disabled={step === "sending"} aria-label="Tutup" className="rounded-lg p-1 text-[#64748B] hover:bg-[#F1F5F9] disabled:opacity-40">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="space-y-4 px-5 py-4 text-[12.5px]">
+          {step === "choose" && (
+            <>
+              <label className="block">
+                <span className="text-[11.5px] font-semibold text-[#334155]">Harga baru</span>
+                <span className="mt-1 flex h-10 items-center overflow-hidden rounded-xl border border-[#DCE3EE] bg-[#F8FAFC] focus-within:border-[#EE4D2D] focus-within:bg-white">
+                  <span className="pl-3 text-[12px] font-bold text-[#64748B]">Rp</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={price ? price.toLocaleString("id-ID") : ""}
+                    onChange={(e) => {
+                      const n = parseInt(e.target.value.replace(/[^0-9]/g, ""), 10);
+                      setPrice(Number.isNaN(n) ? 0 : n);
+                    }}
+                    className="h-full min-w-0 flex-1 bg-transparent px-3 text-right font-mono text-[15px] font-bold text-[#0F172A] focus:outline-none"
+                  />
+                </span>
+                <span className={cn("mt-1 block text-[11.5px]", sim.profit < 0 ? "text-[#DC2626]" : "text-[#059669]")}>
+                  Per pesanan: profit {formatIDR(sim.profit)} · margin {fmtPct(sim.margin)}% (hitungan Finance)
+                </span>
+              </label>
+
+              <div>
+                <p className="mb-1.5 text-[11.5px] font-semibold text-[#334155]">Listing yang diperbarui</p>
+                {loadError && <p className="text-[#DC2626]">{loadError}</p>}
+                {!targets && !loadError && <p className="text-[#64748B]">Memuat listing…</p>}
+                {targets && targets.length === 0 && (
+                  <p className="rounded-xl bg-[#FFFBEB] px-3 py-2 text-[#92400E]">SKU ini belum terhubung ke listing marketplace. Petakan dulu di Sync Hub › SKU Mapping.</p>
+                )}
+                <div className="space-y-1.5">
+                  {(targets ?? []).map((t) => {
+                    const disabled = !t.supported || !t.connected;
+                    const diff = t.price > 0 ? ((price - t.price) / t.price) * 100 : 0;
+                    return (
+                      <label
+                        key={t.id}
+                        className={cn(
+                          "flex items-center gap-2.5 rounded-xl border px-3 py-2",
+                          disabled ? "border-[#EEF2F6] opacity-60" : picked.has(t.id) ? "border-[#FDBA74] bg-[#FFF7ED]" : "border-[#E2E8F0]",
+                        )}
+                      >
+                        <input
+                          type="checkbox"
+                          disabled={disabled}
+                          checked={picked.has(t.id)}
+                          onChange={() =>
+                            setPicked((old) => {
+                              const next = new Set(old);
+                              if (!next.delete(t.id)) next.add(t.id);
+                              return next;
+                            })
+                          }
+                          className="h-4 w-4 accent-[#EE4D2D]"
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-semibold text-[#0F172A]">
+                            {t.channel} · {t.shop_name}
+                          </span>
+                          <span className="block truncate text-[11px] text-[#64748B]">
+                            {t.variant_name && t.variant_name !== "Default" ? `${t.variant_name} · ` : ""}
+                            {t.external_sku || "tanpa SKU"}
+                            {!t.supported ? " · update harga belum didukung" : !t.connected ? " · toko belum terhubung" : t.status !== "ACTIVE" ? ` · ${t.status}` : ""}
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-right font-mono text-[11.5px]">
+                          <span className="block text-[#94A3B8] line-through">{t.price > 0 ? formatIDR(t.price) : "—"}</span>
+                          <span className="block font-bold text-[#0F172A]">{formatIDR(price)}</span>
+                          {t.price > 0 && (
+                            <span className={cn("block text-[10.5px]", diff >= 0 ? "text-[#059669]" : "text-[#DC2626]")}>
+                              {diff >= 0 ? "+" : ""}
+                              {diff.toFixed(1)}%
+                            </span>
+                          )}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
+          )}
+
+          {(step === "confirm" || step === "sending") && (
+            <>
+              <div className="rounded-xl border border-[#FDBA74] bg-[#FFF7ED] px-3.5 py-3">
+                <p className="font-semibold text-[#9A3412]">
+                  Harga {formatIDR(price)} akan langsung berlaku di {chosen.length} listing:
+                </p>
+                <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-[#7C2D12]">
+                  {chosen.map((t) => (
+                    <li key={t.id}>
+                      {nameOf(t.id)} ({t.price > 0 ? `${formatIDR(t.price)} → ` : ""}
+                      {formatIDR(price)})
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <ul className="list-disc space-y-1 pl-5 text-[12px] text-[#475569]">
+                <li>Harga dikirim sebagai harga normal (sebelum diskon). Kalau produk sedang ikut promo atau diskon toko, pembeli tetap membayar harga promo.</li>
+                <li>Perubahan tercatat di audit log atas nama Anda.</li>
+                {sim.profit < 0 && <li className="font-semibold text-[#DC2626]">Dengan harga ini produk rugi {formatIDR(-sim.profit)} per pesanan menurut hitungan Finance.</li>}
+                {bigChange && <li className="font-semibold text-[#B45309]">Harga berubah lebih dari 30% dari harga listing sekarang. Pastikan angkanya benar.</li>}
+              </ul>
+              {error && <p className="rounded-xl bg-[#FEF2F2] px-3 py-2 text-[#B91C1C]">{error}</p>}
+            </>
+          )}
+
+          {step === "done" && (
+            <div className="space-y-1.5">
+              {results.map((r) => (
+                <div key={r.id} className={cn("flex items-start gap-2 rounded-xl px-3 py-2", r.ok ? "bg-[#ECFDF5] text-[#065F46]" : "bg-[#FEF2F2] text-[#B91C1C]")}>
+                  {r.ok ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /> : <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />}
+                  <span>
+                    <strong>{nameOf(r.id)}</strong>
+                    <span className="block text-[11.5px]">{r.ok ? `Harga diperbarui ke ${formatIDR(price)}` : r.error}</span>
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="flex justify-end gap-2 border-t border-[#EEF2F6] px-5 py-3">
+          {step === "choose" && (
+            <>
+              <button type="button" onClick={onClose} className="h-9 rounded-xl border border-[#DCE3EE] px-4 text-[12.5px] font-semibold text-[#334155] hover:bg-[#F8FAFC]">
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={chosen.length === 0 || price < 100}
+                onClick={() => setStep("confirm")}
+                className="h-9 rounded-xl bg-[#EE4D2D] px-4 text-[12.5px] font-semibold text-white hover:bg-[#D73211] disabled:opacity-50"
+              >
+                Lanjut ({chosen.length} listing)
+              </button>
+            </>
+          )}
+          {(step === "confirm" || step === "sending") && (
+            <>
+              <button
+                type="button"
+                disabled={step === "sending"}
+                onClick={() => setStep("choose")}
+                className="h-9 rounded-xl border border-[#DCE3EE] px-4 text-[12.5px] font-semibold text-[#334155] hover:bg-[#F8FAFC] disabled:opacity-50"
+              >
+                Kembali
+              </button>
+              <button
+                type="button"
+                disabled={step === "sending"}
+                onClick={send}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#EE4D2D] px-4 text-[12.5px] font-semibold text-white hover:bg-[#D73211] disabled:opacity-60"
+              >
+                {step === "sending" ? "Mengirim…" : `Ya, update ${chosen.length} listing`}
+              </button>
+            </>
+          )}
+          {step === "done" && (
+            <button type="button" onClick={onClose} className="h-9 rounded-xl bg-[#0F172A] px-4 text-[12.5px] font-semibold text-white">
+              Selesai
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Number input that keeps what is typed (e.g. "8," on the way to "8,5") until it is a number. */
+function RateInput({ row, onEdit }: { row: RateRow; onEdit: () => void }) {
+  const format = (v: number) => (row.money ? Math.round(v || 0).toLocaleString("id-ID") : String(v ?? 0).replace(".", ","));
+  const [text, setText] = useState(format(row.value));
+  const [focused, setFocused] = useState(false);
+  useEffect(() => {
+    if (!focused) setText(format(row.value));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reformat only when the value changes from outside
+  }, [row.value, focused]);
+  return (
+    <input
+      type="text"
+      inputMode="decimal"
+      value={text}
+      onFocus={() => setFocused(true)}
+      onBlur={() => {
+        setFocused(false);
+        setText(format(row.value));
+      }}
+      onChange={(e) => {
+        const raw = e.target.value;
+        setText(raw);
+        onEdit();
+        if (row.money) {
+          const n = parseInt(raw.replace(/[^0-9]/g, ""), 10);
+          row.set(Number.isNaN(n) ? 0 : n);
+        } else {
+          const n = parseFloat(raw.replace(/\s/g, "").replace(",", "."));
+          row.set(Number.isNaN(n) ? 0 : Math.max(row.min ?? 0, n));
+        }
+      }}
+      className="h-full min-w-0 flex-1 bg-transparent px-2 text-right font-mono text-[12.5px] font-semibold text-[#0F172A] focus:outline-none"
+    />
   );
 }

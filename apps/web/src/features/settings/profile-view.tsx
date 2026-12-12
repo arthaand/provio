@@ -3,6 +3,7 @@
 import { Boxes, CheckCircle2, Landmark, Mail, ShieldCheck, ShoppingBag, Sparkles, Store, User } from "lucide-react";
 import { EnterprisePageHeader } from "@/components/enterprise/enterprise-ui";
 import { ChangePasswordCard } from "@/features/settings/change-password";
+import { ProfitSoundSettingsCard } from "@/features/settings/profit-sound-settings";
 import { SettingsNav } from "@/features/settings/settings-nav";
 import type { ProvioModuleCode } from "@/lib/api/types";
 import { useCan, useSession } from "@/lib/auth/session";
@@ -214,6 +215,8 @@ export function ProfileView() {
           <ChangePasswordCard />
         </div>
       </div>
+
+      <ProfitSoundSettingsCard />
     </div>
   );
 }

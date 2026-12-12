@@ -51,3 +51,43 @@ self.addEventListener("fetch", (event) => {
     })(),
   );
 });
+
+// Push notifications (Settings › Suara Profit): the server sends {title, body, url, tag}.
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { body: event.data ? event.data.text() : "" };
+  }
+  const title = data.title || "PROViO";
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body: data.body || "",
+      icon: "/pwa/icon-192.png",
+      badge: "/pwa/icon-192.png",
+      tag: data.tag || "provio",
+      renotify: true,
+      data: { url: data.url || "/" },
+    }),
+  );
+});
+
+// A click opens the page of the notification, in a PROViO tab when one is open.
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = new URL((event.notification.data && event.notification.data.url) || "/", self.location.origin).href;
+  event.waitUntil(
+    (async () => {
+      const tabs = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      for (const tab of tabs) {
+        if (new URL(tab.url).origin === self.location.origin && "focus" in tab) {
+          await tab.focus();
+          if ("navigate" in tab) await tab.navigate(target);
+          return;
+        }
+      }
+      await self.clients.openWindow(target);
+    })(),
+  );
+});

@@ -44,6 +44,7 @@ import (
 	"sentrix/api/internal/growth"
 	"sentrix/api/internal/insight"
 	"sentrix/api/internal/reports"
+	"sentrix/api/internal/pushnotify"
 )
 
 func main() {
@@ -222,6 +223,27 @@ func main() {
 		logger.Warn("SMTP_USERNAME/SMTP_PASSWORD not set; business reports are not sent")
 	}
 	go reportsMod.RunScheduler(ctx, func(lctx context.Context, fn func()) { withAdvisoryLock(lctx, pool, 884210, fn) })
+
+	// 7. Push notifications of today's operating profit, every 2 minutes
+	pushMod := pushnotify.New(pool, finance.New(pool), logger)
+	if err := pushMod.EnsureSchema(ctx); err != nil {
+		logger.Error("push notification schema failed", "err", err)
+	} else {
+		go func() {
+			t := time.NewTicker(2 * time.Minute)
+			defer t.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C:
+					pctx, cancel := context.WithTimeout(ctx, 90*time.Second)
+					withAdvisoryLock(pctx, pool, 884220, func() { pushMod.RunProfitTick(pctx) })
+					cancel()
+				}
+			}
+		}()
+	}
 
 	// 7. Product Boost (Naikkan Produk) of the Shopee shops that switched it on, each minute
 	if channelSvc != nil {

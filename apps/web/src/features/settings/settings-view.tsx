@@ -12,6 +12,7 @@ import {
 import { useApprovalPolicies } from "@/features/settings/approval-api";
 import { ApprovalSettingsCard } from "@/features/settings/approval-settings";
 import { ChangePasswordCard } from "@/features/settings/change-password";
+import { ProfitSoundSettingsCard } from "@/features/settings/profit-sound-settings";
 import { QuarterlyAccessReviewCard } from "@/features/settings/quarterly-access-review";
 import { SettingsNav } from "@/features/settings/settings-nav";
 import { useCan, useSession } from "@/lib/auth/session";
@@ -90,6 +91,8 @@ export function SettingsView() {
           icon={<ShieldCheck className="h-4 w-4" />}
         />
       </div>
+
+      <ProfitSoundSettingsCard />
 
       {/* Dedicated Member Management Callout Card */}
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#BFDBFE] bg-gradient-to-r from-[#EFF6FF] to-[#F8FAFC] p-5">

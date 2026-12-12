@@ -77,6 +77,7 @@ import { PRODUCTS, ProductTile } from "@/components/brand/provio";
 import { useQueryClient } from "@tanstack/react-query";
 import { clearTenantBrowserCache } from "@/app/providers";
 import { NotificationBell } from "@/components/layout/notification-bell";
+import { ProfitWatcher } from "@/features/finance/profit-watcher";
 import { InstallAppItem } from "@/features/pwa/pwa";
 import { api } from "@/lib/api/client";
 import type { Permission, ProvioModuleCode } from "@/lib/api/types";
@@ -805,6 +806,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 
             <div className="flex shrink-0 items-center gap-1.5">
               <NotificationBell />
+              <ProfitWatcher />
               <UserMenu loggingOut={loggingOut} onLogout={logout} />
             </div>
           </header>

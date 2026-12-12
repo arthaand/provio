@@ -9,6 +9,7 @@ import { PROFIT_IMPACT_HELP, PROFIT_PRIORITIES, ProfitImpact, type ProfitPriorit
 import { fmtIDR, type SKUDemandProfile } from "@/features/demand/types";
 import { ProductThumb } from "@/features/purchase/ui";
 import { api, errorMessage } from "@/lib/api/client";
+import { useSellerStores } from "@/lib/enterprise/seller-store-context";
 import { cn } from "@/lib/utils/format";
 
 // ============================================================================
@@ -289,6 +290,8 @@ function StockoutPredictionBody() {
 // ============================================================================
 function ReorderPointBody() {
   const { report, isDark, filter, openSKUDrawer } = useDemandEngine();
+  const { selectedStoreScope, activeStore } = useSellerStores();
+  const oneStore = selectedStoreScope !== "ALL" && selectedStoreScope !== "ALL_STORES" && selectedStoreScope !== "NONE" && !!selectedStoreScope;
   const queryClient = useQueryClient();
   const [selectedIDs, setSelectedIDs] = useState<string[]>([]);
   const [onlyNeedsReplenishment, setOnlyNeedsReplenishment] = useState(false);
@@ -422,6 +425,12 @@ function ReorderPointBody() {
           <p className="text-xs text-slate-500">
             Rumus: <strong>Reorder Point = (Average Daily Demand × Supplier Lead Time) + Safety Stock</strong>. Purchase Order tidak dibuat otomatis — rekomendasi dikirim ke <strong>PROViO Procure</strong>.
           </p>
+          {oneStore && (
+            <p className="rounded-lg bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-800 dark:text-amber-300">
+              Menampilkan SKU yang dijual di <strong>{activeStore?.storeName || activeStore?.storeCode || "store ini"}</strong> beserta permintaannya.
+              Stok adalah stok gudang bersama semua store, karena stok tidak dicatat per store; store lain juga mengambil dari stok yang sama.
+            </p>
+          )}
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"

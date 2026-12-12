@@ -25,9 +25,12 @@ import {
   Store,
   ShoppingCart,
   TrendingUp,
+  Volume2,
+  VolumeX,
   Wallet,
   X,
 } from "lucide-react";
+import { playProfitSound, profitMessage, profitSoundEnabled, setProfitPopupActive, setProfitSoundEnabled, unlockProfitSound } from "@/features/finance/profit-sound";
 import Link from "next/link";
 import { createPortal } from "react-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -348,6 +351,16 @@ export default function FinanceOverviewPage() {
   const profitHoverTimeout = useRef<number | null>(null);
   const [animatedProfit, setAnimatedProfit] = useState(0);
   const [profitDelta, setProfitDelta] = useState<number | null>(null);
+  const [profitDeltaTitle, setProfitDeltaTitle] = useState("");
+  const [soundOn, setSoundOn] = useState(true);
+  useEffect(() => setSoundOn(profitSoundEnabled()), []);
+  // The app-wide watcher stays quiet while this popup announces changes itself.
+  useEffect(() => {
+    setProfitPopupActive(profitDialogOpen);
+    return () => setProfitPopupActive(false);
+  }, [profitDialogOpen]);
+  const soundOnRef = useRef(true);
+  soundOnRef.current = soundOn;
   const lastProfitValue = useRef<number | null>(null);
   const animatedProfitValue = useRef(0);
   const [missingSearch, setMissingSearch] = useState("");
@@ -510,6 +523,7 @@ export default function FinanceOverviewPage() {
 
     const delta = target - previous;
     setProfitDelta(delta);
+    setProfitDeltaTitle(soundOnRef.current ? playProfitSound(delta > 0, delta).title : profitMessage(delta).title);
     const clearDelta = window.setTimeout(() => setProfitDelta(null), 5_000);
     const startedAt = performance.now();
     const start = animatedProfitValue.current;
@@ -884,7 +898,10 @@ export default function FinanceOverviewPage() {
         >
           <button
             type="button"
-            onClick={() => setProfitDialogOpen(true)}
+            onClick={() => {
+              unlockProfitSound(); // browsers play sound only after a click
+              setProfitDialogOpen(true);
+            }}
             aria-label="Lihat perubahan laba bersih operasional dan transaksi"
             className="w-full cursor-pointer rounded-lg text-left transition hover:bg-white/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#059669]"
           >
@@ -977,6 +994,27 @@ export default function FinanceOverviewPage() {
                 </div>
               </div>
               <div className="flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !soundOn;
+                    setSoundOn(next);
+                    setProfitSoundEnabled(next);
+                    if (next) {
+                      unlockProfitSound();
+                      playProfitSound(true, 125_000); // a sample with the chosen voice, style, chime and message
+                    }
+                  }}
+                  aria-pressed={soundOn}
+                  title={soundOn ? "Suara perubahan laba aktif" : "Suara perubahan laba mati"}
+                  className={cn(
+                    "inline-flex h-10 items-center gap-1.5 rounded-xl border px-3 text-sm font-semibold shadow-sm transition",
+                    soundOn ? "border-[#C4B5FD] bg-[#F5F3FF] text-[#6D28D9]" : "border-[#E6E2FF] bg-white text-[#64748B]",
+                  )}
+                >
+                  {soundOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+                  <span className="hidden sm:inline">{soundOn ? "Suara aktif" : "Suara mati"}</span>
+                </button>
                 <div className="rounded-xl border border-[#E6E2FF] bg-white shadow-sm"><DateRangeSelect value={dateRange} onChange={changeDateRange} months={ov?.available_months ?? []} /></div>
                 <label className="flex h-10 items-center gap-2 rounded-xl border border-[#E6E2FF] bg-white px-3 shadow-sm">
                   <Store className="h-4 w-4 shrink-0 text-[#6D28D9]" />
@@ -1012,6 +1050,7 @@ export default function FinanceOverviewPage() {
                       <span className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-xs font-bold tabular-nums shadow-sm", profitDelta >= 0 ? "bg-emerald-300/20 text-emerald-50" : "bg-rose-950/30 text-rose-100")}>
                         {profitDelta >= 0 ? <ArrowUpRight className="h-3.5 w-3.5" /> : <ArrowDownRight className="h-3.5 w-3.5" />}
                         {profitDelta > 0 ? "+" : "−"}{formatIDR(Math.abs(profitDelta))}
+                        <span className="ml-1 font-sans font-extrabold">{profitDeltaTitle}</span>
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-2 text-sm font-semibold text-cyan-50/95"><Activity className="h-4 w-4" />{overviewQuery.isFetching ? "Memperbarui…" : "Pantauan realtime"}</span>

@@ -30,6 +30,7 @@ import (
 	"sentrix/api/internal/insight"
 	"sentrix/api/internal/ports/repositories"
 	"sentrix/api/internal/notifications"
+	"sentrix/api/internal/pushnotify"
 	"sentrix/api/internal/reports"
 )
 
@@ -53,6 +54,7 @@ type Deps struct {
 	Demand             *demand.Module      // nil disables the PROViO Sentrix Demand Engine routes
 	Approvals          *approval.Service   // Settings > Approval; nil disables the routes
 	Notifications      *notifications.Module // toolbar bell; nil disables the route
+	Push               *pushnotify.Module    // Web Push of the profit; nil disables the routes
 	Reports            *reports.Module     // Settings > Laporan Email; nil disables the routes
 	Overview           repositories.OverviewRepository
 	OrderStock         repositories.OrderStockMonitor // nil disables the order deduction check
@@ -217,6 +219,14 @@ func NewRouter(d Deps) http.Handler {
 		mux.Handle("PUT /api/v1/settings/approvals/{module}", protected(dom.PermMerchantManage, ah.save))
 	}
 
+	if d.Push != nil {
+		pu := &pushHandlers{m: d.Push, logger: logger}
+		mux.Handle("GET /api/v1/push/public-key", protectedModule(dom.ModuleFinance, dom.PermIntegrationsRead, pu.publicKey))
+		mux.Handle("POST /api/v1/push/subscriptions", protectedModule(dom.ModuleFinance, dom.PermIntegrationsRead, pu.subscribe))
+		mux.Handle("DELETE /api/v1/push/subscriptions", protectedModule(dom.ModuleFinance, dom.PermIntegrationsRead, pu.unsubscribe))
+		mux.Handle("PUT /api/v1/push/subscriptions/message", protectedModule(dom.ModuleFinance, dom.PermIntegrationsRead, pu.setChoice))
+		mux.Handle("POST /api/v1/push/test", protectedModule(dom.ModuleFinance, dom.PermIntegrationsRead, pu.test))
+	}
 	if d.Notifications != nil {
 		mux.Handle("GET /api/v1/notifications", requireAuth(audit(listNotifications(d.Notifications, logger))))
 	}
@@ -338,6 +348,12 @@ func NewRouter(d Deps) http.Handler {
 				))))
 			},
 		)
+	}
+	if d.Finance != nil && d.SyncHub != nil {
+		ph := &priceUpdateHandlers{fin: d.Finance, sync: d.SyncHub, logger: logger}
+		mux.Handle("GET /api/v1/finance/price-targets", protectedModule(dom.ModuleFinance, dom.PermIntegrationsRead, ph.targets))
+		// Changes live marketplace prices: needs the right to run syncs, and is audited.
+		mux.Handle("POST /api/v1/finance/price-update", protectedModule(dom.ModuleFinance, dom.PermSyncRun, ph.update))
 	}
 	if d.Commerce != nil {
 		ch := &commerceHandlers{

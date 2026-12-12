@@ -47,6 +47,7 @@ import (
 	httpapi "sentrix/api/internal/interfaces/http"
 	"sentrix/api/internal/ports/repositories"
 	"sentrix/api/internal/notifications"
+	"sentrix/api/internal/pushnotify"
 	"sentrix/api/internal/reports"
 )
 
@@ -162,6 +163,9 @@ func main() {
 		if err := reports.EnsureSchema(context.Background(), pool); err != nil {
 			logger.Error("business reports schema (0057) not applied", "err", err)
 		}
+		if err := pushnotify.New(pool, nil, logger).EnsureSchema(context.Background()); err != nil {
+			logger.Error("push notification schema not applied", "err", err)
+		}
 		if err := postgres.EnsurePIIRetentionSchema(context.Background(), pool); err != nil {
 			logger.Error("orders PII retention schema (0041) not applied", "err", err)
 		} else {
@@ -260,8 +264,10 @@ func main() {
 	publicWebURL := envOr("SENTRIX_PUBLIC_WEB_URL", "http://localhost:5000")
 	var reportsMod *reports.Module
 	var notificationsMod *notifications.Module
+	var pushMod *pushnotify.Module
 	if pool != nil {
 		notificationsMod = notifications.New(pool)
+		pushMod = pushnotify.New(pool, financeMod, logger)
 		reportsMod = reports.New(pool, insightMod, commerceMod, financeMod, postgres.NewCostStore(pool), publicWebURL, logger)
 	}
 	if smtpMailer := mailer.NewFromEnv(); smtpMailer != nil {
@@ -335,6 +341,7 @@ func main() {
 			Demand:             demandMod,
 			Approvals:          approvalSvc,
 			Notifications:      notificationsMod,
+			Push:               pushMod,
 			Reports:            reportsMod,
 			DistributedLimiter: redisLim,
 			CookieSecure:       cookieSecure,
