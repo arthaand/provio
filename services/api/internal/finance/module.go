@@ -161,15 +161,19 @@ type FinanceOverview struct {
 	ReturnShippingCost      float64  `json:"return_shipping_cost"`
 	// Deductions Shopee names besides the above. OtherCharges is what is left of them;
 	// below zero when Shopee compensated more than it took.
-	ProcessingFees         float64             `json:"processing_fees"`
-	TaxWithheld            float64             `json:"tax_withheld"`
-	AffiliateFees          float64             `json:"affiliate_fees"`
-	ShippingProgramFees    float64             `json:"shipping_program_fees"`
-	SellerVouchers         float64             `json:"seller_vouchers"`
-	OtherCharges           float64             `json:"other_charges"`
-	AdsTopUp               float64             `json:"ads_topup"`         // kept from payouts for the ads balance; not a cost here, AdSpend is
-	UnitemisedOrders       int                 `json:"unitemised_orders"` // deductions still incomplete
-	RefundTotal            float64             `json:"refund_total"`
+	ProcessingFees      float64 `json:"processing_fees"`
+	TaxWithheld         float64 `json:"tax_withheld"`
+	AffiliateFees       float64 `json:"affiliate_fees"`
+	ShippingProgramFees float64 `json:"shipping_program_fees"`
+	SellerVouchers      float64 `json:"seller_vouchers"`
+	OtherCharges        float64 `json:"other_charges"`
+	AdsTopUp            float64 `json:"ads_topup"`         // kept from payouts for the ads balance; not a cost here, AdSpend is
+	UnitemisedOrders    int     `json:"unitemised_orders"` // deductions still incomplete
+	RefundTotal         float64 `json:"refund_total"`
+	// Orders in return (TO_RETURN) whose refund Shopee has not posted yet: their net
+	// sales, taken off until the refund replaces them.
+	ReturningTotal         float64             `json:"returning_total"`
+	ReturningOrders        int                 `json:"returning_orders"`
 	TotalMarketplaceFees   float64             `json:"total_marketplace_fees"`
 	PlatformTakeRatePct    float64             `json:"platform_take_rate_pct"`
 	COGS                   float64             `json:"cogs"`
@@ -465,6 +469,8 @@ func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 				(LEFT(mfd.source_endpoint, 4) = 'get_' AND mfd.processing_fee IS NULL) AS unitemised,
 				COALESCE(mfd.seller_discount, 0)::float8 AS ord_disc,
 				COALESCE(mfd.refund_amount, 0)::float8 AS refund_amt,
+				-- Return requested, refund not posted by Shopee yet: the sale is taken back now.
+				(o.order_status = 'TO_RETURN' AND COALESCE(mfd.refund_amount, 0) = 0) AS returning,
 				mfd.escrow_amount::float8 AS escrow_amt,
 				COALESCE(mfd.verification_status, 'ESTIMATED') AS ver_status
 			FROM sentrix.orders o
@@ -506,7 +512,7 @@ func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 				wo.other_chg * s.share AS other_chg, wo.proc_fee * s.share AS proc_fee, wo.tax_fee * s.share AS tax_fee,
 				wo.aff_fee * s.share AS aff_fee, wo.program_fee * s.share AS program_fee, wo.voucher_fee * s.share AS voucher_fee, wo.topup * s.share AS topup, wo.unitemised, -- discount of the order not carried by its lines
 				GREATEST(0, wo.ord_disc - COALESCE(ov.item_disc, 0)) * s.share AS extra_disc, wo.refund_amt * s.share AS refund_amt,
-				wo.escrow_amt * s.share AS escrow_amt
+				wo.escrow_amt * s.share AS escrow_amt, wo.returning
 			FROM whole_orders wo
 			LEFT JOIN line_agg la ON la.order_id = wo.id
 			LEFT JOIN order_value ov ON ov.order_id = wo.id
@@ -538,6 +544,10 @@ func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 			COALESCE(SUM(fo.topup), 0)::float8 AS topup_sum,
 			COUNT(*) FILTER (WHERE fo.unitemised)::int AS unitemised_cnt,
 			COALESCE(SUM(fo.refund_amt), 0)::float8 AS refund_sum,
+			COALESCE(SUM(CASE WHEN fo.returning THEN
+				GREATEST(0, (CASE WHEN COALESCE(la.gross_sales, 0) > 0 THEN la.gross_sales ELSE fo.buyer_paid END) - (COALESCE(la.item_disc, 0) + fo.extra_disc))
+			ELSE 0 END), 0)::float8 AS returning_sum,
+			COUNT(*) FILTER (WHERE fo.returning)::int AS returning_cnt,
 			COALESCE(SUM(CASE WHEN fo.ver_status = 'CONFIRMED' AND fo.escrow_amt IS NOT NULL THEN fo.escrow_amt ELSE 0 END), 0)::float8 AS confirmed_escrow,
 			COALESCE(SUM(CASE WHEN fo.ver_status <> 'CONFIRMED' OR fo.escrow_amt IS NULL
 				THEN GREATEST(0, fo.buyer_paid - fo.comm_fee - fo.svc_fee - fo.txn_fee - fo.ship_net - fo.other_chg - fo.refund_amt)
@@ -566,21 +576,22 @@ func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 			gross, disc, buyerPaid, comm, svc, txn, ship, returnShip, other, refund float64
 			confEsc, pendEsc, cogs, offNet, costed                                  float64
 			proc, tax, affiliate, program, voucher, topUp                           float64
-			unitemised                                                              int
+			unitemised, returningCnt                                                int
+			returning                                                               float64
 		)
 		if err := ordRows.Scan(
 			&dt, &store, &ordCnt, &unitCnt, &gross, &disc, &buyerPaid,
 			&comm, &svc, &txn, &ship, &returnShip, &other,
-			&proc, &tax, &affiliate, &program, &voucher, &topUp, &unitemised, &refund,
+			&proc, &tax, &affiliate, &program, &voucher, &topUp, &unitemised, &refund, &returning, &returningCnt,
 			&confEsc, &pendEsc, &confCnt, &pendCnt, &cogs,
 			&offCnt, &offNet, &costed,
 		); err != nil {
 			ordRows.Close()
 			return out, err
 		}
-		netSales := math.Max(0, gross-disc-refund)
+		netSales := math.Max(0, gross-disc-refund-returning)
 		if gross == 0 && buyerPaid > 0 {
-			netSales = buyerPaid
+			netSales = math.Max(0, buyerPaid-returning)
 		}
 		if offNet > netSales {
 			offNet = netSales
@@ -611,6 +622,8 @@ func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 		out.AdsTopUp += topUp
 		out.UnitemisedOrders += unitemised
 		out.RefundTotal += refund
+		out.ReturningTotal += returning
+		out.ReturningOrders += returningCnt
 		out.TotalMarketplaceFees += mpFees
 		out.ConfirmedEscrow += confEsc
 		out.EstimatedPendingEscrow += pendEsc
@@ -810,6 +823,7 @@ func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 		*v = math.Round(*v) + 0 // no -0
 	}
 	out.RefundTotal = math.Round(out.RefundTotal)
+	out.ReturningTotal = math.Round(out.ReturningTotal)
 	out.TotalMarketplaceFees = math.Round(out.TotalMarketplaceFees)
 	out.COGS = math.Round(out.COGS)
 	out.AdSpend, out.AdTax = math.Round(out.AdSpend), math.Round(out.AdTax)
@@ -826,7 +840,7 @@ func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 		if out.Upcoming, err = m.upcomingFees(ctx, sc.MerchantID, fromWIB, toExclWIB, filterStores, storeUUIDs); err != nil {
 			return out, err
 		}
-		if out.ShopeeSales, err = m.shopeeSales(ctx, sc.MerchantID, fromWIB, toExclWIB, filterStores, storeUUIDs, out.NetSales, out.RefundTotal); err != nil {
+		if out.ShopeeSales, err = m.shopeeSales(ctx, sc.MerchantID, fromWIB, toExclWIB, filterStores, storeUUIDs, out.NetSales, out.RefundTotal+out.ReturningTotal); err != nil {
 			return out, err
 		}
 	}

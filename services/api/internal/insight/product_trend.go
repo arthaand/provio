@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strings"
 	"time"
 
 	"sentrix/api/internal/domain/settlement"
@@ -38,6 +39,32 @@ const (
 	ClassDeclining = "DECLINING"
 	ClassDead      = "DEAD"
 	ClassSeasonal  = "SEASONAL"
+	// Availability and catalog states, decided before demand (a product without stock
+	// cannot sell, whatever its market).
+	ClassOutOfStock       = "OUT_OF_STOCK"
+	ClassLowStock         = "LOW_STOCK"
+	ClassDormant          = "DORMANT"
+	ClassDiscontinued     = "DISCONTINUED"
+	ClassSeasonalInactive = "SEASONAL_INACTIVE"
+	ClassInsufficient     = "INSUFFICIENT_DATA"
+
+	AvailIn      = "IN_STOCK"
+	AvailLow     = "LOW_STOCK"
+	AvailOut     = "OUT_OF_STOCK"
+	AvailUnknown = "UNKNOWN"
+	AvailPartial = "PARTIAL_STOCK" // some variants buyers want are out
+
+	RecRestock     = "RESTOCK"
+	RecPrice       = "PRICE_OPTIMIZATION"
+	RecAds         = "ADS_OPTIMIZATION"
+	RecListing     = "LISTING_OPTIMIZATION"
+	RecSeasonal    = "SEASONAL_REACTIVATION"
+	RecClearance   = "CLEARANCE"
+	RecDiscontinue = "DISCONTINUE"
+
+	minObservedDays = 14  // days a product must be seen available before its demand is judged
+	deadMinDays     = 90  // available days of (almost) no sales before a product can be dead
+	deadMinHistory  = 180 // days of history: shorter, a quiet product may just be out of season
 
 	StageIntroduction = "INTRODUCTION"
 	StageGrowth       = "GROWTH"
@@ -76,6 +103,56 @@ type TrendRecommendation struct {
 	RiskNote   string           `json:"risk_note"`
 }
 
+// TrendAvailability: whether the product could be bought, from the warehouse ledger.
+type TrendAvailability struct {
+	Status         string   `json:"status"`        // IN_STOCK | LOW_STOCK | OUT_OF_STOCK | UNKNOWN
+	RatePct        *float64 `json:"rate_pct"`      // in-stock days ÷ days with known stock
+	InStockDays    int      `json:"in_stock_days"` // in the period
+	OutOfStockDays int      `json:"out_of_stock_days"`
+	UnknownDays    int      `json:"unknown_days"` // before the stock history starts
+	KnownSince     string   `json:"known_since"`
+	CurrentStock   int      `json:"current_stock"`
+	SafetyStock    int      `json:"safety_stock"`
+	CoverDays      *float64 `json:"cover_days"`
+	DemandInStock  *float64 `json:"demand_in_stock"` // units per day on days it could be bought
+	LostUnits      float64  `json:"lost_units"`      // estimated, over the out-of-stock days of the period
+	LostRevenue    float64  `json:"lost_revenue"`
+	Replenish      int      `json:"replenish"` // units to order now
+	Note           string   `json:"note"`
+
+	// Variants: a product in stock can still lose sales on the variants that ran out.
+	VariantsTotal  int            `json:"variants_total"`   // variants that sell or hold stock
+	VariantsOut    int            `json:"variants_out"`     // of them, out of stock now
+	OutSharePct    *float64       `json:"out_share_pct"`    // their share of the product's demand
+	VariantRatePct *float64       `json:"variant_rate_pct"` // demand-weighted availability over the period
+	Variants       []TrendVariant `json:"variants"`
+}
+
+// TrendVariant is the availability of one variant. Its demand is the product's demand
+// on available days times the variant's share of the product's sales.
+type TrendVariant struct {
+	VariantID      string   `json:"variant_id"`
+	SKU            string   `json:"sku"`
+	Name           string   `json:"name"`
+	SharePct       float64  `json:"share_pct"`
+	Stock          int      `json:"stock"`
+	Status         string   `json:"status"`
+	InStockDays    int      `json:"in_stock_days"`
+	OutOfStockDays int      `json:"out_of_stock_days"`
+	Units          int      `json:"units"` // in the period
+	DemandPerDay   float64  `json:"demand_per_day"`
+	CoverDays      *float64 `json:"cover_days"`
+	LostUnits      float64  `json:"lost_units"`
+	LostRevenue    float64  `json:"lost_revenue"`
+	Replenish      int      `json:"replenish"`
+}
+
+// TrendRecovery is what to do about a product that sells less than it could.
+type TrendRecovery struct {
+	Action string `json:"action"`
+	Reason string `json:"reason"`
+}
+
 type TrendForecast struct {
 	Units7         float64  `json:"units_7"`
 	Units30        float64  `json:"units_30"`
@@ -110,6 +187,11 @@ type TrendProduct struct {
 	Channels       []string            `json:"channels"`
 	Score          int                 `json:"score"` // Product Trend Score 0-100
 	Class          string              `json:"class"`
+	ClassReason    string              `json:"class_reason"`
+	Evidence       []TrendIndicator    `json:"evidence"`
+	DemandStatus   string              `json:"demand_status"` // demand alone, on the days the product could be bought
+	Availability   TrendAvailability   `json:"availability"`
+	Recovery       *TrendRecovery      `json:"recovery"`
 	Stage          string              `json:"stage"`
 	Units          int                 `json:"units"`
 	PrevUnits      int                 `json:"prev_units"`
@@ -140,6 +222,9 @@ type TrendOverview struct {
 	DeadRisk       int            `json:"dead_risk"`  // dead or with dead stock
 	NeverSold      int            `json:"never_sold"` // stocked products never ordered, not in Analyzed
 	NeverSoldStock int            `json:"never_sold_stock"`
+	ByAvailability map[string]int `json:"by_availability"`
+	ByRecovery     map[string]int `json:"by_recovery"`
+	LostRevenue    float64        `json:"lost_revenue"` // estimated, while out of stock in the period
 	AverageScore   float64        `json:"average_score"`
 }
 
@@ -151,7 +236,8 @@ type ProductTrendReport struct {
 	PrevTo       string         `json:"prev_to"`
 	HistoryStart string         `json:"history_start"`
 	HistoryDays  int            `json:"history_days"`
-	Comparable   bool           `json:"comparable"` // the previous window has data
+	StockSince   string         `json:"stock_since"` // first day of the warehouse ledger
+	Comparable   bool           `json:"comparable"`  // the previous window has data
 	Note         string         `json:"note,omitempty"`
 	Overview     TrendOverview  `json:"overview"`
 	Products     []TrendProduct `json:"products"`
@@ -166,6 +252,7 @@ type TrendPoint struct {
 	Revenue  float64  `json:"revenue"`
 	Profit   *float64 `json:"profit"`
 	AdSpend  float64  `json:"ad_spend"`
+	Stock    *float64 `json:"stock"` // free stock at the end of the day, when known
 	Forecast bool     `json:"forecast"`
 }
 
@@ -198,9 +285,67 @@ type trendRaw struct {
 	first                          time.Time
 	stock                          int
 	unitCost                       float64
+	free                           map[string]float64 // free stock at the end of each day, from the ledger
+	stockFrom                      time.Time          // first day free is known
+	status                         string
+	listings, safety               int
+	hasBalance                     bool
+	variants                       map[string]*trendVariant
 	stores, channels               map[string]bool
 	days                           map[string]*trendDay // by YYYY-MM-DD
 }
+
+// state tells whether the product could be bought on day d (k is its key): a sale proves
+// it, the ledger tells the rest, and before the ledger starts it is unknown.
+func (r *trendRaw) state(d time.Time, k string, units float64) string {
+	if units > 0 {
+		return AvailIn
+	}
+	if r.stockFrom.IsZero() || d.Before(r.stockFrom) {
+		return AvailUnknown
+	}
+	if r.free[k] > 0 {
+		return AvailIn
+	}
+	return AvailOut
+}
+
+// shares returns the shares of day d's demand that could (in), could not (out) or may
+// (unknown) be served: per variant, weighted by the variant's share of the product's sales.
+func (r *trendRaw) shares(d time.Time, k string, units float64) (in, out, unknown float64) {
+	ledger := !r.stockFrom.IsZero() && !d.Before(r.stockFrom)
+	if len(r.variants) < 2 {
+		switch r.state(d, k, units) {
+		case AvailIn:
+			return 1, 0, 0
+		case AvailOut:
+			return 0, 1, 0
+		}
+		return 0, 0, 1
+	}
+	for _, v := range r.variants {
+		if v.share == 0 {
+			continue
+		}
+		switch {
+		case v.units[k] > 0:
+			in += v.share
+		case !ledger:
+			unknown += v.share
+		case v.free[k] > 0:
+			in += v.share
+		default:
+			out += v.share
+		}
+	}
+	return
+}
+
+// availableDays are the days not known to be out of stock: demand is measured on them only.
+func (s windowSum) availableDays() int { return s.inDays + s.unknownDays }
+
+// servedDays are the days weighted by the share of demand that could be served.
+func (s windowSum) servedDays() float64 { return s.inW + s.unknownW }
 
 // trendUnits caps a day's units at the product's spike cap.
 func (r *trendRaw) trendUnits(u float64) float64 {
@@ -252,7 +397,8 @@ func (m *Module) ProductTrendDetail(ctx context.Context, merchantID string, peri
 	if !uuidLike(productID) {
 		return out, ErrTrendRequest
 	}
-	rep, raws, err := m.productTrendData(ctx, merchantID, period, productID)
+	// The whole shop, so the product is scored against the same peers as in the list.
+	rep, raws, err := m.productTrendData(ctx, merchantID, period, "")
 	if err != nil {
 		return out, err
 	}
@@ -272,6 +418,9 @@ func (m *Module) ProductTrendDetail(ctx context.Context, merchantID string, peri
 	for d := from; !d.After(to); d = d.AddDate(0, 0, 1) {
 		k := d.Format("2006-01-02")
 		pt := TrendPoint{Date: k}
+		if v, ok := raw.free[k]; ok {
+			pt.Stock = ptr(v)
+		}
 		if x := raw.days[k]; x != nil {
 			pt.Units, pt.Revenue, pt.AdSpend = x.units, math.Round(x.revenue), math.Round(settlement.AdsCost(x.spend))
 			if margin != nil {
@@ -363,7 +512,7 @@ func (m *Module) productTrendData(ctx context.Context, merchantID string, period
 	raws := map[string]*trendRaw{}
 	get := func(id string) *trendRaw {
 		if raws[id] == nil {
-			raws[id] = &trendRaw{id: id, stores: map[string]bool{}, channels: map[string]bool{}, days: map[string]*trendDay{}}
+			raws[id] = &trendRaw{id: id, stores: map[string]bool{}, channels: map[string]bool{}, days: map[string]*trendDay{}, free: map[string]float64{}, variants: map[string]*trendVariant{}}
 		}
 		return raws[id]
 	}
@@ -469,7 +618,12 @@ func (m *Module) productTrendData(ctx context.Context, merchantID string, period
 		                 JOIN sentrix.product_variants v ON v.id = b.variant_id WHERE v.product_id = p.id AND b.merchant_id = $1 AND b.seller_store_id IS NULL), 0)::int,
 		       COALESCE((SELECT AVG(NULLIF(v.cost_price, 0)) FROM sentrix.product_variants v WHERE v.product_id = p.id), 0)::float8,
 		       (SELECT MIN(o.order_date) FROM sentrix.order_items oi JOIN sentrix.orders o ON o.id = oi.order_id
-		         WHERE oi.merchant_id = $1 AND oi.product_id = p.id AND o.order_status NOT IN ('CANCELLED', 'UNPAID'))
+		         WHERE oi.merchant_id = $1 AND oi.product_id = p.id AND o.order_status NOT IN ('CANCELLED', 'UNPAID')),
+		       p.status,
+		       (SELECT COUNT(*) FROM sentrix.channel_products cp WHERE cp.merchant_id = $1 AND cp.master_product_id = p.id AND cp.status = 'ACTIVE')::int,
+		       COALESCE((SELECT SUM(b.safety_stock) FROM sentrix.inventory_balances b JOIN sentrix.product_variants v ON v.id = b.variant_id
+		                 WHERE v.product_id = p.id AND b.merchant_id = $1 AND b.seller_store_id IS NULL), 0)::int,
+		       EXISTS (SELECT 1 FROM sentrix.inventory_balances b JOIN sentrix.product_variants v ON v.id = b.variant_id WHERE v.product_id = p.id AND b.merchant_id = $1)
 		FROM sentrix.products p
 		WHERE p.merchant_id = $1 AND ($2 = '' OR p.id::text = $2)`, merchantID, only)
 	if err != nil {
@@ -480,7 +634,10 @@ func (m *Module) productTrendData(ctx context.Context, merchantID string, period
 		var stock int
 		var cost float64
 		var firstSale *time.Time
-		if err := rows.Scan(&id, &name, &sku, &category, &image, &stock, &cost, &firstSale); err != nil {
+		var status string
+		var listings, safety int
+		var hasBalance bool
+		if err := rows.Scan(&id, &name, &sku, &category, &image, &stock, &cost, &firstSale, &status, &listings, &safety, &hasBalance); err != nil {
 			rows.Close()
 			return rep, nil, fmt.Errorf("trend products: %w", err)
 		}
@@ -492,6 +649,7 @@ func (m *Module) productTrendData(ctx context.Context, merchantID string, period
 			r = get(id)
 		}
 		r.name, r.sku, r.category, r.image, r.stock, r.unitCost = name, sku, category, image, stock, cost
+		r.status, r.listings, r.safety, r.hasBalance = status, listings, safety, hasBalance
 		if firstSale != nil {
 			r.first = firstSale.In(wib)
 		}
@@ -503,6 +661,170 @@ func (m *Module) productTrendData(ctx context.Context, merchantID string, period
 	for id, r := range raws {
 		if r.name == "" { // ads of a product no longer in the catalog
 			delete(raws, id)
+		}
+	}
+
+	// 3b. Variants: their current free stock and daily sales, to see which ones ran out.
+	rows, err = m.pool.Query(ctx, `
+		SELECT v.product_id::text, v.id::text, COALESCE(v.sku, ''), COALESCE(NULLIF(v.variant_name, ''), v.attributes->>'variation', ''), v.status = 'ACTIVE',
+		       COALESCE((SELECT SUM(GREATEST(b.on_hand - b.reserved, 0)) FROM sentrix.inventory_balances b
+		                 WHERE b.variant_id = v.id AND b.merchant_id = $1 AND b.seller_store_id IS NULL), 0)::int
+		FROM sentrix.product_variants v WHERE v.merchant_id = $1 AND ($2 = '' OR v.product_id::text = $2)`, merchantID, only)
+	if err != nil {
+		return rep, nil, fmt.Errorf("trend variants: %w", err)
+	}
+	for rows.Next() {
+		var pid string
+		v := &trendVariant{units: map[string]float64{}, free: map[string]float64{}}
+		if err := rows.Scan(&pid, &v.id, &v.sku, &v.name, &v.active, &v.stock); err != nil {
+			rows.Close()
+			return rep, nil, fmt.Errorf("trend variants: %w", err)
+		}
+		if r := raws[pid]; r != nil {
+			r.variants[v.id] = v
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return rep, nil, fmt.Errorf("trend variants: %w", err)
+	}
+	rows, err = m.pool.Query(ctx, `
+		SELECT COALESCE(oi.product_id, v.product_id)::text, oi.variant_id::text,
+		       to_char((o.order_date AT TIME ZONE 'Asia/Jakarta')::date, 'YYYY-MM-DD'), SUM(oi.quantity)::float8
+		FROM sentrix.orders o JOIN sentrix.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
+		JOIN sentrix.product_variants v ON v.id = oi.variant_id
+		WHERE o.merchant_id = $1 AND o.order_status NOT IN ('CANCELLED', 'UNPAID') AND o.order_date >= $2 AND o.order_date < $3
+		  AND (NOT $4::bool OR o.seller_store_id = ANY($5::uuid[])) AND ($6 = '' OR COALESCE(oi.product_id, v.product_id)::text = $6)
+		GROUP BY 1, 2, 3`, merchantID, start, end, filterStores, stores, only)
+	if err != nil {
+		return rep, nil, fmt.Errorf("trend variant sales: %w", err)
+	}
+	for rows.Next() {
+		var pid, vid, day string
+		var units float64
+		if err := rows.Scan(&pid, &vid, &day, &units); err != nil {
+			rows.Close()
+			return rep, nil, fmt.Errorf("trend variant sales: %w", err)
+		}
+		if r := raws[pid]; r != nil && r.variants[vid] != nil {
+			r.variants[vid].units[day] += units
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return rep, nil, fmt.Errorf("trend variant sales: %w", err)
+	}
+	// Each variant's share of the product's demand. Variants on sale but never sold share
+	// what is left equally only when nothing sold at all.
+	for _, r := range raws {
+		total, listed := 0.0, 0
+		for id, v := range r.variants {
+			n := 0.0
+			for _, u := range v.units {
+				n += u
+			}
+			if !v.active && n == 0 {
+				delete(r.variants, id) // withdrawn and unsold: no demand to serve
+				continue
+			}
+			v.share = n
+			total += n
+			listed++
+		}
+		for _, v := range r.variants {
+			switch {
+			case total > 0:
+				v.share /= total
+			case listed > 0:
+				v.share = 1 / float64(listed)
+			}
+		}
+	}
+
+	// 4. Free stock at the end of each day, rebuilt from the warehouse ledger: the last
+	//    entry of each variant and warehouse on a day, carried to the following days.
+	rows, err = m.pool.Query(ctx, `
+		SELECT v.product_id::text, l.variant_id::text || ':' || l.warehouse_id::text || ':' || COALESCE(l.seller_store_id::text, ''),
+		       to_char((l.created_at AT TIME ZONE 'Asia/Jakarta')::date, 'YYYY-MM-DD'),
+		       (array_agg(l.on_hand_after - l.reserved_after ORDER BY l.created_at DESC, l.id DESC))[1]::float8
+		FROM sentrix.inventory_ledger l JOIN sentrix.product_variants v ON v.id = l.variant_id
+		WHERE l.merchant_id = $1 AND l.created_at < $2 AND ($3 = '' OR v.product_id::text = $3)
+		GROUP BY 1, 2, 3`, merchantID, end, only)
+	if err != nil {
+		return rep, nil, fmt.Errorf("trend stock history: %w", err)
+	}
+	type entry struct {
+		pair, day string
+		free      float64
+	}
+	byProduct := map[string][]entry{}
+	var stockSince string
+	for rows.Next() {
+		var id string
+		var e entry
+		if err := rows.Scan(&id, &e.pair, &e.day, &e.free); err != nil {
+			rows.Close()
+			return rep, nil, fmt.Errorf("trend stock history: %w", err)
+		}
+		if raws[id] != nil {
+			byProduct[id] = append(byProduct[id], e)
+		}
+		if stockSince == "" || e.day < stockSince {
+			stockSince = e.day
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return rep, nil, fmt.Errorf("trend stock history: %w", err)
+	}
+	// The ledger's first day for the whole merchant, also when one product is asked for.
+	var ledgerStart *time.Time
+	if err := m.pool.QueryRow(ctx, `SELECT MIN(created_at) FROM sentrix.inventory_ledger WHERE merchant_id = $1`, merchantID).Scan(&ledgerStart); err != nil {
+		return rep, nil, fmt.Errorf("trend stock history: %w", err)
+	}
+	if ledgerStart != nil {
+		stockSince = ledgerStart.In(wib).Format("2006-01-02")
+	}
+	rep.StockSince = stockSince
+	// Opening balances were written only for stock above zero: a variant without an
+	// entry yet had none, and a product without any entry has not moved since the ledger began.
+	since, _ := time.ParseInLocation("2006-01-02", stockSince, wib)
+	for id, r := range raws {
+		if stockSince == "" || !r.hasBalance {
+			continue
+		}
+		r.stockFrom = since
+		list := byProduct[id]
+		if len(list) == 0 {
+			for d := since; !d.After(to); d = d.AddDate(0, 0, 1) {
+				k := d.Format("2006-01-02")
+				r.free[k] = math.Max(0, float64(r.stock))
+				for _, v := range r.variants {
+					v.free[k] = math.Max(0, float64(v.stock))
+				}
+			}
+			continue
+		}
+		byDay := map[string][]entry{}
+		for _, e := range list {
+			byDay[e.day] = append(byDay[e.day], e)
+		}
+		current := map[string]float64{}
+		for d := r.stockFrom; !d.After(to); d = d.AddDate(0, 0, 1) {
+			k := d.Format("2006-01-02")
+			for _, e := range byDay[k] {
+				current[e.pair] = math.Max(0, e.free)
+			}
+			total := 0.0
+			perVariant := map[string]float64{}
+			for pair, v := range current {
+				total += v
+				perVariant[strings.SplitN(pair, ":", 2)[0]] += v
+			}
+			r.free[k] = total
+			for vid, v := range r.variants {
+				v.free[k] = perVariant[vid]
+			}
 		}
 	}
 	hasAds := false
@@ -576,7 +898,18 @@ func trendMarket(hasAds bool) []TrendSource {
 // Analysis
 // ---------------------------------------------------------------------------
 
+type trendVariant struct {
+	id, sku, name string
+	active        bool
+	stock         int
+	share         float64            // of the product's units over the loaded history
+	units         map[string]float64 // sold per day
+	free          map[string]float64 // free stock at the end of each day
+}
+
 type windowSum struct {
+	inW, outW, unknownW                             float64 // demand-weighted availability of the days
+	inDays, outDays, unknownDays                    int     // availability of the days
 	trend                                           float64 // units with one-off spikes capped
 	units, orders, revenue, cost, fees, costedUnits float64
 	spend, clicks, impressions, adOrders            float64
@@ -586,7 +919,24 @@ type windowSum struct {
 func sumWindow(r *trendRaw, from, to time.Time) windowSum {
 	var s windowSum
 	for d := from; !d.After(to); d = d.AddDate(0, 0, 1) {
-		x := r.days[d.Format("2006-01-02")]
+		k := d.Format("2006-01-02")
+		x := r.days[k]
+		units := 0.0
+		if x != nil {
+			units = x.units
+		}
+		switch r.state(d, k, units) {
+		case AvailIn:
+			s.inDays++
+		case AvailOut:
+			s.outDays++
+		default:
+			s.unknownDays++
+		}
+		in, out, unknown := r.shares(d, k, units)
+		s.inW += in
+		s.outW += out
+		s.unknownW += unknown
 		if x == nil {
 			continue
 		}
@@ -631,11 +981,15 @@ func weeklyMomentum(r *trendRaw, from, to time.Time) (float64, bool) {
 	var xs, ys []float64
 	i := 0.0
 	for d := from; !d.After(to); d = d.AddDate(0, 0, 1) {
+		k := d.Format("2006-01-02")
 		u := 0.0
-		if x := r.days[d.Format("2006-01-02")]; x != nil {
+		if x := r.days[k]; x != nil {
 			u = r.trendUnits(x.units)
 		}
-		xs, ys = append(xs, i), append(ys, u)
+		// An empty shelf says nothing about demand: scale each day to the share it could serve.
+		if in, _, unknown := r.shares(d, k, u); in+unknown >= 0.3 {
+			xs, ys = append(xs, i), append(ys, u/(in+unknown))
+		}
 		i++
 	}
 	n := float64(len(xs))
@@ -666,7 +1020,7 @@ func finishTrendReport(rep ProductTrendReport, raws map[string]*trendRaw) Produc
 	prevFrom, _ := time.ParseInLocation("2006-01-02", rep.PrevFrom, wib)
 	prevTo, _ := time.ParseInLocation("2006-01-02", rep.PrevTo, wib)
 	hist, _ := time.ParseInLocation("2006-01-02", rep.HistoryStart, wib)
-	rep.Overview = TrendOverview{ByClass: map[string]int{}, ByStage: map[string]int{}, ByAction: map[string]int{}}
+	rep.Overview = TrendOverview{ByClass: map[string]int{}, ByStage: map[string]int{}, ByAction: map[string]int{}, ByAvailability: map[string]int{}, ByRecovery: map[string]int{}}
 	if len(raws) == 0 {
 		return rep
 	}
@@ -707,15 +1061,21 @@ func finishTrendReport(rep ProductTrendReport, raws map[string]*trendRaw) Produc
 		if p.NeverSold {
 			rep.Overview.NeverSold++
 			rep.Overview.NeverSoldStock += p.Stock
-			rep.Overview.DeadRisk++
-			continue
 		}
 		rep.Overview.Analyzed++
 		total += float64(p.Score)
 		rep.Overview.ByClass[p.Class]++
-		rep.Overview.ByStage[p.Stage]++
+		if p.Stage != "" {
+			rep.Overview.ByStage[p.Stage]++
+		}
 		rep.Overview.ByAction[p.Recommendation.Action]++
-		if p.Class == ClassDead || p.Forecast.DeadStockUnits > 0 {
+		rep.Overview.ByAvailability[p.Availability.Status]++
+		if p.Recovery != nil {
+			rep.Overview.ByRecovery[p.Recovery.Action]++
+		}
+		rep.Overview.LostRevenue += p.Availability.LostRevenue
+		// At risk: no demand while available. Dormant needs a look, it is not dead.
+		if p.Class == ClassDead || p.Class == ClassDormant {
 			rep.Overview.DeadRisk++
 		}
 	}
@@ -740,50 +1100,94 @@ func median(xs []float64) float64 {
 	return s[len(s)/2]
 }
 
+// inStockDemand is the daily demand on the latest (up to 30) days the product could be
+// bought, looking back from to: what it sold before it ran out. nil with fewer than 7 such days.
+func inStockDemand(r *trendRaw, to, start time.Time) (*float64, int) {
+	units, days := 0.0, 0.0
+	for d := to; !d.Before(start) && days < 30; d = d.AddDate(0, 0, -1) {
+		k := d.Format("2006-01-02")
+		u := 0.0
+		if x := r.days[k]; x != nil {
+			u = r.trendUnits(x.units)
+		}
+		in, _, unknown := r.shares(d, k, u)
+		if in+unknown < 0.3 {
+			continue
+		}
+		if r.stockFrom.IsZero() || d.Before(r.stockFrom) {
+			// before the ledger, count only days the product is known to have sold around
+			if !(r.first.IsZero() || !d.Before(r.first)) {
+				continue
+			}
+		}
+		units += u
+		days += in + unknown
+	}
+	if days < 7 {
+		return nil, int(days)
+	}
+	v := units / days
+	return &v, int(days)
+}
+
 func analyseProduct(rep ProductTrendReport, r *trendRaw, from, to, effFrom, prevFrom, prevTo time.Time, curDays, prevDays int, medianConv float64, velos []float64) TrendProduct {
-	cur, prev := sumWindow(r, from, to), sumWindow(r, prevFrom, prevTo)
+	hist, _ := time.ParseInLocation("2006-01-02", rep.HistoryStart, wib)
+	cur := sumWindow(r, effFrom, to)
+	prev := windowSum{}
+	if prevDays > 0 {
+		prev = sumWindow(r, maxTime(prevFrom, hist), prevTo)
+	}
 	p := TrendProduct{
 		ProductID: r.id, Name: r.name, SKU: r.sku, Category: r.category, ImageURL: r.image,
 		Units: int(cur.units), PrevUnits: int(prev.units), Orders: int(cur.orders), Revenue: math.Round(cur.revenue), Stock: r.stock,
-		Stores: keys(r.stores), Channels: keys(r.channels),
+		Stores: keys(r.stores), Channels: keys(r.channels), Evidence: []TrendIndicator{},
 	}
 	if !r.first.IsZero() {
 		p.FirstSale = r.first.Format("2006-01-02")
 	}
+	p.NeverSold = r.first.IsZero() && cur.units == 0 && prev.units == 0
 	mt := &p.Metrics
-	velocity := cur.trend / float64(curDays) // demand pace, without one-off bulk orders
 
-	// Sales growth against the previous window, per day of data on each side.
+	// Demand is measured on the days the product could be bought.
+	// Days count by the share of demand their stock could serve: a day the best-selling
+	// variant was out is only part of a day.
+	served := cur.servedDays()
+	availDays := int(math.Round(served))
+	velocity := 0.0
+	if served > 0 {
+		velocity = cur.trend / served
+	}
+	demandBefore, demandDays := inStockDemand(r, to, hist.AddDate(0, 0, -1))
+
 	var growth *float64
-	if rep.Comparable && prev.units > 0 {
-		g := (velocity/(prev.trend/float64(prevDays)) - 1) * 100
+	prevAvail := prev.servedDays()
+	if rep.Comparable && prevAvail*2 >= float64(prevDays) && prevAvail > 0 && prev.units > 0 && served > 0 {
+		g := (velocity/(prev.trend/prevAvail) - 1) * 100
 		growth = &g
-	} else if rep.Comparable && prev.units == 0 && cur.units >= 3 {
-		g := 100.0 // new demand: capped, not infinite
+	} else if rep.Comparable && prevAvail*2 >= float64(prevDays) && prev.units == 0 && cur.units >= 3 {
+		g := 100.0
 		growth = &g
 	}
-	mt.SalesGrowth = TrendMetric{Value: growth, Source: "Pesanan", Label: trendWord(growth, 15, -15, "Naik", "Stabil", "Turun")}
+	mt.SalesGrowth = TrendMetric{Value: growth, Source: "Pesanan, hanya hari stok tersedia", Label: trendWord(growth, 15, -15, "Naik", "Stabil", "Turun")}
 	if growth == nil {
-		mt.SalesGrowth.Note = "Periode sebelumnya belum punya cukup data."
+		mt.SalesGrowth.Note = "Periode pembanding belum punya cukup hari dengan stok tersedia."
 	}
-	mt.SalesVelocity = TrendMetric{Value: ptr(round1(velocity*100) / 100), Source: "Pesanan", Label: velocityLabel(velocity, velos)}
+	mt.SalesVelocity = TrendMetric{Value: ptr(round1(velocity*100) / 100), Source: "Unit ÷ hari stok tersedia (per varian)", Label: velocityLabel(velocity, velos)}
 	spikeNote := ""
 	if r.spikes > 0 {
 		spikeNote = fmt.Sprintf("%d hari dengan pesanan besar (di atas %.0f unit) dibatasi agar tidak dianggap tren.", r.spikes, r.cap)
 		mt.SalesVelocity.Note = spikeNote
 	}
-
-	momentumFrom := effFrom
 	var momentum *float64
-	if mo, ok := weeklyMomentum(r, momentumFrom, to); ok && cur.units >= 5 {
+	if mo, ok := weeklyMomentum(r, effFrom, to); ok && cur.units >= 5 && cur.inDays >= 7 {
 		momentum = ptr(round1(clamp(mo, -100, 200)))
 	}
-	mt.DemandMomentum = TrendMetric{Value: momentum, Source: "Pesanan harian", Label: trendWord(momentum, 5, -5, "Menguat", "Datar", "Melemah"), Note: spikeNote}
+	mt.DemandMomentum = TrendMetric{Value: momentum, Source: "Pesanan harian, tanpa hari stok habis", Label: trendWord(momentum, 5, -5, "Menguat", "Datar", "Melemah"), Note: spikeNote}
 	if momentum == nil {
-		mt.DemandMomentum.Note = "Butuh minimal 7 hari dan 5 unit terjual."
+		mt.DemandMomentum.Note = "Butuh minimal 7 hari stok terbukti tersedia dan 5 unit terjual."
 	}
 
-	margin := unitMargin(r, from, to)
+	margin := unitMargin(r, effFrom, to)
 	if margin != nil {
 		profit := math.Round(cur.revenue * *margin / 100)
 		p.Profit = &profit
@@ -813,8 +1217,6 @@ func analyseProduct(rep ProductTrendReport, r *trendRaw, from, to, effFrom, prev
 	default:
 		mt.ConversionRate.Label = "Sekitar rata-rata toko"
 	}
-
-	// Competition: what a click costs now against before. Bidding wars raise it.
 	var cpcChange *float64
 	if cur.clicks >= 30 && prev.clicks >= 30 {
 		cpcChange = ptr(round1((cur.spend/cur.clicks)/(prev.spend/prev.clicks)*100 - 100))
@@ -830,56 +1232,295 @@ func analyseProduct(rep ProductTrendReport, r *trendRaw, from, to, effFrom, prev
 	default:
 		mt.Competition.Label = "Sedang"
 	}
-
 	var priceTrend *float64
 	if cur.units > 0 && prev.units > 0 {
 		priceTrend = ptr(round1((cur.revenue/cur.units)/(prev.revenue/prev.units)*100 - 100))
 	}
-	mt.PriceTrend = TrendMetric{Value: priceTrend, Source: "Harga jual toko sendiri", Label: trendWord(priceTrend, 3, -3, "Naik", "Stabil", "Turun"),
-		Note: "Harga pesaing belum tersedia."}
+	mt.PriceTrend = TrendMetric{Value: priceTrend, Source: "Harga jual toko sendiri", Label: trendWord(priceTrend, 3, -3, "Naik", "Stabil", "Turun"), Note: "Harga pesaing belum tersedia."}
 
-	// Inventory health: days the free stock lasts at the current pace.
+	// Availability (UAC-016/017).
+	av := &p.Availability
+	av.CurrentStock, av.SafetyStock, av.InStockDays, av.OutOfStockDays, av.UnknownDays = r.stock, r.safety, cur.inDays, cur.outDays, cur.unknownDays
+	if !r.stockFrom.IsZero() {
+		av.KnownSince = r.stockFrom.Format("2006-01-02")
+	}
+	if known := cur.inDays + cur.outDays; known > 0 && !r.stockFrom.IsZero() {
+		av.RatePct = ptr(round1(float64(cur.inDays) / float64(known) * 100))
+	}
+	if known := cur.inW + cur.outW; known > 0 && len(r.variants) > 1 {
+		av.VariantRatePct = ptr(round1(cur.inW / known * 100))
+	}
+	rate := velocity
+	if demandBefore != nil && (velocity == 0 || r.stock <= 0) {
+		rate = *demandBefore
+	}
+	if rate > 0 {
+		av.DemandInStock = ptr(round1(rate*100) / 100)
+	}
 	var cover *float64
-	invLabel := ""
+	if r.stock > 0 && rate > 0 {
+		cover = ptr(round1(float64(r.stock) / rate))
+	}
+	av.CoverDays = cover
 	switch {
-	case r.stock <= 0 && cur.units > 0:
-		cover, invLabel = ptr(0), "Habis"
+	case !r.hasBalance:
+		av.Status, av.Note = AvailUnknown, "Produk belum punya catatan stok di gudang."
 	case r.stock <= 0:
-		invLabel = "Tidak ada stok"
-	case velocity <= 0:
-		invLabel = "Tidak bergerak"
+		av.Status = AvailOut
+	case (r.safety > 0 && r.stock <= r.safety) || (cover != nil && *cover < trendLeadDays+trendSafetyDays):
+		av.Status = AvailLow
 	default:
-		cover = ptr(round1(float64(r.stock) / velocity))
-		switch {
-		case *cover < trendSafetyDays:
-			invLabel = "Kritis"
-		case *cover < trendLeadDays+trendSafetyDays:
-			invLabel = "Menipis"
-		case *cover > trendOverstock:
-			invLabel = "Berlebih"
-		default:
-			invLabel = "Sehat"
+		av.Status = AvailIn
+	}
+	price := 0.0
+	if cur.units > 0 {
+		price = cur.revenue / cur.units
+	} else if prev.units > 0 {
+		price = prev.revenue / prev.units
+	}
+	if cur.outDays > 0 && demandBefore != nil {
+		av.LostUnits = round1(float64(cur.outDays) * *demandBefore)
+		av.LostRevenue = math.Round(av.LostUnits * price)
+	}
+	// Per variant: stock of one variant does not serve buyers of another.
+	variantReplenish := 0
+	if len(r.variants) > 1 {
+		av.Variants = []TrendVariant{}
+		var lost, outShare float64
+		for _, v := range r.variants {
+			if v.share == 0 && v.stock <= 0 {
+				continue
+			}
+			tv := TrendVariant{VariantID: v.id, SKU: v.sku, Name: v.name, SharePct: round1(v.share * 100), Stock: v.stock, DemandPerDay: round1(rate*v.share*100) / 100}
+			for d := effFrom; !d.After(to); d = d.AddDate(0, 0, 1) {
+				k := d.Format("2006-01-02")
+				tv.Units += int(v.units[k])
+				switch {
+				case v.units[k] > 0:
+					tv.InStockDays++
+				case r.stockFrom.IsZero() || d.Before(r.stockFrom):
+				case v.free[k] > 0:
+					tv.InStockDays++
+				default:
+					tv.OutOfStockDays++
+				}
+			}
+			demand := rate * v.share
+			if demand > 0 && v.stock > 0 {
+				tv.CoverDays = ptr(round1(float64(v.stock) / demand))
+			}
+			switch {
+			case v.stock <= 0:
+				tv.Status = AvailOut
+				if v.share > 0 {
+					av.VariantsOut++
+					outShare += v.share
+				}
+			case tv.CoverDays != nil && *tv.CoverDays < trendLeadDays+trendSafetyDays:
+				tv.Status = AvailLow
+			default:
+				tv.Status = AvailIn
+			}
+			tv.LostUnits = round1(float64(tv.OutOfStockDays) * demand)
+			tv.LostRevenue = math.Round(tv.LostUnits * price)
+			lost += tv.LostUnits
+			if demand > 0 {
+				tv.Replenish = int(math.Max(0, math.Ceil(demand*float64(trendLeadDays+30+trendSafetyDays)-float64(v.stock))))
+				variantReplenish += tv.Replenish
+			}
+			av.Variants = append(av.Variants, tv)
+		}
+		sort.Slice(av.Variants, func(i, j int) bool {
+			if av.Variants[i].SharePct != av.Variants[j].SharePct {
+				return av.Variants[i].SharePct > av.Variants[j].SharePct
+			}
+			return av.Variants[i].Stock > av.Variants[j].Stock
+		})
+		av.VariantsTotal = len(av.Variants)
+		if len(av.Variants) > 40 {
+			av.Variants = av.Variants[:40]
+		}
+		if av.VariantsTotal > 0 {
+			av.OutSharePct = ptr(round1(outShare * 100))
+		}
+		if demandBefore != nil || rate > 0 {
+			av.LostUnits = round1(lost)
+			av.LostRevenue = math.Round(lost * price)
+		}
+		// In stock, but the variants that sell are not.
+		if av.Status == AvailIn && outShare >= 0.3 {
+			av.Status = AvailPartial
 		}
 	}
-	mt.InventoryHealth = TrendMetric{Value: cover, Label: invLabel, Source: "Stok gudang", Note: "Nilai = hari stok bertahan."}
+	if rate > 0 {
+		need := rate*float64(trendLeadDays+30) + rate*trendSafetyDays
+		av.Replenish = int(math.Max(0, math.Ceil(need-float64(r.stock))))
+	}
+	invLabel := map[string]string{AvailIn: "Tersedia", AvailLow: "Menipis", AvailOut: "Habis", AvailUnknown: "Tidak diketahui", AvailPartial: "Sebagian varian habis"}[av.Status]
+	if av.Status == AvailIn && cover != nil && *cover > trendOverstock {
+		invLabel = "Berlebih"
+	}
+	mt.InventoryHealth = TrendMetric{Value: cover, Label: invLabel, Source: "Stok gudang & ledger harian", Note: "Nilai = hari stok bertahan pada permintaan saat stok tersedia."}
 
 	mt.Seasonality = TrendMetric{Source: "Penjualan bulanan", Note: fmt.Sprintf("Butuh %d hari riwayat; tersedia %d hari.", seasonalMinDays, rep.HistoryDays)}
-	seasonal := false
+	seasonIdx := 0.0
+	seasonKnown := false
 	if rep.HistoryDays >= seasonalMinDays {
 		if idx, ok := seasonalityIndex(r, to); ok {
+			seasonIdx, seasonKnown = idx, true
 			mt.Seasonality = TrendMetric{Value: ptr(round1(idx)), Source: "Penjualan bulanan 12 bulan"}
 			switch {
 			case idx >= 1.5:
-				mt.Seasonality.Label, seasonal = "Musim ramai", true
+				mt.Seasonality.Label = "Musim ramai"
 			case idx <= 0.6:
-				mt.Seasonality.Label, seasonal = "Musim sepi", true
+				mt.Seasonality.Label = "Musim sepi"
 			default:
 				mt.Seasonality.Label = "Normal"
 			}
 		}
 	}
 
-	// Score: demand first, then profit and stock risk. Revenue is not a part of it.
+	// Demand status (UAC-018 to UAC-021), on available days only.
+	g := 0.0
+	if growth != nil {
+		g = *growth
+	} else if momentum != nil {
+		g = *momentum * float64(availDays) / 7 / 2
+	}
+	mom := 0.0
+	if momentum != nil {
+		mom = *momentum
+	}
+	ev := func(name, value string, positive bool) {
+		p.Evidence = append(p.Evidence, TrendIndicator{Name: name, Value: value, Positive: positive})
+	}
+	ev("Hari stok tersedia", fmt.Sprintf("%d dari %d hari", cur.inDays, curDays), cur.inDays*2 >= curDays)
+	if cur.outDays > 0 {
+		ev("Hari stok habis", fmt.Sprintf("%d hari", cur.outDays), false)
+	}
+	if cur.unknownDays > 0 {
+		ev("Hari tanpa data stok", fmt.Sprintf("%d hari", cur.unknownDays), false)
+	}
+	ev("Unit terjual", fmt.Sprintf("%d unit", int(cur.units)), cur.units > 0)
+	if cur.impressions > 0 || cur.clicks > 0 {
+		ev("Tayangan / klik iklan", fmt.Sprintf("%s / %s", fmtCount(cur.impressions), fmtCount(cur.clicks)), cur.clicks > 0)
+	}
+	// Recent days with (almost) no sales although available.
+	quiet := sumWindow(r, maxTime(to.AddDate(0, 0, 1-deadMinDays), hist), to)
+	trafficDrop, convDrop := trafficChange(cur, prev)
+	reasonTraffic := ""
+	if trafficDrop != nil && *trafficDrop <= -25 {
+		reasonTraffic = fmt.Sprintf(" Tayangan iklan per hari turun %.0f%%.", -*trafficDrop)
+	}
+	if convDrop != nil && *convDrop <= -25 {
+		reasonTraffic += fmt.Sprintf(" Konversi iklan turun %.0f%%.", -*convDrop)
+	}
+
+	introduced := !r.first.IsZero() && to.Sub(r.first) < 21*24*time.Hour
+	// No sales is judged over at least 30 days, whatever the period shown.
+	idleDays := rep.Period
+	if idleDays < 30 {
+		idleDays = 30
+	}
+	idle := sumWindow(r, maxTime(to.AddDate(0, 0, 1-idleDays), hist), to)
+	minSeen := minObservedDays
+	if rep.Period < minSeen {
+		minSeen = rep.Period
+	}
+	switch {
+	case cur.units == 0 && r.stock <= 0 && demandBefore != nil && *demandBefore > 0:
+		p.DemandStatus = ClassStable
+		p.ClassReason = fmt.Sprintf("Tidak terjual karena stok habis. Sebelum habis, permintaannya %.2f unit/hari.", *demandBefore)
+	case cur.units == 0 && idle.units > 0:
+		p.DemandStatus = ClassStable
+		p.ClassReason = fmt.Sprintf("Tidak terjual di %d hari ini, tetapi terjual %d unit dalam %d hari terakhir: terlalu jarang untuk dibaca sebagai tren.", rep.Period, int(idle.units), idleDays)
+	case cur.units == 0 && idle.inDays < minObservedDays:
+		p.DemandStatus = ClassInsufficient
+		p.ClassReason = fmt.Sprintf("Baru %d hari terbukti tersedia dalam %d hari terakhir (butuh %d). Ketersediaan stok di hari lain belum tercatat, jadi tidak adanya penjualan belum bisa dinilai.", idle.inDays, idleDays, minObservedDays)
+	case cur.units == 0 && seasonKnown && seasonIdx <= 0.6:
+		p.DemandStatus = ClassSeasonalInactive
+		p.ClassReason = "Tidak terjual di bulan yang biasanya sepi untuk produk ini; permintaan diperkirakan kembali di musimnya."
+	// Dead needs proof: available for months, (almost) nothing sold, so it cannot earn its keep.
+	case quiet.inDays >= deadMinDays && rep.HistoryDays >= deadMinHistory && (quiet.units <= 1 || (quiet.units <= 3 && (margin == nil || *margin < 10))):
+		p.DemandStatus = ClassDead
+		p.ClassReason = fmt.Sprintf("Tersedia %d hari dengan hanya %d unit terjual dalam riwayat %d hari: permintaan sangat rendah dan tidak cukup untuk menutup biaya menyimpan stok.", quiet.inDays, int(quiet.units), rep.HistoryDays)
+		if !seasonKnown {
+			p.ClassReason += " Pola musiman belum bisa dipastikan (butuh 12 bulan)."
+		}
+	case cur.units == 0:
+		p.DemandStatus = ClassDormant
+		p.ClassReason = fmt.Sprintf("Tersedia %d hari dalam %d hari terakhir tanpa satu pun penjualan. Perlu dicek: tayangan, harga, listing, dan persaingan.", idle.inDays, idleDays)
+		if cur.impressions == 0 {
+			p.ClassReason += " Produk ini tidak diiklankan, jadi tidak ada data tayangan."
+		}
+	case availDays < minSeen && cur.units < 10:
+		p.DemandStatus = ClassInsufficient
+		p.ClassReason = fmt.Sprintf("Baru %d hari data dan %d unit terjual: terlalu sedikit untuk menilai tren.", availDays, int(cur.units))
+	case seasonKnown && seasonIdx >= 1.5:
+		p.DemandStatus = ClassSeasonal
+		p.ClassReason = fmt.Sprintf("Sedang musim ramai: penjualan bulan ini %.1f kali rata-rata bulanan.", seasonIdx)
+	case seasonKnown && seasonIdx <= 0.6 && g < 0:
+		p.DemandStatus = ClassSeasonalInactive
+		p.ClassReason = fmt.Sprintf("Penjualan turun di musim sepi (%.1f kali rata-rata bulanan), bukan karena permintaan hilang.", seasonIdx)
+	case g >= 50 && mom >= 0 && (margin == nil || *margin > 0) && cur.units >= 10:
+		p.DemandStatus = ClassHot
+		p.ClassReason = "Permintaan naik cepat pada hari-hari stok tersedia."
+	case (g >= 15 || mom >= 10) && cur.units >= 5:
+		p.DemandStatus = ClassGrowing
+		p.ClassReason = "Permintaan naik pada hari-hari stok tersedia."
+	case (g <= -20 && mom <= 0) || (growth == nil && mom <= -10):
+		if cur.inDays >= minSeen {
+			p.DemandStatus = ClassDeclining
+			p.ClassReason = fmt.Sprintf("Permintaan turun konsisten selama %d hari stok tersedia; hari stok habis tidak dihitung.%s", cur.inDays, reasonTraffic)
+		} else {
+			p.DemandStatus = ClassInsufficient
+			p.ClassReason = fmt.Sprintf("Penjualan terlihat turun, tetapi baru %d hari terbukti tersedia. Penurunan belum bisa dipastikan bukan karena stok.", cur.inDays)
+		}
+	case math.Abs(g) < 15 && ((cpcChange != nil && *cpcChange >= 20) || (priceTrend != nil && *priceTrend <= -5) || (margin != nil && *margin < 5)):
+		p.DemandStatus = ClassSaturated
+		p.ClassReason = "Pertumbuhan datar sementara biaya per klik naik, harga turun, atau margin tipis."
+	default:
+		p.DemandStatus = ClassStable
+		p.ClassReason = "Permintaan stabil pada hari-hari stok tersedia."
+	}
+
+	// Final status: catalog, then availability, then demand.
+	switch {
+	case r.status != "ACTIVE" || (r.listings == 0 && cur.units == 0 && !p.NeverSold):
+		p.Class = ClassDiscontinued
+		if r.status != "ACTIVE" {
+			p.ClassReason = "Produk dihentikan di katalog (" + r.status + ")."
+		} else {
+			p.ClassReason = "Tidak ada listing aktif di marketplace mana pun."
+		}
+	case av.Status == AvailOut:
+		p.Class = ClassOutOfStock
+		switch {
+		case av.DemandInStock != nil:
+			p.ClassReason = fmt.Sprintf("Stok habis. Permintaan saat stok tersedia %.2f unit/hari, jadi produk ini tidak bisa dijual meski masih dicari.", *av.DemandInStock)
+		default:
+			p.ClassReason = "Stok habis. Belum cukup data untuk mengukur permintaannya."
+		}
+		if av.LostRevenue > 0 {
+			p.ClassReason += fmt.Sprintf(" Perkiraan penjualan hilang %.0f unit (%s) selama %d hari stok habis.", av.LostUnits, formatRupiah(av.LostRevenue), cur.outDays)
+		}
+	case av.Status == AvailPartial && (p.DemandStatus == ClassHot || p.DemandStatus == ClassGrowing || p.DemandStatus == ClassStable || p.DemandStatus == ClassSeasonal):
+		p.Class = ClassLowStock
+		p.ClassReason = fmt.Sprintf("Masih ada %d unit, tetapi %d varian yang mencakup %.0f%% permintaan habis: %s.", r.stock, av.VariantsOut, *av.OutSharePct, outVariantNames(av.Variants))
+		if av.LostRevenue > 0 {
+			p.ClassReason += fmt.Sprintf(" Perkiraan penjualan hilang %s.", formatRupiah(av.LostRevenue))
+		}
+	case av.Status == AvailLow && (p.DemandStatus == ClassHot || p.DemandStatus == ClassGrowing || p.DemandStatus == ClassStable || p.DemandStatus == ClassSeasonal):
+		p.Class = ClassLowStock
+		p.ClassReason = fmt.Sprintf("Stok tinggal %d unit, cukup untuk %s, sementara permintaan %s.", r.stock, coverText(cover), strings.ToLower(classWords[p.DemandStatus]))
+	default:
+		p.Class = p.DemandStatus
+	}
+	if p.Class == ClassDead || p.Class == ClassDiscontinued || p.Class == ClassDormant {
+		p.Score = 0 // set below
+	}
+
+	// Score: demand first, then profit and availability risk. Revenue is not a part of it.
 	type part struct{ w, v float64 }
 	var parts []part
 	if growth != nil {
@@ -891,83 +1532,144 @@ func analyseProduct(rep ProductTrendReport, r *trendRaw, from, to, effFrom, prev
 	if margin != nil {
 		parts = append(parts, part{25, clamp((*margin+10)/50*100, 0, 100)})
 	}
-	parts = append(parts, part{10, velocityPercentile(velocity, velos)})
+	parts = append(parts, part{10, velocityPercentile(rate, velos)})
 	if conv != nil && medianConv > 0 {
 		parts = append(parts, part{10, 50 + 50*math.Tanh(*conv/medianConv-1)})
 	}
 	if cpcChange != nil {
 		parts = append(parts, part{5, 50 - 50*math.Tanh(*cpcChange/50)})
 	}
-	parts = append(parts, part{15, inventoryScore(r.stock, cur.units, cover)})
+	if v, ok := availabilityScore(av, cover, p.DemandStatus); ok {
+		parts = append(parts, part{15, v})
+	}
 	var sw, sv float64
 	for _, x := range parts {
 		sw += x.w
 		sv += x.w * x.v
 	}
-	// Few orders say little: pull the score towards the middle until there are ten.
-	p.Score = int(math.Round(50 + (sv/sw-50)*math.Min(1, cur.orders/10)))
-
-	// Classification.
-	g := 0.0
-	if growth != nil {
-		g = *growth
-	} else if momentum != nil {
-		g = *momentum * float64(curDays) / 7 / 2 // the change across half the window
+	orders := cur.orders
+	if orders == 0 && demandBefore != nil {
+		orders = float64(demandDays) * *demandBefore // sold before it ran out
 	}
-	mom := 0.0
-	if momentum != nil {
-		mom = *momentum
-	}
-	introduced := !r.first.IsZero() && to.Sub(r.first) < 21*24*time.Hour
-	// A product is dead after a month without a sale, whatever the period shown.
-	deadDays := rep.Period
-	if deadDays < 30 {
-		deadDays = 30
-	}
-	recentUnits := sumWindow(r, to.AddDate(0, 0, 1-deadDays), to).units
-	p.NeverSold = r.first.IsZero() && recentUnits == 0 && cur.units == 0 && prev.units == 0
-	switch {
-	case recentUnits == 0 || (velocity < 0.05 && g <= 0 && rep.Period >= 30):
-		p.Class = ClassDead
-	case cur.units == 0 && prev.units >= 3:
-		p.Class = ClassDeclining // it sold before, not in these days
-	case cur.units == 0:
-		p.Class = ClassStable // sells now and then: too little to read a trend
-	case seasonal:
-		p.Class = ClassSeasonal
-	case g >= 50 && mom >= 0 && (margin == nil || *margin > 0) && cur.units >= 10:
-		p.Class = ClassHot
-	case (g >= 15 || mom >= 10) && cur.units >= 5:
-		p.Class = ClassGrowing
-	case g <= -20 && mom <= 0:
-		p.Class = ClassDeclining
-	case math.Abs(g) < 15 && ((cpcChange != nil && *cpcChange >= 20) || (priceTrend != nil && *priceTrend <= -5) || (margin != nil && *margin < 5)):
-		p.Class = ClassSaturated
-	case g <= -20:
-		p.Class = ClassDeclining
-	default:
-		p.Class = ClassStable
-	}
-	if p.Class == ClassDead {
+	p.Score = int(math.Round(50 + (sv/sw-50)*math.Min(1, orders/10)))
+	switch p.Class {
+	case ClassDead, ClassDiscontinued:
 		p.Score = int(math.Min(float64(p.Score), 20))
+	case ClassDormant:
+		p.Score = int(math.Min(float64(p.Score), 35))
 	}
+
 	switch {
-	case introduced && p.Class != ClassDead:
+	case p.DemandStatus == ClassInsufficient || p.DemandStatus == ClassDormant || p.Class == ClassDiscontinued:
+		p.Stage = "" // not enough sales to place it
+	case introduced:
 		p.Stage = StageIntroduction
-	case p.Class == ClassHot || p.Class == ClassGrowing:
+	case p.DemandStatus == ClassHot || p.DemandStatus == ClassGrowing:
 		p.Stage = StageGrowth
-	case p.Class == ClassSaturated:
+	case p.DemandStatus == ClassSaturated:
 		p.Stage = StageSaturation
-	case p.Class == ClassDeclining || p.Class == ClassDead:
+	case p.DemandStatus == ClassDeclining || p.DemandStatus == ClassDead:
 		p.Stage = StageDecline
 	default:
 		p.Stage = StageMaturity
 	}
 
-	p.Forecast = forecast(r, velocity, momentum, cur, margin, to)
+	// The trend bends the forecast only once two weeks of availability back it.
+	forecastMomentum := momentum
+	if cur.inDays < minObservedDays || r.stock <= 0 {
+		forecastMomentum = nil
+	}
+	p.Forecast = forecast(r, rate, forecastMomentum, cur, margin, to)
+	if len(av.Variants) > 0 && variantReplenish > p.Forecast.RecommendStock {
+		p.Forecast.RecommendStock = variantReplenish // stock of other variants does not cover the ones that run out
+	}
+	av.Replenish = p.Forecast.RecommendStock // one figure for the page and the advice
 	p.Confidence, p.ConfidenceNote = trendConfidence(cur, curDays, rep.Period, margin != nil, cur.clicks >= 30, growth != nil)
-	p.Recommendation = recommend(p, margin, conv, medianConv, cover, cpcChange, priceTrend, cur)
+	if cur.unknownDays > 0 && curDays > 0 {
+		penalty := 20 * float64(cur.unknownDays) / float64(curDays)
+		p.Confidence = int(math.Max(0, math.Round(float64(p.Confidence)-penalty)))
+		p.ConfidenceNote += fmt.Sprintf("; %d hari tanpa data stok", cur.unknownDays)
+	}
+	if p.Class == ClassInsufficient {
+		p.Confidence = int(math.Min(float64(p.Confidence), 35))
+	}
+	p.Recommendation, p.Recovery = recommend(p, margin, conv, medianConv, cover, cpcChange, priceTrend, cur, trafficDrop, convDrop)
 	return p
+}
+
+func outVariantNames(vs []TrendVariant) string {
+	var names []string
+	for _, v := range vs {
+		if v.Status == AvailOut && v.SharePct > 0 && len(names) < 3 {
+			name := v.Name
+			if name == "" {
+				name = v.SKU
+			}
+			names = append(names, fmt.Sprintf("%s (%.0f%%)", name, v.SharePct))
+		}
+	}
+	return joinComma(names)
+}
+
+var classWords = map[string]string{
+	ClassHot: "Naik cepat", ClassGrowing: "Naik", ClassStable: "Stabil", ClassSeasonal: "Sedang musimnya",
+}
+
+func fmtCount(v float64) string { return fmt.Sprintf("%.0f", v) }
+
+func formatRupiah(v float64) string {
+	neg := v < 0
+	n := int64(math.Round(math.Abs(v)))
+	s := fmt.Sprintf("%d", n)
+	out := ""
+	for i, c := range s {
+		if i > 0 && (len(s)-i)%3 == 0 {
+			out += "."
+		}
+		out += string(c)
+	}
+	if neg {
+		return "-Rp" + out
+	}
+	return "Rp" + out
+}
+
+// trafficChange compares ad impressions per available day and ad conversion with the previous window (in %).
+func trafficChange(cur, prev windowSum) (traffic, conv *float64) {
+	if ca, pa := cur.availableDays(), prev.availableDays(); ca > 0 && pa > 0 && prev.impressions >= 500 {
+		v := (cur.impressions/float64(ca))/(prev.impressions/float64(pa))*100 - 100
+		traffic = &v
+	}
+	if cur.clicks >= 30 && prev.clicks >= 30 && prev.adOrders > 0 {
+		v := (cur.adOrders/cur.clicks)/(prev.adOrders/prev.clicks)*100 - 100
+		conv = &v
+	}
+	return
+}
+
+func availabilityScore(av *TrendAvailability, cover *float64, demand string) (float64, bool) {
+	switch {
+	case av.Status == AvailUnknown:
+		return 0, false
+	case av.Status == AvailOut && av.DemandInStock != nil:
+		return 35, true // sales lost while empty, but demand is there
+	case av.Status == AvailOut:
+		return 20, true
+	case demand == ClassDormant || demand == ClassDead:
+		return 10, true // money in goods nobody buys
+	case av.Status == AvailLow || av.Status == AvailPartial:
+		return 55, true
+	case cover == nil:
+		return 40, true
+	case *cover <= 60:
+		return 100, true
+	case *cover <= trendOverstock:
+		return 75, true
+	case *cover <= 180:
+		return 40, true
+	default:
+		return 20, true
+	}
 }
 
 func keys(m map[string]bool) []string {
@@ -1028,27 +1730,6 @@ func velocityLabel(v float64, sorted []float64) string {
 	}
 }
 
-func inventoryScore(stock int, units float64, cover *float64) float64 {
-	switch {
-	case stock > 0 && units == 0:
-		return 0 // money in goods nobody buys
-	case stock <= 0 && units > 0:
-		return 35 // sales lost while empty
-	case cover == nil:
-		return 40
-	case *cover < trendSafetyDays:
-		return 55
-	case *cover <= 60:
-		return 100
-	case *cover <= trendOverstock:
-		return 75
-	case *cover <= 180:
-		return 40
-	default:
-		return 20
-	}
-}
-
 func seasonalityIndex(r *trendRaw, to time.Time) (float64, bool) {
 	var total, thisMonth float64
 	months := map[string]float64{}
@@ -1067,13 +1748,26 @@ func seasonalityIndex(r *trendRaw, to time.Time) (float64, bool) {
 
 // forecast projects daily demand: recent days weigh more, the momentum bends it, capped.
 func forecast(r *trendRaw, velocity float64, momentum *float64, cur windowSum, margin *float64, to time.Time) TrendForecast {
-	recent := 0.0
-	for i := 0; i < 14; i++ {
-		if x := r.days[to.AddDate(0, 0, -i).Format("2006-01-02")]; x != nil {
-			recent += r.trendUnits(x.units)
+	// The latest 14 days the product could be bought: empty shelves are not low demand.
+	recent, seen := 0.0, 0.0
+	for i := 0; i < 60 && seen < 14; i++ {
+		d := to.AddDate(0, 0, -i)
+		k := d.Format("2006-01-02")
+		u := 0.0
+		if x := r.days[k]; x != nil {
+			u = r.trendUnits(x.units)
 		}
+		in, _, unknown := r.shares(d, k, u)
+		if in+unknown < 0.3 {
+			continue
+		}
+		recent += u
+		seen += in + unknown
 	}
-	base := 0.6*recent/14 + 0.4*velocity
+	base := velocity
+	if seen > 0 && r.stock > 0 {
+		base = 0.6*recent/seen + 0.4*velocity
+	}
 	m := 0.0
 	if momentum != nil {
 		m = *momentum / 100
@@ -1083,7 +1777,7 @@ func forecast(r *trendRaw, velocity float64, momentum *float64, cur windowSum, m
 		return math.Round(base*float64(days)*f*10) / 10
 	}
 	f := TrendForecast{Units7: horizon(7), Units30: horizon(30), Units90: horizon(90),
-		Method: "Rata-rata harian (14 hari terakhir 60%, periode 40%), disesuaikan dengan arah permintaan, dibatasi 0,3–2 kali."}
+		Method: "Rata-rata harian pada hari stok tersedia (14 hari terakhir 60%, periode 40%), disesuaikan dengan arah permintaan, dibatasi 0,3–2 kali."}
 	price := 0.0
 	if cur.units > 0 {
 		price = cur.revenue / cur.units
@@ -1156,21 +1850,21 @@ func pct(v *float64) string {
 	return fmt.Sprintf("%+.1f%%", *v)
 }
 
-func recommend(p TrendProduct, margin, conv *float64, medianConv float64, cover, cpcChange, priceTrend *float64, cur windowSum) TrendRecommendation {
+func recommend(p TrendProduct, margin, conv *float64, medianConv float64, cover, cpcChange, priceTrend *float64, cur windowSum, trafficDrop, convDrop *float64) (TrendRecommendation, *TrendRecovery) {
 	mt := p.Metrics
+	av := p.Availability
 	ind := []TrendIndicator{
-		{Name: "Pertumbuhan penjualan", Value: pct(mt.SalesGrowth.Value), Positive: mt.SalesGrowth.Value != nil && *mt.SalesGrowth.Value > 0},
+		{Name: "Ketersediaan stok", Value: availabilityText(av), Positive: av.Status == AvailIn},
+		{Name: "Permintaan saat stok ada", Value: demandText(av.DemandInStock), Positive: av.DemandInStock != nil && *av.DemandInStock > 0},
 		{Name: "Arah permintaan / minggu", Value: pct(mt.DemandMomentum.Value), Positive: mt.DemandMomentum.Value != nil && *mt.DemandMomentum.Value > 0},
+	}
+	if mt.SalesGrowth.Value != nil {
+		ind = append(ind, TrendIndicator{Name: "Pertumbuhan penjualan", Value: pct(mt.SalesGrowth.Value), Positive: *mt.SalesGrowth.Value > 0})
 	}
 	if margin != nil {
 		ind = append(ind, TrendIndicator{Name: "Margin bersih", Value: fmt.Sprintf("%.1f%%", *margin), Positive: *margin >= 10})
 	} else {
 		ind = append(ind, TrendIndicator{Name: "Margin bersih", Value: "HPP belum lengkap"})
-	}
-	if cover != nil {
-		ind = append(ind, TrendIndicator{Name: "Stok bertahan", Value: fmt.Sprintf("%.0f hari", *cover), Positive: *cover >= trendLeadDays && *cover <= trendOverstock})
-	} else {
-		ind = append(ind, TrendIndicator{Name: "Stok", Value: mt.InventoryHealth.Label})
 	}
 	if conv != nil {
 		ind = append(ind, TrendIndicator{Name: "Konversi iklan", Value: fmt.Sprintf("%.1f%%", *conv), Positive: medianConv > 0 && *conv >= medianConv})
@@ -1178,66 +1872,130 @@ func recommend(p TrendProduct, margin, conv *float64, medianConv float64, cover,
 	if cpcChange != nil {
 		ind = append(ind, TrendIndicator{Name: "Biaya per klik", Value: pct(cpcChange), Positive: *cpcChange < 0})
 	}
+	if av.LostRevenue > 0 {
+		ind = append(ind, TrendIndicator{Name: "Penjualan hilang (stok habis)", Value: formatRupiah(av.LostRevenue)})
+	}
 	roas := 0.0
 	if cur.spend > 0 {
 		roas = cur.revenue / cur.spend
 	}
 	breakEven := 0.0
 	if margin != nil && cur.revenue > 0 {
-		// margin before ads, for the ROAS at which ads stop paying
 		before := *margin/100 + settlement.AdsCost(cur.spend)/cur.revenue
 		if before > 0 {
 			breakEven = settlement.AdsCost(1) / before
 		}
 	}
-	growing := p.Class == ClassHot || p.Class == ClassGrowing
+	growing := p.DemandStatus == ClassHot || p.DemandStatus == ClassGrowing
+	enough := cur.orders >= 5 || (av.DemandInStock != nil && *av.DemandInStock >= 0.2)
 	rec := TrendRecommendation{Indicators: ind, Confidence: p.Confidence}
-	enough := cur.orders >= 5 // before spending on stock or ads
-	switch {
-	case p.Class == ClassDead && p.Stock > 0:
-		rec.Action, rec.Reason = ActStop, fmt.Sprintf("Tidak terjual di periode ini sementara %d unit masih di gudang. Habiskan stok dengan promo, lalu jangan beli lagi.", p.Stock)
-	case p.Class == ClassDead:
-		rec.Action, rec.Reason = ActStop, "Tidak ada penjualan dan tidak ada stok. Pertimbangkan menonaktifkan listing ini."
-	case p.Class == ClassDeclining && margin != nil && *margin < 0:
-		rec.Action, rec.Reason = ActStop, fmt.Sprintf("Penjualan turun dan setiap penjualan rugi (margin %.1f%%). Hentikan pembelian dan iklan.", *margin)
-	case p.Class == ClassDeclining || (cover != nil && *cover > trendOverstock && !growing):
-		rec.Action = ActReduce
-		if cover != nil && *cover > trendOverstock {
-			rec.Reason = fmt.Sprintf("Stok cukup untuk %.0f hari pada kecepatan sekarang. Kurangi pembelian berikutnya.", *cover)
-		} else {
-			rec.Reason = "Permintaan menurun dibanding periode sebelumnya. Kurangi pembelian supaya stok tidak menumpuk."
+	var recovery *TrendRecovery
+	set := func(action, reason string) { rec.Action, rec.Reason = action, reason }
+	recover := func(action, reason string) { recovery = &TrendRecovery{Action: action, Reason: reason} }
+
+	// Why a product with stock does not sell: exposure, listing or price.
+	diagnose := func() {
+		switch {
+		case cur.impressions == 0:
+			recover(RecAds, "Belum ada data tayangan karena produk tidak diiklankan. Coba iklan dengan anggaran kecil untuk mengukur minat pembeli.")
+		case trafficDrop != nil && *trafficDrop <= -25:
+			recover(RecAds, fmt.Sprintf("Tayangan per hari turun %.0f%%. Periksa anggaran, bid, dan kata kunci iklan.", -*trafficDrop))
+		case cur.impressions > 0 && cur.clicks/cur.impressions < 0.01:
+			recover(RecListing, fmt.Sprintf("Banyak dilihat (%.0f tayangan) tetapi jarang diklik. Perbaiki foto utama dan judul.", cur.impressions))
+		case priceTrend != nil && *priceTrend >= 5:
+			recover(RecPrice, fmt.Sprintf("Harga jual naik %.0f%% sejak periode sebelumnya. Tinjau harga terhadap pesaing.", *priceTrend))
+		case (convDrop != nil && *convDrop <= -25) || (conv != nil && medianConv > 0 && *conv < medianConv*0.7):
+			recover(RecListing, "Diklik tetapi jarang dibeli. Periksa harga, deskripsi, ulasan, dan variasi.")
+		default:
+			recover(RecPrice, "Bandingkan harga dan penawaran dengan produk sejenis di marketplace.")
 		}
-	case enough && growing && margin != nil && *margin >= 10 && (p.Stock <= 0 || (cover != nil && *cover < trendLeadDays+trendSafetyDays)):
-		rec.Action = ActBuyMore
-		rec.Reason = fmt.Sprintf("Permintaan naik dengan margin %.1f%%, tetapi stok hanya cukup %s. Tambah sekitar %d unit.", *margin, coverText(cover), p.Forecast.RecommendStock)
-	case enough && (growing || p.Class == ClassStable) && margin != nil && *margin >= 15 && cover != nil && *cover >= trendLeadDays && (cur.spend == 0 || roas > breakEven*1.2):
-		rec.Action = ActScaleAds
-		if cur.spend > 0 {
-			rec.Reason = fmt.Sprintf("Margin %.1f%% dan ROAS %.1fx di atas batas impas %.1fx, stok cukup. Iklan bisa ditambah bertahap.", *margin, roas, breakEven)
+	}
+
+	switch {
+	case p.Class == ClassDiscontinued:
+		set(ActStop, "Produk sudah tidak dijual. "+p.ClassReason)
+		if p.Stock > 0 {
+			recover(RecClearance, fmt.Sprintf("Masih ada %d unit di gudang: habiskan dengan promo atau bundling.", p.Stock))
+		}
+	case p.Class == ClassOutOfStock && av.DemandInStock != nil && *av.DemandInStock < 0.2:
+		set(ActMaintain, fmt.Sprintf("Stok habis dengan permintaan rendah (%.2f unit/hari saat stok ada). Isi ulang hanya bila produk ini tetap ingin dijual.", *av.DemandInStock))
+		recover(RecRestock, fmt.Sprintf("Bila tetap dijual, cukup isi %d unit.", av.Replenish))
+	case p.Class == ClassOutOfStock && av.DemandInStock != nil && (margin == nil || *margin >= 0):
+		set(ActBuyMore, fmt.Sprintf("Stok habis padahal permintaannya %.2f unit/hari. Isi ulang sekitar %d unit.", *av.DemandInStock, av.Replenish))
+		recover(RecRestock, fmt.Sprintf("Pesan %d unit untuk 14 hari pengiriman + 30 hari penjualan + 7 hari cadangan.", av.Replenish))
+	case p.Class == ClassOutOfStock && av.DemandInStock != nil:
+		set(ActOptimize, fmt.Sprintf("Stok habis, tetapi setiap penjualan rugi (margin %.1f%%). Perbaiki harga atau HPP sebelum mengisi ulang.", *margin))
+		recover(RecPrice, "Naikkan harga atau turunkan HPP sampai margin positif, baru isi ulang stok.")
+	case p.Class == ClassOutOfStock:
+		set(ActMaintain, "Stok habis dan permintaannya belum terukur. Isi sedikit untuk menguji pasar, atau biarkan.")
+	case p.Class == ClassLowStock && av.Status == AvailPartial && enough && (margin == nil || *margin >= 0):
+		set(ActBuyMore, fmt.Sprintf("Varian yang dicari pembeli habis: %s. Isi ulang varian itu, bukan menambah varian yang masih ada.", outVariantNames(av.Variants)))
+		recover(RecRestock, fmt.Sprintf("Pesan sekitar %d unit, dibagi per varian sesuai permintaannya (lihat tabel varian).", av.Replenish))
+	case p.Class == ClassLowStock && enough && (margin == nil || *margin >= 10):
+		set(ActBuyMore, fmt.Sprintf("Permintaan %s tetapi stok hanya cukup %s. Tambah sekitar %d unit sebelum habis.", strings.ToLower(classWords[p.DemandStatus]), coverText(cover), av.Replenish))
+		recover(RecRestock, fmt.Sprintf("Pesan %d unit sekarang agar tidak kehabisan.", av.Replenish))
+	case p.DemandStatus == ClassInsufficient:
+		set(ActMaintain, "Data belum cukup untuk menilai produk ini. "+p.ClassReason)
+	case p.DemandStatus == ClassSeasonalInactive:
+		set(ActMaintain, "Sedang di luar musimnya. Jangan tambah stok sekarang; siapkan untuk musim berikutnya.")
+		recover(RecSeasonal, "Aktifkan kembali iklan dan stok menjelang musimnya.")
+	case p.DemandStatus == ClassDead:
+		set(ActStop, p.ClassReason)
+		if p.Stock > 0 {
+			recover(RecClearance, fmt.Sprintf("Habiskan %d unit dengan diskon, bundling, atau voucher, lalu hentikan.", p.Stock))
 		} else {
-			rec.Reason = fmt.Sprintf("Margin %.1f%% dan stok cukup, tetapi belum diiklankan. Coba iklan dengan anggaran kecil.", *margin)
+			recover(RecDiscontinue, "Nonaktifkan listing dan jangan beli lagi.")
+		}
+	case p.DemandStatus == ClassDormant:
+		set(ActOptimize, p.ClassReason)
+		diagnose()
+	case p.DemandStatus == ClassDeclining && margin != nil && *margin < 0:
+		set(ActStop, fmt.Sprintf("Permintaan turun saat stok tersedia dan setiap penjualan rugi (margin %.1f%%). Hentikan pembelian dan iklan.", *margin))
+		if p.Stock > 0 {
+			recover(RecClearance, fmt.Sprintf("Habiskan %d unit tersisa.", p.Stock))
+		}
+	case p.DemandStatus == ClassDeclining:
+		set(ActReduce, p.ClassReason+" Kurangi pembelian berikutnya.")
+		diagnose()
+	case cover != nil && *cover > trendOverstock && !growing:
+		set(ActReduce, fmt.Sprintf("Stok cukup untuk %.0f hari pada permintaan sekarang. Kurangi pembelian berikutnya.", *cover))
+		if *cover > 180 {
+			recover(RecClearance, "Stok sangat berlebih: pertimbangkan promo untuk membebaskan modal.")
+		}
+	case enough && growing && margin != nil && *margin >= 10 && cover != nil && *cover < trendLeadDays+trendSafetyDays:
+		set(ActBuyMore, fmt.Sprintf("Permintaan naik dengan margin %.1f%%, stok cukup %s. Tambah sekitar %d unit.", *margin, coverText(cover), av.Replenish))
+		recover(RecRestock, fmt.Sprintf("Pesan %d unit.", av.Replenish))
+	case enough && (growing || p.DemandStatus == ClassStable || p.DemandStatus == ClassSeasonal) && margin != nil && *margin >= 15 && cover != nil && *cover >= trendLeadDays && (cur.spend == 0 || roas > breakEven*1.2):
+		if cur.spend > 0 {
+			set(ActScaleAds, fmt.Sprintf("Margin %.1f%% dan ROAS %.1fx di atas batas impas %.1fx, stok cukup. Iklan bisa ditambah bertahap.", *margin, roas, breakEven))
+		} else {
+			set(ActScaleAds, fmt.Sprintf("Margin %.1f%% dan stok cukup, tetapi belum diiklankan. Coba iklan dengan anggaran kecil.", *margin))
 		}
 	case margin == nil && cur.units > 0:
-		rec.Action, rec.Reason = ActOptimize, "Lengkapi HPP produk ini dulu: tanpa HPP, untung-ruginya tidak bisa dinilai."
-	case (margin != nil && *margin < 5) || p.Class == ClassSaturated || (conv != nil && medianConv > 0 && *conv < medianConv*0.7):
-		rec.Action = ActOptimize
-		switch {
-		case margin != nil && *margin < 5:
-			rec.Reason = fmt.Sprintf("Margin hanya %.1f%%. Tinjau harga, biaya iklan, atau HPP.", *margin)
-		case conv != nil && medianConv > 0 && *conv < medianConv*0.7:
-			rec.Reason = fmt.Sprintf("Konversi iklan %.1f%%, di bawah rata-rata toko %.1f%%. Perbaiki foto, judul, atau harga listing.", *conv, medianConv)
-		default:
-			rec.Reason = "Pasar mulai jenuh: biaya per klik naik atau harga turun sementara penjualan datar. Bedakan produk atau perbaiki listing."
+		set(ActOptimize, "Lengkapi HPP produk ini dulu: tanpa HPP, untung-ruginya tidak bisa dinilai.")
+	case margin != nil && *margin < 5:
+		set(ActOptimize, fmt.Sprintf("Margin hanya %.1f%%. Tinjau harga, biaya iklan, atau HPP.", *margin))
+		recover(RecPrice, "Naikkan harga bertahap atau turunkan biaya iklan sampai margin di atas 10%.")
+	case p.DemandStatus == ClassSaturated:
+		set(ActOptimize, p.ClassReason+" Bedakan produk atau perbaiki listing.")
+		if cpcChange != nil && *cpcChange >= 20 {
+			recover(RecAds, fmt.Sprintf("Biaya per klik naik %.0f%%: pindahkan anggaran ke kata kunci yang lebih spesifik.", *cpcChange))
+		} else {
+			recover(RecListing, "Tonjolkan pembeda produk di foto dan judul, atau buat bundling.")
 		}
+	case conv != nil && medianConv > 0 && *conv < medianConv*0.7:
+		set(ActOptimize, fmt.Sprintf("Konversi iklan %.1f%%, di bawah rata-rata toko %.1f%%.", *conv, medianConv))
+		recover(RecListing, "Perbaiki foto, judul, dan deskripsi listing.")
 	case !enough && cur.units > 0:
-		rec.Action, rec.Reason = ActMaintain, fmt.Sprintf("Baru %d pesanan di periode ini: terlalu sedikit untuk menambah stok atau iklan. Pantau dulu.", int(cur.orders))
+		set(ActMaintain, fmt.Sprintf("Baru %d pesanan di periode ini: terlalu sedikit untuk menambah stok atau iklan. Pantau dulu.", int(cur.orders)))
 	default:
-		rec.Action, rec.Reason = ActMaintain, "Penjualan, margin, dan stok dalam kondisi wajar. Pertahankan."
+		set(ActMaintain, "Penjualan, margin, dan stok dalam kondisi wajar. Pertahankan.")
 	}
+
 	switch {
-	case p.Confidence < 40 || (margin != nil && *margin < 0) || p.Class == ClassDead:
+	case p.Confidence < 40 || (margin != nil && *margin < 0) || p.Class == ClassDead || p.Class == ClassOutOfStock:
 		rec.Risk = "HIGH"
-	case p.Confidence < 70 || p.Class == ClassDeclining || p.Class == ClassSaturated || (cover != nil && (*cover < trendSafetyDays || *cover > trendOverstock)):
+	case p.Confidence < 70 || p.Class == ClassDeclining || p.Class == ClassSaturated || p.Class == ClassLowStock || p.Class == ClassDormant:
 		rec.Risk = "MEDIUM"
 	default:
 		rec.Risk = "LOW"
@@ -1250,16 +2008,40 @@ func recommend(p TrendProduct, margin, conv *float64, medianConv float64, cover,
 	case ActReduce:
 		rec.RiskNote = "Terlalu sedikit stok bisa membuat penjualan hilang bila permintaan pulih."
 	case ActStop:
-		rec.RiskNote = "Pastikan bukan karena stok kosong, listing nonaktif, atau musim sepi."
+		rec.RiskNote = "Pastikan produk benar-benar tersedia dan listing aktif sebelum menghentikannya."
 	case ActOptimize:
 		rec.RiskNote = "Perubahan harga atau listing butuh 1–2 minggu sebelum hasilnya terlihat."
 	default:
-		rec.RiskNote = "Tetap pantau stok dan biaya iklan."
+		rec.RiskNote = "Tetap pantau stok dan permintaan."
 	}
 	if p.Confidence < 40 {
 		rec.RiskNote = "Data masih sedikit, perlakukan sebagai indikasi awal. " + rec.RiskNote
 	}
-	return rec
+	return rec, recovery
+}
+
+func availabilityText(av TrendAvailability) string {
+	switch av.Status {
+	case AvailOut:
+		return "Habis"
+	case AvailLow:
+		return fmt.Sprintf("Menipis (%d unit)", av.CurrentStock)
+	case AvailPartial:
+		return fmt.Sprintf("%d dari %d varian habis", av.VariantsOut, av.VariantsTotal)
+	case AvailUnknown:
+		return "Tidak diketahui"
+	}
+	if av.RatePct != nil {
+		return fmt.Sprintf("Tersedia (%.0f%% hari)", *av.RatePct)
+	}
+	return fmt.Sprintf("Tersedia (%d unit)", av.CurrentStock)
+}
+
+func demandText(v *float64) string {
+	if v == nil {
+		return "Belum terukur"
+	}
+	return fmt.Sprintf("%.2f unit/hari", *v)
 }
 
 func coverText(cover *float64) string {

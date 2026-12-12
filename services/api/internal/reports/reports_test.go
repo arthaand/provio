@@ -158,7 +158,7 @@ func TestRender(t *testing.T) {
 	if strings.Contains(msg.HTML, "<script>") {
 		t.Error("merchant name is not escaped")
 	}
-	for _, want := range []string{"Rp1.000.000", "&#43;25,0%", "−Rp200.000", "Ringkasan Bisnis", "Ringkasan Laba Rugi (P&amp;L)", "Laba Bersih Operasional", "3 SKU terjual belum punya HPP", "Tidak ada penjualan pada periode ini."} {
+	for _, want := range []string{"Rp1.000.000", "&#43;25,0%", "−Rp200.000", "Ringkasan Bisnis", "Finance Summary", "Laba Bersih Operasional", "3 SKU terjual belum punya HPP", "Tidak ada penjualan pada periode ini."} {
 		if !strings.Contains(msg.HTML, want) {
 			t.Errorf("html misses %q", want)
 		}
@@ -224,5 +224,40 @@ func TestProductProfitability(t *testing.T) {
 	d.products = nil
 	if msg, err = render(buildView(c, d, "Toko", "Semua toko", "https://example.com", false)); err != nil || !strings.Contains(msg.HTML, noProductSales) {
 		t.Errorf("no sales: %v", err)
+	}
+}
+
+func TestProductProfitLists(t *testing.T) {
+	d := &data{period: Period{To: time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC)}, lossDays: 3,
+		finProducts: []finance.ProductCost{
+			{ProductName: "A", Profit: 500}, {ProductName: "B", Profit: -300}, {ProductName: "C", Profit: 900},
+			{ProductName: "D", Profit: -50}, {ProductName: "E", Profit: 0},
+		},
+		lossStreaks: []lossStreak{{Name: "B", Loss: 700, Days: 3}},
+	}
+	top := itemByKey["growth.top_profit"].list(d)
+	if len(top.Rows) != 2 || top.Rows[0].Text != "C" || top.Rows[0].Value != "Rp900" || top.Rows[0].Detail != "" {
+		t.Errorf("top profit %+v", top.Rows)
+	}
+	loss := itemByKey["growth.loss_products"].list(d)
+	if len(loss.Rows) != 2 || loss.Rows[0].Text != "B" || loss.Rows[0].Value != "−Rp300" || !strings.Contains(loss.Note, "2 produk rugi, total −Rp350") {
+		t.Errorf("loss %+v %q", loss.Rows, loss.Note)
+	}
+	streak := itemByKey["growth.loss_streak"].list(d)
+	if streak.Title != "Alert: Rugi 3 Hari Berturut-turut" || len(streak.Rows) != 1 || streak.Rows[0].Value != "−Rp700" {
+		t.Errorf("streak %q %+v", streak.Title, streak.Rows)
+	}
+	d.lossStreaks = nil
+	if e := itemByKey["growth.loss_streak"].list(d); len(e.Rows) != 0 || !strings.Contains(e.Empty, "3 hari berturut-turut") {
+		t.Errorf("empty streak %+v", e)
+	}
+	c := validConfig()
+	c.LossStreakDays = 1
+	if _, err := c.normalized(); err == nil {
+		t.Error("a 1-day streak is accepted")
+	}
+	c.LossStreakDays = 0
+	if got, err := c.normalized(); err != nil || got.LossStreakDays != 3 {
+		t.Errorf("default streak %d, %v", got.LossStreakDays, err)
 	}
 }

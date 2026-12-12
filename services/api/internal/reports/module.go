@@ -77,12 +77,12 @@ func (m *Module) SetMailer(x Mailer) { m.mailer = x }
 
 const configSelect = `
 	SELECT r.id::text, r.merchant_id::text, r.name, r.enabled, r.frequency, r.send_hour, r.weekday, r.store_ids::text[], r.product_ids::text[], r.items, r.recipients,
-	       r.active_since, r.updated_at, COALESCE(u.email, '')
+	       r.loss_streak_days, r.active_since, r.updated_at, COALESCE(u.email, '')
 	FROM identity.business_reports r LEFT JOIN identity.users u ON u.id = r.updated_by`
 
 func scanConfig(row pgx.CollectableRow) (c SavedConfig, err error) {
 	err = row.Scan(&c.ID, &c.merchantID, &c.Name, &c.Enabled, &c.Frequency, &c.SendHour, &c.Weekday, &c.StoreIDs, &c.ProductIDs, &c.Items, &c.Recipients,
-		&c.activeSince, &c.UpdatedAt, &c.UpdatedBy)
+		&c.LossStreakDays, &c.activeSince, &c.UpdatedAt, &c.UpdatedBy)
 	return c, err
 }
 
@@ -207,11 +207,11 @@ func (m *Module) Save(ctx context.Context, merchantID, actorID string, c Config)
 	}
 	if id == "" {
 		err = m.pool.QueryRow(ctx, `
-			INSERT INTO identity.business_reports (id, merchant_id, name, enabled, frequency, send_hour, weekday, store_ids, items, recipients, updated_by, product_ids)
-			SELECT gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7::uuid[], $8, $9, NULLIF($10, '')::uuid, $12::uuid[]
+			INSERT INTO identity.business_reports (id, merchant_id, name, enabled, frequency, send_hour, weekday, store_ids, items, recipients, updated_by, product_ids, loss_streak_days)
+			SELECT gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7::uuid[], $8, $9, NULLIF($10, '')::uuid, $12::uuid[], $13
 			WHERE (SELECT COUNT(*) FROM identity.business_reports WHERE merchant_id = $1) < $11
 			RETURNING id::text`,
-			merchantID, c.Name, c.Enabled, c.Frequency, c.SendHour, c.Weekday, c.StoreIDs, c.Items, c.Recipients, actorID, maxReports, c.ProductIDs).Scan(&id)
+			merchantID, c.Name, c.Enabled, c.Frequency, c.SendHour, c.Weekday, c.StoreIDs, c.Items, c.Recipients, actorID, maxReports, c.ProductIDs, c.LossStreakDays).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return "", invalid("maksimal %d laporan", maxReports)
 		}
@@ -219,11 +219,11 @@ func (m *Module) Save(ctx context.Context, merchantID, actorID string, c Config)
 		// A new schedule starts now; it never sends a slot that already passed.
 		err = m.pool.QueryRow(ctx, `
 			UPDATE identity.business_reports SET name = $3, enabled = $4, frequency = $5, send_hour = $6, weekday = $7,
-			       store_ids = $8::uuid[], items = $9, recipients = $10, product_ids = $12::uuid[], updated_by = NULLIF($11, '')::uuid, updated_at = now(),
+			       store_ids = $8::uuid[], items = $9, recipients = $10, product_ids = $12::uuid[], loss_streak_days = $13, updated_by = NULLIF($11, '')::uuid, updated_at = now(),
 			       active_since = CASE WHEN (enabled, frequency, send_hour, weekday) IS DISTINCT FROM ($4::bool, $5::varchar, $6::smallint, $7::smallint)
 			                           THEN now() ELSE active_since END
 			WHERE merchant_id = $1 AND id::text = $2 RETURNING id::text`,
-			merchantID, id, c.Name, c.Enabled, c.Frequency, c.SendHour, c.Weekday, c.StoreIDs, c.Items, c.Recipients, actorID, c.ProductIDs).Scan(&id)
+			merchantID, id, c.Name, c.Enabled, c.Frequency, c.SendHour, c.Weekday, c.StoreIDs, c.Items, c.Recipients, actorID, c.ProductIDs, c.LossStreakDays).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return "", repositories.ErrNotFound
 		}
@@ -284,7 +284,7 @@ func (m *Module) build(ctx context.Context, merchantID string, c Config, p Perio
 	if len(c.ProductIDs) > 0 && len(ids) == 0 {
 		return Message{}, invalid("semua produk pada laporan ini sudah dihapus; pilih produk lain")
 	}
-	d, err := m.load(ctx, merchantID, c.StoreIDs, ids, p, dateOf(now), need)
+	d, err := m.load(ctx, merchantID, c.StoreIDs, ids, p, dateOf(now), need, c.LossStreakDays)
 	if err != nil {
 		return Message{}, err
 	}

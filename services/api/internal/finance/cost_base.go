@@ -111,3 +111,33 @@ func (c *costBase) ofOrder(store string, net float64) (perOrder, total float64) 
 	}
 	return perOrder, total
 }
+
+// periodCost is what Cost Management costs over the period for the given sales: the
+// costs per order and per net sales of those orders, and the fixed costs and expenses
+// in full. perOrder is the part charged per order.
+func (c *costBase) periodCost(sales map[string]*storeSales) (perOrder, total float64) {
+	if c == nil {
+		return 0, 0
+	}
+	for store, r := range c.rules {
+		s := salesOf(sales, store)
+		perOrder += r.perOrder * s.orders
+		total += r.perOrder*s.orders + r.percentage*s.net + r.shared
+	}
+	return perOrder, total
+}
+
+// parts splits what Cost Management costs for the sales into the costs per order, the
+// costs per net sales and the fixed costs and expenses of the period.
+func (c *costBase) parts(sales map[string]*storeSales) (perOrder, percentage, fixed float64) {
+	if c == nil {
+		return 0, 0, 0
+	}
+	for store, r := range c.rules {
+		s := salesOf(sales, store)
+		perOrder += r.perOrder * s.orders
+		percentage += r.percentage * s.net
+		fixed += r.shared
+	}
+	return perOrder, percentage, fixed
+}

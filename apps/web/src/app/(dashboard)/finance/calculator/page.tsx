@@ -39,6 +39,181 @@ type ProductCostRow = {
 
 type ScenarioKey = "base" | "optimis" | "pesimis";
 
+/** Rates of the last 30 days from PROViO Finance (GET /api/v1/finance/calculator-defaults). */
+type CalcRates = {
+  commission: number;
+  service: number;
+  transaction: number;
+  affiliate: number;
+  program: number;
+  tax: number;
+  voucher: number;
+  other: number;
+  processing_per_order: number;
+  shipping_per_order: number;
+  return_shipping_per_order: number;
+  units_per_order: number;
+  roas: number;
+  price: number;
+  units: number;
+  hpp: number;
+};
+type CalcDefaults = {
+  from: string;
+  to: string;
+  store: CalcRates;
+  product: CalcRates | null;
+  costs: { per_order: number; percentage: number; fixed_per_month: number; units_per_month: number; orders_per_month: number };
+  ppn: number;
+};
+
+/** Everything a sale is charged with, as PROViO Finance charges an order. Percentages are 0–100. */
+type FinanceModel = {
+  commission: number;
+  service: number;
+  transaction: number;
+  affiliate: number;
+  program: number;
+  tax: number;
+  voucher: number;
+  other: number;
+  processing: number; // Shopee, per order
+  shipping: number; // shipping the seller bears, per order
+  returnShipping: number; // per order
+  roas: number; // ROAS as Shopee shows it (before PPN), 0 = no ads
+  opsPerOrder: number; // Cost Management per order
+  opsPct: number; // Cost Management % of net sales
+  fixedPerMonth: number; // fixed costs and posted expenses per month
+  unitsPerMonth: number; // units sold per month, to share the fixed costs
+};
+
+const PPN = 0.11; // on ad spend
+
+const pct = (m: FinanceModel) => (m.commission + m.service + m.transaction + m.affiliate + m.program + m.tax + m.voucher + m.other) / 100;
+const perOrderFees = (m: FinanceModel) => m.processing + m.shipping + m.returnShipping;
+
+/**
+ * Profit of selling `units` at `price` (net sales per unit) with `hpp` per unit, orders of
+ * `unitsPerOrder`: net sales − HPP − Shopee deductions − ads with PPN − Cost Management −
+ * share of the fixed costs. Same as /finance (services/api/internal/finance/calculator_test.go).
+ */
+function financeCalc(m: FinanceModel, price: number, hpp: number, units: number, unitsPerOrder: number) {
+  const revenue = price * units;
+  const orders = units / Math.max(1, unitsPerOrder);
+  const feesPct = revenue * pct(m);
+  const feesOrder = orders * perOrderFees(m);
+  const marketplace = feesPct + feesOrder;
+  const adsNet = m.roas > 0 ? revenue / m.roas : 0;
+  const ads = adsNet * (1 + PPN);
+  const opsOrder = orders * m.opsPerOrder;
+  const opsPct = revenue * (m.opsPct / 100);
+  const fixed = m.unitsPerMonth > 0 ? (m.fixedPerMonth / m.unitsPerMonth) * units : 0;
+  const cogs = hpp * units;
+  const total = cogs + marketplace + ads + opsOrder + opsPct + fixed;
+  const profit = revenue - total;
+  return {
+    revenue,
+    orders,
+    cogs,
+    marketplace,
+    commission: revenue * (m.commission / 100),
+    service: revenue * (m.service / 100),
+    transaction: revenue * (m.transaction / 100),
+    affiliate: revenue * (m.affiliate / 100),
+    program: revenue * (m.program / 100),
+    tax: revenue * (m.tax / 100),
+    voucher: revenue * (m.voucher / 100),
+    other: revenue * (m.other / 100),
+    processing: orders * m.processing,
+    shipping: orders * m.shipping,
+    returnShipping: orders * m.returnShipping,
+    ads,
+    adsTax: adsNet * PPN,
+    opsOrder,
+    opsPct,
+    fixed,
+    total,
+    profit,
+    margin: revenue > 0 ? (profit / revenue) * 100 : 0,
+    roi: total > 0 ? (profit / total) * 100 : 0,
+  };
+}
+
+/** Lowest net price per unit that leaves `margin`% after every cost (ads follow the price at the same ROAS). */
+function priceForMargin(m: FinanceModel, hpp: number, unitsPerOrder: number, margin: number) {
+  const perUnit = hpp + (perOrderFees(m) + m.opsPerOrder) / Math.max(1, unitsPerOrder) + (m.unitsPerMonth > 0 ? m.fixedPerMonth / m.unitsPerMonth : 0);
+  const share = 1 - pct(m) - m.opsPct / 100 - (m.roas > 0 ? (1 + PPN) / m.roas : 0) - margin / 100;
+  return share > 0 ? Math.ceil(perUnit / share) : 0;
+}
+
+/** ROAS (as Shopee shows it) at which the profit is zero. */
+function breakEvenROAS(m: FinanceModel, price: number, hpp: number, unitsPerOrder: number) {
+  if (price <= 0) return 0;
+  const perUnit = hpp + (perOrderFees(m) + m.opsPerOrder) / Math.max(1, unitsPerOrder) + (m.unitsPerMonth > 0 ? m.fixedPerMonth / m.unitsPerMonth : 0);
+  const left = 1 - pct(m) - m.opsPct / 100 - perUnit / price;
+  return left > 0 ? (1 + PPN) / left : 0;
+}
+
+const EMPTY_MODEL: FinanceModel = {
+  commission: 0,
+  service: 0,
+  transaction: 0,
+  affiliate: 0,
+  program: 0,
+  tax: 0,
+  voucher: 0,
+  other: 0,
+  processing: 0,
+  shipping: 0,
+  returnShipping: 0,
+  roas: 0,
+  opsPerOrder: 0,
+  opsPct: 0,
+  fixedPerMonth: 0,
+  unitsPerMonth: 0,
+};
+
+const r2 = (v: number) => Math.round(v * 100) / 100;
+
+/** The marketplace fees of a sale under the names /finance gives them (finance/page.tsx orderFees). */
+function marketplaceLines(c: ReturnType<typeof financeCalc>) {
+  return [
+    { label: "Biaya Administrasi", value: c.commission },
+    { label: "Biaya Layanan (program)", value: c.service },
+    { label: "Biaya Transaksi (pembayaran)", value: c.transaction },
+    { label: "Ongkir ditanggung seller", value: c.shipping },
+    { label: "Ongkir Retur", value: c.returnShipping },
+    { label: "Komisi Affiliate", value: c.affiliate },
+    { label: "Program Hemat Biaya Kirim", value: c.program },
+    { label: "Proses Pesanan", value: c.processing },
+    { label: "Pajak", value: c.tax },
+    { label: "Voucher Toko", value: c.voucher },
+    { label: c.other < 0 ? "Kompensasi & penyesuaian" : "Biaya Lainnya", value: c.other },
+  ].filter((f) => Math.abs(f.value) >= 1);
+}
+
+/** The calculator's parameters from Finance rates. */
+function modelFrom(rates: CalcRates, d: CalcDefaults): FinanceModel {
+  return {
+    commission: r2(rates.commission * 100),
+    service: r2(rates.service * 100),
+    transaction: r2(rates.transaction * 100),
+    affiliate: r2(rates.affiliate * 100),
+    program: r2(rates.program * 100),
+    tax: r2((rates.tax ?? 0) * 100),
+    voucher: r2((rates.voucher ?? 0) * 100),
+    other: r2(rates.other * 100),
+    processing: Math.round(rates.processing_per_order),
+    shipping: Math.round(rates.shipping_per_order),
+    returnShipping: Math.round(rates.return_shipping_per_order ?? 0),
+    roas: r2(rates.roas),
+    opsPerOrder: Math.round(d.costs.per_order),
+    opsPct: r2(d.costs.percentage * 100),
+    fixedPerMonth: Math.round(d.costs.fixed_per_month),
+    unitsPerMonth: Math.round(d.costs.units_per_month),
+  };
+}
+
 const fmtNum = (n: number) => Math.round(n || 0).toLocaleString("id-ID");
 const fmtPct = (n: number) => (Number.isFinite(n) ? n : 0).toFixed(2);
 
@@ -135,9 +310,7 @@ export default function FinanceProfitCalculatorPage() {
 
   const [bulkMarkup, setBulkMarkup] = useState(50);
   const [bulkQty, setBulkQty] = useState(100);
-  const [bulkBiayaPesanan, setBulkBiayaPesanan] = useState(1250);
   const [bulkIklan, setBulkIklan] = useState(0);
-  const [bulkOps, setBulkOps] = useState(0);
 
   const fetchVariations = useCallback(() => {
     setVLoading(true);
@@ -205,33 +378,10 @@ export default function FinanceProfitCalculatorPage() {
       iklan: bulkIklan,
     };
     const hj = itemInputs.hargaJual;
-    const q = bulkQty;
     const ik = itemInputs.iklan ?? bulkIklan;
-    const op = bulkOps;
-
-    const rev = hj * q;
-    const totalCogs = (item.cogs || 0) * q;
-    const adminF = rev * (item.admin_fee_pct || 0);
-    const promoF = rev * (item.promo_service_fee_pct || 0);
-    const ongkirF = rev * (item.free_shipping_service_fee_pct || 0);
-    const processingF = bulkBiayaPesanan * q;
-    const totalIklan = hj * (ik / 100) * q;
-    const totalOps = op * q;
-
-    const totalBiaya = totalCogs + adminF + promoF + ongkirF + processingF + totalIklan + totalOps;
-    const profit = rev - totalBiaya;
-    const margin = rev > 0 ? (profit / rev) * 100 : 0;
-    const roi = totalBiaya > 0 ? (profit / totalBiaya) * 100 : 0;
-
-    return {
-      hargaJual: hj,
-      iklan: ik,
-      revenue: rev,
-      totalBiaya,
-      profit,
-      margin,
-      roi,
-    };
+    // Same charges as the single SKU (Finance rates); ads as a share of sales instead of a ROAS.
+    const c = financeCalc({ ...model, roas: ik > 0 ? 100 / ik : 0 }, hj, item.cogs || 0, bulkQty, unitsPerOrder);
+    return { hargaJual: hj, iklan: ik, revenue: c.revenue, totalBiaya: c.total, profit: c.profit, margin: c.margin, roi: c.roi };
   }
 
   // ---- Single SKU Autocomplete & Simulation State ----
@@ -243,14 +393,12 @@ export default function FinanceProfitCalculatorPage() {
 
   const [hargaJual, setHargaJual] = useState(0);
   const [hargaCogs, setHargaCogs] = useState(0);
-  const [minQty, setMinQty] = useState(1);
+  const [unitsPerOrder, setUnitsPerOrder] = useState(1);
   const [qty, setQty] = useState(100);
-  const [biayaAdmin, setBiayaAdmin] = useState(0);
-  const [biayaPromo, setBiayaPromo] = useState(0);
-  const [biayaOngkir, setBiayaOngkir] = useState(0);
-  const [biayaIklan, setBiayaIklan] = useState(0);
-  const [biayaPesanan, setBiayaPesanan] = useState(0);
-  const [biayaOps, setBiayaOps] = useState(0);
+  const [model, setModel] = useState<FinanceModel>(EMPTY_MODEL);
+  const setM = (k: keyof FinanceModel) => (v: number) => setModel((prev) => ({ ...prev, [k]: v }));
+  const [defaults, setDefaults] = useState<CalcDefaults | null>(null);
+  const [ratesSource, setRatesSource] = useState<"store" | "product" | "manual">("store");
   const [targetMargin, setTargetMargin] = useState(20);
   const [scenario, setScenario] = useState<ScenarioKey>("base");
 
@@ -279,8 +427,43 @@ export default function FinanceProfitCalculatorPage() {
     return () => clearTimeout(timer);
   }, [searchQuery, authFetch]);
 
+  // Start from the store's own rates of the last 30 days.
+  useEffect(() => {
+    let alive = true;
+    authFetch("/api/v1/finance/calculator-defaults")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((d: CalcDefaults | null) => {
+        if (!alive || !d) return;
+        setDefaults(d);
+        setModel(modelFrom(d.store, d));
+        if (d.store.units_per_order > 0) setUnitsPerOrder(r2(d.store.units_per_order));
+        setRatesSource("store");
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [authFetch]);
+
+  async function loadProductRates(sku: string) {
+    try {
+      const res = await authFetch(`/api/v1/finance/calculator-defaults?sku=${encodeURIComponent(sku)}`);
+      if (!res.ok) return;
+      const d: CalcDefaults = await res.json();
+      setDefaults(d);
+      const rates = d.product ?? d.store;
+      setModel(modelFrom(rates, d));
+      if (rates.units_per_order > 0) setUnitsPerOrder(r2(rates.units_per_order));
+      if (d.product && d.product.price > 0) setHargaJual(d.product.price);
+      setRatesSource(d.product ? "product" : "store");
+    } catch {
+      /* keep the current rates */
+    }
+  }
+
   function selectProduct(prod: ProductCostRow) {
     setSelectedProduct(prod);
+    if (prod.variation_sku) void loadProductRates(prod.variation_sku);
     setSearchQuery(prod.name);
     setShowDropdown(false);
     if (prod.cogs !== undefined && prod.cogs !== null) {
@@ -288,15 +471,6 @@ export default function FinanceProfitCalculatorPage() {
       if (hargaJual === 0 && prod.cogs > 0) {
         setHargaJual(Math.round(prod.cogs * 1.5));
       }
-    }
-    if (prod.admin_fee_pct !== undefined && prod.admin_fee_pct !== null) {
-      setBiayaAdmin(Math.round(prod.admin_fee_pct * 100 * 100) / 100);
-    }
-    if (prod.promo_service_fee_pct !== undefined && prod.promo_service_fee_pct !== null) {
-      setBiayaPromo(Math.round(prod.promo_service_fee_pct * 100 * 100) / 100);
-    }
-    if (prod.free_shipping_service_fee_pct !== undefined && prod.free_shipping_service_fee_pct !== null) {
-      setBiayaOngkir(Math.round(prod.free_shipping_service_fee_pct * 100 * 100) / 100);
     }
   }
 
@@ -309,36 +483,34 @@ export default function FinanceProfitCalculatorPage() {
   const scenarioMultiplier: Record<ScenarioKey, number> = { base: 1, optimis: 1.2, pesimis: 0.8 };
   const scenarioQty = Math.max(1, Math.round(qty * scenarioMultiplier[scenario]));
 
-  const revenue = hargaJual * scenarioQty;
-  const totalCogs = hargaCogs * scenarioQty;
-  const adminFee = revenue * (biayaAdmin / 100);
-  const promoFee = revenue * (biayaPromo / 100);
-  const ongkirFee = revenue * (biayaOngkir / 100);
-  const totalIklan = biayaIklan * scenarioQty;
-  const totalPesanan = biayaPesanan * (scenarioQty / Math.max(1, minQty));
-  const totalOps = biayaOps * scenarioQty;
-  const totalBiaya = totalCogs + adminFee + promoFee + ongkirFee + totalIklan + totalPesanan + totalOps;
-  const profit = revenue - totalBiaya;
-  const marginPct = revenue > 0 ? (profit / revenue) * 100 : 0;
-  const roi = totalBiaya > 0 ? (profit / totalBiaya) * 100 : 0;
-  const roas = totalIklan > 0 ? revenue / totalIklan : 0;
+  const calc = financeCalc(model, hargaJual, hargaCogs, scenarioQty, unitsPerOrder);
+  const revenue = calc.revenue;
+  const totalCogs = calc.cogs;
+  const totalIklan = calc.ads;
+  const totalBiaya = calc.total;
+  const profit = calc.profit;
+  const marginPct = calc.margin;
+  const roi = calc.roi;
+  const roas = model.roas;
   const returnOnCogs = totalCogs > 0 ? (profit / totalCogs) * 100 : 0;
-
-  const totalPlatformPct = biayaAdmin + biayaPromo + biayaOngkir;
-  const ratePlatform = totalPlatformPct / 100;
-  const fixedCostPerUnit = hargaCogs + biayaIklan + biayaOps + biayaPesanan / Math.max(1, minQty);
-  const divisor = 1 - ratePlatform - targetMargin / 100;
-  const hargaTargetMargin = divisor > 0 ? Math.ceil(fixedCostPerUnit / divisor) : 0;
+  const totalPlatformPct = pct(model) * 100;
+  const hargaTargetMargin = priceForMargin(model, hargaCogs, unitsPerOrder, targetMargin);
+  const roasImpas = breakEvenROAS(model, hargaJual, hargaCogs, unitsPerOrder);
 
   const costBars = [
-    { label: "HPP / Harga Pokok (COGS)", value: totalCogs, barClass: "bg-[#0F172A]" },
-    { label: "Biaya Admin Marketplace", value: adminFee, barClass: "bg-[#0284C7]" },
-    { label: "Biaya Layanan Promo", value: promoFee, barClass: "bg-[#D97706]" },
-    { label: "Subsidi Gratis Ongkir", value: ongkirFee, barClass: "bg-[#7C3AED]" },
-    { label: "Alokasi Biaya Iklan", value: totalIklan, barClass: "bg-[#DC2626]" },
-    { label: "Biaya Proses per Pesanan", value: totalPesanan, barClass: "bg-[#DB2777]" },
-    { label: "Biaya Operasional Internal", value: totalOps, barClass: "bg-[#059669]" },
+    { label: "HPP (Modal)", value: calc.cogs, barClass: "bg-[#0F172A]" },
+    {
+      label: "Biaya marketplace",
+      value: calc.marketplace,
+      barClass: "bg-[#0284C7]",
+      subs: marketplaceLines(calc),
+    },
+    { label: `Iklan (termasuk PPN 11% ${formatIDR(calc.adsTax)})`, value: calc.ads, barClass: "bg-[#DC2626]" },
+    { label: "Cost Management per pesanan", value: calc.opsOrder, barClass: "bg-[#DB2777]" },
+    { label: "Cost Management % penjualan", value: calc.opsPct, barClass: "bg-[#D97706]" },
+    { label: "Bagian biaya tetap & pengeluaran", value: calc.fixed, barClass: "bg-[#059669]" },
   ].map((c) => ({
+    subs: [] as { label: string; value: number }[],
     ...c,
     pct: totalBiaya > 0 ? (c.value / totalBiaya) * 100 : 0,
   }));
@@ -546,12 +718,13 @@ export default function FinanceProfitCalculatorPage() {
                         <button
                           type="button"
                           onClick={() => {
-                            setBiayaIklan(Math.round(calcResult));
+                            setModel((prev) => ({ ...prev, roas: Math.round(calcResult * 100) / 100 }));
+                            setRatesSource("manual");
                             setShowMiniCalc(false);
                           }}
                           className="rounded-lg bg-[#FFFBEB] py-1 text-[11px] font-semibold text-[#B45309] hover:bg-[#FEF3C7]"
                         >
-                          Salin ke Biaya Iklan / Unit
+                          Salin ke ROAS Iklan
                         </button>
                       </div>
                     )}
@@ -631,10 +804,10 @@ export default function FinanceProfitCalculatorPage() {
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <CalcField
-                    label="Harga Jual / Unit"
+                    label="Harga Jual Bersih / Unit"
                     value={hargaJual}
                     onChange={setHargaJual}
-                    hint="Harga jual bersih ke pembeli"
+                    hint="Setelah diskon penjual, seperti Penjualan Bersih di Finance"
                   />
                   <CalcField
                     label="HPP (COGS) / Unit"
@@ -643,65 +816,111 @@ export default function FinanceProfitCalculatorPage() {
                     hint="Modal pokok produk per unit"
                   />
                   <CalcField
-                    label="Min. Qty / Pesanan"
-                    value={minQty}
-                    onChange={(v) => {
-                      const next = Math.max(1, Math.round(v));
-                      setMinQty(next);
-                      if (qty < next) setQty(next);
-                    }}
+                    label="Unit / Pesanan"
+                    value={unitsPerOrder}
+                    onChange={(v) => setUnitsPerOrder(Math.max(1, v))}
                     prefix=""
                     suffix="unit"
                     min={1}
+                    hint="Rata-rata unit dalam satu pesanan; biaya per pesanan dibagi ke unitnya"
                   />
                   <CalcField
                     label="Estimasi Volume"
                     value={qty}
-                    onChange={(v) => setQty(Math.max(minQty, Math.round(v)))}
+                    onChange={(v) => setQty(Math.max(1, Math.round(v)))}
                     prefix=""
                     suffix="unit"
-                    min={minQty}
+                    min={1}
                   />
                 </div>
               </div>
 
-              {/* 2. Platform & Operational Fees Card */}
+              {/* 2. Charges as PROViO Finance applies them */}
               <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5">
-                <div className="mb-3.5 flex items-center justify-between">
+                <div className="mb-3.5 flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <h2 className="text-[14px] font-bold text-[#0F172A]">2. Potongan Platform &amp; Operasional</h2>
-                    <p className="text-[11.5px] text-[#64748B]">Komisi marketplace, alokasi iklan, &amp; packing</p>
+                    <h2 className="text-[14px] font-bold text-[#0F172A]">2. Potongan &amp; Biaya (seperti Finance)</h2>
+                    <p className="text-[11.5px] text-[#64748B]">
+                      {ratesSource === "product"
+                        ? "Diisi dari potongan nyata produk ini 30 hari terakhir"
+                        : ratesSource === "store"
+                          ? "Diisi dari rata-rata toko 30 hari terakhir"
+                          : "Diubah manual"}
+                      {defaults ? ` (${defaults.from} – ${defaults.to})` : ""}
+                    </p>
                   </div>
-                  <span className="inline-flex items-center gap-1 rounded-lg bg-[#F1F5F9] px-2.5 py-1 font-mono text-[11px] font-bold text-[#334155]">
-                    <Percent className="h-3 w-3 text-[#059669]" />
-                    Fee {fmtPct(totalPlatformPct)}%
-                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1 rounded-lg bg-[#F1F5F9] px-2.5 py-1 font-mono text-[11px] font-bold text-[#334155]">
+                      <Percent className="h-3 w-3 text-[#059669]" />
+                      Marketplace {fmtPct(totalPlatformPct)}%
+                    </span>
+                    {defaults && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const rates = ratesSource === "product" && defaults.product ? defaults.product : defaults.store;
+                          setModel(modelFrom(rates, defaults));
+                          if (rates.units_per_order > 0) setUnitsPerOrder(r2(rates.units_per_order));
+                        }}
+                        className="rounded-lg border border-[#DCE3EE] px-2 py-1 text-[11px] font-semibold text-[#334155] hover:bg-[#F8FAFC]"
+                      >
+                        Reset
+                      </button>
+                    )}
+                  </div>
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  <CalcField label="Biaya Admin" value={biayaAdmin} onChange={setBiayaAdmin} prefix="" suffix="%" />
-                  <CalcField label="Layanan Promo" value={biayaPromo} onChange={setBiayaPromo} prefix="" suffix="%" />
-                  <CalcField label="Subsidi Ongkir" value={biayaOngkir} onChange={setBiayaOngkir} prefix="" suffix="%" />
+                <p className="mb-2 text-[11px] font-bold tracking-wide text-[#64748B] uppercase">Biaya Marketplace</p>
+                <div
+                  className="grid grid-cols-2 gap-3 sm:grid-cols-3"
+                  onChange={() => setRatesSource("manual")}
+                >
+                  <CalcField label="Biaya Administrasi" value={model.commission} onChange={setM("commission")} prefix="" suffix="%" />
+                  <CalcField label="Biaya Layanan (program)" value={model.service} onChange={setM("service")} prefix="" suffix="%" />
+                  <CalcField label="Biaya Transaksi (pembayaran)" value={model.transaction} onChange={setM("transaction")} prefix="" suffix="%" />
+                  <CalcField label="Komisi Affiliate" value={model.affiliate} onChange={setM("affiliate")} prefix="" suffix="%" />
+                  <CalcField label="Program Hemat Biaya Kirim" value={model.program} onChange={setM("program")} prefix="" suffix="%" />
+                  <CalcField label="Pajak" value={model.tax} onChange={setM("tax")} prefix="" suffix="%" />
+                  <CalcField label="Voucher Toko" value={model.voucher} onChange={setM("voucher")} prefix="" suffix="%" />
+                  <CalcField label={model.other < 0 ? "Kompensasi & penyesuaian" : "Biaya Lainnya"} value={model.other} onChange={setM("other")} prefix="" suffix="%" min={-100} hint="Negatif = Shopee mengembalikan" />
+                  <CalcField label="Proses Pesanan / Pesanan" value={model.processing} onChange={setM("processing")} />
+                  <CalcField label="Ongkir ditanggung seller / Pesanan" value={model.shipping} onChange={setM("shipping")} />
+                  <CalcField label="Ongkir Retur / Pesanan" value={model.returnShipping} onChange={setM("returnShipping")} />
                 </div>
 
-                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <p className="mt-4 mb-2 text-[11px] font-bold tracking-wide text-[#64748B] uppercase">Iklan</p>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" onChange={() => setRatesSource("manual")}>
                   <CalcField
-                    label="Iklan / Unit"
-                    value={biayaIklan}
-                    onChange={setBiayaIklan}
-                    hint="Budget iklan ÷ unit"
+                    label="ROAS Iklan (seperti di Shopee)"
+                    value={model.roas}
+                    onChange={setM("roas")}
+                    prefix=""
+                    suffix="x"
+                    hint="0 = tanpa iklan. Biaya iklan = penjualan ÷ ROAS, ditambah PPN 11%"
                   />
+                  <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-[11.5px] text-[#475569]">
+                    <p>
+                      Iklan / unit: <strong className="font-mono">{formatIDR(model.roas > 0 ? (hargaJual / model.roas) * (1 + PPN) : 0)}</strong>
+                    </p>
+                    <p className="mt-0.5">
+                      ROAS impas: <strong className="font-mono">{roasImpas > 0 ? `${roasImpas.toFixed(2)}x` : "—"}</strong>
+                    </p>
+                    <p className="mt-0.5 text-[10.5px] text-[#94A3B8]">Di bawah ROAS impas, iklan membuat produk rugi.</p>
+                  </div>
+                </div>
+
+                <p className="mt-4 mb-2 text-[11px] font-bold tracking-wide text-[#64748B] uppercase">Cost Management</p>
+                <div className="grid grid-cols-2 gap-3" onChange={() => setRatesSource("manual")}>
+                  <CalcField label="Biaya / Pesanan" value={model.opsPerOrder} onChange={setM("opsPerOrder")} hint="Packing dan biaya per pesanan lain" />
+                  <CalcField label="Biaya % Penjualan" value={model.opsPct} onChange={setM("opsPct")} prefix="" suffix="%" />
+                  <CalcField label="Biaya Tetap / Bulan" value={model.fixedPerMonth} onChange={setM("fixedPerMonth")} hint="Gaji, sewa, dan pengeluaran tercatat" />
                   <CalcField
-                    label="Biaya / Pesanan"
-                    value={biayaPesanan}
-                    onChange={setBiayaPesanan}
-                    hint="Processing fee"
-                  />
-                  <CalcField
-                    label="Ops / Unit"
-                    value={biayaOps}
-                    onChange={setBiayaOps}
-                    hint="Packing & SDM"
+                    label="Unit Terjual / Bulan"
+                    value={model.unitsPerMonth}
+                    onChange={setM("unitsPerMonth")}
+                    prefix=""
+                    suffix="unit"
+                    hint={`Biaya tetap / unit: ${formatIDR(model.unitsPerMonth > 0 ? model.fixedPerMonth / model.unitsPerMonth : 0)}`}
                   />
                 </div>
               </div>
@@ -721,7 +940,7 @@ export default function FinanceProfitCalculatorPage() {
                   onChange={setTargetMargin}
                   prefix=""
                   suffix="%"
-                  hint="Memperhitungkan proporsi potongan % marketplace yang ikut naik seiring harga jual"
+                  hint="Memperhitungkan potongan Shopee, iklan (dengan ROAS yang sama), dan Cost Management yang ikut naik seiring harga"
                 />
 
                 <div className="mt-3.5 flex items-center justify-between gap-3 rounded-xl border border-[#A7F3D0] bg-white p-3.5">
@@ -818,9 +1037,9 @@ export default function FinanceProfitCalculatorPage() {
                 <div className="rounded-2xl border border-[#E6ECF5] bg-white p-3.5">
                   <span className="text-[11px] font-semibold text-[#64748B]">Efisiensi ROAS</span>
                   <p className="mt-1 font-mono text-[17px] font-extrabold text-[#0284C7]">
-                    {totalIklan > 0 ? `${roas.toFixed(2)}x` : "—"}
+                    {roas > 0 ? `${roas.toFixed(2)}x` : "—"}
                   </p>
-                  <span className="text-[10.5px] text-[#94A3B8]">Revenue ÷ Biaya Iklan</span>
+                  <span className="text-[10.5px] text-[#94A3B8]">Penjualan ÷ iklan sebelum PPN · impas {roasImpas > 0 ? `${roasImpas.toFixed(2)}x` : "—"}</span>
                 </div>
 
                 <div className="rounded-2xl border border-[#E6ECF5] bg-white p-3.5">
@@ -844,11 +1063,14 @@ export default function FinanceProfitCalculatorPage() {
                       isProfit ? "text-[#059669]" : "text-[#DC2626]",
                     )}
                   >
-                    {formatIDR((profit / scenarioQty) * minQty)}
+                    {formatIDR((profit / scenarioQty) * unitsPerOrder)}
                   </p>
-                  <span className="text-[10.5px] text-[#94A3B8]">Min. {minQty} unit/order</span>
+                  <span className="text-[10.5px] text-[#94A3B8]">{unitsPerOrder} unit/pesanan</span>
                 </div>
               </div>
+
+              {/* One order, laid out like Finance's "Rincian Profit Bersih" */}
+              <OrderBreakdown model={model} price={hargaJual} hpp={hargaCogs} unitsPerOrder={unitsPerOrder} />
 
               {/* Cost Breakdown Bars + Cashflow Equation */}
               <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5">
@@ -877,6 +1099,22 @@ export default function FinanceProfitCalculatorPage() {
                           style={{ width: `${Math.min(100, Math.max(0, c.pct))}%` }}
                         />
                       </div>
+                      {c.subs.length > 0 && (
+                        <div className="mt-1.5 ml-1 space-y-1 border-l-2 border-[#E2E8F0] pl-3">
+                          {c.subs.map((x) => (
+                            <div key={x.label} className="flex items-center justify-between gap-3 text-[11.5px] text-[#64748B]">
+                              <span>{x.label}</span>
+                              <span className="font-mono">
+                                <span className={cn(x.value < 0 && "text-[#059669]")}>{formatIDR(x.value)}</span>
+                                <span className="ml-2 inline-block w-12 text-right text-[10.5px]">
+                                  {fmtPct(revenue > 0 ? (x.value / revenue) * 100 : 0)}%
+                                </span>
+                              </span>
+                            </div>
+                          ))}
+                          <p className="text-[10.5px] text-[#94A3B8]">Persentase rincian terhadap penjualan bersih.</p>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -905,21 +1143,11 @@ export default function FinanceProfitCalculatorPage() {
                     <tbody className="divide-y divide-[#F1F5F9]">
                       {[-20, -10, 0, 10, 20, 30].map((pctChange) => {
                         const hj = Math.round(hargaJual * (1 + pctChange / 100));
-                        const rev = hj * scenarioQty;
-                        const adminF = rev * (biayaAdmin / 100);
-                        const promoF = rev * (biayaPromo / 100);
-                        const ongkirF = rev * (biayaOngkir / 100);
-                        const tb =
-                          totalCogs +
-                          adminF +
-                          promoF +
-                          ongkirF +
-                          totalIklan +
-                          totalOps +
-                          biayaPesanan * (scenarioQty / Math.max(1, minQty));
-                        const pft = rev - tb;
-                        const mgn = rev > 0 ? (pft / rev) * 100 : 0;
-                        const r = tb > 0 ? (pft / tb) * 100 : 0;
+                        const sim = financeCalc(model, hj, hargaCogs, scenarioQty, unitsPerOrder);
+                        const rev = sim.revenue;
+                        const pft = sim.profit;
+                        const mgn = sim.margin;
+                        const r = sim.roi;
                         const isCurrent = pctChange === 0;
                         const profitable = pft >= 0;
 
@@ -1050,7 +1278,7 @@ export default function FinanceProfitCalculatorPage() {
               <div>
                 <h2 className="text-[14.5px] font-bold text-[#0F172A]">Parameter Simulasi Massal Multi-Variasi</h2>
                 <p className="text-[12px] text-[#64748B]">
-                  Uji markup harga terhadap HPP dan estimasi biaya lintas seluruh variasi SKU sekaligus.
+                  Uji markup harga terhadap HPP lintas seluruh variasi SKU. Potongan Shopee dan Cost Management mengikuti parameter Finance di tab Single SKU; iklan ditambah PPN 11%.
                 </p>
               </div>
               <button
@@ -1072,22 +1300,13 @@ export default function FinanceProfitCalculatorPage() {
                 suffix="%"
               />
               <CalcField
-                label="Alokasi Iklan"
+                label="Iklan % Penjualan"
                 value={bulkIklan}
                 onChange={setBulkIklan}
                 prefix=""
                 suffix="%"
               />
-              <CalcField
-                label="Biaya / Pesanan"
-                value={bulkBiayaPesanan}
-                onChange={setBulkBiayaPesanan}
-              />
-              <CalcField
-                label="Biaya Ops / Unit"
-                value={bulkOps}
-                onChange={setBulkOps}
-              />
+
               <CalcField
                 label="Volume Simulasi"
                 value={bulkQty}
@@ -1289,6 +1508,71 @@ export default function FinanceProfitCalculatorPage() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** One order of `unitsPerOrder` units, laid out like the "Rincian Profit Bersih" popup of /finance. */
+function OrderBreakdown({ model, price, hpp, unitsPerOrder }: { model: FinanceModel; price: number; hpp: number; unitsPerOrder: number }) {
+  const c = financeCalc(model, price, hpp, Math.max(1, unitsPerOrder), Math.max(1, unitsPerOrder));
+  const fees = marketplaceLines(c);
+  const minus = (label: string, amount: number) => (
+    <div className="flex items-center justify-between gap-3">
+      <span className="flex items-center gap-1.5 text-slate-500">
+        <span className="flex h-4 w-4 items-center justify-center rounded-full bg-rose-50 text-[11px] font-bold text-rose-500">−</span>
+        {label}
+      </span>
+      <span className="font-mono font-semibold tabular-nums text-slate-700">{formatIDR(amount)}</span>
+    </div>
+  );
+  return (
+    <div className="overflow-hidden rounded-2xl border border-violet-100 bg-white">
+      <div className="bg-gradient-to-r from-violet-700 via-violet-600 to-indigo-600 px-4 py-3 text-white">
+        <p className="text-sm font-bold">Rincian Profit Bersih per Pesanan</p>
+        <p className="text-[11px] text-violet-100">
+          {formatNumber(unitsPerOrder)} unit × {formatIDR(price)} · dihitung seperti PROViO Finance
+        </p>
+      </div>
+      <div className="space-y-2.5 px-4 py-3 text-xs">
+        <div className="flex items-center justify-between gap-3">
+          <span className="font-semibold text-slate-600">Penjualan bersih</span>
+          <span className="font-mono font-bold tabular-nums text-emerald-700">{formatIDR(c.revenue)}</span>
+        </div>
+        <div className="my-1 border-t border-dashed border-slate-200" />
+        {minus("HPP", c.cogs)}
+        <div>
+          {minus("Biaya marketplace", c.marketplace)}
+          {fees.length > 0 && (
+            <div className="mt-1.5 ml-2 space-y-1 border-l-2 border-slate-200 pl-3 text-[11px] text-slate-500">
+              {fees.map((f) => (
+                <div key={f.label} className="flex items-center justify-between gap-3">
+                  <span>{f.label}</span>
+                  <span className="font-mono tabular-nums">{formatIDR(f.value)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+        {minus("Iklan produk ini", c.ads)}
+        {c.opsOrder > 0 && minus("Biaya per pesanan", c.opsOrder)}
+        {minus("Bagian gaji & biaya tetap", c.opsPct + c.fixed)}
+        <p className="pl-5.5 text-[11px] leading-relaxed text-slate-500">
+          {model.roas > 0
+            ? `Iklan dengan ROAS ${model.roas.toLocaleString("id-ID")} termasuk PPN 11% (${formatIDR(c.adsTax)}).`
+            : "Tanpa biaya iklan."}
+        </p>
+      </div>
+      <div className="mx-4 mb-2 flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs">
+        <p className="font-bold text-slate-700">Total penghasilan</p>
+        <p className="font-mono font-bold tabular-nums text-slate-800">{formatIDR(c.revenue - c.marketplace)}</p>
+      </div>
+      <div className="mx-4 mb-4 flex items-center justify-between gap-2 rounded-xl border border-emerald-100 bg-gradient-to-r from-emerald-50 to-teal-50 px-3.5 py-3">
+        <div>
+          <p className="text-[10px] font-extrabold tracking-[0.12em] text-emerald-800 uppercase">Profit bersih</p>
+          <p className="mt-0.5 text-[10px] text-emerald-700">Penjualan − seluruh biaya</p>
+        </div>
+        <p className={cn("font-mono text-base font-extrabold tabular-nums", c.profit >= 0 ? "text-emerald-700" : "text-rose-600")}>{formatIDR(c.profit)}</p>
+      </div>
     </div>
   );
 }

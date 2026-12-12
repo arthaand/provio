@@ -12,8 +12,9 @@ import "@/features/insight/styles/profitos.css";
 import "@/features/insight/styles/executive.css";
 
 // Executive Report: one page over the PROViO Insight modules for a period.
-// Money comes from the ProfitOS overview (same period and order basis as
-// ProfitOS), ads from AdEngine (Shopee Ads API), operations from OpsCore and
+// Money comes from the ProfitOS overview calculated like PROViO Finance
+// (/api/v1/finance/profit-overview; same period and order basis as ProfitOS,
+// the ProfitOS estimate without Finance access), ads from AdEngine (Shopee Ads API), operations from OpsCore and
 // risks from RiskGuard.
 
 type Summary = {
@@ -135,6 +136,7 @@ export default function ExecutiveReportPage() {
   const [range, setRange] = useState<DateRangeValue>("LAST_30_DAYS");
   const [basis, setBasis] = useState<Basis>("active");
   const [ov, setOv] = useState<Overview | null>(null);
+  const [finance, setFinance] = useState(true);
   const [ads, setAds] = useState<AdReport | null>(null);
   const [ops, setOps] = useState<OpsSummary | null>(null);
   const [sla, setSla] = useState<SlaRisk[]>([]);
@@ -170,8 +172,14 @@ export default function ExecutiveReportPage() {
     if (to) qs.set("to", to);
     const adQs = new URLSearchParams(qs);
     qs.set("basis", basis);
-    const [o, a, s, d, r, sl] = await Promise.all([
-      getJSON<Overview>(authFetch, `/api/v1/insight/profitos/overview?${qs}`),
+    // Finance first; without Finance access, the ProfitOS estimate.
+    const money = async (): Promise<[Overview | null, boolean]> => {
+      const f = await getJSON<Overview>(authFetch, `/api/v1/finance/profit-overview?${qs}`);
+      if (f) return [f, true];
+      return [await getJSON<Overview>(authFetch, `/api/v1/insight/profitos/overview?${qs}`), false];
+    };
+    const [[o, fromFinance], a, s, d, r, sl] = await Promise.all([
+      money(),
       getJSON<AdReport>(authFetch, `/api/v1/insight/adengine/report?${adQs}`),
       getJSON<OpsSummary>(authFetch, "/api/v1/insight/opscore/summary"),
       getJSON<RevenueDrop[]>(authFetch, "/api/v1/insight/riskguard/revenue-drop"),
@@ -180,6 +188,7 @@ export default function ExecutiveReportPage() {
     ]);
     if (id !== reqId.current) return;
     setOv(o);
+    setFinance(fromFinance);
     setAds(a);
     setOps(s);
     setDrops(Array.isArray(d) ? d : []);
@@ -358,7 +367,9 @@ export default function ExecutiveReportPage() {
       f.push({
         tone: "warn",
         title: `HPP belum diisi untuk ${num.format(c.products_estimated)} produk`,
-        detail: `${pct(c.revenue_estimated_pct, 0)} pendapatan memakai HPP perkiraan 45%, jadi laba belum pasti.`,
+        detail: finance
+          ? `${pct(c.revenue_estimated_pct, 0)} penjualan bersih HPP-nya dihitung Rp0 seperti di Finance, jadi laba terlihat lebih besar dari sebenarnya.`
+          : `${pct(c.revenue_estimated_pct, 0)} pendapatan memakai HPP perkiraan 45%, jadi laba belum pasti.`,
         steps: "Isi HPP mulai dari produk dengan pendapatan terbesar; laba di ProfitOS langsung diperbarui setelah disimpan.",
         items: est.slice(0, 6).map((x) => ({
           label: x.product_name,
@@ -395,7 +406,7 @@ export default function ExecutiveReportPage() {
       });
     const order: Record<Tone, number> = { bad: 0, warn: 1, good: 2 };
     return f.sort((a, b) => order[a.tone] - order[b.tone]);
-  }, [c, ads, ops, sla, drops, ov]);
+  }, [c, ads, ops, sla, drops, ov, finance]);
 
   const status: Tone = findings.some((x) => x.tone === "bad") ? "bad" : findings.some((x) => x.tone === "warn") ? "warn" : "good";
   const statusCopy = {
@@ -490,7 +501,7 @@ export default function ExecutiveReportPage() {
             {/* KPIs */}
             <div className="pv-sales-kpis pv-pf-kpis">
               <div className="pv-sales-kpi">
-                <span className="pv-sales-kpi-label">Pendapatan</span>
+                <span className="pv-sales-kpi-label">{finance ? "Penjualan Bersih" : "Pendapatan"}</span>
                 <span className="pv-sales-kpi-value">{idr.format(c.revenue)}</span>
                 <Delta value={change(c.revenue, p?.revenue)} goodUp />
                 <span className="pv-sales-kpi-hint">{num.format(c.units)} produk terjual</span>
@@ -502,7 +513,7 @@ export default function ExecutiveReportPage() {
                 <span className="pv-sales-kpi-hint">Margin {pct(c.margin_pct)}</span>
               </div>
               <div className="pv-sales-kpi">
-                <span className="pv-sales-kpi-label">Biaya Iklan</span>
+                <span className="pv-sales-kpi-label">{finance ? "Biaya Iklan (+PPN)" : "Biaya Iklan"}</span>
                 <span className="pv-sales-kpi-value">{idr.format(c.ad_spend)}</span>
                 <Delta value={change(c.ad_spend, p?.ad_spend)} goodUp={false} />
                 <span className="pv-sales-kpi-hint">
@@ -524,7 +535,7 @@ export default function ExecutiveReportPage() {
                 tag="Penjualan"
                 href="/insight/salespro"
                 rows={[
-                  ["Pendapatan", idr.format(c.revenue)],
+                  [finance ? "Penjualan bersih" : "Pendapatan", idr.format(c.revenue)],
                   ["Pesanan", num.format(c.orders)],
                   ["Rata-rata pesanan", idr.format(c.aov)],
                   ["Produk 80% omzet", `${num.format(ov!.pareto.top80)} / ${num.format(ov!.pareto.products)}`],
@@ -538,7 +549,7 @@ export default function ExecutiveReportPage() {
                   ["Laba bersih", idr.format(c.profit), c.profit < 0 ? "bad" : undefined],
                   ["Margin bersih", pct(c.margin_pct), c.margin_pct < 10 ? "warn" : undefined],
                   ["Produk rugi", num.format(ov!.pareto.loss_products), ov!.pareto.loss_products > 0 ? "warn" : undefined],
-                  ["HPP perkiraan", `${num.format(c.products_estimated)} produk`, c.products_estimated > 0 ? "warn" : undefined],
+                  [finance ? "Tanpa HPP" : "HPP perkiraan", `${num.format(c.products_estimated)} produk`, c.products_estimated > 0 ? "warn" : undefined],
                 ]}
               />
               <ModuleCard
@@ -548,7 +559,7 @@ export default function ExecutiveReportPage() {
                 rows={
                   ads
                     ? [
-                        ["Biaya iklan", idr.format(ads.totals.spend)],
+                        ["Biaya iklan (sebelum PPN)", idr.format(ads.totals.spend)],
                         ["ROAS iklan", ads.totals.spend > 0 ? dec.format(ads.totals.roas) : "—"],
                         ["Kampanye Winner", num.format(adCats.get("WINNER")?.count ?? 0)],
                         ["Perlu dijeda", idr.format(stopNow), stopNow > 0 ? "warn" : undefined],

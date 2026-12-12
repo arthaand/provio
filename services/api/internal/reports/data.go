@@ -1,8 +1,10 @@
 package reports
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -33,11 +35,24 @@ type data struct {
 	ads, adsPrev adFigures
 	hasPrevAds   bool
 
-	topRevenue, topProfit []insight.HeatmapRow
-	notes                 []string
+	topRevenue []insight.HeatmapRow
+	notes      []string
 
 	products []insight.ProductProfit
 	unsold   int // chosen products without sales
+
+	// finProducts: the profit of each product as PROViO Finance counts it.
+	finProducts []finance.ProductCost
+	// lossDays: days in a row for the loss alert; lossStreaks the products that
+	// lost money on each of the last lossDays days of the period.
+	lossDays    int
+	lossStreaks []lossStreak
+}
+
+type lossStreak struct {
+	Name string
+	Loss float64 // over those days
+	Days int     // days in a row up to the end of the period
 }
 
 // profit is what remains of the net revenue shown after the total cost shown.
@@ -78,8 +93,11 @@ const dateISO = "2006-01-02"
 
 // load reads the sources the items need, for the given stores and products
 // (empty = all). today is the WIB date of the report.
-func (m *Module) load(ctx context.Context, merchantID string, stores, products []string, p Period, today time.Time, need source) (*data, error) {
-	d := &data{period: p}
+func (m *Module) load(ctx context.Context, merchantID string, stores, products []string, p Period, today time.Time, need source, lossDays int) (*data, error) {
+	if lossDays <= 0 {
+		lossDays = defaultLossStreak
+	}
+	d := &data{period: p, lossDays: lossDays}
 	selected := len(stores) > 0
 	ictx := insight.WithMerchant(ctx, merchantID)
 	if selected {
@@ -164,7 +182,7 @@ func (m *Module) load(ctx context.Context, merchantID string, stores, products [
 		src  source
 		rank string
 		dst  *[]insight.HeatmapRow
-	}{{srcTopRevenue, "revenue", &d.topRevenue}, {srcTopProfit, "profit", &d.topProfit}} {
+	}{{srcTopRevenue, "revenue", &d.topRevenue}} {
 		if need&top.src == 0 {
 			continue
 		}
@@ -189,6 +207,11 @@ func (m *Module) load(ctx context.Context, merchantID string, stores, products [
 			if err := m.pool.QueryRow(ctx, query, args...).Scan(&w.dst.Clicks, &w.dst.Orders, &w.dst.Spend, &w.dst.GMV); err != nil {
 				return nil, fmt.Errorf("report ads: %w", err)
 			}
+		}
+	}
+	if need&(srcFinProducts|srcLossStreak) != 0 {
+		if err := m.loadFinanceProducts(ctx, merchantID, stores, selected, products, p, need, d); err != nil {
+			return nil, err
 		}
 	}
 	if need&srcProducts != 0 && len(products) > 0 {
@@ -298,5 +321,73 @@ func (m *Module) loadDemand(ctx context.Context, merchantID string, selected boo
 	if err != nil {
 		return fmt.Errorf("report top demand alerts: %w", err)
 	}
+	return nil
+}
+
+// loadFinanceProducts reads the profit of each product as /finance counts it:
+// for the period, and day by day back from its end for the loss alert.
+func (m *Module) loadFinanceProducts(ctx context.Context, merchantID string, stores []string, selected bool, products []string, p Period, need source, d *data) error {
+	sc := finance.Scope{MerchantID: merchantID, AllowedStoreIDs: stores, Restricted: selected}
+	chosen := map[string]bool{}
+	for _, id := range products {
+		chosen[id] = true
+	}
+	keep := func(items []finance.ProductCost) []finance.ProductCost {
+		if len(chosen) == 0 {
+			return items
+		}
+		out := items[:0]
+		for _, it := range items {
+			if chosen[it.ProductID] {
+				out = append(out, it)
+			}
+		}
+		return out
+	}
+	if need&srcFinProducts != 0 {
+		items, err := m.finance.ProductCosts(ctx, sc, p.From.Format(dateISO), p.To.Format(dateISO), false, false)
+		if err != nil {
+			return fmt.Errorf("report product profit: %w", err)
+		}
+		d.finProducts = keep(items)
+	}
+	if need&srcLossStreak == 0 {
+		return nil
+	}
+	// Back from the last day: a product stays a candidate while it lost money every day.
+	type run struct {
+		name string
+		loss float64
+		days int
+	}
+	var runs map[string]*run
+	for i := 0; i < d.lossDays; i++ {
+		day := p.To.AddDate(0, 0, -i).Format(dateISO)
+		items, err := m.finance.ProductCosts(ctx, sc, day, day, false, false)
+		if err != nil {
+			return fmt.Errorf("report loss streak: %w", err)
+		}
+		next := map[string]*run{}
+		for _, it := range keep(items) {
+			if it.Profit >= 0 {
+				continue
+			}
+			if i == 0 {
+				next[it.Key] = &run{name: it.ProductName, loss: -it.Profit, days: 1}
+			} else if r := runs[it.Key]; r != nil {
+				r.loss -= it.Profit
+				r.days++
+				next[it.Key] = r
+			}
+		}
+		runs = next
+		if len(runs) == 0 {
+			return nil
+		}
+	}
+	for _, r := range runs {
+		d.lossStreaks = append(d.lossStreaks, lossStreak{Name: r.name, Loss: r.loss, Days: r.days})
+	}
+	slices.SortFunc(d.lossStreaks, func(a, b lossStreak) int { return cmp.Or(cmp.Compare(b.Loss, a.Loss), cmp.Compare(a.Name, b.Name)) })
 	return nil
 }

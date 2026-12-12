@@ -10,9 +10,12 @@ import "@/features/insight/styles/ad-cost.css";
 import "@/features/insight/styles/adengine.css";
 import "@/features/insight/styles/profitos.css";
 import "@/features/insight/styles/segmentation.css";
+import { fetchFinanceCosts, financeFigures, productKey, rescore, rfmOfLabel, variantKey } from "@/features/insight/profitos-finance";
 
 // Performance Segmentation: products (parent) and variants (SKU) grouped by
-// their performance score, for the period and order basis of ProfitOS.
+// their performance score, for the period and order basis of ProfitOS. Revenue,
+// profit and the score follow PROViO Finance (actual Shopee deductions, ads with
+// PPN, Cost Management) when the user may see Finance.
 
 type Row = {
   key: string;
@@ -42,6 +45,11 @@ type ProductApi = {
   ad_cost: number;
   cogs_estimated: boolean;
   last_sold: string;
+  total_cost: number;
+  roas_real: number;
+  roas_impas: number;
+  rfm_label: string;
+  stability: number;
 };
 type SkuApi = {
   sku: string;
@@ -56,6 +64,11 @@ type SkuApi = {
   ad_cost: number;
   cogs_estimated: boolean;
   hari_terakhir_terjual: string;
+  total_cost: number;
+  roas_real: number;
+  roas_impas?: number;
+  rfm_score?: number;
+  stability?: number;
 };
 type Overview = { current: { from: string; to: string; days: number }; products: ProductApi[]; data_from: string };
 type Basis = "active" | "completed";
@@ -108,6 +121,7 @@ export default function SegmentationPage() {
   const { sort, toggle } = useSort<SortKey>("score");
   const [page, setPage] = useState(1);
   const reqId = useRef(0);
+  const [finance, setFinance] = useState(false);
 
   useEffect(() => {
     try {
@@ -138,13 +152,38 @@ export default function SegmentationPage() {
     const skuQs = new URLSearchParams(qs);
     skuQs.set("status", basis === "active" ? "Semua Pesanan" : "Selesai");
     try {
-      const [o, s] = await Promise.all([
+      const [o, s, fp, fv] = await Promise.all([
         authFetch(`/api/v1/insight/profitos/overview?${qs}`).then((r) => (r.ok ? (r.json() as Promise<Overview>) : Promise.reject(new Error("overview")))),
         authFetch(`/api/v1/insight/profitos/sku-performance?${skuQs}`).then((r) => (r.ok ? (r.json() as Promise<SkuApi[]>) : null)),
+        fetchFinanceCosts(authFetch, qs),
+        fetchFinanceCosts(authFetch, qs, "variant"),
       ]);
       if (id !== reqId.current) return;
+      // Figures from /finance, scored again the way ProfitOS scores.
+      if (fp) {
+        o.products = rescore(
+          o.products.map((p) => {
+            const c = fp.get(productKey(p.product_name));
+            return c ? { ...p, ...financeFigures(c) } : p;
+          }),
+          (p) => rfmOfLabel(p.rfm_label),
+          (p) => p.stability,
+        );
+      }
+      let variants = Array.isArray(s) ? s : [];
+      if (fv) {
+        variants = rescore(
+          variants.map((v) => {
+            const c = fv.get(variantKey(v.product_name, v.sku));
+            return { roas_impas: 0, ...v, ...(c ? financeFigures(c) : {}) } as SkuApi & { roas_impas: number };
+          }),
+          (v) => v.rfm_score ?? 0,
+          (v) => v.stability ?? 0,
+        );
+      }
       setOv(o);
-      setSkus(Array.isArray(s) ? s : []);
+      setSkus(variants);
+      setFinance(!!fp);
     } catch {
       if (id === reqId.current) setError("Data segmentasi tidak dapat dimuat");
     } finally {
@@ -237,7 +276,7 @@ export default function SegmentationPage() {
   function exportCSV() {
     downloadCSV(
       `segmentasi-${level === "parent" ? "produk" : "variasi"}-${c?.from}-${c?.to}.csv`,
-      ["Nama", "SKU / produk", "Skor", "Segmen", "Terjual", "Pendapatan", "Laba", "Margin %", "Iklan", "HPP perkiraan"],
+      ["Nama", "SKU / produk", "Skor", "Segmen", "Terjual", "Pendapatan", "Laba", "Margin %", "Iklan", finance ? "Tanpa HPP" : "HPP perkiraan"],
       rows.map((r) => [r.name, r.sub, r.score, SEGMENTS.find((s) => s.key === r.segment)?.label ?? "", r.qty, r.revenue, r.profit, r.margin, r.adCost, r.estimated ? "ya" : "tidak"]),
     );
   }
@@ -415,7 +454,7 @@ export default function SegmentationPage() {
                                   </div>
                                   <div className="pv-adcost-sub pv-sg-sub" title={r.sub}>
                                     {r.sub}
-                                    {r.estimated && <span className="pv-pf-est"> · HPP perkiraan</span>}
+                                    {r.estimated && <span className="pv-pf-est"> · {finance ? "HPP belum diisi" : "HPP perkiraan"}</span>}
                                   </div>
                                 </div>
                               </div>

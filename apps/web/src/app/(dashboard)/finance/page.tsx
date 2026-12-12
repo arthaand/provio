@@ -119,6 +119,9 @@ type FinanceOverview = {
   ads_topup: number;
   unitemised_orders: number;
   refund_total: number;
+  /** In return (TO_RETURN), refund not posted by Shopee yet: taken off the sales already. */
+  returning_total?: number;
+  returning_orders?: number;
   total_marketplace_fees: number;
   platform_take_rate_pct: number;
   cogs: number;
@@ -276,7 +279,7 @@ function ShopeeSalesBox({ sales, refund, net }: { sales: NonNullable<FinanceOver
         </div>
       )}
       <div className={cn(line, "mt-0.5")}>
-        <span>Refund</span>
+        <span>Refund &amp; retur dalam proses</span>
         <span className="shrink-0 font-mono">{formatIDR(-refund || 0)}</span>
       </div>
       <div className={cn(line, "mt-1.5 font-bold text-[#0F172A]")}>
@@ -646,6 +649,17 @@ export default function FinanceOverviewPage() {
       { key: "gross", label: "Penjualan Kotor (Gross Sales)", amount: ov.gross_sales, pct: (ov.gross_sales / base) * 100, tone: "neutral" },
       { key: "disc", label: "Diskon Seller", amount: -ov.seller_discounts, pct: (ov.seller_discounts / base) * 100, tone: "deduct" },
       { key: "refund", label: "Refund", amount: -ov.refund_total, pct: (ov.refund_total / base) * 100, tone: "deduct" },
+      ...((ov.returning_total ?? 0) > 0
+        ? [
+            {
+              key: "returning",
+              label: `Retur dalam proses (${formatNumber(ov.returning_orders ?? 0)} pesanan, refund belum dicatat Shopee)`,
+              amount: -(ov.returning_total ?? 0),
+              pct: ((ov.returning_total ?? 0) / base) * 100,
+              tone: "deduct",
+            },
+          ]
+        : []),
       { key: "net", label: "Penjualan Bersih (Net Sales)", amount: ov.net_sales, pct: 100, tone: "subtotal" },
       { key: "cogs", label: "Harga Pokok Penjualan (HPP / COGS)", amount: -ov.cogs, pct: (ov.cogs / base) * 100, tone: "deduct" },
       { key: "mp_fee", label: "Potongan Biaya Marketplace", amount: -ov.total_marketplace_fees, pct: (ov.total_marketplace_fees / base) * 100, tone: "deduct" },
@@ -1043,7 +1057,7 @@ export default function FinanceOverviewPage() {
                   )}</div></div>
                   <div className="flex flex-wrap items-center gap-2">
                     <label className="flex h-10 w-full items-center gap-2 rounded-xl border border-[#E7E6F1] bg-white px-3 sm:w-72"><Search className="h-4 w-4 shrink-0 text-[#8893A9]" /><input value={profitTransactionSearch} onChange={(e) => setProfitTransactionSearch(e.target.value)} placeholder="Cari no. pesanan atau produk…" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[#8C97AA]" /></label>
-                    <span className="inline-flex h-10 items-center rounded-xl border border-[#EFEDFA] bg-white px-3 text-sm font-extrabold text-[#172033] shadow-sm">{profitTransactionsQuery.data?.total ?? 0} transaksi</span>
+                    <span title={`${formatNumber(profitTransactionsQuery.data?.total ?? 0)} transaksi`} className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#EFEDFA] bg-white px-3 text-sm font-extrabold text-[#172033] shadow-sm"><span className="text-xs font-semibold text-[#5F6C84]">Total penghasilan</span><span className="font-mono tabular-nums">{formatIDR((ov?.net_sales ?? 0) - (ov?.total_marketplace_fees ?? 0))}</span></span>
                   </div>
                 </div>
                 {profitTransactionsQuery.isLoading ? (
@@ -1124,6 +1138,10 @@ export default function FinanceOverviewPage() {
                   : "Seluruh iklan produknya hari itu termasuk PPN, karena hanya ada satu pesanan."
                 : "Tidak ada biaya iklan untuk produknya hari itu."}
             </p>
+          </div>
+          <div className="mx-4 mb-2 flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs">
+            <p className="font-bold text-slate-700">Total penghasilan</p>
+            <p className="font-mono font-bold tabular-nums text-slate-800">{formatIDR((profitHover.row.net_sales ?? 0) - (profitHover.row.marketplace_fees ?? 0))}</p>
           </div>
           <div className="mx-4 mb-4 flex items-center justify-between gap-2 rounded-xl border border-emerald-100 bg-gradient-to-r from-emerald-50 to-teal-50 px-3.5 py-3">
             <div><p className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-emerald-800">Profit bersih</p><p className="mt-0.5 text-[10px] text-emerald-700">Penjualan − seluruh biaya</p></div>
@@ -1408,7 +1426,7 @@ export default function FinanceOverviewPage() {
                 </p>
               </div>
             )}
-            {ov?.shopee_sales && <ShopeeSalesBox sales={ov.shopee_sales} refund={ov.refund_total} net={ov.net_sales} />}
+            {ov?.shopee_sales && <ShopeeSalesBox sales={ov.shopee_sales} refund={ov.refund_total + (ov.returning_total ?? 0)} net={ov.net_sales} />}
           </div>
 
           {(ov?.category_breakdown?.length ?? 0) > 0 && (

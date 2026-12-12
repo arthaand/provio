@@ -1,8 +1,8 @@
 "use client";
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { AlertTriangle, Calculator, Loader2, Play, RefreshCw, TrendingUp, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { AlertTriangle, Calculator, History, Loader2, Play, RefreshCw, TrendingUp, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ActionCell,
   ApplyOptimizationDialog,
@@ -11,6 +11,7 @@ import {
   type ApplyInput,
 } from "@/features/growth/profit-optimization-actions";
 import { GrowthShell, useGrowthUI } from "@/features/growth/growth-shell";
+import { ProfitHistoryPanel } from "@/features/growth/profit-history-panel";
 import { formatRupiah, type ProfitOptimizationResult } from "@/features/growth/types";
 import { api, errorMessage } from "@/lib/api/client";
 import { useCan } from "@/lib/auth/session";
@@ -20,7 +21,7 @@ type View = "run" | "manual" | "rest";
 
 const VIEWS: { id: View; label: string; note: string }[] = [
   { id: "run", label: "Bisa dijalankan", note: "Pilih kampanye, lalu jalankan langsung ke Shopee atau kirim ke Approval Center." },
-  { id: "manual", label: "Ubah di Seller Center", note: "API Shopee tidak menerima budget di bawah Rp100.000, jadi kampanye ini perlu diubah sendiri." },
+  { id: "manual", label: "Budget di bawah Rp100rb", note: "API Shopee tidak menerima budget di bawah Rp100.000, jadi kampanye ini perlu diubah sendiri." },
   { id: "rest", label: "Tidak perlu / tertahan", note: "Budgetnya sudah tepat, kampanyenya sudah berakhir, atau ada syarat yang belum terpenuhi." },
 ];
 
@@ -450,13 +451,59 @@ function ProfitOptimizationBody() {
   );
 }
 
+type Tab = "simulation" | "history";
+
+const TABS: { id: Tab; label: string; icon: typeof Calculator }[] = [
+  { id: "simulation", label: "Simulasi Budget Iklan", icon: Calculator },
+  { id: "history", label: "Riwayat Harga, ROAS & Profit", icon: History },
+];
+
+/** The page's tabs; the chosen one is kept in the URL (?tab=history). */
+function ProfitOptimizationTabs() {
+  const { isDark, storeQueryParam } = useGrowthUI();
+  const [tab, setTab] = useState<Tab>("simulation");
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("tab") === "history") setTab("history");
+  }, []);
+  const choose = (t: Tab) => {
+    setTab(t);
+    const url = new URL(window.location.href);
+    if (t === "history") url.searchParams.set("tab", "history");
+    else url.searchParams.delete("tab");
+    window.history.replaceState(null, "", url);
+  };
+  return (
+    <div className="space-y-4">
+      <div role="tablist" className={cn("inline-flex flex-wrap gap-1 rounded-xl border p-1", isDark ? "border-slate-800 bg-slate-900" : "border-slate-200 bg-white shadow-2xs")}>
+        {TABS.map(({ id, label, icon: Icon }) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            onClick={() => choose(id)}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12.5px] font-semibold transition",
+              tab === id ? "bg-[#007AFF] text-white shadow-2xs" : isDark ? "text-slate-300 hover:bg-slate-800" : "text-slate-600 hover:bg-slate-100",
+            )}
+          >
+            <Icon className="h-3.5 w-3.5" />
+            {label}
+          </button>
+        ))}
+      </div>
+      {tab === "simulation" ? <ProfitOptimizationBody /> : <ProfitHistoryPanel isDark={isDark} storeId={storeQueryParam} />}
+    </div>
+  );
+}
+
 export function GrowthProfitOptimizationView() {
   return (
     <GrowthShell
       title="Profit Optimization Intelligence"
-      subtitle="Simulasi alokasi budget iklan antarkampanye untuk memaksimalkan laba bersih berkelanjutan dengan batas margin, ROAS, dan stok gudang."
+      subtitle="Simulasi alokasi budget iklan antarkampanye, dan riwayat harga, ROAS, serta profit per produk untuk menemukan kombinasi paling menguntungkan."
     >
-      <ProfitOptimizationBody />
+      <ProfitOptimizationTabs />
     </GrowthShell>
   );
 }

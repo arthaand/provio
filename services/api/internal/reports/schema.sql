@@ -42,6 +42,8 @@ CREATE TABLE IF NOT EXISTS identity.business_report_deliveries (
 -- and the data range could be chosen instead of following the frequency.
 ALTER TABLE identity.business_reports DROP COLUMN IF EXISTS month_day, DROP COLUMN IF EXISTS data_range;
 ALTER TABLE identity.business_reports ADD COLUMN IF NOT EXISTS product_ids uuid[] NOT NULL DEFAULT '{}';
+-- Days in a row a product must lose money before the report alerts on it.
+ALTER TABLE identity.business_reports ADD COLUMN IF NOT EXISTS loss_streak_days smallint NOT NULL DEFAULT 3;
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'identity' AND table_name = 'business_report_deliveries' AND column_name = 'send_date') THEN

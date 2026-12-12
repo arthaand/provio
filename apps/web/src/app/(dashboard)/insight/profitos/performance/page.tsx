@@ -11,6 +11,7 @@ import "@/features/insight/styles/sales.css";
 import "@/features/insight/styles/ad-cost.css";
 import "@/features/insight/styles/adengine.css";
 import "@/features/insight/styles/profitos.css";
+import { financeFigures, productKey, rescore, rfmOfLabel, type FinanceCost } from "@/features/insight/profitos-finance";
 import "@/features/insight/styles/executive.css";
 
 // Product Profitability: profit per product for the period and order basis
@@ -44,7 +45,30 @@ type Product = {
   total_cost: number;
   contribution_pct: number;
   last_sold: string;
+  stability: number;
+  rfm_label: string; // "r-f-m", each 0–1
+  /** The /finance figures the row was rebuilt from; missing when Finance has no orders of it. */
+  fin?: ProductCost;
 };
+type ProductCost = FinanceCost;
+
+/** Rebuilds the ProfitOS rows from /finance and scores them the way ProfitOS does. */
+function applyFinance(list: Product[], byKey: Map<string, ProductCost>): Product[] {
+  const rows = list.map((p): Product => {
+    const c = byKey.get(productKey(p.product_name));
+    if (!c) return { ...p, fin: undefined };
+    const f = financeFigures(c);
+    return {
+      ...p,
+      ...f,
+      fin: c,
+      harga_jual_setelah_diskon: c.units > 0 ? c.net_sales / c.units : p.harga_jual_setelah_diskon,
+      harga_satuan_cogs: c.units > 0 ? f.harga_satuan_cogs : p.harga_satuan_cogs,
+    };
+  });
+  return rescore(rows, (p) => rfmOfLabel(p.rfm_label), (p) => p.stability);
+}
+
 type Overview = {
   current: { from: string; to: string; days: number; revenue: number; ad_spend: number };
   products: Product[];
@@ -67,7 +91,7 @@ const RANGE_KEY = "provio_profitos_range";
 const BASIS_KEY = "provio_profitos_basis";
 const PAGE_SIZE = 20;
 
-const fees = (p: Product) => p.admin_fee_nominal + p.promo_nominal + p.shipping_nominal + p.processing_nominal;
+const fees = (p: Product) => (p.fin ? p.fin.fees.total : p.admin_fee_nominal + p.promo_nominal + p.shipping_nominal + p.processing_nominal);
 /** Labels without the emoji of the API. */
 const clean = (s: string) => s.replace(/[^\p{L}\p{N}\s()\-–>+.,%/]/gu, "").trim();
 
@@ -116,6 +140,8 @@ export default function ProductProfitabilityPage() {
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Product | null>(null);
   const reqId = useRef(0);
+  // false: Finance could not be read (no access), the rows keep the ProfitOS estimate.
+  const [finance, setFinance] = useState<boolean | null>(null);
 
   useEffect(() => {
     try {
@@ -144,10 +170,23 @@ export default function ProductProfitabilityPage() {
     if (from) qs.set("from", from);
     if (to) qs.set("to", to);
     try {
-      const res = await authFetch(`/api/v1/insight/profitos/overview?${qs}`);
+      // The rows are rebuilt from /finance: actual deductions, ads with PPN and Cost Management.
+      const [res, costRes] = await Promise.all([
+        authFetch(`/api/v1/insight/profitos/overview?${qs}`),
+        authFetch(`/api/v1/finance/product-costs?${qs}`).catch(() => null),
+      ]);
       if (!res.ok) throw new Error("Data profitabilitas tidak dapat dimuat");
       const body: Overview = await res.json();
-      if (id === reqId.current) setData(body);
+      let fromFinance = false;
+      if (costRes?.ok) {
+        const costs: { items: ProductCost[] } = await costRes.json();
+        body.products = applyFinance(body.products, new Map(costs.items.map((i) => [i.key, i])));
+        fromFinance = true;
+      }
+      if (id === reqId.current) {
+        setData(body);
+        setFinance(fromFinance);
+      }
     } catch (err) {
       if (id === reqId.current) setError(err instanceof Error ? err.message : "Data profitabilitas tidak dapat dimuat");
     } finally {
@@ -228,7 +267,7 @@ export default function ProductProfitabilityPage() {
   function exportCSV() {
     downloadCSV(
       `profitabilitas-produk-${c?.from}-${c?.to}.csv`,
-      ["Produk", "SKU", "Skor", "Status produk", "Efisiensi iklan", "Terjual", "Pendapatan", "HPP", "HPP perkiraan", "Iklan", "Biaya Shopee", "Laba", "Margin %", "ROAS", "ROAS impas", "Terakhir terjual"],
+      ["Produk", "SKU", "Skor", "Status produk", "Efisiensi iklan", "Terjual", "Pendapatan", "HPP", "HPP belum lengkap", "Iklan (termasuk PPN)", "Potongan marketplace", "Biaya per pesanan", "Bagian biaya tetap", "Laba", "Margin %", "ROAS", "ROAS impas", "Terakhir terjual"],
       rows.map((p) => [
         p.product_name,
         p.sku,
@@ -241,6 +280,8 @@ export default function ProductProfitabilityPage() {
         p.cogs_estimated ? "ya" : "tidak",
         p.ad_cost,
         fees(p),
+        p.fin?.per_order ?? 0,
+        p.fin?.fixed ?? 0,
         p.profit,
         p.margin_pct,
         p.ad_cost > 0 ? p.roas_real : null,
@@ -292,7 +333,9 @@ export default function ProductProfitabilityPage() {
               <strong>
                 {dayFmt.format(parseDay(c.from))} – {dayFmt.format(parseDay(c.to))}
               </strong>{" "}
-              · {num.format(c.days)} hari · sama dengan ProfitOS Overview. Laba per produk sebelum iklan non-produk dan biaya operasional.
+              · {num.format(c.days)} hari · {finance === false
+                ? "perkiraan tarif ProfitOS (rincian Finance tidak dapat dibaca dengan akses Anda)."
+                : "dihitung seperti Finance: potongan aktual Shopee, iklan produk + PPN, packing, dan bagian biaya tetap. Iklan produk yang tidak terjual hari itu tidak dibebankan ke produk."}
             </span>
           )}
         </div>
@@ -326,7 +369,7 @@ export default function ProductProfitabilityPage() {
                 <span className="pv-sales-kpi-label">Iklan Produk</span>
                 <span className="pv-sales-kpi-value">{idr.format(totals.ad)}</span>
                 <span className="pv-sales-kpi-hint">
-                  {totals.estimated > 0 ? `${num.format(totals.estimated)} produk pakai HPP perkiraan` : "HPP semua produk lengkap"}
+                  {totals.estimated > 0 ? `${num.format(totals.estimated)} produk HPP-nya belum lengkap` : "HPP semua produk lengkap"}
                 </span>
               </div>
             </div>
@@ -467,7 +510,7 @@ export default function ProductProfitabilityPage() {
                             <td className="is-num">{idr.format(p.revenue)}</td>
                             <td className="is-num">
                               {idr.format(p.cogs_cost)}
-                              {p.cogs_estimated && <div className="pv-adcost-sub pv-pf-est">perkiraan 45%</div>}
+                              {p.cogs_estimated && <div className="pv-adcost-sub pv-pf-est">{p.fin ? "HPP belum lengkap" : "perkiraan 45%"}</div>}
                             </td>
                             <td className="is-num">
                               {p.ad_cost > 0 ? idr.format(p.ad_cost) : "—"}
@@ -506,6 +549,68 @@ export default function ProductProfitabilityPage() {
   );
 }
 
+/** The /finance profit and loss of the product: actual deductions per order. */
+function FinanceBreakdown({ p }: { p: Product }) {
+  const c = p.fin;
+  if (!c) return <p className="pv-pp-note">Belum ada pesanan produk ini di Finance untuk periode ini, jadi angkanya perkiraan ProfitOS.</p>;
+  const f = c.fees;
+  const base = Math.max(1, c.net_sales);
+  type Row = { label: string; value: number; note?: string; kind?: "total" | "sub" | "result" | "plain" };
+  const rows: Row[] = [
+    { label: "Penjualan kotor", value: c.gross_sales, kind: "plain", note: `${num.format(c.units)} unit · ${num.format(c.orders)} pesanan` },
+    { label: "Diskon seller", value: -c.discount },
+    { label: "Refund", value: -c.refund },
+    { label: "Penjualan bersih", value: c.net_sales, kind: "total" },
+    { label: "HPP", value: -c.cogs, note: c.missing_hpp ? "Sebagian unit belum punya HPP" : "Dikurangi barang retur layak jual" },
+    { label: "Potongan biaya marketplace", value: -f.total },
+    ...(
+      [
+        ["Biaya Administrasi", f.commission],
+        ["Biaya Layanan (program)", f.service],
+        ["Biaya Transaksi (pembayaran)", f.transaction],
+        ["Ongkir ditanggung seller", f.shipping],
+        ["Ongkir Retur", f.return_shipping],
+        ["Komisi Affiliate", f.affiliate],
+        ["Program Hemat Biaya Kirim", f.program],
+        ["Proses Pesanan", f.processing],
+        ["Pajak", f.tax],
+        ["Voucher Toko", f.voucher],
+        [f.other < 0 ? "Kompensasi & penyesuaian Shopee" : "Biaya Lainnya", f.other],
+      ] as [string, number][]
+    )
+      .filter(([label, v]) => v !== 0 || label === "Komisi Affiliate" || label === "Program Hemat Biaya Kirim")
+      .map(([label, v]) => ({ label, value: -v, kind: "sub" as const })),
+    { label: "Iklan produk", value: -c.ads, note: c.ads > 0 ? `Termasuk PPN 11% ${idr.format(c.ads_tax)}` : "Tanpa iklan" },
+    ...(c.per_order > 0 ? [{ label: "Biaya per pesanan", value: -c.per_order, note: "Packing dan biaya per pesanan lain dari Cost Management" }] : []),
+    ...(c.fixed !== 0 ? [{ label: "Bagian biaya tetap & pengeluaran", value: -c.fixed, note: "Gaji, sewa, dan pengeluaran, dibagi menurut penjualan bersih" }] : []),
+    { label: "Laba bersih", value: c.profit, kind: "result" },
+  ];
+  return (
+    <>
+      <div className="pv-pf-pl">
+        {rows.map((row) => (
+          <div
+            key={row.label}
+            className={`pv-pf-pl-row pv-pp-pl-row ${row.kind === "result" ? `is-result ${c.profit < 0 ? "is-loss" : ""}` : ""}`}
+            style={row.kind === "sub" ? { paddingLeft: 18, fontSize: 12, opacity: 0.85 } : row.kind === "total" ? { fontWeight: 700 } : undefined}
+          >
+            <span className="pv-pf-pl-label">
+              {row.label}
+              {row.note && <small>{row.note}</small>}
+            </span>
+            <span className="pv-pf-pl-amount">{idr.format(row.value || 0)}</span>
+            <span className="pv-pf-pl-pct">{row.kind === "result" ? pct(c.margin_pct) : row.kind === "plain" ? "" : pct((Math.abs(row.value) / base) * 100)}</span>
+          </div>
+        ))}
+      </div>
+      <p className="pv-pp-note">
+        Dihitung seperti halaman Finance: potongan aktual Shopee per pesanan dibagi ke produk sesuai nilainya, iklan produk termasuk PPN, dan biaya dari
+        Cost Management.{c.unsettled > 0 ? ` ${num.format(c.unsettled)} pesanan belum selesai, jadi sebagian potongan (misalnya Komisi Affiliate) bisa menyusul.` : ""}
+      </p>
+    </>
+  );
+}
+
 function ProductDetail({ p }: { p: Product }) {
   const g = AD_GROUPS.find((x) => x.key === adGroup(p))!;
   const lines: [string, number, string?][] = [
@@ -527,7 +632,7 @@ function ProductDetail({ p }: { p: Product }) {
           <div className="pv-pp-detail-badges">
             <span className="pv-ae-badge is-muted">{clean(p.kinerja_produk)}</span>
             <span className={`pv-ae-badge is-${g.tone}`}>{g.label}</span>
-            {p.cogs_estimated && <span className="pv-ae-badge is-warn">HPP perkiraan</span>}
+            {p.cogs_estimated && <span className="pv-ae-badge is-warn">{p.fin ? "HPP belum lengkap" : "HPP perkiraan"}</span>}
           </div>
         </div>
 
@@ -540,13 +645,15 @@ function ProductDetail({ p }: { p: Product }) {
             </small>
           </div>
           <div>
-            <dt>Laba</dt>
+            <dt>Laba bersih</dt>
             <dd className={p.profit < 0 ? "is-bad" : ""}>{idr.format(p.profit)}</dd>
             <small>Margin {pct(p.margin_pct)} · ROI {pct(p.roi)}</small>
           </div>
         </dl>
 
         <h4>Rincian biaya</h4>
+        <FinanceBreakdown p={p} />
+        {!p.fin && (<>
         <div className="pv-pf-pl">
           {lines.filter(([label, value]) => value > 0 || label === "HPP" || label === "Iklan produk").map(([label, value, note]) => {
             const share = p.revenue > 0 ? (value / p.revenue) * 100 : 0;
@@ -562,11 +669,12 @@ function ProductDetail({ p }: { p: Product }) {
             );
           })}
           <div className={`pv-pf-pl-row pv-pp-pl-row is-result ${p.profit < 0 ? "is-loss" : ""}`}>
-            <span className="pv-pf-pl-label">Laba produk</span>
+            <span className="pv-pf-pl-label">Laba produk (perkiraan)</span>
             <span className="pv-pf-pl-amount">{idr.format(p.profit)}</span>
             <span className="pv-pf-pl-pct">{pct(p.margin_pct)}</span>
           </div>
         </div>
+        </>)}
 
         <dl className="pv-pp-detail-meta">
           <div>

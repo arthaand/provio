@@ -70,6 +70,10 @@ type SKUPerformance struct {
 	// CogsEstimated: the variant has no HPP of its own (parent average or 45%
 	// of the price is used).
 	CogsEstimated bool `json:"cogs_estimated"`
+	// The parts of the score that do not depend on the costs, so the score can be
+	// recomputed with the PROViO Finance profit.
+	RFMScore  float64 `json:"rfm_score"`
+	Stability float64 `json:"stability"`
 }
 
 type ProductPerformance struct {
@@ -753,7 +757,9 @@ SELECT
         WHEN last_sold IS NOT NULL THEN TO_CHAR(last_sold, 'DD Mon YYYY')
         ELSE 'Belum Terjual'
     END AS hari_terakhir_terjual,
-    cogs_estimated
+    cogs_estimated,
+    COALESCE(internal_rfm_score, 0)::float8 AS rfm_score,
+    COALESCE(stability_val, 0)::float8 AS stability
 FROM scoring_final
 ORDER BY final_score DESC;
 	`, statusFilter)
@@ -789,6 +795,8 @@ ORDER BY final_score DESC;
 			&p.RoasReal,
 			&p.HariTerakhirTerjual,
 			&p.CogsEstimated,
+			&p.RFMScore,
+			&p.Stability,
 		)
 		if err != nil {
 			return nil, err

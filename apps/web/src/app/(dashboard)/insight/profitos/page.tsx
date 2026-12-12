@@ -11,10 +11,10 @@ import "@/features/insight/styles/ad-cost.css";
 import "@/features/insight/styles/adengine.css";
 import "@/features/insight/styles/profitos.css";
 
-// ProfitOS Overview: profit and loss of the completed orders of a period
-// (GET /api/v1/insight/profitos/overview), against the previous period of the
-// same length. All totals come from the API so the page and the drill-downs
-// add up.
+// ProfitOS Overview: profit and loss of a period calculated like PROViO Finance
+// (GET /api/v1/finance/profit-overview; on the active basis the same figures as
+// /finance), against the previous period of the same length. Without Finance
+// access it falls back to the ProfitOS estimate (/api/v1/insight/profitos/overview).
 
 type CostLine = { key: string; label: string; amount: number; note: string; group: string };
 type Summary = {
@@ -54,6 +54,8 @@ type Product = {
   promo_nominal: number;
   shipping_nominal: number;
   processing_nominal: number;
+  fees_total?: number; // every Shopee deduction (Finance)
+  ops_cost?: number; // Cost Management share (Finance)
   roas_real: number;
   roas_impas: number;
   harga_satuan_cogs: number;
@@ -83,7 +85,7 @@ const dec = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 });
 const pct = (v: number, d = 1) => `${new Intl.NumberFormat("id-ID", { maximumFractionDigits: d }).format(v)}%`;
 const dayFmt = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short" });
 const parseDay = (iso: string) => new Date(`${iso}T00:00:00`);
-const fees = (p: Product) => p.admin_fee_nominal + p.promo_nominal + p.shipping_nominal + p.processing_nominal;
+const fees = (p: Product) => p.fees_total ?? p.admin_fee_nominal + p.promo_nominal + p.shipping_nominal + p.processing_nominal;
 
 const RANGE_KEY = "provio_profitos_range";
 const BASIS_KEY = "provio_profitos_basis";
@@ -267,6 +269,7 @@ export default function ProfitOSOverviewPage() {
   const reqId = useRef(0);
 
   const [basis, setBasis] = useState<Basis>("active");
+  const [finance, setFinance] = useState(true);
   useEffect(() => {
     try {
       const saved = sessionStorage.getItem(RANGE_KEY);
@@ -304,7 +307,9 @@ export default function ProfitOSOverviewPage() {
       if (from) qs.set("from", from);
       if (to) qs.set("to", to);
       qs.set("basis", basis);
-      const res = await authFetch(`/api/v1/insight/profitos/overview?${qs.toString()}`);
+      let res = await authFetch(`/api/v1/finance/profit-overview?${qs.toString()}`);
+      const fromFinance = res.status !== 403 && res.status !== 404;
+      if (!fromFinance) res = await authFetch(`/api/v1/insight/profitos/overview?${qs.toString()}`);
       if (!res.ok) {
         let msg = "Gagal memuat ProfitOS";
         try {
@@ -316,7 +321,10 @@ export default function ProfitOSOverviewPage() {
         throw new Error(msg);
       }
       const body: Overview = await res.json();
-      if (id === reqId.current) setData(body);
+      if (id === reqId.current) {
+        setData(body);
+        setFinance(fromFinance);
+      }
     } catch (err) {
       if (id === reqId.current) setError(err instanceof Error ? err.message : "Gagal memuat ProfitOS");
     } finally {
@@ -367,7 +375,7 @@ export default function ProfitOSOverviewPage() {
   const compareLabel = "";
   const kpis = c
     ? [
-        { label: "Pendapatan", value: idr.format(c.revenue), change: change(c.revenue, p?.revenue), goodUp: true, hint: `${num.format(c.units)} produk terjual` },
+        { label: finance ? "Penjualan Bersih" : "Pendapatan", value: idr.format(c.revenue), change: change(c.revenue, p?.revenue), goodUp: true, hint: `${num.format(c.units)} produk terjual` },
         { label: basis === "active" ? "Pesanan Aktif" : "Pesanan Selesai", value: num.format(c.orders), change: change(c.orders, p?.orders), goodUp: true, hint: `Rata-rata ${idr.format(c.aov)} per pesanan` },
         { label: "Total Biaya", value: idr.format(c.total_cost), change: change(c.total_cost, p?.total_cost), goodUp: false, hint: `${pct(c.revenue > 0 ? (c.total_cost / c.revenue) * 100 : 0)} dari pendapatan` },
         {
@@ -437,7 +445,9 @@ export default function ProfitOSOverviewPage() {
               <strong>
                 HPP belum diisi untuk {num.format(c.products_estimated)} dari {num.format(c.products)} produk ({pct(c.revenue_estimated_pct, 0)} pendapatan).
               </strong>{" "}
-              Untuk sementara HPP-nya diperkirakan 45% dari harga jual, jadi laba bisa berbeda dari sebenarnya.
+              {finance
+                ? "HPP-nya dihitung Rp0 seperti di PROViO Finance, jadi laba terlihat lebih besar dari sebenarnya."
+                : "Untuk sementara HPP-nya diperkirakan 45% dari harga jual, jadi laba bisa berbeda dari sebenarnya."}
             </p>
             <Link href="/purchase/cost" className="pv-topbar-btn">
               Lengkapi HPP
@@ -478,7 +488,7 @@ export default function ProfitOSOverviewPage() {
                       <p className="pv-ae-card-sub">Dari pendapatan ke laba bersih; batang menunjukkan porsi dari pendapatan.</p>
                       <div className="pv-pf-pl">
                         <div className="pv-pf-pl-row is-total">
-                          <span className="pv-pf-pl-label">Pendapatan</span>
+                          <span className="pv-pf-pl-label">{finance ? "Penjualan bersih" : "Pendapatan"}</span>
                           <span className="pv-pf-pl-bar" aria-hidden="true">
                             <span style={{ width: "100%" }} />
                           </span>
@@ -536,7 +546,10 @@ export default function ProfitOSOverviewPage() {
                           <dd className={c.break_even_roas > 0 && c.roas > 0 && c.roas < c.break_even_roas ? "is-bad" : ""}>
                             {c.roas > 0 ? dec.format(c.roas) : "—"}
                           </dd>
-                          <small>Pendapatan ÷ iklan · impas di {c.break_even_roas > 0 ? dec.format(c.break_even_roas) : "—"}</small>
+                          <small>
+                            {finance ? "Penjualan bersih ÷ iklan sebelum PPN" : "Pendapatan ÷ iklan"} · impas di{" "}
+                            {c.break_even_roas > 0 ? dec.format(c.break_even_roas) : "—"}
+                          </small>
                         </div>
                         <div>
                           <dt>TACoS</dt>
@@ -578,8 +591,11 @@ export default function ProfitOSOverviewPage() {
                       <p className="pv-adcost-muted">Tidak ada data harian.</p>
                     )}
                     <p className="pv-ae-note pv-pf-chart-note">
-                      Laba di grafik = pendapatan − HPP − biaya Shopee − iklan produk. Iklan non-produk dan biaya operasional hanya masuk ke total
-                      periode.
+                      {finance && basis === "active"
+                        ? "Laba harian sama dengan grafik PROViO Finance: penjualan bersih − HPP − potongan Shopee − iklan − biaya operasional hari itu."
+                        : finance
+                          ? "Laba di grafik = penjualan bersih − HPP − potongan Shopee − iklan produk − biaya operasional pesanan selesai. Iklan tanpa penjualan hanya masuk ke total periode."
+                          : "Laba di grafik = pendapatan − HPP − biaya Shopee − iklan produk. Iklan non-produk dan biaya operasional hanya masuk ke total periode."}
                     </p>
                   </section>
 
@@ -587,7 +603,9 @@ export default function ProfitOSOverviewPage() {
                     <div className="pv-pf-table-head">
                       <h3 className="pv-ae-card-title">Laba per produk</h3>
                       <p className="pv-ae-card-sub">
-                        Biaya Shopee = admin, layanan, dan proses pesanan. ROAS merah berarti iklan produk itu di bawah titik impas.
+                        {finance
+                          ? "Seperti PROViO Finance: Biaya Shopee = semua potongan Shopee pada pesanannya; laba juga dikurangi iklan produk (dengan PPN) dan biaya operasional. ROAS merah berarti iklan produk itu di bawah titik impas."
+                          : "Biaya Shopee = admin, layanan, dan proses pesanan. ROAS merah berarti iklan produk itu di bawah titik impas."}
                       </p>
                     </div>
                     <div className="pv-sales-filters pv-ae-filter-row">
@@ -604,7 +622,7 @@ export default function ProfitOSOverviewPage() {
                           [
                             ["all", `Semua (${num.format(data!.products.length)})`],
                             ["loss", `Rugi (${num.format(lossCount)})`],
-                            ["estimated", `HPP perkiraan (${num.format(estCount)})`],
+                            ["estimated", `${finance ? "Tanpa HPP" : "HPP perkiraan"} (${num.format(estCount)})`],
                           ] as [Filter, string][]
                         ).map(([k, label]) => (
                           <button key={k} type="button" className={`pv-adcost-chip ${filter === k ? "is-active" : ""}`} onClick={() => setFilter(k)}>
@@ -661,7 +679,7 @@ export default function ProfitOSOverviewPage() {
                                 <td className="is-num">
                                   {idr.format(x.cogs_cost)}
                                   <div className={`pv-adcost-sub ${x.cogs_estimated ? "pv-pf-est" : ""}`}>
-                                    {x.cogs_estimated ? "perkiraan 45%" : `${idr.format(x.harga_satuan_cogs)}/unit`}
+                                    {x.cogs_estimated ? (finance ? "HPP belum diisi" : "perkiraan 45%") : `${idr.format(x.harga_satuan_cogs)}/unit`}
                                   </div>
                                 </td>
                                 <td className="is-num">{x.ad_cost > 0 ? idr.format(x.ad_cost) : "—"}</td>
@@ -685,7 +703,9 @@ export default function ProfitOSOverviewPage() {
                     <section className="pv-sales-card pv-ae-panel" aria-label="Iklan tanpa penjualan">
                       <h3 className="pv-ae-card-title">Iklan tanpa penjualan ({num.format(data!.unallocated_ads.length)})</h3>
                       <p className="pv-ae-card-sub">
-                        Kampanye yang berbiaya pada periode ini tetapi produknya tidak punya pesanan pada basis ini. Biayanya tetap masuk ke total iklan.
+                        {finance
+                          ? "Iklan (dengan PPN) yang produknya tidak terjual di hari iklannya, serta iklan toko. Biayanya masuk ke total iklan, tidak ke laba per produk."
+                          : "Kampanye yang berbiaya pada periode ini tetapi produknya tidak punya pesanan pada basis ini. Biayanya tetap masuk ke total iklan."}
                       </p>
                       <ul className="pv-ae-list">
                         {data!.unallocated_ads.slice(0, 8).map((a) => (

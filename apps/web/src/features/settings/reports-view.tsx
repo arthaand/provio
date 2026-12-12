@@ -53,6 +53,9 @@ const primary =
 const secondary =
   "inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-4 text-[13px] font-semibold text-[#334155] hover:bg-[#F8FAFC] disabled:opacity-50";
 
+/** The catalog item whose alert window is configurable. */
+const LOSS_STREAK_ITEM = "growth.loss_streak";
+
 export function ReportsSettingsView() {
   const canManage = useCan("merchant:manage");
   const router = useRouter();
@@ -93,6 +96,7 @@ export function ReportsSettingsView() {
     product_ids: [],
     items: s.catalog.filter((x) => !x.products_only).flatMap((x) => x.items.map((i) => i.key)),
     recipients: [],
+    loss_streak_days: 3,
   });
 
   function startNew(s: ReportsState) {
@@ -531,10 +535,30 @@ function Editor({ initial, catalog, periods, canSend, onTest, onCancel, onSaved 
                 </label>
                 <div className="mt-2.5 grid gap-x-3 gap-y-1.5 sm:grid-cols-2">
                   {s.items.map((i) => (
-                    <label key={i.key} className="flex cursor-pointer items-start gap-2 text-[12.5px] text-[#334155]">
-                      <input type="checkbox" checked={chosen.has(i.key)} onChange={(e) => toggleItems([i.key], e.target.checked)} className="mt-0.5 h-3.5 w-3.5 accent-[#007AFF]" />
-                      {i.label}
-                    </label>
+                    <div key={i.key} className={cn("min-w-0", i.key === LOSS_STREAK_ITEM && "sm:col-span-2")}>
+                      <label className="flex cursor-pointer items-start gap-2 text-[12.5px] text-[#334155]">
+                        <input type="checkbox" checked={chosen.has(i.key)} onChange={(e) => toggleItems([i.key], e.target.checked)} className="mt-0.5 h-3.5 w-3.5 accent-[#007AFF]" />
+                        {i.label}
+                      </label>
+                      {i.key === LOSS_STREAK_ITEM && chosen.has(i.key) && (
+                        <label className="ml-[22px] mt-1 flex flex-wrap items-center gap-1.5 text-[12px] text-[#64748B]">
+                          Alert jika rugi
+                          <select
+                            aria-label="Jumlah hari rugi berturut-turut"
+                            value={c.loss_streak_days || 3}
+                            onChange={(e) => set({ loss_streak_days: Number(e.target.value) })}
+                            className="rounded-md border border-[#DCE3EE] bg-white px-1.5 py-0.5 text-[12px] text-[#0F172A]"
+                          >
+                            {Array.from({ length: 13 }, (_, k) => k + 2).map((n) => (
+                              <option key={n} value={n}>
+                                {n}
+                              </option>
+                            ))}
+                          </select>
+                          hari berturut-turut
+                        </label>
+                      )}
+                    </div>
                   ))}
                 </div>
               </fieldset>

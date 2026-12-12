@@ -13,7 +13,11 @@ import {
   GitCompareArrows,
   Info,
   Loader2,
+  PackageX,
+  PackageMinus,
   Radar,
+  Moon,
+  HelpCircle,
   Search,
   Skull,
   Sprout,
@@ -31,10 +35,13 @@ import { useSession } from "@/lib/auth/session";
 import { formatIDR } from "@/lib/enterprise/mock-data";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
 import { cn, formatNumber } from "@/lib/utils/format";
-import { ActionBadge, ClassBadge, ConfidencePill, DetailPanel, RecommendationPanel, ScoreRing, SourceList } from "./detail-panel";
+import { ActionBadge, ClassBadge, ConfidencePill, DetailPanel, RecommendationPanel, RecoveryBadge, ScoreRing, SourceList } from "./detail-panel";
 import {
   ACTION_META,
+  AVAIL_META,
   CLASS_META,
+  RECOVERY_META,
+  stageLabel,
   METRIC_ROWS,
   PERIODS,
   STAGE_META,
@@ -43,11 +50,20 @@ import {
   signed,
   type ProductTrendDetail,
   type ProductTrendReport,
+  type RecoveryAction,
   type TrendAction,
   type TrendClass,
   type TrendProduct,
   type TrendStage,
 } from "./types";
+
+// The statuses grouped by what they ask of the seller.
+const CLASS_GROUPS: { title: string; classes: TrendClass[] }[] = [
+  { title: "Permintaan sehat", classes: ["HOT_TREND", "GROWING", "STABLE", "SEASONAL"] },
+  { title: "Perlu tindakan", classes: ["OUT_OF_STOCK", "LOW_STOCK", "DECLINING", "SATURATED"] },
+  { title: "Tidak laku / dihentikan", classes: ["DORMANT", "DEAD", "SEASONAL_INACTIVE", "DISCONTINUED"] },
+  { title: "Belum bisa dinilai", classes: ["INSUFFICIENT_DATA"] },
+];
 
 const CARD = "rounded-2xl border border-[#E3EAF6] bg-white shadow-[0_1px_4px_rgba(30,64,175,0.06)]";
 const PAGE = 40;
@@ -105,6 +121,7 @@ export function ProductTrendsView() {
   const [actionFilter, setActionFilter] = useState<TrendAction | "">("");
   const [stageFilter, setStageFilter] = useState<TrendStage | "">("");
   const [channel, setChannel] = useState("");
+  const [recoveryFilter, setRecoveryFilter] = useState<RecoveryAction | "">("");
   const [showNeverSold, setShowNeverSold] = useState(false);
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "score", desc: true });
   const [page, setPage] = useState(0);
@@ -131,13 +148,14 @@ export function ProductTrendsView() {
         (showNeverSold || !p.never_sold) &&
         (!classFilter || p.class === classFilter) &&
         (!actionFilter || p.recommendation.action === actionFilter) &&
+        (!recoveryFilter || p.recovery?.action === recoveryFilter) &&
         (!stageFilter || p.stage === stageFilter) &&
         (!channel || p.channels.includes(channel)) &&
         (!q || p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q) || p.category.toLowerCase().includes(q)),
     );
     const f = sortValue[sort.key];
     return list.sort((a, b) => (sort.desc ? f(b) - f(a) : f(a) - f(b)));
-  }, [products, search, classFilter, actionFilter, stageFilter, channel, showNeverSold, sort]);
+  }, [products, search, classFilter, actionFilter, recoveryFilter, stageFilter, channel, showNeverSold, sort]);
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE));
   const shown = filtered.slice(page * PAGE, page * PAGE + PAGE);
   const open = products.find((p) => p.product_id === openID) ?? null;
@@ -147,7 +165,7 @@ export function ProductTrendsView() {
   const cls = (c: TrendClass) => o?.by_class[c] ?? 0;
   const toggleClass = (c: TrendClass) => {
     setClassFilter((v) => (v === c ? "" : c));
-    setShowNeverSold(c === "DEAD" ? showNeverSold : false);
+    setShowNeverSold(c === "DORMANT" || c === "INSUFFICIENT_DATA" || c === "DEAD" ? true : showNeverSold);
     setPage(0);
   };
   const toggleCompare = (id: string) => setCompare((v) => (v.includes(id) ? v.filter((x) => x !== id) : v.length >= 4 ? v : [...v, id]));
@@ -231,41 +249,80 @@ export function ProductTrendsView() {
               icon={Skull}
               label="Dead Product Risk"
               value={formatNumber(o!.dead_risk)}
-              sub={o!.never_sold ? `${formatNumber(o!.never_sold_stock)} unit stok belum pernah terjual` : "mati atau stok berlebih"}
+              sub={`${formatNumber(cls("DEAD"))} dead · ${formatNumber(cls("DORMANT"))} dormant perlu dicek`}
               tone="bg-[#FEECEC] text-[#DC2626]"
-              onClick={() => toggleClass("DEAD")}
-              active={classFilter === "DEAD"}
+              onClick={() => toggleClass(cls("DEAD") > 0 ? "DEAD" : "DORMANT")}
+              active={classFilter === "DEAD" || classFilter === "DORMANT"}
             />
             <Kpi icon={BarChart3} label="Average Trend Score" value={num(o!.average_score, 1)} sub="dari 100" tone="bg-[#E6F7FF] text-[#0284C7]" />
+          </section>
+
+          {/* Product Availability Intelligence */}
+          <section aria-label="Product Availability Intelligence" className={cn(CARD, "p-4")}>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[13px] font-bold">Product Availability Intelligence</p>
+              <p className="text-[11.5px] text-[#7A88A8]">
+                Stok harian per varian dari ledger gudang{rep.stock_since ? ` sejak ${rep.stock_since}` : ""}. Hari varian habis tidak dihitung sebagai turunnya permintaan.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+              <Kpi icon={PackageX} label="Out of Stock" value={formatNumber(cls("OUT_OF_STOCK"))} sub="tidak bisa dijual" tone="bg-[#FEE2E2] text-[#DC2626]" onClick={() => toggleClass("OUT_OF_STOCK")} active={classFilter === "OUT_OF_STOCK"} />
+              <Kpi icon={PackageMinus} label="Low Stock" value={formatNumber(cls("LOW_STOCK"))} sub={`termasuk ${formatNumber(o!.by_availability.PARTIAL_STOCK ?? 0)} produk dengan varian habis`} tone="bg-[#FFEDD5] text-[#EA580C]" onClick={() => toggleClass("LOW_STOCK")} active={classFilter === "LOW_STOCK"} />
+              <Kpi icon={Moon} label="Dormant" value={formatNumber(cls("DORMANT"))} sub="tersedia, tanpa penjualan" tone="bg-[#F1F5F9] text-[#475569]" onClick={() => toggleClass("DORMANT")} active={classFilter === "DORMANT"} />
+              <Kpi icon={HelpCircle} label="Insufficient Data" value={formatNumber(cls("INSUFFICIENT_DATA"))} sub="belum bisa dinilai" tone="bg-[#F8FAFC] text-[#64748B]" onClick={() => toggleClass("INSUFFICIENT_DATA")} active={classFilter === "INSUFFICIENT_DATA"} />
+              <Kpi icon={TrendingDown} label="Potential Revenue Loss" value={formatIDR(o!.lost_revenue)} sub="selama stok habis di periode ini" tone="bg-[#FEF2F2] text-[#B91C1C]" />
+              <Kpi icon={Boxes} label="Replenishment" value={formatNumber(o!.by_recovery.RESTOCK ?? 0)} sub="produk perlu diisi ulang" tone="bg-[#EAF1FF] text-[#1652F0]" onClick={() => { setRecoveryFilter((v) => (v === "RESTOCK" ? "" : "RESTOCK")); setPage(0); }} active={recoveryFilter === "RESTOCK"} />
+            </div>
           </section>
 
           {/* 3 & 5. Classification and lifecycle */}
           <section className="grid gap-3 lg:grid-cols-3">
             <div className={cn(CARD, "p-4")}>
               <p className="mb-3 text-[13px] font-bold">Product Classification</p>
-              <ul className="space-y-2">
-                {(Object.keys(CLASS_META) as TrendClass[]).map((c) => {
-                  const n = cls(c);
-                  const w = o!.analyzed ? (n / o!.analyzed) * 100 : 0;
+              {/* One bar for the whole catalog, then the statuses by what they ask of you. */}
+              <div className="flex h-2.5 overflow-hidden rounded-full bg-[#EEF2FA]" aria-hidden>
+                {CLASS_GROUPS.flatMap((g) => g.classes).map((c) =>
+                  cls(c) > 0 ? <span key={c} style={{ width: `${(cls(c) / Math.max(1, o!.analyzed)) * 100}%`, background: CLASS_META[c].dot }} /> : null,
+                )}
+              </div>
+              <ul className="mt-3 space-y-3">
+                {CLASS_GROUPS.map((g) => {
+                  const shown = g.classes.filter((c) => cls(c) > 0);
+                  const total = g.classes.reduce((n, c) => n + cls(c), 0);
                   return (
-                    <li key={c}>
-                      <button type="button" onClick={() => toggleClass(c)} className={cn("w-full rounded-lg px-1.5 py-1 text-left transition hover:bg-[#F5F8FF]", classFilter === c && "bg-[#EEF3FF]")}>
-                        <span className="flex items-center justify-between text-[12px]">
-                          <span className="flex items-center gap-1.5 font-semibold">
-                            <span className="h-2 w-2 rounded-full" style={{ background: CLASS_META[c].dot }} />
-                            {CLASS_META[c].label}
-                          </span>
-                          <span className="tabular-nums text-[#44527A]">{formatNumber(n)}</span>
-                        </span>
-                        <span className="mt-1 block h-1.5 rounded-full bg-[#EEF2FA]">
-                          <span className="block h-full rounded-full" style={{ width: `${w}%`, background: CLASS_META[c].dot }} />
-                        </span>
-                      </button>
+                    <li key={g.title}>
+                      <p className="flex items-baseline justify-between text-[12px]">
+                        <span className="font-semibold text-[#0B1437]">{g.title}</span>
+                        <span className="tabular-nums text-[#44527A]">{formatNumber(total)}</span>
+                      </p>
+                      {shown.length === 0 ? (
+                        <p className="mt-1 text-[11px] text-[#94A3B8]">Tidak ada</p>
+                      ) : (
+                        <div className="mt-1.5 flex flex-wrap gap-1.5">
+                          {shown.map((c) => (
+                            <button
+                              key={c}
+                              type="button"
+                              onClick={() => toggleClass(c)}
+                              aria-pressed={classFilter === c}
+                              title={CLASS_META[c].text}
+                              className={cn(
+                                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11.5px] font-semibold transition",
+                                classFilter === c ? "border-[#1652F0] bg-[#EEF3FF] text-[#1652F0]" : "border-[#E3EAF6] text-[#22315C] hover:border-[#A9C2F5]",
+                              )}
+                            >
+                              <span className="h-2 w-2 rounded-full" style={{ background: CLASS_META[c].dot }} />
+                              {CLASS_META[c].label}
+                              <span className="tabular-nums text-[#5B6B8C]">{formatNumber(cls(c))}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     </li>
                   );
                 })}
               </ul>
-              {cls("SEASONAL") === 0 && <p className="mt-2 text-[11px] text-[#7A88A8]">Seasonal butuh riwayat penjualan minimal 12 bulan.</p>}
+              <p className="mt-3 text-[11px] text-[#7A88A8]">Klik status untuk menyaring tabel. Status dicek berurutan: katalog, stok, lalu permintaan.</p>
             </div>
             <div className={cn(CARD, "p-4")}>
               <p className="mb-3 text-[13px] font-bold">Product Lifecycle</p>
@@ -358,6 +415,12 @@ export function ProductTrendsView() {
                   <option key={a} value={a}>{ACTION_META[a].label}</option>
                 ))}
               </select>
+              <select value={recoveryFilter} onChange={(e) => { setRecoveryFilter(e.target.value as RecoveryAction | ""); setPage(0); }} aria-label="Recovery" className="h-9 rounded-xl border border-[#DCE5F5] bg-white px-2.5 text-[12.5px]">
+                <option value="">Semua recovery</option>
+                {(Object.keys(RECOVERY_META) as RecoveryAction[]).map((a) => (
+                  <option key={a} value={a}>{RECOVERY_META[a].label}</option>
+                ))}
+              </select>
               {channels.length > 1 && (
                 <select value={channel} onChange={(e) => { setChannel(e.target.value); setPage(0); }} aria-label="Marketplace" className="h-9 rounded-xl border border-[#DCE5F5] bg-white px-2.5 text-[12.5px]">
                   <option value="">Semua marketplace</option>
@@ -389,7 +452,7 @@ export function ProductTrendsView() {
                     <th className="px-2 py-2.5">Konversi</th>
                     <th className="px-2 py-2.5">Persaingan</th>
                     <th className="px-2 py-2.5">Harga</th>
-                    <th className="px-2 py-2.5">Stok</th>
+                    <th className="px-2 py-2.5">Ketersediaan</th>
                     <th className="px-2 py-2.5">Rekomendasi</th>
                     <th className="px-2 py-2.5">
                       <button type="button" onClick={() => sortBy("confidence")} className="inline-flex items-center gap-1 uppercase hover:text-[#1652F0]">
@@ -425,7 +488,7 @@ export function ProductTrendsView() {
                               <p className="truncate font-semibold" title={p.name}>{p.name}</p>
                               <p className="flex items-center gap-1.5 truncate text-[11px] text-[#7A88A8]">
                                 <ClassBadge value={p.class} />
-                                <span className="truncate">{STAGE_META[p.stage].label} · {p.channels.join(", ") || "—"}</span>
+                                <span className="truncate">{stageLabel(p.stage)} · {p.channels.join(", ") || "—"}</span>
                               </p>
                             </div>
                           </div>
@@ -444,12 +507,20 @@ export function ProductTrendsView() {
                         <td className="px-2 py-2.5">{m.competition.label || <span className="text-[#94A3B8]">—</span>}</td>
                         <td className="px-2 py-2.5"><Delta v={m.price_trend.value} /></td>
                         <td className="px-2 py-2.5">
-                          <span className="font-semibold">{m.inventory_health.label}</span>
+                          <span className={cn("font-semibold", AVAIL_META[p.availability.status].tone)}>{AVAIL_META[p.availability.status].label}</span>
                           <span className="block text-[10.5px] text-[#7A88A8] tabular-nums">
-                            {formatNumber(p.stock)} unit{m.inventory_health.value !== null && m.inventory_health.value > 0 ? ` · ${num(m.inventory_health.value, 0)} hr` : ""}
+                            {formatNumber(p.stock)} unit
+                            {p.availability.variants_out > 0 ? ` · ${p.availability.variants_out}/${p.availability.variants_total} varian habis` : ""}
+                            {p.availability.variants_out === 0 && p.availability.rate_pct !== null ? ` · ${num(p.availability.rate_pct, 0)}% hari` : ""}
+                            {p.availability.lost_revenue > 0 ? ` · hilang ${formatIDR(p.availability.lost_revenue)}` : ""}
                           </span>
                         </td>
-                        <td className="px-2 py-2.5"><ActionBadge value={p.recommendation.action} /></td>
+                        <td className="px-2 py-2.5">
+                          <span className="flex flex-col items-start gap-1">
+                            <ActionBadge value={p.recommendation.action} />
+                            {p.recovery && <RecoveryBadge value={p.recovery.action} />}
+                          </span>
+                        </td>
                         <td className="px-2 py-2.5"><ConfidencePill value={p.confidence} /></td>
                       </tr>
                     );
@@ -537,14 +608,19 @@ function ComparePanel({ products, period, storeKey, storeId, onClose }: { produc
   const loading = details.some((d) => d.isLoading);
   const rows: [string, (p: TrendProduct) => string][] = [
     ["Product Trend Score", (p) => String(p.score)],
-    ["Klasifikasi", (p) => CLASS_META[p.class].label],
-    ["Lifecycle", (p) => STAGE_META[p.stage].label],
+    ["Status", (p) => CLASS_META[p.class].label],
+    ["Permintaan", (p) => CLASS_META[p.demand_status].label],
+    ["Ketersediaan", (p) => `${AVAIL_META[p.availability.status].label} · ${p.availability.rate_pct === null ? "—" : `${num(p.availability.rate_pct, 0)}% hari`}`],
+    ["Varian habis", (p) => (p.availability.variants_total > 1 ? `${p.availability.variants_out} dari ${p.availability.variants_total} · ${num(p.availability.out_share_pct ?? 0, 0)}% permintaan` : "—")],
+    ["Permintaan saat stok ada", (p) => (p.availability.demand_in_stock === null ? "—" : `${num(p.availability.demand_in_stock, 2)} unit/hari`)],
+    ["Revenue loss (stok habis)", (p) => formatIDR(p.availability.lost_revenue)],
+    ["Lifecycle", (p) => stageLabel(p.stage)],
     ...METRIC_ROWS.map(({ key, label, format }) => [label, (p: TrendProduct) => metricText(p.metrics[key], format) + (p.metrics[key].label ? ` · ${p.metrics[key].label}` : "")] as [string, (p: TrendProduct) => string]),
     ["Unit terjual", (p) => formatNumber(p.units)],
     ["Laba periode", (p) => (p.profit === null ? "HPP belum lengkap" : formatIDR(p.profit))],
     ["Perkiraan 30 hari", (p) => `${num(p.forecast.units_30, 1)} unit`],
     ["Saran beli", (p) => (p.forecast.recommend_stock > 0 ? `${formatNumber(p.forecast.recommend_stock)} unit` : "Stok cukup")],
-    ["Rekomendasi", (p) => ACTION_META[p.recommendation.action].label],
+    ["Rekomendasi", (p) => ACTION_META[p.recommendation.action].label + (p.recovery ? ` · ${RECOVERY_META[p.recovery.action].label}` : "")],
     ["Keyakinan data", (p) => `${p.confidence}%`],
   ];
   return createPortal(

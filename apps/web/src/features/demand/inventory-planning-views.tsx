@@ -627,6 +627,7 @@ function ReorderPointBody() {
                   </td>
                   <td className="px-3 py-2.5">
                     <ProfitImpact priority={s.profit_priority} impact={s.profit_impact} unitProfit={s.unit_profit} muted="text-slate-500" />
+                    <StockInfo sku={s} />
                   </td>
                   <td className="px-3 py-2.5 text-right tabular-nums">{s.forecast_daily_demand.toFixed(2)}/hr</td>
                   <td className="px-3 py-2.5 text-right tabular-nums">{s.supplier_lead_time_days} hari</td>
@@ -1129,5 +1130,67 @@ export function SafetyStockView() {
     >
       <SafetyStockBody />
     </DemandShell>
+  );
+}
+
+/**
+ * Stock of a SKU under its profit priority, judged against the supplier lead time: stock
+ * that runs out before a new order can arrive is not safe, however many days it lasts.
+ */
+function StockInfo({
+  sku: s,
+}: {
+  sku: {
+    available_stock: number;
+    on_hand_stock: number;
+    reserved_stock: number;
+    incoming_stock: number;
+    stock_coverage_days: number;
+    forecast_daily_demand: number;
+    supplier_lead_time_days: number;
+    recommended_safety_stock: number;
+  };
+}) {
+  const daily = s.forecast_daily_demand;
+  const lead = s.supplier_lead_time_days;
+  const days = s.stock_coverage_days;
+  const safetyDays = daily > 0 ? s.recommended_safety_stock / daily : 0;
+  const withPO = daily > 0 ? (s.available_stock + s.incoming_stock) / daily : Infinity;
+  let label: string;
+  let tone: string;
+  let extra = "";
+  if (s.available_stock <= 0) {
+    label = "Habis";
+    tone = "bg-rose-500/15 text-rose-600";
+  } else if (daily > 0 && days < lead) {
+    if (s.incoming_stock > 0 && withPO >= lead) {
+      label = "Menunggu PO";
+      tone = "bg-amber-500/15 text-amber-700";
+      extra = `PO ${s.incoming_stock} unit menutup lead time`;
+    } else {
+      label = "Habis sebelum barang datang";
+      tone = "bg-rose-500/15 text-rose-600";
+      extra = `kosong ±${Math.ceil(lead - (s.incoming_stock > 0 ? withPO : days))} hari`;
+    }
+  } else if (daily > 0 && days < lead + safetyDays) {
+    label = "Pesan sekarang";
+    tone = "bg-amber-500/15 text-amber-700";
+  } else {
+    label = "Aman";
+    tone = "bg-emerald-500/15 text-emerald-700";
+  }
+  const cover = days > 0 && days < 999 ? `cukup ${Math.round(days)} hari` : "";
+  return (
+    <div
+      className="mt-1 whitespace-nowrap text-[10.5px] tabular-nums text-slate-500"
+      title={`Stok fisik ${s.on_hand_stock}, dipesan ${s.reserved_stock}, tersedia ${s.available_stock}${s.incoming_stock > 0 ? `, PO masuk ${s.incoming_stock}` : ""} · lead time ${lead} hari, safety stock ${s.recommended_safety_stock} unit`}
+    >
+      <span className={cn("rounded px-1.5 py-0.5 font-bold", tone)}>{label}</span>
+      <p className="mt-0.5">
+        Stok {s.available_stock}
+        {cover && ` · ${cover}`} · lead time {lead} hari
+      </p>
+      {extra && <p className={tone.includes("rose") ? "text-rose-600" : "text-amber-700"}>{extra}</p>}
+    </div>
   );
 }

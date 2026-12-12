@@ -503,3 +503,11 @@
 .pv-scope .pv-pp-detail .pv-topbar-btn {
   align-self: flex-start;
 }
+
+/* Notes under the Finance cost breakdown of Product Profitability. */
+.pv-scope .pv-pp-note {
+  margin: 8px 0 14px;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: #64748b;
+}

@@ -22,6 +22,8 @@ export type ReportConfig = {
   product_ids: string[];
   items: string[];
   recipients: string[];
+  /** Loss alert: products losing money on each of the last this many days (2–14). */
+  loss_streak_days: number;
 };
 
 export type ReportDelivery = {
@@ -86,8 +88,8 @@ export function useReportProducts(storeIds: string[]) {
 
 /** Only the fields the API accepts; saved reports carry more. */
 function body(c: ReportConfig): ReportConfig {
-  const { id, name, enabled, frequency, send_hour, weekday, store_ids, product_ids, items, recipients } = c;
-  return { id, name, enabled, frequency, send_hour, weekday, store_ids, product_ids, items, recipients };
+  const { id, name, enabled, frequency, send_hour, weekday, store_ids, product_ids, items, recipients, loss_streak_days } = c;
+  return { id, name, enabled, frequency, send_hour, weekday, store_ids, product_ids, items, recipients, loss_streak_days: loss_streak_days || 3 };
 }
 
 export const saveReport = (c: ReportConfig) =>

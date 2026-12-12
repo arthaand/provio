@@ -9,12 +9,15 @@ import "@/features/insight/styles/sales.css";
 import "@/features/insight/styles/ad-cost.css";
 import "@/features/insight/styles/adengine.css";
 import "@/features/insight/styles/profitos.css";
+import { fetchFinanceCosts, financeFigures, productKey, variantKey } from "@/features/insight/profitos-finance";
 import "@/features/insight/styles/portfolio.css";
 
 // Product Portfolio: every product (or variant) placed by revenue (x) and net
 // profit margin (y) for the period and order basis of ProfitOS; dot size is
 // the profit. The quadrants split at the median revenue and median margin of
 // the merchant's own products; the break-even line (margin 0) is drawn too.
+// Revenue and profit follow PROViO Finance (actual Shopee deductions, ads with
+// PPN, Cost Management) when the user may see Finance.
 
 type Item = {
   key: string;
@@ -26,7 +29,7 @@ type Item = {
   margin: number;
   qty: number;
   adCost: number;
-  /** HPP estimated at 45% of the price: the margin is not real yet. */
+  /** HPP missing (Finance counts it Rp0) or estimated: the margin is not real yet. */
   estimated: boolean;
 };
 type ProductApi = {
@@ -245,7 +248,7 @@ function PortfolioChart({
           <strong>{hover.name}</strong>
           <span>{QUADS[quadOf(hover)].label}</span>
           <span>Pendapatan {idr.format(hover.revenue)}</span>
-          {hover.estimated && <span>HPP perkiraan 45%: margin belum pasti</span>}
+          {hover.estimated && <span>HPP belum lengkap: margin belum pasti</span>}
           <span>
             Laba {idr.format(hover.profit)} · margin {pct(hover.margin)}
           </span>
@@ -301,13 +304,29 @@ export default function PortfolioPage() {
     const skuQs = new URLSearchParams(qs);
     skuQs.set("status", basis === "active" ? "Semua Pesanan" : "Selesai");
     try {
-      const [o, s] = await Promise.all([
+      const [o, s, fp, fv] = await Promise.all([
         authFetch(`/api/v1/insight/profitos/overview?${qs}`).then((r) => (r.ok ? (r.json() as Promise<Overview>) : Promise.reject(new Error("overview")))),
         authFetch(`/api/v1/insight/profitos/sku-performance?${skuQs}`).then((r) => (r.ok ? (r.json() as Promise<SkuApi[]>) : null)),
+        fetchFinanceCosts(authFetch, qs),
+        fetchFinanceCosts(authFetch, qs, "variant"),
       ]);
       if (id !== reqId.current) return;
+      // Figures from /finance where the user may see them.
+      if (fp) {
+        o.products = o.products.map((p) => {
+          const c = fp.get(productKey(p.product_name));
+          return c ? { ...p, ...financeFigures(c) } : p;
+        });
+      }
+      let variants = Array.isArray(s) ? s : [];
+      if (fv) {
+        variants = variants.map((v) => {
+          const c = fv.get(variantKey(v.product_name, v.sku));
+          return c ? { ...v, ...financeFigures(c) } : v;
+        });
+      }
       setOv(o);
-      setSkus(Array.isArray(s) ? s : []);
+      setSkus(variants);
     } catch {
       if (id === reqId.current) setError("Data portofolio tidak dapat dimuat");
     } finally {
@@ -487,7 +506,7 @@ export default function PortfolioPage() {
                   <p className="pv-ae-card-sub">
                     Garis putus-putus membagi {num.format(items.length)} {unit} pada median pendapatan ({idr.format(medRevenue)}) dan median margin (
                     {pct(medMargin)}, dari produk yang HPP-nya sudah diisi). Besar titik = besar laba; titik merah = rugi; titik berlubang = HPP
-                    masih perkiraan sehingga marginnya belum pasti.
+                    belum lengkap sehingga marginnya belum pasti.
                   </p>
                 </div>
                 <label className="pv-sales-search pv-pt-search">
@@ -522,7 +541,7 @@ export default function PortfolioPage() {
                 </span>
                 <span className="pv-pt-legend-item is-static">
                   <span className="pv-pt-dot is-hollow" />
-                  HPP perkiraan · {num.format(items.length - costed.length)}
+                  HPP belum lengkap · {num.format(items.length - costed.length)}
                 </span>
               </div>
             </section>
@@ -537,7 +556,7 @@ export default function PortfolioPage() {
                 {groups.POTENTIAL.length > 0 &&
                   `${num.format(groups.POTENTIAL.length)} ${unit} bermargin tinggi tetapi penjualannya masih kecil — kandidat untuk didorong${
                     groups.POTENTIAL.some((i) => i.estimated)
-                      ? ` (${num.format(groups.POTENTIAL.filter((i) => i.estimated).length)} di antaranya HPP-nya masih perkiraan; isi HPP dulu agar posisinya pasti)`
+                      ? ` (${num.format(groups.POTENTIAL.filter((i) => i.estimated).length)} di antaranya HPP-nya belum lengkap; isi HPP dulu agar posisinya pasti)`
                       : ""
                   }. `}
                 {losses.length > 0 && `${num.format(losses.length)} ${unit} rugi total ${idr.format(-sumOf(losses, (i) => i.profit))}.`}

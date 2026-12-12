@@ -22,8 +22,9 @@ const (
 	srcDemand
 	srcAds
 	srcTopRevenue
-	srcTopProfit
-	srcProducts // Product Profitability of the chosen products
+	srcProducts    // Product Profitability of the chosen products
+	srcFinProducts // profit per product as PROViO Finance counts it
+	srcLossStreak  // products losing money several days in a row (Finance)
 )
 
 // Metric is one figure of a report.
@@ -122,6 +123,12 @@ func share(a, b float64) float64 {
 
 const nowNote = "posisi saat laporan dibuat"
 
+// profitNote: how product profit is counted (finance/product_costs.go).
+const profitNote = "Laba dihitung seperti PROViO Finance: penjualan bersih − HPP − potongan Shopee − iklan produk (termasuk PPN) − biaya operasional."
+
+// maxLossRows keeps the loss lists short.
+const maxLossRows = 10
+
 // catalog is everything a report can contain, in the order it is shown.
 var catalog = []section{
 	{"summary", "Ringkasan Bisnis", "", []item{
@@ -168,8 +175,9 @@ var catalog = []section{
 				Note: fmt.Sprintf("%d PO belum diterima penuh, %s", d.po.Outstanding, nowNote)}
 		}, nil},
 	}},
-	// The statement of the Finance page (finance/page.tsx), row by row.
-	{"pnl", "Ringkasan Laba Rugi (P&L)", "FINANCE", []item{
+	// Finance Summary: the statement of the Finance page (finance/page.tsx), row by
+	// row, the cost categories, then the settlement figures.
+	{"finance", "Finance Summary", "FINANCE", []item{
 		{"finance.pnl", "Laba Rugi + Rincian Potongan Marketplace", srcSettlement, nil, profitAndLoss},
 		{"finance.cost_categories", "Distribusi Biaya per Kategori", srcSettlement, nil, func(d *data) List {
 			l := List{Title: "Distribusi Biaya per Kategori", Empty: "Tidak ada biaya operasional pada periode ini."}
@@ -182,6 +190,15 @@ var catalog = []section{
 			}
 			return l
 		}},
+		{"finance.settled", "Dana Cair (Escrow)", srcSettlement, func(d *data) Metric {
+			return Metric{Label: "Dana Cair (Escrow)", Value: rupiah(d.fin.ConfirmedEscrow), Note: fmt.Sprintf("%s order periode ini", number(float64(d.fin.ConfirmedOrdersCount)))}
+		}, nil},
+		{"finance.unsettled", "Estimasi Belum Cair", srcSettlement, func(d *data) Metric {
+			return Metric{Label: "Estimasi Belum Cair", Value: rupiah(d.fin.EstimatedPendingEscrow), Note: fmt.Sprintf("%s order periode ini", number(float64(d.fin.PendingSettlementOrders)))}
+		}, nil},
+		{"finance.take_rate", "Potongan Platform", srcSettlement, func(d *data) Metric {
+			return Metric{Label: "Potongan Platform", Value: percent(d.fin.PlatformTakeRatePct), Note: "biaya marketplace terhadap penjualan"}
+		}, nil},
 	}},
 	{productSection, "Product Profitability", "INSIGHT", productItems},
 	{"inventory", "Inventory Performance", "SENTRIX", []item{
@@ -322,26 +339,63 @@ var catalog = []section{
 			m.Note = "setelah semua biaya"
 			return m
 		}, nil},
-		{"growth.top_profit", "5 Produk Paling Menguntungkan", srcTopProfit, nil, func(d *data) List {
+		{"growth.top_profit", "5 Produk Paling Menguntungkan", srcFinProducts, nil, func(d *data) List {
 			l := List{Title: "5 Produk Paling Menguntungkan", Empty: "Belum ada produk dengan profit pada periode ini."}
-			for _, p := range d.topProfit {
-				if p.Total.Profit > 0 {
-					l.Rows = append(l.Rows, ListRow{Text: p.Label, Detail: p.Sub + " · sebelum iklan dan operasional", Value: rupiah(p.Total.Profit)})
+			items := slices.Clone(d.finProducts)
+			slices.SortFunc(items, func(a, b finance.ProductCost) int {
+				return cmp.Or(cmp.Compare(b.Profit, a.Profit), cmp.Compare(a.ProductName, b.ProductName))
+			})
+			for _, p := range items {
+				if p.Profit <= 0 || len(l.Rows) == 5 {
+					break
+				}
+				l.Rows = append(l.Rows, ListRow{Text: p.ProductName, Value: rupiah(p.Profit)})
+			}
+			if len(l.Rows) > 0 {
+				l.Note = profitNote
+			}
+			return l
+		}},
+		{"growth.loss_products", "Produk Rugi", srcFinProducts, nil, func(d *data) List {
+			l := List{Title: "Produk Rugi", Empty: "Tidak ada produk yang rugi pada periode ini."}
+			var losing []finance.ProductCost
+			for _, p := range d.finProducts {
+				if p.Profit < 0 {
+					losing = append(losing, p)
+				}
+			}
+			slices.SortFunc(losing, func(a, b finance.ProductCost) int {
+				return cmp.Or(cmp.Compare(a.Profit, b.Profit), cmp.Compare(a.ProductName, b.ProductName))
+			})
+			total := 0.0
+			for i, p := range losing {
+				total += p.Profit
+				if i < maxLossRows {
+					l.Rows = append(l.Rows, ListRow{Text: p.ProductName, Value: rupiah(p.Profit)})
+				}
+			}
+			if len(losing) > 0 {
+				l.Note = fmt.Sprintf("%s produk rugi, total %s. %s", number(float64(len(losing))), rupiah(total), profitNote)
+				if rest := len(losing) - len(l.Rows); rest > 0 {
+					l.Note = fmt.Sprintf("Menampilkan %d produk dengan rugi terbesar. ", maxLossRows) + l.Note
 				}
 			}
 			return l
 		}},
-	}},
-	{"finance", "Finance Summary", "FINANCE", []item{
-		{"finance.settled", "Dana Cair (Escrow)", srcSettlement, func(d *data) Metric {
-			return Metric{Label: "Dana Cair (Escrow)", Value: rupiah(d.fin.ConfirmedEscrow), Note: fmt.Sprintf("%s order periode ini", number(float64(d.fin.ConfirmedOrdersCount)))}
-		}, nil},
-		{"finance.unsettled", "Estimasi Belum Cair", srcSettlement, func(d *data) Metric {
-			return Metric{Label: "Estimasi Belum Cair", Value: rupiah(d.fin.EstimatedPendingEscrow), Note: fmt.Sprintf("%s order periode ini", number(float64(d.fin.PendingSettlementOrders)))}
-		}, nil},
-		{"finance.take_rate", "Potongan Platform", srcSettlement, func(d *data) Metric {
-			return Metric{Label: "Potongan Platform", Value: percent(d.fin.PlatformTakeRatePct), Note: "biaya marketplace terhadap penjualan"}
-		}, nil},
+		{"growth.loss_streak", "Alert Produk Rugi Beruntun", srcLossStreak, nil, func(d *data) List {
+			l := List{Title: fmt.Sprintf("Alert: Rugi %d Hari Berturut-turut", d.lossDays),
+				Empty: fmt.Sprintf("Tidak ada produk yang rugi %d hari berturut-turut sampai %s.", d.lossDays, dateLabel(d.period.To))}
+			for i, x := range d.lossStreaks {
+				if i == maxLossRows {
+					break
+				}
+				l.Rows = append(l.Rows, ListRow{Text: x.Name, Detail: fmt.Sprintf("rugi setiap hari, %d hari terakhir", x.Days), Value: rupiah(-x.Loss)})
+			}
+			if n := len(d.lossStreaks); n > 0 {
+				l.Note = fmt.Sprintf("%s produk rugi setiap hari pada %d hari terakhir sampai %s. Cek harga, HPP, dan iklannya di ProfitOS.", number(float64(n)), d.lossDays, dateLabel(d.period.To))
+			}
+			return l
+		}},
 	}},
 }
 
@@ -378,6 +432,13 @@ func profitAndLoss(d *data) List {
 		row("Penjualan Kotor (Gross Sales)", f.GrossSales),
 		cost("Diskon Seller", f.SellerDiscounts),
 		cost("Refund", f.RefundTotal),
+	}}
+	if f.ReturningTotal > 0 {
+		r := cost("Retur dalam proses", f.ReturningTotal)
+		r.Detail = fmt.Sprintf("%s pesanan, refund belum dicatat Shopee", number(float64(f.ReturningOrders)))
+		l.Rows = append(l.Rows, r)
+	}
+	l.Rows = append(l.Rows,
 		total("Penjualan Bersih (Net Sales)", f.NetSales),
 		cogs,
 		cost("Potongan Biaya Marketplace", f.TotalMarketplaceFees),
@@ -386,7 +447,7 @@ func profitAndLoss(d *data) List {
 		part("Biaya Transaksi (pembayaran)", f.TransactionFees),
 		part("Ongkir ditanggung seller", f.ShippingNetCost),
 		part("Ongkir Retur", f.ReturnShippingCost),
-	}}
+	)
 	// Always listed: Shopee charges these two days after the sale, so Rp0 may not last.
 	affiliate, program := part("Komisi Affiliate", f.AffiliateFees), part("Program Hemat Biaya Kirim", f.ShippingProgramFees)
 	if u := f.Upcoming; u != nil {

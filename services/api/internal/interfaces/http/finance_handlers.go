@@ -32,6 +32,10 @@ func (h *financeHandlers) routes(
 	// 1. Overview & P&L + Marketplace Settlement Reconciliation
 	mux.Handle("GET /api/v1/finance/overview", read(h.overview))
 	mux.Handle("GET /api/v1/finance/settlements", read(h.settlements))
+	mux.Handle("GET /api/v1/finance/product-costs", read(h.productCosts))
+	mux.Handle("GET /api/v1/finance/profit-overview", read(h.profitOverview))
+	mux.Handle("GET /api/v1/finance/product-history", read(h.productHistory))
+	mux.Handle("GET /api/v1/finance/calculator-defaults", read(h.calculatorDefaults))
 	mux.Handle("GET /api/v1/finance/balance", read(h.balance))
 	mux.Handle("GET /api/v1/finance/balance/orders", read(h.balanceOrders))
 	mux.Handle("GET /api/v1/finance/balance/movements", read(h.balanceMovements))
@@ -119,6 +123,67 @@ func (h *financeHandlers) overview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, ov)
+}
+
+// productCosts is the /finance profit and loss of each product, for ProfitOS.
+func (h *financeHandlers) productCosts(w http.ResponseWriter, r *http.Request) {
+	p, ok := requirePrincipal(w, r)
+	if !ok {
+		return
+	}
+	q := r.URL.Query()
+	items, err := h.m.ProductCosts(r.Context(), h.scopeFrom(r, p), q.Get("from"), q.Get("to"), q.Get("basis") == "completed", q.Get("level") == "variant")
+	if err != nil {
+		h.writeErr(w, "product costs", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (h *financeHandlers) profitOverview(w http.ResponseWriter, r *http.Request) {
+	p, ok := requirePrincipal(w, r)
+	if !ok {
+		return
+	}
+	q := r.URL.Query()
+	out, err := h.m.ProfitOverview(r.Context(), h.scopeFrom(r, p), q.Get("from"), q.Get("to"), q.Get("basis") == "completed")
+	if err != nil {
+		h.writeErr(w, "profit overview", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (h *financeHandlers) productHistory(w http.ResponseWriter, r *http.Request) {
+	p, ok := requirePrincipal(w, r)
+	if !ok {
+		return
+	}
+	q := r.URL.Query()
+	key := strings.TrimSpace(q.Get("key"))
+	if key == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "pilih produk"})
+		return
+	}
+	out, err := h.m.ProductHistory(r.Context(), h.scopeFrom(r, p), key, q.Get("from"), q.Get("to"))
+	if err != nil {
+		h.writeErr(w, "product history", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (h *financeHandlers) calculatorDefaults(w http.ResponseWriter, r *http.Request) {
+	p, ok := requirePrincipal(w, r)
+	if !ok {
+		return
+	}
+	out, err := h.m.CalculatorDefaults(r.Context(), h.scopeFrom(r, p), r.URL.Query().Get("sku"))
+	if err != nil {
+		h.writeErr(w, "calculator defaults", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (h *financeHandlers) settlements(w http.ResponseWriter, r *http.Request) {

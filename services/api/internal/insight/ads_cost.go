@@ -52,6 +52,22 @@ CREATE TABLE IF NOT EXISTS insight.shopee_ads_campaigns (
 );
 ALTER TABLE insight.shopee_ads_campaigns ADD COLUMN IF NOT EXISTS daily_budget numeric(16,2) NOT NULL DEFAULT 0;
 ALTER TABLE insight.shopee_ads_campaigns ADD COLUMN IF NOT EXISTS roas_target numeric(10,2) NOT NULL DEFAULT 0;
+-- The ROAS target and budget each campaign had on a WIB day, kept from the day this
+-- table exists so Profit Optimization can tell which target gave the best profit.
+CREATE TABLE IF NOT EXISTS insight.shopee_ads_campaign_settings_daily (
+    merchant_id        uuid          NOT NULL,
+    channel_account_id uuid          NOT NULL,
+    campaign_id        bigint        NOT NULL,
+    date               date          NOT NULL,
+    roas_target        numeric(10,2) NOT NULL DEFAULT 0,
+    daily_budget       numeric(16,2) NOT NULL DEFAULT 0,
+    PRIMARY KEY (merchant_id, channel_account_id, campaign_id, date)
+);
+-- Today's settings of the campaigns already known.
+INSERT INTO insight.shopee_ads_campaign_settings_daily (merchant_id, channel_account_id, campaign_id, date, roas_target, daily_budget)
+SELECT merchant_id, channel_account_id, campaign_id, (now() AT TIME ZONE 'Asia/Jakarta')::date, roas_target, daily_budget
+FROM insight.shopee_ads_campaigns WHERE settings_synced
+ON CONFLICT DO NOTHING;
 ALTER TABLE insight.shopee_ads_campaigns ADD COLUMN IF NOT EXISTS settings_synced boolean NOT NULL DEFAULT false;
 CREATE TABLE IF NOT EXISTS insight.shopee_ads_campaign_daily (
     merchant_id        uuid          NOT NULL,
@@ -282,6 +298,14 @@ func (m *Module) SyncShopeeAds(ctx context.Context, merchantID string, days int)
 						    updated_at = now()`,
 						merchantID, sh.ChannelAccountID, c.CampaignID, c.AdType, c.Name, c.Status, c.Placement, c.DailyBudget, c.RoasTarget, items); err != nil {
 						return fmt.Errorf("save campaign: %w", err)
+					}
+					if _, err := tx.Exec(ctx, `
+						INSERT INTO insight.shopee_ads_campaign_settings_daily (merchant_id, channel_account_id, campaign_id, date, roas_target, daily_budget)
+						VALUES ($1, $2, $3, (now() AT TIME ZONE 'Asia/Jakarta')::date, $4, $5)
+						ON CONFLICT (merchant_id, channel_account_id, campaign_id, date) DO UPDATE SET
+						    roas_target = EXCLUDED.roas_target, daily_budget = EXCLUDED.daily_budget`,
+						merchantID, sh.ChannelAccountID, c.CampaignID, c.RoasTarget, c.DailyBudget); err != nil {
+						return fmt.Errorf("save campaign settings history: %w", err)
 					}
 					for _, d := range c.Daily {
 						if _, err := tx.Exec(ctx, `

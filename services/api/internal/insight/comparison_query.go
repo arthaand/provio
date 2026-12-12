@@ -61,19 +61,19 @@ type ComparisonFilterMetadata struct {
 }
 
 type ComparisonSummaryResponse struct {
-	Windows           ResolvedWindows           `json:"windows"`
-	FiltersApplied    ComparisonRequest         `json:"filters_applied"`
-	FilterOptions     ComparisonFilterMetadata  `json:"filter_options"`
-	Current           PeriodFinancials          `json:"current"`
-	Comparison        PeriodFinancials          `json:"comparison"`
-	MultiPeriods      []PeriodSnapshot          `json:"multi_periods"`
-	Overall           OverallPerformanceSummary `json:"overall"`
-	KpiGroups         ComparisonKpiGroups       `json:"kpi_groups"`
-	ComparisonTable   []MetricComparison        `json:"comparison_table"`
-	CostAnalysis      CostPerformanceAnalysis   `json:"cost_analysis"`
-	Insights          []BusinessInsight         `json:"insights"`
-	DailySeries       []DailyComparisonPoint    `json:"daily_series"`
-	DataCompleteness  DataCompletenessStatus    `json:"data_completeness"`
+	Windows          ResolvedWindows           `json:"windows"`
+	FiltersApplied   ComparisonRequest         `json:"filters_applied"`
+	FilterOptions    ComparisonFilterMetadata  `json:"filter_options"`
+	Current          PeriodFinancials          `json:"current"`
+	Comparison       PeriodFinancials          `json:"comparison"`
+	MultiPeriods     []PeriodSnapshot          `json:"multi_periods"`
+	Overall          OverallPerformanceSummary `json:"overall"`
+	KpiGroups        ComparisonKpiGroups       `json:"kpi_groups"`
+	ComparisonTable  []MetricComparison        `json:"comparison_table"`
+	CostAnalysis     CostPerformanceAnalysis   `json:"cost_analysis"`
+	Insights         []BusinessInsight         `json:"insights"`
+	DailySeries      []DailyComparisonPoint    `json:"daily_series"`
+	DataCompleteness DataCompletenessStatus    `json:"data_completeness"`
 }
 
 type DrilldownRecord struct {
@@ -91,16 +91,16 @@ type DrilldownRecord struct {
 }
 
 type ComparisonDrilldownResponse struct {
-	MetricKey        string            `json:"metric_key"`
-	MetricLabel      string            `json:"metric_label"`
-	SourceSystem     string            `json:"source_system"`
-	PeriodLabel      string            `json:"period_label"`
-	TotalAmount      float64           `json:"total_amount"`
-	ActualAmount     float64           `json:"actual_amount"`
-	EstimatedAmount  float64           `json:"estimated_amount"`
-	PostedAmount     float64           `json:"posted_amount"`
-	UnpostedAmount   float64           `json:"unposted_amount"`
-	Items            []DrilldownRecord `json:"items"`
+	MetricKey       string            `json:"metric_key"`
+	MetricLabel     string            `json:"metric_label"`
+	SourceSystem    string            `json:"source_system"`
+	PeriodLabel     string            `json:"period_label"`
+	TotalAmount     float64           `json:"total_amount"`
+	ActualAmount    float64           `json:"actual_amount"`
+	EstimatedAmount float64           `json:"estimated_amount"`
+	PostedAmount    float64           `json:"posted_amount"`
+	UnpostedAmount  float64           `json:"unposted_amount"`
+	Items           []DrilldownRecord `json:"items"`
 }
 
 // ============================================================================
@@ -293,6 +293,8 @@ func (m *Module) queryOnePeriod(
 				COALESCE(mfd.other_charges, 0)::float8 AS other_chg,
 				COALESCE(mfd.seller_discount, 0)::float8 AS ord_disc,
 				COALESCE(mfd.refund_amount, 0)::float8 AS refund_amt,
+				-- Return requested, refund not posted yet: taken back now (as /finance).
+				(o.order_status = 'TO_RETURN' AND COALESCE(mfd.refund_amount, 0) = 0) AS returning,
 				(o.order_status = 'COMPLETED' OR COALESCE(mfd.verification_status, '') = 'CONFIRMED') AS is_recognized,
 				(COALESCE(mfd.verification_status, '') = 'CONFIRMED') AS fee_confirmed
 			FROM sentrix.orders o
@@ -389,6 +391,7 @@ func (m *Module) queryOnePeriod(
 			bo.other_chg,
 			bo.ord_disc,
 			bo.refund_amt,
+			bo.returning,
 			COALESCE(ot.total_deal_rev, 0)::float8,
 			COALESCE(ot.total_item_disc, 0)::float8,
 			COALESCE(la.units, 0)::int,
@@ -414,7 +417,7 @@ func (m *Module) queryOnePeriod(
 	for ordRows.Next() {
 		var (
 			dt, store                                             string
-			isRec, feeConf, matchedLines                          bool
+			isRec, feeConf, matchedLines, returning               bool
 			buyerPaid, mpFee, shipCost, otherChg, ordDisc, refund float64
 			totalDealRev, totalItemDisc                           float64
 			grossSales, dealSales, itemDisc                       float64
@@ -424,7 +427,7 @@ func (m *Module) queryOnePeriod(
 		)
 		if err := ordRows.Scan(
 			&dt, &store, &isRec, &feeConf,
-			&buyerPaid, &mpFee, &shipCost, &otherChg, &ordDisc, &refund,
+			&buyerPaid, &mpFee, &shipCost, &otherChg, &ordDisc, &refund, &returning,
 			&totalDealRev, &totalItemDisc, &units, &grossSales, &dealSales, &itemDisc,
 			&actCogs, &estCogs, &missUnits, &skus, &missSkus, &matchedLines,
 		); err != nil {
@@ -455,8 +458,11 @@ func (m *Module) queryOnePeriod(
 			ordDiscEff = itemDisc + math.Max(0, ordDisc-totalItemDisc)*share
 		}
 		ordRefundEff := refund * share
+		if returning {
+			ordRefundEff = math.Max(0, ordGross-ordDiscEff)
+		}
 		ordNet := math.Max(0, ordGross-ordDiscEff-ordRefundEff)
-		if grossSales == 0 && !hasItemFilter && buyerPaid > 0 {
+		if grossSales == 0 && !hasItemFilter && buyerPaid > 0 && !returning {
 			ordNet = buyerPaid
 		}
 

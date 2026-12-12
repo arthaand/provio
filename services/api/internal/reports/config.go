@@ -28,6 +28,10 @@ const (
 	maxRecipients = 20
 	maxProducts   = 200
 	maxNameLen    = 100
+	// Days in a row a product must lose money to be alerted on.
+	defaultLossStreak = 3
+	minLossStreak     = 2
+	maxLossStreak     = 14
 	// A slot missed for longer (server down) is skipped rather than sent late.
 	sendGrace = 20 * time.Hour
 )
@@ -47,6 +51,9 @@ type Config struct {
 	ProductIDs []string  `json:"product_ids"` // master products, empty = every product
 	Items      []string  `json:"items"`       // catalog item keys
 	Recipients []string  `json:"recipients"`
+	// LossStreakDays: the loss alert lists products that lost money on each of
+	// the last this many days of the period.
+	LossStreakDays int `json:"loss_streak_days"`
 }
 
 // SavedConfig is a stored report with its delivery state.
@@ -97,6 +104,13 @@ func (c Config) normalized() (Config, error) {
 			return c, invalid("pilih hari pengiriman")
 		}
 		c.Weekday = 1 // unused, but the column wants a day
+	}
+
+	if c.LossStreakDays == 0 {
+		c.LossStreakDays = defaultLossStreak
+	}
+	if c.LossStreakDays < minLossStreak || c.LossStreakDays > maxLossStreak {
+		return c, invalid("alert rugi beruntun harus %d-%d hari", minLossStreak, maxLossStreak)
 	}
 
 	chosen := map[string]bool{}
