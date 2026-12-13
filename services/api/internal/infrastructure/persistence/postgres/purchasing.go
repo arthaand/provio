@@ -101,20 +101,127 @@ func scanSupplier(row pgx.Row) (purchasing.Supplier, error) {
 	err := row.Scan(&s.ID, &s.Code, &s.Name, &s.ContactPerson, &s.Phone, &s.Email, &s.Address,
 		&s.Website, &s.ProductName, &s.ProductCategory, &links,
 		&s.PaymentTerms, &s.Status, &s.Notes, &s.CreatedAt, &s.UpdatedAt)
-	s.ProductLinks = []string{}
-	if err == nil && len(links) > 0 {
-		_ = json.Unmarshal(links, &s.ProductLinks)
-	}
+	s.ProductLinks, s.ProductLinkDetails = parseSupplierLinks(links)
 	return s, err
 }
 
-// supplierLinks encodes product links for the jsonb column.
-func supplierLinks(links []string) []byte {
-	if links == nil {
-		links = []string{}
+// parseSupplierLinks reads product_links: earlier builds stored URLs only, now each
+// link is {"url", "parent_sku"}.
+func parseSupplierLinks(raw []byte) ([]string, []purchasing.ProductLink) {
+	urls, details := []string{}, []purchasing.ProductLink{}
+	var items []json.RawMessage
+	if len(raw) == 0 || json.Unmarshal(raw, &items) != nil {
+		return urls, details
 	}
-	b, _ := json.Marshal(links)
+	for _, it := range items {
+		var d purchasing.ProductLink
+		var url string
+		if json.Unmarshal(it, &url) == nil {
+			d.URL = url
+		} else {
+			var obj struct {
+				URL       string `json:"url"`
+				ParentSKU string `json:"parent_sku"`
+			}
+			if json.Unmarshal(it, &obj) != nil {
+				continue
+			}
+			d.URL, d.ParentSKU = obj.URL, obj.ParentSKU
+		}
+		if d.URL == "" {
+			continue
+		}
+		urls = append(urls, d.URL)
+		details = append(details, d)
+	}
+	return urls, details
+}
+
+// supplierLinks encodes product links for the jsonb column.
+func supplierLinks(links []purchasing.ProductLink) []byte {
+	out := make([]map[string]string, 0, len(links))
+	for _, l := range links {
+		out = append(out, map[string]string{"url": l.URL, "parent_sku": l.ParentSKU})
+	}
+	b, _ := json.Marshal(out)
 	return b
+}
+
+// checkParentSKUs refuses parent SKUs that are not a master product of the merchant.
+func checkParentSKUs(ctx context.Context, tx pgx.Tx, merchantID string, links []purchasing.ProductLink) error {
+	var skus []string
+	for _, l := range links {
+		if l.ParentSKU != "" {
+			skus = append(skus, l.ParentSKU)
+		}
+	}
+	if len(skus) == 0 {
+		return nil
+	}
+	var missing []string
+	if err := tx.QueryRow(ctx, `
+		SELECT COALESCE(array_agg(s), '{}') FROM unnest($2::text[]) s
+		WHERE NOT EXISTS (SELECT 1 FROM sentrix.products p WHERE p.merchant_id = $1 AND LOWER(p.internal_sku) = LOWER(s))`,
+		merchantID, skus).Scan(&missing); err != nil {
+		return err
+	}
+	if len(missing) > 0 {
+		return purchasePrecondition("SKU induk tidak ditemukan di Master SKU: %s", strings.Join(missing, ", "))
+	}
+	return nil
+}
+
+// withProductNames fills the name of each link's master product.
+func (s *PurchasingStore) withProductNames(ctx context.Context, merchantID string, sp *purchasing.Supplier) {
+	var skus []string
+	for _, l := range sp.ProductLinkDetails {
+		if l.ParentSKU != "" {
+			skus = append(skus, l.ParentSKU)
+		}
+	}
+	if len(skus) == 0 {
+		return
+	}
+	rows, err := s.pool.Query(ctx, `SELECT LOWER(internal_sku), name FROM sentrix.products WHERE merchant_id = $1 AND LOWER(internal_sku) = ANY($2::text[])`,
+		merchantID, lowerAll(skus))
+	if err != nil {
+		return
+	}
+	names := map[string]string{}
+	var sku, name string
+	_, _ = pgx.ForEachRow(rows, []any{&sku, &name}, func() error { names[sku] = name; return nil })
+	for i := range sp.ProductLinkDetails {
+		sp.ProductLinkDetails[i].ProductName = names[strings.ToLower(sp.ProductLinkDetails[i].ParentSKU)]
+	}
+}
+
+func lowerAll(in []string) []string {
+	out := make([]string, len(in))
+	for i, v := range in {
+		out[i] = strings.ToLower(v)
+	}
+	return out
+}
+
+// SearchParentSKUs finds master products by parent SKU or name, for linking a supplier.
+func (s *PurchasingStore) SearchParentSKUs(ctx context.Context, merchantID, q string, limit int) ([]purchasing.ParentSKU, error) {
+	q = strings.TrimSpace(q)
+	if limit <= 0 || limit > 50 {
+		limit = 20
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT internal_sku, name, COALESCE(image_url, '')
+		FROM sentrix.products
+		WHERE merchant_id = $1 AND COALESCE(internal_sku, '') <> ''
+		  AND ($2 = '' OR internal_sku ILIKE '%' || $2 || '%' OR name ILIKE '%' || $2 || '%')
+		ORDER BY (LOWER(internal_sku) = LOWER($2)) DESC, (internal_sku ILIKE $2 || '%') DESC, name
+		LIMIT $3`, merchantID, q, limit)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (p purchasing.ParentSKU, err error) {
+		return p, r.Scan(&p.SKU, &p.Name, &p.ImageURL)
+	})
 }
 
 func (s *PurchasingStore) ListSuppliers(ctx context.Context, merchantID string) ([]purchasing.Supplier, error) {
@@ -139,6 +246,9 @@ func (s *PurchasingStore) GetSupplier(ctx context.Context, merchantID, id string
 	if errors.Is(err, pgx.ErrNoRows) {
 		return sp, repositories.ErrNotFound
 	}
+	if err == nil {
+		s.withProductNames(ctx, merchantID, &sp)
+	}
 	return sp, err
 }
 
@@ -155,13 +265,16 @@ func (s *PurchasingStore) CreateSupplier(ctx context.Context, merchantID, actorI
 		return purchasing.Supplier{}, err
 	}
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := checkParentSKUs(ctx, tx, merchantID, in.ProductLinkDetails); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO suppliers (id, merchant_id, code, name, contact_person, phone, email, address,
 			                       website, product_name, product_category, product_links, payment_terms, status, notes)
 			VALUES ($1, $2, $3, $4, NULLIF($5, ''), NULLIF($6, ''), NULLIF($7, ''), NULLIF($8, ''),
 			        NULLIF($9, ''), NULLIF($10, ''), NULLIF($11, ''), $12, $13, $14, NULLIF($15, ''))`,
 			id, merchantID, in.Code, in.Name, in.ContactPerson, in.Phone, in.Email, in.Address,
-			in.Website, in.ProductName, in.ProductCategory, supplierLinks(in.ProductLinks),
+			in.Website, in.ProductName, in.ProductCategory, supplierLinks(in.ProductLinkDetails),
 			in.PaymentTerms, in.Status, in.Notes); err != nil {
 			return supplierWriteErr(err, in.Code)
 		}
@@ -175,6 +288,9 @@ func (s *PurchasingStore) CreateSupplier(ctx context.Context, merchantID, actorI
 
 func (s *PurchasingStore) UpdateSupplier(ctx context.Context, merchantID, actorID, id string, in purchasing.SupplierInput) (purchasing.Supplier, error) {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := checkParentSKUs(ctx, tx, merchantID, in.ProductLinkDetails); err != nil {
+			return err
+		}
 		tag, err := tx.Exec(ctx, `
 			UPDATE suppliers
 			SET code = $3, name = $4, contact_person = NULLIF($5, ''), phone = NULLIF($6, ''),
@@ -183,7 +299,7 @@ func (s *PurchasingStore) UpdateSupplier(ctx context.Context, merchantID, actorI
 			    payment_terms = $13, status = $14, notes = NULLIF($15, ''), updated_at = now()
 			WHERE merchant_id = $1 AND id = $2`,
 			merchantID, id, in.Code, in.Name, in.ContactPerson, in.Phone, in.Email, in.Address,
-			in.Website, in.ProductName, in.ProductCategory, supplierLinks(in.ProductLinks),
+			in.Website, in.ProductName, in.ProductCategory, supplierLinks(in.ProductLinkDetails),
 			in.PaymentTerms, in.Status, in.Notes)
 		if err != nil {
 			return supplierWriteErr(err, in.Code)

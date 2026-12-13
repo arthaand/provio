@@ -11,9 +11,11 @@ import {
   useSupplier,
   useSuppliers,
   type PaymentTerms,
+  type ProductLink,
   type SupplierInput,
   type SupplierStatus,
 } from "@/features/purchase/api";
+import { ParentSkuPicker } from "@/features/purchase/parent-sku-picker";
 import {
   BackLink,
   ErrorBanner,
@@ -39,7 +41,8 @@ const EMPTY: SupplierInput = {
   website: "",
   productName: "",
   productCategory: "",
-  productLinks: [""],
+  productLinks: [],
+  productLinkDetails: [{ url: "", parentSku: "" }],
   paymentTerms: "NET_30",
   status: "ACTIVE",
   notes: "",
@@ -74,7 +77,12 @@ export function SupplierFormView({ supplierId }: { supplierId?: string }) {
         website: s.website ?? "",
         productName: s.productName ?? "",
         productCategory: s.productCategory ?? "",
-        productLinks: s.productLinks?.length ? s.productLinks : [""],
+        productLinks: s.productLinks ?? [],
+        productLinkDetails: s.productLinkDetails?.length
+          ? s.productLinkDetails
+          : s.productLinks?.length
+            ? s.productLinks.map((url) => ({ url, parentSku: "" }))
+            : [{ url: "", parentSku: "" }],
         paymentTerms: s.paymentTerms,
         status: s.status,
         notes: s.notes,
@@ -92,8 +100,14 @@ export function SupplierFormView({ supplierId }: { supplierId?: string }) {
     setForm((f) => ({ ...f, [key]: value }));
   }
 
-  function setLink(i: number, value: string) {
-    setForm((f) => ({ ...f, productLinks: f.productLinks.map((l, j) => (j === i ? value : l)) }));
+  const rows = form.productLinkDetails ?? [{ url: "", parentSku: "" }];
+  function setRow(i: number, patch: Partial<ProductLink>) {
+    setForm((f) => ({
+      ...f,
+      productLinkDetails: (f.productLinkDetails ?? [{ url: "", parentSku: "" }]).map((l, j) =>
+        j === i ? { ...l, ...patch } : l,
+      ),
+    }));
   }
 
   // Categories other suppliers already use, offered next to the master.
@@ -110,7 +124,10 @@ export function SupplierFormView({ supplierId }: { supplierId?: string }) {
       const saved = await saveSupplier(supplierId, {
         ...form,
         code: form.code.trim().toUpperCase(),
-        productLinks: form.productLinks.map((l) => l.trim()).filter(Boolean),
+        productLinkDetails: rows
+          .map((l) => ({ url: l.url.trim(), parentSku: l.parentSku.trim() }))
+          .filter((l) => l.url || l.parentSku),
+        productLinks: rows.map((l) => l.url.trim()).filter(Boolean),
       });
       const msg = editing ? `Supplier ${saved.name} diperbarui.` : `Supplier ${saved.name} ditambahkan.`;
       router.push(`/purchase/suppliers?notice=${encodeURIComponent(msg)}`);
@@ -235,45 +252,56 @@ export function SupplierFormView({ supplierId }: { supplierId?: string }) {
 
       <FormSection title="Link Produk">
         <p className="-mt-1 mb-3 text-[12px] text-[#64748B]">
-          Halaman produk supplier, misalnya toko Shopee/Tokopedia atau katalog. Bisa lebih dari satu (maks. 20).
+          Masukkan link produk supplier, lalu cari SKU induk atau nama produk dan pilih hasil bergambar. Bisa lebih dari satu (maks. 20).
         </p>
-        <div className="space-y-2">
-          {form.productLinks.map((link, i) => (
-            <div key={i} className="flex items-center gap-2">
-              <div className="relative flex-1">
-                <Link2 className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#94A3B8]" />
-                <input
-                  value={link}
-                  maxLength={500}
-                  onChange={(e) => setLink(i, e.target.value)}
-                  placeholder="shopee.co.id/nama-toko/produk"
-                  aria-label={`Link produk ${i + 1}`}
-                  className={`${inputCls} pl-9`}
+        <div className="space-y-2.5">
+          {rows.map((row, i) => (
+            <div key={i} className="grid gap-2 rounded-xl border border-[#E8EEF5] bg-[#FBFCFE] p-2.5 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto]">
+              <div className="flex min-w-0 items-center gap-2">
+                <div className="relative min-w-0 flex-1">
+                  <Link2 className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#94A3B8]" />
+                  <input
+                    value={row.url}
+                    maxLength={500}
+                    onChange={(e) => setRow(i, { url: e.target.value })}
+                    placeholder="shopee.co.id/nama-toko/produk"
+                    aria-label={`Link produk ${i + 1}`}
+                    className={`${inputCls} pl-9`}
+                  />
+                </div>
+                {row.url.trim() && (
+                  <a
+                    href={/^https?:\/\//i.test(row.url.trim()) ? row.url.trim() : `https://${row.url.trim()}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="Buka link"
+                    aria-label={`Buka link produk ${i + 1}`}
+                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#DCE3EE] text-[#475569] hover:bg-[#F8FAFC]"
+                  >
+                    <ExternalLink className="h-4 w-4" />
+                  </a>
+                )}
+              </div>
+              <div className="min-w-0">
+                <label className="mb-1 block text-[10.5px] font-semibold text-[#64748B]">Cari Produk / SKU Induk</label>
+                <ParentSkuPicker
+                  value={row.parentSku}
+                  productName={row.productName}
+                  onChange={(sku, name) => setRow(i, { parentSku: sku, productName: name })}
+                  ariaLabel={`SKU induk untuk link ${i + 1}`}
                 />
               </div>
-              {link.trim() && (
-                <a
-                  href={/^https?:\/\//i.test(link.trim()) ? link.trim() : `https://${link.trim()}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  title="Buka link"
-                  aria-label={`Buka link produk ${i + 1}`}
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#DCE3EE] text-[#475569] hover:bg-[#F8FAFC]"
-                >
-                  <ExternalLink className="h-4 w-4" />
-                </a>
-              )}
               <button
                 type="button"
                 onClick={() =>
-                  setForm((f) => ({
-                    ...f,
-                    productLinks: f.productLinks.length > 1 ? f.productLinks.filter((_, j) => j !== i) : [""],
-                  }))
+                  setForm((f) => {
+                    const list = f.productLinkDetails ?? [];
+                    return { ...f, productLinkDetails: list.length > 1 ? list.filter((_, j) => j !== i) : [{ url: "", parentSku: "" }] };
+                  })
                 }
                 title="Hapus link"
                 aria-label={`Hapus link produk ${i + 1}`}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#FECACA] text-[#DC2626] hover:bg-[#FEF2F2]"
+                className="inline-flex h-9 w-9 items-center justify-center justify-self-end rounded-lg border border-[#FECACA] text-[#DC2626] hover:bg-[#FEF2F2]"
               >
                 <Trash2 className="h-4 w-4" />
               </button>
@@ -281,8 +309,8 @@ export function SupplierFormView({ supplierId }: { supplierId?: string }) {
           ))}
           <button
             type="button"
-            disabled={form.productLinks.length >= 20}
-            onClick={() => setForm((f) => ({ ...f, productLinks: [...f.productLinks, ""] }))}
+            disabled={rows.length >= 20}
+            onClick={() => setForm((f) => ({ ...f, productLinkDetails: [...(f.productLinkDetails ?? []), { url: "", parentSku: "" }] }))}
             className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-[#B3D7FF] px-3 py-1.5 text-[12.5px] font-semibold text-[#007AFF] hover:bg-[#F5FAFF] disabled:opacity-50"
           >
             <Plus className="h-4 w-4" /> Tambah link

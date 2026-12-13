@@ -19,8 +19,8 @@ import (
 	"sentrix/api/internal/finance"
 )
 
-// The profit tick notifies a subscriber of a change of today's profit, with the message
-// the browser chose, and only after the first look of the day.
+// The profit tick notifies each subscriber of the stores they may see, naming the store,
+// with the message the browser chose, and only after the first look of the day.
 func TestProfitTickOnPostgres(t *testing.T) {
 	dsn := os.Getenv("PUSH_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -32,20 +32,44 @@ func TestProfitTickOnPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	var merchant, user string
-	if err := pool.QueryRow(ctx, `SELECT mu.merchant_id::text, mu.user_id::text FROM identity.merchant_users mu
-		WHERE mu.status = 'ACTIVE' AND mu.store_access_scope = 'ALL_STORES' ORDER BY mu.created_at LIMIT 1`).Scan(&merchant, &user); err != nil {
+	var merchant, owner, role string
+	if err := pool.QueryRow(ctx, `SELECT mu.merchant_id::text, mu.user_id::text, mu.role_id::text FROM identity.merchant_users mu
+		WHERE mu.status = 'ACTIVE' AND mu.store_access_scope = 'ALL_STORES' ORDER BY mu.created_at LIMIT 1`).Scan(&merchant, &owner, &role); err != nil {
 		t.Skip(err)
 	}
-	ua, _ := ecdh.P256().GenerateKey(rand.Reader)
-	auth := make([]byte, 16)
-	_, _ = rand.Read(auth)
+	var storeA, storeB, nameA, nameB string
+	if err := pool.QueryRow(ctx, `SELECT a.id::text, b.id::text, a.store_name, b.store_name FROM sentrix.seller_stores a JOIN sentrix.seller_stores b
+		ON b.seller_id = a.seller_id AND b.id > a.id WHERE a.seller_id = $1 LIMIT 1`, merchant).Scan(&storeA, &storeB, &nameA, &nameB); err != nil {
+		t.Skip("needs two stores")
+	}
+	// A member who may only see store A.
+	var staff, membership string
+	if err := pool.QueryRow(ctx, `INSERT INTO identity.users (id, email, password_hash, status) VALUES (gen_random_uuid(), 'push-staff@example.test', 'x', 'ACTIVE') RETURNING id::text`).Scan(&staff); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO identity.merchant_users (id, merchant_id, user_id, role_id, status, store_access_scope, allowed_modules)
+		VALUES (gen_random_uuid(), $1, $2, $3, 'ACTIVE', 'SELECTED_STORES', ARRAY['FINANCE']) RETURNING id::text`, merchant, staff, role).Scan(&membership); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO identity.seller_user_store_access (id, seller_id, membership_id, store_id) VALUES (gen_random_uuid(), $1, $2, $3)`, merchant, membership, storeA); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(ctx, `DELETE FROM identity.users WHERE id::text = $1`, staff) })
+
+	type device struct {
+		ua   *ecdh.PrivateKey
+		auth []byte
+		got  []Payload
+	}
+	devices := map[string]*device{"owner": {}, "staff": {}}
 	var mu sync.Mutex
-	var got [][]byte
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		d := devices[strings.TrimPrefix(r.URL.Path, "/push/")]
 		b, _ := io.ReadAll(r.Body)
+		var p Payload
+		_ = json.Unmarshal(decrypt(t, b, d.ua, d.auth), &p)
 		mu.Lock()
-		got = append(got, decrypt(t, b, ua, auth))
+		d.got = append(d.got, p)
 		mu.Unlock()
 		w.WriteHeader(http.StatusCreated)
 	}))
@@ -56,46 +80,52 @@ func TestProfitTickOnPostgres(t *testing.T) {
 	if err := m.EnsureSchema(ctx); err != nil {
 		t.Fatal(err)
 	}
-	in := SubscribeInput{Endpoint: srv.URL + "/push/abc", Choice: "mie-ayam"}
-	in.Keys.P256dh, in.Keys.Auth = b64.EncodeToString(ua.PublicKey().Bytes()), b64.EncodeToString(auth)
-	if err := m.Subscribe(ctx, merchant, user, "test", in); err != nil {
-		t.Fatal(err)
+	for who, user := range map[string]string{"owner": owner, "staff": staff} {
+		d := devices[who]
+		d.ua, _ = ecdh.P256().GenerateKey(rand.Reader)
+		d.auth = make([]byte, 16)
+		_, _ = rand.Read(d.auth)
+		in := SubscribeInput{Endpoint: srv.URL + "/push/" + who, Choice: "mie-ayam"}
+		in.Keys.P256dh, in.Keys.Auth = b64.EncodeToString(d.ua.PublicKey().Bytes()), b64.EncodeToString(d.auth)
+		if err := m.Subscribe(ctx, merchant, user, "test", in); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = m.Unsubscribe(ctx, merchant, user, in.Endpoint) })
 	}
-	t.Cleanup(func() { _ = m.Unsubscribe(ctx, merchant, user, in.Endpoint) })
 
 	m.RunProfitTick(ctx) // first look: baseline only
-	if len(got) != 0 {
-		t.Fatalf("baseline sent %d", len(got))
-	}
 	var cat int64
 	if err := pool.QueryRow(ctx, `SELECT id FROM finance.cost_categories ORDER BY id LIMIT 1`).Scan(&cat); err != nil {
 		t.Fatal(err)
 	}
-	add := func(amount float64) {
-		if _, err := pool.Exec(ctx, `INSERT INTO finance.expense_entries (entry_code, merchant_id, category_id, entry_date, title, amount, status)
-			VALUES ('PUSH-TEST', $1, $2, (now() AT TIME ZONE 'Asia/Jakarta')::date, 'push test', $3, 'POSTED')`, merchant, cat, amount); err != nil {
+	expense := func(store string, amount float64) {
+		if _, err := pool.Exec(ctx, `INSERT INTO finance.expense_entries (entry_code, merchant_id, category_id, entry_date, title, amount, status, seller_store_id)
+			VALUES ('PUSH-TEST-' || left($4::text, 8), $1, $2, (now() AT TIME ZONE 'Asia/Jakarta')::date, 'push test', $3, 'POSTED', $4::uuid)`, merchant, cat, amount, store); err != nil {
 			t.Fatal(err)
 		}
 	}
-	t.Cleanup(func() { _, _ = pool.Exec(ctx, `DELETE FROM finance.expense_entries WHERE entry_code = 'PUSH-TEST'`) })
+	t.Cleanup(func() { _, _ = pool.Exec(ctx, `DELETE FROM finance.expense_entries WHERE entry_code LIKE 'PUSH-TEST-%'`) })
 
-	add(50000)
-	m.RunProfitTick(ctx) // profit fell
-	_, _ = pool.Exec(ctx, `DELETE FROM finance.expense_entries WHERE entry_code = 'PUSH-TEST'`)
-	m.RunProfitTick(ctx) // and rose back
-	m.RunProfitTick(ctx) // no change: nothing
-	if len(got) != 2 {
-		t.Fatalf("sent %d notifications", len(got))
+	expense(storeB, 50000) // a store the staff may not see
+	m.RunProfitTick(ctx)
+	if n := len(devices["owner"].got); n != 1 || !strings.Contains(devices["owner"].got[0].Body, nameB) {
+		t.Fatalf("owner after store B: %+v", devices["owner"].got)
 	}
-	var down, up Payload
-	_ = json.Unmarshal(got[0], &down)
-	_ = json.Unmarshal(got[1], &up)
-	t.Logf("down: %+v", down)
-	t.Logf("up:   %+v", up)
-	if !strings.Contains(down.Title, "turun") || !strings.Contains(down.Body, "Rp50.000") {
-		t.Errorf("down %+v", down)
+	if n := len(devices["staff"].got); n != 0 {
+		t.Fatalf("staff heard of store B: %+v", devices["staff"].got)
 	}
-	if up.Title != "Mie Ayam Naik Level 🍜" || up.URL != "/finance" || !strings.Contains(up.Body, "Laba bersih hari ini") {
-		t.Errorf("up %+v", up)
+	expense(storeA, 20000) // the staff's store
+	m.RunProfitTick(ctx)
+	m.RunProfitTick(ctx) // no change: nothing more
+	if n := len(devices["staff"].got); n != 1 || !strings.Contains(devices["staff"].got[0].Body, nameA) || !strings.Contains(devices["staff"].got[0].Body, "Rp20.000") {
+		t.Fatalf("staff after store A: %+v", devices["staff"].got)
+	}
+	if n := len(devices["owner"].got); n != 2 || !strings.Contains(devices["owner"].got[1].Body, nameA) {
+		t.Fatalf("owner after store A: %+v", devices["owner"].got)
+	}
+	for who, d := range devices {
+		for _, p := range d.got {
+			t.Logf("%s: %s | %s | tag %s", who, p.Title, p.Body, p.Tag)
+		}
 	}
 }

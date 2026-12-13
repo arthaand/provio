@@ -673,6 +673,7 @@ func buildDemandReport(b *rawDemandBundle) *DemandEngineReport {
 		prof := SKUDemandProfile{
 			VariantID:              vc.VariantID,
 			ProductID:              vc.ProductID,
+			ParentSKU:              vc.ParentSKU,
 			SKU:                    vc.SKU,
 			ProductName:            vc.ProductName,
 			VariantName:            vc.VariantName,

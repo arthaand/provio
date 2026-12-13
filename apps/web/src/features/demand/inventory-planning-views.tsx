@@ -1,16 +1,97 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, CheckCircle2, Clock, Loader2, Save, Send, Sliders } from "lucide-react";
+import { ArrowRight, Check, CheckCircle2, Clock, Columns3, Copy, FileDown, Link2, Loader2, Save, Send, Sliders } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { DemandShell, PaginationFooter, useDemandEngine } from "@/features/demand/demand-shell";
 import { PROFIT_IMPACT_HELP, PROFIT_PRIORITIES, ProfitImpact, type ProfitPriority } from "@/features/demand/profit-priority";
 import { fmtIDR, type SKUDemandProfile } from "@/features/demand/types";
+import { useSuppliers, type Supplier } from "@/features/purchase/api";
 import { ProductThumb } from "@/features/purchase/ui";
 import { api, errorMessage } from "@/lib/api/client";
-import { useSellerStores } from "@/lib/enterprise/seller-store-context";
 import { cn } from "@/lib/utils/format";
+
+const REORDER_POINT_PDF_COLUMNS = [
+  { key: "product_image", label: "Gambar Produk", value: (_s: SKUDemandProfile) => "—" },
+  { key: "parent_sku", label: "SKU Induk", value: (s: SKUDemandProfile) => s.parent_sku || "—" },
+  { key: "sku", label: "SKU Variasi", value: (s: SKUDemandProfile) => s.sku || "—" },
+  { key: "product_name", label: "Nama Produk", value: (s: SKUDemandProfile) => s.product_name || "—" },
+  { key: "variant_name", label: "Nama Variasi", value: (s: SKUDemandProfile) => s.variant_name?.trim() || "Default" },
+  { key: "profit_priority", label: "Prioritas Profit", value: (s: SKUDemandProfile) => s.profit_priority || "—" },
+  { key: "profit_impact", label: "Dampak Profit", value: (s: SKUDemandProfile) => s.profit_impact == null ? "—" : fmtIDR(s.profit_impact) },
+  { key: "supplier", label: "Supplier", value: (s: SKUDemandProfile) => s.supplier_name || "—" },
+  { key: "supplier_product_link", label: "Link Produk", value: (_s: SKUDemandProfile) => "—" },
+  { key: "warehouse", label: "Warehouse", value: (s: SKUDemandProfile) => s.warehouse_name || "—" },
+  { key: "available_stock", label: "Stok Tersedia", value: (s: SKUDemandProfile) => `${s.available_stock} unit` },
+  { key: "on_hand_stock", label: "Stok Gudang", value: (s: SKUDemandProfile) => `${s.on_hand_stock} unit` },
+  { key: "reserved_stock", label: "Stok Reserved", value: (s: SKUDemandProfile) => `${s.reserved_stock} unit` },
+  { key: "incoming_stock", label: "PO Berjalan", value: (s: SKUDemandProfile) => `${s.incoming_stock} unit` },
+  { key: "daily_demand", label: "Daily Demand", value: (s: SKUDemandProfile) => `${s.forecast_daily_demand.toLocaleString("id-ID", { maximumFractionDigits: 2 })} unit/hari` },
+  { key: "lead_time", label: "Lead Time", value: (s: SKUDemandProfile) => `${s.supplier_lead_time_days} hari` },
+  { key: "safety_stock", label: "Safety Stock", value: (s: SKUDemandProfile) => `${s.recommended_safety_stock} unit` },
+  { key: "reorder_point", label: "Reorder Point", value: (s: SKUDemandProfile) => `${s.calculated_reorder_point} unit` },
+  { key: "projected_inventory", label: "Projected Inv Pos", value: (s: SKUDemandProfile) => `${s.projected_inventory_position} unit` },
+  { key: "replenishment", label: "Replenishment Qty", value: (s: SKUDemandProfile) => s.replenishment_needed ? `+${s.recommended_order_qty} unit` : "Cukup" },
+  { key: "required_date", label: "Required Order Date", value: (s: SKUDemandProfile) => s.required_purchase_date || "—" },
+] as const;
+
+const DEFAULT_REORDER_POINT_PDF_COLUMNS = [
+  "product_image",
+  "product_name",
+  "variant_name",
+  "supplier",
+  "replenishment",
+  "supplier_product_link",
+];
+
+function loadPDFImage(url?: string): Promise<string | null> {
+  if (!url) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const image = new Image();
+    image.crossOrigin = "anonymous";
+    image.onload = () => {
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        const context = canvas.getContext("2d");
+        if (!context) return resolve(null);
+        context.drawImage(image, 0, 0);
+        resolve(canvas.toDataURL("image/jpeg", 0.85));
+      } catch {
+        resolve(null);
+      }
+    };
+    image.onerror = () => resolve(null);
+    image.src = url;
+  });
+}
+
+function getSupplierProductLinks(sku: SKUDemandProfile, suppliers: Supplier[]): string[] {
+  const byID = sku.supplier_id ? suppliers.filter((supplier) => supplier.id === sku.supplier_id) : [];
+  const relevantSuppliers = byID.length > 0
+    ? byID
+    : suppliers.filter((supplier) => !sku.supplier_name || supplier.name.toLocaleLowerCase() === sku.supplier_name.toLocaleLowerCase());
+  const parentSKU = sku.parent_sku?.trim().toLocaleLowerCase();
+  if (!parentSKU) return [];
+  const links = relevantSuppliers
+    .flatMap((supplier) => supplier.productLinkDetails ?? [])
+    .filter((link) => link.parentSku?.trim().toLocaleLowerCase() === parentSKU)
+    .map((link) => link.url)
+    .filter(Boolean);
+  return Array.from(new Set(links));
+}
+
+function getPDFColumnMenuPosition(anchor: HTMLElement) {
+  const rect = anchor.getBoundingClientRect();
+  const width = Math.min(288, window.innerWidth - 24);
+  const left = Math.max(12, Math.min(rect.right - width, window.innerWidth - width - 12));
+  const top = Math.min(rect.bottom + 8, Math.max(12, window.innerHeight - 180));
+  const maxHeight = Math.max(120, Math.min(window.innerHeight * 0.7, window.innerHeight - top - 12));
+  return { top, left, width, maxHeight };
+}
 
 // ============================================================================
 // Section 8: Stock Coverage
@@ -290,15 +371,48 @@ function StockoutPredictionBody() {
 // ============================================================================
 function ReorderPointBody() {
   const { report, isDark, filter, openSKUDrawer } = useDemandEngine();
-  const { selectedStoreScope, activeStore } = useSellerStores();
-  const oneStore = selectedStoreScope !== "ALL" && selectedStoreScope !== "ALL_STORES" && selectedStoreScope !== "NONE" && !!selectedStoreScope;
   const queryClient = useQueryClient();
   const [selectedIDs, setSelectedIDs] = useState<string[]>([]);
   const [onlyNeedsReplenishment, setOnlyNeedsReplenishment] = useState(false);
   const [banner, setBanner] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [priority, setPriority] = useState<ProfitPriority>("");
+  const [pdfColumns, setPdfColumns] = useState<string[]>(() => [...DEFAULT_REORDER_POINT_PDF_COLUMNS]);
+  const suppliersQuery = useSuppliers();
+  const suppliers = suppliersQuery.data ?? [];
+  const [pdfColumnMenuOpen, setPdfColumnMenuOpen] = useState(false);
+  const [pdfColumnMenuPosition, setPdfColumnMenuPosition] = useState<{ top: number; left: number; width: number; maxHeight: number } | null>(null);
+  const pdfColumnButtonRef = useRef<HTMLButtonElement>(null);
+  const pdfColumnMenuRef = useRef<HTMLDivElement>(null);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
   const pageSize = 20;
+
+  useEffect(() => {
+    if (!pdfColumnMenuOpen) return;
+    const updatePosition = () => {
+      if (pdfColumnButtonRef.current) setPdfColumnMenuPosition(getPDFColumnMenuPosition(pdfColumnButtonRef.current));
+    };
+    const closeOnOutsidePointer = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (!pdfColumnMenuRef.current?.contains(target) && !pdfColumnButtonRef.current?.contains(target)) {
+        setPdfColumnMenuOpen(false);
+      }
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setPdfColumnMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOnOutsidePointer);
+    document.addEventListener("keydown", closeOnEscape);
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsidePointer);
+      document.removeEventListener("keydown", closeOnEscape);
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+    };
+  }, [pdfColumnMenuOpen]);
 
   const sendBulkMut = useMutation({
     mutationFn: (ids: string[]) =>
@@ -367,6 +481,19 @@ function ReorderPointBody() {
   const someVisibleSelected = visibleSkus.some((s) => selectedSet.has(s.variant_id));
   const allFilteredSelected =
     skus.length > 0 && skus.every((s) => selectedSet.has(s.variant_id));
+  const selectedSkus = useMemo(
+    () => allSortedSkus.filter((s) => selectedSet.has(s.variant_id)),
+    [allSortedSkus, selectedSet],
+  );
+  const estimatedSelectedHPP = useMemo(
+    () => selectedSkus.reduce((total, s) => {
+      let qty = s.recommended_order_qty;
+      if (qty <= 0) qty = Math.max(10, s.predicted_units + s.recommended_safety_stock - s.available_stock - s.incoming_stock);
+      if (qty <= 0) qty = Math.max(10, s.recommended_safety_stock);
+      return total + qty * s.unit_cost;
+    }, 0),
+    [selectedSkus],
+  );
 
   if (!report) return null;
 
@@ -391,6 +518,63 @@ function ReorderPointBody() {
 
   function selectAllNeedsReplenishment() {
     setSelectedIDs(needReplenishmentIDs);
+  }
+
+  async function downloadPDF() {
+    const columns = REORDER_POINT_PDF_COLUMNS.filter((column) => pdfColumns.includes(column.key));
+    if (columns.length === 0 || skus.length === 0) return;
+
+    setIsExportingPdf(true);
+    setPdfError(null);
+    try {
+      const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([
+        import("jspdf"),
+        import("jspdf-autotable"),
+      ]);
+      const pdfImages = columns.some((column) => column.key === "product_image")
+        ? await Promise.all(skus.map((sku) => loadPDFImage(sku.image_url)))
+        : [];
+      const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+      const generatedAt = new Date().toLocaleString("id-ID");
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(16);
+      doc.setTextColor(15, 23, 42);
+      doc.text("Reorder Point & Replenishment", 10, 12);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(8);
+      doc.setTextColor(100, 116, 139);
+      doc.text(`${skus.length.toLocaleString("id-ID")} SKU · Dibuat ${generatedAt}`, 10, 18);
+      autoTable(doc, {
+        startY: 23,
+        head: [columns.map((column) => column.label)],
+        body: skus.map((sku, rowIndex) => columns.map((column) => {
+          if (column.key === "product_image") return pdfImages[rowIndex] ? "" : "—";
+          if (column.key === "supplier_product_link") return getSupplierProductLinks(sku, suppliers).join("\n") || "—";
+          return column.value(sku);
+        })),
+        theme: "grid",
+        headStyles: { fillColor: [0, 122, 255], textColor: 255, fontSize: 7, fontStyle: "bold" },
+        styles: { font: "helvetica", fontSize: 7, cellPadding: 2, minCellHeight: columns.some((column) => column.key === "product_image") ? 18 : 0, overflow: "linebreak" },
+        columnStyles: Object.fromEntries(
+          columns.flatMap((column, index) => column.key === "product_image" ? [[index, { cellWidth: 18, minCellWidth: 18 }]] : []),
+        ),
+        margin: { left: 10, right: 10, bottom: 12 },
+        horizontalPageBreak: true,
+        horizontalPageBreakRepeat: [0],
+        didDrawCell: (data) => {
+          if (data.section !== "body" || columns[data.column.index]?.key !== "product_image") return;
+          const image = pdfImages[data.row.index];
+          if (!image) return;
+          const size = Math.max(0, Math.min(14, data.cell.width - 2, data.cell.height - 2));
+          if (size > 0) doc.addImage(image, "JPEG", data.cell.x + (data.cell.width - size) / 2, data.cell.y + (data.cell.height - size) / 2, size, size);
+        },
+      });
+      doc.save(`reorder-point-${new Date().toISOString().slice(0, 10)}.pdf`);
+    } catch (error) {
+      setPdfError(errorMessage(error));
+    } finally {
+      setIsExportingPdf(false);
+    }
   }
 
   return (
@@ -425,12 +609,6 @@ function ReorderPointBody() {
           <p className="text-xs text-slate-500">
             Rumus: <strong>Reorder Point = (Average Daily Demand × Supplier Lead Time) + Safety Stock</strong>. Purchase Order tidak dibuat otomatis — rekomendasi dikirim ke <strong>PROViO Procure</strong>.
           </p>
-          {oneStore && (
-            <p className="rounded-lg bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-800 dark:text-amber-300">
-              Menampilkan SKU yang dijual di <strong>{activeStore?.storeName || activeStore?.storeCode || "store ini"}</strong> beserta permintaannya.
-              Stok adalah stok gudang bersama semua store, karena stok tidak dicatat per store; store lain juga mengambil dari stok yang sama.
-            </p>
-          )}
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -504,18 +682,109 @@ function ReorderPointBody() {
           </div>
         </div>
 
-        {selectedIDs.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <div>
+            <button
+              ref={pdfColumnButtonRef}
+              type="button"
+              aria-expanded={pdfColumnMenuOpen}
+              aria-haspopup="dialog"
+              aria-controls="reorder-point-pdf-column-menu"
+              onClick={(event) => {
+                if (pdfColumnMenuOpen) {
+                  setPdfColumnMenuOpen(false);
+                  return;
+                }
+                setPdfColumnMenuPosition(getPDFColumnMenuPosition(event.currentTarget));
+                setPdfColumnMenuOpen(true);
+              }}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold",
+                isDark ? "border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50",
+              )}
+            >
+              <Columns3 className="h-3.5 w-3.5" /> Kolom PDF ({pdfColumns.length}/{REORDER_POINT_PDF_COLUMNS.length})
+            </button>
+            {pdfColumnMenuOpen && pdfColumnMenuPosition && createPortal(
+              <div
+                ref={pdfColumnMenuRef}
+                id="reorder-point-pdf-column-menu"
+                role="dialog"
+                aria-label="Pilih kolom PDF"
+                style={{
+                  position: "fixed",
+                  top: pdfColumnMenuPosition.top,
+                  left: pdfColumnMenuPosition.left,
+                  width: pdfColumnMenuPosition.width,
+                  maxHeight: pdfColumnMenuPosition.maxHeight,
+                }}
+                className={cn(
+                  "z-[10000] overflow-y-auto rounded-xl border p-3 shadow-xl",
+                  isDark ? "border-slate-700 bg-slate-900 text-slate-200" : "border-slate-200 bg-white text-slate-700",
+                )}
+              >
+                <div className="mb-2 flex items-center justify-between gap-2 border-b border-slate-200 pb-2 text-[11px] dark:border-slate-700">
+                  <span className="font-semibold">Pilih kolom yang disertakan</span>
+                  <button type="button" onClick={() => setPdfColumns(REORDER_POINT_PDF_COLUMNS.map((column) => column.key))} className="font-bold text-[#007AFF] hover:underline">Semua</button>
+                </div>
+                <div className="space-y-1.5">
+                  {REORDER_POINT_PDF_COLUMNS.map((column) => (
+                    <label key={column.key} className="flex cursor-pointer items-center gap-2 text-xs">
+                      <input
+                        type="checkbox"
+                        checked={pdfColumns.includes(column.key)}
+                        onChange={(event) => setPdfColumns((current) => event.target.checked
+                          ? [...current, column.key]
+                          : current.filter((key) => key !== column.key))}
+                        className="h-3.5 w-3.5 rounded border-slate-300 text-[#007AFF]"
+                      />
+                      {column.label}
+                    </label>
+                  ))}
+                </div>
+                <button type="button" onClick={() => setPdfColumns([])} className="mt-2 border-t border-slate-200 pt-2 text-[11px] font-semibold text-slate-500 hover:text-rose-600 dark:border-slate-700">Kosongkan pilihan</button>
+              </div>,
+              document.body,
+            )}
+          </div>
+
           <button
             type="button"
-            disabled={sendBulkMut.isPending}
-            onClick={() => sendBulkMut.mutate(selectedIDs)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[#0066D6] disabled:opacity-60"
+            disabled={isExportingPdf || skus.length === 0 || pdfColumns.length === 0}
+            onClick={() => void downloadPDF()}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[#0066D6] disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {sendBulkMut.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-            Kirim {selectedIDs.length.toLocaleString("id-ID")} SKU ke PROViO Procure
+            {isExportingPdf ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileDown className="h-3.5 w-3.5" />}
+            {isExportingPdf ? "Menyiapkan PDF..." : "Unduh PDF"}
           </button>
-        )}
+
+          {selectedIDs.length > 0 && (
+            <button
+              type="button"
+              disabled={sendBulkMut.isPending}
+              onClick={() => sendBulkMut.mutate(selectedIDs)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[#0066D6] disabled:opacity-60"
+            >
+              {sendBulkMut.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+              Kirim {selectedIDs.length.toLocaleString("id-ID")} SKU ke PROViO Procure
+            </button>
+          )}
+          {selectedIDs.length > 0 && (
+            <div
+              title="Estimasi kuantitas replenishment × biaya per unit (HPP), belum termasuk biaya tambahan."
+              className={cn(
+                "rounded-xl border px-3.5 py-2 text-xs",
+                isDark ? "border-slate-700 bg-slate-900" : "border-slate-200 bg-white",
+              )}
+            >
+              <span className="mr-2 text-slate-500">Estimasi total HPP</span>
+              <strong className="tabular-nums">{fmtIDR(estimatedSelectedHPP)}</strong>
+            </div>
+          )}
+        </div>
       </div>
+
+      {pdfError && <p role="alert" className="text-xs font-semibold text-rose-600">Gagal membuat PDF: {pdfError}</p>}
 
       {priorityStats.size > 0 && (
         <div>
@@ -632,7 +901,33 @@ function ReorderPointBody() {
                     />
                   </td>
                   <td className="max-w-[240px] cursor-pointer px-3 py-2.5" onClick={() => openSKUDrawer(s)}>
-                    <div className="flex items-center gap-2"><ProductThumb src={s.image_url} alt={s.product_name} size={36} /><div className="min-w-0"><p className="font-mono font-bold text-[#007AFF]">{s.sku}</p><p className="truncate text-[11px] text-slate-500">{s.product_name}{s.variant_name ? ` · ${s.variant_name}` : ""}</p><p className="text-[10px] text-slate-500">{s.incoming_stock > 0 ? `PO berjalan · ${s.incoming_stock} unit masuk` : "Tidak ada PO masuk"}</p></div></div>
+                    <div className="flex items-center gap-2">
+                      <ProductThumb src={s.image_url} alt={s.product_name} size={36} />
+                      <div className="min-w-0">
+                        <p className="truncate text-[10px] text-slate-500">{s.product_name}</p>
+                        <CopyableDemandValue label="SKU Induk" value={s.parent_sku || ""} />
+                        <CopyableDemandValue label="SKU Variasi" value={s.sku} />
+                        <CopyableDemandValue label="Nama Variasi" value={s.variant_name?.trim() || "Default"} />
+                        {getSupplierProductLinks(s, suppliers).map((url, index, links) => {
+                          const href = /^https?:\/\//i.test(url) ? url : `https://${url}`;
+                          return (
+                            <a
+                              key={`${url}-${index}`}
+                              href={href}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title={`Buka link produk supplier: ${url}`}
+                              onClick={(event) => event.stopPropagation()}
+                              className="flex max-w-full items-center gap-1 text-[10px] font-semibold text-[#007AFF] hover:underline dark:text-blue-400"
+                            >
+                              <Link2 className="h-3 w-3 shrink-0" />
+                              <span className="truncate">Link Produk{links.length > 1 ? ` ${index + 1}` : ""}</span>
+                            </a>
+                          );
+                        })}
+                        <p className="text-[10px] text-slate-500">{s.incoming_stock > 0 ? `PO berjalan · ${s.incoming_stock} unit masuk` : "Tidak ada PO masuk"}</p>
+                      </div>
+                    </div>
                   </td>
                   <td className="px-3 py-2.5">
                     <ProfitImpact priority={s.profit_priority} impact={s.profit_impact} unitProfit={s.unit_profit} muted="text-slate-500" />
@@ -1091,6 +1386,30 @@ function SafetyStockBody() {
         </div>
       )}
     </div>
+  );
+}
+
+function CopyableDemandValue({ label, value }: { label: string; value: string }) {
+  const [copied, setCopied] = useState(false);
+  const available = value.length > 0;
+
+  return (
+    <button
+      type="button"
+      disabled={!available}
+      title={available ? `Salin ${label}: ${value}` : `${label} tidak tersedia`}
+      aria-label={available ? `Salin ${label} ${value}` : `${label} tidak tersedia`}
+      onClick={(event) => {
+        event.stopPropagation();
+        if (!available) return;
+        void navigator.clipboard.writeText(value).then(() => setCopied(true)).catch(() => setCopied(false));
+      }}
+      className="flex max-w-full items-center gap-1 text-left font-mono text-[10px] text-slate-600 hover:text-[#007AFF] disabled:cursor-default disabled:text-slate-400 dark:text-slate-400 dark:hover:text-blue-400"
+    >
+      <span className="shrink-0 font-sans font-semibold">{label}:</span>
+      <span className="truncate">{available ? value : "—"}</span>
+      {available && (copied ? <Check className="h-3 w-3 shrink-0 text-emerald-600" /> : <Copy className="h-3 w-3 shrink-0 opacity-60" />)}
+    </button>
   );
 }
 

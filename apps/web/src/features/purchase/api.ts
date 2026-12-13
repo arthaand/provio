@@ -22,6 +22,8 @@ export type Supplier = {
   productName: string;
   productCategory: string;
   productLinks: string[];
+  /** The same links, each with the parent SKU of the master product it supplies. */
+  productLinkDetails?: ProductLink[];
   paymentTerms: PaymentTerms;
   status: SupplierStatus;
   notes: string;
@@ -30,6 +32,12 @@ export type Supplier = {
 };
 
 export type SupplierInput = Omit<Supplier, "id" | "createdAt" | "updatedAt">;
+
+/** A supplier's product page and the master product (parent SKU) it is for. */
+export type ProductLink = { url: string; parentSku: string; productName?: string };
+
+/** A master product found by parent SKU or name (GET /purchase/parent-skus). */
+export type ParentSKU = { sku: string; name: string; imageUrl: string };
 
 export type PurchaseOrderStatus =
   | "DRAFT"

@@ -69,6 +69,7 @@ export type HorizonProjection = {
 export type SKUDemandProfile = {
   variant_id: string;
   product_id: string;
+  parent_sku?: string;
   sku: string;
   product_name: string;
   variant_name: string;

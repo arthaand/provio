@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -48,6 +49,21 @@ func (h *purchasingHandlers) listSuppliers(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	list, err := h.svc.ListSuppliers(r.Context(), p.MerchantID)
+	if err != nil {
+		writePurchaseError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": list})
+}
+
+// GET /api/v1/purchase/parent-skus?q=…: master products to link to a supplier.
+func (h *purchasingHandlers) searchParentSKUs(w http.ResponseWriter, r *http.Request) {
+	p, ok := requirePrincipal(w, r)
+	if !ok {
+		return
+	}
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	list, err := h.svc.SearchParentSKUs(r.Context(), p.MerchantID, r.URL.Query().Get("q"), limit)
 	if err != nil {
 		writePurchaseError(w, err)
 		return

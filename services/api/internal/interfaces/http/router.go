@@ -396,6 +396,7 @@ func NewRouter(d Deps) http.Handler {
 	if d.Purchasing != nil {
 		ph := &purchasingHandlers{svc: d.Purchasing, syncHub: d.SyncHub}
 		mux.Handle("GET /api/v1/purchase/suppliers", protectedModule(dom.ModuleProcure, dom.PermCatalogRead, ph.listSuppliers))
+		mux.Handle("GET /api/v1/purchase/parent-skus", protectedModule(dom.ModuleProcure, dom.PermCatalogRead, ph.searchParentSKUs))
 		mux.Handle("POST /api/v1/purchase/suppliers", protectedModule(dom.ModuleProcure, dom.PermCatalogWrite, ph.createSupplier))
 		mux.Handle("GET /api/v1/purchase/suppliers/{id}", protectedModule(dom.ModuleProcure, dom.PermCatalogRead, ph.getSupplier))
 		mux.Handle("PUT /api/v1/purchase/suppliers/{id}", protectedModule(dom.ModuleProcure, dom.PermCatalogWrite, ph.updateSupplier))

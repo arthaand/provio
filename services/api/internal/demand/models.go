@@ -113,6 +113,7 @@ type HorizonProjection struct {
 type SKUDemandProfile struct {
 	VariantID            string              `json:"variant_id"`
 	ProductID            string              `json:"product_id"`
+	ParentSKU            string              `json:"parent_sku"`
 	SKU                  string              `json:"sku"`
 	ProductName          string              `json:"product_name"`
 	VariantName          string              `json:"variant_name"`

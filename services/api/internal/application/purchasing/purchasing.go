@@ -41,10 +41,13 @@ type Supplier struct {
 	ProductName     string    `json:"productName"`
 	ProductCategory string    `json:"productCategory"`
 	ProductLinks    []string  `json:"productLinks"`
-	PaymentTerms    string    `json:"paymentTerms"`
-	Status          string    `json:"status"`
-	Notes           string    `json:"notes"`
-	CreatedAt       time.Time `json:"createdAt"`
+	// ProductLinkDetails: the same links, each with the parent SKU of the master
+	// product it supplies (optional).
+	ProductLinkDetails []ProductLink `json:"productLinkDetails"`
+	PaymentTerms       string        `json:"paymentTerms"`
+	Status             string        `json:"status"`
+	Notes              string        `json:"notes"`
+	CreatedAt          time.Time     `json:"createdAt"`
 	UpdatedAt       time.Time `json:"updatedAt"`
 }
 
@@ -59,9 +62,18 @@ type SupplierInput struct {
 	ProductName     string   `json:"productName"`
 	ProductCategory string   `json:"productCategory"`
 	ProductLinks    []string `json:"productLinks"`
-	PaymentTerms    string   `json:"paymentTerms"`
-	Status          string   `json:"status"`
-	Notes           string   `json:"notes"`
+	// ProductLinkDetails, when sent, replaces ProductLinks: links with their parent SKU.
+	ProductLinkDetails []ProductLink `json:"productLinkDetails"`
+	PaymentTerms       string        `json:"paymentTerms"`
+	Status             string        `json:"status"`
+	Notes              string        `json:"notes"`
+}
+
+// ProductLink is a supplier's product page and the master product (parent SKU) it is for.
+type ProductLink struct {
+	URL         string `json:"url"`
+	ParentSKU   string `json:"parentSku"`
+	ProductName string `json:"productName,omitempty"` // read only: the master product's name
 }
 
 type POLine struct {
@@ -298,6 +310,7 @@ const (
 
 // Store persists purchasing data. Each write runs in one database transaction.
 type Store interface {
+	SearchParentSKUs(ctx context.Context, merchantID, q string, limit int) ([]ParentSKU, error)
 	ListSuppliers(ctx context.Context, merchantID string) ([]Supplier, error)
 	GetSupplier(ctx context.Context, merchantID, id string) (Supplier, error)
 	CreateSupplier(ctx context.Context, merchantID, actorID string, in SupplierInput) (Supplier, error)
@@ -431,23 +444,41 @@ func normalizeSupplier(in SupplierInput) (SupplierInput, error) {
 		return in, invalid("alamat website tidak valid, contoh: www.supplier.co.id")
 	}
 	in.Website = website
-	links := make([]string, 0, len(in.ProductLinks))
-	seen := map[string]bool{}
-	for _, l := range in.ProductLinks {
-		link, ok := normalizeURL(l, 500)
-		if !ok {
-			return in, invalid("link produk tidak valid: %s", strings.TrimSpace(l))
+	// Older clients send the links alone.
+	if in.ProductLinkDetails == nil {
+		for _, l := range in.ProductLinks {
+			in.ProductLinkDetails = append(in.ProductLinkDetails, ProductLink{URL: l})
 		}
-		if link == "" || seen[strings.ToLower(link)] {
-			continue // empty rows and duplicates are dropped
+	}
+	links := make([]string, 0, len(in.ProductLinkDetails))
+	details := make([]ProductLink, 0, len(in.ProductLinkDetails))
+	seen := map[string]bool{}
+	for _, d := range in.ProductLinkDetails {
+		link, ok := normalizeURL(d.URL, 500)
+		if !ok {
+			return in, invalid("link produk tidak valid: %s", strings.TrimSpace(d.URL))
+		}
+		sku := strings.TrimSpace(d.ParentSKU)
+		if len(sku) > 100 {
+			return in, invalid("SKU induk maksimal 100 karakter")
+		}
+		if link == "" {
+			if sku != "" {
+				return in, invalid("isi link produk untuk SKU induk %s", sku)
+			}
+			continue // empty rows are dropped
+		}
+		if seen[strings.ToLower(link)] {
+			continue // duplicates are dropped
 		}
 		seen[strings.ToLower(link)] = true
 		links = append(links, link)
+		details = append(details, ProductLink{URL: link, ParentSKU: sku})
 	}
 	if len(links) > maxLinks {
 		return in, invalid("maksimal %d link produk", maxLinks)
 	}
-	in.ProductLinks = links
+	in.ProductLinks, in.ProductLinkDetails = links, details
 	return in, nil
 }
 
@@ -625,6 +656,18 @@ func GRNLineCheck(sku string, in GRNLineInput, ordered, alreadyAccepted int) (ac
 
 func (s *Service) ListSuppliers(ctx context.Context, merchantID string) ([]Supplier, error) {
 	return s.store.ListSuppliers(ctx, merchantID)
+}
+
+// ParentSKU is a master product found by its parent SKU or name.
+type ParentSKU struct {
+	SKU      string `json:"sku"`
+	Name     string `json:"name"`
+	ImageURL string `json:"imageUrl"`
+}
+
+// SearchParentSKUs finds master products to link to a supplier's product page.
+func (s *Service) SearchParentSKUs(ctx context.Context, merchantID, q string, limit int) ([]ParentSKU, error) {
+	return s.store.SearchParentSKUs(ctx, merchantID, q, limit)
 }
 
 func (s *Service) GetSupplier(ctx context.Context, merchantID, id string) (Supplier, error) {

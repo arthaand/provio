@@ -162,8 +162,9 @@ func (m *Module) SendTest(ctx context.Context, merchantID, userID string) (int, 
 	}
 	sent := 0
 	for _, s := range subs {
-		msg := Message(125_000, s.Choice)
-		if m.deliver(ctx, s, Payload{Title: msg.Title, Body: msg.Body + " (contoh)", URL: "/finance", Tag: "provio-profit-test"}) {
+		p := ProfitPayload("Nama Toko", "test", 125_000, 1_250_000, s.Choice)
+		p.Body += " (contoh)"
+		if m.deliver(ctx, s, p) {
 			sent++
 		}
 	}
@@ -205,9 +206,9 @@ func (m *Module) deliver(ctx context.Context, s Subscription, p Payload) bool {
 	return false
 }
 
-// RunProfitTick checks today's operating profit of every merchant with subscribers and
-// notifies them of a change since the last look. The first look of a day sets the
-// baseline. Members only hear of the stores they may see.
+// RunProfitTick checks today's operating profit of every store of the merchants with
+// subscribers, and tells each subscriber who may see a store of a change since the last
+// look, naming the store. The first look of a day sets the baseline.
 func (m *Module) RunProfitTick(ctx context.Context) {
 	rows, err := m.pool.Query(ctx, `
 		SELECT DISTINCT ps.merchant_id::text, ps.user_id::text, mu.id::text, mu.store_access_scope
@@ -226,68 +227,84 @@ func (m *Module) RunProfitTick(ctx context.Context) {
 		m.logger.Warn("push: list subscribers", "err", err)
 		return
 	}
-	day := time.Now().In(wib).Format("2006-01-02")
-	type scoped struct {
-		merchant string
-		stores   []string
-		users    []string
-	}
-	groups := map[string]*scoped{}
+	// Who may see which store: members of all stores see every store of the merchant.
+	viewers := map[string]map[string][]string{} // merchant → store → users
 	for _, mb := range members {
 		var stores []string
 		if mb.scope == "SELECTED_STORES" {
-			r, err := m.pool.Query(ctx, `SELECT store_id::text FROM identity.seller_user_store_access WHERE membership_id = $1 ORDER BY store_id`, mb.membership)
+			r, err := m.pool.Query(ctx, `SELECT store_id::text FROM identity.seller_user_store_access WHERE membership_id = $1`, mb.membership)
 			if err == nil {
 				stores, err = pgx.CollectRows(r, pgx.RowTo[string])
 			}
-			if err != nil || len(stores) == 0 {
-				continue // no store: nothing to tell
+			if err != nil {
+				continue
+			}
+		} else {
+			r, err := m.pool.Query(ctx, `SELECT id::text FROM sentrix.seller_stores WHERE seller_id = $1`, mb.merchant)
+			if err == nil {
+				stores, err = pgx.CollectRows(r, pgx.RowTo[string])
+			}
+			if err != nil {
+				continue
 			}
 		}
-		k := mb.merchant + "|" + strings.Join(stores, ",")
-		if groups[k] == nil {
-			groups[k] = &scoped{merchant: mb.merchant, stores: stores}
+		if viewers[mb.merchant] == nil {
+			viewers[mb.merchant] = map[string][]string{}
 		}
-		groups[k].users = append(groups[k].users, mb.user)
+		for _, st := range stores {
+			viewers[mb.merchant][st] = append(viewers[mb.merchant][st], mb.user)
+		}
 	}
-	for _, g := range groups {
-		sc := finance.Scope{MerchantID: g.merchant}
-		if g.stores != nil {
-			sc.AllowedStoreIDs, sc.Restricted = g.stores, true
+	day := time.Now().In(wib).Format("2006-01-02")
+	for merchant, byStore := range viewers {
+		for store, users := range byStore {
+			m.checkStore(ctx, merchant, store, day, users)
 		}
-		ov, err := m.finance.GetOverview(ctx, sc, day, day)
-		if err != nil {
-			m.logger.Warn("push: profit", "merchant", g.merchant, "err", err)
-			continue
-		}
-		profit := math.Round(ov.NetOperatingProfit)
-		scopeKey := strings.Join(g.stores, ",")
-		var lastDay time.Time
-		var last float64
-		err = m.pool.QueryRow(ctx, `SELECT day, profit::float8 FROM identity.push_profit_state WHERE merchant_id = $1 AND scope_key = $2`, g.merchant, scopeKey).Scan(&lastDay, &last)
-		if _, uerr := m.pool.Exec(ctx, `
-			INSERT INTO identity.push_profit_state (merchant_id, scope_key, day, profit) VALUES ($1, $2, $3, $4)
-			ON CONFLICT (merchant_id, scope_key) DO UPDATE SET day = EXCLUDED.day, profit = EXCLUDED.profit, updated_at = now()`,
-			g.merchant, scopeKey, day, profit); uerr != nil {
-			m.logger.Warn("push: save profit", "err", uerr)
-			continue
-		}
-		if err != nil || lastDay.Format("2006-01-02") != day || last == profit {
-			continue // first look of the day, or no change
-		}
-		delta := profit - last
-		subs, err := m.subscriptions(ctx, `merchant_id = $1 AND user_id::text = ANY($2)`, g.merchant, g.users)
-		if err != nil {
-			continue
-		}
-		for _, s := range subs {
-			msg := Message(delta, s.Choice)
-			m.deliver(ctx, s, Payload{
-				Title: msg.Title,
-				Body:  fmt.Sprintf("%s · Laba bersih hari ini %s", msg.Body, rupiah(profit)),
-				URL:   "/finance",
-				Tag:   "provio-profit",
-			})
-		}
+	}
+}
+
+// checkStore compares a store's profit with the last look and notifies its viewers.
+func (m *Module) checkStore(ctx context.Context, merchant, store, day string, users []string) {
+	var name string
+	if err := m.pool.QueryRow(ctx, `SELECT COALESCE(NULLIF(store_name, ''), store_code) FROM sentrix.seller_stores WHERE seller_id = $1 AND id::text = $2`, merchant, store).Scan(&name); err != nil {
+		return // store gone
+	}
+	ov, err := m.finance.GetOverview(ctx, finance.Scope{MerchantID: merchant, StoreID: store}, day, day)
+	if err != nil {
+		m.logger.Warn("push: profit", "merchant", merchant, "store", store, "err", err)
+		return
+	}
+	profit := math.Round(ov.NetOperatingProfit)
+	var lastDay time.Time
+	var last float64
+	err = m.pool.QueryRow(ctx, `SELECT day, profit::float8 FROM identity.push_profit_state WHERE merchant_id = $1 AND scope_key = $2`, merchant, store).Scan(&lastDay, &last)
+	if _, uerr := m.pool.Exec(ctx, `
+		INSERT INTO identity.push_profit_state (merchant_id, scope_key, day, profit) VALUES ($1, $2, $3, $4)
+		ON CONFLICT (merchant_id, scope_key) DO UPDATE SET day = EXCLUDED.day, profit = EXCLUDED.profit, updated_at = now()`,
+		merchant, store, day, profit); uerr != nil {
+		m.logger.Warn("push: save profit", "err", uerr)
+		return
+	}
+	if err != nil || lastDay.Format("2006-01-02") != day || last == profit {
+		return // first look of the day, or no change
+	}
+	delta := profit - last
+	subs, err := m.subscriptions(ctx, `merchant_id = $1 AND user_id::text = ANY($2)`, merchant, users)
+	if err != nil {
+		return
+	}
+	for _, s := range subs {
+		m.deliver(ctx, s, ProfitPayload(name, store, delta, profit, s.Choice))
+	}
+}
+
+// ProfitPayload is the notification of a store's profit change.
+func ProfitPayload(storeName, storeID string, delta, profit float64, choice string) Payload {
+	msg := Message(delta, choice)
+	return Payload{
+		Title: msg.Title,
+		Body:  fmt.Sprintf("🏪 %s · %s · Laba hari ini %s", storeName, msg.Body, rupiah(profit)),
+		URL:   "/finance",
+		Tag:   "provio-profit-" + storeID, // one per store: stores do not replace each other
 	}
 }

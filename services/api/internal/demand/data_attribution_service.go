@@ -15,6 +15,7 @@ import (
 type rawVariantCatalog struct {
 	VariantID           string
 	ProductID           string
+	ParentSKU           string
 	SKU                 string
 	ProductName         string
 	VariantName         string
@@ -293,6 +294,7 @@ func (m *Module) loadDemandDataBundle(ctx context.Context, merchantID string, f 
 		SELECT
 			pv.id::text,
 			pv.product_id::text,
+			COALESCE(p.internal_sku, ''),
 			pv.sku,
 			p.name,
 			COALESCE(NULLIF(pv.variant_name, ''), 'Default'),
@@ -329,7 +331,7 @@ func (m *Module) loadDemandDataBundle(ctx context.Context, merchantID string, f 
 	for catRows.Next() {
 		var vc rawVariantCatalog
 		if err := catRows.Scan(
-			&vc.VariantID, &vc.ProductID, &vc.SKU, &vc.ProductName, &vc.VariantName,
+			&vc.VariantID, &vc.ProductID, &vc.ParentSKU, &vc.SKU, &vc.ProductName, &vc.VariantName,
 			&vc.Category, &vc.SellingPrice, &vc.UnitCost, &vc.CatalogReorderPt,
 			&vc.WarehouseID, &vc.WarehouseName, &vc.OnHand, &vc.Available, &vc.Reserved,
 			&vc.Incoming, &vc.Damaged, &vc.Quarantined, &vc.CurrentSafetyStock,

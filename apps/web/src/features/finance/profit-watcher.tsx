@@ -37,7 +37,13 @@ export function ProfitWatcher() {
   const hasFinance = useCanModule("FINANCE");
   const canRead = useCan("integrations:read");
   const canFinance = hasFinance && canRead;
-  const { selectedStoreScope } = useSellerStores();
+  const { selectedStoreScope, activeStore, canViewAllStores, visibleStores } = useSellerStores();
+  // The stores the figure covers: the store chosen in the top bar, else all the user may see.
+  const storeLabel = activeStore
+    ? activeStore.storeName || activeStore.storeCode
+    : canViewAllStores
+      ? "Semua store"
+      : `${visibleStores.length} store yang diizinkan`;
   const [notice, setNotice] = useState<Notice | null>(null);
   const last = useRef<{ key: string; profit: number } | null>(null);
 
@@ -110,7 +116,8 @@ export function ProfitWatcher() {
         <Link href="/finance" onClick={() => setNotice(null)} className="min-w-0 flex-1">
           <p className={cn("text-[13.5px] font-extrabold", up ? "text-emerald-800" : "text-rose-700")}>{notice.title}</p>
           <p className="mt-0.5 text-[12px] text-slate-700">{notice.message}</p>
-          <p className="mt-1 text-[11px] text-slate-500">
+          <p className="mt-1 text-[11px] font-semibold text-slate-600">🏪 {storeLabel}</p>
+          <p className="mt-0.5 text-[11px] text-slate-500">
             {up ? "+" : "−"}
             {idr(notice.delta)} · laba bersih hari ini {notice.profit < 0 ? "−" : ""}
             {idr(notice.profit)} · lihat di Finance
