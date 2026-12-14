@@ -36,6 +36,8 @@ func (h *growthHandlers) routes(
 	mux.Handle("POST /api/v1/growth/recommendations/generate", write(h.generateRecommendations))
 	mux.Handle("POST /api/v1/growth/profit-optimization/simulate", read(h.simulateOptimization))
 	mux.Handle("POST /api/v1/growth/profit-optimization/apply", write(h.applyOptimization))
+	mux.Handle("POST /api/v1/growth/profit-optimization/target-plan", read(h.generateTargetProfitPlan))
+	mux.Handle("POST /api/v1/growth/profit-optimization/target-plan/apply", write(h.applyTargetProfitPlan))
 	mux.Handle("GET /api/v1/growth/approvals", read(h.approvals))
 	mux.Handle("GET /api/v1/growth/approvals/{id}", read(h.approval))
 	mux.Handle("POST /api/v1/growth/approvals/{id}/revalidate", write(h.revalidateApproval))
@@ -251,6 +253,43 @@ func (h *growthHandlers) generateRecommendations(w http.ResponseWriter, r *http.
 		list = filtered
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"recommendations": list})
+}
+
+func (h *growthHandlers) generateTargetProfitPlan(w http.ResponseWriter, r *http.Request) {
+	p, ok := requirePrincipal(w, r)
+	if !ok {
+		return
+	}
+	var req growth.TargetProfitPlanRequest
+	if !decodeJSONLimit(w, r, &req, 32<<10) {
+		return
+	}
+	if strings.TrimSpace(req.StoreID) == "" {
+		req.StoreID = strings.TrimSpace(StoreIDFrom(r.Context()))
+	}
+	res, err := h.m.GenerateTargetProfitPlan(r.Context(), p.MerchantID, req)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "growth_error", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (h *growthHandlers) applyTargetProfitPlan(w http.ResponseWriter, r *http.Request) {
+	p, ok := requirePrincipal(w, r)
+	if !ok {
+		return
+	}
+	var req growth.ApplyTargetPlanRequest
+	if !decodeJSONLimit(w, r, &req, 128<<10) {
+		return
+	}
+	planID, err := h.m.ApplyTargetProfitPlan(r.Context(), p.MerchantID, p.UserID, req)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "growth_error", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"plan_id": planID, "status": "applied"})
 }
 
 func (h *growthHandlers) simulateOptimization(w http.ResponseWriter, r *http.Request) {

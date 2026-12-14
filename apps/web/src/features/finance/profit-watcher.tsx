@@ -11,9 +11,11 @@ import { createPortal } from "react-dom";
 import {
   claimProfitAnnouncement,
   playProfitSound,
+  profitDropReason,
   profitMessage,
   profitPopupActive,
   profitSoundEnabled,
+  type ProfitSnapshot,
   unlockProfitSound,
 } from "@/features/finance/profit-sound";
 import { api } from "@/lib/api/client";
@@ -45,7 +47,7 @@ export function ProfitWatcher() {
       ? "Semua store"
       : `${visibleStores.length} store yang diizinkan`;
   const [notice, setNotice] = useState<Notice | null>(null);
-  const last = useRef<{ key: string; profit: number } | null>(null);
+  const last = useRef<{ key: string; profit: number; snapshot: ProfitSnapshot } | null>(null);
 
   // Browsers allow sound only after an interaction: unlock it on the first click or key.
   useEffect(() => {
@@ -66,16 +68,29 @@ export function ProfitWatcher() {
       const day = todayWIB();
       const key = `${me.user_id}:${selectedStoreScope}:${day}`;
       try {
-        const ov = await api<{ net_operating_profit: number }>("/finance/overview", { query: { from: day, to: day } });
+        const ov = await api<ProfitSnapshot & { net_operating_profit: number }>("/finance/overview", { query: { from: day, to: day } });
         if (stopped) return;
         const profit = Math.round(ov.net_operating_profit ?? 0);
+        const snapshot: ProfitSnapshot = {
+          net_sales: ov.net_sales,
+          refund_total: ov.refund_total,
+          returning_total: ov.returning_total,
+          cogs: ov.cogs,
+          total_marketplace_fees: ov.total_marketplace_fees,
+          ad_spend: ov.ad_spend,
+          configured_cost_rules_amt: ov.configured_cost_rules_amt,
+          posted_expenses_amt: ov.posted_expenses_amt,
+        };
         const prev = last.current;
-        last.current = { key, profit };
+        last.current = { key, profit, snapshot };
         // The first look of a day or store only sets the baseline.
         if (prev && prev.key === key && prev.profit !== profit) {
           const delta = profit - prev.profit;
+          const reason = delta < 0 ? profitDropReason(prev.snapshot, snapshot) : undefined;
           if (!profitPopupActive() && claimProfitAnnouncement(key, profit)) {
-            const msg = profitSoundEnabled() ? playProfitSound(delta > 0, delta) : profitMessage(delta);
+            const msg = profitSoundEnabled()
+              ? playProfitSound(delta > 0, delta, { reason })
+              : profitMessage(delta, undefined, reason);
             setNotice({ id: Date.now(), delta, profit, ...msg });
           }
         } else if (!prev || prev.key !== key) {

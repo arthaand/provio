@@ -57,12 +57,14 @@ export function dateRangeMatcher(range: DateRangeValue, now = new Date()): (raw:
   };
   const yesterdayKey = daysAgo(1);
   const last7Key = daysAgo(6);
+  const last14Key = daysAgo(13);
   const last30Key = daysAgo(29);
   return (raw: string) => {
     const k = normalizeOrderDateKey(raw);
     if (range === "TODAY") return k === todayKey;
     if (range === "YESTERDAY") return k === yesterdayKey;
     if (range === "LAST_7_DAYS") return k >= last7Key && k <= todayKey;
+    if (range === "LAST_14_DAYS") return k >= last14Key && k <= todayKey;
     if (range === "LAST_30_DAYS") return k >= last30Key && k <= todayKey;
     if (range.startsWith("MONTH:")) return k.slice(0, 7) === range.slice(6);
     if (range.startsWith("CUSTOM:")) {
@@ -84,6 +86,7 @@ export function dateRangeBounds(range: DateRangeValue, now = new Date()): { from
   if (range === "TODAY") return { from: today, to: today };
   if (range === "YESTERDAY") return { from: daysAgo(1), to: daysAgo(1) };
   if (range === "LAST_7_DAYS") return { from: daysAgo(6), to: today };
+  if (range === "LAST_14_DAYS") return { from: daysAgo(13), to: today };
   if (range === "LAST_30_DAYS") return { from: daysAgo(29), to: today };
   if (range.startsWith("MONTH:")) {
     const [y, m] = range.slice(6).split("-").map(Number);
@@ -100,6 +103,7 @@ const PRESETS: { value: DateRangeValue; label: string }[] = [
   { value: "TODAY", label: "Hari Ini" },
   { value: "YESTERDAY", label: "Kemarin" },
   { value: "LAST_7_DAYS", label: "7 Hari Terakhir" },
+  { value: "LAST_14_DAYS", label: "14 Hari Terakhir" },
   { value: "LAST_30_DAYS", label: "30 Hari Terakhir" },
   { value: "ALL", label: "Semua Waktu" },
 ];
@@ -254,7 +258,30 @@ export function DateRangeSelect({
 
         <div className="rounded-xl bg-[#F8FAFC] p-2.5">
           <p className="pb-1.5 text-[10.5px] font-bold tracking-wide text-[#94A3B8] uppercase">
-            Rentang kustom{isCustom ? " · aktif" : ""}
+            Pilih satu tanggal{isCustom && from && from === to ? " · aktif" : ""}
+          </p>
+          <div className="flex items-center gap-2">
+            <input
+              type="date"
+              aria-label="Pilih satu tanggal"
+              value={from && from === to ? from : ""}
+              max={today}
+              onChange={(e) => {
+                const picked = e.target.value;
+                if (picked) {
+                  setFrom(picked);
+                  setTo(picked);
+                  choose(`CUSTOM:${picked}:${picked}`);
+                }
+              }}
+              className="h-11 min-w-0 flex-1 appearance-none rounded-lg border border-[#DCE3EE] bg-white px-2.5 text-[16px] text-[#0F172A] sm:h-8 sm:appearance-auto sm:text-[12.5px]"
+            />
+          </div>
+        </div>
+
+        <div className="rounded-xl bg-[#F8FAFC] p-2.5">
+          <p className="pb-1.5 text-[10.5px] font-bold tracking-wide text-[#94A3B8] uppercase">
+            Rentang kustom{isCustom && from !== to ? " · aktif" : ""}
           </p>
           <div className="grid grid-cols-2 items-end gap-2 sm:flex sm:flex-wrap">
             <label className="min-w-0 text-[12px] font-semibold sm:text-[11px] text-[#64748B]">

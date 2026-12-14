@@ -1,7 +1,7 @@
 "use client";
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { AlertTriangle, Calculator, History, Loader2, Play, RefreshCw, TrendingUp, X } from "lucide-react";
+import { AlertTriangle, Calculator, History, Loader2, Play, RefreshCw, Sparkles, TrendingUp, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import {
   ActionCell,
@@ -12,6 +12,7 @@ import {
 } from "@/features/growth/profit-optimization-actions";
 import { GrowthShell, useGrowthUI } from "@/features/growth/growth-shell";
 import { ProfitHistoryPanel } from "@/features/growth/profit-history-panel";
+import { TargetProfitOptimizationPanel } from "@/features/growth/target-profit-optimization-panel";
 import { formatRupiah, type ProfitOptimizationResult } from "@/features/growth/types";
 import { api, errorMessage } from "@/lib/api/client";
 import { useCan } from "@/lib/auth/session";
@@ -451,25 +452,27 @@ function ProfitOptimizationBody() {
   );
 }
 
-type Tab = "simulation" | "history";
+type Tab = "optimization" | "simulation" | "history";
 
 const TABS: { id: Tab; label: string; icon: typeof Calculator }[] = [
+  { id: "optimization", label: "Profit Optimization", icon: Sparkles },
   { id: "simulation", label: "Simulasi Budget Iklan", icon: Calculator },
   { id: "history", label: "Riwayat Harga, ROAS & Profit", icon: History },
 ];
 
-/** The page's tabs; the chosen one is kept in the URL (?tab=history). */
+/** The page's tabs; the chosen one is kept in the URL (?tab=simulation|history). */
 function ProfitOptimizationTabs() {
   const { isDark, storeQueryParam } = useGrowthUI();
-  const [tab, setTab] = useState<Tab>("simulation");
+  const [tab, setTab] = useState<Tab>("optimization");
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("tab") === "history") setTab("history");
+    const t = new URLSearchParams(window.location.search).get("tab");
+    if (t === "history" || t === "simulation") setTab(t);
   }, []);
   const choose = (t: Tab) => {
     setTab(t);
     const url = new URL(window.location.href);
-    if (t === "history") url.searchParams.set("tab", "history");
-    else url.searchParams.delete("tab");
+    if (t === "optimization") url.searchParams.delete("tab");
+    else url.searchParams.set("tab", t);
     window.history.replaceState(null, "", url);
   };
   return (
@@ -492,7 +495,13 @@ function ProfitOptimizationTabs() {
           </button>
         ))}
       </div>
-      {tab === "simulation" ? <ProfitOptimizationBody /> : <ProfitHistoryPanel isDark={isDark} storeId={storeQueryParam} />}
+      {tab === "optimization" ? (
+        <TargetProfitOptimizationPanel isDark={isDark} storeId={storeQueryParam} />
+      ) : tab === "simulation" ? (
+        <ProfitOptimizationBody />
+      ) : (
+        <ProfitHistoryPanel isDark={isDark} storeId={storeQueryParam} />
+      )}
     </div>
   );
 }

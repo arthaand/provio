@@ -1126,3 +1126,62 @@ func (m *Module) recordAuditTx(ctx context.Context, tx pgx.Tx, merchantID, actor
 		merchantID, actorID, action, entityType, entityID, b)
 	return err
 }
+
+type SKUTransaction struct {
+	OrderID         string  `json:"order_id"`
+	ExternalOrderSN string  `json:"external_order_sn"`
+	OrderDate       string  `json:"order_date"`
+	OrderStatus     string  `json:"order_status"`
+	StoreName       string  `json:"store_name"`
+	Quantity        int     `json:"quantity"`
+	UnitPrice       float64 `json:"unit_price"`
+	LineTotal       float64 `json:"line_total"`
+}
+
+// ListSKUTransactions returns recent non-cancelled order items for a variant/SKU within the last N days.
+func (m *Module) ListSKUTransactions(ctx context.Context, merchantID, variantID, sku string, days int, storeID string) ([]SKUTransaction, error) {
+	if days <= 0 || days > 365 {
+		days = 30
+	}
+	resolvedStore := strings.TrimSpace(storeID)
+	if strings.EqualFold(resolvedStore, "ALL") {
+		resolvedStore = ""
+	}
+	rows, err := m.pool.Query(ctx, `
+		SELECT
+			o.id::text,
+			COALESCE(o.external_order_sn, o.id::text) AS external_order_sn,
+			to_char(o.order_date AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI') AS order_date,
+			COALESCE(o.order_status, '') AS order_status,
+			COALESCE(ss.store_name, '') AS store_name,
+			oi.quantity::int,
+			COALESCE(oi.deal_price, oi.original_price, 0)::float8 AS unit_price,
+			(oi.quantity * COALESCE(oi.deal_price, oi.original_price, 0))::float8 AS line_total
+		FROM sentrix.orders o
+		JOIN sentrix.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
+		LEFT JOIN sentrix.seller_stores ss ON ss.id = o.seller_store_id AND ss.seller_id = o.merchant_id
+		WHERE o.merchant_id = $1
+		  AND o.order_date >= NOW() - make_interval(days => $2)
+		  AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
+		  AND (
+		        ($3 <> '' AND oi.variant_id::text = $3)
+		        OR ($4 <> '' AND LOWER(COALESCE(oi.internal_sku, '')) = LOWER($4))
+		      )
+		  AND ($5 = '' OR o.seller_store_id::text = $5)
+		ORDER BY o.order_date DESC
+		LIMIT 100`,
+		merchantID, days, strings.TrimSpace(variantID), strings.TrimSpace(sku), resolvedStore)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]SKUTransaction, 0)
+	for rows.Next() {
+		var tx SKUTransaction
+		if err := rows.Scan(&tx.OrderID, &tx.ExternalOrderSN, &tx.OrderDate, &tx.OrderStatus, &tx.StoreName, &tx.Quantity, &tx.UnitPrice, &tx.LineTotal); err != nil {
+			return nil, err
+		}
+		out = append(out, tx)
+	}
+	return out, rows.Err()
+}

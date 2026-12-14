@@ -29,6 +29,52 @@ export const RANDOM_MESSAGE = "random";
 
 export const PROFIT_DOWN: ProfitMessage = { id: "turun", title: "Yah, profit turun 📉", message: "Profit turun {amount}." };
 
+export type ProfitSnapshot = {
+  net_sales?: number;
+  refund_total?: number;
+  returning_total?: number;
+  cogs?: number;
+  total_marketplace_fees?: number;
+  ad_spend?: number;
+  configured_cost_rules_amt?: number;
+  posted_expenses_amt?: number;
+};
+
+/**
+ * Explains why operating profit dropped between two snapshots of today's Finance Overview,
+ * returning up to the top 2 drivers in Indonesian (e.g. "biaya iklan naik Rp25.000").
+ */
+export function profitDropReason(prev?: ProfitSnapshot | null, curr?: ProfitSnapshot | null): string {
+  if (!prev || !curr) return "";
+  const refundDiff =
+    (curr.refund_total ?? 0) +
+    (curr.returning_total ?? 0) -
+    ((prev.refund_total ?? 0) + (prev.returning_total ?? 0));
+  const adDiff = (curr.ad_spend ?? 0) - (prev.ad_spend ?? 0);
+  const feeDiff = (curr.total_marketplace_fees ?? 0) - (prev.total_marketplace_fees ?? 0);
+  const opDiff =
+    (curr.configured_cost_rules_amt ?? 0) +
+    (curr.posted_expenses_amt ?? 0) -
+    ((prev.configured_cost_rules_amt ?? 0) + (prev.posted_expenses_amt ?? 0));
+  const cogsDiff = (curr.cogs ?? 0) - (prev.cogs ?? 0);
+  const salesDrop = Math.max(0, (prev.net_sales ?? 0) - (curr.net_sales ?? 0) - Math.max(0, refundDiff));
+
+  const drivers: { label: string; amount: number }[] = [
+    { label: "biaya iklan naik", amount: adDiff },
+    { label: "ada refund/retur", amount: refundDiff },
+    { label: "biaya marketplace bertambah", amount: feeDiff },
+    { label: "biaya operasional bertambah", amount: opDiff },
+    { label: "HPP bertambah", amount: cogsDiff },
+    { label: "penjualan bersih turun", amount: salesDrop },
+  ]
+    .filter((d) => Math.round(d.amount) > 0)
+    .sort((a, b) => b.amount - a.amount)
+    .slice(0, 2);
+
+  if (drivers.length === 0) return "";
+  return drivers.map((d) => `${d.label} ${rupiah(d.amount)}`).join(" & ");
+}
+
 export function profitMessageChoice(): string {
   try {
     return localStorage.getItem(MESSAGE_KEY) || PROFIT_MESSAGES[0].id;
@@ -48,13 +94,22 @@ export function setProfitMessageChoice(id: string) {
 const rupiah = (v: number) => `Rp${Math.round(Math.abs(v)).toLocaleString("id-ID")}`;
 
 /** The message to show and speak for a change of `delta`, with the amount filled in. */
-export function profitMessage(delta: number, choice = profitMessageChoice()): { title: string; message: string } {
+export function profitMessage(
+  delta: number,
+  choice = profitMessageChoice(),
+  reason?: string,
+): { title: string; message: string } {
+  if (delta < 0) {
+    const cleanReason = reason?.trim();
+    const body = cleanReason
+      ? `Profit turun ${rupiah(delta)} karena ${cleanReason}.`
+      : PROFIT_DOWN.message.replaceAll("{amount}", rupiah(delta));
+    return { title: PROFIT_DOWN.title, message: body };
+  }
   const m =
-    delta < 0
-      ? PROFIT_DOWN
-      : choice === RANDOM_MESSAGE
-        ? PROFIT_MESSAGES[Math.floor(Math.random() * PROFIT_MESSAGES.length)]
-        : (PROFIT_MESSAGES.find((x) => x.id === choice) ?? PROFIT_MESSAGES[0]);
+    choice === RANDOM_MESSAGE
+      ? PROFIT_MESSAGES[Math.floor(Math.random() * PROFIT_MESSAGES.length)]
+      : (PROFIT_MESSAGES.find((x) => x.id === choice) ?? PROFIT_MESSAGES[0]);
   return { title: m.title, message: m.message.replaceAll("{amount}", rupiah(delta)) };
 }
 
@@ -248,7 +303,7 @@ function chime(a: AudioContext, up: boolean, id: string): number {
   }
 }
 
-export type SoundOptions = { choice?: string; voice?: string; style?: string; chime?: string };
+export type SoundOptions = { choice?: string; voice?: string; style?: string; chime?: string; reason?: string };
 
 /**
  * Plays the sound of a profit change: the chosen chime, then the chosen message spoken
@@ -257,7 +312,7 @@ export type SoundOptions = { choice?: string; voice?: string; style?: string; ch
  */
 export function playProfitSound(up: boolean, delta = 0, opts: SoundOptions | string = {}): { title: string; message: string } {
   const o: SoundOptions = typeof opts === "string" ? { choice: opts } : opts;
-  const msg = profitMessage(up ? Math.abs(delta) || 0 : -Math.abs(delta), o.choice);
+  const msg = profitMessage(up ? Math.abs(delta) || 0 : -Math.abs(delta), o.choice, o.reason);
   const a = audio();
   let wait = 0;
   if (a) {

@@ -23,6 +23,7 @@ func (h *demandHandlers) routes(
 	sharedProcureWrite func(http.HandlerFunc) http.Handler,
 ) {
 	mux.Handle("GET /api/v1/demand/report", read(h.report))
+	mux.Handle("GET /api/v1/demand/sku-transactions", read(h.skuTransactions))
 	mux.Handle("POST /api/v1/demand/forecast/run", write(h.runForecast))
 	mux.Handle("GET /api/v1/demand/alerts", read(h.alerts))
 	mux.Handle("PUT /api/v1/demand/alerts/{id}", write(h.updateAlert))
@@ -96,6 +97,25 @@ func writeDemandErr(w http.ResponseWriter, err error) {
 	default:
 		writeError(w, http.StatusInternalServerError, "demand_error", err.Error())
 	}
+}
+
+func (h *demandHandlers) skuTransactions(w http.ResponseWriter, r *http.Request) {
+	p, ok := requirePrincipal(w, r)
+	if !ok {
+		return
+	}
+	q := r.URL.Query()
+	days, _ := strconv.Atoi(q.Get("days"))
+	storeID := strings.TrimSpace(q.Get("store_id"))
+	if storeID == "" {
+		storeID = strings.TrimSpace(StoreIDFrom(r.Context()))
+	}
+	items, err := h.m.ListSKUTransactions(r.Context(), p.MerchantID, q.Get("variant_id"), q.Get("sku"), days, storeID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "demand_error", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
 func (h *demandHandlers) report(w http.ResponseWriter, r *http.Request) {

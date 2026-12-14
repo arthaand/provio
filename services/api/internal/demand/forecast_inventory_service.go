@@ -585,7 +585,8 @@ func buildDemandReport(b *rawDemandBundle) *DemandEngineReport {
 		// An empty available balance needs replenishment even when recent demand is
 		// absent; otherwise out-of-stock SKUs incorrectly appear as "Cukup".
 		repNeeded := vc.Available <= 0 || projInvPos <= 0 || (demandRateForPlanning > 0.01 && projInvPos <= calcROP)
-		targetCycleUnits := int(math.Ceil(demandRateForPlanning*float64(max(b.HorizonDays, ltDays)))) + recSafety
+		// Order-Up-To target covers both supplier lead time and the planning horizon plus safety stock.
+		targetCycleUnits := int(math.Ceil(demandRateForPlanning*float64(b.HorizonDays+ltDays))) + recSafety
 		recOrderQty := 0
 		if repNeeded {
 			recOrderQty = max(1, targetCycleUnits-max(0, projInvPos))

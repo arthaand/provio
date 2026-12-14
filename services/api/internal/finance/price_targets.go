@@ -51,7 +51,7 @@ func (m *Module) PriceTargets(ctx context.Context, sc Scope, sku string) ([]Pric
 		JOIN sentrix.channel_accounts ca ON ca.id = cv.channel_account_id AND ca.merchant_id = cv.merchant_id
 		JOIN sentrix.sales_channels sc ON sc.id = ca.sales_channel_id
 		LEFT JOIN sentrix.channel_products cp ON cp.id = cv.channel_product_id AND cp.merchant_id = cv.merchant_id
-		WHERE pv.merchant_id = $1 AND LOWER(pv.sku) = LOWER($2)
+		WHERE pv.merchant_id = $1 AND (LOWER(pv.sku) = LOWER($2) OR LOWER(COALESCE(cv.external_sku, '')) = LOWER($2))
 		  AND (NOT $3::bool OR ca.seller_store_id = ANY($4::uuid[]))
 		ORDER BY ca.store_name, cv.variant_name`, sc.MerchantID, sku, filterStores, stores)
 	if err != nil {

@@ -1733,7 +1733,11 @@ function PriceUpdateDialog({
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(res.status === 403 ? "Anda tidak punya izin menjalankan sinkronisasi ke marketplace." : body?.message || body?.error || "Harga gagal dikirim");
+        const apiMsg =
+          typeof body?.error === "string"
+            ? body.error
+            : body?.error?.message || body?.message || "Harga gagal dikirim";
+        setError(res.status === 403 ? "Anda tidak punya izin menjalankan update harga ke marketplace." : apiMsg);
         setStep("confirm");
         return;
       }

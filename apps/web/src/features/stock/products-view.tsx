@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Barcode, Boxes, Layers, PackagePlus, RefreshCw, Sparkles, Trash2, Upload } from "lucide-react";
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import {
   ConfirmDialog,
@@ -661,14 +662,13 @@ export function ProductsView() {
                 <Upload className="h-3.5 w-3.5" />
                 <span>Bulk Import CSV/XLSX</span>
               </button>
-              <button
-                type="button"
-                onClick={() => setCreateOpen(true)}
+              <Link
+                href="/products/new"
                 className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 text-[12.5px] font-semibold text-white hover:bg-[#0062CC]"
               >
                 <PackagePlus className="h-4 w-4" />
                 <span>Create Master SKU</span>
-              </button>
+              </Link>
             </>
           )
         }

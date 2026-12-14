@@ -529,6 +529,59 @@ function ReorderPointBody() {
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [budgetDialogOpen, setBudgetDialogOpen] = useState(false);
+  const [salesDetailSku, setSalesDetailSku] = useState<SKUDemandProfile | null>(null);
+  const [salesTxItems, setSalesTxItems] = useState<
+    {
+      order_id: string;
+      external_order_sn: string;
+      order_date: string;
+      order_status: string;
+      store_name: string;
+      quantity: number;
+      unit_price: number;
+      line_total: number;
+    }[]
+  >([]);
+  const [salesTxLoading, setSalesTxLoading] = useState(false);
+
+  useEffect(() => {
+    if (!salesDetailSku) {
+      setSalesTxItems([]);
+      return;
+    }
+    let alive = true;
+    setSalesTxLoading(true);
+    api<{
+      items: {
+        order_id: string;
+        external_order_sn: string;
+        order_date: string;
+        order_status: string;
+        store_name: string;
+        quantity: number;
+        unit_price: number;
+        line_total: number;
+      }[];
+    }>("/demand/sku-transactions", {
+      query: {
+        variant_id: salesDetailSku.variant_id,
+        sku: salesDetailSku.sku,
+        days: salesDetailSku.period_days || filter.days,
+      },
+    })
+      .then((res) => {
+        if (alive) setSalesTxItems(Array.isArray(res?.items) ? res.items : []);
+      })
+      .catch(() => {
+        if (alive) setSalesTxItems([]);
+      })
+      .finally(() => {
+        if (alive) setSalesTxLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [salesDetailSku, filter.days]);
   const [budgetPercent, setBudgetPercent] = useState(100);
   const [stockoutQtyPercent, setStockoutQtyPercent] = useState(0);
   const [quantityOverrides, setQuantityOverrides] = useState<Record<string, number>>({});
@@ -853,7 +906,8 @@ function ReorderPointBody() {
     () => selectedSkus.reduce((total, sku) => total + (adjustedQuantities[sku.variant_id] ?? 0) * Math.max(0, sku.unit_cost), 0),
     [selectedSkus, adjustedQuantities],
   );
-  const effectiveBudgetTarget = Math.max(budgetTarget, adjustedHPP);
+  const hasManualOverrides = Object.keys(quantityOverrides).length > 0;
+  const effectiveBudgetTarget = hasManualOverrides ? adjustedHPP : Math.max(budgetTarget, adjustedHPP);
   const stockoutQtyValues = selectedOutOfStockQtyOneSkus.map((sku) => stockoutSliderQuantities[sku.variant_id] ?? getBudgetInitialQty(sku));
   const stockoutQtyRangeLabel = stockoutQtyValues.length > 0
     ? `${stockoutQtyValues.reduce((min, qty) => Math.min(min, qty), Number.POSITIVE_INFINITY)}–${stockoutQtyValues.reduce((max, qty) => Math.max(max, qty), 0)} unit`
@@ -906,18 +960,29 @@ function ReorderPointBody() {
     setSelectedIDs(needReplenishmentIDs);
   }
 
-  function updateBudgetQuantity(sku: SKUDemandProfile, value: string) {
-    const requestedQty = Number(value);
+  function updateBudgetQuantity(sku: SKUDemandProfile, value: string | number) {
+    const requestedQty = typeof value === "number" ? value : Number(value);
     if (!Number.isFinite(requestedQty)) return;
-    const unitCost = Math.max(0, sku.unit_cost);
-    const otherHPP = selectedSkus.reduce((total, other) => other.variant_id === sku.variant_id
-      ? total
-      : total + (adjustedQuantities[other.variant_id] ?? 0) * Math.max(0, other.unit_cost), 0);
-    const maxAffordableQty = unitCost > 0
-      ? Math.max(1, Math.floor((effectiveBudgetTarget - otherHPP) / unitCost))
-      : 999999;
-    const qty = Math.max(1, Math.min(999999, Math.floor(requestedQty), maxAffordableQty));
-    setQuantityOverrides((current) => ({ ...current, [sku.variant_id]: qty }));
+    const qty = Math.max(1, Math.min(999999, Math.floor(requestedQty)));
+    const nextOverrides: Record<string, number> = { ...adjustedQuantities, [sku.variant_id]: qty };
+    const nextAdjustedHPP = selectedSkus.reduce(
+      (total, item) => total + (nextOverrides[item.variant_id] ?? 0) * Math.max(0, item.unit_cost),
+      0,
+    );
+    let nextPercent = 100;
+    if (nextAdjustedHPP <= budgetMaximum) {
+      nextPercent =
+        budgetMaximum > minimumBudget
+          ? Math.round(((nextAdjustedHPP - minimumBudget) / (budgetMaximum - minimumBudget)) * 100)
+          : 100;
+    } else {
+      nextPercent =
+        budgetSliderMaximum > budgetMaximum
+          ? Math.round(100 + ((nextAdjustedHPP - budgetMaximum) / (budgetSliderMaximum - budgetMaximum)) * 100)
+          : 200;
+    }
+    setQuantityOverrides(nextOverrides);
+    setBudgetPercent(Math.max(0, Math.min(200, nextPercent)));
   }
 
   async function downloadPDF(rowsToExport = selectedSkus, quantityOverrides?: Record<string, number>) {
@@ -1600,6 +1665,209 @@ function ReorderPointBody() {
         </div>
       )}
 
+      {salesDetailSku && createPortal(
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-[2px]"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Detail Data Penjualan & Demand"
+          onClick={() => setSalesDetailSku(null)}
+        >
+          <div
+            className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-slate-200 bg-slate-50 px-5 py-4">
+              <div className="flex min-w-0 items-center gap-3">
+                <ProductThumb src={salesDetailSku.image_url} alt={salesDetailSku.product_name} size={44} />
+                <div className="min-w-0">
+                  <p className="text-[10.5px] font-bold tracking-wider text-[#007AFF] uppercase">
+                    Data Penjualan &amp; Demand · {salesDetailSku.period_days} Hari Terakhir
+                  </p>
+                  <h3 className="truncate text-sm font-bold text-slate-900">{salesDetailSku.product_name}</h3>
+                  <p className="truncate font-mono text-[11px] text-slate-500">
+                    {salesDetailSku.sku} · {salesDetailSku.variant_name || "Default"}
+                    {salesDetailSku.parent_sku ? ` · Induk: ${salesDetailSku.parent_sku}` : ""}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSalesDetailSku(null)}
+                aria-label="Tutup detail penjualan"
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-4 overflow-y-auto px-5 py-4 text-xs">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <p className="text-[10.5px] font-semibold text-slate-500">Total Terjual</p>
+                  <p className="mt-1 text-base font-extrabold tabular-nums text-slate-900">
+                    {salesDetailSku.total_observed_units.toLocaleString("id-ID")} unit
+                  </p>
+                  <p className="mt-0.5 text-[10.5px] text-slate-500">
+                    {salesDetailSku.total_orders.toLocaleString("id-ID")} pesanan
+                  </p>
+                </div>
+                <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-3">
+                  <p className="text-[10.5px] font-semibold text-blue-700">Demand Harian</p>
+                  <p className="mt-1 text-base font-extrabold tabular-nums text-blue-900">
+                    {salesDetailSku.forecast_daily_demand.toFixed(2)}/hr
+                  </p>
+                  <p className="mt-0.5 text-[10.5px] text-blue-700">
+                    Obs: {salesDetailSku.observed_daily_demand.toFixed(2)}/hr
+                  </p>
+                </div>
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">
+                  <p className="text-[10.5px] font-semibold text-emerald-700">
+                    Prediksi {salesDetailSku.forecast_horizon_days} Hari
+                  </p>
+                  <p className="mt-1 text-base font-extrabold tabular-nums text-emerald-900">
+                    {salesDetailSku.predicted_units.toLocaleString("id-ID")} unit
+                  </p>
+                  <p className="mt-0.5 text-[10.5px] text-emerald-700">
+                    Confidence {salesDetailSku.confidence_pct.toFixed(0)}%
+                  </p>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <p className="text-[10.5px] font-semibold text-slate-500">Tren vs Periode Lalu</p>
+                  <p
+                    className={cn(
+                      "mt-1 text-base font-extrabold tabular-nums",
+                      salesDetailSku.demand_growth_pct >= 0 ? "text-emerald-600" : "text-rose-600",
+                    )}
+                  >
+                    {salesDetailSku.demand_growth_pct >= 0 ? "+" : ""}
+                    {salesDetailSku.demand_growth_pct.toFixed(1)}%
+                  </p>
+                  <p className="mt-0.5 text-[10.5px] text-slate-500">
+                    Lalu: {salesDetailSku.prev_period_units.toLocaleString("id-ID")} unit
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="rounded-xl border border-slate-200 p-3.5">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-slate-800">Penjualan Organik</span>
+                    <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-[10.5px] font-bold text-emerald-700">
+                      {salesDetailSku.organic_velocity.toFixed(2)}/hr
+                    </span>
+                  </div>
+                  <dl className="mt-2.5 space-y-1.5 text-[11.5px]">
+                    <div className="flex justify-between">
+                      <dt className="text-slate-500">Unit Terjual</dt>
+                      <dd className="font-bold tabular-nums text-slate-900">
+                        {salesDetailSku.organic_units.toLocaleString("id-ID")} unit ({salesDetailSku.organic_orders.toLocaleString("id-ID")} pesanan)
+                      </dd>
+                    </div>
+                    <div className="flex justify-between">
+                      <dt className="text-slate-500">Omzet Organik</dt>
+                      <dd className="font-bold tabular-nums text-slate-900">{fmtIDR(salesDetailSku.organic_revenue)}</dd>
+                    </div>
+                  </dl>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 p-3.5">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-slate-800">Penjualan Iklan (Paid Ads)</span>
+                    <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[10.5px] font-bold text-amber-700">
+                      {salesDetailSku.paid_ads_velocity.toFixed(2)}/hr · {salesDetailSku.paid_share_pct.toFixed(0)}%
+                    </span>
+                  </div>
+                  <dl className="mt-2.5 space-y-1.5 text-[11.5px]">
+                    <div className="flex justify-between">
+                      <dt className="text-slate-500">Unit dari Iklan</dt>
+                      <dd className="font-bold tabular-nums text-slate-900">
+                        {salesDetailSku.paid_ads_units.toLocaleString("id-ID")} unit
+                      </dd>
+                    </div>
+                    <div className="flex justify-between">
+                      <dt className="text-slate-500">Omzet / Biaya Iklan</dt>
+                      <dd className="font-bold tabular-nums text-slate-900">
+                        {fmtIDR(salesDetailSku.paid_ads_revenue)} / {fmtIDR(salesDetailSku.ad_spend)}
+                      </dd>
+                    </div>
+                  </dl>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-[11.5px] text-slate-600">
+                <span>
+                  Hari aktif berstok: <strong className="text-slate-900">{salesDetailSku.active_in_stock_days} hari</strong> · Hari stok kosong:{" "}
+                  <strong className={salesDetailSku.stockout_days_detected > 0 ? "text-rose-600" : "text-slate-900"}>
+                    {salesDetailSku.stockout_days_detected} hari
+                  </strong>
+                </span>
+                <span>
+                  Adjusted Demand: <strong className="font-mono text-slate-900">{salesDetailSku.adjusted_daily_demand.toFixed(2)}/hr</strong>
+                </span>
+              </div>
+
+              <div className="overflow-hidden rounded-xl border border-slate-200">
+                <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-3.5 py-2">
+                  <span className="text-[11px] font-bold tracking-wider text-slate-600 uppercase">
+                    Riwayat Transaksi ({salesTxItems.length})
+                  </span>
+                  <span className="text-[10.5px] text-slate-500">Maks. 100 transaksi terbaru</span>
+                </div>
+                <div className="max-h-60 overflow-y-auto">
+                  {salesTxLoading ? (
+                    <p className="px-3.5 py-6 text-center text-slate-500">Memuat riwayat transaksi…</p>
+                  ) : salesTxItems.length === 0 ? (
+                    <p className="px-3.5 py-6 text-center text-slate-500">
+                      Belum ada transaksi tercatat untuk SKU ini dalam {salesDetailSku.period_days} hari terakhir.
+                    </p>
+                  ) : (
+                    <table className="w-full border-collapse text-left text-[11.5px]">
+                      <thead className="sticky top-0 bg-white text-[10px] font-bold tracking-wider text-slate-500 uppercase shadow-[0_1px_0_0_#e2e8f0]">
+                        <tr>
+                          <th className="px-3 py-2">Pesanan</th>
+                          <th className="px-2 py-2 text-right">Qty</th>
+                          <th className="px-3 py-2 text-right">Total</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {salesTxItems.map((tx, idx) => (
+                          <tr key={`${tx.order_id}-${idx}`} className="hover:bg-slate-50">
+                            <td className="px-3 py-2">
+                              <p className="font-mono font-bold text-slate-900">{tx.external_order_sn}</p>
+                              <p className="text-[10.5px] text-slate-500">
+                                {tx.order_date} · {tx.store_name || "—"} · {tx.order_status}
+                              </p>
+                            </td>
+                            <td className="px-2 py-2 text-right font-mono font-bold tabular-nums text-slate-800">
+                              {tx.quantity.toLocaleString("id-ID")}
+                            </td>
+                            <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums text-slate-900">
+                              {fmtIDR(tx.line_total)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end border-t border-slate-200 bg-slate-50 px-5 py-3">
+              <button
+                type="button"
+                onClick={() => setSalesDetailSku(null)}
+                className="h-8 rounded-lg border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body,
+      )}
+
       {budgetDialogOpen && createPortal(
         <div
           className="fixed inset-0 z-[11000] flex items-center justify-center bg-slate-950/55 p-3 backdrop-blur-[2px]"
@@ -1730,16 +1998,35 @@ function ReorderPointBody() {
                             </td>
                             <td className="px-3 py-2 text-right tabular-nums text-slate-500">{getDefaultReplenishmentQty(sku)}</td>
                             <td className="px-3 py-2 text-right">
-                              <input
-                                type="number"
-                                min={1}
-                                max={999999}
-                                step={1}
-                                value={qty}
-                                onChange={(event) => updateBudgetQuantity(sku, event.target.value)}
-                                aria-label={`Qty budget untuk ${sku.product_name} ${sku.variant_name || "Default"}`}
-                                className="w-20 rounded-lg border border-slate-200 px-2 py-1 text-right font-bold tabular-nums text-slate-900 outline-none focus:border-[#007AFF]"
-                              />
+                              <div className="inline-flex items-center justify-end gap-1">
+                                <button
+                                  type="button"
+                                  disabled={qty <= 1}
+                                  onClick={() => updateBudgetQuantity(sku, qty - 1)}
+                                  aria-label={`Kurangi qty budget ${sku.product_name}`}
+                                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                                >
+                                  −
+                                </button>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={999999}
+                                  step={1}
+                                  value={qty}
+                                  onChange={(event) => updateBudgetQuantity(sku, event.target.value)}
+                                  aria-label={`Qty budget untuk ${sku.product_name} ${sku.variant_name || "Default"}`}
+                                  className="h-7 w-16 rounded-lg border border-slate-200 px-2 text-right font-bold tabular-nums text-slate-900 outline-none focus:border-[#007AFF]"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => updateBudgetQuantity(sku, qty + 1)}
+                                  aria-label={`Tambah qty budget ${sku.product_name}`}
+                                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-sm font-bold text-slate-700 hover:bg-slate-50"
+                                >
+                                  +
+                                </button>
+                              </div>
                             </td>
                             <td className="px-3 py-2 text-right tabular-nums">{fmtIDR(qty * Math.max(0, sku.unit_cost))}</td>
                           </tr>
@@ -2336,7 +2623,19 @@ function ReorderPointBody() {
                     />
                     <StockInfo sku={s} />
                   </td>
-                  <td className="px-1.5 py-2 text-right align-middle tabular-nums">{s.forecast_daily_demand.toFixed(2)}/hr</td>
+                  <td className="px-1.5 py-2 text-right align-middle tabular-nums">
+                    <button
+                      type="button"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setSalesDetailSku(s);
+                      }}
+                      title="Klik untuk melihat detail data penjualan & demand"
+                      className="inline-flex items-center justify-end rounded-md px-1.5 py-0.5 font-semibold text-[#007AFF] underline decoration-[#BAE6FD] underline-offset-2 transition hover:bg-blue-50 hover:decoration-[#007AFF] dark:text-blue-400 dark:hover:bg-blue-950/50"
+                    >
+                      {s.forecast_daily_demand.toFixed(2)}/hr
+                    </button>
+                  </td>
                   <td className="px-1.5 py-2 text-right align-middle tabular-nums">{s.supplier_lead_time_days}h</td>
                   <td className="px-1.5 py-2 text-right align-middle tabular-nums">{s.recommended_safety_stock}</td>
                   <td className="px-1.5 py-2 text-right align-middle font-bold tabular-nums">{s.calculated_reorder_point}</td>

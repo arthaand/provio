@@ -139,10 +139,17 @@ func (m *Module) Unsubscribe(ctx context.Context, merchantID, userID, endpoint s
 	return err
 }
 
-// SetChoice changes the message a browser of the member gets when profit rises.
+// SetChoice changes the message a member's browser(s) get when profit rises.
+// When endpoint is empty, all subscriptions of the member are updated.
 func (m *Module) SetChoice(ctx context.Context, merchantID, userID, endpoint, choice string) error {
+	c := choiceOrDefault(choice)
+	if strings.TrimSpace(endpoint) == "" {
+		_, err := m.pool.Exec(ctx, `UPDATE identity.push_subscriptions SET message_choice = $3, updated_at = now() WHERE merchant_id = $1 AND user_id = $2`,
+			merchantID, userID, c)
+		return err
+	}
 	_, err := m.pool.Exec(ctx, `UPDATE identity.push_subscriptions SET message_choice = $4, updated_at = now() WHERE merchant_id = $1 AND user_id = $2 AND endpoint = $3`,
-		merchantID, userID, endpoint, choiceOrDefault(choice))
+		merchantID, userID, endpoint, c)
 	return err
 }
 

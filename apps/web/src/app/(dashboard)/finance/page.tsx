@@ -344,6 +344,7 @@ export default function FinanceOverviewPage() {
   }
 
   const [missingDrawerOpen, setMissingDrawerOpen] = useState(false);
+  const [feeDetailKey, setFeeDetailKey] = useState<"affiliate" | "program" | null>(null);
   const [profitDialogOpen, setProfitDialogOpen] = useState(false);
   const [profitChartPeriod, setProfitChartPeriod] = useState<"Hari" | "Minggu" | "Bulan">("Hari");
   const [profitTransactionSearch, setProfitTransactionSearch] = useState("");
@@ -1395,18 +1396,35 @@ export default function FinanceOverviewPage() {
                 </div>
                 {row.key === "mp_fee" && (
                   <ul className="mb-2 ml-1 space-y-1 border-l-2 border-[#E2E8F0] pl-3 text-[12px]">
-                    {feeBreakdown.map((f) => (
-                      <li key={f.key} className="flex items-center justify-between gap-2">
-                        <span className="text-[#64748B]">
-                          {f.label}
-                          {!!f.later && <span className="block text-[11px] text-[#B45309]">menyusul sekitar {formatIDR(f.later)}</span>}
-                        </span>
-                        <span className="shrink-0 font-mono text-[#475569]">
-                          {formatIDR(-f.value || 0 /* -0 → 0 */)}
-                          <span className="ml-2 text-[11px] text-[#94A3B8]">{f.pct.toFixed(1)}%</span>
-                        </span>
-                      </li>
-                    ))}
+                    {feeBreakdown.map((f) => {
+                      const clickable = f.key === "affiliate" || f.key === "program";
+                      return (
+                        <li key={f.key} className="flex items-center justify-between gap-2">
+                          {clickable ? (
+                            <button
+                              type="button"
+                              onClick={() => setFeeDetailKey(f.key as "affiliate" | "program")}
+                              className="group text-left text-[#0369A1] transition hover:text-[#0284C7]"
+                            >
+                              <span className="inline-flex items-center gap-1 underline decoration-[#BAE6FD] underline-offset-2 group-hover:decoration-[#0284C7]">
+                                <span>{f.label}</span>
+                                <span className="text-[10.5px] font-semibold">→</span>
+                              </span>
+                              {!!f.later && <span className="block text-[11px] text-[#B45309]">menyusul sekitar {formatIDR(f.later)}</span>}
+                            </button>
+                          ) : (
+                            <span className="text-[#64748B]">
+                              {f.label}
+                              {!!f.later && <span className="block text-[11px] text-[#B45309]">menyusul sekitar {formatIDR(f.later)}</span>}
+                            </span>
+                          )}
+                          <span className="shrink-0 font-mono text-[#475569]">
+                            {formatIDR(-f.value || 0 /* -0 → 0 */)}
+                            <span className="ml-2 text-[11px] text-[#94A3B8]">{f.pct.toFixed(1)}%</span>
+                          </span>
+                        </li>
+                      );
+                    })}
                     {!!ov?.ads_topup && (
                       <li className="pt-1 text-[11.5px] leading-relaxed text-[#64748B]">
                         Shopee juga memindahkan {formatIDR(ov.ads_topup)} ke saldo iklan (Isi Saldo Otomatis). Ini tidak dihitung di sini karena
@@ -1444,11 +1462,17 @@ export default function FinanceOverviewPage() {
                   <span className="shrink-0 font-mono">{formatIDR(-(ov.upcoming.affiliate + ov.upcoming.shipping_program))}</span>
                 </div>
                 {[
-                  { label: "Komisi Affiliate", value: ov.upcoming.affiliate },
-                  { label: "Program Hemat Biaya Kirim", value: ov.upcoming.shipping_program },
+                  { key: "affiliate" as const, label: "Komisi Affiliate", value: ov.upcoming.affiliate },
+                  { key: "program" as const, label: "Program Hemat Biaya Kirim", value: ov.upcoming.shipping_program },
                 ].map((f) => (
                   <div key={f.label} className="mt-0.5 flex items-center justify-between gap-2 pl-3 text-[12px] text-[#64748B]">
-                    <span>{f.label}</span>
+                    <button
+                      type="button"
+                      onClick={() => setFeeDetailKey(f.key)}
+                      className="text-left text-[#0369A1] underline decoration-[#BAE6FD] underline-offset-2 hover:text-[#0284C7]"
+                    >
+                      {f.label} →
+                    </button>
                     <span className="shrink-0 font-mono">{formatIDR(-f.value || 0)}</span>
                   </div>
                 ))}
@@ -1485,6 +1509,20 @@ export default function FinanceOverviewPage() {
           )}
         </div>
       </section>
+
+      {/* Slide-over Drawer: Detail Komisi Affiliate / Program Hemat Biaya Kirim */}
+      {feeDetailKey && (
+        <FeeDetailDrawer
+          feeKey={feeDetailKey}
+          from={ov?.from ?? bounds.from}
+          to={ov?.to ?? bounds.to}
+          storeParam={storeParam}
+          storeScopeLabel={storeScopeLabel}
+          totalRecorded={feeDetailKey === "affiliate" ? (ov?.affiliate_fees ?? 0) : (ov?.shipping_program_fees ?? 0)}
+          upcomingAmount={feeDetailKey === "affiliate" ? (ov?.upcoming?.affiliate ?? 0) : (ov?.upcoming?.shipping_program ?? 0)}
+          onClose={() => setFeeDetailKey(null)}
+        />
+      )}
 
       {/* Slide-over Drawer: Rekonsiliasi SKU Terjual Tanpa Harga Modal */}
       {missingDrawerOpen && (
@@ -1845,6 +1883,203 @@ export default function FinanceOverviewPage() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+type FeeDetailSettlementRow = {
+  order_id: string;
+  external_order_sn: string;
+  order_date: string;
+  store_name: string;
+  order_status: string;
+  buyer_paid_amount: number;
+  affiliate_fee: number;
+  shipping_program_fee: number;
+};
+
+function FeeDetailDrawer({
+  feeKey,
+  from,
+  to,
+  storeParam,
+  storeScopeLabel,
+  totalRecorded,
+  upcomingAmount,
+  onClose,
+}: {
+  feeKey: "affiliate" | "program";
+  from: string;
+  to: string;
+  storeParam?: string;
+  storeScopeLabel: string;
+  totalRecorded: number;
+  upcomingAmount: number;
+  onClose: () => void;
+}) {
+  const [search, setSearch] = useState("");
+  const isAffiliate = feeKey === "affiliate";
+  const title = isAffiliate ? "Detail Komisi Affiliate" : "Detail Program Hemat Biaya Kirim";
+
+  const query = useQuery({
+    queryKey: ["provio-finance-fee-detail", feeKey, from, to, storeParam ?? "ALL"],
+    queryFn: () =>
+      api<{ items: FeeDetailSettlementRow[] }>("/finance/settlements", {
+        query: {
+          from,
+          to,
+          limit: 500,
+          ...(storeParam ? { store_id: storeParam } : {}),
+        },
+      }),
+    staleTime: 30_000,
+  });
+
+  const rows = useMemo(() => {
+    const raw = query.data?.items ?? [];
+    const q = search.trim().toLowerCase();
+    return raw
+      .map((r) => ({
+        ...r,
+        feeValue: isAffiliate ? (r.affiliate_fee ?? 0) : (r.shipping_program_fee ?? 0),
+      }))
+      .filter((r) => r.feeValue > 0)
+      .filter(
+        (r) =>
+          !q ||
+          r.external_order_sn.toLowerCase().includes(q) ||
+          (r.store_name ?? "").toLowerCase().includes(q),
+      )
+      .sort((a, b) => b.feeValue - a.feeValue);
+  }, [query.data, isAffiliate, search]);
+
+  const rowsTotal = useMemo(() => rows.reduce((acc, r) => acc + r.feeValue, 0), [rows]);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex justify-end"
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+    >
+      <div className="fixed inset-0 bg-slate-900/35 backdrop-blur-[2px]" onClick={onClose} />
+      <div className="relative z-10 m-0 flex h-full w-full max-w-2xl flex-col overflow-hidden bg-white shadow-2xl sm:m-2 sm:h-[calc(100%-1rem)] sm:rounded-2xl sm:border sm:border-[#E2E8F0]">
+        <div className="flex items-start justify-between gap-4 border-b border-[#E6ECF5] bg-[#F8FAFC] px-5 py-4">
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center rounded-md border border-[#BAE6FD] bg-[#F0F9FF] px-2 py-0.5 text-[11px] font-bold text-[#0369A1]">
+                {isAffiliate ? "KOMISI AFFILIATE" : "PROGRAM HEMAT BIAYA KIRIM"}
+              </span>
+              <span className="text-[11.5px] font-semibold text-[#64748B]">
+                {storeScopeLabel} · {from} s/d {to}
+              </span>
+            </div>
+            <h3 className="text-[16px] font-extrabold text-[#0F172A]">{title}</h3>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup"
+            className="rounded-lg p-1.5 text-[#64748B] hover:bg-[#E2E8F0]/70 hover:text-[#0F172A]"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2.5 border-b border-[#EEF2F6] bg-white px-5 py-3.5">
+          <div className="rounded-xl border border-[#E6ECF5] bg-[#F8FAFC] px-3 py-2.5">
+            <p className="text-[11px] font-semibold text-[#64748B]">Total Tercatat</p>
+            <p className="mt-0.5 font-mono text-[14px] font-extrabold text-[#DC2626]">
+              {formatIDR(-totalRecorded || 0)}
+            </p>
+          </div>
+          <div className="rounded-xl border border-[#E6ECF5] bg-[#F8FAFC] px-3 py-2.5">
+            <p className="text-[11px] font-semibold text-[#64748B]">Pesanan Terpotong</p>
+            <p className="mt-0.5 font-mono text-[14px] font-extrabold text-[#0F172A]">
+              {formatNumber(rows.length)}
+            </p>
+          </div>
+          <div className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2.5">
+            <p className="text-[11px] font-semibold text-[#92400E]">Perkiraan Menyusul</p>
+            <p className="mt-0.5 font-mono text-[14px] font-extrabold text-[#B45309]">
+              {upcomingAmount > 0 ? formatIDR(-upcomingAmount) : "Rp0"}
+            </p>
+          </div>
+        </div>
+
+        <div className="border-b border-[#EEF2F6] px-5 py-3">
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Cari nomor pesanan atau nama toko…"
+            className="h-9 w-full rounded-xl border border-[#DCE3EE] bg-[#F8FAFC] px-3 text-[12.5px] text-[#0F172A] focus:border-[#0284C7] focus:bg-white focus:outline-none"
+          />
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-5 py-3">
+          {query.isLoading ? (
+            <p className="py-10 text-center text-[12.5px] text-[#64748B]">Memuat rincian pesanan…</p>
+          ) : rows.length === 0 ? (
+            <div className="rounded-xl border border-[#E6ECF5] bg-[#F8FAFC] p-4 text-[12.5px] text-[#475569]">
+              <p className="font-semibold text-[#0F172A]">
+                Belum ada potongan {isAffiliate ? "Komisi Affiliate" : "Program Hemat Biaya Kirim"} yang tercatat pada periode ini.
+              </p>
+              <p className="mt-1 text-[12px] text-[#64748B]">
+                {isAffiliate
+                  ? "Shopee baru mencatat potongan Komisi Affiliate setelah pesanan berstatus selesai (Completed)."
+                  : "Shopee baru mencatat potongan Program Hemat Biaya Kirim beberapa hari setelah pesanan masuk."}
+              </p>
+            </div>
+          ) : (
+            <table className="w-full border-collapse text-left text-[12px]">
+              <thead>
+                <tr className="border-b border-[#EEF2F6] text-[10.5px] font-bold tracking-wider text-[#64748B] uppercase">
+                  <th className="py-2 pr-2">Pesanan</th>
+                  <th className="py-2 px-2 text-right">Nilai Pesanan</th>
+                  <th className="py-2 pl-2 text-right">Potongan</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#F1F5F9]">
+                {rows.map((r) => {
+                  const pct = r.buyer_paid_amount > 0 ? (r.feeValue / r.buyer_paid_amount) * 100 : 0;
+                  return (
+                    <tr key={r.order_id} className="hover:bg-[#F8FAFC]">
+                      <td className="py-2.5 pr-2">
+                        <p className="font-mono font-bold text-[#0F172A]">{r.external_order_sn}</p>
+                        <p className="text-[11px] text-[#64748B]">
+                          {r.order_date?.slice(0, 10)} · {r.store_name || "—"} · {r.order_status}
+                        </p>
+                      </td>
+                      <td className="py-2.5 px-2 text-right font-mono text-[#334155]">
+                        {formatIDR(r.buyer_paid_amount)}
+                      </td>
+                      <td className="py-2.5 pl-2 text-right font-mono">
+                        <span className="font-bold text-[#DC2626]">{formatIDR(-r.feeValue)}</span>
+                        <span className="block text-[10.5px] text-[#94A3B8]">{pct.toFixed(1)}%</span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </div>
+
+        <div className="flex items-center justify-between border-t border-[#EEF2F6] bg-[#FAFBFD] px-5 py-3 text-[12px]">
+          <span className="text-[#64748B]">
+            Menampilkan <strong>{formatNumber(rows.length)}</strong> pesanan · Total{" "}
+            <strong className="font-mono text-[#DC2626]">{formatIDR(-rowsTotal || 0)}</strong>
+          </span>
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-8 rounded-lg border border-[#CBD5E1] bg-white px-3 font-semibold text-[#334155] hover:bg-[#F8FAFC]"
+          >
+            Tutup
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

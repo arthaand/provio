@@ -1,5 +1,10 @@
-import { GrowthApprovalsView } from "@/features/growth/approvals-view";
+import { Suspense } from "react";
+import { GrowthRecommendationsApprovalsView } from "@/features/growth/recommendations-approvals-view";
 
 export default function GrowthApprovalsPage() {
-  return <GrowthApprovalsView />;
+  return (
+    <Suspense fallback={null}>
+      <GrowthRecommendationsApprovalsView initialTab="approvals" />
+    </Suspense>
+  );
 }

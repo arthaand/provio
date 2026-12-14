@@ -361,8 +361,10 @@ func NewRouter(d Deps) http.Handler {
 	if d.Finance != nil && d.SyncHub != nil {
 		ph := &priceUpdateHandlers{fin: d.Finance, sync: d.SyncHub, logger: logger}
 		mux.Handle("GET /api/v1/finance/price-targets", protectedModule(dom.ModuleFinance, dom.PermIntegrationsRead, ph.targets))
-		// Changes live marketplace prices: needs the right to run syncs, and is audited.
-		mux.Handle("POST /api/v1/finance/price-update", protectedModule(dom.ModuleFinance, dom.PermSyncRun, ph.update))
+		// Changes live marketplace prices: needs sync or write permission, and is audited.
+		mux.Handle("POST /api/v1/finance/price-update", requireAuth(audit(RequireModule(dom.ModuleFinance)(RequireStoreAccess(
+			RequireAnyPermission(dom.PermSyncRun, dom.PermIntegrationsWrite, dom.PermCatalogWrite)(http.HandlerFunc(ph.update)),
+		)))))
 	}
 	if d.Commerce != nil {
 		ch := &commerceHandlers{

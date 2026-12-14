@@ -675,7 +675,12 @@ export function DashboardView() {
                 >
                   <div className="min-w-0">
                     <p className="truncate font-bold text-[#0F172A]">{sku.sku}</p>
-                    <p className="truncate text-[11.5px] text-[#64748B]">{sku.warehouse}</p>
+                    <p className="truncate text-[11.5px] font-medium text-[#334155]" title={sku.productName}>
+                      {sku.productName}
+                    </p>
+                    {sku.warehouse && (
+                      <p className="truncate text-[11px] text-[#64748B]">{sku.warehouse}</p>
+                    )}
                   </div>
                   <div className="shrink-0 text-right">
                     <span className="font-semibold text-[#B45309]">{sku.turnoverRatio}x turn</span>

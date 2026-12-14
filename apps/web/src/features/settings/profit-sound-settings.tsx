@@ -68,6 +68,7 @@ export function ProfitSoundSettingsCard() {
       voice: string;
       style: string;
       chime: string;
+      reason: string;
     }> = {},
   ) => ({
     choice,
@@ -91,9 +92,9 @@ export function ProfitSoundSettingsCard() {
     setProfitMessageChoice(id);
     void updatePushChoice(id); // the push notifications of this browser use it too
   };
-  const preview = (id: string, up = true) => {
+  const preview = (id: string, up = true, reason?: string) => {
     unlockProfitSound();
-    playProfitSound(up, up ? SAMPLE : -SAMPLE, opts({ choice: id }));
+    playProfitSound(up, up ? SAMPLE : -SAMPLE, opts({ choice: id, reason }));
   };
   const try_ = (
     o: Partial<{ voice: string; style: string; chime: string }>,
@@ -300,11 +301,11 @@ export function ProfitSoundSettingsCard() {
             <span>
               Saat profit turun:{" "}
               <strong className="text-[#0F172A]">{PROFIT_DOWN.title}</strong> ·{" "}
-              {sample(PROFIT_DOWN.message)}
+              Profit turun Rp{SAMPLE.toLocaleString("id-ID")} karena biaya iklan naik Rp{SAMPLE.toLocaleString("id-ID")}.
             </span>
             <button
               type="button"
-              onClick={() => preview(PROFIT_DOWN.id, false)}
+              onClick={() => preview(PROFIT_DOWN.id, false, `biaya iklan naik Rp${SAMPLE.toLocaleString("id-ID")}`)}
               className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1 font-semibold text-[#334155] hover:bg-white/70"
             >
               <Play className="h-3.5 w-3.5" /> Contoh
@@ -356,11 +357,10 @@ async function currentSubscription() {
 async function updatePushChoice(choice: string) {
   try {
     const sub = await currentSubscription();
-    if (sub)
-      await api("/push/subscriptions/message", {
-        method: "PUT",
-        body: { endpoint: sub.endpoint, message_choice: choice },
-      });
+    await api("/push/subscriptions/message", {
+      method: "PUT",
+      body: { endpoint: sub?.endpoint ?? "", message_choice: choice },
+    });
   } catch {
     /* the next subscribe sends it again */
   }
@@ -458,6 +458,7 @@ function PushSection({ choice }: { choice: string }) {
     setBusy(true);
     setNote("");
     try {
+      await updatePushChoice(choice);
       const { sent } = await api<{ sent: number }>("/push/test", {
         method: "POST",
         body: {},
