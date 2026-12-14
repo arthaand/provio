@@ -204,8 +204,11 @@ type SKUDemandProfile struct {
 	RecommendedOrderQty  int                 `json:"recommended_order_qty"`
 	ImageURL             string              `json:"image_url,omitempty"`
 	// Profit impact (see profit_priority.go); nil without HPP or price, and the
-	// impact and priority only when replenishment is needed.
+	// impact and priority only when replenishment is needed. MarginPct and
+	// ReturnOnHPPPct follow PROViO Finance (net profit ÷ net sales, net profit ÷ HPP).
 	UnitProfit           *float64            `json:"unit_profit"`
+	MarginPct            *float64            `json:"margin_pct"`
+	ReturnOnHPPPct       *float64            `json:"return_on_hpp_pct"`
 	ProfitImpact         *float64            `json:"profit_impact"`
 	ProfitPriority       string              `json:"profit_priority"`
 	RequiredPurchaseDate string              `json:"required_purchase_date"`
@@ -345,6 +348,8 @@ type ProcureReplenishmentItem struct {
 	RecommendedQty        int        `json:"recommended_qty"`
 	EstimatedUnitCost     float64    `json:"estimated_unit_cost"`
 	UnitProfit            *float64   `json:"unit_profit"`
+	MarginPct             *float64   `json:"margin_pct"`
+	ReturnOnHPPPct        *float64   `json:"return_on_hpp_pct"`
 	ProfitImpact          *float64   `json:"profit_impact"`
 	ProfitPriority        string     `json:"profit_priority"`
 	RequiredPurchaseDate  string     `json:"required_purchase_date"`

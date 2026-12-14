@@ -1,12 +1,12 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Check, CheckCircle2, Clock, Columns3, Copy, FileDown, Link2, Loader2, Save, Send, Sliders } from "lucide-react";
+import { AlertTriangle, ArrowRight, Boxes, Check, CheckCircle2, Clock, Columns3, Coins, Copy, FileDown, Link2, Loader2, PackageX, Save, Search, Send, Sliders, X } from "lucide-react";
 import Link from "next/link";
 import { createPortal } from "react-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DemandShell, PaginationFooter, useDemandEngine } from "@/features/demand/demand-shell";
-import { PROFIT_IMPACT_HELP, PROFIT_PRIORITIES, ProfitImpact, type ProfitPriority } from "@/features/demand/profit-priority";
+import { formatPctID, PROFIT_IMPACT_HELP, PROFIT_PRIORITIES, ProfitImpact, type ProfitPriority } from "@/features/demand/profit-priority";
 import { fmtIDR, type SKUDemandProfile } from "@/features/demand/types";
 import { useSuppliers, type Supplier } from "@/features/purchase/api";
 import { ProductThumb } from "@/features/purchase/ui";
@@ -14,37 +14,64 @@ import { api, errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/utils/format";
 
 const REORDER_POINT_PDF_COLUMNS = [
-  { key: "product_image", label: "Gambar Produk", value: (_s: SKUDemandProfile) => "—" },
-  { key: "parent_sku", label: "SKU Induk", value: (s: SKUDemandProfile) => s.parent_sku || "—" },
-  { key: "sku", label: "SKU Variasi", value: (s: SKUDemandProfile) => s.sku || "—" },
-  { key: "product_name", label: "Nama Produk", value: (s: SKUDemandProfile) => s.product_name || "—" },
-  { key: "variant_name", label: "Nama Variasi", value: (s: SKUDemandProfile) => s.variant_name?.trim() || "Default" },
-  { key: "profit_priority", label: "Prioritas Profit", value: (s: SKUDemandProfile) => s.profit_priority || "—" },
-  { key: "profit_impact", label: "Dampak Profit", value: (s: SKUDemandProfile) => s.profit_impact == null ? "—" : fmtIDR(s.profit_impact) },
-  { key: "supplier", label: "Supplier", value: (s: SKUDemandProfile) => s.supplier_name || "—" },
-  { key: "supplier_product_link", label: "Link Produk", value: (_s: SKUDemandProfile) => "—" },
-  { key: "warehouse", label: "Warehouse", value: (s: SKUDemandProfile) => s.warehouse_name || "—" },
-  { key: "available_stock", label: "Stok Tersedia", value: (s: SKUDemandProfile) => `${s.available_stock} unit` },
-  { key: "on_hand_stock", label: "Stok Gudang", value: (s: SKUDemandProfile) => `${s.on_hand_stock} unit` },
-  { key: "reserved_stock", label: "Stok Reserved", value: (s: SKUDemandProfile) => `${s.reserved_stock} unit` },
-  { key: "incoming_stock", label: "PO Berjalan", value: (s: SKUDemandProfile) => `${s.incoming_stock} unit` },
-  { key: "daily_demand", label: "Daily Demand", value: (s: SKUDemandProfile) => `${s.forecast_daily_demand.toLocaleString("id-ID", { maximumFractionDigits: 2 })} unit/hari` },
-  { key: "lead_time", label: "Lead Time", value: (s: SKUDemandProfile) => `${s.supplier_lead_time_days} hari` },
-  { key: "safety_stock", label: "Safety Stock", value: (s: SKUDemandProfile) => `${s.recommended_safety_stock} unit` },
-  { key: "reorder_point", label: "Reorder Point", value: (s: SKUDemandProfile) => `${s.calculated_reorder_point} unit` },
-  { key: "projected_inventory", label: "Projected Inv Pos", value: (s: SKUDemandProfile) => `${s.projected_inventory_position} unit` },
-  { key: "replenishment", label: "Replenishment Qty", value: (s: SKUDemandProfile) => s.replenishment_needed ? `+${s.recommended_order_qty} unit` : "Cukup" },
-  { key: "required_date", label: "Required Order Date", value: (s: SKUDemandProfile) => s.required_purchase_date || "—" },
+  { key: "product_image", label: "Gambar Produk", section: "Variasi", align: "left", value: (_s: SKUDemandProfile) => "—" },
+  { key: "parent_sku", label: "SKU Induk", section: "Produk Induk", align: "left", value: (s: SKUDemandProfile) => s.parent_sku || "—" },
+  { key: "product_name", label: "Nama Produk", section: "Produk Induk", align: "left", value: (s: SKUDemandProfile) => s.product_name || "—" },
+  { key: "supplier_product_link", label: "Link Produk", section: "Produk Induk", align: "left", value: (_s: SKUDemandProfile) => "—" },
+  { key: "sku", label: "SKU Variasi", section: "Variasi", align: "left", value: (s: SKUDemandProfile) => s.sku || "—" },
+  { key: "variant_name", label: "Nama Variasi", section: "Variasi", align: "left", value: (s: SKUDemandProfile) => s.variant_name?.trim() || "Default" },
+  {
+    key: "profit_priority",
+    label: "Prioritas Profit",
+    section: "Profit & Finance",
+    align: "left",
+    value: (s: SKUDemandProfile) => {
+      const pLabel = PROFIT_PRIORITIES.find((p) => p.key === s.profit_priority)?.label || s.profit_priority || "";
+      const parts = [
+        pLabel,
+        s.margin_pct != null ? `Margin ${formatPctID(s.margin_pct)}` : "",
+        s.return_on_hpp_pct != null ? `Return on HPP ${formatPctID(s.return_on_hpp_pct)}` : "",
+      ].filter(Boolean);
+      return parts.length > 0 ? parts.join(" · ") : "—";
+    },
+  },
+  { key: "profit_impact", label: "Dampak Profit", section: "Profit & Finance", align: "right", value: (s: SKUDemandProfile) => s.profit_impact == null ? "—" : fmtIDR(s.profit_impact) },
+  { key: "margin_pct", label: "Margin (Finance)", section: "Profit & Finance", align: "right", value: (s: SKUDemandProfile) => formatPctID(s.margin_pct) },
+  { key: "return_on_hpp_pct", label: "Return on HPP (Finance)", section: "Profit & Finance", align: "right", value: (s: SKUDemandProfile) => formatPctID(s.return_on_hpp_pct) },
+  { key: "unit_cost", label: "HPP / Unit", section: "Profit & Finance", align: "right", value: (s: SKUDemandProfile) => s.unit_cost > 0 ? fmtIDR(s.unit_cost) : "—" },
+  { key: "supplier", label: "Supplier", section: "Stok & Perencanaan", align: "left", value: (s: SKUDemandProfile) => s.supplier_name || "—" },
+  { key: "warehouse", label: "Warehouse", section: "Stok & Perencanaan", align: "left", value: (s: SKUDemandProfile) => s.warehouse_name || "—" },
+  { key: "available_stock", label: "Stok Tersedia", section: "Stok & Perencanaan", align: "right", value: (s: SKUDemandProfile) => `${s.available_stock.toLocaleString("id-ID")} unit` },
+  { key: "on_hand_stock", label: "Stok Gudang", section: "Stok & Perencanaan", align: "right", value: (s: SKUDemandProfile) => `${s.on_hand_stock.toLocaleString("id-ID")} unit` },
+  { key: "reserved_stock", label: "Stok Reserved", section: "Stok & Perencanaan", align: "right", value: (s: SKUDemandProfile) => `${s.reserved_stock.toLocaleString("id-ID")} unit` },
+  { key: "incoming_stock", label: "PO Berjalan", section: "Stok & Perencanaan", align: "right", value: (s: SKUDemandProfile) => `${s.incoming_stock.toLocaleString("id-ID")} unit` },
+  { key: "daily_demand", label: "Daily Demand", section: "Stok & Perencanaan", align: "right", value: (s: SKUDemandProfile) => `${s.forecast_daily_demand.toLocaleString("id-ID", { maximumFractionDigits: 2 })}/hari` },
+  { key: "lead_time", label: "Lead Time", section: "Stok & Perencanaan", align: "right", value: (s: SKUDemandProfile) => `${s.supplier_lead_time_days} hari` },
+  { key: "safety_stock", label: "Safety Stock", section: "Stok & Perencanaan", align: "right", value: (s: SKUDemandProfile) => `${s.recommended_safety_stock.toLocaleString("id-ID")} unit` },
+  { key: "reorder_point", label: "Reorder Point", section: "Stok & Perencanaan", align: "right", value: (s: SKUDemandProfile) => `${s.calculated_reorder_point.toLocaleString("id-ID")} unit` },
+  { key: "projected_inventory", label: "Projected Inv Pos", section: "Stok & Perencanaan", align: "right", value: (s: SKUDemandProfile) => `${s.projected_inventory_position.toLocaleString("id-ID")} unit` },
+  { key: "replenishment", label: "Replenishment Qty", section: "Stok & Perencanaan", align: "right", value: (s: SKUDemandProfile) => isReplenishmentNeeded(s) ? `+${getDefaultReplenishmentQty(s).toLocaleString("id-ID")} unit` : "Cukup" },
+  { key: "required_date", label: "Required Order Date", section: "Stok & Perencanaan", align: "left", value: (s: SKUDemandProfile) => s.required_purchase_date || "—" },
 ] as const;
 
 const DEFAULT_REORDER_POINT_PDF_COLUMNS = [
-  "product_image",
+  "parent_sku",
   "product_name",
-  "variant_name",
-  "supplier",
-  "replenishment",
   "supplier_product_link",
+  "product_image",
+  "sku",
+  "variant_name",
+  "replenishment",
 ];
+
+type ReorderProductOption = {
+  key: string;
+  parentSKU: string;
+  productName: string;
+  imageURL?: string;
+  variantIDs: string[];
+  searchText: string;
+};
 
 function loadPDFImage(url?: string): Promise<string | null> {
   if (!url) return Promise.resolve(null);
@@ -58,6 +85,8 @@ function loadPDFImage(url?: string): Promise<string | null> {
         canvas.height = image.naturalHeight;
         const context = canvas.getContext("2d");
         if (!context) return resolve(null);
+        context.fillStyle = "#FFFFFF";
+        context.fillRect(0, 0, canvas.width, canvas.height);
         context.drawImage(image, 0, 0);
         resolve(canvas.toDataURL("image/jpeg", 0.85));
       } catch {
@@ -69,27 +98,132 @@ function loadPDFImage(url?: string): Promise<string | null> {
   });
 }
 
+function normalizePDFUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+}
+
 function getSupplierProductLinks(sku: SKUDemandProfile, suppliers: Supplier[]): string[] {
+  const parentSKU = sku.parent_sku?.trim().toLocaleLowerCase() || "";
+  const skuKey = sku.sku.trim().toLocaleLowerCase();
   const byID = sku.supplier_id ? suppliers.filter((supplier) => supplier.id === sku.supplier_id) : [];
-  const relevantSuppliers = byID.length > 0
-    ? byID
-    : suppliers.filter((supplier) => !sku.supplier_name || supplier.name.toLocaleLowerCase() === sku.supplier_name.toLocaleLowerCase());
-  const parentSKU = sku.parent_sku?.trim().toLocaleLowerCase();
-  if (!parentSKU) return [];
-  const links = relevantSuppliers
+  const supplierNameKey = sku.supplier_name?.trim().toLocaleLowerCase() || "";
+  const relevantSuppliers =
+    byID.length > 0
+      ? byID
+      : supplierNameKey
+        ? suppliers.filter((supplier) => supplier.name.trim().toLocaleLowerCase() === supplierNameKey)
+        : [];
+  const searchPool = relevantSuppliers.length > 0 ? relevantSuppliers : suppliers;
+
+  const exact = searchPool
     .flatMap((supplier) => supplier.productLinkDetails ?? [])
-    .filter((link) => link.parentSku?.trim().toLocaleLowerCase() === parentSKU)
-    .map((link) => link.url)
+    .filter((link) => {
+      const k = link.parentSku?.trim().toLocaleLowerCase() || "";
+      if (!k || !link.url?.trim()) return false;
+      return (parentSKU && k === parentSKU) || k === skuKey || skuKey.startsWith(`${k}-`);
+    })
+    .map((link) => normalizePDFUrl(link.url))
     .filter(Boolean);
-  return Array.from(new Set(links));
+  if (exact.length > 0) return Array.from(new Set(exact));
+
+  // Also check any supplier in case the parent SKU link was saved on another supplier record
+  const anyExact = suppliers
+    .flatMap((supplier) => supplier.productLinkDetails ?? [])
+    .filter((link) => {
+      const k = link.parentSku?.trim().toLocaleLowerCase() || "";
+      if (!k || !link.url?.trim()) return false;
+      return (parentSKU && k === parentSKU) || k === skuKey || skuKey.startsWith(`${k}-`);
+    })
+    .map((link) => normalizePDFUrl(link.url))
+    .filter(Boolean);
+  if (anyExact.length > 0) return Array.from(new Set(anyExact));
+
+  if (relevantSuppliers.length > 0) {
+    const unmapped = relevantSuppliers
+      .flatMap((supplier) => supplier.productLinkDetails ?? [])
+      .filter((link) => !link.parentSku?.trim() && link.url?.trim())
+      .map((link) => normalizePDFUrl(link.url))
+      .filter(Boolean);
+    if (unmapped.length > 0) return Array.from(new Set(unmapped));
+  }
+  return [];
+}
+
+function isReplenishmentNeeded(sku: SKUDemandProfile) {
+  return sku.replenishment_needed || sku.available_stock <= 0;
+}
+
+function getDefaultReplenishmentQty(sku: SKUDemandProfile) {
+  let qty = sku.recommended_order_qty;
+  if (qty <= 0) qty = Math.max(10, sku.predicted_units + sku.recommended_safety_stock - sku.available_stock - sku.incoming_stock);
+  if (qty <= 0) qty = Math.max(10, sku.recommended_safety_stock);
+  return qty;
+}
+
+function getBudgetInitialQty(sku: SKUDemandProfile) {
+  return sku.available_stock <= 0 ? 1 : getDefaultReplenishmentQty(sku);
+}
+
+function getBudgetMaximumReplenishmentQty(sku: SKUDemandProfile) {
+  if (sku.available_stock <= 0) {
+    return Math.max(
+      getDefaultReplenishmentQty(sku),
+      10,
+      sku.predicted_units + sku.recommended_safety_stock - sku.incoming_stock,
+    );
+  }
+  return getDefaultReplenishmentQty(sku);
+}
+
+function getBudgetSliderMaximumQty(sku: SKUDemandProfile) {
+  const recommendedQty = getBudgetMaximumReplenishmentQty(sku);
+  return Math.max(recommendedQty, recommendedQty * 2 - 1);
+}
+
+function getStockoutSliderQty(sku: SKUDemandProfile, percent: number) {
+  const initialQty = getBudgetInitialQty(sku);
+  const maximumQty = getBudgetSliderMaximumQty(sku);
+  if (percent <= 0 || maximumQty <= initialQty) return initialQty;
+  const increase = Math.max(1, Math.ceil((maximumQty - initialQty) * (percent / 100)));
+  return Math.min(maximumQty, initialQty + increase);
+}
+
+function truncateReportText(value: string, maxLength = 40) {
+  const text = value.trim();
+  if (text.length <= maxLength) return text;
+  return `${text.slice(0, maxLength - 3).trimEnd()}...`;
+}
+
+function getBudgetAdjustedQuantities(skus: SKUDemandProfile[], budget: number, budgetPercent: number) {
+  const minTotal = skus.reduce((sum, sku) => sum + Math.max(0, sku.unit_cost), 0);
+  const recommendedTotal = skus.reduce((sum, sku) => sum + getDefaultReplenishmentQty(sku) * Math.max(0, sku.unit_cost), 0);
+  const maxTotal = skus.reduce((sum, sku) => sum + getBudgetSliderMaximumQty(sku) * Math.max(0, sku.unit_cost), 0);
+  const ratio = budgetPercent <= 100
+    ? recommendedTotal <= minTotal
+      ? Math.min(1, Math.max(0, budgetPercent / 100))
+      : Math.min(1, Math.max(0, (budget - minTotal) / (recommendedTotal - minTotal)))
+    : maxTotal <= recommendedTotal
+      ? Math.min(1, Math.max(0, (budgetPercent - 100) / 100))
+      : Math.min(1, Math.max(0, (budget - recommendedTotal) / (maxTotal - recommendedTotal)));
+
+  return Object.fromEntries(skus.map((sku) => {
+    const defaultQty = getDefaultReplenishmentQty(sku);
+    const maxQty = getBudgetSliderMaximumQty(sku);
+    const qty = budgetPercent <= 100
+      ? Math.max(1, 1 + Math.floor((defaultQty - 1) * ratio))
+      : Math.max(defaultQty, defaultQty + Math.floor((maxQty - defaultQty) * ratio));
+    return [sku.variant_id, Math.min(maxQty, qty)];
+  }));
 }
 
 function getPDFColumnMenuPosition(anchor: HTMLElement) {
   const rect = anchor.getBoundingClientRect();
-  const width = Math.min(288, window.innerWidth - 24);
+  const width = Math.min(340, window.innerWidth - 24);
   const left = Math.max(12, Math.min(rect.right - width, window.innerWidth - width - 12));
-  const top = Math.min(rect.bottom + 8, Math.max(12, window.innerHeight - 180));
-  const maxHeight = Math.max(120, Math.min(window.innerHeight * 0.7, window.innerHeight - top - 12));
+  const top = Math.min(rect.bottom + 8, Math.max(12, window.innerHeight - 220));
+  const maxHeight = Math.max(180, Math.min(window.innerHeight * 0.75, window.innerHeight - top - 16));
   return { top, left, width, maxHeight };
 }
 
@@ -295,7 +429,7 @@ function StockoutPredictionBody() {
           <table className="w-full text-left text-xs">
             <thead
               className={cn(
-                "border-b text-[11px] uppercase",
+                "sticky top-0 z-10 border-b text-[10px] uppercase tracking-wide",
                 isDark ? "border-slate-800 bg-slate-950/60 text-slate-400" : "border-slate-200 bg-slate-50 text-slate-500",
               )}
             >
@@ -373,10 +507,18 @@ function ReorderPointBody() {
   const { report, isDark, filter, openSKUDrawer } = useDemandEngine();
   const queryClient = useQueryClient();
   const [selectedIDs, setSelectedIDs] = useState<string[]>([]);
+  const [filteredProductKeys, setFilteredProductKeys] = useState<string[]>([]);
+  const [productSearchQuery, setProductSearchQuery] = useState("");
+  const [productPickerOpen, setProductPickerOpen] = useState(false);
+  const productPickerRef = useRef<HTMLDivElement>(null);
   const [onlyNeedsReplenishment, setOnlyNeedsReplenishment] = useState(false);
   const [banner, setBanner] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [priority, setPriority] = useState<ProfitPriority>("");
+  const [supplierFilter, setSupplierFilter] = useState<string>("");
+  const [supplierSearchQuery, setSupplierSearchQuery] = useState("");
+  const [supplierPickerOpen, setSupplierPickerOpen] = useState(false);
+  const supplierPickerRef = useRef<HTMLDivElement>(null);
   const [pdfColumns, setPdfColumns] = useState<string[]>(() => [...DEFAULT_REORDER_POINT_PDF_COLUMNS]);
   const suppliersQuery = useSuppliers();
   const suppliers = suppliersQuery.data ?? [];
@@ -386,6 +528,10 @@ function ReorderPointBody() {
   const pdfColumnMenuRef = useRef<HTMLDivElement>(null);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
+  const [budgetDialogOpen, setBudgetDialogOpen] = useState(false);
+  const [budgetPercent, setBudgetPercent] = useState(100);
+  const [stockoutQtyPercent, setStockoutQtyPercent] = useState(0);
+  const [quantityOverrides, setQuantityOverrides] = useState<Record<string, number>>({});
   const pageSize = 20;
 
   useEffect(() => {
@@ -414,19 +560,58 @@ function ReorderPointBody() {
     };
   }, [pdfColumnMenuOpen]);
 
+  useEffect(() => {
+    if (selectedIDs.length > 0) setPdfError(null);
+  }, [selectedIDs]);
+
+  useEffect(() => {
+    if (!productPickerOpen) return;
+    const closeOnOutsidePointer = (event: PointerEvent) => {
+      if (!productPickerRef.current?.contains(event.target as Node)) setProductPickerOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setProductPickerOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOnOutsidePointer);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsidePointer);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [productPickerOpen]);
+
+  useEffect(() => {
+    if (!supplierPickerOpen) return;
+    const closeOnOutsidePointer = (event: PointerEvent) => {
+      if (!supplierPickerRef.current?.contains(event.target as Node)) setSupplierPickerOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSupplierPickerOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOnOutsidePointer);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsidePointer);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [supplierPickerOpen]);
+
   const sendBulkMut = useMutation({
-    mutationFn: (ids: string[]) =>
+    mutationFn: ({ ids, quantities }: { ids: string[]; quantities: Record<string, number> }) =>
       api("/demand/replenishments/send", {
         method: "POST",
         body: {
           variant_ids: ids,
+          variant_quantities: quantities,
           period_days: filter.days,
           horizon_days: filter.horizonDays,
           notes: "Batch Replenishment Recommendation dari Reorder Point Engine (tanpa auto-PO).",
         },
       }),
-    onSuccess: (_res, ids) => {
+    onSuccess: (_res, { ids }) => {
       setSelectedIDs([]);
+      setFilteredProductKeys([]);
+      setBudgetDialogOpen(false);
       setBanner(`${ids.length.toLocaleString("id-ID")} rekomendasi Replenishment berhasil dikirim ke antrean PROViO Procure.`);
       queryClient.invalidateQueries({ queryKey: ["sentrix-demand-report"] });
       queryClient.invalidateQueries({ queryKey: ["procure-demand-replenishments"] });
@@ -439,17 +624,126 @@ function ReorderPointBody() {
       // Needed first, the largest profit impact on top.
       [...(report?.skus ?? [])].sort(
         (a, b) =>
-          Number(b.replenishment_needed) - Number(a.replenishment_needed) ||
+          Number(isReplenishmentNeeded(b)) - Number(isReplenishmentNeeded(a)) ||
           (b.profit_impact ?? -1) - (a.profit_impact ?? -1),
       ),
     [report?.skus],
   );
 
+  const productOptions = useMemo(() => {
+    const groups = new Map<string, ReorderProductOption>();
+    for (const sku of allSortedSkus) {
+      const parentSKU = sku.parent_sku?.trim() || "";
+      const key = parentSKU ? `parent:${parentSKU.toLocaleLowerCase()}` : `variant:${sku.variant_id}`;
+      const group = groups.get(key) ?? {
+        key,
+        parentSKU: parentSKU || "—",
+        productName: sku.product_name || "Produk tanpa nama",
+        imageURL: sku.image_url,
+        variantIDs: [],
+        searchText: "",
+      };
+      group.variantIDs.push(sku.variant_id);
+      group.imageURL ||= sku.image_url;
+      group.searchText += ` ${sku.sku} ${sku.parent_sku ?? ""} ${sku.product_name} ${sku.variant_name}`;
+      groups.set(key, group);
+    }
+    return Array.from(groups.values());
+  }, [allSortedSkus]);
+
+  const filteredProductKeySet = useMemo(() => new Set(filteredProductKeys), [filteredProductKeys]);
+  const filteredVariantIDSet = useMemo(() => {
+    if (filteredProductKeys.length === 0) return null;
+    const ids = new Set<string>();
+    for (const opt of productOptions) {
+      if (filteredProductKeySet.has(opt.key)) {
+        for (const vid of opt.variantIDs) ids.add(vid);
+      }
+    }
+    return ids;
+  }, [filteredProductKeys.length, filteredProductKeySet, productOptions]);
+
+  const supplierFilterOptions = useMemo(() => {
+    const map = new Map<string, { key: string; label: string; count: number; images: string[] }>();
+    let unassignedCount = 0;
+    const unassignedImages: string[] = [];
+    for (const s of allSortedSkus) {
+      const name = s.supplier_name?.trim() || "";
+      const key = s.supplier_id || name.toLocaleLowerCase();
+      if (!key) {
+        unassignedCount++;
+        if (s.image_url && unassignedImages.length < 3 && !unassignedImages.includes(s.image_url)) {
+          unassignedImages.push(s.image_url);
+        }
+        continue;
+      }
+      const existing = map.get(key);
+      if (existing) {
+        existing.count++;
+        if (s.image_url && existing.images.length < 3 && !existing.images.includes(s.image_url)) {
+          existing.images.push(s.image_url);
+        }
+      } else {
+        map.set(key, {
+          key,
+          label: name || s.supplier_id || "Supplier",
+          count: 1,
+          images: s.image_url ? [s.image_url] : [],
+        });
+      }
+    }
+    const sorted = Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label, "id-ID"));
+    return { items: sorted, unassignedCount, unassignedImages };
+  }, [allSortedSkus]);
+
+  const matchingSupplierOptions = useMemo(() => {
+    const q = supplierSearchQuery.trim().toLocaleLowerCase();
+    if (!q) return supplierFilterOptions.items;
+    return supplierFilterOptions.items.filter((opt) => opt.label.toLocaleLowerCase().includes(q));
+  }, [supplierFilterOptions.items, supplierSearchQuery]);
+
+  const activeSupplierOption = useMemo(() => {
+    if (!supplierFilter) return null;
+    if (supplierFilter === "__UNASSIGNED__") {
+      return {
+        key: "__UNASSIGNED__",
+        label: "Tanpa Supplier",
+        count: supplierFilterOptions.unassignedCount,
+        images: supplierFilterOptions.unassignedImages,
+      };
+    }
+    return supplierFilterOptions.items.find((opt) => opt.key === supplierFilter) ?? null;
+  }, [supplierFilter, supplierFilterOptions]);
+
   const skus = useMemo(
     () =>
-      allSortedSkus.filter((s) => (!onlyNeedsReplenishment || s.replenishment_needed) && (!priority || s.profit_priority === priority)),
-    [allSortedSkus, onlyNeedsReplenishment, priority],
+      allSortedSkus.filter((s) => {
+        if (filteredVariantIDSet && !filteredVariantIDSet.has(s.variant_id)) return false;
+        if (onlyNeedsReplenishment && !isReplenishmentNeeded(s)) return false;
+        if (priority && s.profit_priority !== priority) return false;
+        if (supplierFilter) {
+          const key = s.supplier_id || s.supplier_name?.trim().toLocaleLowerCase() || "";
+          if (supplierFilter === "__UNASSIGNED__") {
+            if (key !== "") return false;
+          } else if (key !== supplierFilter) {
+            return false;
+          }
+        }
+        return true;
+      }),
+    [allSortedSkus, filteredVariantIDSet, onlyNeedsReplenishment, priority, supplierFilter],
   );
+  const supplierProductLinkGroups = useMemo(() => {
+    const groups = new Map<string, { ownerVariantID: string; urls: string[] }>();
+    for (const sku of skus) {
+      const parentKey = sku.parent_sku?.trim().toLocaleLowerCase();
+      if (!parentKey) continue;
+      const group = groups.get(parentKey) ?? { ownerVariantID: sku.variant_id, urls: [] };
+      group.urls = Array.from(new Set([...group.urls, ...getSupplierProductLinks(sku, suppliers)]));
+      groups.set(parentKey, group);
+    }
+    return groups;
+  }, [skus, suppliers]);
 
   const priorityStats = useMemo(() => {
     const m = new Map<string, { ids: string[]; impact: number }>();
@@ -465,16 +759,43 @@ function ReorderPointBody() {
   const highIDs = priorityStats.get("HIGH")?.ids ?? [];
 
   const needReplenishmentIDs = useMemo(
-    () => allSortedSkus.filter((s) => s.replenishment_needed).map((s) => s.variant_id),
+    () => allSortedSkus.filter(isReplenishmentNeeded).map((s) => s.variant_id),
     [allSortedSkus],
   );
+  const outOfStockCount = allSortedSkus.filter((sku) => sku.available_stock <= 0).length;
 
   const visibleSkus = useMemo(
     () => skus.slice((page - 1) * pageSize, page * pageSize),
     [skus, page, pageSize],
   );
+  const visibleLinkOwnerIDs = useMemo(() => {
+    const parentKeys = new Set<string>();
+    const ownerIDs = new Set<string>();
+    for (const sku of visibleSkus) {
+      const parentKey = sku.parent_sku?.trim().toLocaleLowerCase();
+      if (!parentKey || parentKeys.has(parentKey)) continue;
+      parentKeys.add(parentKey);
+      ownerIDs.add(sku.variant_id);
+    }
+    return ownerIDs;
+  }, [visibleSkus]);
 
   const selectedSet = useMemo(() => new Set(selectedIDs), [selectedIDs]);
+
+  const matchingProductOptions = useMemo(() => {
+    const query = productSearchQuery.trim().toLocaleLowerCase();
+    const matches = query
+      ? productOptions.filter((option) => option.searchText.toLocaleLowerCase().includes(query))
+      : productOptions;
+    return matches.slice(0, 10);
+  }, [productOptions, productSearchQuery]);
+
+  const selectedProductOptions = useMemo(
+    () => productOptions
+      .filter((option) => filteredProductKeySet.has(option.key))
+      .map((option) => ({ ...option, selectedCount: option.variantIDs.filter((id) => selectedSet.has(id)).length })),
+    [productOptions, filteredProductKeySet, selectedSet],
+  );
 
   const allVisibleSelected =
     visibleSkus.length > 0 && visibleSkus.every((s) => selectedSet.has(s.variant_id));
@@ -485,20 +806,85 @@ function ReorderPointBody() {
     () => allSortedSkus.filter((s) => selectedSet.has(s.variant_id)),
     [allSortedSkus, selectedSet],
   );
-  const estimatedSelectedHPP = useMemo(
-    () => selectedSkus.reduce((total, s) => {
-      let qty = s.recommended_order_qty;
-      if (qty <= 0) qty = Math.max(10, s.predicted_units + s.recommended_safety_stock - s.available_stock - s.incoming_stock);
-      if (qty <= 0) qty = Math.max(10, s.recommended_safety_stock);
-      return total + qty * s.unit_cost;
-    }, 0),
+  const selectedOutOfStockSkus = useMemo(
+    () => selectedSkus.filter((sku) => sku.available_stock <= 0),
     [selectedSkus],
   );
+  const selectedOutOfStockQtyOneSkus = useMemo(
+    () => selectedOutOfStockSkus.filter((sku) => getDefaultReplenishmentQty(sku) <= 1),
+    [selectedOutOfStockSkus],
+  );
+  const estimatedSelectedHPP = useMemo(
+    () => selectedSkus.reduce((total, sku) => total + getDefaultReplenishmentQty(sku) * Math.max(0, sku.unit_cost), 0),
+    [selectedSkus],
+  );
+  const minimumBudget = useMemo(
+    () => selectedSkus.reduce((total, sku) => total + Math.max(0, sku.unit_cost), 0),
+    [selectedSkus],
+  );
+  const budgetMaximum = Math.max(estimatedSelectedHPP, minimumBudget);
+  const budgetSliderMaximum = Math.max(
+    budgetMaximum,
+    selectedSkus.reduce((total, sku) => total + getBudgetSliderMaximumQty(sku) * Math.max(0, sku.unit_cost), 0),
+  );
+  const canAdjustBudget = selectedSkus.some((sku) => getBudgetSliderMaximumQty(sku) > getDefaultReplenishmentQty(sku));
+  const budgetTarget = Math.round(budgetPercent <= 100
+    ? minimumBudget + (budgetMaximum - minimumBudget) * (budgetPercent / 100)
+    : budgetMaximum + (budgetSliderMaximum - budgetMaximum) * ((budgetPercent - 100) / 100));
+  const sliderQuantities = useMemo(
+    () => getBudgetAdjustedQuantities(selectedSkus, budgetTarget, budgetPercent),
+    [selectedSkus, budgetTarget, budgetPercent],
+  );
+  const stockoutSliderQuantities = useMemo(
+    () => Object.fromEntries(selectedOutOfStockQtyOneSkus.map((sku) => [sku.variant_id, getStockoutSliderQty(sku, stockoutQtyPercent)])),
+    [selectedOutOfStockQtyOneSkus, stockoutQtyPercent],
+  );
+  const adjustedQuantities = useMemo(
+    () => Object.fromEntries(selectedSkus.map((sku) => [
+      sku.variant_id,
+      quantityOverrides[sku.variant_id] ?? Math.max(
+        sliderQuantities[sku.variant_id] ?? 0,
+        stockoutSliderQuantities[sku.variant_id] ?? 0,
+      ),
+    ])),
+    [selectedSkus, quantityOverrides, sliderQuantities, stockoutSliderQuantities],
+  );
+  const adjustedHPP = useMemo(
+    () => selectedSkus.reduce((total, sku) => total + (adjustedQuantities[sku.variant_id] ?? 0) * Math.max(0, sku.unit_cost), 0),
+    [selectedSkus, adjustedQuantities],
+  );
+  const effectiveBudgetTarget = Math.max(budgetTarget, adjustedHPP);
+  const stockoutQtyValues = selectedOutOfStockQtyOneSkus.map((sku) => stockoutSliderQuantities[sku.variant_id] ?? getBudgetInitialQty(sku));
+  const stockoutQtyRangeLabel = stockoutQtyValues.length > 0
+    ? `${stockoutQtyValues.reduce((min, qty) => Math.min(min, qty), Number.POSITIVE_INFINITY)}–${stockoutQtyValues.reduce((max, qty) => Math.max(max, qty), 0)} unit`
+    : "Pilih SKU stok 0";
 
   if (!report) return null;
 
   function toggleID(id: string) {
     setSelectedIDs((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  }
+
+  function toggleProductOption(option: ReorderProductOption) {
+    const isFiltered = filteredProductKeySet.has(option.key);
+    setFilteredProductKeys((prev) =>
+      isFiltered ? prev.filter((k) => k !== option.key) : [...prev, option.key],
+    );
+    setSelectedIDs((current) => {
+      const next = new Set(current);
+      for (const id of option.variantIDs) {
+        if (isFiltered) next.delete(id);
+        else next.add(id);
+      }
+      return Array.from(next);
+    });
+    setPage(1);
+  }
+
+  function removeFilteredProduct(option: ReorderProductOption) {
+    setFilteredProductKeys((prev) => prev.filter((k) => k !== option.key));
+    setSelectedIDs((current) => current.filter((id) => !option.variantIDs.includes(id)));
+    setPage(1);
   }
 
   function toggleVisiblePage() {
@@ -520,9 +906,31 @@ function ReorderPointBody() {
     setSelectedIDs(needReplenishmentIDs);
   }
 
-  async function downloadPDF() {
+  function updateBudgetQuantity(sku: SKUDemandProfile, value: string) {
+    const requestedQty = Number(value);
+    if (!Number.isFinite(requestedQty)) return;
+    const unitCost = Math.max(0, sku.unit_cost);
+    const otherHPP = selectedSkus.reduce((total, other) => other.variant_id === sku.variant_id
+      ? total
+      : total + (adjustedQuantities[other.variant_id] ?? 0) * Math.max(0, other.unit_cost), 0);
+    const maxAffordableQty = unitCost > 0
+      ? Math.max(1, Math.floor((effectiveBudgetTarget - otherHPP) / unitCost))
+      : 999999;
+    const qty = Math.max(1, Math.min(999999, Math.floor(requestedQty), maxAffordableQty));
+    setQuantityOverrides((current) => ({ ...current, [sku.variant_id]: qty }));
+  }
+
+  async function downloadPDF(rowsToExport = selectedSkus, quantityOverrides?: Record<string, number>) {
     const columns = REORDER_POINT_PDF_COLUMNS.filter((column) => pdfColumns.includes(column.key));
-    if (columns.length === 0 || skus.length === 0) return;
+    setPdfError(null);
+    if (rowsToExport.length === 0) {
+      setPdfError("Centang minimal satu SKU pada tabel terlebih dahulu sebelum mengunduh PDF.");
+      return;
+    }
+    if (columns.length === 0) {
+      setPdfError("Pilih minimal satu kolom pada menu Kolom PDF.");
+      return;
+    }
 
     setIsExportingPdf(true);
     setPdfError(null);
@@ -531,47 +939,293 @@ function ReorderPointBody() {
         import("jspdf"),
         import("jspdf-autotable"),
       ]);
-      const pdfImages = columns.some((column) => column.key === "product_image")
-        ? await Promise.all(skus.map((sku) => loadPDFImage(sku.image_url)))
+      const pdfRowsByParent = new Map<string, SKUDemandProfile[]>();
+      for (const sku of rowsToExport) {
+        const parentKey = sku.parent_sku?.trim().toLocaleLowerCase() || `variant:${sku.variant_id}`;
+        const group = pdfRowsByParent.get(parentKey) ?? [];
+        group.push(sku);
+        pdfRowsByParent.set(parentKey, group);
+      }
+      const productGroups = Array.from(pdfRowsByParent.values(), (skus) => ({ skus }));
+      const pdfRows = productGroups.flatMap((group) => group.skus);
+      const showImage = columns.some((column) => column.key === "product_image");
+      const pdfImages = showImage
+        ? await Promise.all(pdfRows.map((sku) => loadPDFImage(sku.image_url)))
         : [];
+      const pdfImageByVariantID = new Map(pdfRows.map((sku, index) => [sku.variant_id, pdfImages[index]]));
+
+      const productInfoKeys = new Set(["parent_sku", "product_name", "supplier_product_link"]);
+      const productInfoColumns = columns.filter((column) => productInfoKeys.has(column.key));
+      const rawVariantColumns = columns.filter((column) => !productInfoKeys.has(column.key));
+
+      // Combine product_image + sku onto a single clean "Gambar & SKU" column when both are selected
+      const combineImageWithSku = showImage && rawVariantColumns.some((c) => c.key === "sku");
+      const variantColumns = combineImageWithSku
+        ? rawVariantColumns.filter((c) => c.key !== "product_image")
+        : rawVariantColumns;
+
       const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
       const generatedAt = new Date().toLocaleString("id-ID");
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const pageHeight = doc.internal.pageSize.getHeight();
+      const leftMargin = 12;
+      const rightMargin = 12;
+      const bottomMargin = 14;
+      const contentWidth = pageWidth - leftMargin - rightMargin;
+
+      const effectiveQty = (s: SKUDemandProfile) =>
+        quantityOverrides?.[s.variant_id] ?? (isReplenishmentNeeded(s) ? getDefaultReplenishmentQty(s) : 0);
+      const totalReplenishUnits = rowsToExport.reduce((sum, s) => sum + effectiveQty(s), 0);
+      const totalEstimatedHpp = rowsToExport.reduce((sum, s) => sum + effectiveQty(s) * Math.max(0, s.unit_cost), 0);
+
+      // Top Branded Header Band
+      doc.setFillColor(15, 23, 42);
+      doc.rect(0, 0, pageWidth, 25, "F");
+
       doc.setFont("helvetica", "bold");
-      doc.setFontSize(16);
-      doc.setTextColor(15, 23, 42);
-      doc.text("Reorder Point & Replenishment", 10, 12);
+      doc.setFontSize(14.5);
+      doc.setTextColor(255, 255, 255);
+      doc.text("REORDER POINT & REPLENISHMENT PLAN", leftMargin, 11);
+
       doc.setFont("helvetica", "normal");
-      doc.setFontSize(8);
-      doc.setTextColor(100, 116, 139);
-      doc.text(`${skus.length.toLocaleString("id-ID")} SKU · Dibuat ${generatedAt}`, 10, 18);
-      autoTable(doc, {
-        startY: 23,
-        head: [columns.map((column) => column.label)],
-        body: skus.map((sku, rowIndex) => columns.map((column) => {
-          if (column.key === "product_image") return pdfImages[rowIndex] ? "" : "—";
-          if (column.key === "supplier_product_link") return getSupplierProductLinks(sku, suppliers).join("\n") || "—";
-          return column.value(sku);
-        })),
-        theme: "grid",
-        headStyles: { fillColor: [0, 122, 255], textColor: 255, fontSize: 7, fontStyle: "bold" },
-        styles: { font: "helvetica", fontSize: 7, cellPadding: 2, minCellHeight: columns.some((column) => column.key === "product_image") ? 18 : 0, overflow: "linebreak" },
-        columnStyles: Object.fromEntries(
-          columns.flatMap((column, index) => column.key === "product_image" ? [[index, { cellWidth: 18, minCellWidth: 18 }]] : []),
-        ),
-        margin: { left: 10, right: 10, bottom: 12 },
-        horizontalPageBreak: true,
-        horizontalPageBreakRepeat: [0],
-        didDrawCell: (data) => {
-          if (data.section !== "body" || columns[data.column.index]?.key !== "product_image") return;
-          const image = pdfImages[data.row.index];
-          if (!image) return;
-          const size = Math.max(0, Math.min(14, data.cell.width - 2, data.cell.height - 2));
-          if (size > 0) doc.addImage(image, "JPEG", data.cell.x + (data.cell.width - size) / 2, data.cell.y + (data.cell.height - size) / 2, size, size);
-        },
-      });
+      doc.setFontSize(8.2);
+      doc.setTextColor(186, 200, 224);
+      doc.text(
+        `PROViO Demand Engine · Periode analisis ${filter.days} hari · Proyeksi ${filter.horizonDays} hari · Dicetak ${generatedAt}`,
+        leftMargin,
+        17.5,
+      );
+
+      // Summary KPI Pill on Right of Header
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(10);
+      doc.setTextColor(255, 255, 255);
+      doc.text(
+        `${productGroups.length.toLocaleString("id-ID")} SKU Induk · ${rowsToExport.length.toLocaleString("id-ID")} SKU Variasi`,
+        pageWidth - rightMargin,
+        11,
+        { align: "right" },
+      );
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(8.2);
+      doc.setTextColor(147, 197, 253);
+      doc.text(
+        `Total Replenishment: +${totalReplenishUnits.toLocaleString("id-ID")} unit · Estimasi HPP: ${fmtIDR(totalEstimatedHpp)}`,
+        pageWidth - rightMargin,
+        17.5,
+        { align: "right" },
+      );
+
+      let cursorY = 30;
+      const lastTableY = () => (doc as typeof doc & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? cursorY;
+      const thumbSize = 11.5;
+      const thumbLeftPad = 2;
+      const skuWithThumbLeftPad = thumbLeftPad + thumbSize + 2.5;
+
+      for (const group of productGroups) {
+        if (cursorY + 36 > pageHeight - bottomMargin) {
+          doc.addPage();
+          cursorY = 14;
+        }
+
+        const product = group.skus[0];
+        const productLinks = Array.from(new Set(group.skus.flatMap((sku) => getSupplierProductLinks(sku, suppliers))));
+        const primaryLink = productLinks[0] || "";
+
+        if (productInfoColumns.length > 0) {
+          const productInfoRow = Object.fromEntries(productInfoColumns.map((column) => {
+            if (column.key === "supplier_product_link") {
+              return [column.key, productLinks.length > 0 ? productLinks.join("\n") : "Belum ada link produk"];
+            }
+            if (column.key === "parent_sku") {
+              return [column.key, product.parent_sku || product.sku || "—"];
+            }
+            return [column.key, String(column.value(product))];
+          })) as Record<string, string>;
+
+          const hasParentCol = productInfoColumns.some((c) => c.key === "parent_sku");
+          const hasNameCol = productInfoColumns.some((c) => c.key === "product_name");
+          const hasLinkCol = productInfoColumns.some((c) => c.key === "supplier_product_link");
+          const infoColStyles: Record<string, { cellWidth?: number; font?: "helvetica" | "courier"; fontStyle?: "normal" | "bold"; textColor?: [number, number, number] }> = {};
+          if (hasParentCol && hasNameCol && hasLinkCol) {
+            infoColStyles.parent_sku = { cellWidth: 42, font: "courier", fontStyle: "bold" };
+            infoColStyles.product_name = { cellWidth: 105, fontStyle: "bold" };
+            infoColStyles.supplier_product_link = {
+              cellWidth: contentWidth - 147,
+              textColor: productLinks.length > 0 ? [0, 102, 204] : [148, 163, 184],
+            };
+          } else {
+            if (hasParentCol) infoColStyles.parent_sku = { cellWidth: 46, font: "courier", fontStyle: "bold" };
+            if (hasNameCol) infoColStyles.product_name = { fontStyle: "bold" };
+            if (hasLinkCol) {
+              infoColStyles.supplier_product_link = {
+                textColor: productLinks.length > 0 ? [0, 102, 204] : [148, 163, 184],
+              };
+            }
+          }
+
+          autoTable(doc, {
+            startY: cursorY,
+            columns: productInfoColumns.map((column) => ({ header: column.label, dataKey: column.key })),
+            body: [productInfoRow],
+            theme: "grid",
+            headStyles: {
+              fillColor: [0, 122, 255],
+              textColor: [255, 255, 255],
+              fontSize: 7.8,
+              fontStyle: "bold",
+              cellPadding: { top: 2, right: 2.8, bottom: 2, left: 2.8 },
+            },
+            bodyStyles: {
+              fillColor: [239, 246, 255],
+              textColor: [15, 23, 42],
+              fontSize: 8,
+              cellPadding: 2.8,
+              lineColor: [191, 219, 254],
+              lineWidth: 0.2,
+              overflow: "linebreak",
+            },
+            columnStyles: infoColStyles,
+            didDrawCell: (data) => {
+              if (data.section === "body" && data.column.dataKey === "supplier_product_link" && primaryLink) {
+                doc.link(data.cell.x, data.cell.y, data.cell.width, data.cell.height, { url: primaryLink });
+              }
+            },
+            margin: { left: leftMargin, right: rightMargin, bottom: bottomMargin },
+          });
+          cursorY = lastTableY() + 1.5;
+        }
+
+        if (variantColumns.length > 0) {
+          if (cursorY + 22 > pageHeight - bottomMargin) {
+            doc.addPage();
+            cursorY = 14;
+          }
+
+          const pdfVariantHeaders = [
+            { header: "No", dataKey: "__no" },
+            ...variantColumns.map((column) => ({
+              header: combineImageWithSku && column.key === "sku" ? "Gambar & SKU Variasi" : column.label,
+              dataKey: column.key,
+            })),
+          ];
+
+          const variantRows: Array<Record<string, string>> = group.skus.map((sku, idx) => {
+            const row: Record<string, string> = { __no: String(idx + 1) };
+            for (const column of variantColumns) {
+              if (column.key === "product_image") {
+                row[column.key] = "";
+              } else if (column.key === "replenishment" && quantityOverrides?.[sku.variant_id] != null) {
+                row[column.key] = `+${quantityOverrides[sku.variant_id].toLocaleString("id-ID")} unit`;
+              } else {
+                row[column.key] = column.value(sku);
+              }
+            }
+            return row;
+          });
+
+          const varColStyles: Record<string, { cellWidth?: number; halign?: "left" | "center" | "right"; font?: "helvetica" | "courier"; fontStyle?: "normal" | "bold"; cellPadding?: number | { top: number; right: number; bottom: number; left: number }; textColor?: [number, number, number] }> = {
+            __no: { cellWidth: 9, halign: "center" },
+          };
+          for (const col of variantColumns) {
+            if (col.key === "product_image") {
+              varColStyles[col.key] = { cellWidth: thumbSize + 4, halign: "center" };
+            } else if (col.key === "sku") {
+              varColStyles[col.key] = combineImageWithSku
+                ? {
+                    cellWidth: 56,
+                    font: "courier",
+                    fontStyle: "bold",
+                    cellPadding: { top: 2.2, right: 2.5, bottom: 2.2, left: skuWithThumbLeftPad },
+                  }
+                : { cellWidth: 44, font: "courier", fontStyle: "bold" };
+            } else if (col.key === "replenishment") {
+              varColStyles[col.key] = { halign: "right", fontStyle: "bold", textColor: [225, 29, 72] };
+            } else if (col.align === "right") {
+              varColStyles[col.key] = { halign: "right" };
+            }
+          }
+
+          autoTable(doc, {
+            startY: cursorY,
+            columns: pdfVariantHeaders,
+            body: variantRows,
+            theme: "grid",
+            headStyles: {
+              fillColor: [226, 232, 240],
+              textColor: [30, 41, 59],
+              fontSize: 7.5,
+              fontStyle: "bold",
+              cellPadding: 2.2,
+            },
+            bodyStyles: {
+              textColor: [15, 23, 42],
+              fontSize: 7.6,
+              cellPadding: 2.2,
+              minCellHeight: showImage ? thumbSize + 3.4 : 0,
+              valign: "middle",
+              lineColor: [226, 232, 240],
+              lineWidth: 0.2,
+              overflow: "linebreak",
+            },
+            alternateRowStyles: {
+              fillColor: [248, 250, 252],
+            },
+            columnStyles: varColStyles,
+            margin: { left: leftMargin, right: rightMargin, bottom: bottomMargin },
+            horizontalPageBreak: true,
+            horizontalPageBreakRepeat: [0],
+            didDrawCell: (data) => {
+              if (data.section !== "body" || !showImage) return;
+              const targetKey = combineImageWithSku ? "sku" : "product_image";
+              if (data.column.dataKey !== targetKey) return;
+              const sku = group.skus[data.row.index];
+              const image = sku ? pdfImageByVariantID.get(sku.variant_id) : null;
+              const imgX = combineImageWithSku
+                ? data.cell.x + thumbLeftPad
+                : data.cell.x + (data.cell.width - thumbSize) / 2;
+              const imgY = data.cell.y + (data.cell.height - thumbSize) / 2;
+              if (image) {
+                doc.addImage(image, "JPEG", imgX, imgY, thumbSize, thumbSize);
+                doc.setDrawColor(226, 232, 240);
+                doc.setLineWidth(0.2);
+                doc.rect(imgX, imgY, thumbSize, thumbSize, "S");
+              } else {
+                doc.setFillColor(241, 245, 249);
+                doc.setDrawColor(203, 213, 225);
+                doc.setLineWidth(0.2);
+                doc.roundedRect(imgX, imgY, thumbSize, thumbSize, 1, 1, "FD");
+                doc.setFont("helvetica", "normal");
+                doc.setFontSize(5);
+                doc.setTextColor(148, 163, 184);
+                doc.text("NO IMG", imgX + thumbSize / 2, imgY + thumbSize / 2 + 0.8, { align: "center" });
+              }
+            },
+          });
+          cursorY = lastTableY() + 6;
+        } else {
+          cursorY += 5;
+        }
+      }
+
+      // Page Numbering Footer across all pages
+      const totalPages = doc.getNumberOfPages?.() ?? doc.internal.pages.length - 1;
+      for (let i = 1; i <= totalPages; i++) {
+        doc.setPage(i);
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(7.5);
+        doc.setTextColor(148, 163, 184);
+        doc.text(
+          `PROViO Reorder Point & Replenishment · ${productGroups.length} SKU Induk (${rowsToExport.length} SKU Variasi) · Halaman ${i} dari ${totalPages}`,
+          pageWidth / 2,
+          pageHeight - 6,
+          { align: "center" },
+        );
+      }
+
       doc.save(`reorder-point-${new Date().toISOString().slice(0, 10)}.pdf`);
     } catch (error) {
-      setPdfError(errorMessage(error));
+      setPdfError(`Gagal membuat PDF: ${errorMessage(error)}`);
     } finally {
       setIsExportingPdf(false);
     }
@@ -604,8 +1258,43 @@ function ReorderPointBody() {
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {[
+          { label: "SKU dianalisis", value: allSortedSkus.length, note: "Total variasi produk", icon: Boxes, tone: isDark ? "bg-blue-500/10 text-blue-300" : "bg-blue-50 text-blue-600" },
+          { label: "Perlu replenishment", value: needReplenishmentIDs.length, note: "Termasuk stok kosong", icon: AlertTriangle, tone: isDark ? "bg-amber-500/10 text-amber-300" : "bg-amber-50 text-amber-600" },
+          { label: "Stok habis", value: outOfStockCount, note: "Stok tersedia 0", icon: PackageX, tone: isDark ? "bg-rose-500/10 text-rose-300" : "bg-rose-50 text-rose-600" },
+          { label: "Estimasi HPP pilihan", value: fmtIDR(estimatedSelectedHPP), note: `${selectedSkus.length} SKU dipilih`, icon: Coins, tone: isDark ? "bg-emerald-500/10 text-emerald-300" : "bg-emerald-50 text-emerald-600" },
+        ].map((card) => {
+          const Icon = card.icon;
+          return (
+            <div
+              key={card.label}
+              className={cn(
+                "rounded-2xl border px-4 py-3 shadow-2xs",
+                isDark ? "border-slate-800 bg-slate-900/80" : "border-slate-200 bg-white",
+              )}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className={cn("text-[10px] font-bold uppercase tracking-[0.12em]", isDark ? "text-slate-400" : "text-slate-500")}>{card.label}</p>
+                  <p className={cn("mt-2 text-xl font-bold tabular-nums", isDark ? "text-slate-100" : "text-slate-900")}>{typeof card.value === "number" ? card.value.toLocaleString("id-ID") : card.value}</p>
+                  <p className="mt-1 text-[10.5px] text-slate-500">{card.note}</p>
+                </div>
+                <span className={cn("flex h-9 w-9 items-center justify-center rounded-xl", card.tone)}>
+                  <Icon className="h-4 w-4" />
+                </span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className={cn(
+        "flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 shadow-2xs",
+        isDark ? "border-slate-800 bg-slate-900/80" : "border-slate-200 bg-white",
+      )}>
         <div className="space-y-1.5">
+          <p className={cn("text-sm font-bold", isDark ? "text-slate-100" : "text-slate-900")}>Reorder Point & Replenishment</p>
           <p className="text-xs text-slate-500">
             Rumus: <strong>Reorder Point = (Average Daily Demand × Supplier Lead Time) + Safety Stock</strong>. Purchase Order tidak dibuat otomatis — rekomendasi dikirim ke <strong>PROViO Procure</strong>.
           </p>
@@ -673,7 +1362,11 @@ function ReorderPointBody() {
             {selectedIDs.length > 0 && (
               <button
                 type="button"
-                onClick={() => setSelectedIDs([])}
+                onClick={() => {
+                  setSelectedIDs([]);
+                  setFilteredProductKeys([]);
+                  setPage(1);
+                }}
                 className="text-[11.5px] font-semibold text-rose-600 hover:underline"
               >
                 Reset Pilihan ({selectedIDs.length.toLocaleString("id-ID")})
@@ -683,7 +1376,10 @@ function ReorderPointBody() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div>
+          <div className={cn(
+            "inline-flex items-center rounded-xl border p-0.5 shadow-2xs",
+            isDark ? "border-slate-700 bg-slate-900" : "border-slate-200 bg-slate-50/80",
+          )}>
             <button
               ref={pdfColumnButtonRef}
               type="button"
@@ -699,77 +1395,178 @@ function ReorderPointBody() {
                 setPdfColumnMenuOpen(true);
               }}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold",
-                isDark ? "border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50",
+                "inline-flex items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-xs font-semibold transition",
+                pdfColumnMenuOpen
+                  ? isDark ? "bg-slate-800 text-white" : "bg-white text-[#007AFF] shadow-2xs"
+                  : isDark ? "text-slate-200 hover:bg-slate-800" : "text-slate-700 hover:bg-white",
               )}
             >
-              <Columns3 className="h-3.5 w-3.5" /> Kolom PDF ({pdfColumns.length}/{REORDER_POINT_PDF_COLUMNS.length})
+              <Columns3 className="h-3.5 w-3.5 text-[#007AFF]" />
+              <span>Kolom PDF</span>
+              <span className={cn(
+                "rounded-md px-1.5 py-0.5 text-[10.5px] font-bold tabular-nums",
+                isDark ? "bg-slate-800 text-slate-300" : "bg-slate-200/70 text-slate-700",
+              )}>
+                {pdfColumns.length}/{REORDER_POINT_PDF_COLUMNS.length}
+              </span>
             </button>
-            {pdfColumnMenuOpen && pdfColumnMenuPosition && createPortal(
-              <div
-                ref={pdfColumnMenuRef}
-                id="reorder-point-pdf-column-menu"
-                role="dialog"
-                aria-label="Pilih kolom PDF"
-                style={{
-                  position: "fixed",
-                  top: pdfColumnMenuPosition.top,
-                  left: pdfColumnMenuPosition.left,
-                  width: pdfColumnMenuPosition.width,
-                  maxHeight: pdfColumnMenuPosition.maxHeight,
-                }}
-                className={cn(
-                  "z-[10000] overflow-y-auto rounded-xl border p-3 shadow-xl",
-                  isDark ? "border-slate-700 bg-slate-900 text-slate-200" : "border-slate-200 bg-white text-slate-700",
-                )}
-              >
-                <div className="mb-2 flex items-center justify-between gap-2 border-b border-slate-200 pb-2 text-[11px] dark:border-slate-700">
-                  <span className="font-semibold">Pilih kolom yang disertakan</span>
-                  <button type="button" onClick={() => setPdfColumns(REORDER_POINT_PDF_COLUMNS.map((column) => column.key))} className="font-bold text-[#007AFF] hover:underline">Semua</button>
-                </div>
-                <div className="space-y-1.5">
-                  {REORDER_POINT_PDF_COLUMNS.map((column) => (
-                    <label key={column.key} className="flex cursor-pointer items-center gap-2 text-xs">
-                      <input
-                        type="checkbox"
-                        checked={pdfColumns.includes(column.key)}
-                        onChange={(event) => setPdfColumns((current) => event.target.checked
-                          ? [...current, column.key]
-                          : current.filter((key) => key !== column.key))}
-                        className="h-3.5 w-3.5 rounded border-slate-300 text-[#007AFF]"
-                      />
-                      {column.label}
-                    </label>
-                  ))}
-                </div>
-                <button type="button" onClick={() => setPdfColumns([])} className="mt-2 border-t border-slate-200 pt-2 text-[11px] font-semibold text-slate-500 hover:text-rose-600 dark:border-slate-700">Kosongkan pilihan</button>
-              </div>,
-              document.body,
-            )}
+
+            <button
+              type="button"
+              disabled={isExportingPdf}
+              onClick={() => void downloadPDF()}
+              title={selectedSkus.length === 0 ? "Pilih minimal 1 SKU pada tabel untuk mengunduh PDF" : `Unduh PDF untuk ${selectedSkus.length} SKU terpilih`}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-[10px] px-3.5 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-60",
+                selectedSkus.length > 0
+                  ? "bg-[#007AFF] text-white shadow-xs hover:bg-[#0066D6]"
+                  : isDark
+                    ? "bg-slate-800 text-slate-300 hover:bg-slate-700"
+                    : "bg-white text-slate-700 shadow-2xs hover:bg-slate-100",
+              )}
+            >
+              {isExportingPdf ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileDown className="h-3.5 w-3.5" />}
+              <span>
+                {isExportingPdf
+                  ? "Menyiapkan PDF..."
+                  : selectedSkus.length > 0
+                    ? `Unduh PDF (${selectedSkus.length.toLocaleString("id-ID")} SKU)`
+                    : "Unduh PDF"}
+              </span>
+            </button>
           </div>
 
-          <button
-            type="button"
-            disabled={isExportingPdf || skus.length === 0 || pdfColumns.length === 0}
-            onClick={() => void downloadPDF()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[#0066D6] disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {isExportingPdf ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileDown className="h-3.5 w-3.5" />}
-            {isExportingPdf ? "Menyiapkan PDF..." : "Unduh PDF"}
-          </button>
+          {pdfColumnMenuOpen && pdfColumnMenuPosition && createPortal(
+            <div
+              ref={pdfColumnMenuRef}
+              id="reorder-point-pdf-column-menu"
+              role="dialog"
+              aria-label="Pilih kolom PDF"
+              style={{
+                position: "fixed",
+                top: pdfColumnMenuPosition.top,
+                left: pdfColumnMenuPosition.left,
+                width: pdfColumnMenuPosition.width,
+                maxHeight: pdfColumnMenuPosition.maxHeight,
+              }}
+              className={cn(
+                "z-[10000] flex flex-col overflow-hidden rounded-2xl border shadow-2xl",
+                isDark ? "border-slate-700 bg-slate-900 text-slate-200" : "border-slate-200 bg-white text-slate-700",
+              )}
+            >
+              <div className={cn(
+                "flex items-center justify-between gap-2 border-b px-3.5 py-2.5",
+                isDark ? "border-slate-800 bg-slate-950/60" : "border-slate-100 bg-slate-50/80",
+              )}>
+                <div>
+                  <p className="text-xs font-bold">Pengaturan Kolom PDF</p>
+                  <p className="text-[10.5px] text-slate-500">{pdfColumns.length} dari {REORDER_POINT_PDF_COLUMNS.length} kolom aktif</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPdfColumnMenuOpen(false)}
+                  aria-label="Tutup menu kolom PDF"
+                  className="rounded-lg p-1 text-slate-400 hover:bg-slate-200/60 hover:text-slate-600 dark:hover:bg-slate-800"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
 
-          {selectedIDs.length > 0 && (
+              <div className={cn(
+                "flex flex-wrap items-center gap-1.5 border-b px-3.5 py-2 text-[10.5px]",
+                isDark ? "border-slate-800" : "border-slate-100",
+              )}>
+                <button
+                  type="button"
+                  onClick={() => setPdfColumns([...DEFAULT_REORDER_POINT_PDF_COLUMNS])}
+                  className={cn(
+                    "rounded-md border px-2 py-0.5 font-semibold transition",
+                    isDark ? "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700" : "border-blue-200 bg-blue-50 text-[#007AFF] hover:bg-blue-100",
+                  )}
+                >
+                  Ringkas (Default)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPdfColumns(REORDER_POINT_PDF_COLUMNS.map((column) => column.key))}
+                  className={cn(
+                    "rounded-md border px-2 py-0.5 font-semibold transition",
+                    isDark ? "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50",
+                  )}
+                >
+                  Pilih Semua
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPdfColumns([])}
+                  className="ml-auto font-semibold text-slate-400 hover:text-rose-600"
+                >
+                  Reset
+                </button>
+              </div>
+
+              <div className="space-y-3 overflow-y-auto px-3.5 py-3">
+                {(["Produk Induk", "Variasi", "Profit & Finance", "Stok & Perencanaan"] as const).map((section) => {
+                  const sectionCols = REORDER_POINT_PDF_COLUMNS.filter((c) => c.section === section);
+                  return (
+                    <div key={section}>
+                      <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">{section}</p>
+                      <div className="grid grid-cols-2 gap-1">
+                        {sectionCols.map((column) => {
+                          const checked = pdfColumns.includes(column.key);
+                          return (
+                            <label
+                              key={column.key}
+                              className={cn(
+                                "flex cursor-pointer items-center gap-2 rounded-lg border px-2 py-1.5 text-[11.5px] transition select-none",
+                                checked
+                                  ? isDark
+                                    ? "border-blue-500/40 bg-blue-950/40 font-semibold text-blue-200"
+                                    : "border-blue-200 bg-blue-50/70 font-semibold text-slate-900"
+                                  : isDark
+                                    ? "border-slate-800 hover:bg-slate-800/60"
+                                    : "border-slate-200/70 hover:bg-slate-50",
+                              )}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={(event) => setPdfColumns((current) => event.target.checked
+                                  ? [...current, column.key]
+                                  : current.filter((key) => key !== column.key))}
+                                className="h-3.5 w-3.5 shrink-0 rounded border-slate-300 text-[#007AFF]"
+                              />
+                              <span className="truncate">{column.label}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>,
+            document.body,
+          )}
+
+          {selectedSkus.length > 0 && (
             <button
               type="button"
               disabled={sendBulkMut.isPending}
-              onClick={() => sendBulkMut.mutate(selectedIDs)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[#0066D6] disabled:opacity-60"
+              onClick={() => {
+                setBudgetPercent(100);
+                setStockoutQtyPercent(0);
+                setQuantityOverrides({});
+                setPdfError(null);
+                setBudgetDialogOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-700 disabled:opacity-60"
             >
               {sendBulkMut.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-              Kirim {selectedIDs.length.toLocaleString("id-ID")} SKU ke PROViO Procure
+              Kirim {selectedSkus.length.toLocaleString("id-ID")} SKU ke PROViO Procure
             </button>
           )}
-          {selectedIDs.length > 0 && (
+          {selectedSkus.length > 0 && (
             <div
               title="Estimasi kuantitas replenishment × biaya per unit (HPP), belum termasuk biaya tambahan."
               className={cn(
@@ -784,7 +1581,210 @@ function ReorderPointBody() {
         </div>
       </div>
 
-      {pdfError && <p role="alert" className="text-xs font-semibold text-rose-600">Gagal membuat PDF: {pdfError}</p>}
+      {pdfError && !budgetDialogOpen && (
+        <div
+          id="pdf-export-error"
+          role="alert"
+          className={cn(
+            "flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-semibold",
+            isDark ? "border-rose-900/70 bg-rose-950/40 text-rose-200" : "border-rose-200 bg-rose-50 text-rose-700",
+          )}
+        >
+          <span className="inline-flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <span>{pdfError}</span>
+          </span>
+          <button type="button" onClick={() => setPdfError(null)} className="text-[11px] underline">
+            Tutup
+          </button>
+        </div>
+      )}
+
+      {budgetDialogOpen && createPortal(
+        <div
+          className="fixed inset-0 z-[11000] flex items-center justify-center bg-slate-950/55 p-3 backdrop-blur-[2px]"
+          onClick={() => !sendBulkMut.isPending && setBudgetDialogOpen(false)}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="replenishment-budget-title"
+            onClick={(event) => event.stopPropagation()}
+            className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
+              <div>
+                <h2 id="replenishment-budget-title" className="text-base font-bold text-slate-900">Sesuaikan Budget Replenishment</h2>
+                <p className="mt-1 text-xs text-slate-500">Kuantitas setiap SKU disesuaikan agar estimasi total HPP tidak melewati budget.</p>
+              </div>
+              <button
+                type="button"
+                disabled={sendBulkMut.isPending}
+                onClick={() => setBudgetDialogOpen(false)}
+                aria-label="Tutup penyesuaian budget"
+                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 disabled:opacity-50"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-4 overflow-y-auto px-5 py-4">
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <p className="text-[11px] text-slate-500">SKU terpilih</p>
+                  <p className="mt-1 text-sm font-bold tabular-nums text-slate-900">{selectedSkus.length} SKU</p>
+                </div>
+                <div className="rounded-xl border border-blue-200 bg-blue-50 p-3">
+                  <p className="text-[11px] text-blue-700">Budget target</p>
+                  <p className="mt-1 text-sm font-bold tabular-nums text-blue-900">{fmtIDR(effectiveBudgetTarget)}</p>
+                </div>
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3">
+                  <p className="text-[11px] text-emerald-700">Estimasi total HPP · qty disesuaikan</p>
+                  <p className="mt-1 text-sm font-bold tabular-nums text-emerald-900">{fmtIDR(adjustedHPP)}</p>
+                </div>
+              </div>
+
+              <div className="grid gap-3 lg:grid-cols-2">
+                <div className="rounded-xl border border-slate-200 p-4">
+                  <div className="flex flex-wrap items-center gap-3 text-xs">
+                    <span className="shrink-0 font-semibold text-slate-700">Budget replenishment</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={200}
+                      step={1}
+                      value={budgetPercent}
+                      disabled={!canAdjustBudget}
+                      onChange={(event) => {
+                        setQuantityOverrides({});
+                        setBudgetPercent(Number(event.target.value));
+                      }}
+                      aria-label="Atur budget replenishment"
+                      aria-valuetext={fmtIDR(budgetTarget)}
+                      className="h-2 min-w-28 flex-1 cursor-pointer accent-[#007AFF] disabled:cursor-not-allowed"
+                    />
+                    <span className="w-10 shrink-0 text-right font-bold tabular-nums text-[#007AFF]">{budgetPercent}%</span>
+                  </div>
+                  <div className="mt-1 flex justify-between text-[10px] text-slate-500">
+                    <span>Min. {fmtIDR(minimumBudget)}</span>
+                    <span>Rekomendasi {fmtIDR(budgetMaximum)}</span>
+                    <span>Maks. {fmtIDR(budgetSliderMaximum)}</span>
+                  </div>
+                  <p className="mt-2 text-[10.5px] text-slate-500">100% = rekomendasi awal; budget dapat dinaikkan hingga 200%.</p>
+                </div>
+
+                {selectedOutOfStockQtyOneSkus.length > 0 && (
+                  <div className="rounded-xl border border-rose-200 bg-rose-50/40 p-4">
+                    <div className="flex flex-wrap items-center gap-3 text-xs">
+                      <span className="shrink-0 font-semibold text-rose-700">Qty khusus Habis · stok 0</span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={1}
+                        value={stockoutQtyPercent}
+                        onChange={(event) => {
+                          setQuantityOverrides({});
+                          setStockoutQtyPercent(Number(event.target.value));
+                        }}
+                        aria-label="Naikkan kuantitas khusus produk Habis dengan stok 0"
+                        aria-valuetext={stockoutQtyRangeLabel}
+                        className="h-2 min-w-28 flex-1 cursor-pointer accent-rose-600"
+                      />
+                      <span className="shrink-0 text-right font-bold tabular-nums text-rose-700">{stockoutQtyRangeLabel}</span>
+                    </div>
+                    <p className="mt-2 text-[10.5px] text-rose-700">Slider hanya mengubah {selectedOutOfStockQtyOneSkus.length} SKU stok 0 dengan Qty Budget awal 1; SKU dengan rekomendasi lebih dari 1 tetap mengikuti Replenishment Qty.</p>
+                  </div>
+                )}
+              </div>
+
+              <div className="overflow-hidden rounded-xl border border-slate-200">
+                <div className="max-h-64 overflow-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="sticky top-0 z-10 bg-slate-50 text-[10px] uppercase text-slate-500">
+                      <tr>
+                        <th className="px-3 py-2">Produk / Variasi</th>
+                        <th className="px-3 py-2 text-right">Qty Awal</th>
+                        <th className="px-3 py-2 text-right">Qty Budget</th>
+                        <th className="px-3 py-2 text-right">Estimasi HPP</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {selectedSkus.map((sku) => {
+                        const qty = adjustedQuantities[sku.variant_id] ?? 0;
+                        return (
+                          <tr key={sku.variant_id}>
+                            <td className="px-3 py-2">
+                              <div className="flex min-w-0 items-center gap-2">
+                                <ProductThumb src={sku.image_url} alt={sku.product_name} size={40} />
+                                <div className="min-w-0">
+                                  <span className="block truncate font-semibold text-slate-800">{sku.product_name}</span>
+                                  <span className="block truncate text-[10px] text-slate-500">{sku.sku} · {sku.variant_name || "Default"}</span>
+                                  {sku.available_stock <= 0 && (
+                                    <span className="mt-0.5 inline-flex rounded-full bg-rose-50 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-rose-600">
+                                      Habis · stok 0
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </td>
+                            <td className="px-3 py-2 text-right tabular-nums text-slate-500">{getDefaultReplenishmentQty(sku)}</td>
+                            <td className="px-3 py-2 text-right">
+                              <input
+                                type="number"
+                                min={1}
+                                max={999999}
+                                step={1}
+                                value={qty}
+                                onChange={(event) => updateBudgetQuantity(sku, event.target.value)}
+                                aria-label={`Qty budget untuk ${sku.product_name} ${sku.variant_name || "Default"}`}
+                                className="w-20 rounded-lg border border-slate-200 px-2 py-1 text-right font-bold tabular-nums text-slate-900 outline-none focus:border-[#007AFF]"
+                              />
+                            </td>
+                            <td className="px-3 py-2 text-right tabular-nums">{fmtIDR(qty * Math.max(0, sku.unit_cost))}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {pdfError && <p id="pdf-export-error" role="alert" className="text-xs font-semibold text-rose-600">{pdfError}</p>}
+            </div>
+
+            <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 px-5 py-3">
+              <button
+                type="button"
+                disabled={sendBulkMut.isPending || isExportingPdf}
+                onClick={() => setBudgetDialogOpen(false)}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={isExportingPdf || pdfColumns.length === 0}
+                onClick={() => void downloadPDF(selectedSkus, adjustedQuantities)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-semibold text-[#007AFF] hover:bg-blue-100 disabled:opacity-50"
+              >
+                {isExportingPdf ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileDown className="h-3.5 w-3.5" />}
+                Unduh PDF
+              </button>
+              <button
+                type="button"
+                disabled={sendBulkMut.isPending || selectedSkus.length === 0}
+                onClick={() => sendBulkMut.mutate({ ids: selectedSkus.map((sku) => sku.variant_id), quantities: adjustedQuantities })}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0066D6] disabled:opacity-60"
+              >
+                {sendBulkMut.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                Kirim ke Procure
+              </button>
+            </div>
+          </section>
+        </div>,
+        document.body,
+      )}
 
       {priorityStats.size > 0 && (
         <div>
@@ -825,6 +1825,342 @@ function ReorderPointBody() {
         </div>
       )}
 
+      <div
+        ref={productPickerRef}
+        className={cn(
+          "relative rounded-2xl border p-3 shadow-2xs",
+          isDark ? "border-slate-800 bg-slate-900/80" : "border-slate-200 bg-white",
+        )}
+      >
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <label htmlFor="reorder-product-search" className={cn("text-xs font-semibold", isDark ? "text-slate-200" : "text-slate-700")}>
+            Cari SKU &amp; Filter Supplier
+          </label>
+          <div className="flex flex-wrap items-center gap-2">
+            <div ref={supplierPickerRef} className="relative w-[260px]">
+              <Search className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-slate-400" />
+              <input
+                type="text"
+                role="combobox"
+                aria-label="Filter berdasarkan supplier"
+                aria-expanded={supplierPickerOpen}
+                value={supplierPickerOpen ? supplierSearchQuery : activeSupplierOption ? activeSupplierOption.label : ""}
+                onFocus={() => {
+                  setSupplierSearchQuery("");
+                  setSupplierPickerOpen(true);
+                }}
+                onChange={(event) => {
+                  setSupplierSearchQuery(event.target.value);
+                  setSupplierPickerOpen(true);
+                }}
+                placeholder={`Semua Supplier (${allSortedSkus.length.toLocaleString("id-ID")} SKU)`}
+                className={cn(
+                  "h-8 w-full rounded-lg border pr-7 pl-8 text-[11.5px] font-medium outline-none transition-colors",
+                  isDark
+                    ? "border-slate-700 bg-slate-950 text-slate-100 placeholder:text-slate-400 focus:border-[#007AFF]"
+                    : "border-slate-200 bg-slate-50 text-slate-800 placeholder:text-slate-500 focus:border-[#007AFF] focus:bg-white",
+                )}
+              />
+              {(supplierFilter || supplierSearchQuery) && (
+                <button
+                  type="button"
+                  aria-label="Reset filter supplier"
+                  onClick={() => {
+                    setSupplierFilter("");
+                    setSupplierSearchQuery("");
+                    setSupplierPickerOpen(false);
+                    setPage(1);
+                  }}
+                  className="absolute top-1.5 right-1.5 rounded p-0.5 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+
+              {supplierPickerOpen && (
+                <div
+                  role="listbox"
+                  aria-label="Daftar supplier"
+                  className={cn(
+                    "absolute right-0 z-30 mt-1.5 max-h-72 w-80 overflow-y-auto rounded-xl border p-1.5 shadow-lg",
+                    isDark ? "border-slate-700 bg-slate-900" : "border-slate-200 bg-white",
+                  )}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSupplierFilter("");
+                      setSupplierSearchQuery("");
+                      setSupplierPickerOpen(false);
+                      setPage(1);
+                    }}
+                    className={cn(
+                      "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-[11.5px] transition-colors",
+                      !supplierFilter
+                        ? isDark
+                          ? "bg-blue-950/60 font-semibold text-blue-300"
+                          : "bg-blue-50 font-semibold text-[#007AFF]"
+                        : isDark
+                          ? "text-slate-200 hover:bg-slate-800"
+                          : "text-slate-700 hover:bg-slate-50",
+                    )}
+                  >
+                    <span>Semua Supplier</span>
+                    <span className="text-[10.5px] text-slate-400 tabular-nums">
+                      {allSortedSkus.length.toLocaleString("id-ID")} SKU
+                    </span>
+                  </button>
+
+                  {matchingSupplierOptions.length === 0 ? (
+                    <p className="px-2.5 py-3 text-center text-[11.5px] text-slate-400">
+                      Supplier tidak ditemukan.
+                    </p>
+                  ) : (
+                    matchingSupplierOptions.map((opt) => {
+                      const active = supplierFilter === opt.key;
+                      return (
+                        <button
+                          key={opt.key}
+                          type="button"
+                          onClick={() => {
+                            setSupplierFilter(opt.key);
+                            setSupplierSearchQuery("");
+                            setSupplierPickerOpen(false);
+                            setPage(1);
+                          }}
+                          className={cn(
+                            "mt-0.5 flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11.5px] transition-colors",
+                            active
+                              ? isDark
+                                ? "bg-blue-950/60 font-semibold text-blue-300"
+                                : "bg-blue-50 font-semibold text-[#007AFF]"
+                              : isDark
+                                ? "text-slate-200 hover:bg-slate-800"
+                                : "text-slate-700 hover:bg-slate-50",
+                          )}
+                        >
+                          <div className="flex min-w-0 items-center gap-2">
+                            <div className="flex shrink-0 -space-x-1.5">
+                              {opt.images.length > 0 ? (
+                                opt.images.map((src, idx) => (
+                                  <ProductThumb
+                                    key={`${opt.key}-img-${idx}`}
+                                    src={src}
+                                    alt={opt.label}
+                                    size={24}
+                                    className="ring-1 ring-white dark:ring-slate-900"
+                                  />
+                                ))
+                              ) : (
+                                <ProductThumb src={undefined} alt={opt.label} size={24} />
+                              )}
+                            </div>
+                            <span className="truncate">{opt.label}</span>
+                          </div>
+                          <span className="shrink-0 text-[10.5px] text-slate-400 tabular-nums">
+                            {opt.count.toLocaleString("id-ID")} SKU
+                          </span>
+                        </button>
+                      );
+                    })
+                  )}
+
+                  {supplierFilterOptions.unassignedCount > 0 &&
+                    (!supplierSearchQuery.trim() ||
+                      "tanpa supplier".includes(supplierSearchQuery.trim().toLocaleLowerCase())) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSupplierFilter("__UNASSIGNED__");
+                          setSupplierSearchQuery("");
+                          setSupplierPickerOpen(false);
+                          setPage(1);
+                        }}
+                        className={cn(
+                          "mt-1 flex w-full items-center justify-between gap-2 border-t px-2.5 py-2 text-left text-[11.5px] transition-colors",
+                          isDark ? "border-slate-800" : "border-slate-100",
+                          supplierFilter === "__UNASSIGNED__"
+                            ? isDark
+                              ? "bg-blue-950/60 font-semibold text-blue-300"
+                              : "bg-blue-50 font-semibold text-[#007AFF]"
+                            : isDark
+                              ? "text-slate-300 hover:bg-slate-800"
+                              : "text-slate-600 hover:bg-slate-50",
+                        )}
+                      >
+                        <div className="flex min-w-0 items-center gap-2">
+                          <div className="flex shrink-0 -space-x-1.5">
+                            {supplierFilterOptions.unassignedImages.length > 0 ? (
+                              supplierFilterOptions.unassignedImages.map((src, idx) => (
+                                <ProductThumb
+                                  key={`unassigned-img-${idx}`}
+                                  src={src}
+                                  alt="Tanpa Supplier"
+                                  size={24}
+                                  className="ring-1 ring-white dark:ring-slate-900"
+                                />
+                              ))
+                            ) : (
+                              <ProductThumb src={undefined} alt="Tanpa Supplier" size={24} />
+                            )}
+                          </div>
+                          <span className="truncate">Tanpa Supplier</span>
+                        </div>
+                        <span className="shrink-0 text-[10.5px] text-slate-400 tabular-nums">
+                          {supplierFilterOptions.unassignedCount.toLocaleString("id-ID")} SKU
+                        </span>
+                      </button>
+                    )}
+                </div>
+              )}
+            </div>
+            {selectedProductOptions.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFilteredProductKeys([]);
+                  setPage(1);
+                }}
+                className="text-[11px] font-semibold text-[#007AFF] hover:underline"
+              >
+                Tampilkan Semua Produk ({allSortedSkus.length.toLocaleString("id-ID")} SKU)
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="relative">
+          <Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-slate-400" />
+          <input
+            id="reorder-product-search"
+            type="search"
+            role="combobox"
+            aria-label="Cari produk berdasarkan SKU, SKU Induk, atau nama produk"
+            aria-autocomplete="list"
+            aria-expanded={productPickerOpen}
+            aria-controls="reorder-product-options"
+            value={productSearchQuery}
+            onFocus={() => setProductPickerOpen(true)}
+            onChange={(event) => {
+              setProductSearchQuery(event.target.value);
+              setProductPickerOpen(true);
+            }}
+            placeholder="Cari SKU, SKU Induk, atau nama produk..."
+            className={cn(
+              "h-10 w-full rounded-xl border py-2 pr-10 pl-10 text-xs outline-none focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/10",
+              isDark ? "border-slate-700 bg-slate-950 text-slate-100 placeholder:text-slate-500" : "border-slate-200 bg-slate-50 text-slate-800 placeholder:text-slate-400",
+            )}
+          />
+          {productSearchQuery && (
+            <button
+              type="button"
+              aria-label="Hapus pencarian produk"
+              onClick={() => {
+                setProductSearchQuery("");
+                setProductPickerOpen(true);
+              }}
+              className="absolute top-2 right-2 rounded-md p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+
+          {productPickerOpen && (
+            <div
+              id="reorder-product-options"
+              role="listbox"
+              aria-label="Hasil pencarian produk"
+              aria-multiselectable="true"
+              className={cn(
+                "absolute top-full right-0 left-0 z-50 mt-1.5 flex max-h-80 flex-col overflow-hidden rounded-xl border shadow-2xl",
+                isDark ? "border-slate-700 bg-slate-900" : "border-slate-200 bg-white",
+              )}
+            >
+              <div className="overflow-y-auto p-1.5">
+                {matchingProductOptions.length === 0 ? (
+                  <p className="px-3 py-4 text-center text-xs text-slate-500">Produk tidak ditemukan.</p>
+                ) : matchingProductOptions.map((option) => {
+                  const isActiveFilter = filteredProductKeySet.has(option.key);
+                  const selectedCount = option.variantIDs.filter((id) => selectedSet.has(id)).length;
+                  return (
+                    <button
+                      key={option.key}
+                      type="button"
+                      role="option"
+                      aria-selected={isActiveFilter}
+                      onClick={() => {
+                        toggleProductOption(option);
+                        setProductPickerOpen(false);
+                      }}
+                      className={cn(
+                        "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition",
+                        isDark ? "hover:bg-slate-800" : "hover:bg-slate-50",
+                        isActiveFilter && (isDark ? "bg-blue-950/40" : "bg-blue-50/70"),
+                      )}
+                    >
+                      <span className={cn(
+                        "flex h-4 w-4 shrink-0 items-center justify-center rounded border",
+                        isActiveFilter ? "border-[#007AFF] bg-[#007AFF] text-white" : isDark ? "border-slate-600" : "border-slate-300",
+                      )}>
+                        {isActiveFilter ? <Check className="h-3 w-3" /> : null}
+                      </span>
+                      <ProductThumb src={option.imageURL} alt={option.productName} size={38} />
+                      <span className="min-w-0 flex-1">
+                        <span className={cn("block truncate text-xs font-semibold", isDark ? "text-slate-100" : "text-slate-800")}>{option.productName}</span>
+                        <span className="mt-0.5 block truncate text-[10px] text-slate-500">SKU Induk · {option.parentSKU}</span>
+                        <span className="mt-0.5 block text-[10px] text-slate-400">{option.variantIDs.length} variasi{isActiveFilter ? ` · Ditampilkan (${selectedCount} dipilih)` : ""}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className={cn(
+                "flex items-center justify-between border-t px-3 py-1.5 text-[10.5px]",
+                isDark ? "border-slate-800 bg-slate-950/70 text-slate-400" : "border-slate-100 bg-slate-50 text-slate-500",
+              )}>
+                <span>Klik produk untuk menampilkan SKU-nya di tabel</span>
+                <button
+                  type="button"
+                  onClick={() => setProductPickerOpen(false)}
+                  className="font-semibold text-[#007AFF] hover:underline"
+                >
+                  Tutup
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {selectedProductOptions.length > 0 ? (
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-semibold text-slate-500">Filter aktif:</span>
+            {selectedProductOptions.map((option) => (
+              <button
+                key={option.key}
+                type="button"
+                title={`Hapus filter ${option.productName}`}
+                onClick={() => removeFilteredProduct(option)}
+                className={cn(
+                  "inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold shadow-2xs transition",
+                  isDark
+                    ? "border-blue-500/50 bg-blue-950/70 text-blue-200 hover:bg-blue-900/70"
+                    : "border-[#007AFF]/30 bg-[#007AFF] text-white hover:bg-[#0066D6]",
+                )}
+              >
+                <span className="font-mono text-[10.5px] opacity-90">{option.parentSKU}</span>
+                <span className="max-w-44 truncate">{option.productName}</span>
+                <span className="opacity-85">({option.selectedCount}/{option.variantIDs.length})</span>
+                <X className="h-3.5 w-3.5 shrink-0" />
+              </button>
+            ))}
+          </div>
+        ) : (
+          <p className="mt-1.5 text-[10.5px] text-slate-500">
+            Pilih satu atau beberapa produk pada Cari SKU untuk menampilkan hanya SKU produk tersebut di tabel.
+          </p>
+        )}
+      </div>
+
       {/* Gmail-style All-Pages Selection Banner when current page is checked */}
       {allVisibleSelected && !allFilteredSelected && skus.length > visibleSkus.length && (
         <div
@@ -854,45 +2190,76 @@ function ReorderPointBody() {
           isDark ? "border-slate-800 bg-slate-900/80" : "border-slate-200 bg-white shadow-2xs",
         )}
       >
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+        <div className={cn(
+          "flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3",
+          isDark ? "border-slate-800 bg-slate-900" : "border-slate-100 bg-white",
+        )}>
+          <div>
+            <h2 className={cn("text-sm font-bold", isDark ? "text-slate-100" : "text-slate-900")}>Daftar Reorder Point</h2>
+            <p className="mt-0.5 text-[11px] text-slate-500">
+              Menampilkan {visibleSkus.length.toLocaleString("id-ID")} dari {skus.length.toLocaleString("id-ID")} SKU
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-[10.5px]">
+            <span className={cn("rounded-full px-2.5 py-1 font-semibold", isDark ? "bg-slate-800 text-slate-300" : "bg-slate-100 text-slate-600")}>
+              {filter.days} hari data · {filter.horizonDays} hari proyeksi
+            </span>
+            {selectedSkus.length > 0 && (
+              <span className="rounded-full bg-blue-50 px-2.5 py-1 font-bold text-[#007AFF] dark:bg-blue-950/50 dark:text-blue-300">
+                {selectedSkus.length.toLocaleString("id-ID")} dipilih
+              </span>
+            )}
+          </div>
+        </div>
+        <div>
+          <table className="w-full table-fixed text-left text-[11.5px]">
             <thead
               className={cn(
-                "border-b text-[11px] uppercase",
+                "border-b text-[10px] uppercase tracking-tight",
                 isDark ? "border-slate-800 bg-slate-950/60 text-slate-400" : "border-slate-200 bg-slate-50 text-slate-500",
               )}
             >
               <tr>
-                <th className="px-3 py-2.5">
-                  <label className="inline-flex cursor-pointer items-center gap-1.5 select-none">
-                    <input
-                      type="checkbox"
-                      aria-label="Pilih semua di halaman ini"
-                      checked={allVisibleSelected}
-                      ref={(el) => {
-                        if (el) el.indeterminate = someVisibleSelected && !allVisibleSelected;
-                      }}
-                      onChange={toggleVisiblePage}
-                      className="h-3.5 w-3.5 cursor-pointer rounded border-slate-300 text-[#007AFF]"
-                    />
-                    <span>Pilih</span>
-                  </label>
+                <th className="w-[40px] px-2.5 py-2.5 text-center">
+                  <input
+                    type="checkbox"
+                    aria-label="Pilih semua di halaman ini"
+                    title="Pilih semua di halaman ini"
+                    checked={allVisibleSelected}
+                    ref={(el) => {
+                      if (el) el.indeterminate = someVisibleSelected && !allVisibleSelected;
+                    }}
+                    onChange={toggleVisiblePage}
+                    className="h-3.5 w-3.5 cursor-pointer rounded border-slate-300 text-[#007AFF]"
+                  />
                 </th>
-                <th className="px-3 py-2.5">Produk / Variasi / PO</th>
-                <th className="px-3 py-2.5" title={PROFIT_IMPACT_HELP}>Prioritas Profit</th>
-                <th className="px-3 py-2.5 text-right">Daily Demand</th>
-                <th className="px-3 py-2.5 text-right">Lead Time</th>
-                <th className="px-3 py-2.5 text-right">Safety Stock</th>
-                <th className="px-3 py-2.5 text-right">Reorder Point</th>
-                <th className="px-3 py-2.5 text-right">Projected Inv Pos</th>
-                <th className="px-3 py-2.5 text-right">Replenishment Qty</th>
-                <th className="px-3.5 py-2.5">Required Order Date</th>
+                <th className="w-[26%] px-2 py-2.5">Produk / Variasi / PO</th>
+                <th className="w-[21%] px-2 py-2.5" title={PROFIT_IMPACT_HELP}>Prioritas Profit</th>
+                <th className="w-[7%] px-1.5 py-2.5 text-right" title="Forecast Daily Demand">Demand</th>
+                <th className="w-[6%] px-1.5 py-2.5 text-right" title="Supplier Lead Time">Lead</th>
+                <th className="w-[6%] px-1.5 py-2.5 text-right" title="Recommended Safety Stock">Safety</th>
+                <th className="w-[7%] px-1.5 py-2.5 text-right" title="Calculated Reorder Point">ROP</th>
+                <th className="w-[7%] px-1.5 py-2.5 text-right" title="Projected Inventory Position">Proj. Pos</th>
+                <th className="w-[8%] px-1.5 py-2.5 text-right" title="Recommended Replenishment Quantity">Replenish</th>
+                <th className="w-[9%] px-2.5 py-2.5 text-right" title="Required Purchase Order Date">Order Date</th>
               </tr>
             </thead>
             <tbody className="divide-y" style={{ borderColor: isDark ? "#1E293B" : "#F1F5F9" }}>
-              {visibleSkus.map((s) => (
-                <tr key={s.variant_id} className={isDark ? "hover:bg-slate-800/40" : "hover:bg-blue-50/40"}>
-                  <td className="px-3 py-2.5">
+              {visibleSkus.map((s) => {
+                const parentKey = s.parent_sku?.trim().toLocaleLowerCase() ?? "";
+                const linkGroup = supplierProductLinkGroups.get(parentKey);
+                const rowLinks = visibleLinkOwnerIDs.has(s.variant_id) ? linkGroup?.urls ?? [] : [];
+                return (
+                <tr
+                  key={s.variant_id}
+                  className={cn(
+                    "transition-colors",
+                    selectedSet.has(s.variant_id)
+                      ? isDark ? "bg-blue-950/40 hover:bg-blue-950/60" : "bg-blue-50/80 hover:bg-blue-100/70"
+                      : isDark ? "hover:bg-slate-800/40" : "hover:bg-slate-50",
+                  )}
+                >
+                  <td className="px-2.5 py-2 text-center align-top pt-3">
                     <input
                       type="checkbox"
                       checked={selectedSet.has(s.variant_id)}
@@ -900,56 +2267,93 @@ function ReorderPointBody() {
                       className="h-3.5 w-3.5 cursor-pointer rounded border-slate-300 text-[#007AFF]"
                     />
                   </td>
-                  <td className="max-w-[240px] cursor-pointer px-3 py-2.5" onClick={() => openSKUDrawer(s)}>
-                    <div className="flex items-center gap-2">
-                      <ProductThumb src={s.image_url} alt={s.product_name} size={36} />
-                      <div className="min-w-0">
-                        <p className="truncate text-[10px] text-slate-500">{s.product_name}</p>
-                        <CopyableDemandValue label="SKU Induk" value={s.parent_sku || ""} />
-                        <CopyableDemandValue label="SKU Variasi" value={s.sku} />
-                        <CopyableDemandValue label="Nama Variasi" value={s.variant_name?.trim() || "Default"} />
-                        {getSupplierProductLinks(s, suppliers).map((url, index, links) => {
-                          const href = /^https?:\/\//i.test(url) ? url : `https://${url}`;
-                          return (
-                            <a
-                              key={`${url}-${index}`}
-                              href={href}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              title={`Buka link produk supplier: ${url}`}
-                              onClick={(event) => event.stopPropagation()}
-                              className="flex max-w-full items-center gap-1 text-[10px] font-semibold text-[#007AFF] hover:underline dark:text-blue-400"
-                            >
-                              <Link2 className="h-3 w-3 shrink-0" />
-                              <span className="truncate">Link Produk{links.length > 1 ? ` ${index + 1}` : ""}</span>
-                            </a>
-                          );
-                        })}
-                        <p className="text-[10px] text-slate-500">{s.incoming_stock > 0 ? `PO berjalan · ${s.incoming_stock} unit masuk` : "Tidak ada PO masuk"}</p>
+                  <td className="cursor-pointer px-2 py-2 align-top" onClick={() => openSKUDrawer(s)}>
+                    <div className="flex items-start gap-2">
+                      <ProductThumb src={s.image_url} alt={s.product_name} size={36} className="mt-0.5" />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1">
+                          <p className={cn("min-w-0 flex-1 truncate text-[11px] font-semibold", isDark ? "text-slate-100" : "text-slate-800")} title={s.product_name}>
+                            {s.product_name}
+                          </p>
+                          {rowLinks.length === 1 && (() => {
+                            const url = rowLinks[0];
+                            const href = /^https?:\/\//i.test(url) ? url : `https://${url}`;
+                            return (
+                              <a
+                                href={href}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title={`Link produk supplier · grup SKU Induk ${s.parent_sku || "—"}: ${url}`}
+                                aria-label={`Buka link produk supplier grup SKU Induk ${s.parent_sku || "—"}`}
+                                onClick={(event) => event.stopPropagation()}
+                                className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded text-[#007AFF] hover:bg-blue-500/10 dark:text-blue-400"
+                              >
+                                <Link2 className="h-3 w-3 shrink-0" />
+                              </a>
+                            );
+                          })()}
+                        </div>
+                        {rowLinks.length > 1 && (
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                            {rowLinks.map((url, index) => {
+                              const href = /^https?:\/\//i.test(url) ? url : `https://${url}`;
+                              return (
+                                <a
+                                  key={`${url}-${index}`}
+                                  href={href}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  title={`Link produk supplier · grup SKU Induk ${s.parent_sku || "—"}: ${url}`}
+                                  aria-label={`Buka link produk supplier grup SKU Induk ${s.parent_sku || "—"}, link ${index + 1}`}
+                                  onClick={(event) => event.stopPropagation()}
+                                  className="inline-flex items-center gap-0.5 rounded bg-blue-50 px-1 py-0.5 text-[9.5px] font-semibold text-[#007AFF] hover:bg-blue-100 dark:bg-blue-950/50 dark:text-blue-400"
+                                >
+                                  <Link2 className="h-2.5 w-2.5 shrink-0" />
+                                  <span>{index + 1}</span>
+                                </a>
+                              );
+                            })}
+                          </div>
+                        )}
+                        <CopyableDemandValue label="Induk" value={s.parent_sku || ""} />
+                        <CopyableDemandValue label="SKU" value={s.sku} />
+                        <p className="truncate text-[10px] text-slate-500">
+                          <span className="font-medium text-slate-600 dark:text-slate-300">{s.variant_name?.trim() || "Default"}</span>
+                          {" · "}
+                          {s.incoming_stock > 0 ? <span className="text-emerald-600 dark:text-emerald-400">PO +{s.incoming_stock}</span> : "PO 0"}
+                        </p>
                       </div>
                     </div>
                   </td>
-                  <td className="px-3 py-2.5">
-                    <ProfitImpact priority={s.profit_priority} impact={s.profit_impact} unitProfit={s.unit_profit} muted="text-slate-500" />
+                  <td className="px-2 py-2 align-top">
+                    <ProfitImpact
+                      priority={s.profit_priority}
+                      impact={s.profit_impact}
+                      unitProfit={s.unit_profit}
+                      marginPct={s.margin_pct}
+                      returnOnHppPct={s.return_on_hpp_pct}
+                      muted="text-slate-500"
+                    />
                     <StockInfo sku={s} />
                   </td>
-                  <td className="px-3 py-2.5 text-right tabular-nums">{s.forecast_daily_demand.toFixed(2)}/hr</td>
-                  <td className="px-3 py-2.5 text-right tabular-nums">{s.supplier_lead_time_days} hari</td>
-                  <td className="px-3 py-2.5 text-right tabular-nums">{s.recommended_safety_stock}</td>
-                  <td className="px-3 py-2.5 text-right font-bold tabular-nums">{s.calculated_reorder_point} unit</td>
-                  <td className="px-3 py-2.5 text-right font-semibold tabular-nums">
-                    {s.projected_inventory_position} unit
+                  <td className="px-1.5 py-2 text-right align-middle tabular-nums">{s.forecast_daily_demand.toFixed(2)}/hr</td>
+                  <td className="px-1.5 py-2 text-right align-middle tabular-nums">{s.supplier_lead_time_days}h</td>
+                  <td className="px-1.5 py-2 text-right align-middle tabular-nums">{s.recommended_safety_stock}</td>
+                  <td className="px-1.5 py-2 text-right align-middle font-bold tabular-nums">{s.calculated_reorder_point}</td>
+                  <td className="px-1.5 py-2 text-right align-middle font-semibold tabular-nums">
+                    {s.projected_inventory_position}
                   </td>
-                  <td className="px-3 py-2.5 text-right tabular-nums">
-                    {s.replenishment_needed ? (
-                      <span className="font-bold text-rose-600">+{s.recommended_order_qty} unit</span>
+                  <td className="px-1.5 py-2 text-right align-middle tabular-nums">
+                    {isReplenishmentNeeded(s) ? (
+                      <span className="font-bold text-rose-600">+{getDefaultReplenishmentQty(s)}</span>
                     ) : (
                       <span className="text-emerald-600">Cukup</span>
                     )}
                   </td>
-                  <td className="px-3.5 py-2.5 font-mono text-[11px]">{s.required_purchase_date}</td>
+                  <td className="px-2.5 py-2 text-right align-middle font-mono text-[10.5px] tabular-nums">{s.required_purchase_date}</td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -1510,15 +2914,17 @@ function StockInfo({
   const cover = days > 0 && days < 999 ? `cukup ${Math.round(days)} hari` : "";
   return (
     <div
-      className="mt-1 whitespace-nowrap text-[10.5px] tabular-nums text-slate-500"
+      className="mt-1 text-[10px] leading-snug tabular-nums text-slate-500"
       title={`Stok fisik ${s.on_hand_stock}, dipesan ${s.reserved_stock}, tersedia ${s.available_stock}${s.incoming_stock > 0 ? `, PO masuk ${s.incoming_stock}` : ""} · lead time ${lead} hari, safety stock ${s.recommended_safety_stock} unit`}
     >
-      <span className={cn("rounded px-1.5 py-0.5 font-bold", tone)}>{label}</span>
-      <p className="mt-0.5">
-        Stok {s.available_stock}
-        {cover && ` · ${cover}`} · lead time {lead} hari
-      </p>
-      {extra && <p className={tone.includes("rose") ? "text-rose-600" : "text-amber-700"}>{extra}</p>}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className={cn("inline-block rounded px-1.5 py-0.5 font-bold", tone)}>{label}</span>
+        <span>
+          Stok {s.available_stock}
+          {cover && ` · ${cover}`}
+        </span>
+      </div>
+      {extra && <p className={cn("mt-0.5", tone.includes("rose") ? "text-rose-600" : "text-amber-700")}>{extra}</p>}
     </div>
   );
 }

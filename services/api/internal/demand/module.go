@@ -53,7 +53,7 @@ func (m *Module) GetReport(ctx context.Context, merchantID string, f DemandFilte
 		return nil, err
 	}
 	rep := buildDemandReport(bundle)
-	economics, err := m.loadUnitEconomics(ctx, merchantID)
+	economics, err := m.loadUnitEconomics(ctx, merchantID, bundle.From, bundle.To, f.StoreID)
 	if err != nil {
 		return nil, err
 	}
@@ -438,6 +438,7 @@ func (m *Module) SendReplenishmentToProcure(
 	periodDays int,
 	horizonDays int,
 	notes string,
+	variantQuantities map[string]int,
 ) ([]ProcureReplenishmentItem, error) {
 	if len(variantIDs) == 0 {
 		return nil, fmt.Errorf("%w: pilih minimal 1 SKU untuk dikirim ke PROViO Procure", ErrInvalidInput)
@@ -456,6 +457,11 @@ func (m *Module) SendReplenishmentToProcure(
 			want[trimmed] = true
 		}
 	}
+	for id, qty := range variantQuantities {
+		if !want[strings.TrimSpace(id)] || qty <= 0 {
+			return nil, fmt.Errorf("%w: kuantitas replenishment tidak valid untuk SKU %s", ErrInvalidInput, id)
+		}
+	}
 
 	bundle, err := m.loadDemandDataBundle(ctx, merchantID, DemandFilter{Days: periodDays, HorizonDays: horizonDays})
 	if err != nil {
@@ -464,7 +470,7 @@ func (m *Module) SendReplenishmentToProcure(
 	// Guarantee explicitly selected variants (including 0-stock / 0-demand color/size variants) are never filtered out!
 	bundle.IncludeVariantIDs = want
 	rep := buildDemandReport(bundle)
-	economics, err := m.loadUnitEconomics(ctx, merchantID)
+	economics, err := m.loadUnitEconomics(ctx, merchantID, bundle.From, bundle.To, "")
 	if err != nil {
 		return nil, err
 	}
@@ -492,6 +498,9 @@ func (m *Module) SendReplenishmentToProcure(
 			}
 			if qty <= 0 {
 				qty = max(10, s.RecommendedSafetyStk)
+			}
+			if adjustedQty, ok := variantQuantities[s.VariantID]; ok {
+				qty = adjustedQty
 			}
 
 			var estStockout any
@@ -641,6 +650,14 @@ func (m *Module) RejectReplenishmentRequests(
 	if cleanReason == "" {
 		cleanReason = "Ditolak oleh tim pengadaan (PROViO Procure)"
 	}
+	// entity_id is varchar(100). Keep one stable identifier there for batch
+	// actions; the full set of affected IDs is retained in the audit payload.
+	auditEntityID := ""
+	if len(cleanReqs) > 0 {
+		auditEntityID = cleanReqs[0]
+	} else if len(cleanRecs) > 0 {
+		auditEntityID = cleanRecs[0]
+	}
 	var updated int
 	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `
@@ -665,7 +682,7 @@ func (m *Module) RejectReplenishmentRequests(
 		if updated == 0 {
 			return ErrNotFound
 		}
-		return m.recordAuditTx(ctx, tx, merchantID, actorID, "REPLENISHMENT_REJECTED", "replenishment_request", strings.Join(cleanReqs, ","), map[string]any{
+		return m.recordAuditTx(ctx, tx, merchantID, actorID, "REPLENISHMENT_REJECTED", "replenishment_request", auditEntityID, map[string]any{
 			"request_ids":        cleanReqs,
 			"recommendation_ids": cleanRecs,
 			"reason":             cleanReason,
@@ -691,7 +708,7 @@ func (m *Module) ListReplenishmentRequests(
 		st = ""
 	}
 
-	economics, err := m.loadUnitEconomics(ctx, merchantID)
+	economics, err := m.loadUnitEconomics(ctx, merchantID, time.Time{}, time.Time{}, "")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -782,6 +799,8 @@ func (m *Module) ListReplenishmentRequests(
 		}
 		u := economics[it.VariantID]
 		it.UnitProfit = u.perUnit()
+		it.MarginPct = u.marginPct()
+		it.ReturnOnHPPPct = u.returnOnHPPPct()
 		it.ProfitImpact = u.impact(it.ForecastDailyDemand, it.TargetHorizonDays, it.AvailableStock+it.IncomingStock)
 		items = append(items, it)
 

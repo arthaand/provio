@@ -41,6 +41,7 @@ func (h *financeHandlers) routes(
 	mux.Handle("GET /api/v1/finance/balance/movements", read(h.balanceMovements))
 
 	// 2. Cost Management (schema finance: finance.costs, finance.cost_categories, etc.)
+	mux.Handle("GET /api/v1/finance/parent-skus", read(h.searchParentSKUs))
 	mux.Handle("GET /api/v1/finance/costs/categories", read(h.costCategories))
 	mux.Handle("GET /api/v1/finance/costs/calculation-types", read(h.calculationTypes))
 	mux.Handle("GET /api/v1/finance/costs/cost-source-types", read(h.costSourceTypes))
@@ -260,6 +261,20 @@ func (h *financeHandlers) balanceMovements(w http.ResponseWriter, r *http.Reques
 }
 
 // ---- Cost Management (finance.costs) ---------------------------------------
+
+func (h *financeHandlers) searchParentSKUs(w http.ResponseWriter, r *http.Request) {
+	p, ok := requirePrincipal(w, r)
+	if !ok {
+		return
+	}
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	items, err := h.m.SearchParentSKUs(r.Context(), p.MerchantID, r.URL.Query().Get("q"), limit)
+	if err != nil {
+		h.writeErr(w, "parent-skus", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
 
 func (h *financeHandlers) costCategories(w http.ResponseWriter, r *http.Request) {
 	if h.insight == nil {

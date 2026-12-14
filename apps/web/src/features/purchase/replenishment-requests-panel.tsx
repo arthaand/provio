@@ -89,18 +89,23 @@ export function ReplenishmentRequestsPanel({ compact = false }: { compact?: bool
     enabled: statusTab !== "PENDING_PROCURE_REVIEW" && selectedStoreScope !== "NONE",
   });
 
-  const requests = replQuery.data?.requests ?? [];
-  const pendingRequests =
-    statusTab === "PENDING_PROCURE_REVIEW" ? requests : (pendingCountQuery.data?.requests ?? []);
+  const requests = useMemo(() => replQuery.data?.requests ?? [], [replQuery.data?.requests]);
+  const pendingRequests = useMemo(
+    () => (statusTab === "PENDING_PROCURE_REVIEW" ? requests : (pendingCountQuery.data?.requests ?? [])),
+    [statusTab, requests, pendingCountQuery.data?.requests],
+  );
 
   // Keep selection synced with currently available pending requests
   useEffect(() => {
     if (statusTab !== "PENDING_PROCURE_REVIEW") {
-      setSelectedIds([]);
+      setSelectedIds((prev) => (prev.length === 0 ? prev : []));
       return;
     }
     const valid = new Set(requests.map((r) => r.request_id));
-    setSelectedIds((prev) => prev.filter((id) => valid.has(id)));
+    setSelectedIds((prev) => {
+      const next = prev.filter((id) => valid.has(id));
+      return next.length === prev.length ? prev : next;
+    });
   }, [statusTab, requests]);
 
   // Close modals on Escape key
@@ -675,7 +680,14 @@ export function ReplenishmentRequestsPanel({ compact = false }: { compact?: bool
                         </div>
                       </td>
                       <td className="py-2.5 pr-3">
-                        <ProfitImpact priority={it.profit_priority} impact={it.profit_impact} unitProfit={it.unit_profit} muted="text-[#64748B]" />
+                        <ProfitImpact
+                          priority={it.profit_priority}
+                          impact={it.profit_impact}
+                          unitProfit={it.unit_profit}
+                          marginPct={it.margin_pct}
+                          returnOnHppPct={it.return_on_hpp_pct}
+                          muted="text-[#64748B]"
+                        />
                       </td>
                       <td className="py-2.5 pr-3 text-right tabular-nums">{formatNumber(it.available_stock)}</td>
                       <td className="py-2.5 pr-3 text-right text-[#64748B] tabular-nums">

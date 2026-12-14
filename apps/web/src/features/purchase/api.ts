@@ -34,7 +34,7 @@ export type Supplier = {
 export type SupplierInput = Omit<Supplier, "id" | "createdAt" | "updatedAt">;
 
 /** A supplier's product page and the master product (parent SKU) it is for. */
-export type ProductLink = { url: string; parentSku: string; productName?: string };
+export type ProductLink = { url: string; parentSku: string; productName?: string; productImageUrl?: string };
 
 /** A master product found by parent SKU or name (GET /purchase/parent-skus). */
 export type ParentSKU = { sku: string; name: string; imageUrl: string };
@@ -51,9 +51,13 @@ export type PurchaseOrderStatus =
 export type PurchaseOrderLine = {
   id: string;
   variantId: string;
+  parentSku?: string;
+  parentImageUrl?: string;
   sku: string;
   productName: string;
   variantName: string;
+  imageUrl?: string;
+  productLinks?: string[];
   barcode: string;
   orderedQty: number;
   acceptedQty: number;

@@ -34,6 +34,14 @@ const MODULES: { module: ApprovalModule; title: string; href: string; what: stri
     off: "Selisih langsung diposting ke stok saat hasil hitung diajukan.",
   },
   {
+    module: "STOCK_ADJUSTMENT",
+    title: "Stock Adjustment & Write-Off",
+    href: "/stock-adjustment",
+    what: "Koreksi stok, kerusakan, dan penghapusan buku diposting ke stok & channel setelah disetujui.",
+    on: "Pengajuan adjustment menunggu persetujuan sebelum diposting ke ledger & disinkronkan ke channel.",
+    off: "Adjustment langsung diposting ke ledger & disinkronkan ke channel saat diajukan.",
+  },
+  {
     module: "RECONCILIATION",
     title: "Rekonsiliasi Stok",
     href: "/reconciliation",

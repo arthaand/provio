@@ -236,16 +236,17 @@ func (h *demandHandlers) sendReplenishment(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	var body struct {
-		VariantIDs  []string `json:"variant_ids"`
-		PeriodDays  int      `json:"period_days"`
-		HorizonDays int      `json:"horizon_days"`
-		Notes       string   `json:"notes"`
+		VariantIDs        []string       `json:"variant_ids"`
+		VariantQuantities map[string]int `json:"variant_quantities"`
+		PeriodDays        int            `json:"period_days"`
+		HorizonDays       int            `json:"horizon_days"`
+		Notes             string         `json:"notes"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2<<20)).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_json", "Payload JSON tidak valid")
 		return
 	}
-	_, err := h.m.SendReplenishmentToProcure(r.Context(), p.MerchantID, p.UserID, body.VariantIDs, body.PeriodDays, body.HorizonDays, body.Notes)
+	_, err := h.m.SendReplenishmentToProcure(r.Context(), p.MerchantID, p.UserID, body.VariantIDs, body.PeriodDays, body.HorizonDays, body.Notes, body.VariantQuantities)
 	if err != nil {
 		writeDemandErr(w, err)
 		return

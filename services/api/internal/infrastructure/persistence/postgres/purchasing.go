@@ -171,27 +171,44 @@ func checkParentSKUs(ctx context.Context, tx pgx.Tx, merchantID string, links []
 	return nil
 }
 
-// withProductNames fills the name of each link's master product.
+// withProductNames fills the name and image of each link's master product.
 func (s *PurchasingStore) withProductNames(ctx context.Context, merchantID string, sp *purchasing.Supplier) {
+	s.withSupplierProductDetails(ctx, merchantID, []*purchasing.Supplier{sp})
+}
+
+func (s *PurchasingStore) withSupplierProductDetails(ctx context.Context, merchantID string, suppliers []*purchasing.Supplier) {
 	var skus []string
-	for _, l := range sp.ProductLinkDetails {
-		if l.ParentSKU != "" {
-			skus = append(skus, l.ParentSKU)
+	for _, supplier := range suppliers {
+		for _, l := range supplier.ProductLinkDetails {
+			if l.ParentSKU != "" {
+				skus = append(skus, l.ParentSKU)
+			}
 		}
 	}
 	if len(skus) == 0 {
 		return
 	}
-	rows, err := s.pool.Query(ctx, `SELECT LOWER(internal_sku), name FROM sentrix.products WHERE merchant_id = $1 AND LOWER(internal_sku) = ANY($2::text[])`,
+	rows, err := s.pool.Query(ctx, `SELECT LOWER(internal_sku), name, COALESCE(image_url, '') FROM sentrix.products WHERE merchant_id = $1 AND LOWER(internal_sku) = ANY($2::text[])`,
 		merchantID, lowerAll(skus))
 	if err != nil {
 		return
 	}
-	names := map[string]string{}
-	var sku, name string
-	_, _ = pgx.ForEachRow(rows, []any{&sku, &name}, func() error { names[sku] = name; return nil })
-	for i := range sp.ProductLinkDetails {
-		sp.ProductLinkDetails[i].ProductName = names[strings.ToLower(sp.ProductLinkDetails[i].ParentSKU)]
+	type productDetails struct {
+		name     string
+		imageURL string
+	}
+	products := map[string]productDetails{}
+	var sku, name, imageURL string
+	_, _ = pgx.ForEachRow(rows, []any{&sku, &name, &imageURL}, func() error {
+		products[sku] = productDetails{name: name, imageURL: imageURL}
+		return nil
+	})
+	for _, supplier := range suppliers {
+		for i := range supplier.ProductLinkDetails {
+			product := products[strings.ToLower(supplier.ProductLinkDetails[i].ParentSKU)]
+			supplier.ProductLinkDetails[i].ProductName = product.name
+			supplier.ProductLinkDetails[i].ProductImageURL = product.imageURL
+		}
 	}
 }
 
@@ -238,7 +255,16 @@ func (s *PurchasingStore) ListSuppliers(ctx context.Context, merchantID string) 
 		}
 		out = append(out, sp)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	refs := make([]*purchasing.Supplier, len(out))
+	for i := range out {
+		refs[i] = &out[i]
+	}
+	s.withSupplierProductDetails(ctx, merchantID, refs)
+	return out, nil
 }
 
 func (s *PurchasingStore) GetSupplier(ctx context.Context, merchantID, id string) (purchasing.Supplier, error) {
@@ -399,11 +425,24 @@ func (s *PurchasingStore) poItems(ctx context.Context, merchantID string, poIDs 
 		return out, nil
 	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT i.po_id::text, i.id::text, i.variant_id::text, i.sku, COALESCE(p.name, ''),
-		       COALESCE(NULLIF(v.variant_name, ''), v.attributes->>'variation', ''), COALESCE(v.barcode, ''),
+		SELECT i.po_id::text, i.id::text, i.variant_id::text, COALESCE(p.internal_sku, ''),
+		       COALESCE(NULLIF(p.image_url, ''), (
+		           SELECT cp.image_url FROM channel_products cp
+		           WHERE cp.merchant_id = i.merchant_id AND cp.master_product_id = p.id AND NULLIF(cp.image_url, '') IS NOT NULL
+		           LIMIT 1), NULLIF(v.image_url, ''), ''),
+		       i.sku, COALESCE(p.name, ''),
+		       COALESCE(NULLIF(v.variant_name, ''), v.attributes->>'variation', ''),
+		       COALESCE(NULLIF(v.image_url, ''), NULLIF(p.image_url, ''), (
+		           SELECT cp.image_url FROM channel_products cp
+		           WHERE cp.merchant_id = i.merchant_id AND cp.master_product_id = p.id AND NULLIF(cp.image_url, '') IS NOT NULL
+		           LIMIT 1), ''),
+		       COALESCE(v.barcode, ''),
 		       i.ordered_qty, i.accepted_qty, i.damaged_qty, i.rejected_qty, i.outstanding_qty,
-		       i.unit_cost::float8, i.line_total::float8
+		       i.unit_cost::float8, i.line_total::float8,
+		       COALESCE(sup.product_links, '[]'::jsonb), COALESCE(sup.website, '')
 		FROM purchase_order_items i
+		JOIN purchase_orders po ON po.id = i.po_id AND po.merchant_id = i.merchant_id
+		JOIN suppliers sup ON sup.id = po.supplier_id AND sup.merchant_id = po.merchant_id
 		JOIN product_variants v ON v.id = i.variant_id AND v.merchant_id = i.merchant_id
 		LEFT JOIN products p ON p.id = v.product_id AND p.merchant_id = v.merchant_id
 		WHERE i.merchant_id = $1 AND i.po_id::text = ANY($2)
@@ -412,17 +451,89 @@ func (s *PurchasingStore) poItems(ctx context.Context, merchantID string, poIDs 
 		return nil, fmt.Errorf("query po items: %w", err)
 	}
 	defer rows.Close()
+
+	// Also index links across all suppliers of the merchant by parent_sku so if a
+	// product link was saved on another supplier record, we can still resolve it.
+	allSupplierLinks := map[string][]string{}
+	if linkRows, err := s.pool.Query(ctx, `SELECT COALESCE(product_links, '[]'::jsonb) FROM suppliers WHERE merchant_id = $1 AND product_links IS NOT NULL`, merchantID); err == nil {
+		for linkRows.Next() {
+			var raw []byte
+			if linkRows.Scan(&raw) == nil {
+				_, details := parseSupplierLinks(raw)
+				for _, d := range details {
+					k := strings.ToLower(strings.TrimSpace(d.ParentSKU))
+					u := strings.TrimSpace(d.URL)
+					if k != "" && u != "" {
+						allSupplierLinks[k] = appendUniqueStrings(allSupplierLinks[k], u)
+					}
+				}
+			}
+		}
+		linkRows.Close()
+	}
+
 	for rows.Next() {
-		var poID string
+		var poID, supWebsite string
+		var rawSupLinks []byte
 		var l purchasing.POLine
-		if err := rows.Scan(&poID, &l.ID, &l.VariantID, &l.SKU, &l.ProductName, &l.VariantName, &l.Barcode,
+		if err := rows.Scan(&poID, &l.ID, &l.VariantID, &l.ParentSKU, &l.ParentImageURL, &l.SKU, &l.ProductName, &l.VariantName, &l.ImageURL, &l.Barcode,
 			&l.OrderedQty, &l.AcceptedQty, &l.DamagedQty, &l.RejectedQty, &l.OutstandingQty,
-			&l.UnitCost, &l.LineTotal); err != nil {
+			&l.UnitCost, &l.LineTotal, &rawSupLinks, &supWebsite); err != nil {
 			return nil, fmt.Errorf("scan po item: %w", err)
 		}
+		l.ProductLinks = resolvePOLineProductLinks(l.ParentSKU, l.SKU, rawSupLinks, allSupplierLinks, supWebsite)
 		out[poID] = append(out[poID], l)
 	}
 	return out, rows.Err()
+}
+
+func appendUniqueStrings(list []string, val string) []string {
+	for _, existing := range list {
+		if strings.EqualFold(existing, val) {
+			return list
+		}
+	}
+	return append(list, val)
+}
+
+func resolvePOLineProductLinks(parentSKU, sku string, rawSupLinks []byte, allByParent map[string][]string, supWebsite string) []string {
+	parentKey := strings.ToLower(strings.TrimSpace(parentSKU))
+	skuKey := strings.ToLower(strings.TrimSpace(sku))
+	_, details := parseSupplierLinks(rawSupLinks)
+
+	var out []string
+	// 1. Exact ParentSKU / SKU match on the PO's supplier
+	for _, d := range details {
+		k := strings.ToLower(strings.TrimSpace(d.ParentSKU))
+		u := strings.TrimSpace(d.URL)
+		if k == "" || u == "" {
+			continue
+		}
+		if (parentKey != "" && k == parentKey) || k == skuKey || strings.HasPrefix(skuKey, k+"-") {
+			out = appendUniqueStrings(out, u)
+		}
+	}
+	if len(out) > 0 {
+		return out
+	}
+	// 2. Exact ParentSKU match registered on any supplier of the merchant
+	if parentKey != "" && len(allByParent[parentKey]) > 0 {
+		return append([]string{}, allByParent[parentKey]...)
+	}
+	// 3. Unmapped product links on the PO's supplier
+	for _, d := range details {
+		if strings.TrimSpace(d.ParentSKU) == "" && strings.TrimSpace(d.URL) != "" {
+			out = appendUniqueStrings(out, strings.TrimSpace(d.URL))
+		}
+	}
+	if len(out) > 0 {
+		return out
+	}
+	// 4. Supplier store website URL when no product-specific link is registered yet
+	if w := strings.TrimSpace(supWebsite); w != "" {
+		return []string{w}
+	}
+	return []string{}
 }
 
 var poEventLabels = map[string]string{

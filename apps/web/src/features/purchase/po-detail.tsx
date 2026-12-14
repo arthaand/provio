@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, Edit3, Paperclip, Send, Truck, XCircle } from "lucide-react";
+import { CheckCircle2, Edit3, ExternalLink, FileDown, Loader2, Paperclip, Send, Truck, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -11,10 +11,12 @@ import {
   useGoodsReceivings,
   usePurchaseMutations,
   usePurchaseOrder,
+  useSupplier,
   type PurchaseOrder,
   type PurchaseOrderAction,
 } from "@/features/purchase/api";
-import { BackLink, ErrorBanner, FormSection, LoadingCard, primaryBtn, secondaryBtn } from "@/features/purchase/ui";
+import { downloadPurchaseOrderPDF, resolvePOItemProductLinks } from "@/features/purchase/po-pdf";
+import { BackLink, ErrorBanner, FormSection, LoadingCard, ProductThumb, primaryBtn, secondaryBtn } from "@/features/purchase/ui";
 import { POAdditionalCosts } from "@/features/purchase/po-additional-costs";
 import { approvalRequired, useApprovalPolicy } from "@/features/settings/approval-api";
 import { errorMessage } from "@/lib/api/client";
@@ -54,6 +56,7 @@ export function PurchaseOrderDetailView({ poId }: { poId: string }) {
   const me = useSession();
   const canWrite = useCan("inventory:write");
   const poQuery = usePurchaseOrder(poId);
+  const supplierQuery = useSupplier(poQuery.data?.supplierId);
   const receivingsQuery = useGoodsReceivings();
   const { purchaseOrderAction } = usePurchaseMutations();
   const poPolicy = useApprovalPolicy("PURCHASE_ORDER");
@@ -62,6 +65,7 @@ export function PurchaseOrderDetailView({ poId }: { poId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<PurchaseOrderAction | null>(null);
   const [busy, setBusy] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
 
   if (poQuery.isLoading) return <LoadingCard text="Memuat Purchase Order..." />;
   if (poQuery.isError || !poQuery.data) {
@@ -119,8 +123,28 @@ export function PurchaseOrderDetailView({ poId }: { poId: string }) {
       )}
       <ErrorBanner message={error} />
 
-      {canWrite && (
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          disabled={exportingPdf}
+          onClick={async () => {
+            setExportingPdf(true);
+            setError(null);
+            try {
+              await downloadPurchaseOrderPDF(po, supplierQuery.data);
+            } catch (err) {
+              setError(`Gagal mengunduh PDF: ${errorMessage(err)}`);
+            } finally {
+              setExportingPdf(false);
+            }
+          }}
+          className={secondaryBtn}
+        >
+          {exportingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
+          <span>{exportingPdf ? "Menyiapkan PDF..." : "Unduh PDF"}</span>
+        </button>
+        {canWrite && (
+          <>
           {PO_EDITABLE.includes(po.status) && (
             <Link href={`/purchase/orders/${po.id}/edit`} className={secondaryBtn}>
               <Edit3 className="h-4 w-4" />
@@ -173,8 +197,9 @@ export function PurchaseOrderDetailView({ poId }: { poId: string }) {
               Anda pembuat PO ini; persetujuan harus dilakukan user lain (dual control).
             </span>
           )}
-        </div>
-      )}
+          </>
+        )}
+      </div>
 
       <div className="grid gap-5 lg:grid-cols-3">
         <FormSection title="Informasi PO">
@@ -287,12 +312,34 @@ export function PurchaseOrderDetailView({ poId }: { poId: string }) {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#F1F5F9]">
-              {po.items.map((it) => (
+              {po.items.map((it) => {
+                const links = resolvePOItemProductLinks(it, supplierQuery.data);
+                return (
                 <tr key={it.id}>
-                  <td className="px-3 py-2">
-                    <p className="font-mono font-bold text-[#007AFF]">{it.sku}</p>
-                    <p className="text-[#0F172A]">{it.productName}</p>
-                    {it.variantName && <p className="text-[11px] text-[#64748B]">Variasi: {it.variantName}</p>}
+                  <td className="px-3 py-2.5">
+                    <div className="flex items-center gap-3">
+                      <ProductThumb src={it.imageUrl} alt={it.productName || it.sku} size={44} />
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="font-mono font-bold text-[#007AFF]">{it.sku}</p>
+                          {links.map((url, idx) => (
+                            <a
+                              key={`${url}-${idx}`}
+                              href={url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title={url}
+                              className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[10.5px] font-semibold text-[#007AFF] hover:bg-blue-100"
+                            >
+                              <ExternalLink className="h-3 w-3 shrink-0" />
+                              <span>Link Produk{links.length > 1 ? ` ${idx + 1}` : ""}</span>
+                            </a>
+                          ))}
+                        </div>
+                        <p className="text-[#0F172A]">{it.productName}</p>
+                        {it.variantName && <p className="text-[11px] text-[#64748B]">Variasi: {it.variantName}</p>}
+                      </div>
+                    </div>
                   </td>
                   <td className="px-3 py-2 text-right font-semibold">{formatNumber(it.orderedQty)}</td>
                   <td className="px-3 py-2 text-right font-semibold text-[#059669]">{formatNumber(it.acceptedQty)}</td>
@@ -302,7 +349,8 @@ export function PurchaseOrderDetailView({ poId }: { poId: string }) {
                   <td className="px-3 py-2 text-right">{formatIDR(it.unitCost)}</td>
                   <td className="px-3 py-2 text-right font-bold">{formatIDR(it.lineTotal)}</td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

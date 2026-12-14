@@ -307,7 +307,7 @@ export default function FinanceOverviewPage() {
   const me = useSession();
   const queryClient = useQueryClient();
   const { activeStore, selectedStoreScope, setSelectedStoreScope, visibleStores, canViewAllStores } = useSellerStores();
-  const [dateRange, setDateRange] = useState<DateRangeValue>("LAST_30_DAYS");
+  const [dateRange, setDateRange] = useState<DateRangeValue>("TODAY");
   const dateRangeStorageKey = `provio_finance_date_range:${me.user_id}`;
   const bounds = useMemo(() => dateRangeBounds(dateRange), [dateRange]);
 

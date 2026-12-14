@@ -1,6 +1,6 @@
 "use client";
 
-import { Edit3, Eye, Plus, Truck } from "lucide-react";
+import { Edit3, Eye, FileDown, Loader2, Plus, Truck } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -11,9 +11,10 @@ import {
   EnterpriseStatusBadge,
   type TableColumn,
 } from "@/components/enterprise/enterprise-ui";
-import { PO_EDITABLE, PO_RECEIVABLE, usePurchaseOrders, type PurchaseOrder } from "@/features/purchase/api";
+import { PO_EDITABLE, PO_RECEIVABLE, usePurchaseOrders, useSuppliers, type PurchaseOrder } from "@/features/purchase/api";
+import { downloadPurchaseOrderPDF } from "@/features/purchase/po-pdf";
 import { ReplenishmentRequestsPanel } from "@/features/purchase/replenishment-requests-panel";
-import { ErrorBanner } from "@/features/purchase/ui";
+import { ErrorBanner, ProductThumb } from "@/features/purchase/ui";
 import { errorMessage } from "@/lib/api/client";
 import { useCan } from "@/lib/auth/session";
 import { formatIDR, formatIDRCompact } from "@/lib/enterprise/mock-data";
@@ -39,6 +40,25 @@ export function PurchaseOrderListView() {
   const canWrite = useCan("inventory:write");
   const { activeStore, visibleStores, canViewAllStores, selectedStoreScope } = useSellerStores();
   const ordersQuery = usePurchaseOrders();
+  const suppliersQuery = useSuppliers();
+  const supplierById = useMemo(
+    () => new Map((suppliersQuery.data ?? []).map((s) => [s.id, s])),
+    [suppliersQuery.data],
+  );
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [pdfError, setPdfError] = useState<string | null>(null);
+
+  async function handleDownloadPDF(po: PurchaseOrder) {
+    setDownloadingId(po.id);
+    setPdfError(null);
+    try {
+      await downloadPurchaseOrderPDF(po, supplierById.get(po.supplierId));
+    } catch (err) {
+      setPdfError(`Gagal mengunduh PDF ${po.poNumber}: ${errorMessage(err)}`);
+    } finally {
+      setDownloadingId((cur) => (cur === po.id ? null : cur));
+    }
+  }
   const orders = useMemo(() => {
     if (selectedStoreScope === "NONE") return [];
     const all = ordersQuery.data ?? [];
@@ -124,12 +144,58 @@ export function PurchaseOrderListView() {
       render: (r) => {
         const ordered = r.items.reduce((s, i) => s + i.orderedQty, 0);
         const accepted = r.items.reduce((s, i) => s + i.acceptedQty, 0);
+        const parentGroups = new Map<string, { key: string; parentSku: string; productName: string; imageUrl?: string; variantCount: number }>();
+        for (const it of r.items) {
+          const p = it.parentSku?.trim();
+          const key = p ? p.toLowerCase() : `name:${(it.productName || it.sku).trim().toLowerCase()}`;
+          const img = it.parentImageUrl || it.imageUrl;
+          const existing = parentGroups.get(key);
+          if (!existing) {
+            parentGroups.set(key, {
+              key,
+              parentSku: p || it.sku,
+              productName: it.productName,
+              imageUrl: img,
+              variantCount: 1,
+            });
+          } else {
+            existing.variantCount += 1;
+            if (!existing.imageUrl && img) existing.imageUrl = img;
+          }
+        }
+        const parentSkuCount = parentGroups.size;
+        const parentImages = Array.from(parentGroups.values()).filter((g) => g.imageUrl);
+        const previewImages = parentImages.slice(0, 4);
+        const extraImages = Math.max(0, parentImages.length - 4);
         return (
-          <div>
-            <p className="font-bold text-[#0F172A]">{formatNumber(ordered)} unit</p>
-            <p className="text-[11px] text-[#64748B]">
-              {r.items.length} SKU · Diterima {formatNumber(accepted)}
-            </p>
+          <div className="inline-flex items-center justify-end gap-2.5">
+            {previewImages.length > 0 && (
+              <div className="flex shrink-0 items-center gap-1" aria-label={`Gambar SKU Induk ${r.poNumber}`}>
+                {previewImages.map((g) => (
+                  <span
+                    key={g.key}
+                    title={`${g.parentSku} — ${g.productName} (${g.variantCount} variasi)`}
+                    className="inline-flex"
+                  >
+                    <ProductThumb src={g.imageUrl} alt={g.productName || g.parentSku} size={32} />
+                  </span>
+                ))}
+                {extraImages > 0 && (
+                  <span
+                    title={`+${extraImages} SKU Induk lainnya`}
+                    className="inline-flex h-8 min-w-7 items-center justify-center rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-1.5 text-[10.5px] font-bold text-[#64748B] tabular-nums"
+                  >
+                    +{extraImages}
+                  </span>
+                )}
+              </div>
+            )}
+            <div className="text-right">
+              <p className="font-bold text-[#0F172A] tabular-nums">{formatNumber(ordered)} unit</p>
+              <p className="text-[11px] text-[#64748B] tabular-nums">
+                {formatNumber(parentSkuCount)} SKU Induk · {formatNumber(r.items.length)} SKU · Diterima {formatNumber(accepted)}
+              </p>
+            </div>
           </div>
         );
       },
@@ -162,6 +228,17 @@ export function PurchaseOrderListView() {
       align: "right",
       render: (r) => (
         <div className="inline-flex flex-wrap items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
+          <button
+            type="button"
+            disabled={downloadingId === r.id}
+            onClick={() => void handleDownloadPDF(r)}
+            title={`Unduh PDF ${r.poNumber}`}
+            aria-label={`Unduh PDF ${r.poNumber}`}
+            className={`${linkBtn} cursor-pointer disabled:cursor-wait disabled:opacity-60`}
+          >
+            {downloadingId === r.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileDown className="h-3 w-3" />}
+            <span>PDF</span>
+          </button>
           <Link href={`/purchase/orders/${r.id}`} className={linkBtn}>
             <Eye className="h-3 w-3" />
             <span>Detail</span>
@@ -215,7 +292,7 @@ export function PurchaseOrderListView() {
           </button>
         </div>
       )}
-      <ErrorBanner message={ordersQuery.isError ? errorMessage(ordersQuery.error) : null} />
+      <ErrorBanner message={ordersQuery.isError ? errorMessage(ordersQuery.error) : pdfError} />
 
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-5">
         <EnterpriseKpiCard label="Total PO" value={formatNumber(orders.length)} />

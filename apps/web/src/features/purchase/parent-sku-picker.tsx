@@ -12,12 +12,14 @@ import { cn } from "@/lib/utils/format";
 export function ParentSkuPicker({
   value,
   productName,
+  productImageUrl,
   onChange,
   ariaLabel,
 }: {
   value: string;
   productName?: string;
-  onChange: (sku: string, name?: string) => void;
+  productImageUrl?: string;
+  onChange: (sku: string, name?: string, imageUrl?: string) => void;
   ariaLabel: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -54,7 +56,7 @@ export function ParentSkuPicker({
   }, [open]);
 
   const pick = (p: ParentSKU) => {
-    onChange(p.sku, p.name);
+    onChange(p.sku, p.name, p.imageUrl);
     setOpen(false);
     setQuery("");
   };
@@ -63,7 +65,12 @@ export function ParentSkuPicker({
     <div ref={box} className="relative min-w-0">
       {value && !open ? (
         <div className="flex h-9 items-center gap-2 rounded-lg border border-[#BFDBFE] bg-[#F5FAFF] px-2.5">
-          <Package className="h-4 w-4 shrink-0 text-[#007AFF]" />
+          {productImageUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element -- master product images can use external hosts
+            <img src={productImageUrl} alt="" width={28} height={28} className="h-7 w-7 shrink-0 rounded-md object-cover" />
+          ) : (
+            <Package className="h-4 w-4 shrink-0 text-[#007AFF]" />
+          )}
           <button
             type="button"
             onClick={() => setOpen(true)}
@@ -73,7 +80,7 @@ export function ParentSkuPicker({
             <span className="font-mono font-semibold text-[#0F172A]">{value}</span>
             {productName && <span className="text-[#64748B]"> · {productName}</span>}
           </button>
-          <button type="button" onClick={() => onChange("", "")} aria-label="Hapus SKU induk" className="rounded p-0.5 text-[#94A3B8] hover:text-[#DC2626]">
+          <button type="button" onClick={() => onChange("", "", "")} aria-label="Hapus SKU induk" className="rounded p-0.5 text-[#94A3B8] hover:text-[#DC2626]">
             <X className="h-3.5 w-3.5" />
           </button>
         </div>

@@ -7,6 +7,7 @@ import {
   Coins,
   Edit3,
   Layers,
+  Package,
   Plus,
   Receipt,
   Search,
@@ -14,6 +15,7 @@ import {
   Store,
   Trash2,
   Wallet,
+  X,
 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -32,6 +34,14 @@ import { cn, formatNumber } from "@/lib/utils/format";
 
 type Lookup = { id: number; name: string; code?: string };
 
+type ParentSKUOption = {
+  product_id: string;
+  parent_sku: string;
+  name: string;
+  image_url: string;
+  variant_count: number;
+};
+
 type Cost = {
   id: number;
   name: string;
@@ -43,6 +53,7 @@ type Cost = {
   cost_source_type_name: string | null;
   value: number;
   value_type: "amount" | "percentage";
+  target_parent_skus?: string[];
   seller_store_id: string | null;
   store_code: string | null;
   store_name: string | null;
@@ -60,6 +71,8 @@ type Draft = {
   calc: CalcCode;
   source_id: number | "";
   value: string;
+  sku_scope: "ALL" | "SELECTED";
+  target_parent_skus: string[];
   notes: string;
   is_active: boolean;
 };
@@ -171,9 +184,15 @@ const emptyDraft = (): Draft => ({
   calc: "PER_ORDER",
   source_id: "",
   value: "",
+  sku_scope: "ALL",
+  target_parent_skus: [],
   notes: "",
   is_active: true,
 });
+
+function isPackagingCategoryName(name?: string | null): boolean {
+  return /pengemasan|packing/i.test(name ?? "");
+}
 
 export default function FinanceCostManagementPage() {
   const { authFetch, storeId, storeName } = useAuth();
@@ -194,6 +213,10 @@ export default function FinanceCostManagementPage() {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Cost | null>(null);
+  const [skuQuery, setSkuQuery] = useState("");
+  const [skuOptions, setSkuOptions] = useState<ParentSKUOption[]>([]);
+  const [skuImages, setSkuImages] = useState<Record<string, string>>({});
+  const [skuLoading, setSkuLoading] = useState(false);
 
   const load = useCallback(async () => {
     const last30 = dateRangeBounds("LAST_30_DAYS");
@@ -239,6 +262,51 @@ export default function FinanceCostManagementPage() {
     void load();
   }, [load]);
 
+  const draftCategoryName = useMemo(() => {
+    if (!draft || draft.category_id === "") return "";
+    return categories.find((c) => c.id === Number(draft.category_id))?.name ?? "";
+  }, [draft, categories]);
+
+  const showSkuScopeOption = Boolean(
+    draft && (isPackagingCategoryName(draftCategoryName) || draft.target_parent_skus.length > 0),
+  );
+
+  useEffect(() => {
+    if (!draft || !showSkuScopeOption || draft.sku_scope !== "SELECTED") return;
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      setSkuLoading(true);
+      try {
+        const res = await authFetch(
+          `/api/v1/finance/parent-skus?q=${encodeURIComponent(skuQuery.trim())}&limit=30`,
+        );
+        if (!res.ok) return;
+        const body = await res.json();
+        if (!cancelled) {
+          const items: ParentSKUOption[] = Array.isArray(body?.items) ? body.items : [];
+          setSkuOptions(items);
+          setSkuImages((prev) => {
+            const next = { ...prev };
+            for (const item of items) {
+              if (item.image_url) {
+                next[item.parent_sku.toUpperCase()] = item.image_url;
+              }
+            }
+            return next;
+          });
+        }
+      } catch {
+        // ignore transient search error
+      } finally {
+        if (!cancelled) setSkuLoading(false);
+      }
+    }, 180);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [authFetch, draft, showSkuScopeOption, skuQuery]);
+
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
     return costs
@@ -248,7 +316,8 @@ export default function FinanceCostManagementPage() {
           !q ||
           c.name.toLowerCase().includes(q) ||
           c.category_name.toLowerCase().includes(q) ||
-          (c.notes ?? "").toLowerCase().includes(q),
+          (c.notes ?? "").toLowerCase().includes(q) ||
+          (c.target_parent_skus ?? []).some((sku) => sku.toLowerCase().includes(q)),
       );
   }, [costs, search, categoryFilter]);
 
@@ -298,7 +367,9 @@ export default function FinanceCostManagementPage() {
       return;
     }
     setFormError(null);
+    setSkuQuery("");
     const pctValue = c.value_type === "percentage";
+    const targetSkus = Array.isArray(c.target_parent_skus) ? c.target_parent_skus : [];
     setDraft({
       id: c.id,
       name: c.name,
@@ -306,6 +377,8 @@ export default function FinanceCostManagementPage() {
       calc: calcCode(c, calcs),
       source_id: c.cost_source_type_id ?? "",
       value: String(pctValue ? (c.value > 1 ? c.value : Math.round(c.value * 10000) / 100) : c.value),
+      sku_scope: targetSkus.length > 0 ? "SELECTED" : "ALL",
+      target_parent_skus: targetSkus,
       notes: c.notes ?? "",
       is_active: c.is_active,
     });
@@ -321,6 +394,11 @@ export default function FinanceCostManagementPage() {
     if (isPct && value > 100) return setFormError("Persentase maksimal 100%.");
     const calcId = calcs.find((x) => x.code === draft.calc)?.id;
     if (!calcId) return setFormError("Jenis perhitungan tidak ditemukan.");
+    const scopedSkus =
+      showSkuScopeOption && draft.sku_scope === "SELECTED" ? draft.target_parent_skus : [];
+    if (showSkuScopeOption && draft.sku_scope === "SELECTED" && scopedSkus.length === 0) {
+      return setFormError("Pilih minimal satu SKU Induk atau ubah pembebanan ke Semua Produk.");
+    }
 
     setSaving(true);
     setFormError(null);
@@ -331,6 +409,7 @@ export default function FinanceCostManagementPage() {
       cost_source_type_id: draft.source_id === "" ? null : Number(draft.source_id),
       value: isPct ? value / 100 : value,
       value_type: isPct ? "percentage" : "amount",
+      target_parent_skus: scopedSkus,
       notes: draft.notes.trim(),
       is_active: draft.is_active,
     };
@@ -367,6 +446,7 @@ export default function FinanceCostManagementPage() {
         cost_source_type_id: c.cost_source_type_id,
         value: c.value,
         value_type: c.value_type,
+        target_parent_skus: c.target_parent_skus ?? [],
         notes: c.notes ?? "",
         is_active: !c.is_active,
       }),
@@ -699,6 +779,27 @@ export default function FinanceCostManagementPage() {
                           {c.cost_source_type_name || "Biaya Internal"}
                           {c.notes ? ` · ${c.notes}` : ""}
                         </p>
+                        {c.target_parent_skus && c.target_parent_skus.length > 0 && (
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                            <span className="inline-flex items-center gap-1 rounded-md border border-[#A7F3D0] bg-[#ECFDF5] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#065F46]">
+                              <Package className="h-3 w-3" />
+                              SKU Induk:
+                            </span>
+                            {c.target_parent_skus.slice(0, 3).map((sku) => (
+                              <span
+                                key={sku}
+                                className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-[#334155]"
+                              >
+                                {sku}
+                              </span>
+                            ))}
+                            {c.target_parent_skus.length > 3 && (
+                              <span className="rounded-md bg-[#F1F5F9] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#64748B]">
+                                +{c.target_parent_skus.length - 3} lainnya
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-3.5">
                         <span className="inline-flex items-center gap-1 rounded-lg bg-[#F1F5F9] px-2 py-0.5 text-[11px] font-semibold text-[#334155]">
@@ -725,7 +826,14 @@ export default function FinanceCostManagementPage() {
                         {valueText(c)}
                       </td>
                       <td className="px-4 py-3.5 text-right font-mono">
-                        {amount !== null && c.is_active ? (
+                        {c.target_parent_skus && c.target_parent_skus.length > 0 ? (
+                          <span
+                            className="font-sans text-[11.5px] font-medium text-[#64748B]"
+                            title="Dihitung di P&L khusus untuk pesanan yang memuat SKU Induk terpilih"
+                          >
+                            Khusus {c.target_parent_skus.length} SKU
+                          </span>
+                        ) : amount !== null && c.is_active ? (
                           <span className="font-semibold text-[#059669]">{formatIDR(amount)}</span>
                         ) : (
                           <span className="text-[#94A3B8]">—</span>
@@ -869,6 +977,169 @@ export default function FinanceCostManagementPage() {
                 </select>
               </label>
             </div>
+
+            {showSkuScopeOption && (
+              <div className="space-y-2.5 rounded-xl border border-[#DCE3EE] bg-[#F8FAFC] p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-[#0F172A]">
+                    <Package className="h-4 w-4 text-[#059669]" />
+                    <span>Pembebanan SKU Induk</span>
+                  </span>
+                  <span className="text-[11px] font-medium text-[#64748B]">Khusus Biaya Pengemasan</span>
+                </div>
+                <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#E2E8F0]/70 p-1">
+                  <button
+                    type="button"
+                    onClick={() => setDraft({ ...draft, sku_scope: "ALL" })}
+                    className={cn(
+                      "rounded-lg px-2.5 py-1.5 text-[12px] font-semibold transition",
+                      draft.sku_scope === "ALL"
+                        ? "bg-white text-[#059669] shadow-xs"
+                        : "text-[#64748B] hover:text-[#0F172A]",
+                    )}
+                  >
+                    Semua Produk
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDraft({ ...draft, sku_scope: "SELECTED" })}
+                    className={cn(
+                      "rounded-lg px-2.5 py-1.5 text-[12px] font-semibold transition",
+                      draft.sku_scope === "SELECTED"
+                        ? "bg-white text-[#059669] shadow-xs"
+                        : "text-[#64748B] hover:text-[#0F172A]",
+                    )}
+                  >
+                    SKU Induk Tertentu
+                  </button>
+                </div>
+                <p className="text-[11.5px] text-[#64748B]">
+                  {draft.sku_scope === "ALL"
+                    ? "Biaya pengemasan ini dibebankan ke seluruh pesanan pada store."
+                    : "Biaya pengemasan ini hanya dibebankan pada pesanan yang memuat SKU Induk yang dipilih."}
+                </p>
+
+                {draft.sku_scope === "SELECTED" && (
+                  <div className="space-y-2 pt-1">
+                    {draft.target_parent_skus.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {draft.target_parent_skus.map((sku) => {
+                          const thumb = skuImages[sku.toUpperCase()];
+                          return (
+                            <span
+                              key={sku}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-[#A7F3D0] bg-[#ECFDF5] py-1 pr-1.5 pl-1.5 font-mono text-[11.5px] font-semibold text-[#065F46]"
+                            >
+                              {thumb ? (
+                                <img
+                                  src={thumb}
+                                  alt={sku}
+                                  className="h-4 w-4 shrink-0 rounded object-cover ring-1 ring-[#A7F3D0]"
+                                />
+                              ) : (
+                                <Package className="h-3.5 w-3.5 shrink-0 text-[#059669]" />
+                              )}
+                              <span>{sku}</span>
+                              <button
+                                type="button"
+                                aria-label={`Hapus ${sku}`}
+                                onClick={() =>
+                                  setDraft({
+                                    ...draft,
+                                    target_parent_skus: draft.target_parent_skus.filter((x) => x !== sku),
+                                  })
+                                }
+                                className="rounded p-0.5 text-[#047857] hover:bg-[#D1FAE5]"
+                              >
+                                <X className="h-3 w-3" />
+                              </button>
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    <div className="relative">
+                      <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#94A3B8]" />
+                      <input
+                        type="search"
+                        value={skuQuery}
+                        onChange={(e) => setSkuQuery(e.target.value)}
+                        placeholder="Cari SKU Induk atau nama produk…"
+                        className="h-9 w-full rounded-xl border border-[#CBD5E1] bg-white pr-3 pl-8 text-[12.5px] text-[#0F172A] focus:border-[#059669] focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="max-h-44 overflow-y-auto rounded-xl border border-[#E2E8F0] bg-white divide-y divide-[#F1F5F9]">
+                      {skuLoading ? (
+                        <p className="px-3 py-2.5 text-[12px] text-[#64748B]">Mencari SKU Induk…</p>
+                      ) : skuOptions.length === 0 ? (
+                        <p className="px-3 py-2.5 text-[12px] text-[#64748B]">SKU Induk tidak ditemukan.</p>
+                      ) : (
+                        skuOptions.map((opt) => {
+                          const selected = draft.target_parent_skus.some(
+                            (x) => x.toUpperCase() === opt.parent_sku.toUpperCase(),
+                          );
+                          return (
+                            <button
+                              key={opt.product_id}
+                              type="button"
+                              onClick={() => {
+                                if (selected) {
+                                  setDraft({
+                                    ...draft,
+                                    target_parent_skus: draft.target_parent_skus.filter(
+                                      (x) => x.toUpperCase() !== opt.parent_sku.toUpperCase(),
+                                    ),
+                                  });
+                                } else {
+                                  setDraft({
+                                    ...draft,
+                                    target_parent_skus: [...draft.target_parent_skus, opt.parent_sku],
+                                  });
+                                }
+                              }}
+                              className={cn(
+                                "flex w-full items-center justify-between gap-2.5 px-3 py-2 text-left text-[12px] transition",
+                                selected ? "bg-[#ECFDF5]/80 text-[#065F46]" : "hover:bg-[#F8FAFC] text-[#334155]",
+                              )}
+                            >
+                              <div className="flex min-w-0 items-center gap-2.5">
+                                {opt.image_url ? (
+                                  <img
+                                    src={opt.image_url}
+                                    alt={opt.parent_sku}
+                                    className="h-9 w-9 shrink-0 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] object-cover"
+                                  />
+                                ) : (
+                                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-[#94A3B8]">
+                                    <Package className="h-4 w-4" />
+                                  </div>
+                                )}
+                                <div className="min-w-0">
+                                  <p className="font-mono font-bold">{opt.parent_sku}</p>
+                                  <p className="truncate text-[11px] text-[#64748B]">{opt.name}</p>
+                                </div>
+                              </div>
+                              <span
+                                className={cn(
+                                  "shrink-0 rounded-md px-2 py-0.5 text-[10.5px] font-semibold",
+                                  selected
+                                    ? "bg-[#059669] text-white"
+                                    : "bg-[#F1F5F9] text-[#475569]",
+                                )}
+                              >
+                                {selected ? "Dipilih" : "Pilih"}
+                              </span>
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             <div className="space-y-1.5">
               <span className="font-semibold text-[#334155]">Metode Perhitungan</span>

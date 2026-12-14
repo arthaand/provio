@@ -42,6 +42,7 @@ type Cost struct {
 	CostSourceTypeName  *string    `json:"cost_source_type_name"` // Hasil Join
 	Value               float64    `json:"value"`
 	ValueType           string     `json:"value_type"`
+	TargetParentSKUs    []string   `json:"target_parent_skus"`
 	Notes               *string    `json:"notes"`
 	IsActive            bool       `json:"is_active"`
 	CreatedAt           *time.Time `json:"created_at"`

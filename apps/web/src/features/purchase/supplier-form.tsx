@@ -287,7 +287,8 @@ export function SupplierFormView({ supplierId }: { supplierId?: string }) {
                 <ParentSkuPicker
                   value={row.parentSku}
                   productName={row.productName}
-                  onChange={(sku, name) => setRow(i, { parentSku: sku, productName: name })}
+                  productImageUrl={row.productImageUrl}
+                  onChange={(sku, name, imageUrl) => setRow(i, { parentSku: sku, productName: name, productImageUrl: imageUrl })}
                   ariaLabel={`SKU induk untuk link ${i + 1}`}
                 />
               </div>

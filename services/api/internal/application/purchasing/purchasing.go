@@ -38,9 +38,9 @@ type Supplier struct {
 	Address       string `json:"address"`
 	Website       string `json:"website"`
 	// What the supplier sells.
-	ProductName     string    `json:"productName"`
-	ProductCategory string    `json:"productCategory"`
-	ProductLinks    []string  `json:"productLinks"`
+	ProductName     string   `json:"productName"`
+	ProductCategory string   `json:"productCategory"`
+	ProductLinks    []string `json:"productLinks"`
 	// ProductLinkDetails: the same links, each with the parent SKU of the master
 	// product it supplies (optional).
 	ProductLinkDetails []ProductLink `json:"productLinkDetails"`
@@ -48,7 +48,7 @@ type Supplier struct {
 	Status             string        `json:"status"`
 	Notes              string        `json:"notes"`
 	CreatedAt          time.Time     `json:"createdAt"`
-	UpdatedAt       time.Time `json:"updatedAt"`
+	UpdatedAt          time.Time     `json:"updatedAt"`
 }
 
 type SupplierInput struct {
@@ -71,25 +71,30 @@ type SupplierInput struct {
 
 // ProductLink is a supplier's product page and the master product (parent SKU) it is for.
 type ProductLink struct {
-	URL         string `json:"url"`
-	ParentSKU   string `json:"parentSku"`
-	ProductName string `json:"productName,omitempty"` // read only: the master product's name
+	URL             string `json:"url"`
+	ParentSKU       string `json:"parentSku"`
+	ProductName     string `json:"productName,omitempty"`     // read only: the master product's name
+	ProductImageURL string `json:"productImageUrl,omitempty"` // read only: the master product's image
 }
 
 type POLine struct {
-	ID             string  `json:"id"`
-	VariantID      string  `json:"variantId"`
-	SKU            string  `json:"sku"`
-	ProductName    string  `json:"productName"`
-	VariantName    string  `json:"variantName"`
-	Barcode        string  `json:"barcode"`
-	OrderedQty     int     `json:"orderedQty"`
-	AcceptedQty    int     `json:"acceptedQty"`
-	DamagedQty     int     `json:"damagedQty"`
-	RejectedQty    int     `json:"rejectedQty"`
-	OutstandingQty int     `json:"outstandingQty"`
-	UnitCost       float64 `json:"unitCost"`
-	LineTotal      float64 `json:"lineTotal"`
+	ID             string   `json:"id"`
+	VariantID      string   `json:"variantId"`
+	ParentSKU      string   `json:"parentSku"`
+	ParentImageURL string   `json:"parentImageUrl"`
+	SKU            string   `json:"sku"`
+	ProductName    string   `json:"productName"`
+	VariantName    string   `json:"variantName"`
+	ImageURL       string   `json:"imageUrl"`
+	ProductLinks   []string `json:"productLinks"`
+	Barcode        string   `json:"barcode"`
+	OrderedQty     int      `json:"orderedQty"`
+	AcceptedQty    int      `json:"acceptedQty"`
+	DamagedQty     int      `json:"damagedQty"`
+	RejectedQty    int      `json:"rejectedQty"`
+	OutstandingQty int      `json:"outstandingQty"`
+	UnitCost       float64  `json:"unitCost"`
+	LineTotal      float64  `json:"lineTotal"`
 }
 
 type HistoryEvent struct {

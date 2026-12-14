@@ -15,13 +15,14 @@ import (
 type Module string
 
 const (
-	PurchaseOrder  Module = "PURCHASE_ORDER" // Procure: purchase orders
-	StockOpname    Module = "STOCK_OPNAME"   // stock counts posting variances
-	Reconciliation Module = "RECONCILIATION" // stock pushes from reconciliation
+	PurchaseOrder   Module = "PURCHASE_ORDER"   // Procure: purchase orders
+	StockOpname     Module = "STOCK_OPNAME"     // stock counts posting variances
+	StockAdjustment Module = "STOCK_ADJUSTMENT" // manual stock adjustments & write-offs
+	Reconciliation  Module = "RECONCILIATION"   // stock pushes from reconciliation
 )
 
 // Modules in display order.
-var Modules = []Module{PurchaseOrder, StockOpname, Reconciliation}
+var Modules = []Module{PurchaseOrder, StockOpname, StockAdjustment, Reconciliation}
 
 // Policy is the approval rule of one module.
 type Policy struct {
@@ -42,8 +43,8 @@ type Policy struct {
 // Default is the built-in workflow of a module.
 func Default(m Module) Policy {
 	switch m {
-	case StockOpname:
-		// Stock counts never required a second user.
+	case StockOpname, StockAdjustment:
+		// Stock counts and adjustments do not require a second user unless enabled in Settings > Approval.
 		return Policy{Module: m, Enabled: true, SeparateApprover: false}
 	default:
 		return Policy{Module: m, Enabled: true, SeparateApprover: true}

@@ -1,11 +1,25 @@
 package finance
 
+import "strings"
+
 // costBase applies the operating costs of Cost Management to the orders that cause them.
 // A rule or expense of one store only concerns that store; store "" stands for all.
 type costBase struct {
-	sales map[string]*storeSales            // by store, and "" for all together
-	daily map[string]map[string]*storeSales // by day, then the same
-	rules map[string]*storeCosts
+	sales       map[string]*storeSales            // by store, and "" for all together
+	daily       map[string]map[string]*storeSales // by day, then the same
+	rules       map[string]*storeCosts
+	scopedRules []scopedCostRule
+}
+
+type scopedCostRule struct {
+	store      string
+	parentSKUs map[string]bool // uppercased parent SKU codes
+	perOrder   float64
+	percentage float64
+	daily      float64
+	shared     float64
+	totalNet   float64
+	dailySales map[string]*storeSales
 }
 
 type storeSales struct {
@@ -78,11 +92,58 @@ func (c *costBase) fixed(store string, perDay float64, days int) float64 {
 
 func (c *costBase) spent(store string, amount float64) { c.rule(store).shared += amount }
 
+func makeParentSKUSet(skus []string) map[string]bool {
+	set := make(map[string]bool, len(skus))
+	for _, s := range skus {
+		if k := strings.ToUpper(strings.TrimSpace(s)); k != "" {
+			set[k] = true
+		}
+	}
+	return set
+}
+
+func (c *costBase) addScopedPerOrder(store string, parentSKUs []string, amount, totalOrders float64, daily map[string]*storeSales) float64 {
+	c.scopedRules = append(c.scopedRules, scopedCostRule{
+		store:      store,
+		parentSKUs: makeParentSKUSet(parentSKUs),
+		perOrder:   amount,
+		dailySales: daily,
+	})
+	return amount * totalOrders
+}
+
+func (c *costBase) addScopedPercentage(store string, parentSKUs []string, rate, totalNet float64, daily map[string]*storeSales) float64 {
+	c.scopedRules = append(c.scopedRules, scopedCostRule{
+		store:      store,
+		parentSKUs: makeParentSKUSet(parentSKUs),
+		percentage: rate,
+		totalNet:   totalNet,
+		dailySales: daily,
+	})
+	return rate * totalNet
+}
+
+func (c *costBase) addScopedFixed(store string, parentSKUs []string, perDay float64, days int, totalNet float64) float64 {
+	total := perDay * float64(days)
+	c.scopedRules = append(c.scopedRules, scopedCostRule{
+		store:      store,
+		parentSKUs: makeParentSKUSet(parentSKUs),
+		daily:      perDay,
+		shared:     total,
+		totalNet:   totalNet,
+	})
+	return total
+}
+
 // rulesOn is what the rules cost on one day, without the expenses booked on it.
 func (c *costBase) rulesOn(day string) float64 {
 	total := 0.0
 	for store, r := range c.rules {
 		s := salesOf(c.daily[day], store)
+		total += r.daily + r.perOrder*s.orders + r.percentage*s.net
+	}
+	for _, r := range c.scopedRules {
+		s := salesOf(r.dailySales, day)
 		total += r.daily + r.perOrder*s.orders + r.percentage*s.net
 	}
 	return total

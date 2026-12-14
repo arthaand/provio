@@ -113,6 +113,7 @@ func (m *Module) productCostsWith(ctx context.Context, sc Scope, ov FinanceOverv
 			       `+productKeySQL+` AS key, oi.product_name AS name,
 			       COALESCE(NULLIF(oi.internal_sku, ''), oi.external_sku, pv.sku, '') AS sku,
 			       COALESCE(NULLIF(oi.variation_name, ''), pv.variant_name, '') AS variation, COALESCE(oi.product_id::text, pv.product_id::text, '') AS product_key,
+			       UPPER(TRIM(COALESCE(prod.internal_sku, ''))) AS parent_sku,
 			       oi.quantity::float8 AS units,
 			       (oi.quantity * COALESCE(NULLIF(oi.original_price, 0), oi.deal_price, 0))::float8 AS gross,
 			       (oi.quantity * COALESCE(oi.deal_price, 0))::float8 AS amount,
@@ -121,6 +122,7 @@ func (m *Module) productCostsWith(ctx context.Context, sc Scope, ov FinanceOverv
 			       unit_hpp.cost = 0 AS missing_hpp
 			FROM sentrix.orders o
 			JOIN sentrix.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id`+unitCostJoinsSQL+`
+			LEFT JOIN sentrix.products prod ON prod.id = COALESCE(oi.product_id, pv.product_id) AND prod.merchant_id = o.merchant_id
 			WHERE o.merchant_id = $1 AND o.order_date >= $2 AND o.order_date < $3
 			  AND o.order_status NOT IN ('CANCELLED', 'UNPAID') AND (NOT $6::bool OR o.order_status = 'COMPLETED')
 			  AND (NOT $4::bool OR o.seller_store_id = ANY($5::uuid[]))
@@ -129,7 +131,7 @@ func (m *Module) productCostsWith(ctx context.Context, sc Scope, ov FinanceOverv
 			       SUM(l.item_disc) OVER (PARTITION BY l.order_id) AS order_item_disc
 			FROM order_lines l
 		)
-		SELECT s.order_id::text, s.store, s.key, s.name, s.sku, s.variation, s.product_key, to_char(s.day, 'YYYY-MM-DD'), s.units, s.gross, s.amount, s.item_disc, s.cogs, s.missing_hpp,
+		SELECT s.order_id::text, s.store, s.key, s.name, s.sku, s.variation, s.product_key, s.parent_sku, to_char(s.day, 'YYYY-MM-DD'), s.units, s.gross, s.amount, s.item_disc, s.cogs, s.missing_hpp,
 		       CASE WHEN s.order_amount > 0 THEN s.amount / s.order_amount ELSE 0 END AS share,
 		       COALESCE(mfd.commission_fee, 0)::float8, COALESCE(mfd.service_fee, 0)::float8, COALESCE(mfd.seller_transaction_fee, 0)::float8,
 		       `+settlement.SellerShippingSQL+`::float8, COALESCE(mfd.reverse_shipping_fee, 0)::float8, COALESCE(mfd.other_charges, 0)::float8,
@@ -155,20 +157,20 @@ func (m *Module) productCostsWith(ctx context.Context, sc Scope, ov FinanceOverv
 	byKey := map[string]*ProductCost{}
 	orderNet := map[string]*orderPart{}
 	type linePart struct {
-		key, order, day          string
-		net, amount, cost, units float64
-		ads                      float64
+		key, order, day, parentSKU string
+		net, amount, cost, units   float64
+		ads                        float64
 	}
 	var lines []linePart
 	ordersOf := map[string]map[string]bool{}
 	var (
-		order, store, key, name, sku, variation, productID, day   string
-		units, gross, amount, itemDisc, cogs, share               float64
-		missing, unsettled, returning                             bool
-		comm, svc, txn, ship, ret, other, proc, tax, aff, program float64
-		voucher, extraDisc, refund, ads                           float64
+		order, store, key, name, sku, variation, productID, parentSKU, day string
+		units, gross, amount, itemDisc, cogs, share                        float64
+		missing, unsettled, returning                                      bool
+		comm, svc, txn, ship, ret, other, proc, tax, aff, program          float64
+		voucher, extraDisc, refund, ads                                    float64
 	)
-	_, err = pgx.ForEachRow(rows, []any{&order, &store, &key, &name, &sku, &variation, &productID, &day, &units, &gross, &amount, &itemDisc, &cogs, &missing, &share,
+	_, err = pgx.ForEachRow(rows, []any{&order, &store, &key, &name, &sku, &variation, &productID, &parentSKU, &day, &units, &gross, &amount, &itemDisc, &cogs, &missing, &share,
 		&comm, &svc, &txn, &ship, &ret, &other, &proc, &tax, &aff, &program, &voucher, &extraDisc, &refund, &unsettled, &returning, &ads}, func() error {
 		if byVariant {
 			// As ProfitOS SKU performance groups variants (insight.orders_detail).
@@ -242,7 +244,7 @@ func (m *Module) productCostsWith(ctx context.Context, sc Scope, ov FinanceOverv
 		orderNet[order].amount += amount
 		totals.units += units
 		lineFees := (comm + svc + txn + ship + ret + other) * share
-		lines = append(lines, linePart{key: key, order: order, day: day, net: net, amount: amount, units: soldUnits(units, returning), ads: settlement.AdsCost(ads), cost: cogs + lineFees + settlement.AdsCost(ads)})
+		lines = append(lines, linePart{key: key, order: order, day: day, parentSKU: parentSKU, net: net, amount: amount, units: soldUnits(units, returning), ads: settlement.AdsCost(ads), cost: cogs + lineFees + settlement.AdsCost(ads)})
 		return nil
 	})
 	if err != nil {
@@ -262,6 +264,34 @@ func (m *Module) productCostsWith(ctx context.Context, sc Scope, ov FinanceOverv
 		}
 	}
 	// Costs per order and the shared ones, as /finance charges each order, split by value.
+	// If there are SKU-Induk-scoped rules, precompute each order's matching net/amount per scoped rule.
+	var scopedOrderNet [][]float64
+	var scopedOrderAmt [][]float64
+	var orderIdx map[string]int
+	if ov.costs != nil && len(ov.costs.scopedRules) > 0 {
+		orderIdx = make(map[string]int, len(orderNet))
+		idx := 0
+		for oid := range orderNet {
+			orderIdx[oid] = idx
+			idx++
+		}
+		scopedOrderNet = make([][]float64, len(ov.costs.scopedRules))
+		scopedOrderAmt = make([][]float64, len(ov.costs.scopedRules))
+		for ri := range ov.costs.scopedRules {
+			scopedOrderNet[ri] = make([]float64, idx)
+			scopedOrderAmt[ri] = make([]float64, idx)
+		}
+		for _, l := range lines {
+			o := orderNet[l.order]
+			oi := orderIdx[l.order]
+			for ri, r := range ov.costs.scopedRules {
+				if (r.store == "" || r.store == o.store) && r.parentSKUs[l.parentSKU] {
+					scopedOrderNet[ri][oi] += l.net
+					scopedOrderAmt[ri][oi] += l.amount
+				}
+			}
+		}
+	}
 	for _, l := range lines {
 		o := orderNet[l.order]
 		perOrder, total := ov.costs.ofOrder(o.store, o.net)
@@ -271,15 +301,36 @@ func (m *Module) productCostsWith(ctx context.Context, sc Scope, ov FinanceOverv
 		} else if o.amount > 0 {
 			part = l.amount / o.amount // nothing sold any more (in return): costs per order stay
 		}
-		byKey[l.key].PerOrder += perOrder * part
-		byKey[l.key].Fixed += (total - perOrder) * part
+		linePerOrder := perOrder * part
+		lineFixed := (total - perOrder) * part
+		if ov.costs != nil && len(ov.costs.scopedRules) > 0 {
+			oi := orderIdx[l.order]
+			for ri, r := range ov.costs.scopedRules {
+				if (r.store != "" && r.store != o.store) || !r.parentSKUs[l.parentSKU] {
+					continue
+				}
+				sp := 0.0
+				if scopedOrderNet[ri][oi] > 0 {
+					sp = l.net / scopedOrderNet[ri][oi]
+				} else if scopedOrderAmt[ri][oi] > 0 {
+					sp = l.amount / scopedOrderAmt[ri][oi]
+				}
+				linePerOrder += r.perOrder * sp
+				lineFixed += r.percentage * l.net
+				if r.totalNet > 0 {
+					lineFixed += r.shared * l.net / r.totalNet
+				}
+			}
+		}
+		byKey[l.key].PerOrder += linePerOrder
+		byKey[l.key].Fixed += lineFixed
 		d := totals.daily[l.day]
 		if d == nil {
 			d = &productDay{}
 			totals.daily[l.day] = d
 		}
 		d.net += l.net
-		d.cost += l.cost + total*part
+		d.cost += l.cost + linePerOrder + lineFixed
 		if totals.byKeyDay[l.key] == nil {
 			totals.byKeyDay[l.key] = map[string]*productDay{}
 		}
@@ -289,7 +340,7 @@ func (m *Module) productCostsWith(ctx context.Context, sc Scope, ov FinanceOverv
 			totals.byKeyDay[l.key][l.day] = kd
 		}
 		kd.net += l.net
-		kd.cost += l.cost + total*part
+		kd.cost += l.cost + linePerOrder + lineFixed
 		kd.units += l.units
 		kd.ads += l.ads
 	}

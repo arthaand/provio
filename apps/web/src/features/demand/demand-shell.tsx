@@ -121,6 +121,12 @@ export function DemandShell({
     if (saved === "dark") setIsDark(true);
   }, []);
 
+  useEffect(() => {
+    if (pathname === "/demand/reorder-point" && filter.search) {
+      setFilter((current) => ({ ...current, search: "" }));
+    }
+  }, [pathname, filter.search]);
+
   function toggleTheme() {
     setIsDark((prev) => {
       const next = !prev;
@@ -294,7 +300,8 @@ export function DemandShell({
         {/* Global Filters Bar (Date Range, Horizon, Marketplace, Warehouse, Category, Search) */}
         <div
           className={cn(
-            "mt-3.5 grid grid-cols-1 gap-2.5 rounded-2xl border p-3 sm:grid-cols-2 lg:grid-cols-6",
+            "mt-3.5 grid grid-cols-1 gap-2.5 rounded-2xl border p-3 sm:grid-cols-2",
+            pathname === "/demand/reorder-point" ? "lg:grid-cols-5" : "lg:grid-cols-6",
             isDark ? "border-slate-800 bg-slate-900/75" : "border-slate-200 bg-white shadow-2xs",
           )}
         >
@@ -413,19 +420,21 @@ export function DemandShell({
             ))}
           </select>
 
-          <div className="relative">
-            <Search className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-slate-400" />
-            <input
-              type="text"
-              value={filter.search}
-              onChange={(e) => setFilter((f) => ({ ...f, search: e.target.value }))}
-              placeholder="Cari SKU atau nama produk..."
-              className={cn(
-                "w-full rounded-lg border py-1.5 pr-2.5 pl-8 text-[12px] outline-none focus:border-[#007AFF]",
-                isDark ? "border-slate-700 bg-slate-950 text-white" : "border-slate-200 bg-slate-50 text-slate-900",
-              )}
-            />
-          </div>
+          {pathname !== "/demand/reorder-point" && (
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-slate-400" />
+              <input
+                type="text"
+                value={filter.search}
+                onChange={(e) => setFilter((f) => ({ ...f, search: e.target.value }))}
+                placeholder="Cari SKU atau nama produk..."
+                className={cn(
+                  "w-full rounded-lg border py-1.5 pr-2.5 pl-8 text-[12px] outline-none focus:border-[#007AFF]",
+                  isDark ? "border-slate-700 bg-slate-950 text-white" : "border-slate-200 bg-slate-50 text-slate-900",
+                )}
+              />
+            </div>
+          )}
         </div>
 
         {/* Data Source & Freshness Strip (Section 15) */}

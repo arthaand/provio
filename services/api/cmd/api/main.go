@@ -24,6 +24,7 @@ import (
 	purchasingapp "sentrix/api/internal/application/purchasing"
 	reconapp "sentrix/api/internal/application/reconciliation"
 	stockapp "sentrix/api/internal/application/stock"
+	"sentrix/api/internal/application/stockadjustment"
 	"sentrix/api/internal/application/stockopname"
 	syncapp "sentrix/api/internal/application/synchronization"
 	"sentrix/api/internal/application/synchub"
@@ -123,6 +124,9 @@ func main() {
 		}
 		if err := postgres.EnsureStockOpnameSchema(context.Background(), pool); err != nil {
 			logger.Error("stock opname schema (0031) not applied", "err", err)
+		}
+		if err := postgres.EnsureStockAdjustmentSchema(context.Background(), pool); err != nil {
+			logger.Error("stock adjustment schema not applied", "err", err)
 		}
 		if err := postgres.EnsureCostManagementSchema(context.Background(), pool); err != nil {
 			logger.Error("cost management schema (0032) not applied", "err", err)
@@ -292,6 +296,7 @@ func main() {
 		orderStockMonitor repositories.OrderStockMonitor
 		returnsSvc        *orderreturns.Service
 		opnameSvc         *stockopname.Service
+		adjustmentSvc     *stockadjustment.Service
 		hppSvc            *hpp.Service
 		approvalSvc       *approval.Service
 	)
@@ -299,11 +304,13 @@ func main() {
 		orderStockMonitor = postgres.NewOrderStockStore(pool)
 		returnsSvc = orderreturns.NewService(postgres.NewOrderReturnStore(pool))
 		opnameSvc = stockopname.NewService(postgres.NewStockOpnameStore(pool))
+		adjustmentSvc = stockadjustment.NewService(postgres.NewStockAdjustmentStore(pool))
 		hppSvc = hpp.NewService(postgres.NewCostStore(pool))
-		// Settings > Approval: stock opname and reconciliation follow it (the
+		// Settings > Approval: stock opname, stock adjustment and reconciliation follow it (the
 		// purchase order store reads it in its own transaction).
 		approvalSvc = approval.NewService(postgres.NewApprovalSettingsStore(pool))
 		opnameSvc.SetApprovals(approvalSvc)
+		adjustmentSvc.SetApprovals(approvalSvc)
 		if reconSvc != nil {
 			reconSvc.SetApprovals(approvalSvc)
 		}
@@ -332,6 +339,7 @@ func main() {
 			OrderStock:         orderStockMonitor,
 			Returns:            returnsSvc,
 			StockOpname:        opnameSvc,
+			StockAdjustment:    adjustmentSvc,
 			HPP:                hppSvc,
 			Purchasing:         purchasingSvc,
 			Insight:            insightMod,

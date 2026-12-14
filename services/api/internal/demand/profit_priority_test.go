@@ -21,10 +21,16 @@ func TestPriorities(t *testing.T) {
 }
 
 func TestProfitImpact(t *testing.T) {
-	u := unitEconomics{profit: 1_000, known: true}
+	u := newUnitEconomics(10_000, 5_000, 1_000)
 	// 2 per day for 30 days, 10 in stock or on the way: 50 sales missed.
 	if v := u.impact(2, 30, 10); v == nil || *v != 50_000 {
 		t.Errorf("impact = %v", v)
+	}
+	if m := u.marginPct(); m == nil || *m != 10.0 {
+		t.Errorf("marginPct = %v, want 10.0", m)
+	}
+	if r := u.returnOnHPPPct(); r == nil || *r != 20.0 {
+		t.Errorf("returnOnHPPPct = %v, want 20.0", r)
 	}
 	if v := u.impact(2, 30, 100); *v != 0 {
 		t.Errorf("covered = %v", *v)
@@ -32,11 +38,18 @@ func TestProfitImpact(t *testing.T) {
 	if v := u.impact(2, 30, -5); *v != 60_000 { // oversold stock adds no demand
 		t.Errorf("negative position = %v", *v)
 	}
-	if v := (unitEconomics{profit: -500, known: true}).impact(2, 30, 0); *v != 0 {
+	loss := newUnitEconomics(10_000, 5_000, -500)
+	if v := loss.impact(2, 30, 0); *v != 0 {
 		t.Errorf("loss-making SKU = %v", *v)
 	}
-	if (unitEconomics{}).impact(2, 30, 0) != nil || (unitEconomics{}).perUnit() != nil {
-		t.Error("a SKU without HPP has an impact")
+	if m := loss.marginPct(); m == nil || *m != -5.0 {
+		t.Errorf("loss marginPct = %v, want -5.0", m)
+	}
+	if r := loss.returnOnHPPPct(); r == nil || *r != -10.0 {
+		t.Errorf("loss returnOnHPPPct = %v, want -10.0", r)
+	}
+	if (unitEconomics{}).impact(2, 30, 0) != nil || (unitEconomics{}).perUnit() != nil || (unitEconomics{}).marginPct() != nil || (unitEconomics{}).returnOnHPPPct() != nil {
+		t.Error("a SKU without HPP has an impact or finance ratios")
 	}
 }
 

@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"sentrix/api/internal/insight/models"
 
@@ -141,7 +142,7 @@ func (r *CostsRepository) GetCosts(ctx context.Context, merchantID string, searc
 		SELECT c.id, c.merchant_id, c.seller_store_id, ss.store_code, ss.store_name, c.name, c.category_id, cat.name AS category_name, 
 		       c.calculation_type_id, ct.name AS calculation_type_name, 
 		       c.cost_source_type_id, cst.name AS cost_source_type_name,
-		       c.value, c.value_type, c.notes, c.is_active, c.created_at, c.updated_at
+		       c.value, c.value_type, COALESCE(c.target_parent_skus, '{}'::text[]), c.notes, c.is_active, c.created_at, c.updated_at
 		FROM finance.costs c
 		JOIN finance.cost_categories cat ON c.category_id = cat.id
 		JOIN finance.calculation_types ct ON c.calculation_type_id = ct.id
@@ -165,15 +166,39 @@ func (r *CostsRepository) GetCosts(ctx context.Context, merchantID string, searc
 			&c.ID, &c.MerchantID, &c.SellerStoreID, &c.StoreCode, &c.StoreName, &c.Name, &c.CategoryID, &c.CategoryName,
 			&c.CalculationTypeID, &c.CalculationTypeName,
 			&c.CostSourceTypeID, &c.CostSourceTypeName,
-			&c.Value, &c.ValueType, &c.Notes, &c.IsActive, &c.CreatedAt, &c.UpdatedAt,
+			&c.Value, &c.ValueType, &c.TargetParentSKUs, &c.Notes, &c.IsActive, &c.CreatedAt, &c.UpdatedAt,
 		)
 		if err != nil {
 			return nil, 0, fmt.Errorf("failed to scan cost row: %v", err)
+		}
+		if c.TargetParentSKUs == nil {
+			c.TargetParentSKUs = []string{}
 		}
 		costs = append(costs, c)
 	}
 
 	return costs, total, nil
+}
+
+func normalizeTargetParentSKUs(skus []string) []string {
+	if len(skus) == 0 {
+		return []string{}
+	}
+	seen := make(map[string]struct{}, len(skus))
+	out := make([]string, 0, len(skus))
+	for _, s := range skus {
+		trimmed := strings.TrimSpace(s)
+		if trimmed == "" {
+			continue
+		}
+		key := strings.ToUpper(trimmed)
+		if _, ok := seen[key]; ok {
+			continue
+		}
+		seen[key] = struct{}{}
+		out = append(out, trimmed)
+	}
+	return out
 }
 
 // CreateCost inserts a new cost record
@@ -182,11 +207,12 @@ func (r *CostsRepository) CreateCost(ctx context.Context, merchantID string, c m
 	if storeID == "" {
 		return fmt.Errorf("a single store must be selected to create a cost")
 	}
+	targetSKUs := normalizeTargetParentSKUs(c.TargetParentSKUs)
 	query := `
-		INSERT INTO finance.costs (merchant_id, seller_store_id, name, category_id, calculation_type_id, cost_source_type_id, value, value_type, notes, is_active, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), NOW())
+		INSERT INTO finance.costs (merchant_id, seller_store_id, name, category_id, calculation_type_id, cost_source_type_id, value, value_type, target_parent_skus, notes, is_active, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW(), NOW())
 	`
-	_, err := r.db.Exec(ctx, query, merchantID, storeID, c.Name, c.CategoryID, c.CalculationTypeID, c.CostSourceTypeID, c.Value, c.ValueType, c.Notes, c.IsActive)
+	_, err := r.db.Exec(ctx, query, merchantID, storeID, c.Name, c.CategoryID, c.CalculationTypeID, c.CostSourceTypeID, c.Value, c.ValueType, targetSKUs, c.Notes, c.IsActive)
 	return err
 }
 
@@ -196,12 +222,13 @@ func (r *CostsRepository) UpdateCost(ctx context.Context, merchantID string, id 
 	if storeID == "" {
 		return fmt.Errorf("a single store must be selected to update a cost")
 	}
+	targetSKUs := normalizeTargetParentSKUs(c.TargetParentSKUs)
 	query := `
 		UPDATE finance.costs
-		SET name = $1, category_id = $2, calculation_type_id = $3, cost_source_type_id = $4, value = $5, value_type = $6, notes = $7, is_active = $8, updated_at = NOW()
-		WHERE id = $9 AND merchant_id = $10 AND seller_store_id = $11
+		SET name = $1, category_id = $2, calculation_type_id = $3, cost_source_type_id = $4, value = $5, value_type = $6, target_parent_skus = $7, notes = $8, is_active = $9, updated_at = NOW()
+		WHERE id = $10 AND merchant_id = $11 AND seller_store_id = $12
 	`
-	_, err := r.db.Exec(ctx, query, c.Name, c.CategoryID, c.CalculationTypeID, c.CostSourceTypeID, c.Value, c.ValueType, c.Notes, c.IsActive, id, merchantID, storeID)
+	_, err := r.db.Exec(ctx, query, c.Name, c.CategoryID, c.CalculationTypeID, c.CostSourceTypeID, c.Value, c.ValueType, targetSKUs, c.Notes, c.IsActive, id, merchantID, storeID)
 	return err
 }
 

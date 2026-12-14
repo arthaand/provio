@@ -11,6 +11,7 @@ import (
 	"sentrix/api/internal/application/approval"
 	"sentrix/api/internal/application/hpp"
 	"sentrix/api/internal/application/orderreturns"
+	"sentrix/api/internal/application/stockadjustment"
 	"sentrix/api/internal/application/stockopname"
 
 	catalogapp "sentrix/api/internal/application/catalog"
@@ -60,6 +61,7 @@ type Deps struct {
 	OrderStock         repositories.OrderStockMonitor // nil disables the order deduction check
 	Returns            *orderreturns.Service          // nil disables the returns routes
 	StockOpname        *stockopname.Service           // nil disables the stock opname routes
+	StockAdjustment    *stockadjustment.Service       // nil disables the stock adjustment routes
 	HPP                *hpp.Service                   // nil disables the HPP (unit cost) routes
 	Audit              repositories.AuditRepository   // nil disables audit logging (tests only)
 	RateLimiter         *TokenBucketLimiter            // nil uses default 120 rps / 240 burst limiter
@@ -265,6 +267,13 @@ func NewRouter(d Deps) http.Handler {
 		// Approving posts stock adjustments: a separate permission from counting.
 		mux.Handle("POST /api/v1/stock-opnames/{opnameId}/approve", protectedModule(dom.ModuleSentrix, dom.PermReconciliationApprove, oh.action("approve")))
 		mux.Handle("POST /api/v1/stock-opnames/{opnameId}/reject", protectedModule(dom.ModuleSentrix, dom.PermReconciliationApprove, oh.action("reject")))
+	}
+	if d.StockAdjustment != nil {
+		ah := &stockAdjustmentHandlers{svc: d.StockAdjustment, syncHub: d.SyncHub}
+		mux.Handle("GET /api/v1/stock-adjustments", protectedModule(dom.ModuleSentrix, dom.PermInventoryRead, ah.list))
+		mux.Handle("POST /api/v1/stock-adjustments", protectedModule(dom.ModuleSentrix, dom.PermInventoryWrite, refreshInsight(ah.create)))
+		mux.Handle("POST /api/v1/stock-adjustments/{adjustmentId}/approve", protectedModule(dom.ModuleSentrix, dom.PermReconciliationApprove, refreshInsight(ah.approve)))
+		mux.Handle("POST /api/v1/stock-adjustments/{adjustmentId}/reject", protectedModule(dom.ModuleSentrix, dom.PermReconciliationApprove, ah.reject))
 	}
 	if d.Returns != nil {
 		rh := &orderReturnHandlers{svc: d.Returns, syncHub: d.SyncHub}

@@ -6,7 +6,7 @@ import { api } from "@/lib/api/client";
 // Settings > Approval: whether each module's documents need approval, whether
 // the approver must be another user, and (purchase orders) from which total.
 
-export type ApprovalModule = "PURCHASE_ORDER" | "STOCK_OPNAME" | "RECONCILIATION";
+export type ApprovalModule = "PURCHASE_ORDER" | "STOCK_OPNAME" | "STOCK_ADJUSTMENT" | "RECONCILIATION";
 
 export type ApprovalPolicy = {
   module: ApprovalModule;
@@ -24,6 +24,7 @@ export const approvalKeys = { all: ["settings", "approvals"] as const };
 export const DEFAULT_POLICIES: Record<ApprovalModule, ApprovalPolicy> = {
   PURCHASE_ORDER: { module: "PURCHASE_ORDER", enabled: true, separate_approver: true, threshold: 0, custom: false, updated_by: "", updated_at: null },
   STOCK_OPNAME: { module: "STOCK_OPNAME", enabled: true, separate_approver: false, threshold: 0, custom: false, updated_by: "", updated_at: null },
+  STOCK_ADJUSTMENT: { module: "STOCK_ADJUSTMENT", enabled: true, separate_approver: false, threshold: 0, custom: false, updated_by: "", updated_at: null },
   RECONCILIATION: { module: "RECONCILIATION", enabled: true, separate_approver: true, threshold: 0, custom: false, updated_by: "", updated_at: null },
 };
 

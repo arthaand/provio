@@ -31,8 +31,8 @@ func TestApprovalSettingsDrivePurchaseOrderWorkflow(t *testing.T) {
 		return po
 	}
 
-	// Default: approval required, by another user.
-	if list, err := svc.List(ctx, e.merchantID); err != nil || len(list) != 3 || !list[0].Enabled || !list[0].SeparateApprover || list[0].Custom {
+	// Default: approval required, by another user (for PO).
+	if list, err := svc.List(ctx, e.merchantID); err != nil || len(list) != len(approval.Modules) || !list[0].Enabled || !list[0].SeparateApprover || list[0].Custom {
 		t.Fatalf("defaults = %+v %v", list, err)
 	}
 	if po := newPO(1, true); po.Status != purchasing.StatusPendingApproval {

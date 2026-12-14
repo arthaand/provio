@@ -82,10 +82,12 @@ CREATE TABLE IF NOT EXISTS finance.costs (
     created_at          timestamp    DEFAULT now(),
     updated_at          timestamp    DEFAULT now(),
     cost_source_type_id bigint       NULL REFERENCES finance.cost_source_types (id),
-    value_type          varchar      NULL
+    value_type          varchar      NULL,
+    target_parent_skus  text[]       NOT NULL DEFAULT '{}'
 );
 
 ALTER TABLE finance.costs ADD COLUMN IF NOT EXISTS seller_store_id uuid NULL;
+ALTER TABLE finance.costs ADD COLUMN IF NOT EXISTS target_parent_skus text[] NOT NULL DEFAULT '{}';
 DO $$ BEGIN
     ALTER TABLE finance.costs
         ADD CONSTRAINT finance_costs_seller_store_fk

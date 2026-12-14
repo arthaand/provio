@@ -153,6 +153,10 @@ export type SKUDemandProfile = {
   image_url?: string;
   /** Null without HPP or selling price. */
   unit_profit: number | null;
+  /** Finance net margin % (profit bersih ÷ penjualan bersih); null without HPP or price. */
+  margin_pct?: number | null;
+  /** Finance Return on HPP % (profit bersih ÷ HPP); null without HPP or price. */
+  return_on_hpp_pct?: number | null;
   /** Profit missed within the horizon without an order; only when replenishment is needed. */
   profit_impact: number | null;
   profit_priority: ProfitPriority;
@@ -274,6 +278,8 @@ export type ProcureReplenishmentItem = {
   recommended_qty: number;
   estimated_unit_cost: number;
   unit_profit: number | null;
+  margin_pct?: number | null;
+  return_on_hpp_pct?: number | null;
   profit_impact: number | null;
   profit_priority: ProfitPriority;
   required_purchase_date: string;

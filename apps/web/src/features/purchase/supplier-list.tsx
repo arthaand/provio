@@ -40,6 +40,13 @@ export function SupplierListView() {
   const purchaseOrders = ordersQuery.data ?? [];
   const [detailTarget, setDetailTarget] = useState<Supplier | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Supplier | null>(null);
+  const detailProductImages = Array.from(
+    new Map(
+      (detailTarget?.productLinkDetails ?? [])
+        .filter((link) => link.productImageUrl)
+        .map((link) => [link.productImageUrl!, link]),
+    ).values(),
+  ).slice(0, 4);
   const [notice, setNotice] = useState<string | null>(searchParams.get("notice"));
   const [error, setError] = useState<string | null>(null);
 
@@ -61,12 +68,42 @@ export function SupplierListView() {
       header: "Supplier",
       sortValue: (r) => r.name,
       csvValue: (r) => `${r.code} - ${r.name}`,
-      render: (r) => (
-        <div>
-          <p className="font-bold text-[#0F172A]">{r.name}</p>
-          <p className="font-mono text-[11.5px] text-[#007AFF]">{r.code}</p>
-        </div>
-      ),
+      render: (r) => {
+        const images = Array.from(
+          new Map(
+            (r.productLinkDetails ?? [])
+              .filter((link) => link.productImageUrl)
+              .map((link) => [link.productImageUrl!, link]),
+          ).values(),
+        ).slice(0, 4);
+
+        return (
+          <div className="flex min-w-[220px] items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="truncate font-bold text-[#0F172A]">{r.name}</p>
+              <p className="font-mono text-[11.5px] text-[#007AFF]">{r.code}</p>
+            </div>
+            {images.length > 0 && (
+              <div className="grid shrink-0 grid-cols-2 gap-1" aria-label={`Gambar produk ${r.name}`}>
+                {images.map((link) => (
+                  <span
+                    key={link.productImageUrl}
+                    className="flex h-7 w-7 items-center justify-center overflow-hidden rounded-md border border-[#E2E8F0] bg-white"
+                    title={link.productName || link.parentSku}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element -- master SKU images may be hosted externally */}
+                    <img
+                      src={link.productImageUrl}
+                      alt={link.productName || link.parentSku}
+                      className="h-full w-full object-cover"
+                    />
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      },
     },
     {
       key: "product",
@@ -274,7 +311,7 @@ export function SupplierListView() {
       >
         {detailTarget && (
           <div className="space-y-5">
-            {(detailTarget.productName || detailTarget.productCategory || detailTarget.productLinks?.length > 0) && (
+            {(detailTarget.productName || detailTarget.productCategory || detailTarget.productLinks?.length > 0 || detailProductImages.length > 0) && (
               <div className="rounded-xl border border-[#E6ECF5] px-4 py-3 text-[13px]">
                 <p className="text-[11px] font-bold tracking-wide text-[#475569] uppercase">Produk</p>
                 {detailTarget.productName && <p className="mt-1 font-semibold text-[#0F172A]">{detailTarget.productName}</p>}
@@ -299,6 +336,26 @@ export function SupplierListView() {
                       </li>
                     ))}
                   </ul>
+                )}
+                {detailProductImages.length > 0 && (
+                  <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label={`Gambar produk ${detailTarget.name}`}>
+                    {detailProductImages.map((link) => (
+                      <div key={link.productImageUrl} className="min-w-0">
+                        <div className="h-16 w-16 overflow-hidden rounded-lg border border-[#E2E8F0] bg-white">
+                          {/* eslint-disable-next-line @next/next/no-img-element -- master SKU images may be hosted externally */}
+                          <img
+                            src={link.productImageUrl}
+                            alt={link.productName || link.parentSku}
+                            className="h-full w-full object-cover"
+                          />
+                        </div>
+                        <p className="mt-1 truncate text-[10.5px] font-medium text-[#334155]" title={link.productName || link.parentSku}>
+                          {link.productName || link.parentSku}
+                        </p>
+                        {link.productName && <p className="truncate font-mono text-[10px] text-[#64748B]">{link.parentSku}</p>}
+                      </div>
+                    ))}
+                  </div>
                 )}
               </div>
             )}
