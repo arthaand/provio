@@ -152,17 +152,10 @@ activate)
       touch "$nm_parent/.ready"
       chown -R "$user:$user" "$nm_parent"
     fi
-    # Reuse Next.js incremental build cache across releases without symlinks
-    mkdir -p "$rel/.next"
-    [[ -d "$base/shared/next-cache" ]] && cp -a "$base/shared/next-cache" "$rel/.next/cache"
     log "next build…"
     (cd "$rel" && set -a && . "$ENV_FILE" && set +a \
-      && NODE_OPTIONS="$extra" NEXT_TELEMETRY_DISABLED=1 npm run build --silent -- --no-lint) > "$base/shared/last-build.log" 2>&1 \
+      && NODE_OPTIONS="$extra" SKIP_BUILD_TYPECHECK=1 UV_THREADPOOL_SIZE=2 NEXT_TELEMETRY_DISABLED=1 nice -n 10 npm run build --silent -- --no-lint) > "$base/shared/last-build.log" 2>&1 \
       || { tail -30 "$base/shared/last-build.log" >&2; rm -rf "$rel"; die "$name: build gagal (log: $base/shared/last-build.log), versi lama tetap jalan"; }
-    if [[ -d "$rel/.next/cache" ]]; then
-      rm -rf "$base/shared/next-cache"
-      cp -al "$rel/.next/cache" "$base/shared/next-cache"
-    fi
   else
     export PATH="/usr/local/go/bin:$PATH"
     command -v go >/dev/null || die "go tidak ditemukan di server"

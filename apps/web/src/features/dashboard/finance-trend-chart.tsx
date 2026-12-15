@@ -300,7 +300,7 @@ export function FinanceTrendApexChart({
                 "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 transition active:scale-96",
                 isOn
                   ? s.activeCls
-                  : "border-[#E2E8F0] bg-white text-[#94A3B8] opacity-65 hover:opacity-100",
+                  : "border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B] line-through decoration-[#94A3B8]/70 opacity-75 hover:opacity-100",
               )}
             >
               <span

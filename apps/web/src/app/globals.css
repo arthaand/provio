@@ -171,11 +171,16 @@ html.dark .bg-\[\#F8FAFC\]\/80,
 html.dark .bg-\[\#FAFCFF\],
 html.dark .bg-\[\#FAF9FE\],
 html.dark .bg-\[\#FAF9FE\]\/70,
+html.dark .bg-\[\#FAF9FF\],
 html.dark .bg-\[\#FCFBFF\],
-html.dark .bg-slate-50 {
+html.dark .bg-\[\#FCFCFF\],
+html.dark .bg-\[\#F5F3FF\],
+html.dark .bg-slate-50,
+html.dark .bg-slate-50\/60 {
   background-color: #182234 !important;
 }
-html.dark .bg-slate-100 {
+html.dark .bg-slate-100,
+html.dark .bg-\[\#CBD5E1\] {
   background-color: #1e293b !important;
 }
 html.dark .bg-\[\#EBF4FF\],
@@ -185,52 +190,104 @@ html.dark .bg-\[\#E6F2FF\]\/60,
 html.dark .bg-\[\#F0F7FF\],
 html.dark .bg-\[\#F4F8FF\],
 html.dark .bg-blue-50,
-html.dark .bg-blue-50\/50,
-html.dark .bg-blue-50\/80 {
+html.dark .bg-blue-50\/80,
+html.dark .bg-blue-50\/60,
+html.dark .bg-blue-50\/50 {
   background-color: rgb(37 99 235 / 0.22) !important;
 }
-html.dark .bg-\[\#F1EAFE\] {
+html.dark .bg-\[\#F1EAFE\],
+html.dark .bg-violet-50,
+html.dark .bg-violet-50\/90,
+html.dark .bg-indigo-50,
+html.dark .bg-indigo-50\/60 {
   background-color: rgb(124 58 237 / 0.22) !important;
 }
 html.dark .bg-emerald-50,
 html.dark .bg-emerald-50\/90,
+html.dark .bg-emerald-50\/80,
 html.dark .bg-emerald-50\/70,
+html.dark .bg-emerald-50\/60,
+html.dark .bg-emerald-100,
+html.dark .bg-emerald-100\/90,
 html.dark .bg-emerald-100\/80,
 html.dark .bg-\[\#E8F8EF\] {
-  background-color: rgb(16 185 129 / 0.16) !important;
+  background-color: rgb(16 185 129 / 0.18) !important;
 }
 html.dark .bg-rose-50,
+html.dark .bg-rose-50\/90,
+html.dark .bg-rose-50\/80,
+html.dark .bg-rose-100,
+html.dark .bg-rose-100\/90,
 html.dark .bg-rose-100\/80 {
   background-color: rgb(244 63 94 / 0.18) !important;
 }
 html.dark .bg-amber-50,
+html.dark .bg-amber-50\/90,
 html.dark .bg-amber-50\/80,
+html.dark .bg-amber-100,
 html.dark .bg-amber-100\/80 {
   background-color: rgb(245 158 11 / 0.2) !important;
 }
-html.dark .bg-fuchsia-50 {
+html.dark .bg-fuchsia-50,
+html.dark .bg-fuchsia-50\/80 {
   background-color: rgb(217 70 239 / 0.18) !important;
 }
+html.dark .from-emerald-50,
 html.dark .from-emerald-50\/90 {
-  --tw-gradient-from: rgb(16 185 129 / 0.2) !important;
+  --tw-gradient-from: rgb(6 78 59 / 0.55) !important;
 }
+html.dark .to-teal-50,
+html.dark .to-emerald-50 {
+  --tw-gradient-to: rgb(15 118 110 / 0.45) !important;
+}
+html.dark .from-amber-50,
 html.dark .from-amber-50\/80 {
-  --tw-gradient-from: rgb(245 158 11 / 0.2) !important;
+  --tw-gradient-from: rgb(120 53 15 / 0.45) !important;
 }
+html.dark .from-rose-50,
 html.dark .from-rose-50\/80 {
-  --tw-gradient-from: rgb(244 63 94 / 0.2) !important;
+  --tw-gradient-from: rgb(136 19 55 / 0.5) !important;
 }
+html.dark .to-orange-50,
+html.dark .to-rose-50 {
+  --tw-gradient-to: rgb(124 45 18 / 0.42) !important;
+}
+html.dark .border-emerald-100,
+html.dark .border-emerald-200,
 html.dark .border-emerald-200\/80 {
-  border-color: rgb(16 185 129 / 0.35) !important;
+  border-color: rgb(16 185 129 / 0.38) !important;
 }
+html.dark .border-amber-100,
+html.dark .border-amber-200,
 html.dark .border-amber-200\/80 {
-  border-color: rgb(245 158 11 / 0.35) !important;
+  border-color: rgb(245 158 11 / 0.38) !important;
 }
+html.dark .border-rose-100,
+html.dark .border-rose-200,
 html.dark .border-rose-200\/80 {
-  border-color: rgb(244 63 94 / 0.35) !important;
+  border-color: rgb(244 63 94 / 0.38) !important;
 }
-html.dark .from-white {
-  --tw-gradient-from: #111827 !important;
+html.dark .border-blue-100,
+html.dark .border-blue-200,
+html.dark .border-blue-200\/80 {
+  border-color: rgb(59 130 246 / 0.38) !important;
+}
+html.dark .border-violet-200,
+html.dark .border-violet-200\/80 {
+  border-color: rgb(139 92 246 / 0.4) !important;
+}
+html.dark .from-white,
+html.dark .from-\[\#FAFCFF\],
+html.dark .from-\[\#F8FAFC\] {
+  --tw-gradient-from: #151e30 !important;
+}
+html.dark .from-violet-50\/90,
+html.dark .from-violet-50 {
+  --tw-gradient-from: rgb(76 29 149 / 0.42) !important;
+}
+html.dark .via-indigo-50\/60,
+html.dark .via-indigo-50 {
+  --tw-gradient-via: rgb(49 46 129 / 0.32) !important;
 }
 html.dark .via-white {
   --tw-gradient-via: #111827 !important;
@@ -238,7 +295,7 @@ html.dark .via-white {
 html.dark .to-white,
 html.dark .to-\[\#F8FAFF\],
 html.dark .to-\[\#F8FAFC\] {
-  --tw-gradient-to: #0f172a !important;
+  --tw-gradient-to: #111827 !important;
 }
 
 /* Borders */
@@ -248,12 +305,20 @@ html.dark .border-\[\#E2E8F0\],
 html.dark .border-\[\#D8E2F0\],
 html.dark .border-\[\#DCE3EE\],
 html.dark .border-\[\#ECEAF7\],
+html.dark .border-\[\#E8E6FA\],
+html.dark .border-\[\#E9E6FA\],
+html.dark .border-\[\#EAE7F7\],
+html.dark .border-\[\#E8E6F6\],
+html.dark .border-\[\#E6E2FF\],
+html.dark .border-\[\#E7E6F1\],
 html.dark .border-\[\#F0EFF7\],
 html.dark .border-\[\#EFEDFA\],
 html.dark .border-slate-200,
+html.dark .border-\[\#CBD5E1\],
+html.dark .border-black\/\[0\.1\],
 html.dark .border-black\/\[0\.08\],
 html.dark .border-black\/\[0\.06\] {
-  border-color: rgb(51 65 85 / 0.72) !important;
+  border-color: rgb(51 65 85 / 0.78) !important;
 }
 
 /* Text colors — high contrast in dark mode */
@@ -281,6 +346,7 @@ html.dark .text-black\/80 {
 html.dark .text-\[\#334155\],
 html.dark .text-\[\#3A3A3C\],
 html.dark .text-\[\#374151\],
+html.dark .text-\[\#44506A\],
 html.dark .text-\[\#475569\],
 html.dark .text-\[\#4B5563\],
 html.dark .text-\[\#52617A\],
@@ -314,9 +380,11 @@ html.dark .text-black\/40 {
 
 /* Luminous semantic accent texts on dark surfaces */
 html.dark .text-\[\#1D4ED8\],
+html.dark .text-\[\#1E3A8A\],
 html.dark .text-\[\#2563EB\],
 html.dark .text-\[\#0056D6\],
 html.dark .text-\[\#0051D5\],
+html.dark .text-blue-900,
 html.dark .text-blue-800,
 html.dark .text-blue-700 {
   color: #60a5fa !important;
@@ -324,7 +392,8 @@ html.dark .text-blue-700 {
 html.dark .text-\[\#3730A3\],
 html.dark .text-\[\#6D28D9\],
 html.dark .text-indigo-800,
-html.dark .text-violet-700 {
+html.dark .text-violet-700,
+html.dark .text-violet-600 {
   color: #a78bfa !important;
 }
 html.dark .text-emerald-800,
@@ -368,11 +437,26 @@ html.dark .hover\:bg-black\/\[0\.06\]:hover {
 }
 html.dark .hover\:bg-slate-50:hover,
 html.dark .hover\:bg-slate-100:hover,
+html.dark .hover\:bg-\[\#F1F5F9\]:hover,
 html.dark .hover\:bg-\[\#F8FAFC\]:hover,
 html.dark .hover\:bg-\[\#FAFCFF\]:hover,
 html.dark .hover\:bg-\[\#FCFBFF\]:hover,
-html.dark .hover\:bg-white:hover {
+html.dark .hover\:bg-white:hover,
+html.dark .hover\:bg-white\/80:hover,
+html.dark .hover\:bg-white\/70:hover {
   background-color: #1e293b !important;
+}
+
+/* Profit notification toast in dark mode — solid deep glass surface so underlying content never bleeds through */
+html.dark .provio-profit-toast-up {
+  background: linear-gradient(135deg, #072e25 0%, #0d2738 100%) !important;
+  border-color: rgb(16 185 129 / 0.45) !important;
+  box-shadow: 0 18px 42px rgb(0 0 0 / 0.55), 0 0 24px rgb(16 185 129 / 0.16) !important;
+}
+html.dark .provio-profit-toast-down {
+  background: linear-gradient(135deg, #3b0d1d 0%, #2b1419 100%) !important;
+  border-color: rgb(244 63 94 / 0.45) !important;
+  box-shadow: 0 18px 42px rgb(0 0 0 / 0.55), 0 0 24px rgb(244 63 94 / 0.16) !important;
 }
 
 /* Dark mode Laba Bersih hero card — deep electric royal blue to neon violet */
@@ -382,6 +466,37 @@ html.dark .provio-profit-hero {
   box-shadow:
     0 10px 30px rgb(37 99 235 / 0.28),
     inset 0 1px 0 rgb(255 255 255 / 0.16) !important;
+}
+
+/* Dark mode PROViO logo button in MobileBottomDock + Sidebar ProductTile */
+html.dark .provio-dock-hub {
+  background: linear-gradient(180deg, #1a2744 0%, #0f172a 100%) !important;
+  border-color: rgb(56 189 248 / 0.38) !important;
+  box-shadow:
+    0 6px 20px rgb(0 122 255 / 0.32),
+    inset 0 1px 1.5px rgb(255 255 255 / 0.16) !important;
+}
+html.dark .provio-dock-dot {
+  --tw-ring-color: #111827 !important;
+}
+html.dark .provio-product-tile {
+  background: linear-gradient(180deg, rgb(30 41 59 / 0.9) 0%, rgb(15 23 42 / 0.95) 100%) !important;
+  border-color: rgb(148 163 184 / 0.26) !important;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.45) !important;
+}
+html.dark .provio-product-rim {
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 0.16),
+    inset 0 -1px 2px rgb(0 0 0 / 0.35) !important;
+}
+html.dark .provio-product-sheen {
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.12) 0%, transparent 100%) !important;
+}
+html.dark .provio-product-glyph {
+  filter: drop-shadow(0 2px 6px rgb(0 0 0 / 0.35)) !important;
+}
+html.dark .text-\[\#1C3D8F\] {
+  color: #60a5fa !important;
 }
 
 /* ApexCharts grid & axis readability in dark mode */

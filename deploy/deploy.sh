@@ -17,7 +17,7 @@ source "$DEPLOY_DIR/config.sh"
 
 RELEASE="$(date +%Y%m%d-%H%M%S)"
 REMOTE_HELPER="/opt/provio-deploy/remote.sh"
-SSH_OPTS=(-p "$SSH_PORT" -o StrictHostKeyChecking=accept-new -o IPQoS=none -o ServerAliveInterval=10 -o ServerAliveCountMax=18 -o ConnectTimeout=20)
+SSH_OPTS=(-p "$SSH_PORT" -o StrictHostKeyChecking=accept-new -o IPQoS=none -o ServerAliveInterval=10 -o ServerAliveCountMax=60 -o ConnectTimeout=25)
 YES=0 DRY=0; FAILED=()
 
 say()  { printf '\033[1m%s\033[0m\n' "$*"; }

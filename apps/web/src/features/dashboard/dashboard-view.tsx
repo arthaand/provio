@@ -142,12 +142,12 @@ function HealthScoreBadge({ score }: { score: number }) {
       href="/finance"
       title="Lihat rincian Financial Health Score di Financial Overview"
       className={cn(
-        "group inline-flex shrink-0 items-center gap-2.5 rounded-2xl border px-2.5 py-1.5 shadow-2xs transition sm:gap-3 sm:px-3.5 sm:py-2",
+        "group inline-flex shrink-0 items-center gap-2 rounded-xl border px-2 py-1.5 shadow-2xs transition sm:gap-3 sm:rounded-2xl sm:px-3.5 sm:py-2",
         meta.cardCls,
       )}
     >
       {/* Radial SVG Progress Gauge */}
-      <div className="relative flex h-10 w-10 shrink-0 items-center justify-center sm:h-11 sm:w-11">
+      <div className="relative flex h-9 w-9 shrink-0 items-center justify-center sm:h-11 sm:w-11">
         <svg className="h-full w-full -rotate-90" viewBox="0 0 40 40" aria-hidden="true">
           <circle cx="20" cy="20" r={r} fill="none" stroke={meta.track} strokeWidth="3.8" />
           <circle
@@ -163,22 +163,23 @@ function HealthScoreBadge({ score }: { score: number }) {
             className="transition-all duration-500"
           />
         </svg>
-        <span className={cn("absolute text-[12px] font-extrabold tabular-nums sm:text-[13px]", meta.scoreCls)}>
+        <span className={cn("absolute text-[11.5px] font-extrabold tabular-nums sm:text-[13px]", meta.scoreCls)}>
           {clamped}
         </span>
       </div>
 
       {/* Text Label & Status */}
       <div className="min-w-0 pr-0.5 text-left">
-        <div className="flex items-center gap-1.5">
-          <span className="text-[10.5px] font-semibold tracking-tight text-[#64748B] sm:text-[11px]">
+        <div className="flex flex-col items-start gap-0.5 sm:flex-row sm:items-center sm:gap-1.5">
+          <span className="text-[10px] leading-tight font-semibold tracking-tight text-[#64748B] whitespace-nowrap sm:text-[11px]">
             Health Score
           </span>
-          <span className={cn("rounded-full px-1.5 py-0.2 text-[9.5px] font-bold", meta.badgeCls)}>
-            {meta.label}
+          <span className={cn("inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[9.5px] leading-none font-bold", meta.badgeCls)}>
+            <span>{meta.label}</span>
+            <ChevronRight className="h-2.5 w-2.5 sm:hidden" />
           </span>
         </div>
-        <div className="mt-0.5 flex items-baseline gap-1">
+        <div className="mt-0.5 hidden items-baseline gap-1 sm:flex">
           <span className="text-[14px] font-extrabold text-[#0F172A] tabular-nums sm:text-[15.5px]">
             {clamped}
           </span>
@@ -206,7 +207,7 @@ function TimeGreetingIcon({ period }: { period: "morning" | "noon" | "evening" |
     return (
       <span
         aria-hidden="true"
-        className="relative inline-flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-b from-sky-300 via-amber-200 to-orange-300 shadow-[0_4px_14px_rgba(251,146,60,0.4)] ring-1 ring-amber-300/60 sm:h-9 sm:w-9"
+        className="relative inline-flex h-6.5 w-6.5 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-gradient-to-b from-sky-300 via-amber-200 to-orange-300 shadow-[0_3px_10px_rgba(251,146,60,0.38)] ring-1 ring-amber-300/60 sm:h-9 sm:w-9 sm:rounded-xl"
       >
         <svg viewBox="0 0 36 36" className="h-full w-full">
           {/* Rising golden sun */}
@@ -235,7 +236,7 @@ function TimeGreetingIcon({ period }: { period: "morning" | "noon" | "evening" |
     return (
       <span
         aria-hidden="true"
-        className="relative inline-flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-b from-sky-400 via-sky-500 to-blue-500 shadow-[0_4px_14px_rgba(14,165,233,0.45)] ring-1 ring-sky-300/60 sm:h-9 sm:w-9"
+        className="relative inline-flex h-6.5 w-6.5 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-gradient-to-b from-sky-400 via-sky-500 to-blue-500 shadow-[0_3px_10px_rgba(14,165,233,0.42)] ring-1 ring-sky-300/60 sm:h-9 sm:w-9 sm:rounded-xl"
       >
         <svg viewBox="0 0 36 36" className="h-full w-full">
           {/* Rotating sunbeams */}
@@ -268,7 +269,7 @@ function TimeGreetingIcon({ period }: { period: "morning" | "noon" | "evening" |
     return (
       <span
         aria-hidden="true"
-        className="relative inline-flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-b from-indigo-600 via-rose-500 to-amber-400 shadow-[0_4px_16px_rgba(244,63,94,0.45)] ring-1 ring-orange-300/50 sm:h-9 sm:w-9"
+        className="relative inline-flex h-6.5 w-6.5 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-gradient-to-b from-indigo-600 via-rose-500 to-amber-400 shadow-[0_3px_12px_rgba(244,63,94,0.42)] ring-1 ring-orange-300/50 sm:h-9 sm:w-9 sm:rounded-xl"
       >
         <svg viewBox="0 0 36 36" className="h-full w-full">
           {/* Glowing sunset sun */}
@@ -297,7 +298,7 @@ function TimeGreetingIcon({ period }: { period: "morning" | "noon" | "evening" |
   return (
     <span
       aria-hidden="true"
-      className="relative inline-flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-b from-slate-900 via-indigo-950 to-violet-950 shadow-[0_4px_16px_rgba(99,102,241,0.45)] ring-1 ring-indigo-400/40 sm:h-9 sm:w-9"
+      className="relative inline-flex h-6.5 w-6.5 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-gradient-to-b from-slate-900 via-indigo-950 to-violet-950 shadow-[0_3px_12px_rgba(99,102,241,0.42)] ring-1 ring-indigo-400/40 sm:h-9 sm:w-9 sm:rounded-xl"
     >
       <svg viewBox="0 0 36 36" className="h-full w-full">
         {/* Twinkling stars */}
@@ -520,6 +521,7 @@ export function DashboardView() {
   const bounds = useMemo(() => dateRangeBounds(dateRange), [dateRange]);
   const isTodayView = dateRange === "TODAY";
   const last7Bounds = useMemo(() => dateRangeBounds("LAST_7_DAYS"), []);
+  const yesterdayBounds = useMemo(() => dateRangeBounds("YESTERDAY"), []);
 
   // Single ultra-fast Redis-SWR cached endpoint (<10ms) with 15s live real-time polling
   // On "Hari Ini", pass refresh=1 on subsequent polls so Redis cache never lags behind live orders/ads
@@ -562,7 +564,25 @@ export function DashboardView() {
     placeholderData: (prev) => prev,
   });
 
+  // When not on "Hari Ini" (where fin.net_profit.previous is already yesterday), fetch yesterday's net profit
+  const yesterdayQuery = useQuery({
+    queryKey: ["exec-dash-finance-yesterday", selectedStoreScope, yesterdayBounds.from, refreshTick],
+    queryFn: () =>
+      api<ExecFinanceOverview>("/finance/financial-overview", {
+        query: {
+          from: yesterdayBounds.from,
+          to: yesterdayBounds.to,
+        },
+      }),
+    enabled: canFinance && !isTodayView,
+    staleTime: 5 * 60_000,
+    placeholderData: (prev) => prev,
+  });
+
   const fin = finQuery.data;
+  const yesterdayNetProfit = isTodayView
+    ? fin?.net_profit.previous
+    : yesterdayQuery.data?.net_profit.current;
   const trendFin = isTodayView ? (trend7dQuery.data ?? fin) : fin;
   const sb = fin?.summary_breakdown;
 
@@ -665,7 +685,12 @@ export function DashboardView() {
     return points;
   }, [trendFin, isTodayView]);
 
-  const sellerDisplayName = me.seller_name || me.merchant_name || "PROViO Enterprise";
+  const rawEmailFirst = me.email ? me.email.split("@")[0]?.split(".")[0] ?? "" : "";
+  const emailFirstSegment = rawEmailFirst
+    ? rawEmailFirst.charAt(0).toUpperCase() + rawEmailFirst.slice(1)
+    : "";
+  const sellerDisplayName =
+    emailFirstSegment || me.username || me.seller_name || me.merchant_name || "PROViO Enterprise";
   const healthScore = fin?.health_score ?? 82;
   const adSpend = sb?.ad_spend ?? 0;
   const metricScopeKey = `${selectedStoreScope}:${fin?.period_from ?? ""}:${fin?.period_to ?? ""}`;
@@ -681,14 +706,14 @@ export function DashboardView() {
           className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(0,122,255,0.06),transparent_58%)]"
         />
 
-        {/* Top Row: Greeting on Left + Circular Health Score Gauge on Right */}
-        <div className="relative flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-[#64748B] sm:text-[12px]">
+        {/* Top Row: Date + Greeting on Left, Health Score + Laba Kemarin Aligned Flush on Right */}
+        <div className="relative flex items-start justify-between gap-2 sm:gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-medium text-[#64748B] sm:text-[12px]">
               <span className="truncate">{getFormattedTodayLabel()}</span>
               <span
                 title={lastUpdatedLabel ? `Real-time aktif · Diperbarui ${lastUpdatedLabel}` : "Real-time aktif"}
-                className="inline-flex items-center gap-1 rounded-full border border-emerald-200/80 bg-emerald-50/90 px-2 py-0.5 text-[10px] font-bold text-emerald-700"
+                className="inline-flex items-center gap-1 rounded-full border border-emerald-200/80 bg-emerald-50/90 px-1.5 py-0.5 text-[9.5px] font-bold text-emerald-700 sm:px-2 sm:text-[10px]"
               >
                 <span className="relative flex h-1.5 w-1.5">
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
@@ -720,22 +745,61 @@ export function DashboardView() {
               >
                 {soundOn ? <Volume2 className="h-3 w-3" /> : <VolumeX className="h-3 w-3" />}
               </button>
-              <span className="inline-flex items-center gap-1 rounded-full border border-[#DCE7F7] bg-[#F4F8FF] px-2 py-0.5 text-[10px] font-semibold text-[#007AFF] md:hidden">
+              <span className="hidden items-center gap-1 rounded-full border border-[#DCE7F7] bg-[#F4F8FF] px-1.5 py-0.5 text-[9.5px] font-semibold text-[#007AFF] sm:inline-flex md:hidden">
                 {finQuery.isFetching && <RefreshCw className="h-2.5 w-2.5 animate-spin" />}
                 <span>{dateRangeLabel(dateRange)}</span>
               </span>
             </div>
-            <h1 className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[18px] leading-snug font-bold tracking-[-0.02em] text-[#1D1D1F] sm:gap-2 sm:text-[24px]">
+
+            {/* Greeting directly beneath Date/LIVE (never pushed below right column!) */}
+            <div className="mt-1.5 flex items-center gap-1.5 sm:mt-2 sm:gap-2.5">
               <TimeGreetingIcon period={getTimeGreetingMeta().period} />
-              <span className="font-semibold text-[#475569]">{getTimeGreetingMeta().text},</span>
-              <span className="w-full truncate text-[#0F172A] sm:w-auto">{sellerDisplayName}</span>
-            </h1>
-            <p className="mt-0.5 hidden max-w-2xl text-[12.5px] text-[#6E6E73] sm:block">
+              <h1 className="min-w-0 truncate text-[14.5px] leading-tight tracking-[-0.02em] whitespace-nowrap sm:text-[23px] lg:text-[24px]">
+                <span className="font-semibold text-[#475569]">{getTimeGreetingMeta().text}, </span>
+                <span className="font-extrabold text-[#0F172A]">{sellerDisplayName}</span>
+              </h1>
+            </div>
+
+            {/* Compact active period pill right under greeting on phones */}
+            <div className="mt-1.5 flex items-center sm:hidden">
+              <span className="inline-flex items-center gap-1 rounded-full border border-[#DCE7F7] bg-[#F4F8FF] px-2 py-0.5 text-[9.5px] font-semibold text-[#007AFF]">
+                {finQuery.isFetching && <RefreshCw className="h-2.5 w-2.5 animate-spin" />}
+                <span>Periode: {dateRangeLabel(dateRange)}</span>
+              </span>
+            </div>
+
+            <p className="mt-1 hidden max-w-2xl text-[12.5px] text-[#6E6E73] sm:block">
               Ringkasan eksekutif real-time omzet bersih, laba bersih, total pesanan, biaya iklan, dan tren harian.
             </p>
           </div>
 
-          {canFinance && <HealthScoreBadge score={healthScore} />}
+          {canFinance && (
+            <div className="flex shrink-0 flex-col items-stretch gap-1.5">
+              <HealthScoreBadge score={healthScore} />
+              <button
+                type="button"
+                onClick={() => setDateRange("YESTERDAY")}
+                title="Klik untuk menampilkan laporan Kemarin"
+                className="flex flex-col items-start justify-center rounded-xl border border-[#E6ECF5] bg-[#F8FAFC] px-2.5 py-1 text-left shadow-2xs transition hover:border-blue-300 hover:bg-[#EBF4FF] sm:flex-row sm:items-center sm:justify-between sm:gap-1.5 sm:px-3 sm:py-1.5"
+              >
+                <span className="text-[9.5px] leading-tight font-semibold text-[#64748B] whitespace-nowrap sm:text-[11px]">
+                  Laba Kemarin
+                </span>
+                <span
+                  className={cn(
+                    "font-mono text-[10.5px] leading-tight font-bold tabular-nums sm:text-[11.5px]",
+                    yesterdayNetProfit === undefined
+                      ? "text-[#64748B]"
+                      : yesterdayNetProfit >= 0
+                        ? "text-emerald-700"
+                        : "text-rose-700",
+                  )}
+                >
+                  {yesterdayNetProfit !== undefined ? formatIDR(yesterdayNetProfit) : "…"}
+                </span>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Bottom Row (Desktop/Tablet >= md): Segmented Date Presets + Interactive Visual Calendar + Refresh
@@ -1133,8 +1197,8 @@ export function DashboardView() {
               className={cn(
                 "flex items-start gap-3 rounded-2xl border px-4 py-3 shadow-2xl",
                 profitNotice.delta > 0
-                  ? "border-emerald-200 bg-gradient-to-r from-emerald-50 to-teal-50"
-                  : "border-rose-200 bg-gradient-to-r from-rose-50 to-orange-50",
+                  ? "provio-profit-toast-up border-emerald-200 bg-gradient-to-r from-emerald-50 to-teal-50"
+                  : "provio-profit-toast-down border-rose-200 bg-gradient-to-r from-rose-50 to-orange-50",
               )}
             >
               <span

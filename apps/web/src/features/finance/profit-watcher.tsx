@@ -155,7 +155,9 @@ export function ProfitWatcher() {
       <div
         className={cn(
           "flex items-start gap-3 rounded-2xl border px-4 py-3 shadow-2xl",
-          up ? "border-emerald-200 bg-gradient-to-r from-emerald-50 to-teal-50" : "border-rose-200 bg-gradient-to-r from-rose-50 to-orange-50",
+          up
+            ? "provio-profit-toast-up border-emerald-200 bg-gradient-to-r from-emerald-50 to-teal-50"
+            : "provio-profit-toast-down border-rose-200 bg-gradient-to-r from-rose-50 to-orange-50",
         )}
       >
         <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white", up ? "bg-emerald-500" : "bg-rose-500")}>

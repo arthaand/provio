@@ -134,7 +134,7 @@ export function ProductTile({ product, className }: { product: Product; classNam
   return (
     <span
       className={cn(
-        "relative isolate flex shrink-0 items-center justify-center overflow-hidden rounded-[26%]",
+        "provio-product-tile relative isolate flex shrink-0 items-center justify-center overflow-hidden rounded-[26%]",
         "border border-white/80 bg-gradient-to-b from-white/45 via-white/20 to-white/10",
         "backdrop-blur-2xl backdrop-saturate-[1.8]",
         "shadow-[0_1px_2px_rgba(0,0,0,0.06),0_8px_22px_-8px_rgba(0,0,0,0.22)]",
@@ -145,12 +145,12 @@ export function ProductTile({ product, className }: { product: Product; classNam
       {/* Faint product-colour light caught inside the glass. */}
       <span className={cn("pointer-events-none absolute inset-0", product.tint)} />
       {/* Glass thickness: bright top rim, soft shade at the bottom edge. */}
-      <span className="pointer-events-none absolute inset-0 rounded-[inherit] shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.95),inset_0_-1px_2px_rgba(0,0,0,0.06),inset_0_0_0_0.5px_rgba(255,255,255,0.4)]" />
+      <span className="provio-product-rim pointer-events-none absolute inset-0 rounded-[inherit] shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.95),inset_0_-1px_2px_rgba(0,0,0,0.06),inset_0_0_0_0.5px_rgba(255,255,255,0.4)]" />
       {/* Curved specular reflection on the upper half. */}
-      <span className="pointer-events-none absolute -inset-x-2 -top-2 h-[55%] rounded-b-[70%] bg-gradient-to-b from-white/75 via-white/30 to-white/0" />
+      <span className="provio-product-sheen pointer-events-none absolute -inset-x-2 -top-2 h-[55%] rounded-b-[70%] bg-gradient-to-b from-white/75 via-white/30 to-white/0" />
       <Icon
         className={cn(
-          "relative h-[52%] w-[52%] drop-shadow-[0_1px_0_rgba(255,255,255,0.9)] drop-shadow-[0_2px_6px_rgba(0,0,0,0.12)]",
+          "provio-product-glyph relative h-[52%] w-[52%] drop-shadow-[0_1px_0_rgba(255,255,255,0.9)] drop-shadow-[0_2px_6px_rgba(0,0,0,0.12)]",
           product.ink,
         )}
         strokeWidth={2.1}

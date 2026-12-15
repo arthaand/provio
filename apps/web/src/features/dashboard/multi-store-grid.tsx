@@ -186,18 +186,18 @@ function StoreMetricCard({
           </p>
         </div>
 
-        <div className="rounded-xl border border-blue-200/80 bg-blue-50/50 p-2.5">
+        <div className="provio-profit-hero rounded-xl border border-indigo-400/30 bg-gradient-to-br from-[#0751C9] via-[#1743D0] to-[#8B35EC] p-2.5 text-white shadow-xs">
           <div className="flex items-center justify-between gap-1">
-            <span className="truncate text-[10.5px] font-semibold text-[#1D4ED8]">Laba Bersih</span>
+            <span className="truncate text-[10.5px] font-semibold text-white/90">Laba Bersih</span>
             {d?.net_profit && (
               <span
                 className={cn(
-                  "inline-flex items-center rounded-full px-1.5 py-0.5 text-[9.5px] font-bold tabular-nums",
+                  "inline-flex items-center rounded-full border px-1.5 py-0.5 text-[9.5px] font-bold tabular-nums",
                   d.net_profit.trend === "FLAT"
-                    ? "bg-slate-100 text-slate-600"
+                    ? "border-white/25 bg-white/15 text-white"
                     : d.net_profit.positive
-                      ? "bg-emerald-50 text-emerald-700"
-                      : "bg-rose-50 text-rose-700",
+                      ? "border-emerald-300/40 bg-emerald-400/20 text-emerald-100"
+                      : "border-rose-300/40 bg-rose-400/25 text-rose-100",
                 )}
               >
                 {d.net_profit.growth_pct > 0 ? "+" : ""}
@@ -205,11 +205,11 @@ function StoreMetricCard({
               </span>
             )}
           </div>
-          <p className="mt-1 truncate text-[14px] font-bold text-[#1D4ED8] tabular-nums sm:text-[16px]">
+          <p className="mt-1 truncate text-[14px] font-extrabold text-white tabular-nums sm:text-[16px]">
             {d ? formatIDR(d.net_profit.current) : "Memuat…"}
           </p>
-          <p className="mt-0.5 truncate text-[10px] text-[#475569]">
-            Margin <strong>{d?.net_margin_pct.current ?? 0}%</strong>
+          <p className="mt-0.5 truncate text-[10px] text-white/80">
+            Margin <strong className="text-white">{d?.net_margin_pct.current ?? 0}%</strong>
           </p>
         </div>
 

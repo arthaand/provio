@@ -14,7 +14,7 @@ SERVICE_USER="provio"
 
 KEEP_RELEASES=5
 HEALTH_TIMEOUT=90
-BUILD_NODE_OPTIONS="--max-old-space-size=3072"
+BUILD_NODE_OPTIONS="--max-old-space-size=2048"
 
 # Ports on the shared server (Loopa uses 13000+/18000+/19000+, legacy provio 3000/3001/8080)
 API_PORT=15001

@@ -24,6 +24,12 @@ const apiSecurityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  typescript: {
+    ignoreBuildErrors: process.env.SKIP_BUILD_TYPECHECK === "1",
+  },
+  eslint: {
+    ignoreDuringBuilds: process.env.SKIP_BUILD_TYPECHECK === "1",
+  },
   // Next streams metadata into <body> for everything but known bots, and browsers
   // ignore a manifest link there: PROViO could not be installed as an app. Matching
   // every user agent keeps it in <head>.

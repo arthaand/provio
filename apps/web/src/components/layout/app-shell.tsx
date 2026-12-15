@@ -1880,7 +1880,7 @@ function MobileBottomDock({ pathname }: { pathname: string }) {
                 router.push("/dashboard");
               }
             }}
-            className="group relative -mt-[14px] flex h-[54px] w-[54px] items-center justify-center rounded-full border border-[#007AFF]/25 bg-gradient-to-b from-white via-[#F5FAFF] to-[#E6F1FF] shadow-[0_6px_16px_rgba(0,122,255,0.25),inset_0_1.5px_2px_rgba(255,255,255,1)] ring-2 ring-[#007AFF]/10 transition-all duration-200 active:scale-92"
+            className="provio-dock-hub group relative -mt-[14px] flex h-[54px] w-[54px] items-center justify-center rounded-full border border-[#007AFF]/25 bg-gradient-to-b from-white via-[#F5FAFF] to-[#E6F1FF] shadow-[0_6px_16px_rgba(0,122,255,0.25),inset_0_1.5px_2px_rgba(255,255,255,1)] ring-2 ring-[#007AFF]/10 transition-all duration-200 active:scale-92"
           >
             <ProvioAppIcon
               priority
@@ -1888,7 +1888,7 @@ function MobileBottomDock({ pathname }: { pathname: string }) {
             />
             <span
               aria-hidden="true"
-              className="absolute top-0.5 right-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-white"
+              className="provio-dock-dot absolute top-0.5 right-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-white"
             />
           </button>
         </div>
