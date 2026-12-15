@@ -546,7 +546,7 @@ export default function FinanceCostManagementPage() {
           </p>
         </div>
         <Link
-          href="/finance"
+          href="/finance/profit-loss"
           className="shrink-0 font-semibold underline decoration-current/40 underline-offset-4 hover:opacity-80"
         >
           Lihat Dampak di P&amp;L →

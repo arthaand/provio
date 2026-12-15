@@ -6,6 +6,7 @@ import { InsightAuthProvider } from "@/features/insight/auth-context";
 
 export default function FinanceLayout({ children }: { children: ReactNode }) {
   // The overview refetches by store itself; remounting it would close its profit popup.
-  const overview = usePathname() === "/finance";
+  const pathname = usePathname();
+  const overview = pathname === "/finance/profit-loss" || pathname === "/finance";
   return <InsightAuthProvider remountOnStoreChange={!overview}>{children}</InsightAuthProvider>;
 }

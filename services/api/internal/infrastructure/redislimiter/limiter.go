@@ -223,6 +223,88 @@ func (l *Limiter) Allow(ctx context.Context, key string, rps float64, burst int)
 	return allowed, time.Duration(max(0, waitMs)) * time.Millisecond, nil
 }
 
+// Get fetches a cached value from Redis. Returns (nil, false, nil) on cache miss.
+func (l *Limiter) Get(ctx context.Context, key string) ([]byte, bool, error) {
+	if l == nil {
+		return nil, false, nil
+	}
+	conn, err := l.acquire(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	reply, err := execRESP(conn, l.cfg.IOTimeout, "GET", key)
+	if err != nil {
+		_ = conn.Close()
+		return nil, false, err
+	}
+	l.release(conn)
+	if reply == nil {
+		return nil, false, nil
+	}
+	if s, ok := reply.(string); ok {
+		return []byte(s), true, nil
+	}
+	return nil, false, nil
+}
+
+// SetEx stores a value in Redis with an expiration TTL.
+func (l *Limiter) SetEx(ctx context.Context, key string, val []byte, ttl time.Duration) error {
+	if l == nil {
+		return nil
+	}
+	ttlSec := int(ttl.Seconds())
+	if ttlSec < 1 {
+		ttlSec = 1
+	}
+	conn, err := l.acquire(ctx)
+	if err != nil {
+		return err
+	}
+	_, err = execRESP(conn, l.cfg.IOTimeout, "SET", key, string(val), "EX", strconv.Itoa(ttlSec))
+	if err != nil {
+		_ = conn.Close()
+		return err
+	}
+	l.release(conn)
+	return nil
+}
+
+// DelPattern deletes all keys matching the given Redis glob pattern.
+func (l *Limiter) DelPattern(ctx context.Context, pattern string) error {
+	if l == nil {
+		return nil
+	}
+	conn, err := l.acquire(ctx)
+	if err != nil {
+		return err
+	}
+	reply, err := execRESP(conn, l.cfg.IOTimeout, "KEYS", pattern)
+	if err != nil {
+		_ = conn.Close()
+		return err
+	}
+	arr, ok := reply.([]any)
+	if !ok || len(arr) == 0 {
+		l.release(conn)
+		return nil
+	}
+	args := make([]string, 0, len(arr)+1)
+	args = append(args, "DEL")
+	for _, item := range arr {
+		if k, ok := item.(string); ok && k != "" {
+			args = append(args, k)
+		}
+	}
+	if len(args) > 1 {
+		if _, err := execRESP(conn, l.cfg.IOTimeout, args...); err != nil {
+			_ = conn.Close()
+			return err
+		}
+	}
+	l.release(conn)
+	return nil
+}
+
 func toInt64(v any) int64 {
 	switch x := v.(type) {
 	case int64:

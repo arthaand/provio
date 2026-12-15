@@ -155,7 +155,7 @@ export function ProfitWatcher() {
         <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white", up ? "bg-emerald-500" : "bg-rose-500")}>
           {up ? <TrendingUp className="h-5 w-5" /> : <TrendingDown className="h-5 w-5" />}
         </span>
-        <Link href="/finance" onClick={() => setNotice(null)} className="min-w-0 flex-1">
+        <Link href="/finance/profit-loss" onClick={() => setNotice(null)} className="min-w-0 flex-1">
           <p className={cn("text-[13.5px] font-extrabold", up ? "text-emerald-800" : "text-rose-700")}>{notice.title}</p>
           <p className="mt-0.5 text-[12px] text-slate-700">{notice.message}</p>
           <p className="mt-1 text-[11px] font-semibold text-slate-600">🏪 {storeLabel}</p>

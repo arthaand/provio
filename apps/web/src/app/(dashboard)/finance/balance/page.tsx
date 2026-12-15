@@ -449,7 +449,7 @@ export default function FinanceBalancePage() {
               <p className="mb-2 text-[12.5px] text-[#64748B]">
                 Pesanan yang dibuat {b.from} s/d {b.to}, sama seperti{" "}
                 <Link href={`/finance?date_range=${encodeURIComponent(dateRange)}`} className="font-semibold text-[#0369A1] hover:underline">
-                  Finance Overview
+                  Profit & Loss
                 </Link>
               </p>
               <Line label="Penjualan Bersih" value={formatIDR(b.net_sales)} />

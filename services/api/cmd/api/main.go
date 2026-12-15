@@ -236,6 +236,9 @@ func main() {
 		})
 		demandMod = demand.New(pool)
 		financeMod = finance.New(pool)
+		if redisLim != nil {
+			financeMod.SetCache(redisLim)
+		}
 		commerceMod = commerce.New(pool)
 		mpAuth := postgres.NewMarketplaceAuthStore(pool, credStore)
 		syncHubSvc = synchub.NewService(

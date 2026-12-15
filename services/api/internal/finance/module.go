@@ -30,12 +30,28 @@ var (
 
 const nilSentinelUUID = "00000000-0000-0000-0000-000000000000"
 
+type Cache interface {
+	Get(ctx context.Context, key string) ([]byte, bool, error)
+	SetEx(ctx context.Context, key string, val []byte, ttl time.Duration) error
+	DelPattern(ctx context.Context, pattern string) error
+}
+
 type Module struct {
-	pool *pgxpool.Pool
+	pool  *pgxpool.Pool
+	cache Cache
 }
 
 func New(pool *pgxpool.Pool) *Module {
-	return &Module{pool: pool}
+	return &Module{
+		pool:  pool,
+		cache: newTieredCache(nil),
+	}
+}
+
+func (m *Module) SetCache(c Cache) {
+	if m != nil {
+		m.cache = newTieredCache(c)
+	}
 }
 
 // EnsureSchema applies migration 0054 idempotently at API startup.
@@ -184,6 +200,9 @@ type FinanceOverview struct {
 	ActiveCostRulesCount   int                 `json:"active_cost_rules_count"`
 	PostedExpensesAmt      float64             `json:"posted_expenses_amt"`
 	PostedExpensesCount    int                 `json:"posted_expenses_count"`
+	AssetDepreciationAmt   float64             `json:"asset_depreciation_amt"`
+	AssetMaintenanceAmt    float64             `json:"asset_maintenance_amt"`
+	LoanInterestPenaltyAmt float64             `json:"loan_interest_penalty_amt"`
 	NetOperatingProfit     float64             `json:"net_operating_profit"`
 	NetMarginPct           float64             `json:"net_margin_pct"`
 	Upcoming               *UpcomingFees       `json:"upcoming,omitempty"`     // not in the figures above
@@ -847,8 +866,39 @@ func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 	out.AdSpend, out.AdTax = math.Round(out.AdSpend), math.Round(out.AdTax)
 	out.ConfiguredCostRulesAmt = math.Round(out.ConfiguredCostRulesAmt)
 	out.PostedExpensesAmt = math.Round(out.PostedExpensesAmt)
+
+	// Integrate Asset Depreciation, Asset Maintenance, and Loan Interest/Penalty (never loan principal!)
+	_ = m.pool.QueryRow(ctx, `
+		SELECT COALESCE(SUM(d.depreciation_amount), 0)
+		FROM finance.asset_depreciation_logs d
+		JOIN finance.assets a ON a.id = d.asset_id
+		WHERE d.merchant_id = $1::uuid
+		  AND d.period_ym >= $2 AND d.period_ym <= $3
+		  AND (NOT $4::bool OR a.seller_store_id = ANY($5::uuid[]))
+	`, sc.MerchantID, out.From[:7], out.To[:7], filterStores, storeUUIDs).Scan(&out.AssetDepreciationAmt)
+	_ = m.pool.QueryRow(ctx, `
+		SELECT COALESCE(SUM(mt.cost), 0)
+		FROM finance.asset_maintenances mt
+		JOIN finance.assets a ON a.id = mt.asset_id
+		WHERE mt.merchant_id = $1::uuid
+		  AND mt.maintenance_date >= $2::date AND mt.maintenance_date <= $3::date
+		  AND (NOT $4::bool OR a.seller_store_id = ANY($5::uuid[]))
+	`, sc.MerchantID, out.From, out.To, filterStores, storeUUIDs).Scan(&out.AssetMaintenanceAmt)
+	_ = m.pool.QueryRow(ctx, `
+		SELECT COALESCE(SUM(p.interest_paid + p.penalty_paid), 0)
+		FROM finance.liability_payments p
+		JOIN finance.liabilities l ON l.id = p.liability_id
+		WHERE p.merchant_id = $1::uuid
+		  AND p.status = 'PAID'
+		  AND p.payment_date >= $2::date AND p.payment_date <= $3::date
+		  AND (NOT $4::bool OR l.seller_store_id = ANY($5::uuid[]))
+	`, sc.MerchantID, out.From, out.To, filterStores, storeUUIDs).Scan(&out.LoanInterestPenaltyAmt)
+	out.AssetDepreciationAmt = math.Round(out.AssetDepreciationAmt)
+	out.AssetMaintenanceAmt = math.Round(out.AssetMaintenanceAmt)
+	out.LoanInterestPenaltyAmt = math.Round(out.LoanInterestPenaltyAmt)
+
 	out.GrossProfit = math.Round(out.NetSales - out.COGS - out.TotalMarketplaceFees)
-	out.NetOperatingProfit = math.Round(out.GrossProfit - out.AdSpend - out.ConfiguredCostRulesAmt - out.PostedExpensesAmt)
+	out.NetOperatingProfit = math.Round(out.GrossProfit - out.AdSpend - out.ConfiguredCostRulesAmt - out.PostedExpensesAmt - out.AssetDepreciationAmt - out.AssetMaintenanceAmt - out.LoanInterestPenaltyAmt)
 	if out.NetSales > 0 {
 		out.PlatformTakeRatePct = math.Round((out.TotalMarketplaceFees/out.NetSales)*10000) / 100
 		out.NetMarginPct = math.Round((out.NetOperatingProfit/out.NetSales)*10000) / 100

@@ -23,7 +23,7 @@ export default function manifest(): MetadataRoute.Manifest {
     shortcuts: [
       { name: "Pesanan", url: "/orders", icons: [{ src: "/pwa/icon-192.png", sizes: "192x192" }] },
       { name: "Stok", url: "/inventory", icons: [{ src: "/pwa/icon-192.png", sizes: "192x192" }] },
-      { name: "Laba Rugi", url: "/finance", icons: [{ src: "/pwa/icon-192.png", sizes: "192x192" }] },
+      { name: "Profit & Loss", url: "/finance/profit-loss", icons: [{ src: "/pwa/icon-192.png", sizes: "192x192" }] },
     ],
   };
 }
