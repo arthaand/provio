@@ -1,848 +1,1186 @@
 "use client";
 
+import Link from "next/link";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
-  AlertTriangle,
-  ArchiveX,
+  ArrowDownRight,
   ArrowRight,
+  ArrowUpRight,
   Boxes,
-  Coins,
-  Download,
-  Layers,
-  Lock,
-  Package,
-  PackageCheck,
-  RotateCcw,
+  Calculator,
+  ChevronRight,
+  Megaphone,
+  MoonStar,
+  Plus,
+  RefreshCw,
+  Rocket,
   ShoppingCart,
-  Tag,
-  XCircle,
+  Sun,
+  Sunrise,
+  Sunset,
+  TrendingDown,
+  TrendingUp,
+  Volume2,
+  VolumeX,
+  Wallet,
+  X,
 } from "lucide-react";
-import Link from "next/link";
-import { useMemo, useState } from "react";
-import { escapeCsvCell } from "@/lib/utils/csv-sanitize";
 import {
-  Area,
-  AreaChart,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+  claimProfitAnnouncement,
+  playProfitSound,
+  profitMessage,
+  profitSoundEnabled,
+  setProfitSoundEnabled,
+  unlockProfitSound,
+} from "@/features/finance/profit-sound";
 import {
-  DetailDrawer,
-  EnterpriseKpiCard,
-  EnterprisePageHeader,
-  EnterpriseStatusBadge,
-} from "@/components/enterprise/enterprise-ui";
-import { ChannelBadge } from "@/components/ui/marketplace-icons";
+  DateRangeSelect,
+  dateRangeBounds,
+  dateRangeLabel,
+  toLocalDateKey,
+} from "@/components/enterprise/date-range-filter";
+import { useDashboardDate } from "@/features/dashboard/dashboard-date-context";
+import { FinanceTrendApexChart, type DailyTrendPoint } from "@/features/dashboard/finance-trend-chart";
+import { LiveProfitTransactions } from "@/features/dashboard/live-profit-transactions";
+import { ProductProfitRanking } from "@/features/dashboard/product-profit-ranking";
+import { MultiStoreDashboardGrid } from "@/features/dashboard/multi-store-grid";
+import { DashboardKpiModal, type DashboardKpiModalKind } from "@/features/dashboard/dashboard-kpi-modals";
 import { api } from "@/lib/api/client";
-import type { Dashboard } from "@/lib/api/types";
-import {
-  formatIDR,
-  formatIDRCompact,
-  type MasterSkuRecord,
-} from "@/lib/enterprise/mock-data";
-import { usePurchaseStore } from "@/lib/enterprise/purchase-store";
+import { useCanModule, useSession } from "@/lib/auth/session";
+import { formatIDR, formatIDRCompact } from "@/lib/enterprise/mock-data";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
-import { formatNumber } from "@/lib/utils/format";
+import { cn, formatNumber } from "@/lib/utils/format";
 
-const CHANNEL_COLORS = ["#007AFF", "#0EA5E9", "#007AFF", "#6366F1", "#10B981", "#F59E0B", "#64748B"];
+type MetricWithTrend = {
+  current: number;
+  previous: number;
+  growth_pct: number;
+  trend: "UP" | "DOWN" | "FLAT";
+  positive: boolean;
+};
 
-export function DashboardView() {
-  const { centralInventory, masterProductsCount } = usePurchaseStore();
-  const {
-    activeStore,
-    visibleStores,
-    canViewAllStores,
-    effectiveInventoryMode,
-    sellerInventoryMode,
-    setSellerInventoryMode,
-    resolveStoreForAccountName,
-  } = useSellerStores();
+type ExecFinanceSummaryBreakdown = {
+  total_orders: number;
+  total_units: number;
+  ad_spend: number;
+};
 
-  // 6 Global Filters (Section 4)
-  const [dateRange, setDateRange] = useState<"7d" | "30d" | "90d">("7d");
-  const [warehouseFilter, setWarehouseFilter] = useState("ALL");
-  const [channelFilter, setChannelFilter] = useState("ALL");
-  const [categoryFilter, setCategoryFilter] = useState("ALL");
-  const [brandFilter, setBrandFilter] = useState("ALL");
-  const [statusFilter, setStatusFilter] = useState("ALL");
-  const [selectedSku, setSelectedSku] = useState<MasterSkuRecord | null>(null);
+type ExecFinanceOverview = {
+  period_from: string;
+  period_to: string;
+  prev_period_from: string;
+  prev_period_to: string;
+  days: number;
+  revenue: MetricWithTrend;
+  expenses: MetricWithTrend;
+  gross_profit: MetricWithTrend;
+  net_profit: MetricWithTrend;
+  net_margin_pct: MetricWithTrend;
+  total_liabilities: number;
+  daily_performance: Array<{
+    date: string;
+    orders: number;
+    net_sales: number;
+    cogs: number;
+    marketplace_fees: number;
+    ad_spend: number;
+    operating_costs: number;
+    net_profit: number;
+  }>;
+  health_score: number;
+  summary_breakdown?: ExecFinanceSummaryBreakdown;
+  cache_hit?: boolean;
+};
 
-  const dashQuery = useQuery({
-    queryKey: ["dashboard"],
-    queryFn: () => api<Dashboard>("/dashboard"),
-    refetchInterval: 30_000,
-  });
+function getFormattedTodayLabel(): string {
+  return new Intl.DateTimeFormat("id-ID", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(new Date());
+}
 
-  const availableWarehouses = useMemo(
-    () => Array.from(new Set(centralInventory.map((s) => s.warehouse).filter((w) => w && w !== "—"))),
-    [centralInventory],
+function HealthScoreBadge({ score }: { score: number }) {
+  const clamped = Math.max(0, Math.min(100, Math.round(score)));
+  const r = 16;
+  const c = 2 * Math.PI * r;
+  const offset = c - (clamped / 100) * c;
+
+  const meta =
+    clamped >= 75
+      ? {
+          stroke: "#10B981",
+          track: "#D1FAE5",
+          cardCls: "border-emerald-200/80 bg-gradient-to-br from-emerald-50/90 to-white hover:border-emerald-300",
+          badgeCls: "bg-emerald-100/80 text-emerald-800",
+          scoreCls: "text-emerald-700",
+          label: "Sehat",
+        }
+      : clamped >= 50
+        ? {
+            stroke: "#F59E0B",
+            track: "#FEF3C7",
+            cardCls: "border-amber-200/80 bg-gradient-to-br from-amber-50/80 to-white hover:border-amber-300",
+            badgeCls: "bg-amber-100/80 text-amber-800",
+            scoreCls: "text-amber-700",
+            label: "Cukup",
+          }
+        : {
+            stroke: "#EF4444",
+            track: "#FEE2E2",
+            cardCls: "border-rose-200/80 bg-gradient-to-br from-rose-50/80 to-white hover:border-rose-300",
+            badgeCls: "bg-rose-100/80 text-rose-800",
+            scoreCls: "text-rose-700",
+            label: "Waspada",
+          };
+
+  return (
+    <Link
+      href="/finance"
+      title="Lihat rincian Financial Health Score di Financial Overview"
+      className={cn(
+        "group inline-flex shrink-0 items-center gap-2.5 rounded-2xl border px-2.5 py-1.5 shadow-2xs transition sm:gap-3 sm:px-3.5 sm:py-2",
+        meta.cardCls,
+      )}
+    >
+      {/* Radial SVG Progress Gauge */}
+      <div className="relative flex h-10 w-10 shrink-0 items-center justify-center sm:h-11 sm:w-11">
+        <svg className="h-full w-full -rotate-90" viewBox="0 0 40 40" aria-hidden="true">
+          <circle cx="20" cy="20" r={r} fill="none" stroke={meta.track} strokeWidth="3.8" />
+          <circle
+            cx="20"
+            cy="20"
+            r={r}
+            fill="none"
+            stroke={meta.stroke}
+            strokeWidth="3.8"
+            strokeLinecap="round"
+            strokeDasharray={c}
+            strokeDashoffset={offset}
+            className="transition-all duration-500"
+          />
+        </svg>
+        <span className={cn("absolute text-[12px] font-extrabold tabular-nums sm:text-[13px]", meta.scoreCls)}>
+          {clamped}
+        </span>
+      </div>
+
+      {/* Text Label & Status */}
+      <div className="min-w-0 pr-0.5 text-left">
+        <div className="flex items-center gap-1.5">
+          <span className="text-[10.5px] font-semibold tracking-tight text-[#64748B] sm:text-[11px]">
+            Health Score
+          </span>
+          <span className={cn("rounded-full px-1.5 py-0.2 text-[9.5px] font-bold", meta.badgeCls)}>
+            {meta.label}
+          </span>
+        </div>
+        <div className="mt-0.5 flex items-baseline gap-1">
+          <span className="text-[14px] font-extrabold text-[#0F172A] tabular-nums sm:text-[15.5px]">
+            {clamped}
+          </span>
+          <span className="text-[11px] font-medium text-[#94A3B8]">/ 100</span>
+          <ChevronRight className="ml-0.5 h-3.5 w-3.5 text-[#94A3B8] transition group-hover:translate-x-0.5 group-hover:text-[#007AFF]" />
+        </div>
+      </div>
+    </Link>
   );
-  const availableChannels = useMemo(
-    () => Array.from(new Set(centralInventory.flatMap((s) => s.mappings.map((m) => m.channel)))),
-    [centralInventory],
-  );
+}
 
-  const filteredSkus = useMemo(() => {
-    const visibleCodes = new Set(visibleStores.map((vs) => vs.storeCode));
-    return centralInventory.filter((s) => {
-      const ownerCode = resolveStoreForAccountName(s.mappings[0]?.storeName ?? "", s.sku).storeCode;
-      // Restricted staff only see SKUs belonging to their permitted Stores
-      if (!canViewAllStores && !visibleCodes.has(ownerCode)) return false;
-      // When BY_STORE_WAREHOUSE is active (or a specific Store is selected in Store+WH mode), scope by Store
-      if (effectiveInventoryMode === "BY_STORE_WAREHOUSE" && activeStore && ownerCode !== activeStore.storeCode) {
-        return false;
-      }
-      if (warehouseFilter !== "ALL" && s.warehouse !== warehouseFilter) return false;
-      if (categoryFilter !== "ALL" && s.category !== categoryFilter) return false;
-      if (brandFilter !== "ALL" && s.brand !== brandFilter) return false;
-      if (statusFilter !== "ALL" && s.status !== statusFilter) return false;
-      if (channelFilter !== "ALL" && !s.mappings.some((m) => m.channel === channelFilter)) return false;
-      return true;
-    });
-  }, [
-    centralInventory,
-    visibleStores,
-    canViewAllStores,
-    effectiveInventoryMode,
-    activeStore,
-    resolveStoreForAccountName,
-    warehouseFilter,
-    categoryFilter,
-    brandFilter,
-    statusFilter,
-    channelFilter,
-  ]);
+function getTimeGreetingMeta(): {
+  text: string;
+  period: "morning" | "noon" | "evening" | "night";
+} {
+  const h = new Date().getHours();
+  if (h >= 5 && h < 11) return { text: "Selamat Pagi", period: "morning" };
+  if (h >= 11 && h < 15) return { text: "Selamat Siang", period: "noon" };
+  if (h >= 15 && h < 18) return { text: "Selamat Sore", period: "evening" };
+  return { text: "Selamat Malam", period: "night" };
+}
 
-  const isUnfiltered =
-    canViewAllStores &&
-    !(effectiveInventoryMode === "BY_STORE_WAREHOUSE" && activeStore) &&
-    warehouseFilter === "ALL" &&
-    channelFilter === "ALL" &&
-    categoryFilter === "ALL" &&
-    brandFilter === "ALL" &&
-    statusFilter === "ALL";
+function TimeGreetingIcon({ period }: { period: "morning" | "noon" | "evening" | "night" }) {
+  if (period === "morning") {
+    return (
+      <span
+        aria-hidden="true"
+        className="relative inline-flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-b from-sky-300 via-amber-200 to-orange-300 shadow-[0_4px_14px_rgba(251,146,60,0.4)] ring-1 ring-amber-300/60 sm:h-9 sm:w-9"
+      >
+        <svg viewBox="0 0 36 36" className="h-full w-full">
+          {/* Rising golden sun */}
+          <g className="animate-provio-sunrise">
+            <circle cx="18" cy="21" r="8.5" fill="#FDE047" opacity="0.45" />
+            <circle cx="18" cy="21" r="6" fill="#F59E0B" />
+            <circle cx="18" cy="21" r="4.5" fill="#FEF08A" />
+          </g>
+          {/* Drifting morning cloud */}
+          <g className="animate-provio-cloud">
+            <path
+              d="M7 15.5a3 3 0 0 1 5.6-1.4A2.4 2.4 0 0 1 16 16.3a2.2 2.2 0 0 1-2.2 2.2H8.5A2.5 2.5 0 0 1 7 15.5Z"
+              fill="#FFFFFF"
+              opacity="0.92"
+            />
+          </g>
+          {/* Warm horizon */}
+          <rect x="0" y="25" width="36" height="11" fill="#FB923C" opacity="0.4" />
+          <line x1="4" y1="25" x2="32" y2="25" stroke="#FFF7ED" strokeWidth="1.4" strokeLinecap="round" opacity="0.85" />
+        </svg>
+      </span>
+    );
+  }
 
-  const distinctFilteredProducts = useMemo(
-    () => new Set(filteredSkus.map((s) => s.productName)).size,
-    [filteredSkus],
-  );
-  const totalProducts = isUnfiltered && masterProductsCount > 0 ? masterProductsCount : distinctFilteredProducts;
-  const totalSkus = filteredSkus.length;
-  const physicalStock = filteredSkus.reduce((s, x) => s + x.physicalStock, 0);
-  const availableStock = filteredSkus.reduce((s, x) => s + x.availableStock, 0);
-  const reservedStock = filteredSkus.reduce((s, x) => s + x.reservedStock, 0);
-  const incomingStock = filteredSkus.reduce((s, x) => s + x.incomingStock, 0);
-  const damagedStock = filteredSkus.reduce((s, x) => s + x.damagedStock, 0);
-  const cogsValue = filteredSkus.reduce((s, x) => s + x.physicalStock * x.costPrice, 0);
-  const retailValue = filteredSkus.reduce((s, x) => s + x.physicalStock * x.sellingPrice, 0);
-  const totalValue = cogsValue > 0 ? cogsValue : retailValue;
-  const lowStockItems = filteredSkus.filter((x) => x.status === "LOW_STOCK").length;
-  const outOfStockItems = filteredSkus.filter((x) => x.status === "OUT_OF_STOCK").length;
+  if (period === "noon") {
+    return (
+      <span
+        aria-hidden="true"
+        className="relative inline-flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-b from-sky-400 via-sky-500 to-blue-500 shadow-[0_4px_14px_rgba(14,165,233,0.45)] ring-1 ring-sky-300/60 sm:h-9 sm:w-9"
+      >
+        <svg viewBox="0 0 36 36" className="h-full w-full">
+          {/* Rotating sunbeams */}
+          <g className="animate-provio-sunspin" stroke="#FEF08A" strokeWidth="1.8" strokeLinecap="round">
+            <line x1="18" y1="4.5" x2="18" y2="7.5" />
+            <line x1="18" y1="24.5" x2="18" y2="27.5" />
+            <line x1="6.5" y1="16" x2="9.5" y2="16" />
+            <line x1="26.5" y1="16" x2="29.5" y2="16" />
+            <line x1="10" y1="8" x2="12.1" y2="10.1" />
+            <line x1="23.9" y1="21.9" x2="26" y2="24" />
+            <line x1="26" y1="8" x2="23.9" y2="10.1" />
+            <line x1="12.1" y1="21.9" x2="10" y2="24" />
+          </g>
+          <circle cx="18" cy="16" r="6" fill="#FACC15" />
+          <circle cx="18" cy="16" r="4.3" fill="#FEF9C3" />
+          {/* Fluffy drifting cloud */}
+          <g className="animate-provio-cloud">
+            <path
+              d="M15 26a3.2 3.2 0 0 1 6.1-1.3A2.6 2.6 0 0 1 25 27.1a2.4 2.4 0 0 1-2.4 2.4h-6.2A2.6 2.6 0 0 1 15 26Z"
+              fill="#FFFFFF"
+              opacity="0.95"
+            />
+          </g>
+        </svg>
+      </span>
+    );
+  }
 
-  // Channel distribution from filtered SKUs
-  const channelDist = useMemo(() => {
-    const map = new Map<string, number>();
-    filteredSkus.forEach((s) => {
-      s.mappings.forEach((m) => {
-        if (channelFilter !== "ALL" && m.channel !== channelFilter) return;
-        map.set(m.channel, (map.get(m.channel) ?? 0) + m.allocatedQty);
-      });
-    });
-    return Array.from(map.entries())
-      .map(([name, qty], i) => ({ name, qty, color: CHANNEL_COLORS[i % CHANNEL_COLORS.length] }))
-      .sort((a, b) => b.qty - a.qty);
-  }, [filteredSkus, channelFilter]);
-
-  // Warehouse distribution
-  const warehouseDist = useMemo(() => {
-    const byWh = new Map<string, { code: string; available: number; reserved: number }>();
-    filteredSkus.forEach((s) => {
-      const wh = s.warehouse || "WH-UTAMA";
-      const cur = byWh.get(wh) ?? { code: wh, available: 0, reserved: 0 };
-      cur.available += s.availableStock;
-      cur.reserved += s.reservedStock;
-      byWh.set(wh, cur);
-    });
-    return Array.from(byWh.values());
-  }, [filteredSkus]);
-
-  const valueTrendData = useMemo(() => {
-    if (totalValue <= 0) return [];
-    return [{ label: dateRange.toUpperCase(), valueM: Number((totalValue / 1_000_000_000).toFixed(3)) }];
-  }, [totalValue, dateRange]);
-
-  const turnoverByCat = useMemo(() => {
-    const byCat = new Map<string, { sum: number; cnt: number }>();
-    filteredSkus.forEach((s) => {
-      const cur = byCat.get(s.category) ?? { sum: 0, cnt: 0 };
-      cur.sum += s.turnoverRatio;
-      cur.cnt += 1;
-      byCat.set(s.category, cur);
-    });
-    return Array.from(byCat.entries()).map(([category, v]) => ({
-      category,
-      turnover: v.cnt > 0 ? Number((v.sum / v.cnt).toFixed(1)) : 0,
-    }));
-  }, [filteredSkus]);
-
-  const topSelling = useMemo(
-    () => [...filteredSkus].sort((a, b) => b.dailyVelocity - a.dailyVelocity).slice(0, 5),
-    [filteredSkus],
-  );
-  const slowMoving = useMemo(
-    () => filteredSkus.filter((s) => s.dailyVelocity < 15 && s.daysWithoutSale < 120).slice(0, 4),
-    [filteredSkus],
-  );
-  const deadStock = useMemo(
-    () => filteredSkus.filter((s) => s.daysWithoutSale >= 90),
-    [filteredSkus],
-  );
-
-  function exportSummaryCSV() {
-    const rows = filteredSkus
-      .map((s) =>
-        [
-          s.sku,
-          s.productName,
-          s.category,
-          s.brand,
-          s.physicalStock,
-          s.availableStock,
-          s.reservedStock,
-          s.costPrice,
-          s.warehouse,
-          s.status,
-        ]
-          .map((v) => escapeCsvCell(v))
-          .join(","),
-      )
-      .join("\n");
-    const csv = `"SKU","Product Name","Category","Brand","Physical","Available","Reserved","Cost Price","Warehouse","Status"\n${rows}`;
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "sentrix-inventory-overview.csv";
-    a.click();
-    URL.revokeObjectURL(url);
+  if (period === "evening") {
+    return (
+      <span
+        aria-hidden="true"
+        className="relative inline-flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-b from-indigo-600 via-rose-500 to-amber-400 shadow-[0_4px_16px_rgba(244,63,94,0.45)] ring-1 ring-orange-300/50 sm:h-9 sm:w-9"
+      >
+        <svg viewBox="0 0 36 36" className="h-full w-full">
+          {/* Glowing sunset sun */}
+          <g className="animate-provio-sunrise">
+            <circle cx="18" cy="22" r="9.5" fill="#FDE047" opacity="0.32" />
+            <circle cx="18" cy="22" r="6.5" fill="#FB923C" />
+            <circle cx="18" cy="22" r="4.6" fill="#FEF08A" />
+          </g>
+          {/* Floating twilight cloud */}
+          <g className="animate-provio-cloud">
+            <path
+              d="M6.5 13.5a2.8 2.8 0 0 1 5.3-1.2 2.2 2.2 0 0 1 3.2 2 2 2 0 0 1-2 2H8.2a2.2 2.2 0 0 1-1.7-2.8Z"
+              fill="#FFE4E6"
+              opacity="0.88"
+            />
+          </g>
+          {/* Twilight sea / horizon shimmer */}
+          <rect x="0" y="25" width="36" height="11" fill="#4C1D95" opacity="0.48" />
+          <line x1="9" y1="28" x2="27" y2="28" stroke="#FDE68A" strokeWidth="1.3" strokeLinecap="round" opacity="0.8" />
+          <line x1="13" y1="31" x2="23" y2="31" stroke="#FDBA74" strokeWidth="1.2" strokeLinecap="round" opacity="0.65" />
+        </svg>
+      </span>
+    );
   }
 
   return (
-    <div className="space-y-5">
-      <EnterprisePageHeader
-        category="INVENTORY · CONTROL CENTER"
-        title="Inventory Overview"
-        description="Single Source of Truth persediaan omnichannel real-time lintas marketplace, toko online, dan gudang."
-        actions={
-          <>
+    <span
+      aria-hidden="true"
+      className="relative inline-flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-b from-slate-900 via-indigo-950 to-violet-950 shadow-[0_4px_16px_rgba(99,102,241,0.45)] ring-1 ring-indigo-400/40 sm:h-9 sm:w-9"
+    >
+      <svg viewBox="0 0 36 36" className="h-full w-full">
+        {/* Twinkling stars */}
+        <circle cx="9" cy="10" r="1.2" fill="#FEF08A" className="animate-provio-twinkle" />
+        <circle
+          cx="27.5"
+          cy="9.5"
+          r="1.4"
+          fill="#E0E7FF"
+          className="animate-provio-twinkle"
+          style={{ animationDelay: "0.7s" }}
+        />
+        <circle
+          cx="26"
+          cy="24"
+          r="1"
+          fill="#FDE68A"
+          className="animate-provio-twinkle"
+          style={{ animationDelay: "1.3s" }}
+        />
+        {/* Gently rocking glowing crescent moon */}
+        <g className="animate-provio-moon">
+          <path
+            d="M21.5 11.2a7.2 7.2 0 1 0 3.3 12.1 5.6 5.6 0 0 1-3.3-12.1Z"
+            fill="#FDE68A"
+          />
+        </g>
+      </svg>
+    </span>
+  );
+}
+
+function AnimatedMetricValue({
+  value,
+  scopeKey,
+  formatter,
+  deltaFormatter,
+  loadingText = "Memuat…",
+  className,
+}: {
+  value: number | undefined;
+  scopeKey: string;
+  formatter: (n: number) => string;
+  deltaFormatter?: (n: number) => string;
+  loadingText?: string;
+  className?: string;
+}) {
+  const [display, setDisplay] = useState<number>(value ?? 0);
+  const [change, setChange] = useState<{ dir: "up" | "down"; delta: number } | null>(null);
+  const prevRef = useRef<{ scopeKey: string; value: number } | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (value === undefined) return;
+    const prev = prevRef.current;
+
+    // First load or date/store filter switched: snap to new baseline without false up/down animation
+    if (!prev || prev.scopeKey !== scopeKey) {
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      if (timerRef.current) window.clearTimeout(timerRef.current);
+      prevRef.current = { scopeKey, value };
+      setDisplay(value);
+      setChange(null);
+      return;
+    }
+
+    if (prev.value === value) return;
+
+    const from = prev.value;
+    const delta = value - from;
+    const dir = delta > 0 ? "up" : "down";
+    setChange({ dir, delta });
+    if (timerRef.current) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => setChange(null), 4500);
+
+    const duration = 650;
+    const start = performance.now();
+    if (rafRef.current) cancelAnimationFrame(rafRef.current);
+
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / duration);
+      // ease-out cubic
+      const eased = 1 - Math.pow(1 - t, 3);
+      setDisplay(from + (value - from) * eased);
+      if (t < 1) {
+        rafRef.current = requestAnimationFrame(step);
+      } else {
+        setDisplay(value);
+        prevRef.current = { scopeKey, value };
+      }
+    };
+
+    rafRef.current = requestAnimationFrame(step);
+
+    return () => {
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    };
+  }, [value, scopeKey]);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) window.clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  if (value === undefined) {
+    return <span className={className}>{loadingText}</span>;
+  }
+
+  return (
+    <span
+      className={cn(
+        "inline-flex max-w-full items-center gap-1.5 transition-colors duration-300",
+        change?.dir === "up" && "text-emerald-600",
+        change?.dir === "down" && "text-rose-600",
+        className,
+      )}
+    >
+      <span className="truncate">{formatter(Math.round(display))}</span>
+      {change && (
+        <span
+          aria-live="polite"
+          className={cn(
+            "inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] leading-none font-extrabold tabular-nums shadow-2xs ring-1 animate-bounce",
+            change.dir === "up"
+              ? "bg-emerald-100 text-emerald-700 ring-emerald-300/80"
+              : "bg-rose-100 text-rose-700 ring-rose-300/80",
+          )}
+        >
+          <span>{change.dir === "up" ? "▲" : "▼"}</span>
+          {deltaFormatter && (
+            <span>
+              {change.dir === "up" ? "+" : "−"}
+              {deltaFormatter(Math.abs(change.delta))}
+            </span>
+          )}
+        </span>
+      )}
+    </span>
+  );
+}
+
+function LightTrendPill({ m }: { m?: MetricWithTrend }) {
+  if (!m) return null;
+  const cls =
+    m.trend === "FLAT"
+      ? "bg-slate-100 text-slate-600"
+      : m.positive
+        ? "bg-emerald-50 text-emerald-700"
+        : "bg-rose-50 text-rose-700";
+  return (
+    <span
+      className={cn(
+        "inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-semibold sm:px-2 sm:text-[11px]",
+        cls,
+      )}
+    >
+      {m.trend === "UP" ? (
+        <ArrowUpRight className="h-3 w-3" />
+      ) : m.trend === "DOWN" ? (
+        <ArrowDownRight className="h-3 w-3" />
+      ) : null}
+      {m.growth_pct > 0 ? "+" : ""}
+      {m.growth_pct}%
+    </span>
+  );
+}
+
+export function DashboardView() {
+  const me = useSession();
+  const canFinance = useCanModule("FINANCE");
+  const canCommerce = useCanModule("COMMERCE");
+  const canSentrix = useCanModule("SENTRIX");
+  const canProcure = useCanModule("PROCURE");
+  const canInsight = useCanModule("INSIGHT");
+  const canGrowth = useCanModule("GROWTH");
+
+  const {
+    selectedStoreScope,
+    setSelectedStoreScope,
+    activeStore,
+    canViewAllStores,
+    visibleStores,
+  } = useSellerStores();
+  const {
+    dateRange,
+    setDateRange,
+    refreshTick,
+    triggerRefresh,
+    months,
+    currentMonthValue,
+    storeViewMode,
+    setStoreViewMode,
+  } = useDashboardDate();
+  const isSplitStoreView = storeViewMode === "SPLIT_BY_STORE" && visibleStores.length > 1;
+
+  const [soundOn, setSoundOn] = useState(true);
+  const [kpiModal, setKpiModal] = useState<DashboardKpiModalKind>(null);
+  const [profitNotice, setProfitNotice] = useState<{
+    id: number;
+    delta: number;
+    profit: number;
+    title: string;
+    message: string;
+  } | null>(null);
+  const lastProfitRef = useRef<{ key: string; profit: number } | null>(null);
+
+  useEffect(() => {
+    setSoundOn(profitSoundEnabled());
+    const unlock = () => unlockProfitSound();
+    window.addEventListener("pointerdown", unlock, { once: true });
+    window.addEventListener("keydown", unlock, { once: true });
+    return () => {
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+    };
+  }, []);
+
+  const bounds = useMemo(() => dateRangeBounds(dateRange), [dateRange]);
+  const isTodayView = dateRange === "TODAY";
+  const last7Bounds = useMemo(() => dateRangeBounds("LAST_7_DAYS"), []);
+
+  // Single ultra-fast Redis-SWR cached endpoint (<10ms) with 15s live real-time polling
+  // On "Hari Ini", pass refresh=1 on subsequent polls so Redis cache never lags behind live orders/ads
+  const finQuery = useQuery({
+    queryKey: ["exec-dash-finance", selectedStoreScope, bounds.from, bounds.to, refreshTick],
+    queryFn: ({ queryKey }) => {
+      const hasCached = Boolean(queryKey) && lastProfitRef.current !== null;
+      return api<ExecFinanceOverview>("/finance/financial-overview", {
+        query: {
+          from: bounds.from,
+          to: bounds.to,
+          ...(refreshTick > 0 || (isTodayView && hasCached) ? { refresh: "1" } : {}),
+        },
+      });
+    },
+    enabled: canFinance,
+    staleTime: 10_000,
+    refetchInterval: 15_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
+    placeholderData: (prev) => prev,
+  });
+
+  // When viewing "Hari Ini", fetch 7-day trailing series for the Trend Chart
+  const trend7dQuery = useQuery({
+    queryKey: ["exec-dash-finance-trend-7d", selectedStoreScope, last7Bounds.from, last7Bounds.to, refreshTick],
+    queryFn: () =>
+      api<ExecFinanceOverview>("/finance/financial-overview", {
+        query: {
+          from: last7Bounds.from,
+          to: last7Bounds.to,
+          ...(refreshTick > 0 ? { refresh: "1" } : {}),
+        },
+      }),
+    enabled: canFinance && isTodayView,
+    staleTime: 10_000,
+    refetchInterval: 15_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
+    placeholderData: (prev) => prev,
+  });
+
+  const fin = finQuery.data;
+  const trendFin = isTodayView ? (trend7dQuery.data ?? fin) : fin;
+  const sb = fin?.summary_breakdown;
+
+  const storeScopeLabel = activeStore
+    ? activeStore.storeName || activeStore.storeCode
+    : canViewAllStores
+      ? "Semua store"
+      : `${visibleStores.length} store yang diizinkan`;
+
+  // Real-time profit change notification (only for live updates on "Hari Ini", never on filter/placeholder switches)
+  useEffect(() => {
+    if (!fin || !isTodayView || finQuery.isPlaceholderData) return;
+    if (fin.period_from !== bounds.from || fin.period_to !== bounds.to) return;
+
+    const profit = Math.round(fin.net_profit.current ?? 0);
+    const scopeKey = `${me.user_id}:${selectedStoreScope}:${fin.period_from}:${fin.period_to}`;
+    const prev = lastProfitRef.current;
+    lastProfitRef.current = { key: scopeKey, profit };
+
+    if (prev && prev.key === scopeKey && prev.profit !== profit) {
+      const delta = profit - prev.profit;
+      const announceKey = `${me.user_id}:${selectedStoreScope}:${fin.period_from}`;
+      if (claimProfitAnnouncement(announceKey, profit)) {
+        const msg = profitSoundEnabled()
+          ? playProfitSound(delta > 0, delta)
+          : profitMessage(delta);
+        setProfitNotice({
+          id: Date.now(),
+          delta,
+          profit,
+          ...msg,
+        });
+      }
+    } else if (!prev || prev.key !== scopeKey) {
+      claimProfitAnnouncement(`${me.user_id}:${selectedStoreScope}:${fin.period_from}`, profit);
+    }
+  }, [fin, finQuery.isPlaceholderData, isTodayView, me.user_id, selectedStoreScope, bounds.from, bounds.to]);
+
+  useEffect(() => {
+    if (!profitNotice) return;
+    const t = window.setTimeout(() => setProfitNotice(null), 8_000);
+    return () => window.clearTimeout(t);
+  }, [profitNotice]);
+
+  const lastUpdatedLabel = useMemo(() => {
+    if (!finQuery.dataUpdatedAt) return "";
+    return new Intl.DateTimeFormat("id-ID", {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    }).format(new Date(finQuery.dataUpdatedAt));
+  }, [finQuery.dataUpdatedAt]);
+
+  const dailyChart = useMemo<DailyTrendPoint[]>(() => {
+    const dayFmt = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short" });
+    const formatLabel = (dateStr: string) => {
+      const [y, m, day] = dateStr.split("-").map(Number);
+      return y && m && day ? dayFmt.format(new Date(y, m - 1, day)) : dateStr.slice(5);
+    };
+
+    const raw = trendFin?.daily_performance ?? [];
+    if (!isTodayView) {
+      return raw.map((d) => ({
+        date: d.date,
+        label: formatLabel(d.date),
+        revenue: Math.round(d.net_sales),
+        expenses: Math.round(d.cogs + d.marketplace_fees + d.ad_spend + d.operating_costs),
+        profit: Math.round(d.net_profit),
+      }));
+    }
+
+    // Center "Hari Ini" at index 3 of 7: [H-3, H-2, H-1, Hari Ini, H+1, H+2, H+3]
+    const byDate = new Map(raw.map((d) => [d.date, d]));
+    const todayDate = new Date();
+    todayDate.setHours(0, 0, 0, 0);
+
+    const points: DailyTrendPoint[] = [];
+    for (let offset = -3; offset <= 3; offset++) {
+      const d = new Date(todayDate);
+      d.setDate(todayDate.getDate() + offset);
+      const key = toLocalDateKey(d);
+      const row = byDate.get(key);
+      const isFuture = offset > 0;
+      points.push({
+        date: key,
+        label: formatLabel(key),
+        revenue: isFuture ? null : Math.round(row?.net_sales ?? 0),
+        expenses: isFuture
+          ? null
+          : Math.round(
+              (row?.cogs ?? 0) +
+                (row?.marketplace_fees ?? 0) +
+                (row?.ad_spend ?? 0) +
+                (row?.operating_costs ?? 0),
+            ),
+        profit: isFuture ? null : Math.round(row?.net_profit ?? 0),
+        isToday: offset === 0,
+      });
+    }
+    return points;
+  }, [trendFin, isTodayView]);
+
+  const sellerDisplayName = me.seller_name || me.merchant_name || "PROViO Enterprise";
+  const healthScore = fin?.health_score ?? 82;
+  const adSpend = sb?.ad_spend ?? 0;
+  const metricScopeKey = `${selectedStoreScope}:${fin?.period_from ?? ""}:${fin?.period_to ?? ""}`;
+
+  return (
+    <div className="space-y-3.5 pb-4 sm:space-y-5">
+      {/* =====================================================================
+          1. EXECUTIVE GREETING, HEALTH SCORE GAUGE & DATE CONTROLS
+      ===================================================================== */}
+      <header className="relative overflow-hidden rounded-2xl border border-[#E6ECF5] bg-white p-3.5 shadow-2xs sm:p-5">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(0,122,255,0.06),transparent_58%)]"
+        />
+
+        {/* Top Row: Greeting on Left + Circular Health Score Gauge on Right */}
+        <div className="relative flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-[#64748B] sm:text-[12px]">
+              <span className="truncate">{getFormattedTodayLabel()}</span>
+              <span
+                title={lastUpdatedLabel ? `Real-time aktif · Diperbarui ${lastUpdatedLabel}` : "Real-time aktif"}
+                className="inline-flex items-center gap-1 rounded-full border border-emerald-200/80 bg-emerald-50/90 px-2 py-0.5 text-[10px] font-bold text-emerald-700"
+              >
+                <span className="relative flex h-1.5 w-1.5">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                  <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                </span>
+                <span>LIVE</span>
+                {lastUpdatedLabel && (
+                  <span className="hidden font-medium text-emerald-600/90 tabular-nums sm:inline">
+                    · {lastUpdatedLabel}
+                  </span>
+                )}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !soundOn;
+                  setSoundOn(next);
+                  setProfitSoundEnabled(next);
+                  if (next) unlockProfitSound();
+                }}
+                title={soundOn ? "Suara notifikasi profit aktif (klik untuk matikan)" : "Suara notifikasi profit mati (klik untuk aktifkan)"}
+                aria-label={soundOn ? "Matikan suara notifikasi profit" : "Aktifkan suara notifikasi profit"}
+                className={cn(
+                  "inline-flex h-5 w-5 items-center justify-center rounded-full border transition",
+                  soundOn
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                    : "border-slate-200 bg-slate-50 text-slate-400 hover:text-slate-600",
+                )}
+              >
+                {soundOn ? <Volume2 className="h-3 w-3" /> : <VolumeX className="h-3 w-3" />}
+              </button>
+              <span className="inline-flex items-center gap-1 rounded-full border border-[#DCE7F7] bg-[#F4F8FF] px-2 py-0.5 text-[10px] font-semibold text-[#007AFF] md:hidden">
+                {finQuery.isFetching && <RefreshCw className="h-2.5 w-2.5 animate-spin" />}
+                <span>{dateRangeLabel(dateRange)}</span>
+              </span>
+            </div>
+            <h1 className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[18px] leading-snug font-bold tracking-[-0.02em] text-[#1D1D1F] sm:gap-2 sm:text-[24px]">
+              <TimeGreetingIcon period={getTimeGreetingMeta().period} />
+              <span className="font-semibold text-[#475569]">{getTimeGreetingMeta().text},</span>
+              <span className="w-full truncate text-[#0F172A] sm:w-auto">{sellerDisplayName}</span>
+            </h1>
+            <p className="mt-0.5 hidden max-w-2xl text-[12.5px] text-[#6E6E73] sm:block">
+              Ringkasan eksekutif real-time omzet bersih, laba bersih, total pesanan, biaya iklan, dan tren harian.
+            </p>
+          </div>
+
+          {canFinance && <HealthScoreBadge score={healthScore} />}
+        </div>
+
+        {/* Bottom Row (Desktop/Tablet >= md): Segmented Date Presets + Interactive Visual Calendar + Refresh
+            On mobile (< md), date controls live in the fused MobileBottomDock around the PROViO emblem. */}
+        <div className="relative mt-4 hidden items-center justify-between gap-3 border-t border-[#EEF2F7] pt-3.5 md:flex">
+          {/* 1-Tap Segmented Quick Presets */}
+          <div className="inline-flex h-9 items-center rounded-xl border border-[#E6ECF5] bg-[#F8FAFC] p-0.5">
+            {[
+              { label: "Hari Ini", value: "TODAY" },
+              { label: "7H", value: "LAST_7_DAYS" },
+              { label: "30H", value: "LAST_30_DAYS" },
+              { label: "Bulan Ini", value: currentMonthValue },
+            ].map((p) => {
+              const active = dateRange === p.value;
+              return (
+                <button
+                  key={p.label}
+                  type="button"
+                  onClick={() => setDateRange(p.value)}
+                  className={cn(
+                    "rounded-lg px-3 py-1 text-[11.5px] font-semibold whitespace-nowrap transition",
+                    active
+                      ? "bg-[#007AFF] text-white shadow-2xs"
+                      : "text-[#64748B] hover:text-[#0F172A]",
+                  )}
+                >
+                  {p.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <DateRangeSelect
+              value={dateRange}
+              onChange={setDateRange}
+              months={months}
+              className="min-w-0"
+            />
             <button
               type="button"
-              onClick={exportSummaryCSV}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white px-3.5 text-[12.5px] font-semibold text-[#1E293B] hover:bg-[#F8FAFC]"
+              onClick={triggerRefresh}
+              aria-label="Refresh data"
+              className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#E6ECF5] bg-white px-3 text-[12px] font-semibold text-[#334155] shadow-2xs transition hover:bg-[#F8FAFC] active:scale-98"
             >
-              <Download className="h-3.5 w-3.5" />
-              <span>Export Executive CSV</span>
+              <RefreshCw className={cn("h-3.5 w-3.5", finQuery.isFetching && "animate-spin")} />
+              <span>Refresh</span>
             </button>
-            <Link
-              href="/synchronization"
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 text-[12.5px] font-semibold text-white shadow-xs hover:bg-[#0062CC]"
-            >
-              <span>Sync All Channels</span>
-            </Link>
-          </>
-        }
-      />
-
-      {/* ==================== SELLER INVENTORY GOVERNANCE MODE BAR ==================== */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#CCE4FF] bg-[#F8FAFF] px-4 py-2.5 text-[12.5px]">
-        <div className="flex flex-wrap items-center gap-2 text-[#003D80]">
-          <span className="font-bold">Konfigurasi Inventory Seller:</span>
-          <span className="rounded-md bg-white px-2.5 py-0.5 font-semibold text-[#007AFF] ring-1 ring-[#B3D7FF]">
-            {effectiveInventoryMode === "CENTRALIZED"
-              ? "Terpusat (Shared Pool Lintas Store Seller)"
-              : `Berdasarkan Store & Warehouse${activeStore ? ` · ${activeStore.storeCode}` : ""}`}
-          </span>
+          </div>
         </div>
-        <div className="inline-flex rounded-xl border border-[#CBD5E1] bg-white p-0.5 text-[11.5px]">
+      </header>
+
+      {/* =====================================================================
+          1B. PER-STORE SPLIT VIEW (ALL STORES IN ONE PAGE)
+      ===================================================================== */}
+      {canFinance && isSplitStoreView && (
+        <MultiStoreDashboardGrid
+          stores={visibleStores}
+          from={bounds.from}
+          to={bounds.to}
+          refreshTick={refreshTick}
+          onFocusStore={(code) => {
+            setStoreViewMode("SINGLE");
+            setSelectedStoreScope(code);
+          }}
+          onSwitchCombined={() => {
+            setStoreViewMode("SINGLE");
+            setSelectedStoreScope("ALL");
+          }}
+        />
+      )}
+
+      {/* =====================================================================
+          2. TOP KPI CARDS (2-COL GRID): OMZET, LABA BERSIH, PESANAN, BIAYA IKLAN
+      ===================================================================== */}
+      {canFinance && !isSplitStoreView && (
+        <section className="grid grid-cols-2 gap-2.5 sm:gap-3">
           <button
             type="button"
-            onClick={() => setSellerInventoryMode("CENTRALIZED")}
-            className={
-              sellerInventoryMode === "CENTRALIZED"
-                ? "rounded-lg bg-[#007AFF] px-2.5 py-1 font-bold text-white"
-                : "px-2.5 py-1 font-semibold text-[#475569]"
-            }
+            onClick={() => setKpiModal("omzet")}
+            className="group rounded-2xl border border-[#E6ECF5] bg-white p-3 text-left shadow-2xs transition hover:border-blue-300 hover:shadow-sm active:scale-[0.99] sm:p-4"
           >
-            Terpusat
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="truncate text-[11px] font-medium text-[#64748B] group-hover:text-[#1D4ED8] sm:text-[11.5px]">
+                <span className="sm:hidden">Omzet Bersih</span>
+                <span className="hidden sm:inline">Omzet Bersih (Net Sales)</span>
+              </span>
+              <LightTrendPill m={fin?.revenue} />
+            </div>
+            <p className="mt-1.5 flex items-center text-[15.5px] font-bold text-[#0F172A] tabular-nums sm:text-[21px]">
+              <AnimatedMetricValue
+                value={fin?.revenue.current}
+                scopeKey={metricScopeKey}
+                formatter={formatIDR}
+                deltaFormatter={formatIDRCompact}
+              />
+            </p>
+            <div className="mt-1 flex items-center justify-between gap-1 text-[10.5px] text-[#64748B] sm:text-[11px]">
+              <span className="truncate">Prev: {formatIDRCompact(fin?.revenue.previous ?? 0)}</span>
+              <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#94A3B8] transition group-hover:translate-x-0.5 group-hover:text-[#2563EB]" />
+            </div>
           </button>
-          <button
-            type="button"
-            onClick={() => setSellerInventoryMode("BY_STORE_WAREHOUSE")}
-            className={
-              sellerInventoryMode === "BY_STORE_WAREHOUSE"
-                ? "rounded-lg bg-[#007AFF] px-2.5 py-1 font-bold text-white"
-                : "px-2.5 py-1 font-semibold text-[#475569]"
-            }
-          >
-            Per Store & WH
-          </button>
-        </div>
-      </div>
 
-      {/* ==================== 6 GLOBAL FILTERS ==================== */}
-      <section
-        aria-label="Filter global inventori"
-        className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-[#E6ECF5] bg-white p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.02)]"
-      >
-        <select
-          aria-label="Date Range"
-          value={dateRange}
-          onChange={(e) => setDateRange(e.target.value as "7d" | "30d" | "90d")}
-          className="h-9 rounded-xl border border-[#DCE3EE] bg-[#FAFBFD] px-3 text-[12.5px] font-semibold text-[#0F172A]"
-        >
-          <option value="7d">Rentang: 7 Hari Terakhir</option>
-          <option value="30d">Rentang: 30 Hari Terakhir</option>
-          <option value="90d">Rentang: 90 Hari Terakhir</option>
-        </select>
-
-        <select
-          aria-label="Warehouse"
-          value={warehouseFilter}
-          onChange={(e) => setWarehouseFilter(e.target.value)}
-          className="h-9 rounded-xl border border-[#DCE3EE] bg-white px-3 text-[12.5px] font-medium text-[#334155]"
-        >
-          <option value="ALL">Gudang: Semua ({availableWarehouses.length})</option>
-          {availableWarehouses.map((code) => (
-            <option key={code} value={code}>
-              {code}
-            </option>
-          ))}
-        </select>
-
-        <select
-          aria-label="Channel"
-          value={channelFilter}
-          onChange={(e) => setChannelFilter(e.target.value)}
-          className="h-9 rounded-xl border border-[#DCE3EE] bg-white px-3 text-[12.5px] font-medium text-[#334155]"
-        >
-          <option value="ALL">Channel: Semua ({availableChannels.length})</option>
-          {availableChannels.map((ch) => (
-            <option key={ch} value={ch}>
-              {ch}
-            </option>
-          ))}
-        </select>
-
-        <select
-          aria-label="Category"
-          value={categoryFilter}
-          onChange={(e) => setCategoryFilter(e.target.value)}
-          className="h-9 rounded-xl border border-[#DCE3EE] bg-white px-3 text-[12.5px] font-medium text-[#334155]"
-        >
-          <option value="ALL">Kategori: Semua</option>
-          <option value="Apparel">Apparel</option>
-          <option value="Electronics">Electronics</option>
-          <option value="Beauty & Care">Beauty & Care</option>
-          <option value="Footwear">Footwear</option>
-          <option value="Home Living">Home Living</option>
-        </select>
-
-        <select
-          aria-label="Brand"
-          value={brandFilter}
-          onChange={(e) => setBrandFilter(e.target.value)}
-          className="h-9 rounded-xl border border-[#DCE3EE] bg-white px-3 text-[12.5px] font-medium text-[#334155]"
-        >
-          <option value="ALL">Brand: Semua</option>
-          {Array.from(new Set(centralInventory.map((s) => s.brand).filter((b) => b && b !== "—"))).map((b) => (
-            <option key={b} value={b}>
-              {b}
-            </option>
-          ))}
-        </select>
-
-        <select
-          aria-label="SKU Status"
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="h-9 rounded-xl border border-[#DCE3EE] bg-white px-3 text-[12.5px] font-medium text-[#334155]"
-        >
-          <option value="ALL">Status SKU: Semua</option>
-          <option value="ACTIVE">Active</option>
-          <option value="LOW_STOCK">Low Stock</option>
-          <option value="OUT_OF_STOCK">Out of Stock</option>
-        </select>
-
-        {!isUnfiltered && (
           <button
             type="button"
             onClick={() => {
-              setWarehouseFilter("ALL");
-              setChannelFilter("ALL");
-              setCategoryFilter("ALL");
-              setBrandFilter("ALL");
-              setStatusFilter("ALL");
+              document
+                .getElementById("dashboard-profit-transactions")
+                ?.scrollIntoView({ behavior: "smooth", block: "start" });
             }}
-            className="inline-flex h-9 items-center gap-1 rounded-xl px-3 text-[12px] font-semibold text-[#007AFF] hover:bg-[#E6F2FF]"
+            className="provio-profit-hero group relative isolate overflow-hidden rounded-2xl border border-indigo-400/30 bg-gradient-to-br from-[#0751C9] via-[#1743D0] to-[#8B35EC] p-3 text-left text-white shadow-md shadow-indigo-900/20 transition hover:brightness-105 hover:shadow-lg active:scale-[0.99] sm:p-4"
           >
-            <RotateCcw className="h-3.5 w-3.5" />
-            <span>Reset Filter</span>
-          </button>
-        )}
-      </section>
-
-      {/* ==================== 10 ENTERPRISE KPI CARDS ==================== */}
-      <section aria-label="10 KPI Utama Inventori" className="grid grid-cols-2 gap-3.5 md:grid-cols-3 xl:grid-cols-5">
-        <EnterpriseKpiCard
-          label="Total Products"
-          value={formatNumber(totalProducts)}
-          subtext="Master katalog aktif"
-          icon={<Tag className="h-4 w-4" />}
-        />
-        <EnterpriseKpiCard
-          label="Total SKUs"
-          value={formatNumber(totalSkus)}
-          subtext="Varian & bundle unik"
-          icon={<Package className="h-4 w-4" />}
-        />
-        <EnterpriseKpiCard
-          label="Total Physical Stock"
-          value={formatNumber(physicalStock)}
-          subtext="Unit di seluruh gudang"
-          icon={<Layers className="h-4 w-4" />}
-        />
-        <EnterpriseKpiCard
-          label="Available Stock"
-          value={formatNumber(availableStock)}
-          subtext="Physical − Reserved − Safety"
-          icon={<ShoppingCart className="h-4 w-4" />}
-          tone="emerald"
-        />
-        <EnterpriseKpiCard
-          label="Reserved Stock"
-          value={formatNumber(reservedStock)}
-          subtext="Terkunci anti-oversell"
-          icon={<Lock className="h-4 w-4" />}
-        />
-        <EnterpriseKpiCard
-          label="Incoming Stock"
-          value={formatNumber(incomingStock)}
-          subtext="PO & in-transit inbound"
-          icon={<PackageCheck className="h-4 w-4" />}
-        />
-        <EnterpriseKpiCard
-          label="Damaged Stock"
-          value={formatNumber(damagedStock)}
-          subtext="Dipisahkan otomatis"
-          icon={<Boxes className="h-4 w-4" />}
-          tone="amber"
-        />
-        <EnterpriseKpiCard
-          label="Total Inventory Value"
-          value={formatIDRCompact(totalValue)}
-          subtext={cogsValue > 0 ? "Metode WAC" : "Nilai Jual Katalog (HPP Rp 0)"}
-          icon={<Coins className="h-4 w-4" />}
-        />
-        <EnterpriseKpiCard
-          label="Low Stock Items"
-          value={formatNumber(lowStockItems)}
-          subtext="≤ Safety Stock"
-          icon={<AlertTriangle className="h-4 w-4" />}
-          tone="amber"
-        />
-        <EnterpriseKpiCard
-          label="Out of Stock Items"
-          value={formatNumber(outOfStockItems)}
-          subtext="0 Available"
-          icon={<XCircle className="h-4 w-4" />}
-          tone="red"
-        />
-      </section>
-
-      {/* ==================== VISUALIZATIONS ROW 1: VALUE TREND & CHANNEL DIST ==================== */}
-      <section className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-        {/* 1. Inventory Value Trend */}
-        <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5 xl:col-span-7">
-          <div className="mb-3 flex items-center justify-between">
-            <div>
-              <h2 className="text-[15.5px] font-bold text-[#0B132B]">1. Inventory Value Trend</h2>
-              <p className="text-[12px] text-[#64748B]">Pergerakan nilai buku persediaan (Miliar Rupiah · WAC)</p>
-            </div>
-            <Link href="/intelligence/valuation" className="text-[12px] font-semibold text-[#007AFF] hover:underline">
-              Detail Valuasi →
-            </Link>
-          </div>
-          <div className="h-[220px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={valueTrendData} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="valFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#007AFF" stopOpacity={0.22} />
-                    <stop offset="100%" stopColor="#007AFF" stopOpacity={0.01} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid stroke="#EEF2F8" vertical={false} />
-                <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fontSize: 11.5, fill: "#64748B" }} />
-                <YAxis
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fontSize: 11.5, fill: "#64748B" }}
-                  tickFormatter={(v) => `Rp ${v}M`}
-                />
-                <Tooltip formatter={(v: number) => [`Rp ${v} Miliar`, "Nilai Persediaan"]} />
-                <Area
-                  type="monotone"
-                  dataKey="valueM"
-                  stroke="#007AFF"
-                  strokeWidth={2.4}
-                  fill="url(#valFill)"
-                  dot={{ r: 3.5, fill: "#007AFF" }}
-                />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        {/* 2. Stock Distribution by Channel */}
-        <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5 xl:col-span-5">
-          <div className="mb-3 flex items-center justify-between">
-            <div>
-              <h2 className="text-[15.5px] font-bold text-[#0B132B]">2. Stock Distribution by Channel</h2>
-              <p className="text-[12px] text-[#64748B]">Kuota alokasi stok aktif per kanal penjualan</p>
-            </div>
-            <Link href="/allocation" className="text-[12px] font-semibold text-[#007AFF] hover:underline">
-              Atur Alokasi →
-            </Link>
-          </div>
-
-          <div className="grid grid-cols-1 items-center gap-4 sm:grid-cols-[160px_1fr]">
-            <div className="mx-auto h-[175px] w-[160px]">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={channelDist}
-                    dataKey="qty"
-                    nameKey="name"
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={48}
-                    outerRadius={74}
-                    paddingAngle={2}
-                  >
-                    {channelDist.map((entry) => (
-                      <Cell key={entry.name} fill={entry.color} />
-                    ))}
-                  </Pie>
-                  <Tooltip formatter={(v: number, n: string) => [formatNumber(v), n]} />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-
-            <ul className="space-y-2 text-[12.5px]">
-              {channelDist.slice(0, 6).map((c) => (
-                <li key={c.name} className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-2 text-[#334155]">
-                    <span className="h-2.5 w-2.5 rounded-xs" style={{ backgroundColor: c.color }} />
-                    <span className="font-medium">{c.name}</span>
-                  </span>
-                  <strong className="font-bold text-[#0F172A] tabular-nums">{formatNumber(c.qty)}</strong>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-      </section>
-
-      {/* ==================== VISUALIZATIONS ROW 2: WAREHOUSE DIST & TURNOVER ==================== */}
-      <section className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-        {/* 3. Stock Distribution by Warehouse */}
-        <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5 xl:col-span-7">
-          <div className="mb-3 flex items-center justify-between">
-            <div>
-              <h2 className="text-[15.5px] font-bold text-[#0B132B]">3. Stock Distribution by Warehouse</h2>
-              <p className="text-[12px] text-[#64748B]">Perbandingan stok tersedia dan direservasi di tiap gudang</p>
-            </div>
-            <Link href="/warehouses" className="text-[12px] font-semibold text-[#007AFF] hover:underline">
-              Kelola Gudang →
-            </Link>
-          </div>
-          <div className="h-[210px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={warehouseDist} margin={{ top: 8, right: 12, left: -10, bottom: 0 }}>
-                <CartesianGrid stroke="#EEF2F8" vertical={false} />
-                <XAxis dataKey="code" axisLine={false} tickLine={false} tick={{ fontSize: 11.5, fill: "#64748B" }} />
-                <YAxis
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fontSize: 11.5, fill: "#64748B" }}
-                  tickFormatter={(v) => `${Math.round(v / 1000)}K`}
-                />
-                <Tooltip formatter={(v: number, n: string) => [formatNumber(v), n]} />
-                <Bar dataKey="available" name="Available" fill="#007AFF" radius={[6, 6, 0, 0]} />
-                <Bar dataKey="reserved" name="Reserved" fill="#93C5FD" radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        {/* 4. Inventory Turnover */}
-        <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5 xl:col-span-5">
-          <div className="mb-3 flex items-center justify-between">
-            <div>
-              <h2 className="text-[15.5px] font-bold text-[#0B132B]">4. Inventory Turnover Ratio</h2>
-              <p className="text-[12px] text-[#64748B]">Kecepatan perputaran stok tahunan (x/tahun) per kategori</p>
-            </div>
-            <Link href="/intelligence/profitability" className="text-[12px] font-semibold text-[#007AFF] hover:underline">
-              Analisis →
-            </Link>
-          </div>
-          <div className="h-[210px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={turnoverByCat} layout="vertical" margin={{ top: 4, right: 18, left: 10, bottom: 0 }}>
-                <CartesianGrid stroke="#EEF2F8" horizontal={false} />
-                <XAxis type="number" axisLine={false} tickLine={false} tick={{ fontSize: 11.5, fill: "#64748B" }} />
-                <YAxis
-                  type="category"
-                  dataKey="category"
-                  width={76}
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fontSize: 12, fill: "#334155" }}
-                />
-                <Tooltip formatter={(v: number) => [`${v}x / tahun`, "Turnover"]} />
-                <Bar dataKey="turnover" fill="#0EA5E9" radius={[0, 6, 6, 0]} barSize={18} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-      </section>
-
-      {/* ==================== VISUALIZATIONS ROW 3: TOP SELLING, SLOW MOVING, DEAD STOCK, SYNC HEALTH ==================== */}
-      <section className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-        {/* 5. Top Selling SKUs */}
-        <div className="flex flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-4">
-          <div>
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-[14.5px] font-bold text-[#0B132B]">5. Top Selling SKUs</h2>
-              <Link href="/intelligence/forecasting" className="text-[11.5px] font-semibold text-[#007AFF]">
-                Forecast →
-              </Link>
-            </div>
-            <ul className="divide-y divide-[#F1F5F9] text-[12.5px]">
-              {topSelling.map((sku) => (
-                <li
-                  key={sku.id}
-                  onClick={() => setSelectedSku(sku)}
-                  className="flex cursor-pointer items-center justify-between gap-2 py-2.5 hover:bg-[#F8FAFC]"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate font-bold text-[#0F172A]">{sku.sku}</p>
-                    <p className="truncate text-[11.5px] text-[#64748B]">{sku.productName}</p>
-                  </div>
-                  <div className="shrink-0 text-right">
-                    <span className="font-bold text-[#007AFF]">{sku.dailyVelocity}/hr</span>
-                    <p className="text-[11px] text-[#64748B]">Avail: {formatNumber(sku.availableStock)}</p>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-
-        {/* 6. Slow Moving Products */}
-        <div className="flex flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-4">
-          <div>
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-[14.5px] font-bold text-[#0B132B]">6. Slow Moving Products</h2>
-              <span className="rounded-md bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-semibold text-[#B45309]">
-                Turnover Rendah
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -top-10 -right-8 -z-10 h-28 w-28 rounded-full bg-fuchsia-400/45 blur-2xl"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -bottom-10 left-1/4 -z-10 h-24 w-24 rounded-full bg-cyan-300/25 blur-2xl"
+            />
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="truncate text-[11px] font-semibold text-white/90 sm:text-[11.5px]">
+                <span className="sm:hidden">Laba Bersih</span>
+                <span className="hidden sm:inline">Laba Bersih (Net Profit)</span>
               </span>
-            </div>
-            <ul className="divide-y divide-[#F1F5F9] text-[12.5px]">
-              {slowMoving.map((sku) => (
-                <li
-                  key={sku.id}
-                  onClick={() => setSelectedSku(sku)}
-                  className="flex cursor-pointer items-center justify-between gap-2 py-2.5 hover:bg-[#F8FAFC]"
+              {fin?.net_profit && (
+                <span
+                  className={cn(
+                    "inline-flex shrink-0 items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[10px] font-bold sm:px-2 sm:text-[11px]",
+                    fin.net_profit.trend === "FLAT"
+                      ? "border-white/25 bg-white/15 text-white"
+                      : fin.net_profit.positive
+                        ? "border-emerald-300/40 bg-emerald-400/20 text-emerald-100"
+                        : "border-rose-300/40 bg-rose-400/25 text-rose-100",
+                  )}
                 >
-                  <div className="min-w-0">
-                    <p className="truncate font-bold text-[#0F172A]">{sku.sku}</p>
-                    <p className="truncate text-[11.5px] font-medium text-[#334155]" title={sku.productName}>
-                      {sku.productName}
-                    </p>
-                    {sku.warehouse && (
-                      <p className="truncate text-[11px] text-[#64748B]">{sku.warehouse}</p>
-                    )}
-                  </div>
-                  <div className="shrink-0 text-right">
-                    <span className="font-semibold text-[#B45309]">{sku.turnoverRatio}x turn</span>
-                    <p className="text-[11px] text-[#64748B]">{formatNumber(sku.physicalStock)} unit</p>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-
-        {/* 7. Dead Stock */}
-        <div className="flex flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-4">
-          <div>
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-[14.5px] font-bold text-[#0B132B]">7. Dead Stock (&gt;90 Hari)</h2>
-              <Link href="/intelligence/dead-stock" className="inline-flex items-center gap-0.5 text-[11.5px] font-semibold text-[#007AFF]">
-                <span>Likuidasi</span>
-                <ArrowRight className="h-3 w-3" />
-              </Link>
+                  {fin.net_profit.trend === "UP" ? (
+                    <ArrowUpRight className="h-3 w-3" />
+                  ) : fin.net_profit.trend === "DOWN" ? (
+                    <ArrowDownRight className="h-3 w-3" />
+                  ) : null}
+                  {fin.net_profit.growth_pct > 0 ? "+" : ""}
+                  {fin.net_profit.growth_pct}%
+                </span>
+              )}
             </div>
-            <ul className="divide-y divide-[#F1F5F9] text-[12.5px]">
-              {deadStock.map((sku) => (
-                <li
-                  key={sku.id}
-                  onClick={() => setSelectedSku(sku)}
-                  className="flex cursor-pointer items-center justify-between gap-2 py-2.5 hover:bg-[#F8FAFC]"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate font-bold text-[#0F172A]">{sku.sku}</p>
-                    <p className="truncate text-[11.5px] text-[#DC2626]">{sku.daysWithoutSale} hari tanpa penjualan</p>
-                  </div>
-                  <div className="shrink-0 text-right">
-                    <span className="font-bold text-[#0F172A]">
-                      {formatIDRCompact(sku.physicalStock * sku.costPrice)}
-                    </span>
-                    <p className="text-[11px] text-[#64748B]">{formatNumber(sku.physicalStock)} unit</p>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div className="mt-3 flex items-center gap-2 rounded-xl bg-[#FEF2F2] px-3 py-2 text-[11.5px] text-[#991B1B]">
-            <ArchiveX className="h-4 w-4 shrink-0" />
-            <span>Modal tertahan dapat direalokasi lewat promo bundle.</span>
-          </div>
-        </div>
-
-        {/* 8. Synchronization Health */}
-        <div className="flex flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-4">
-          <div>
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-[14.5px] font-bold text-[#0B132B]">8. Synchronization Health</h2>
-              <Link href="/sync-monitor" className="text-[11.5px] font-semibold text-[#007AFF]">
-                Monitor →
-              </Link>
-            </div>
-            <ul className="divide-y divide-[#F1F5F9] text-[12px]">
-              {visibleStores.flatMap((st) => st.marketplaces).slice(0, 5).map((mp) => (
-                <li key={mp.id} className="flex items-center justify-between gap-2 py-2">
-                  <span className="flex min-w-0 items-center gap-2 font-semibold text-[#0F172A]">
-                    <ChannelBadge channel={mp.channel} className="h-5 w-5 rounded-[5px]" />
-                    <span className="truncate">{mp.accountName}</span>
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <span className="text-[11px] text-[#64748B]">{mp.connectedAt}</span>
-                    <EnterpriseStatusBadge status={mp.status === "CONNECTED" ? "HEALTHY" : mp.status} />
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </div>
-          {dashQuery.data && (
-            <p className="mt-2 text-[11px] text-[#64748B]">
-              Job 24j: <strong>{formatNumber(dashQuery.data.sync_succeeded_24h)}</strong> sukses ·{" "}
-              <strong>{formatNumber(dashQuery.data.sync_failed_24h)}</strong> gagal
+            <p className="mt-1.5 flex items-center text-[15.5px] font-extrabold text-white drop-shadow-xs tabular-nums sm:text-[21px]">
+              <AnimatedMetricValue
+                value={fin?.net_profit.current}
+                scopeKey={metricScopeKey}
+                formatter={formatIDR}
+                deltaFormatter={formatIDRCompact}
+                className="text-white"
+              />
             </p>
+            <div className="mt-1 flex items-center justify-between gap-1 text-[10.5px] text-white/80 sm:text-[11px]">
+              <span className="truncate">
+                Margin <strong className="text-white">{fin?.net_margin_pct.current ?? 0}%</strong>
+                <span className="hidden sm:inline"> · Gross {formatIDRCompact(fin?.gross_profit.current ?? 0)}</span>
+              </span>
+              <ChevronRight className="h-3.5 w-3.5 shrink-0 text-white/80 transition group-hover:translate-x-0.5 group-hover:text-white" />
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setKpiModal("orders")}
+            className="group rounded-2xl border border-[#E6ECF5] bg-white p-3 text-left shadow-2xs transition hover:border-blue-300 hover:shadow-sm active:scale-[0.99] sm:p-4"
+          >
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="truncate text-[11px] font-medium text-[#64748B] group-hover:text-[#1D4ED8] sm:text-[11.5px]">
+                Pesanan
+              </span>
+              <ShoppingCart className="h-3.5 w-3.5 shrink-0 text-[#007AFF] sm:h-4 sm:w-4" />
+            </div>
+            <p className="mt-1.5 truncate text-[15.5px] font-bold text-[#0F172A] tabular-nums sm:text-[21px]">
+              <AnimatedMetricValue
+                value={fin ? (sb?.total_orders ?? 0) : undefined}
+                scopeKey={metricScopeKey}
+                formatter={(n) => `${formatNumber(n)} pesanan`}
+              />
+            </p>
+            <div className="mt-1 flex items-center justify-between gap-1 text-[10.5px] text-[#64748B] sm:text-[11px]">
+              <span className="truncate">{formatNumber(sb?.total_units ?? 0)} unit terjual</span>
+              <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#94A3B8] transition group-hover:translate-x-0.5 group-hover:text-[#2563EB]" />
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setKpiModal("ads")}
+            className="group rounded-2xl border border-[#E6ECF5] bg-white p-3 text-left shadow-2xs transition hover:border-blue-300 hover:shadow-sm active:scale-[0.99] sm:p-4"
+          >
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="truncate text-[11px] font-medium text-[#64748B] group-hover:text-[#1D4ED8] sm:text-[11.5px]">
+                Biaya Iklan
+              </span>
+              <Megaphone className="h-3.5 w-3.5 shrink-0 text-fuchsia-600 sm:h-4 sm:w-4" />
+            </div>
+            <p className="mt-1.5 truncate text-[15.5px] font-bold text-[#0F172A] tabular-nums sm:text-[21px]">
+              <AnimatedMetricValue
+                value={fin ? adSpend : undefined}
+                scopeKey={metricScopeKey}
+                formatter={formatIDR}
+              />
+            </p>
+            <div className="mt-1 flex items-center justify-between gap-1 text-[10.5px] text-[#64748B] sm:text-[11px]">
+              <span className="truncate">
+                {fin && fin.revenue.current > 0
+                  ? `${((adSpend / fin.revenue.current) * 100).toFixed(1)}% dari omzet`
+                  : "Shopee Ads"}
+              </span>
+              <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#94A3B8] transition group-hover:translate-x-0.5 group-hover:text-[#2563EB]" />
+            </div>
+          </button>
+        </section>
+      )}
+
+      {/* =====================================================================
+          3. PROVIO FINANCE · TREN OMZET, BIAYA & PROFIT (Full-Width Card)
+      ===================================================================== */}
+      {canFinance && (
+        <section className="rounded-2xl border border-[#E6ECF5] bg-white p-3.5 shadow-2xs sm:p-5">
+          <div className="flex items-start justify-between gap-2.5">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#2563EB] sm:h-9 sm:w-9">
+                <Wallet className="h-4 w-4 sm:h-4.5 sm:w-4.5" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <h2 className="truncate text-[13.5px] font-bold text-[#0F172A] sm:text-[14.5px]">
+                    <span className="sm:hidden">Tren Omzet, Biaya &amp; Profit</span>
+                    <span className="hidden sm:inline">PROViO Finance · Tren Omzet, Biaya &amp; Profit</span>
+                  </h2>
+                  <LightTrendPill m={fin?.net_profit} />
+                </div>
+                <p className="truncate text-[11px] text-[#64748B] sm:text-[11.5px]">
+                  {isTodayView
+                    ? `7 hari terakhir (${trendFin?.period_from ?? last7Bounds.from} s/d ${trendFin?.period_to ?? last7Bounds.to})`
+                    : `${fin?.period_from ?? bounds.from} s/d ${fin?.period_to ?? bounds.to}`}
+                </p>
+              </div>
+            </div>
+            <Link
+              href="/finance"
+              className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-blue-50 px-2.5 py-1.5 text-[11.5px] font-semibold text-[#2563EB] transition hover:bg-blue-100 sm:px-3 sm:text-[12px]"
+            >
+              <span>Finance</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+
+          <FinanceTrendApexChart
+            data={dailyChart}
+            isLoading={finQuery.isLoading || (isTodayView && trend7dQuery.isLoading)}
+          />
+
+          <div className="mt-3 -mx-1 flex flex-nowrap gap-1.5 overflow-x-auto border-t border-[#EEF2F7] px-1 pt-2.5 text-[11px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:flex-wrap sm:gap-2 sm:overflow-visible sm:px-0 sm:pt-3 sm:text-[11.5px]">
+            <Link href="/finance/profit-loss" className="shrink-0 rounded-lg bg-[#F8FAFC] px-2.5 py-1 font-medium text-[#334155] hover:bg-slate-100">
+              Profit &amp; Loss
+            </Link>
+            <Link href="/finance/cash-flow" className="shrink-0 rounded-lg bg-[#F8FAFC] px-2.5 py-1 font-medium text-[#334155] hover:bg-slate-100">
+              Cash Flow
+            </Link>
+            <Link href="/finance/settlements" className="shrink-0 rounded-lg bg-[#F8FAFC] px-2.5 py-1 font-medium text-[#334155] hover:bg-slate-100">
+              Escrow &amp; Settlements
+            </Link>
+            <Link href="/finance/liabilities" className="shrink-0 rounded-lg bg-[#F8FAFC] px-2.5 py-1 font-medium text-[#334155] hover:bg-slate-100">
+              Liabilities ({formatIDRCompact(fin?.total_liabilities ?? 0)})
+            </Link>
+            <Link href="/finance/profit-management" className="shrink-0 rounded-lg bg-[#F8FAFC] px-2.5 py-1 font-medium text-[#334155] hover:bg-slate-100">
+              Profit Management
+            </Link>
+          </div>
+        </section>
+      )}
+
+      {/* =====================================================================
+          3B. TRANSAKSI PENJUALAN YANG BERKONTRIBUSI (REAL-TIME)
+      ===================================================================== */}
+      {canFinance && (
+        <div id="dashboard-profit-transactions" className="scroll-mt-16">
+          <LiveProfitTransactions
+            from={bounds.from}
+            to={bounds.to}
+            refreshTick={refreshTick}
+            enabled={canFinance}
+          />
+        </div>
+      )}
+
+      {/* =====================================================================
+          3C. TOP PRODUK BERDASARKAN PROFIT & TOP PRODUK MERUGI
+      ===================================================================== */}
+      {canFinance && (
+        <ProductProfitRanking
+          from={bounds.from}
+          to={bounds.to}
+          refreshTick={refreshTick}
+          enabled={canFinance}
+        />
+      )}
+
+      {/* =====================================================================
+          4. QUICK-LAUNCH ACTION STRIP
+      ===================================================================== */}
+      <section className="rounded-2xl border border-[#E6ECF5] bg-white px-3.5 py-2.5 shadow-2xs sm:px-4 sm:py-3">
+        <div className="-mx-1 flex items-center gap-1.5 overflow-x-auto px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:flex-wrap sm:gap-2 sm:overflow-visible sm:px-0">
+          <span className="shrink-0 pr-0.5 text-[11px] font-semibold text-[#64748B]">Aksi Cepat:</span>
+          {canFinance && (
+            <Link
+              href="/finance"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[#E6ECF5] bg-[#F8FAFC] px-2.5 py-1.5 text-[11.5px] font-semibold text-[#334155] transition hover:border-blue-300 hover:bg-[#E6F2FF]/60 hover:text-[#007AFF] sm:px-3"
+            >
+              <Wallet className="h-3.5 w-3.5 text-[#007AFF]" />
+              Financial Overview
+            </Link>
+          )}
+          {canProcure && (
+            <Link
+              href="/purchase/orders"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[#E6ECF5] bg-[#F8FAFC] px-2.5 py-1.5 text-[11.5px] font-semibold text-[#334155] transition hover:border-blue-300 hover:bg-[#E6F2FF]/60 hover:text-[#007AFF] sm:px-3"
+            >
+              <Plus className="h-3.5 w-3.5 text-[#007AFF]" />
+              Purchase Orders
+            </Link>
+          )}
+          {canCommerce && (
+            <Link
+              href="/commerce/pos"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[#E6ECF5] bg-[#F8FAFC] px-2.5 py-1.5 text-[11.5px] font-semibold text-[#334155] transition hover:border-blue-300 hover:bg-[#E6F2FF]/60 hover:text-[#007AFF] sm:px-3"
+            >
+              <Calculator className="h-3.5 w-3.5 text-[#007AFF]" />
+              Kasir Mini POS
+            </Link>
+          )}
+          {(canCommerce || canSentrix) && (
+            <Link
+              href="/orders"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[#E6ECF5] bg-[#F8FAFC] px-2.5 py-1.5 text-[11.5px] font-semibold text-[#334155] transition hover:border-blue-300 hover:bg-[#E6F2FF]/60 hover:text-[#007AFF] sm:px-3"
+            >
+              <ShoppingCart className="h-3.5 w-3.5 text-[#007AFF]" />
+              Pesanan Omnichannel
+            </Link>
+          )}
+          {canSentrix && (
+            <Link
+              href="/inventory"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[#E6ECF5] bg-[#F8FAFC] px-2.5 py-1.5 text-[11.5px] font-semibold text-[#334155] transition hover:border-blue-300 hover:bg-[#E6F2FF]/60 hover:text-[#007AFF] sm:px-3"
+            >
+              <Boxes className="h-3.5 w-3.5 text-[#007AFF]" />
+              Stok &amp; Gudang
+            </Link>
+          )}
+          {canGrowth && (
+            <Link
+              href="/growth/recommendations"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[#E6ECF5] bg-[#F8FAFC] px-2.5 py-1.5 text-[11.5px] font-semibold text-[#334155] transition hover:border-blue-300 hover:bg-[#E6F2FF]/60 hover:text-[#007AFF] sm:px-3"
+            >
+              <Rocket className="h-3.5 w-3.5 text-[#007AFF]" />
+              AI Ads Optimizer
+            </Link>
+          )}
+          {canInsight && (
+            <Link
+              href="/insight/profitos"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[#E6ECF5] bg-[#F8FAFC] px-2.5 py-1.5 text-[11.5px] font-semibold text-[#334155] transition hover:border-blue-300 hover:bg-[#E6F2FF]/60 hover:text-[#007AFF] sm:px-3"
+            >
+              <TrendingUp className="h-3.5 w-3.5 text-[#007AFF]" />
+              ProfitOS
+            </Link>
           )}
         </div>
       </section>
 
-      {/* Quick SKU Detail Drawer */}
-      <DetailDrawer
-        open={!!selectedSku}
-        onClose={() => setSelectedSku(null)}
-        title={selectedSku?.sku ?? ""}
-        subtitle={selectedSku ? `${selectedSku.productName} · ${selectedSku.variant}` : ""}
-        badge={selectedSku && <EnterpriseStatusBadge status={selectedSku.status} />}
-      >
-        {selectedSku && (
-          <>
-            <div className="grid grid-cols-3 gap-3 rounded-xl bg-[#F8FAFC] p-3.5 text-center">
-              <div>
-                <p className="text-[11px] text-[#64748B]">Physical Stock</p>
-                <p className="text-[17px] font-extrabold text-[#0F172A]">{formatNumber(selectedSku.physicalStock)}</p>
-              </div>
-              <div>
-                <p className="text-[11px] text-[#64748B]">Available Stock</p>
-                <p className="text-[17px] font-extrabold text-[#059669]">{formatNumber(selectedSku.availableStock)}</p>
-              </div>
-              <div>
-                <p className="text-[11px] text-[#64748B]">Reserved Stock</p>
-                <p className="text-[17px] font-extrabold text-[#007AFF]">{formatNumber(selectedSku.reservedStock)}</p>
-              </div>
-            </div>
+      {/* Interactive KPI Detail Popups (Omzet, Pesanan, Biaya Iklan) */}
+      <DashboardKpiModal
+        kind={kpiModal}
+        onClose={() => setKpiModal(null)}
+        dateRange={dateRange}
+        from={bounds.from}
+        to={bounds.to}
+      />
 
-            <div className="space-y-2">
-              <p className="text-[12px] font-bold tracking-wide text-[#475569] uppercase">Informasi Master & Valuasi</p>
-              <div className="divide-y divide-[#F1F5F9] rounded-xl border border-[#E6ECF5] px-3.5 text-[13px]">
-                <div className="flex justify-between py-2">
-                  <span className="text-[#64748B]">Barcode</span>
-                  <span className="font-mono font-semibold">{selectedSku.barcode}</span>
-                </div>
-                <div className="flex justify-between py-2">
-                  <span className="text-[#64748B]">Gudang & Lokasi Bin</span>
-                  <span className="font-semibold">
-                    {selectedSku.warehouse} ({selectedSku.binLocation})
-                  </span>
-                </div>
-                <div className="flex justify-between py-2">
-                  <span className="text-[#64748B]">Cost Price / Selling Price</span>
-                  <span className="font-semibold">
-                    {formatIDR(selectedSku.costPrice)} / {formatIDR(selectedSku.sellingPrice)}
-                  </span>
-                </div>
-                <div className="flex justify-between py-2">
-                  <span className="text-[#64748B]">Safety Stock / Reorder Point</span>
-                  <span className="font-semibold">
-                    {selectedSku.safetyStock} / {selectedSku.reorderPoint} unit
-                  </span>
-                </div>
-              </div>
+      {/* Real-Time Profit Change Toast Notification */}
+      {profitNotice &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed right-4 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-[145] w-[320px] max-w-[calc(100vw-2rem)] md:bottom-4"
+          >
+            <div
+              className={cn(
+                "flex items-start gap-3 rounded-2xl border px-4 py-3 shadow-2xl",
+                profitNotice.delta > 0
+                  ? "border-emerald-200 bg-gradient-to-r from-emerald-50 to-teal-50"
+                  : "border-rose-200 bg-gradient-to-r from-rose-50 to-orange-50",
+              )}
+            >
+              <span
+                className={cn(
+                  "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white",
+                  profitNotice.delta > 0 ? "bg-emerald-500" : "bg-rose-500",
+                )}
+              >
+                {profitNotice.delta > 0 ? (
+                  <TrendingUp className="h-5 w-5" />
+                ) : (
+                  <TrendingDown className="h-5 w-5" />
+                )}
+              </span>
+              <Link
+                href="/finance/profit-loss"
+                onClick={() => setProfitNotice(null)}
+                className="min-w-0 flex-1"
+              >
+                <p
+                  className={cn(
+                    "text-[13.5px] font-extrabold",
+                    profitNotice.delta > 0 ? "text-emerald-800" : "text-rose-700",
+                  )}
+                >
+                  {profitNotice.title}
+                </p>
+                <p className="mt-0.5 text-[12px] text-slate-700">{profitNotice.message}</p>
+                <p className="mt-1 text-[11px] font-semibold text-slate-600">🏪 {storeScopeLabel}</p>
+                <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
+                  {profitNotice.delta > 0 ? "+" : "−"}
+                  {formatIDR(Math.abs(profitNotice.delta))} · laba bersih {formatIDR(profitNotice.profit)}
+                </p>
+              </Link>
+              <button
+                type="button"
+                onClick={() => setProfitNotice(null)}
+                aria-label="Tutup notifikasi"
+                className="rounded-lg p-0.5 text-slate-400 hover:bg-white/70 hover:text-slate-600"
+              >
+                <X className="h-4 w-4" />
+              </button>
             </div>
-
-            <div className="space-y-2">
-              <p className="text-[12px] font-bold tracking-wide text-[#475569] uppercase">
-                Pemetaan Multi-Marketplace ({selectedSku.mappings.length} Listing)
-              </p>
-              <div className="space-y-2">
-                {selectedSku.mappings.map((m) => (
-                  <div
-                    key={`${m.channel}-${m.externalProductId}`}
-                    className="flex items-center justify-between rounded-xl border border-[#E6ECF5] px-3.5 py-2.5"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <ChannelBadge channel={m.channel} className="h-6 w-6 rounded-md" />
-                      <div>
-                        <p className="text-[13px] font-semibold text-[#0F172A]">{m.storeName}</p>
-                        <p className="text-[11px] text-[#64748B]">Seller SKU: {m.externalSku}</p>
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-[12.5px] font-bold text-[#0F172A]">Kuota: {formatNumber(m.allocatedQty)}</p>
-                      <EnterpriseStatusBadge status={m.syncStatus} />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </>
+          </div>,
+          document.body,
         )}
-      </DetailDrawer>
     </div>
   );
 }

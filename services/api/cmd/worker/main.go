@@ -325,6 +325,8 @@ func buildWorkerIntegrations(logger *slog.Logger, pool *pgxpool.Pool) (*channeli
 		}
 		shopeeClient = client
 		provider = channelintegration.LiveShopeeProvider{Client: client, Signer: signer}
+	} else if shopeeCfg.Disabled {
+		logger.Info("Shopee Open Platform integration disabled by environment (SHOPEE_ENABLED=false)")
 	}
 
 	loopaCfg := loopa.LoadPartnerConfigFromEnv()

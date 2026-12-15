@@ -10,6 +10,7 @@ import {
   BarChart3,
   Boxes,
   Calculator,
+  CalendarDays,
   Check,
   ChevronDown,
   ClipboardCheck,
@@ -24,6 +25,7 @@ import {
   KeyRound,
   Landmark,
   LayoutDashboard,
+  LayoutGrid,
   LogOut,
   Mail,
   MapPin,
@@ -41,6 +43,7 @@ import {
   Settings,
   ShieldCheck,
   ShoppingBag,
+  ShoppingCart,
   SlidersHorizontal,
   Sparkles,
   Store,
@@ -74,11 +77,15 @@ import {
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { DashboardPeriodProvider } from "@/components/layout/dashboard-period";
-import { PRODUCTS, ProductTile } from "@/components/brand/provio";
+import { DateRangeSelect } from "@/components/enterprise/date-range-filter";
+import { DashboardDateProvider, useDashboardDate } from "@/features/dashboard/dashboard-date-context";
+import { PRODUCTS, ProductTile, ProvioAppIcon } from "@/components/brand/provio";
 import { useQueryClient } from "@tanstack/react-query";
 import { clearTenantBrowserCache } from "@/app/providers";
 import { NotificationBell } from "@/components/layout/notification-bell";
+import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { ProfitWatcher } from "@/features/finance/profit-watcher";
 import { InstallAppItem } from "@/features/pwa/pwa";
 import { api } from "@/lib/api/client";
@@ -142,7 +149,6 @@ const SECTIONS: NavSection[] = [
     id: "inventory",
     title: "INVENTORY",
     items: [
-      { href: "/dashboard", label: "Inventory Overview", icon: LayoutDashboard, permission: "integrations:read" },
       { href: "/products", label: "Master SKU", icon: Package, permission: "catalog:read" },
       { href: "/inventory", label: "Stock Management", icon: Boxes, permission: "inventory:read" },
       { href: "/allocation", label: "Stock Allocation", icon: SlidersHorizontal, permission: "inventory:read" },
@@ -412,11 +418,13 @@ function workspaceFor(pathname: string): Workspace {
 export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <DashboardPeriodProvider>
-      <SellerStoreProvider>
-        <PurchaseProvider>
-          <AppShellInner>{children}</AppShellInner>
-        </PurchaseProvider>
-      </SellerStoreProvider>
+      <DashboardDateProvider>
+        <SellerStoreProvider>
+          <PurchaseProvider>
+            <AppShellInner>{children}</AppShellInner>
+          </PurchaseProvider>
+        </SellerStoreProvider>
+      </DashboardDateProvider>
     </DashboardPeriodProvider>
   );
 }
@@ -464,7 +472,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     (ws) => allowedModules.includes(ws.moduleCode) && permittedItems(ws).length > 0,
   );
   const isAccountGlobalRoute =
-    pathname === "/profile" || pathname === "/settings" || pathname.startsWith("/settings/");
+    pathname === "/dashboard" || pathname === "/profile" || pathname === "/settings" || pathname.startsWith("/settings/");
   const workspace =
     availableWorkspaces.find((ws) => ws.id === rawWorkspace.id) ??
     availableWorkspaces[0] ??
@@ -536,16 +544,18 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     .filter((item) => isActive(item.href))
     .sort((a, b) => b.href.length - a.href.length)[0];
   const pageTitle =
-    currentItem?.label ??
-    (pathname === "/settings/members" || pathname.startsWith("/settings/members/")
-      ? "Manajemen Member & Hak Akses"
-      : pathname === "/settings/reports"
-        ? "Business Performance Summary"
-      : isActive("/settings")
-        ? "RBAC & Approval Settings"
-        : isActive("/profile")
-          ? "Profil & Ubah Password"
-          : workspace.name);
+    pathname === "/dashboard"
+      ? "Executive Dashboard"
+      : currentItem?.label ??
+      (pathname === "/settings/members" || pathname.startsWith("/settings/members/")
+        ? "Manajemen Member & Hak Akses"
+        : pathname === "/settings/reports"
+          ? "Business Performance Summary"
+          : isActive("/settings")
+            ? "RBAC & Approval Settings"
+            : isActive("/profile")
+              ? "Profil & Ubah Password"
+              : workspace.name);
 
   const renderSidebar = (isMobile: boolean) => {
     const compact = !isMobile && collapsed;
@@ -799,6 +809,21 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                 <Menu className="h-[18px] w-[18px]" />
               </button>
 
+              <Link
+                href="/dashboard"
+                title="Executive Dashboard — Ringkasan Semua Modul"
+                aria-label="Executive Dashboard"
+                className={cn(
+                  "hidden h-8 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-[12.5px] font-semibold shadow-xs transition md:inline-flex",
+                  pathname === "/dashboard"
+                    ? "border-[#007AFF]/25 bg-[#E6F2FF]/80 text-[#007AFF] hover:bg-[#E6F2FF]"
+                    : "border-black/[0.08] bg-white/70 text-[#1D1D1F] hover:bg-white",
+                )}
+              >
+                <LayoutGrid className="h-4 w-4 shrink-0 text-[#007AFF]" />
+                <span>Dashboard</span>
+              </Link>
+
               <h1 className="hidden max-w-[260px] truncate text-[15px] font-semibold tracking-[-0.01em] text-[#1D1D1F] md:block">
                 {pageTitle}
               </h1>
@@ -808,10 +833,13 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                 <WorkspaceSwitcher workspaces={availableWorkspaces} current={workspace} onChange={chooseWorkspace} />
               )}
 
-              <TopBarStoreSwitcher />
+              <div className="hidden min-w-0 md:flex">
+                <TopBarStoreSwitcher />
+              </div>
             </div>
 
             <div className="flex shrink-0 items-center gap-1.5">
+              <ThemeToggle />
               <NotificationBell />
               <ProfitWatcher />
               <UserMenu loggingOut={loggingOut} onLogout={logout} />
@@ -820,7 +848,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 
           {/* min-h-0 lets the content scroll inside the fixed-height window instead of being clipped. */}
           <main className="flex-1 lg:min-h-0 lg:overflow-y-auto">
-            <div className="mx-auto w-full max-w-[1480px] px-4 py-6 sm:px-6 lg:px-7">
+            <div className="mx-auto w-full max-w-[1480px] px-3.5 pt-4 pb-28 sm:px-6 sm:pt-6 md:pb-6 lg:px-7">
               {isForbiddenSettingsRoute || isForbiddenModuleRoute ? (
                 <div className="flex min-h-[260px] flex-col items-center justify-center rounded-2xl border border-[#E2E8F0] bg-white/80 p-8 text-center">
                   <ShieldCheck className="mb-3 h-7 w-7 text-[#007AFF]" />
@@ -836,6 +864,9 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               )}
             </div>
           </main>
+
+          {/* Mobile Bottom Navigation: Unified Date Dock + Integrated Protruding PROViO Emblem */}
+          <MobileBottomDock pathname={pathname} />
         </div>
       </div>
     </div>
@@ -1107,6 +1138,7 @@ function TopBarStoreSwitcher() {
     setSelectedStoreScope,
     canViewAllStores,
   } = useSellerStores();
+  const { storeViewMode, setStoreViewMode } = useDashboardDate();
   const canManageMerchant = useCan("merchant:manage");
 
   if (visibleStores.length === 0) {
@@ -1145,8 +1177,17 @@ function TopBarStoreSwitcher() {
         <span className="hidden text-[12px] font-medium text-black/50 sm:inline">Store</span>
         <select
           aria-label="Pilih cakupan Store Seller"
-          value={selectedStoreScope}
-          onChange={(e) => setSelectedStoreScope(e.target.value)}
+          value={storeViewMode === "SPLIT_BY_STORE" ? "__SPLIT__" : selectedStoreScope}
+          onChange={(e) => {
+            const val = e.target.value;
+            if (val === "__SPLIT__") {
+              setSelectedStoreScope("ALL");
+              setStoreViewMode("SPLIT_BY_STORE");
+            } else {
+              setStoreViewMode("SINGLE");
+              setSelectedStoreScope(val);
+            }
+          }}
           disabled={!canViewAllStores && visibleStores.length === 1}
           className="w-full min-w-0 max-w-[240px] truncate bg-transparent text-[12.5px] font-semibold text-[#1D1D1F] focus:shadow-none focus:outline-none disabled:cursor-default"
         >
@@ -1155,6 +1196,9 @@ function TopBarStoreSwitcher() {
           )}
           {!canViewAllStores && visibleStores.length > 1 && (
             <option value="ALL">Semua Store Diizinkan ({visibleStores.length} Store)</option>
+          )}
+          {visibleStores.length > 1 && (
+            <option value="__SPLIT__">Tampilkan Per Store ({visibleStores.length} Store · 1 Halaman)</option>
           )}
           {visibleStores.map((st) => (
             <option key={st.id} value={st.storeCode}>
@@ -1238,5 +1282,673 @@ function SidebarSellerCard() {
         </div>
       )}
     </div>
+  );
+}
+
+function PeriodDockGlyph({
+  kind,
+  active,
+}: {
+  kind: "today" | "7d" | "30d" | "month";
+  active: boolean;
+}) {
+  const badgeText = kind === "7d" ? "7" : kind === "30d" ? "30" : null;
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "relative flex h-[18px] w-[18px] items-center justify-center rounded-[5px] border transition-colors",
+        active
+          ? "border-[#007AFF] bg-[#007AFF] text-white shadow-[0_2px_6px_rgba(0,122,255,0.28)]"
+          : "border-[#CBD5E1] bg-white text-[#475569]",
+      )}
+    >
+      {/* Calendar header bar */}
+      <span
+        className={cn(
+          "absolute inset-x-0 top-0 h-[3.5px] rounded-t-[4px]",
+          active ? "bg-white/30" : "bg-[#CBD5E1]",
+        )}
+      />
+      {kind === "today" ? (
+        <span
+          className={cn(
+            "mt-[2.5px] h-[5px] w-[5px] rounded-full",
+            active ? "bg-white" : "bg-[#007AFF]",
+          )}
+        />
+      ) : kind === "month" ? (
+        <span className="mt-[2.5px] grid grid-cols-2 gap-[1.5px]">
+          <span className={cn("h-[2.5px] w-[2.5px] rounded-[0.5px]", active ? "bg-white" : "bg-[#64748B]")} />
+          <span className={cn("h-[2.5px] w-[2.5px] rounded-[0.5px]", active ? "bg-white" : "bg-[#64748B]")} />
+          <span className={cn("h-[2.5px] w-[2.5px] rounded-[0.5px]", active ? "bg-white" : "bg-[#64748B]")} />
+          <span className={cn("h-[2.5px] w-[2.5px] rounded-[0.5px]", active ? "bg-white" : "bg-[#64748B]")} />
+        </span>
+      ) : (
+        <span className="mt-[2.5px] text-[7.5px] leading-none font-extrabold tracking-tighter tabular-nums">
+          {badgeText}
+        </span>
+      )}
+    </span>
+  );
+}
+
+function MobileStoreSheetTrigger({
+  variant = "dock",
+}: {
+  variant?: "dock" | "pill";
+}) {
+  const {
+    visibleStores,
+    selectedStoreScope,
+    setSelectedStoreScope,
+    canViewAllStores,
+  } = useSellerStores();
+  const { storeViewMode, setStoreViewMode } = useDashboardDate();
+  const canManageMerchant = useCan("merchant:manage");
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+
+  useEffect(() => {
+    if (!open) {
+      setQuery("");
+      return;
+    }
+    const before = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setOpen(false);
+    }
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = before;
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  const activeStore = visibleStores.find((s) => s.storeCode === selectedStoreScope);
+  const isSplitMode = storeViewMode === "SPLIT_BY_STORE" && visibleStores.length > 1;
+  const isFiltered = isSplitMode || (selectedStoreScope !== "ALL" && Boolean(activeStore));
+  const shortLabel = isSplitMode
+    ? "Per Store"
+    : selectedStoreScope !== "ALL" && activeStore
+      ? activeStore.storeCode
+      : "Store";
+  const active = open || isFiltered;
+
+  const filteredStores = query.trim()
+    ? visibleStores.filter((st) => {
+        const q = query.trim().toLowerCase();
+        return (
+          st.storeName.toLowerCase().includes(q) ||
+          st.storeCode.toLowerCase().includes(q) ||
+          st.marketplaces.some((m) => m.channel.toLowerCase().includes(q))
+        );
+      })
+    : visibleStores;
+
+  const avatarPalettes = [
+    "from-blue-500 to-indigo-600",
+    "from-emerald-500 to-teal-600",
+    "from-violet-500 to-purple-600",
+    "from-amber-500 to-orange-600",
+    "from-rose-500 to-pink-600",
+    "from-cyan-500 to-sky-600",
+  ];
+
+  const channelPillCls = (channel: string) => {
+    const c = channel.toUpperCase();
+    if (c.includes("SHOPEE")) return "bg-orange-50 text-orange-700 border-orange-200/70";
+    if (c.includes("TIKTOK")) return "bg-slate-900 text-white border-slate-800";
+    if (c.includes("TOKOPEDIA")) return "bg-emerald-50 text-emerald-700 border-emerald-200/70";
+    if (c.includes("LAZADA")) return "bg-indigo-50 text-indigo-700 border-indigo-200/70";
+    return "bg-sky-50 text-sky-700 border-sky-200/70";
+  };
+
+  return (
+    <>
+      {variant === "dock" ? (
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={() => setOpen(true)}
+          className={cn(
+            "relative flex h-[46px] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl px-1 transition active:scale-96",
+            active ? "bg-[#EBF4FF] text-[#007AFF]" : "text-[#64748B] hover:text-[#0F172A]",
+          )}
+        >
+          <span className="relative">
+            <Store
+              className={cn(
+                "h-[18px] w-[18px] transition-colors",
+                active ? "text-[#007AFF]" : "text-[#475569]",
+              )}
+              strokeWidth={2}
+            />
+            {isFiltered && (
+              <span className="absolute -top-0.5 -right-1 h-2 w-2 rounded-full bg-[#007AFF] ring-2 ring-[#EBF4FF]" />
+            )}
+          </span>
+          <span className="max-w-full truncate text-[9.5px] leading-none font-semibold tracking-tight whitespace-nowrap">
+            {shortLabel}
+          </span>
+        </button>
+      ) : (
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={() => setOpen(true)}
+          className={cn(
+            "pointer-events-auto inline-flex h-11 max-w-[175px] items-center gap-1.5 rounded-full border px-3.5 text-[12px] font-semibold shadow-[0_8px_22px_rgba(15,23,42,0.14)] backdrop-blur-xl transition active:scale-95",
+            active
+              ? "border-[#007AFF]/35 bg-[#EBF4FF]/95 text-[#007AFF]"
+              : "border-white/90 bg-white/95 text-[#1D1D1F]",
+          )}
+        >
+          <Store className="h-4 w-4 shrink-0 text-[#007AFF]" />
+          <span className="truncate">{isFiltered ? activeStore?.storeName : "Semua Store"}</span>
+          <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-60" />
+        </button>
+      )}
+
+      {open &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[130] flex items-end bg-slate-950/45 backdrop-blur-[3px]"
+            onClick={() => setOpen(false)}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Pilih cakupan Store Seller"
+              onClick={(e) => e.stopPropagation()}
+              className="flex max-h-[84dvh] w-full flex-col overflow-hidden rounded-t-[28px] border-t border-white/70 bg-gradient-to-b from-white to-[#F8FAFC] shadow-[0_-16px_48px_rgba(15,23,42,0.22)]"
+            >
+              {/* Drag Handle */}
+              <div className="pt-2.5 pb-1">
+                <div className="mx-auto h-1.5 w-11 rounded-full bg-slate-200/90" aria-hidden="true" />
+              </div>
+
+              {/* Header */}
+              <div className="flex items-center justify-between gap-3 border-b border-[#EEF2F7] px-4 pt-2 pb-3.5">
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#007AFF] to-[#2563EB] text-white shadow-[0_6px_16px_rgba(0,122,255,0.28)]">
+                    <Store className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <p className="truncate text-[15.5px] font-bold tracking-tight text-[#0F172A]">
+                        Pilih Store
+                      </p>
+                      <span className="rounded-full bg-[#EBF4FF] px-2 py-0.5 text-[10.5px] font-bold text-[#007AFF]">
+                        {visibleStores.length} Toko
+                      </span>
+                    </div>
+                    <p className="truncate text-[11.5px] text-[#64748B]">
+                      Tampilkan metrik seluruh toko atau per toko
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  aria-label="Tutup pilihan store"
+                  className="flex h-8.5 w-8.5 shrink-0 items-center justify-center rounded-full border border-[#E6ECF5] bg-white text-[#64748B] shadow-2xs transition hover:bg-slate-50 hover:text-[#0F172A] active:scale-95"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              {/* Optional Search Bar when > 4 stores */}
+              {visibleStores.length > 4 && (
+                <div className="px-4 pt-3">
+                  <input
+                    type="search"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Cari nama toko, kode, atau marketplace…"
+                    className="h-10 w-full rounded-xl border border-[#E2E8F0] bg-white px-3.5 text-[13px] text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#007AFF] focus:ring-3 focus:ring-[#007AFF]/12 focus:outline-none"
+                  />
+                </div>
+              )}
+
+              {/* Scrollable Store List */}
+              <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-3.5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+                {visibleStores.length === 0 ? (
+                  <div className="rounded-2xl border border-dashed border-[#CBD5E1] bg-white p-6 text-center">
+                    <div className="mx-auto mb-2.5 flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 text-[#64748B]">
+                      <Store className="h-5 w-5" />
+                    </div>
+                    <p className="text-[13.5px] font-bold text-[#0F172A]">
+                      {!canViewAllStores ? "Belum ada akses Store ditugaskan" : "Belum ada Store aktif"}
+                    </p>
+                    <p className="mt-1 text-[12px] text-[#64748B]">
+                      {canViewAllStores
+                        ? "Tambahkan toko pertama Anda untuk mulai memantau performa."
+                        : "Hubungi admin seller untuk mendapatkan akses toko."}
+                    </p>
+                    {canViewAllStores && canManageMerchant && (
+                      <Link
+                        href="/stores"
+                        onClick={() => setOpen(false)}
+                        className="mt-3.5 inline-flex items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 py-2 text-[12.5px] font-semibold text-white shadow-[0_4px_12px_rgba(0,122,255,0.28)]"
+                      >
+                        <Store className="h-3.5 w-3.5" />
+                        <span>+ Buat Store</span>
+                      </Link>
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {/* Hero Card: Semua Store (Gabungan) */}
+                    {(canViewAllStores || visibleStores.length > 1) && !query.trim() && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStoreViewMode("SINGLE");
+                          setSelectedStoreScope("ALL");
+                          setOpen(false);
+                        }}
+                        className={cn(
+                          "group relative flex w-full items-center justify-between gap-3 overflow-hidden rounded-2xl border p-3.5 text-left transition-all active:scale-[0.99]",
+                          selectedStoreScope === "ALL" && !isSplitMode
+                            ? "border-[#007AFF] bg-gradient-to-br from-[#007AFF] via-[#0A74F0] to-[#1D4ED8] text-white shadow-[0_10px_24px_rgba(0,122,255,0.28)]"
+                            : "border-[#E2E8F0] bg-white text-[#0F172A] shadow-2xs hover:border-blue-300",
+                        )}
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          <div
+                            className={cn(
+                              "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition",
+                              selectedStoreScope === "ALL" && !isSplitMode
+                                ? "bg-white/20 text-white backdrop-blur-sm"
+                                : "bg-[#EBF4FF] text-[#007AFF]",
+                            )}
+                          >
+                            <Layers className="h-5 w-5" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="truncate text-[13.5px] font-bold">
+                              {canViewAllStores ? "Semua Store (Gabungan)" : "Semua Store Diizinkan"}
+                            </p>
+                            <p
+                              className={cn(
+                                "mt-0.5 truncate text-[11.5px]",
+                                selectedStoreScope === "ALL" && !isSplitMode ? "text-blue-100" : "text-[#64748B]",
+                              )}
+                            >
+                              Konsolidasi data dari {visibleStores.length} toko aktif
+                            </p>
+                          </div>
+                        </div>
+                        <span
+                          className={cn(
+                            "flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition",
+                            selectedStoreScope === "ALL" && !isSplitMode
+                              ? "border-white/40 bg-white text-[#007AFF]"
+                              : "border-[#CBD5E1] bg-transparent",
+                          )}
+                        >
+                          {selectedStoreScope === "ALL" && !isSplitMode && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
+                        </span>
+                      </button>
+                    )}
+
+                    {/* Multi-Store Split Card: Tampilkan Per Store dalam 1 Halaman */}
+                    {visibleStores.length > 1 && !query.trim() && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedStoreScope("ALL");
+                          setStoreViewMode("SPLIT_BY_STORE");
+                          setOpen(false);
+                        }}
+                        className={cn(
+                          "group relative flex w-full items-center justify-between gap-3 overflow-hidden rounded-2xl border p-3.5 text-left transition-all active:scale-[0.99]",
+                          isSplitMode
+                            ? "border-violet-600 bg-gradient-to-br from-violet-600 via-indigo-600 to-blue-600 text-white shadow-[0_10px_24px_rgba(109,40,217,0.28)]"
+                            : "border-[#E2E8F0] bg-white text-[#0F172A] shadow-2xs hover:border-violet-300",
+                        )}
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          <div
+                            className={cn(
+                              "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition",
+                              isSplitMode
+                                ? "bg-white/20 text-white backdrop-blur-sm"
+                                : "bg-violet-50 text-violet-600",
+                            )}
+                          >
+                            <LayoutGrid className="h-5 w-5" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="truncate text-[13.5px] font-bold">
+                              Tampilkan Per Store (Terpisah)
+                            </p>
+                            <p
+                              className={cn(
+                                "mt-0.5 truncate text-[11.5px]",
+                                isSplitMode ? "text-violet-100" : "text-[#64748B]",
+                              )}
+                            >
+                              Bandingkan {visibleStores.length} toko sekaligus dalam 1 halaman
+                            </p>
+                          </div>
+                        </div>
+                        <span
+                          className={cn(
+                            "flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition",
+                            isSplitMode
+                              ? "border-white/40 bg-white text-violet-600"
+                              : "border-[#CBD5E1] bg-transparent",
+                          )}
+                        >
+                          {isSplitMode && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
+                        </span>
+                      </button>
+                    )}
+
+                    {/* Section label */}
+                    <div className="flex items-center justify-between pt-1">
+                      <span className="text-[10.5px] font-bold tracking-wider text-[#94A3B8] uppercase">
+                        Daftar Toko
+                      </span>
+                      {canManageMerchant && (
+                        <Link
+                          href="/stores"
+                          onClick={() => setOpen(false)}
+                          className="text-[11px] font-semibold text-[#007AFF] hover:underline"
+                        >
+                          Kelola Toko
+                        </Link>
+                      )}
+                    </div>
+
+                    {/* Individual Store Cards */}
+                    {filteredStores.length === 0 ? (
+                      <p className="py-6 text-center text-[12.5px] text-[#64748B]">
+                        Tidak ada toko yang cocok dengan &ldquo;{query}&rdquo;
+                      </p>
+                    ) : (
+                      filteredStores.map((st, idx) => {
+                        const selected = !isSplitMode && selectedStoreScope === st.storeCode;
+                        const initials = st.storeName
+                          .split(/\s+/)
+                          .filter(Boolean)
+                          .slice(0, 2)
+                          .map((w) => w[0]?.toUpperCase())
+                          .join("") || st.storeCode.slice(0, 2).toUpperCase();
+                        const palette = avatarPalettes[idx % avatarPalettes.length];
+                        const channels = Array.from(
+                          new Set(st.marketplaces.map((m) => m.channel).filter(Boolean)),
+                        ).slice(0, 3);
+
+                        return (
+                          <button
+                            key={st.id}
+                            type="button"
+                            onClick={() => {
+                              setStoreViewMode("SINGLE");
+                              setSelectedStoreScope(st.storeCode);
+                              setOpen(false);
+                            }}
+                            className={cn(
+                              "flex w-full items-center justify-between gap-3 rounded-2xl border p-3 text-left transition-all active:scale-[0.99]",
+                              selected
+                                ? "border-[#007AFF] bg-[#F0F7FF] shadow-[0_4px_14px_rgba(0,122,255,0.12)]"
+                                : "border-[#E6ECF5] bg-white shadow-2xs hover:border-blue-200 hover:bg-[#FAFCFF]",
+                            )}
+                          >
+                            <div className="flex min-w-0 items-center gap-3">
+                              {/* Store Initials Avatar + Status Dot */}
+                              <div className="relative shrink-0">
+                                <div
+                                  className={cn(
+                                    "flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br text-[12.5px] font-extrabold text-white shadow-xs",
+                                    palette,
+                                  )}
+                                >
+                                  {initials}
+                                </div>
+                                <span
+                                  aria-hidden="true"
+                                  className={cn(
+                                    "absolute -right-0.5 -bottom-0.5 h-3 w-3 rounded-full ring-2 ring-white",
+                                    st.status === "ACTIVE" ? "bg-emerald-400" : "bg-amber-400",
+                                  )}
+                                />
+                              </div>
+
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5">
+                                  <p
+                                    className={cn(
+                                      "truncate text-[13.5px] font-bold",
+                                      selected ? "text-[#0056D6]" : "text-[#0F172A]",
+                                    )}
+                                  >
+                                    {st.storeName}
+                                  </p>
+                                </div>
+                                <div className="mt-1 flex flex-wrap items-center gap-1">
+                                  <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#475569]">
+                                    {st.storeCode}
+                                  </span>
+                                  {channels.map((ch) => (
+                                    <span
+                                      key={ch}
+                                      className={cn(
+                                        "rounded-md border px-1.5 py-0.5 text-[9.5px] font-bold",
+                                        channelPillCls(ch),
+                                      )}
+                                    >
+                                      {ch}
+                                    </span>
+                                  ))}
+                                </div>
+                              </div>
+                            </div>
+
+                            <span
+                              className={cn(
+                                "flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition",
+                                selected
+                                  ? "border-[#007AFF] bg-[#007AFF] text-white"
+                                  : "border-[#CBD5E1] bg-white",
+                              )}
+                            >
+                              {selected && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
+                            </span>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}
+
+function MobileBottomDock({ pathname }: { pathname: string }) {
+  const router = useRouter();
+  const isDashboard = pathname === "/dashboard";
+  const { dateRange, setDateRange, triggerRefresh, months, currentMonthValue } = useDashboardDate();
+
+  const isToday = dateRange === "TODAY";
+  const is7d = dateRange === "LAST_7_DAYS";
+  const is30d = dateRange === "LAST_30_DAYS";
+  const isMonth = dateRange === currentMonthValue;
+  const isCustomOrOther = !isToday && !is7d && !is30d && !isMonth;
+
+  return (
+    <nav
+      aria-label="Menu filter periode & dashboard mobile"
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-30 pt-4 md:hidden"
+    >
+      <div className="pointer-events-auto relative w-full pb-[env(safe-area-inset-bottom)]">
+        {/* =================================================================
+            SEAMLESS FUSED SILHOUETTE (Bottom-Flush Bar + Protruding Center Dome)
+        ================================================================= */}
+        {/* Layer 0: Continuous outer top border + elevation shadow */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 rounded-t-[20px] border-t border-[#D8E2F0] bg-white shadow-[0_-6px_24px_rgba(15,23,42,0.08)]"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-[16px] left-1/2 h-[60px] w-[62px] -translate-x-1/2 rounded-full border border-[#D8E2F0] bg-white shadow-[0_-8px_20px_rgba(0,122,255,0.12)]"
+        />
+
+        {/* Layer 1: Seamless white interior mask erasing internal intersecting borders */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-[1px] bottom-0 rounded-t-[19px] bg-gradient-to-b from-white via-white to-[#F8FAFF]"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-[15px] left-1/2 h-[58px] w-[60px] -translate-x-1/2 rounded-full bg-white"
+        />
+
+        <div className="relative mx-auto flex h-[58px] max-w-[500px] items-center px-1.5">
+
+        {/* =================================================================
+            LEFT WING: Hari Ini | 7H | 30H
+        ================================================================= */}
+        <div className="relative z-20 flex min-w-0 flex-1 items-center gap-0.5 pr-1">
+          <button
+            type="button"
+            onClick={() => setDateRange("TODAY")}
+            className={cn(
+              "relative flex h-[46px] min-w-0 flex-[1.3] flex-col items-center justify-center gap-1 rounded-2xl px-1 transition active:scale-96",
+              isToday ? "bg-[#EBF4FF] text-[#007AFF]" : "text-[#64748B] hover:text-[#0F172A]",
+            )}
+          >
+            <PeriodDockGlyph kind="today" active={isToday} />
+            <span className="truncate text-[9.5px] leading-none font-semibold tracking-tight whitespace-nowrap">
+              Hari Ini
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setDateRange("LAST_7_DAYS")}
+            className={cn(
+              "relative flex h-[46px] min-w-0 flex-[0.9] flex-col items-center justify-center gap-1 rounded-2xl px-1 transition active:scale-96",
+              is7d ? "bg-[#EBF4FF] text-[#007AFF]" : "text-[#64748B] hover:text-[#0F172A]",
+            )}
+          >
+            <PeriodDockGlyph kind="7d" active={is7d} />
+            <span className="truncate text-[9.5px] leading-none font-semibold tracking-tight whitespace-nowrap">
+              7H
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setDateRange("LAST_30_DAYS")}
+            className={cn(
+              "relative flex h-[46px] min-w-0 flex-[0.95] flex-col items-center justify-center gap-1 rounded-2xl px-1 transition active:scale-96",
+              is30d ? "bg-[#EBF4FF] text-[#007AFF]" : "text-[#64748B] hover:text-[#0F172A]",
+            )}
+          >
+            <PeriodDockGlyph kind="30d" active={is30d} />
+            <span className="truncate text-[9.5px] leading-none font-semibold tracking-tight whitespace-nowrap">
+              30H
+            </span>
+          </button>
+        </div>
+
+        {/* =================================================================
+            CENTER HUB: PROViO Emblem Merged & Protruding Half-Way Up
+        ================================================================= */}
+        <div className="relative z-30 flex w-[60px] shrink-0 flex-col items-center justify-center">
+          <button
+            type="button"
+            aria-label="PROViO Executive Dashboard"
+            onClick={() => {
+              if (isDashboard) {
+                window.scrollTo({ top: 0, behavior: "smooth" });
+                triggerRefresh();
+              } else {
+                router.push("/dashboard");
+              }
+            }}
+            className="group relative -mt-[14px] flex h-[54px] w-[54px] items-center justify-center rounded-full border border-[#007AFF]/25 bg-gradient-to-b from-white via-[#F5FAFF] to-[#E6F1FF] shadow-[0_6px_16px_rgba(0,122,255,0.25),inset_0_1.5px_2px_rgba(255,255,255,1)] ring-2 ring-[#007AFF]/10 transition-all duration-200 active:scale-92"
+          >
+            <ProvioAppIcon
+              priority
+              className="h-[42px] w-[42px] drop-shadow-[0_2px_6px_rgba(0,122,255,0.22)] transition-transform duration-200 group-hover:scale-106"
+            />
+            <span
+              aria-hidden="true"
+              className="absolute top-0.5 right-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-white"
+            />
+          </button>
+        </div>
+
+        {/* =================================================================
+            RIGHT WING: Bulan | Tanggal | Store
+        ================================================================= */}
+        <div className="relative z-20 flex min-w-0 flex-1 items-center gap-0.5 pl-1">
+          <button
+            type="button"
+            onClick={() => setDateRange(currentMonthValue)}
+            className={cn(
+              "relative flex h-[46px] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl px-1 transition active:scale-96",
+              isMonth ? "bg-[#EBF4FF] text-[#007AFF]" : "text-[#64748B] hover:text-[#0F172A]",
+            )}
+          >
+            <PeriodDockGlyph kind="month" active={isMonth} />
+            <span className="truncate text-[9.5px] leading-none font-semibold tracking-tight whitespace-nowrap">
+              Bulan
+            </span>
+          </button>
+
+          <DateRangeSelect
+            value={dateRange}
+            onChange={setDateRange}
+            months={months}
+            forceSheet
+            className="min-w-0 flex-1"
+            renderTrigger={({ open, toggle }) => {
+              const active = open || isCustomOrOther;
+              return (
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  aria-expanded={open}
+                  onClick={toggle}
+                  className={cn(
+                    "relative flex h-[46px] w-full min-w-0 flex-col items-center justify-center gap-1 rounded-2xl px-1 transition active:scale-96",
+                    active ? "bg-[#EBF4FF] text-[#007AFF]" : "text-[#64748B] hover:text-[#0F172A]",
+                  )}
+                >
+                  <CalendarDays
+                    className={cn(
+                      "h-[18px] w-[18px] transition-colors",
+                      active ? "text-[#007AFF]" : "text-[#475569]",
+                    )}
+                    strokeWidth={2}
+                  />
+                  <span className="truncate text-[9.5px] leading-none font-semibold tracking-tight whitespace-nowrap">
+                    Tanggal
+                  </span>
+                </button>
+              );
+            }}
+          />
+
+          <MobileStoreSheetTrigger variant="dock" />
+        </div>
+        </div>
+      </div>
+    </nav>
   );
 }

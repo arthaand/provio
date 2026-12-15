@@ -81,5 +81,6 @@ func (m *Module) invalidateFinancialOverviewCache(ctx context.Context, merchantI
 	if m == nil || m.cache == nil || merchantID == "" {
 		return
 	}
+	_ = m.cache.DelPattern(ctx, "provio:finance:exec-overview:*:"+merchantID+":*")
 	_ = m.cache.DelPattern(ctx, "provio:finance:exec-overview:"+merchantID+":*")
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -10,8 +10,10 @@ import {
   ArrowRight,
   ArrowUpRight,
   Building2,
+  ChevronRight,
   CreditCard,
   Download,
+  ExternalLink,
   FileBarChart2,
   Landmark,
   Lightbulb,
@@ -21,6 +23,7 @@ import {
   ShieldCheck,
   TrendingUp,
   Wallet,
+  X,
 } from "lucide-react";
 import {
   Area,
@@ -49,6 +52,70 @@ type MetricWithTrend = {
   growth_pct: number;
   trend: "UP" | "DOWN" | "FLAT";
   positive: boolean;
+};
+
+type SummaryBreakdown = {
+  gross_sales: number;
+  seller_discounts: number;
+  refund_and_return_total: number;
+  online_net_sales: number;
+  online_orders: number;
+  offline_net_sales: number;
+  offline_orders: number;
+  total_orders: number;
+  total_units: number;
+  confirmed_escrow: number;
+  confirmed_orders_count: number;
+  pending_orders_count: number;
+  cogs: number;
+  marketplace_fees: number;
+  commission_fees: number;
+  service_fees: number;
+  transaction_fees: number;
+  shipping_net_cost: number;
+  affiliate_fees: number;
+  other_marketplace_fees: number;
+  ad_spend: number;
+  cost_rules_amt: number;
+  posted_expenses_amt: number;
+  asset_depreciation_amt: number;
+  asset_maintenance_amt: number;
+  loan_interest_penalty_amt: number;
+  manual_cash_balance: number;
+  wallet_cash_balance: number;
+  manual_current_assets: number;
+  recorded_current_liabilities: number;
+  ongoing_po_liabilities: number;
+  overdue_liabilities_count: number;
+};
+
+type SummaryCardKey =
+  | "revenue"
+  | "expenses"
+  | "net_profit"
+  | "gross_profit"
+  | "total_assets"
+  | "total_liabilities"
+  | "total_equity"
+  | "available_cash";
+
+type DetailLine = {
+  label: string;
+  hint?: string;
+  valueText: string;
+  kind?: "normal" | "deduct" | "subtotal" | "total" | "info";
+};
+
+type SummaryCardDetailConfig = {
+  title: string;
+  subtitle: string;
+  headline: string;
+  trend?: MetricWithTrend;
+  prevLabel?: string;
+  formula: string;
+  rows: DetailLine[];
+  href: string;
+  hrefLabel: string;
 };
 
 type FinancialOverviewResponse = {
@@ -84,6 +151,7 @@ type FinancialOverviewResponse = {
   opening_cash_balance: number;
   cash_inflow: number;
   cash_outflow: number;
+  po_cash_outflow?: number;
   net_cash_flow: number;
   operating_cash_flow: number;
   investing_cash_flow: number;
@@ -132,6 +200,7 @@ type FinancialOverviewResponse = {
     status: string;
   }>;
   cache_hit?: boolean;
+  summary_breakdown?: SummaryBreakdown;
 };
 
 const PIE_COLORS = ["#2563EB", "#0EA5E9", "#F59E0B", "#6366F1", "#10B981"];
@@ -169,6 +238,16 @@ export function FinancialOverviewView() {
   const [dateRange, setDateRange] = useState<string>("LAST_30_DAYS");
   const months = useMemo(() => monthsOf([]), []);
   const [forceRefreshTick, setForceRefreshTick] = useState(0);
+  const [selectedCard, setSelectedCard] = useState<SummaryCardKey | null>(null);
+
+  useEffect(() => {
+    if (!selectedCard) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSelectedCard(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectedCard]);
 
   // Forecast controls
   const [forecastDays, setForecastDays] = useState(30);
@@ -192,7 +271,8 @@ export function FinancialOverviewView() {
           ...(forceRefreshTick > 0 ? { refresh: "1" } : {}),
         },
       }),
-    staleTime: 60_000,
+    staleTime: 2 * 60_000,
+    placeholderData: (prev) => prev,
   });
 
   const dailyChart = useMemo(() => {
@@ -301,8 +381,13 @@ export function FinancialOverviewView() {
         <>
           {/* 1. FINANCIAL SUMMARY KPI CARDS */}
           <section className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-[14px] font-semibold text-[#0F172A]">1. Financial Summary</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <h2 className="text-[14px] font-semibold text-[#0F172A]">1. Financial Summary</h2>
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-medium text-[#64748B]">
+                  Klik kartu untuk rincian
+                </span>
+              </div>
               <span className="text-[11.5px] text-[#64748B]">
                 Periode {data.period_from} s/d {data.period_to} vs {data.prev_period_from} s/d {data.prev_period_to}
               </span>
@@ -310,66 +395,123 @@ export function FinancialOverviewView() {
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {/* Profitability */}
-              <div className="rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-2xs">
+              <button
+                type="button"
+                onClick={() => setSelectedCard("revenue")}
+                className="group rounded-2xl border border-[#E6ECF5] bg-white p-4 text-left shadow-2xs transition hover:border-blue-300 hover:shadow-sm cursor-pointer"
+              >
                 <div className="flex items-center justify-between">
-                  <p className="text-[11.5px] font-medium text-[#64748B]">Total Revenue</p>
+                  <p className="text-[11.5px] font-medium text-[#64748B] group-hover:text-[#1D4ED8]">Total Revenue</p>
                   <TrendBadge m={data.revenue} />
                 </div>
                 <p className="mt-1.5 text-[20px] font-bold text-[#0F172A]">{formatIDR(data.revenue.current)}</p>
-                <p className="mt-1 text-[11px] text-[#94A3B8]">Prev: {formatIDR(data.revenue.previous)}</p>
-              </div>
+                <div className="mt-1 flex items-center justify-between text-[11px] text-[#94A3B8]">
+                  <span>Prev: {formatIDR(data.revenue.previous)}</span>
+                  <ChevronRight className="h-3.5 w-3.5 text-[#94A3B8] transition group-hover:translate-x-0.5 group-hover:text-[#2563EB]" />
+                </div>
+              </button>
 
-              <div className="rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-2xs">
+              <button
+                type="button"
+                onClick={() => setSelectedCard("expenses")}
+                className="group rounded-2xl border border-[#E6ECF5] bg-white p-4 text-left shadow-2xs transition hover:border-blue-300 hover:shadow-sm cursor-pointer"
+              >
                 <div className="flex items-center justify-between">
-                  <p className="text-[11.5px] font-medium text-[#64748B]">Total Expenses</p>
+                  <p className="text-[11.5px] font-medium text-[#64748B] group-hover:text-[#1D4ED8]">Total Expenses</p>
                   <TrendBadge m={data.expenses} />
                 </div>
                 <p className="mt-1.5 text-[20px] font-bold text-[#0F172A]">{formatIDR(data.expenses.current)}</p>
-                <p className="mt-1 text-[11px] text-[#94A3B8]">Prev: {formatIDR(data.expenses.previous)}</p>
-              </div>
+                <div className="mt-1 flex items-center justify-between text-[11px] text-[#94A3B8]">
+                  <span>Prev: {formatIDR(data.expenses.previous)}</span>
+                  <ChevronRight className="h-3.5 w-3.5 text-[#94A3B8] transition group-hover:translate-x-0.5 group-hover:text-[#2563EB]" />
+                </div>
+              </button>
 
-              <div className="rounded-2xl border border-blue-200 bg-blue-50/50 p-4 shadow-2xs">
+              <button
+                type="button"
+                onClick={() => setSelectedCard("net_profit")}
+                className="group rounded-2xl border border-blue-200 bg-blue-50/50 p-4 text-left shadow-2xs transition hover:border-blue-400 hover:bg-blue-50/80 hover:shadow-sm cursor-pointer"
+              >
                 <div className="flex items-center justify-between">
                   <p className="text-[11.5px] font-medium text-[#1D4ED8]">Net Profit</p>
                   <TrendBadge m={data.net_profit} />
                 </div>
                 <p className="mt-1.5 text-[20px] font-bold text-[#1D4ED8]">{formatIDR(data.net_profit.current)}</p>
-                <p className="mt-1 text-[11px] text-[#475569]">Margin: <strong>{data.net_margin_pct.current}%</strong> (Prev {data.net_margin_pct.previous}%)</p>
-              </div>
+                <div className="mt-1 flex items-center justify-between text-[11px] text-[#475569]">
+                  <span>Margin: <strong>{data.net_margin_pct.current}%</strong> (Prev {data.net_margin_pct.previous}%)</span>
+                  <ChevronRight className="h-3.5 w-3.5 text-[#2563EB] transition group-hover:translate-x-0.5" />
+                </div>
+              </button>
 
-              <div className="rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-2xs">
+              <button
+                type="button"
+                onClick={() => setSelectedCard("gross_profit")}
+                className="group rounded-2xl border border-[#E6ECF5] bg-white p-4 text-left shadow-2xs transition hover:border-blue-300 hover:shadow-sm cursor-pointer"
+              >
                 <div className="flex items-center justify-between">
-                  <p className="text-[11.5px] font-medium text-[#64748B]">Gross Profit</p>
+                  <p className="text-[11.5px] font-medium text-[#64748B] group-hover:text-[#1D4ED8]">Gross Profit</p>
                   <TrendBadge m={data.gross_profit} />
                 </div>
                 <p className="mt-1.5 text-[20px] font-bold text-[#0F172A]">{formatIDR(data.gross_profit.current)}</p>
-                <p className="mt-1 text-[11px] text-[#94A3B8]">Prev: {formatIDR(data.gross_profit.previous)}</p>
-              </div>
+                <div className="mt-1 flex items-center justify-between text-[11px] text-[#94A3B8]">
+                  <span>Prev: {formatIDR(data.gross_profit.previous)}</span>
+                  <ChevronRight className="h-3.5 w-3.5 text-[#94A3B8] transition group-hover:translate-x-0.5 group-hover:text-[#2563EB]" />
+                </div>
+              </button>
 
               {/* Financial Position & Liquidity */}
-              <div className="rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-2xs">
-                <p className="text-[11.5px] font-medium text-[#64748B]">Total Assets</p>
+              <button
+                type="button"
+                onClick={() => setSelectedCard("total_assets")}
+                className="group rounded-2xl border border-[#E6ECF5] bg-white p-4 text-left shadow-2xs transition hover:border-blue-300 hover:shadow-sm cursor-pointer"
+              >
+                <div className="flex items-center justify-between">
+                  <p className="text-[11.5px] font-medium text-[#64748B] group-hover:text-[#1D4ED8]">Total Assets</p>
+                  <ChevronRight className="h-3.5 w-3.5 text-[#94A3B8] transition group-hover:translate-x-0.5 group-hover:text-[#2563EB]" />
+                </div>
                 <p className="mt-1.5 text-[19px] font-bold text-[#0F172A]">{formatIDR(data.total_assets)}</p>
                 <p className="mt-1 text-[11px] text-[#64748B]">Current: {formatIDRCompact(data.current_assets)} · Fixed: {formatIDRCompact(data.fixed_assets)}</p>
-              </div>
+              </button>
 
-              <div className="rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-2xs">
-                <p className="text-[11.5px] font-medium text-[#64748B]">Total Liabilities</p>
+              <button
+                type="button"
+                onClick={() => setSelectedCard("total_liabilities")}
+                className="group rounded-2xl border border-[#E6ECF5] bg-white p-4 text-left shadow-2xs transition hover:border-blue-300 hover:shadow-sm cursor-pointer"
+              >
+                <div className="flex items-center justify-between">
+                  <p className="text-[11.5px] font-medium text-[#64748B] group-hover:text-[#1D4ED8]">Total Liabilities</p>
+                  <ChevronRight className="h-3.5 w-3.5 text-[#94A3B8] transition group-hover:translate-x-0.5 group-hover:text-[#2563EB]" />
+                </div>
                 <p className="mt-1.5 text-[19px] font-bold text-[#0F172A]">{formatIDR(data.total_liabilities)}</p>
                 <p className="mt-1 text-[11px] text-[#64748B]">Overdue: <span className={data.overdue_liabilities > 0 ? "font-semibold text-rose-600" : ""}>{formatIDR(data.overdue_liabilities)}</span></p>
-              </div>
+              </button>
 
-              <div className="rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-2xs">
-                <p className="text-[11.5px] font-medium text-[#64748B]">Total Equity (Net Asset Value)</p>
+              <button
+                type="button"
+                onClick={() => setSelectedCard("total_equity")}
+                className="group rounded-2xl border border-[#E6ECF5] bg-white p-4 text-left shadow-2xs transition hover:border-blue-300 hover:shadow-sm cursor-pointer"
+              >
+                <div className="flex items-center justify-between">
+                  <p className="text-[11.5px] font-medium text-[#64748B] group-hover:text-[#1D4ED8]">Total Equity (Net Asset Value)</p>
+                  <ChevronRight className="h-3.5 w-3.5 text-[#94A3B8] transition group-hover:translate-x-0.5 group-hover:text-[#2563EB]" />
+                </div>
                 <p className="mt-1.5 text-[19px] font-bold text-emerald-700">{formatIDR(data.total_equity)}</p>
                 <p className="mt-1 text-[11px] text-[#64748B]">Working Capital: {formatIDRCompact(data.working_capital)}</p>
-              </div>
+              </button>
 
-              <div className="rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-2xs">
-                <p className="text-[11.5px] font-medium text-[#64748B]">Available Cash &amp; Net Cash Flow</p>
+              <button
+                type="button"
+                onClick={() => setSelectedCard("available_cash")}
+                className="group rounded-2xl border border-[#E6ECF5] bg-white p-4 text-left shadow-2xs transition hover:border-blue-300 hover:shadow-sm cursor-pointer"
+              >
+                <div className="flex items-center justify-between">
+                  <p className="text-[11.5px] font-medium text-[#64748B] group-hover:text-[#1D4ED8]">Available Cash &amp; Net Cash Flow</p>
+                  <ChevronRight className="h-3.5 w-3.5 text-[#94A3B8] transition group-hover:translate-x-0.5 group-hover:text-[#2563EB]" />
+                </div>
                 <p className="mt-1.5 text-[19px] font-bold text-[#0F172A]">{formatIDR(data.available_cash)}</p>
                 <p className="mt-1 text-[11px] text-[#64748B]">Net CF: {formatIDRCompact(data.net_cash_flow)} · Pending: {formatIDRCompact(data.pending_settlement)}</p>
-              </div>
+                <p className="mt-0.5 text-[11px] text-[#64748B]">PO (Cash): <span className="font-semibold text-[#0F172A]">{formatIDR(data.po_cash_outflow ?? 0)}</span></p>
+              </button>
             </div>
           </section>
 
@@ -710,8 +852,368 @@ export function FinancialOverviewView() {
               </div>
             </div>
           </section>
+
+          {selectedCard && (
+            <SummaryCardDetailModal
+              cardKey={selectedCard}
+              data={data}
+              onClose={() => setSelectedCard(null)}
+            />
+          )}
         </>
       )}
+    </div>
+  );
+}
+
+function buildSummaryCardDetail(cardKey: SummaryCardKey, data: FinancialOverviewResponse): SummaryCardDetailConfig {
+  const b = data.summary_breakdown;
+  const periodText = `Periode ${data.period_from} s/d ${data.period_to}`;
+  const findExp = (label: string) => data.expense_breakdown.find((e) => e.label === label)?.value ?? 0;
+
+  const cogs = b?.cogs ?? findExp("HPP / COGS");
+  const mpFees = b?.marketplace_fees ?? findExp("Biaya Marketplace");
+  const adSpend = b?.ad_spend ?? findExp("Iklan & Promosi");
+  const opRulesAndPosted = b ? b.cost_rules_amt + b.posted_expenses_amt : findExp("Biaya Operasional & Rules");
+  const deprMaintInterest = b
+    ? b.asset_depreciation_amt + b.asset_maintenance_amt + b.loan_interest_penalty_amt
+    : findExp("Penyusutan, Maintenance & Bunga");
+
+  switch (cardKey) {
+    case "revenue": {
+      const gross = b?.gross_sales ?? data.revenue.current;
+      const disc = b?.seller_discounts ?? 0;
+      const refund = b?.refund_and_return_total ?? 0;
+      const rows: DetailLine[] = [
+        { label: "Penjualan Kotor (Gross Sales)", hint: b ? `${b.total_orders.toLocaleString("id-ID")} pesanan · ${b.total_units.toLocaleString("id-ID")} unit` : "Total nilai barang sebelum diskon penjual", valueText: formatIDR(gross) },
+        { label: "Diskon Penjual (Seller Discounts)", hint: "Potongan harga yang ditanggung toko", valueText: `- ${formatIDR(disc)}`, kind: "deduct" },
+        { label: "Refund & Retur Berjalan", hint: "Pengembalian dana & pesanan status TO_RETURN", valueText: `- ${formatIDR(refund)}`, kind: "deduct" },
+        { label: "Total Revenue (Net Sales)", hint: "Penjualan bersih periode terpilih", valueText: formatIDR(data.revenue.current), kind: "total" },
+      ];
+      if (b) {
+        rows.push(
+          { label: "Penjualan Online (Marketplace)", hint: `${b.online_orders.toLocaleString("id-ID")} pesanan online`, valueText: formatIDR(b.online_net_sales), kind: "info" },
+          { label: "Penjualan Offline / POS", hint: `${b.offline_orders.toLocaleString("id-ID")} transaksi offline`, valueText: formatIDR(b.offline_net_sales), kind: "info" },
+          { label: "Escrow Sudah Cair (Confirmed)", hint: `${b.confirmed_orders_count.toLocaleString("id-ID")} pesanan terverifikasi`, valueText: formatIDR(b.confirmed_escrow), kind: "info" },
+          { label: "Estimasi Belum Cair (Pending Settlement)", hint: `${b.pending_orders_count.toLocaleString("id-ID")} pesanan belum settled`, valueText: formatIDR(data.pending_settlement), kind: "info" },
+        );
+      }
+      return {
+        title: "Total Revenue (Net Sales)",
+        subtitle: periodText,
+        headline: formatIDR(data.revenue.current),
+        trend: data.revenue,
+        prevLabel: `Periode sebelumnya (${data.prev_period_from} s/d ${data.prev_period_to}): ${formatIDR(data.revenue.previous)}`,
+        formula: "Total Revenue = Gross Sales − Diskon Penjual − Refund & Retur",
+        rows,
+        href: "/finance/profit-loss",
+        hrefLabel: "Buka Detail Profit & Loss",
+      };
+    }
+
+    case "expenses": {
+      const rows: DetailLine[] = [
+        { label: "HPP / COGS", hint: "Harga pokok unit terjual (dikurangi retur layak jual)", valueText: formatIDR(cogs) },
+        { label: "Biaya Admin & Layanan Marketplace", hint: b ? `Komisi ${formatIDRCompact(b.commission_fees)} · Layanan ${formatIDRCompact(b.service_fees)} · Transaksi ${formatIDRCompact(b.transaction_fees)} · Ongkir/Lainnya ${formatIDRCompact(b.shipping_net_cost + b.affiliate_fees + b.other_marketplace_fees)}` : "Komisi, biaya layanan, transaksi & selisih ongkir", valueText: formatIDR(mpFees) },
+        { label: "Iklan & Promosi (Ad Spend)", hint: "Pengeluaran iklan marketplace termasuk pajak iklan", valueText: formatIDR(adSpend) },
+      ];
+      if (b) {
+        rows.push(
+          { label: "Aturan Biaya Otomatis (Cost Rules)", hint: "Alokasi biaya per order, persentase omzet, atau bulanan", valueText: formatIDR(b.cost_rules_amt) },
+          { label: "Beban Operasional Tercatat (Expense Ledger)", hint: "Pengeluaran berstatus POSTED di Expense Ledger", valueText: formatIDR(b.posted_expenses_amt) },
+          { label: "Penyusutan, Maintenance Aset & Bunga Pinjaman", hint: `Penyusutan ${formatIDRCompact(b.asset_depreciation_amt)} · Maint. ${formatIDRCompact(b.asset_maintenance_amt)} · Bunga/Denda ${formatIDRCompact(b.loan_interest_penalty_amt)}`, valueText: formatIDR(deprMaintInterest) },
+        );
+      } else {
+        rows.push(
+          { label: "Biaya Operasional & Rules", valueText: formatIDR(opRulesAndPosted) },
+          { label: "Penyusutan, Maintenance & Bunga", valueText: formatIDR(deprMaintInterest) },
+        );
+      }
+      rows.push({ label: "Total Expenses", hint: "Total seluruh beban P&L periode berjalan", valueText: formatIDR(data.expenses.current), kind: "total" });
+      return {
+        title: "Total Expenses",
+        subtitle: periodText,
+        headline: formatIDR(data.expenses.current),
+        trend: data.expenses,
+        prevLabel: `Periode sebelumnya: ${formatIDR(data.expenses.previous)}`,
+        formula: "Total Expenses = COGS + Biaya Marketplace + Iklan + Cost Rules + Beban Operasional + Penyusutan/Maintenance/Bunga",
+        rows,
+        href: "/finance/profit-loss",
+        hrefLabel: "Buka Detail Profit & Loss",
+      };
+    }
+
+    case "gross_profit": {
+      const grossMarginPct = data.revenue.current > 0 ? ((data.gross_profit.current / data.revenue.current) * 100).toFixed(1) : "0.0";
+      return {
+        title: "Gross Profit (Laba Kotor)",
+        subtitle: periodText,
+        headline: formatIDR(data.gross_profit.current),
+        trend: data.gross_profit,
+        prevLabel: `Periode sebelumnya: ${formatIDR(data.gross_profit.previous)} · Gross Margin saat ini: ${grossMarginPct}%`,
+        formula: "Gross Profit = Total Revenue − HPP (COGS) − Biaya Marketplace",
+        rows: [
+          { label: "Total Revenue (Net Sales)", hint: "Penjualan bersih setelah diskon & retur", valueText: formatIDR(data.revenue.current) },
+          { label: "HPP / COGS", hint: "Modal pokok barang terjual", valueText: `- ${formatIDR(cogs)}`, kind: "deduct" },
+          { label: "Biaya Marketplace", hint: "Potongan komisi, layanan, transaksi & ongkir", valueText: `- ${formatIDR(mpFees)}`, kind: "deduct" },
+          { label: "Gross Profit", hint: `Gross Margin ${grossMarginPct}% dari Net Sales`, valueText: formatIDR(data.gross_profit.current), kind: "total" },
+        ],
+        href: "/finance/profit-loss",
+        hrefLabel: "Buka Detail Profit & Loss",
+      };
+    }
+
+    case "net_profit": {
+      return {
+        title: "Net Profit (Laba Bersih Operasional)",
+        subtitle: periodText,
+        headline: formatIDR(data.net_profit.current),
+        trend: data.net_profit,
+        prevLabel: `Periode sebelumnya: ${formatIDR(data.net_profit.previous)} · Net Margin: ${data.net_margin_pct.current}% (Prev ${data.net_margin_pct.previous}%)`,
+        formula: "Net Profit = Gross Profit − Iklan − Cost Rules − Beban Operasional − Penyusutan/Maintenance/Bunga",
+        rows: [
+          { label: "Total Revenue (Net Sales)", valueText: formatIDR(data.revenue.current) },
+          { label: "HPP / COGS & Biaya Marketplace", hint: `COGS ${formatIDRCompact(cogs)} + Fee MP ${formatIDRCompact(mpFees)}`, valueText: `- ${formatIDR(cogs + mpFees)}`, kind: "deduct" },
+          { label: "Gross Profit", valueText: formatIDR(data.gross_profit.current), kind: "subtotal" },
+          { label: "Iklan & Promosi (Ad Spend)", valueText: `- ${formatIDR(adSpend)}`, kind: "deduct" },
+          { label: "Cost Rules & Beban Operasional", hint: b ? `Rules ${formatIDRCompact(b.cost_rules_amt)} + Ledger ${formatIDRCompact(b.posted_expenses_amt)}` : "Biaya operasional toko", valueText: `- ${formatIDR(opRulesAndPosted)}`, kind: "deduct" },
+          { label: "Penyusutan, Maintenance & Bunga Pinjaman", valueText: `- ${formatIDR(deprMaintInterest)}`, kind: "deduct" },
+          { label: "Net Profit", hint: `Net Margin ${data.net_margin_pct.current}%`, valueText: formatIDR(data.net_profit.current), kind: "total" },
+        ],
+        href: "/finance/profit-management",
+        hrefLabel: "Kelola Alokasi Laba (Profit Management)",
+      };
+    }
+
+    case "total_assets": {
+      const manualCur = b?.manual_current_assets ?? Math.max(0, data.current_assets - (data.total_cash_bank + data.pending_settlement + data.inventory_value));
+      const rows: DetailLine[] = [];
+      if (b) {
+        rows.push(
+          { label: "Kas & Rekening Bank Manual", hint: "Saldo aktif dari finance.cash_accounts", valueText: formatIDR(b.manual_cash_balance) },
+          { label: "Saldo Wallet Marketplace", hint: "Saldo terakhir toko terhubung (finance.wallet_transactions)", valueText: formatIDR(b.wallet_cash_balance) },
+        );
+      } else {
+        rows.push({ label: "Total Kas & Bank", hint: "Kas manual + saldo wallet marketplace", valueText: formatIDR(data.total_cash_bank) });
+      }
+      rows.push(
+        { label: "Piutang Pencairan (Pending Settlement)", hint: "Estimasi escrow order aktif periode ini yang belum cair", valueText: formatIDR(data.pending_settlement) },
+        { label: "Nilai Persediaan (Inventory Value)", hint: "(Stok on_hand + incoming) × HPP varian", valueText: formatIDR(data.inventory_value) },
+        { label: "Aset Lancar Manual Lainnya", hint: "Aset kelas CURRENT di Asset Management", valueText: formatIDR(manualCur) },
+        { label: "Sub-total Current Assets (Aset Lancar)", valueText: formatIDR(data.current_assets), kind: "subtotal" },
+        { label: "Aset Tetap (Fixed Assets)", hint: "Nilai buku bersih (Net Book Value) aset kelas FIXED", valueText: formatIDR(data.fixed_assets) },
+        { label: "Aset Tak Berwujud (Intangible Assets)", hint: "Nilai buku bersih aset kelas INTANGIBLE", valueText: formatIDR(data.intangible_assets) },
+        { label: "Total Assets", hint: "Current Assets + Fixed Assets + Intangible Assets", valueText: formatIDR(data.total_assets), kind: "total" },
+      );
+      return {
+        title: "Total Assets (Rincian Aset)",
+        subtitle: "Posisi neraca real-time",
+        headline: formatIDR(data.total_assets),
+        formula: "Total Assets = (Kas & Wallet + Pending Settlement + Persediaan + Aset Lancar Manual) + Fixed Assets + Intangible Assets",
+        rows,
+        href: "/finance/assets",
+        hrefLabel: "Buka Asset Management",
+      };
+    }
+
+    case "total_liabilities": {
+      const recCur = b?.recorded_current_liabilities ?? data.current_liabilities;
+      const poCur = b?.ongoing_po_liabilities ?? 0;
+      const rows: DetailLine[] = [
+        { label: "Kewajiban Jangka Pendek Tercatat", hint: "Hutang usaha/pinjaman kelas CURRENT di Liability Management", valueText: formatIDR(recCur) },
+      ];
+      if (b) {
+        rows.push({ label: "PO Tempo Berjalan (Auto-sync AP)", hint: "Purchase Order non-CASH berstatus APPROVED / ORDERED / PARTIALLY_RECEIVED", valueText: formatIDR(poCur) });
+      }
+      rows.push(
+        { label: "Sub-total Current Liabilities", valueText: formatIDR(data.current_liabilities), kind: "subtotal" },
+        { label: "Non-Current Liabilities (Jangka Panjang)", hint: "Pinjaman & kewajiban kelas NON_CURRENT", valueText: formatIDR(data.non_current_liabilities) },
+        { label: "Total Liabilities", valueText: formatIDR(data.total_liabilities), kind: "total" },
+        {
+          label: "Kewajiban Melewati Jatuh Tempo (Overdue)",
+          hint: b ? `${b.overdue_liabilities_count} kewajiban melewati due date` : "Bagian dari kewajiban di atas yang sudah jatuh tempo",
+          valueText: formatIDR(data.overdue_liabilities),
+          kind: "info",
+        },
+      );
+      return {
+        title: "Total Liabilities (Kewajiban & Hutang)",
+        subtitle: "Posisi kewajiban aktif (belum lunas)",
+        headline: formatIDR(data.total_liabilities),
+        formula: "Total Liabilities = Current Liabilities (termasuk PO Tempo berjalan) + Non-Current Liabilities",
+        rows,
+        href: "/finance/liabilities",
+        hrefLabel: "Buka Liability Management",
+      };
+    }
+
+    case "total_equity": {
+      return {
+        title: "Total Equity (Net Asset Value)",
+        subtitle: "Kekayaan bersih perusahaan (Assets − Liabilities)",
+        headline: formatIDR(data.total_equity),
+        formula: "Total Equity = Total Assets − Total Liabilities = Modal & Akumulasi + Retained Earnings + Laba Periode Berjalan",
+        rows: [
+          { label: "Total Assets", hint: "Seluruh aset lancar & non-lancar", valueText: formatIDR(data.total_assets) },
+          { label: "Total Liabilities", hint: "Seluruh kewajiban jangka pendek & panjang", valueText: `- ${formatIDR(data.total_liabilities)}`, kind: "deduct" },
+          { label: "Total Equity (Net Asset Value)", valueText: formatIDR(data.total_equity), kind: "total" },
+          { label: "Modal Pemilik & Akumulasi Ekuitas Awal", hint: "Selisih ekuitas di luar laba ditahan & laba periode ini", valueText: formatIDR(data.owner_capital), kind: "info" },
+          { label: "Laba Ditahan (Retained Earnings)", hint: "Alokasi RETAINED_EARNINGS di Profit Management", valueText: formatIDR(data.retained_earnings), kind: "info" },
+          { label: "Laba Bersih Periode Berjalan", hint: periodText, valueText: formatIDR(data.net_profit.current), kind: "info" },
+          { label: "Modal Kerja Bersih (Working Capital)", hint: "Current Assets − Current Liabilities", valueText: formatIDR(data.working_capital), kind: "info" },
+        ],
+        href: "/finance/profit-management",
+        hrefLabel: "Buka Profit Management",
+      };
+    }
+
+    case "available_cash": {
+      const poCash = data.po_cash_outflow ?? 0;
+      const rows: DetailLine[] = [];
+      if (b) {
+        rows.push(
+          { label: "Saldo Kas & Bank Manual", hint: "Rekening kas/bank aktif", valueText: formatIDR(b.manual_cash_balance) },
+          { label: "Saldo Wallet Marketplace", hint: "Saldo aktif siap tarik di marketplace", valueText: formatIDR(b.wallet_cash_balance) },
+        );
+      }
+      rows.push(
+        { label: "Total Kas & Bank", valueText: formatIDR(data.total_cash_bank), kind: "subtotal" },
+        { label: "Dana Dicadangkan (Reserved Cash)", hint: "Saldo yang dikunci/dicadangkan pada akun kas", valueText: `- ${formatIDR(data.reserved_cash)}`, kind: "deduct" },
+        { label: "Available Cash (Kas Siap Pakai)", valueText: formatIDR(data.available_cash), kind: "total" },
+        { label: "Cash Inflow (Arus Kas Masuk Periode Ini)", hint: periodText, valueText: formatIDR(data.cash_inflow), kind: "info" },
+        { label: "Cash Outflow (Arus Kas Keluar Periode Ini)", hint: `Termasuk PO (Cash): ${formatIDR(poCash)}`, valueText: `- ${formatIDR(data.cash_outflow)}`, kind: "info" },
+        { label: "Pembelian PO (Cash / CBD)", hint: "Bagian dari Cash Outflow untuk pembelian stok tunai", valueText: formatIDR(poCash), kind: "info" },
+        { label: "Net Cash Flow (Inflow − Outflow)", hint: `Operating ${formatIDRCompact(data.operating_cash_flow)} · Investing ${formatIDRCompact(data.investing_cash_flow)} · Financing ${formatIDRCompact(data.financing_cash_flow)}`, valueText: formatIDR(data.net_cash_flow), kind: "info" },
+        { label: "Pending Settlement (Belum Masuk Kas)", hint: "Estimasi pencairan marketplace yang masih ditahan escrow", valueText: formatIDR(data.pending_settlement), kind: "info" },
+        { label: "Target Minimum Cash Reserve (1.5× Burn Rate)", hint: `Burn Rate ${formatIDR(data.cash_burn_rate_monthly)}/bln · Runway ${data.cash_runway_months} bln`, valueText: formatIDR(data.minimum_cash_reserve), kind: "info" },
+      );
+      return {
+        title: "Available Cash & Net Cash Flow",
+        subtitle: periodText,
+        headline: formatIDR(data.available_cash),
+        formula: "Available Cash = Total Kas & Bank − Reserved Cash · Net CF = Cash Inflow − Cash Outflow",
+        rows,
+        href: "/finance/cash-flow",
+        hrefLabel: "Buka Cash Flow Management",
+      };
+    }
+  }
+}
+
+function SummaryCardDetailModal({
+  cardKey,
+  data,
+  onClose,
+}: {
+  cardKey: SummaryCardKey;
+  data: FinancialOverviewResponse;
+  onClose: () => void;
+}) {
+  const cfg = buildSummaryCardDetail(cardKey, data);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-[2px]"
+      onClick={onClose}
+    >
+      <div
+        className="relative flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#E6ECF5] bg-white shadow-xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="flex items-start justify-between gap-3 border-b border-[#E6ECF5] px-6 py-4">
+          <div>
+            <p className="text-[11px] font-semibold tracking-wide text-[#2563EB] uppercase">
+              Financial Summary Detail · {cfg.subtitle}
+            </p>
+            <h3 className="mt-0.5 text-[17px] font-bold text-[#0F172A]">{cfg.title}</h3>
+            <div className="mt-1.5 flex flex-wrap items-center gap-2">
+              <span className="text-[22px] font-extrabold text-[#0F172A]">{cfg.headline}</span>
+              {cfg.trend && <TrendBadge m={cfg.trend} />}
+            </div>
+            {cfg.prevLabel && <p className="mt-1 text-[11.5px] text-[#64748B]">{cfg.prevLabel}</p>}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup detail"
+            className="rounded-xl border border-[#E6ECF5] p-1.5 text-[#64748B] hover:bg-slate-50 hover:text-[#0F172A]"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="flex-1 space-y-4 overflow-y-auto px-6 py-4">
+          <div className="rounded-xl border border-blue-100 bg-blue-50/60 px-3.5 py-2.5 text-[12px] text-[#1E3A8A]">
+            <span className="font-semibold">Rumus: </span>
+            {cfg.formula}
+          </div>
+
+          <div className="divide-y divide-[#EEF2F7] rounded-xl border border-[#E6ECF5]">
+            {cfg.rows.map((r, idx) => {
+              const isTotal = r.kind === "total";
+              const isSubtotal = r.kind === "subtotal";
+              const isDeduct = r.kind === "deduct";
+              const isInfo = r.kind === "info";
+              return (
+                <div
+                  key={`${r.label}-${idx}`}
+                  className={`flex items-center justify-between gap-4 px-4 py-2.5 text-[12.5px] ${
+                    isTotal
+                      ? "bg-slate-900 text-white"
+                      : isSubtotal
+                        ? "bg-[#F8FAFC] font-semibold text-[#0F172A]"
+                        : isInfo
+                          ? "bg-slate-50/60 text-[#475569]"
+                          : "bg-white text-[#0F172A]"
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <p className={isTotal || isSubtotal ? "font-semibold" : "font-medium"}>
+                      {isInfo ? `• ${r.label}` : r.label}
+                    </p>
+                    {r.hint && (
+                      <p className={`mt-0.5 text-[11px] ${isTotal ? "text-slate-300" : "text-[#64748B]"}`}>
+                        {r.hint}
+                      </p>
+                    )}
+                  </div>
+                  <span
+                    className={`shrink-0 font-mono text-[13px] ${
+                      isTotal
+                        ? "font-bold text-white"
+                        : isDeduct
+                          ? "font-semibold text-rose-600"
+                          : "font-semibold"
+                    }`}
+                  >
+                    {r.valueText}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="flex items-center justify-between border-t border-[#E6ECF5] bg-[#F8FAFC] px-6 py-3">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl border border-[#CBD5E1] bg-white px-3.5 py-1.5 text-[12px] font-medium text-[#334155] hover:bg-slate-50"
+          >
+            Tutup
+          </button>
+          <Link
+            href={cfg.href}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] px-4 py-1.5 text-[12px] font-semibold text-white hover:bg-[#1D4ED8]"
+          >
+            {cfg.hrefLabel}
+            <ExternalLink className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+      </div>
     </div>
   );
 }

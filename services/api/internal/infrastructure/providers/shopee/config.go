@@ -44,6 +44,7 @@ type AppConfig struct {
 	CallbackURL          string
 	ApplicationStatus    AppStatus
 	GrantedPermissions   []string
+	Disabled             bool
 }
 
 func NewAppConfig(
@@ -156,6 +157,9 @@ func (c AppConfig) ActiveBaseURL() string {
 }
 
 func (c AppConfig) Configured() bool {
+	if c.Disabled {
+		return false
+	}
 	return c.PartnerID > 0 && c.partnerKey != "" && c.CallbackURL != ""
 }
 
@@ -185,6 +189,20 @@ func parsePositiveInt64(raw string) int64 {
 		return v
 	}
 	return 0
+}
+
+// IsDisabledFromEnv reports whether Shopee integration is explicitly disabled
+// via SHOPEE_ENABLED=false/0/no/off or SHOPEE_DISABLED=true/1/yes/on.
+func IsDisabledFromEnv() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("SHOPEE_ENABLED"))) {
+	case "false", "0", "no", "off":
+		return true
+	}
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("SHOPEE_DISABLED"))) {
+	case "true", "1", "yes", "on":
+		return true
+	}
+	return false
 }
 
 // LoadConfigFromEnv reads Shopee Open Platform application configuration from
@@ -258,5 +276,6 @@ func LoadConfigFromEnv() AppConfig {
 		CallbackURL:          callbackURL,
 		ApplicationStatus:    status,
 		GrantedPermissions:   perms,
+		Disabled:             IsDisabledFromEnv(),
 	}
 }

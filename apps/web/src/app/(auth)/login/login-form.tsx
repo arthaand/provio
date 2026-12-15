@@ -35,12 +35,7 @@ type OtpChallengeState = {
   identifierUsed: string;
 };
 
-// safeNext only allows same-site relative paths, so ?next= cannot redirect
-// the user to another site after login.
-function safeNext(value: string | null): string {
-  if (!value || !value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) return "/dashboard";
-  return value;
-}
+const DEFAULT_POST_LOGIN_PATH = "/dashboard";
 
 const LOGIN_ERRORS: Record<string, string> = {
   google_state: "Sesi login Google kedaluwarsa atau tidak valid. Coba lagi.",
@@ -102,7 +97,7 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const params = useSearchParams();
-  const next = safeNext(params.get("next"));
+  const next = DEFAULT_POST_LOGIN_PATH;
   const oauthError = LOGIN_ERRORS[params.get("error") ?? ""];
   const resetSuccess = params.get("reset") === "success";
 

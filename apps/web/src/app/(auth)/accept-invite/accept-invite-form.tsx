@@ -93,14 +93,8 @@ const MODULE_META: Record<
   },
 };
 
-function resolveDefaultLanding(mods?: ProvioModuleCode[]): string {
-  if (!mods || mods.length === 0) return "/orders";
-  for (const code of ["COMMERCE", "SENTRIX", "PROCURE", "INSIGHT", "GROWTH", "FINANCE"] as ProvioModuleCode[]) {
-    if (mods.includes(code)) {
-      return MODULE_META[code].home;
-    }
-  }
-  return "/profile";
+function resolveDefaultLanding(_mods?: ProvioModuleCode[]): string {
+  return "/dashboard";
 }
 
 export function AcceptInviteForm() {

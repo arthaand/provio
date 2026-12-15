@@ -413,6 +413,14 @@ const unitCostJoinsSQL = `
 			) unit_hpp`
 
 func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr string) (FinanceOverview, error) {
+	return m.getOverview(ctx, sc, fromStr, toStr, false)
+}
+
+func (m *Module) getOverviewSlim(ctx context.Context, sc Scope, fromStr, toStr string) (FinanceOverview, error) {
+	return m.getOverview(ctx, sc, fromStr, toStr, true)
+}
+
+func (m *Module) getOverview(ctx context.Context, sc Scope, fromStr, toStr string, slim bool) (FinanceOverview, error) {
 	filterStores, storeUUIDs := effectiveStoreUUIDs(ctx, m, sc)
 	if filterStores && len(storeUUIDs) == 0 {
 		fromDate, toDate, _, _, days := parsePeriodWIB(fromStr, toStr)
@@ -427,11 +435,15 @@ func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 		}, nil
 	}
 
-	minOrd, maxOrd, availMonths := m.loadOrderSpanAndMonths(ctx, sc.MerchantID, filterStores, storeUUIDs)
 	effFrom, effTo := strings.TrimSpace(fromStr), strings.TrimSpace(toStr)
-	if effFrom == "" && effTo == "" && minOrd != nil && maxOrd != nil {
-		effFrom = minOrd.Format("2006-01-02")
-		effTo = maxOrd.Format("2006-01-02")
+	availMonths := []string{}
+	if !slim || (effFrom == "" && effTo == "") {
+		minOrd, maxOrd, months := m.loadOrderSpanAndMonths(ctx, sc.MerchantID, filterStores, storeUUIDs)
+		availMonths = months
+		if effFrom == "" && effTo == "" && minOrd != nil && maxOrd != nil {
+			effFrom = minOrd.Format("2006-01-02")
+			effTo = maxOrd.Format("2006-01-02")
+		}
 	}
 
 	fromDate, toDate, fromWIB, toExclWIB, days := parsePeriodWIB(effFrom, effTo)
@@ -452,7 +464,7 @@ func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 	if byProduct {
 		whole := sc
 		whole.ProductIDs = nil
-		w, err := m.GetOverview(ctx, whole, fromStr, toStr)
+		w, err := m.getOverview(ctx, whole, fromStr, toStr, true)
 		if err != nil {
 			return out, err
 		}
@@ -501,12 +513,60 @@ func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 			  AND o.order_date >= $2 AND o.order_date < $3
 			  AND (NOT $4::bool OR o.seller_store_id = ANY($5::uuid[]))
 		),
-		order_value AS (
-			SELECT oi.order_id, SUM(oi.quantity * COALESCE(oi.deal_price, 0))::float8 AS deal_sales,
-			       SUM(COALESCE(oi.seller_discount, 0))::float8 AS item_disc
+		oi_raw AS (
+			SELECT
+				oi.merchant_id,
+				oi.order_id,
+				oi.variant_id,
+				oi.product_id,
+				oi.internal_sku,
+				oi.quantity,
+				oi.original_price,
+				oi.deal_price,
+				oi.seller_discount
 			FROM sentrix.order_items oi
 			JOIN whole_orders wo ON wo.id = oi.order_id
 			WHERE oi.merchant_id = $1
+		),
+		distinct_keys AS (
+			SELECT DISTINCT oi.variant_id, oi.internal_sku
+			FROM oi_raw oi
+		),
+		key_hpp AS (
+			SELECT
+				dk.variant_id,
+				dk.internal_sku,
+				pv.product_id AS pv_product_id,
+				COALESCE(NULLIF(pv.cost_price, 0), po_cost.unit_cost, pc.cogs, 0)::float8 AS cost
+			FROM distinct_keys dk
+			LEFT JOIN LATERAL (
+				SELECT v.id, v.product_id, v.cost_price
+				FROM sentrix.product_variants v
+				WHERE v.merchant_id = $1
+				  AND (v.id = dk.variant_id OR (dk.variant_id IS NULL AND v.sku = dk.internal_sku))
+				LIMIT 1
+			) pv ON true
+			LEFT JOIN LATERAL (
+				SELECT poi.unit_cost
+				FROM procure.purchase_order_items poi
+				WHERE poi.merchant_id = $1 AND poi.variant_id = pv.id AND poi.unit_cost > 0
+				ORDER BY poi.created_at DESC
+				LIMIT 1
+			) po_cost ON COALESCE(pv.cost_price, 0) = 0
+			LEFT JOIN LATERAL (
+				SELECT pc_row.cogs
+				FROM insight.product_cost pc_row
+				WHERE pc_row.merchant_id = $1
+				  AND (pc_row.variant_id = pv.id OR pc_row.variation_sku = dk.internal_sku)
+				  AND pc_row.cogs > 0
+				LIMIT 1
+			) pc ON COALESCE(pv.cost_price, 0) = 0 AND po_cost.unit_cost IS NULL
+		),
+		order_value AS (
+			SELECT oi.order_id, SUM(oi.quantity * COALESCE(oi.deal_price, 0))::float8 AS deal_sales,
+			       SUM(COALESCE(oi.seller_discount, 0))::float8 AS item_disc
+			FROM oi_raw oi
+			WHERE cardinality($6::uuid[]) > 0
 			GROUP BY oi.order_id
 		),
 		line_agg AS (
@@ -516,11 +576,12 @@ func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 				COALESCE(SUM(oi.quantity * COALESCE(NULLIF(oi.original_price, 0), oi.deal_price, 0)), 0)::float8 AS gross_sales,
 				COALESCE(SUM(oi.quantity * COALESCE(oi.deal_price, 0)), 0)::float8 AS deal_sales,
 				COALESCE(SUM(COALESCE(oi.seller_discount, 0)), 0)::float8 AS item_disc,
-				COALESCE(SUM(`+settlement.KeptUnitsSQL+` * unit_hpp.cost), 0)::float8 AS line_cogs
-			FROM sentrix.order_items oi
-			JOIN whole_orders wo ON wo.id = oi.order_id`+unitCostJoinsSQL+`
-			WHERE oi.merchant_id = $1
-			  AND (cardinality($6::uuid[]) = 0 OR COALESCE(oi.product_id, pv.product_id) = ANY($6::uuid[]))
+				COALESCE(SUM(`+settlement.KeptUnitsSQL+` * COALESCE(kh.cost, 0)), 0)::float8 AS line_cogs
+			FROM oi_raw oi
+			LEFT JOIN key_hpp kh
+			  ON kh.variant_id IS NOT DISTINCT FROM oi.variant_id
+			 AND kh.internal_sku IS NOT DISTINCT FROM oi.internal_sku
+			WHERE cardinality($6::uuid[]) = 0 OR COALESCE(oi.product_id, kh.pv_product_id) = ANY($6::uuid[])
 			GROUP BY oi.order_id
 		),
 		filtered_orders AS (
@@ -530,7 +591,7 @@ func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 				wo.txn_fee * s.share AS txn_fee, wo.ship_net * s.share AS ship_net, wo.return_ship * s.share AS return_ship,
 				wo.other_chg * s.share AS other_chg, wo.proc_fee * s.share AS proc_fee, wo.tax_fee * s.share AS tax_fee,
 				wo.aff_fee * s.share AS aff_fee, wo.program_fee * s.share AS program_fee, wo.voucher_fee * s.share AS voucher_fee, wo.topup * s.share AS topup, wo.unitemised, -- discount of the order not carried by its lines
-				GREATEST(0, wo.ord_disc - COALESCE(ov.item_disc, 0)) * s.share AS extra_disc, wo.refund_amt * s.share AS refund_amt,
+				GREATEST(0, wo.ord_disc - COALESCE(ov.item_disc, la.item_disc, 0)) * s.share AS extra_disc, wo.refund_amt * s.share AS refund_amt,
 				wo.escrow_amt * s.share AS escrow_amt, wo.returning
 			FROM whole_orders wo
 			LEFT JOIN line_agg la ON la.order_id = wo.id
@@ -867,32 +928,39 @@ func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 	out.ConfiguredCostRulesAmt = math.Round(out.ConfiguredCostRulesAmt)
 	out.PostedExpensesAmt = math.Round(out.PostedExpensesAmt)
 
-	// Integrate Asset Depreciation, Asset Maintenance, and Loan Interest/Penalty (never loan principal!)
+	// Integrate Asset Depreciation, Asset Maintenance, and Loan Interest/Penalty in a single round-trip
 	_ = m.pool.QueryRow(ctx, `
-		SELECT COALESCE(SUM(d.depreciation_amount), 0)
-		FROM finance.asset_depreciation_logs d
-		JOIN finance.assets a ON a.id = d.asset_id
-		WHERE d.merchant_id = $1::uuid
-		  AND d.period_ym >= $2 AND d.period_ym <= $3
-		  AND (NOT $4::bool OR a.seller_store_id = ANY($5::uuid[]))
-	`, sc.MerchantID, out.From[:7], out.To[:7], filterStores, storeUUIDs).Scan(&out.AssetDepreciationAmt)
-	_ = m.pool.QueryRow(ctx, `
-		SELECT COALESCE(SUM(mt.cost), 0)
-		FROM finance.asset_maintenances mt
-		JOIN finance.assets a ON a.id = mt.asset_id
-		WHERE mt.merchant_id = $1::uuid
-		  AND mt.maintenance_date >= $2::date AND mt.maintenance_date <= $3::date
-		  AND (NOT $4::bool OR a.seller_store_id = ANY($5::uuid[]))
-	`, sc.MerchantID, out.From, out.To, filterStores, storeUUIDs).Scan(&out.AssetMaintenanceAmt)
-	_ = m.pool.QueryRow(ctx, `
-		SELECT COALESCE(SUM(p.interest_paid + p.penalty_paid), 0)
-		FROM finance.liability_payments p
-		JOIN finance.liabilities l ON l.id = p.liability_id
-		WHERE p.merchant_id = $1::uuid
-		  AND p.status = 'PAID'
-		  AND p.payment_date >= $2::date AND p.payment_date <= $3::date
-		  AND (NOT $4::bool OR l.seller_store_id = ANY($5::uuid[]))
-	`, sc.MerchantID, out.From, out.To, filterStores, storeUUIDs).Scan(&out.LoanInterestPenaltyAmt)
+		SELECT
+			COALESCE((
+				SELECT SUM(d.depreciation_amount)
+				FROM finance.asset_depreciation_logs d
+				JOIN finance.assets a ON a.id = d.asset_id
+				WHERE d.merchant_id = $1::uuid
+				  AND d.period_ym >= $4 AND d.period_ym <= $5
+				  AND (NOT $6::bool OR a.seller_store_id = ANY($7::uuid[]))
+			), 0),
+			COALESCE((
+				SELECT SUM(mt.cost)
+				FROM finance.asset_maintenances mt
+				JOIN finance.assets a ON a.id = mt.asset_id
+				WHERE mt.merchant_id = $1::uuid
+				  AND mt.maintenance_date >= $2::date AND mt.maintenance_date <= $3::date
+				  AND (NOT $6::bool OR a.seller_store_id = ANY($7::uuid[]))
+			), 0),
+			COALESCE((
+				SELECT SUM(p.interest_paid + p.penalty_paid)
+				FROM finance.liability_payments p
+				JOIN finance.liabilities l ON l.id = p.liability_id
+				WHERE p.merchant_id = $1::uuid
+				  AND p.status = 'PAID'
+				  AND p.payment_date >= $2::date AND p.payment_date <= $3::date
+				  AND (NOT $6::bool OR l.seller_store_id = ANY($7::uuid[]))
+			), 0)
+	`, sc.MerchantID, out.From, out.To, out.From[:7], out.To[:7], filterStores, storeUUIDs).Scan(
+		&out.AssetDepreciationAmt,
+		&out.AssetMaintenanceAmt,
+		&out.LoanInterestPenaltyAmt,
+	)
 	out.AssetDepreciationAmt = math.Round(out.AssetDepreciationAmt)
 	out.AssetMaintenanceAmt = math.Round(out.AssetMaintenanceAmt)
 	out.LoanInterestPenaltyAmt = math.Round(out.LoanInterestPenaltyAmt)
@@ -902,6 +970,10 @@ func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 	if out.NetSales > 0 {
 		out.PlatformTakeRatePct = math.Round((out.TotalMarketplaceFees/out.NetSales)*10000) / 100
 		out.NetMarginPct = math.Round((out.NetOperatingProfit/out.NetSales)*10000) / 100
+	}
+
+	if slim {
+		return out, nil
 	}
 
 	if !byProduct {

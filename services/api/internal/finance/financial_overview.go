@@ -10,7 +10,12 @@ import (
 	"time"
 )
 
-const financialOverviewCacheTTL = 5 * time.Minute
+const (
+	financialOverviewSoftTTL  = 2 * time.Minute
+	financialOverviewCacheTTL = 60 * time.Minute
+)
+
+var execOverviewRevalidating sync.Map
 
 type MetricWithTrend struct {
 	Current   float64 `json:"current"`
@@ -51,6 +56,46 @@ type RecentFinancialActivity struct {
 	Status      string  `json:"status"`
 }
 
+type SummaryBreakdown struct {
+	// Revenue
+	GrossSales           float64 `json:"gross_sales"`
+	SellerDiscounts      float64 `json:"seller_discounts"`
+	RefundAndReturnTotal float64 `json:"refund_and_return_total"`
+	OnlineNetSales       float64 `json:"online_net_sales"`
+	OnlineOrders         int     `json:"online_orders"`
+	OfflineNetSales      float64 `json:"offline_net_sales"`
+	OfflineOrders        int     `json:"offline_orders"`
+	TotalOrders          int     `json:"total_orders"`
+	TotalUnits           int     `json:"total_units"`
+	ConfirmedEscrow      float64 `json:"confirmed_escrow"`
+	ConfirmedOrdersCount int     `json:"confirmed_orders_count"`
+	PendingOrdersCount   int     `json:"pending_orders_count"`
+
+	// Expenses & P&L
+	COGS                   float64 `json:"cogs"`
+	MarketplaceFees        float64 `json:"marketplace_fees"`
+	CommissionFees         float64 `json:"commission_fees"`
+	ServiceFees            float64 `json:"service_fees"`
+	TransactionFees        float64 `json:"transaction_fees"`
+	ShippingNetCost        float64 `json:"shipping_net_cost"`
+	AffiliateFees          float64 `json:"affiliate_fees"`
+	OtherMarketplaceFees   float64 `json:"other_marketplace_fees"`
+	AdSpend                float64 `json:"ad_spend"`
+	CostRulesAmt           float64 `json:"cost_rules_amt"`
+	PostedExpensesAmt      float64 `json:"posted_expenses_amt"`
+	AssetDepreciationAmt   float64 `json:"asset_depreciation_amt"`
+	AssetMaintenanceAmt    float64 `json:"asset_maintenance_amt"`
+	LoanInterestPenaltyAmt float64 `json:"loan_interest_penalty_amt"`
+
+	// Assets & Liabilities sub-components
+	ManualCashBalance          float64 `json:"manual_cash_balance"`
+	WalletCashBalance          float64 `json:"wallet_cash_balance"`
+	ManualCurrentAssets        float64 `json:"manual_current_assets"`
+	RecordedCurrentLiabilities float64 `json:"recorded_current_liabilities"`
+	OngoingPOLiabilities       float64 `json:"ongoing_po_liabilities"`
+	OverdueLiabilitiesCount    int     `json:"overdue_liabilities_count"`
+}
+
 type FinancialOverviewResponse struct {
 	PeriodFrom     string `json:"period_from"`
 	PeriodTo       string `json:"period_to"`
@@ -89,6 +134,7 @@ type FinancialOverviewResponse struct {
 	OpeningCashBalance  float64 `json:"opening_cash_balance"`
 	CashInflow          float64 `json:"cash_inflow"`
 	CashOutflow         float64 `json:"cash_outflow"`
+	POCashOutflow       float64 `json:"po_cash_outflow"`
 	NetCashFlow         float64 `json:"net_cash_flow"`
 	OperatingCashFlow   float64 `json:"operating_cash_flow"`
 	InvestingCashFlow   float64 `json:"investing_cash_flow"`
@@ -107,9 +153,41 @@ type FinancialOverviewResponse struct {
 	HealthRatios     []FinancialHealthRatio    `json:"health_ratios"`
 	AlertsInsights   []FinancialAlertInsight   `json:"alerts_insights"`
 	RecentActivities []RecentFinancialActivity `json:"recent_activities"`
+	SummaryBreakdown *SummaryBreakdown         `json:"summary_breakdown,omitempty"`
 
 	CacheHit bool   `json:"cache_hit"`
 	CachedAt string `json:"cached_at,omitempty"`
+}
+
+func formatIDR(amount float64) string {
+	rounded := int64(math.Round(amount))
+	neg := rounded < 0
+	if neg {
+		rounded = -rounded
+	}
+	s := fmt.Sprintf("%d", rounded)
+	n := len(s)
+	if n > 3 {
+		var b strings.Builder
+		rem := n % 3
+		if rem > 0 {
+			b.WriteString(s[:rem])
+			if n > rem {
+				b.WriteByte('.')
+			}
+		}
+		for i := rem; i < n; i += 3 {
+			if i > rem {
+				b.WriteByte('.')
+			}
+			b.WriteString(s[i : i+3])
+		}
+		s = b.String()
+	}
+	if neg {
+		return "-Rp " + s
+	}
+	return "Rp " + s
 }
 
 func makeTrend(curr, prev float64, higherIsBetter bool) MetricWithTrend {
@@ -163,12 +241,15 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 	if stKey == "" {
 		stKey = "ALL"
 	}
-	cacheKey := fmt.Sprintf("provio:finance:exec-overview:%s:%s:%s:%s", sc.MerchantID, stKey, from, to)
+	cacheKey := fmt.Sprintf("provio:finance:exec-overview:v2:%s:%s:%s:%s", sc.MerchantID, stKey, from, to)
 	if !forceRefresh && m.cache != nil {
 		if raw, ok, err := m.cache.Get(ctx, cacheKey); err == nil && ok && len(raw) > 0 {
 			var cached FinancialOverviewResponse
 			if err := json.Unmarshal(raw, &cached); err == nil {
 				cached.CacheHit = true
+				if cachedAt, err := time.Parse(time.RFC3339, cached.CachedAt); err != nil || time.Since(cachedAt) >= financialOverviewSoftTTL {
+					m.revalidateFinancialOverviewAsync(cacheKey, sc, from, to)
+				}
 				return &cached, nil
 			}
 		}
@@ -186,31 +267,32 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 		manualCurAssets, fixedAssets, intangibleAssets, invValue float64
 
 		// Liabilities lightweight aggregates
-		curLiab, nonCurLiab, overdueLiab float64
-		overdueCnt                       int
+		curLiab, nonCurLiab, overdueLiab, poCur float64
+		overdueCnt                              int
 
 		// Cash Flow lightweight aggregates
-		totalCashBank, reservedCash                                float64
+		totalCashBank, reservedCash, manualBal, walletBal float64
 		cashInflow, cashOutflow, opCF, invCF, finCF                float64
 		cashMonthlyTrend                                           []CashFlowTrendPoint
 		recentActivities                                           []RecentFinancialActivity
 
 		// Retained earnings
 		retainedEarnings float64
+		poCashOutflow    float64
 	)
 
-	// 1. Current P&L
+	// 1. Current P&L (slim mode: skips unused diagnostics & full-table month span scan)
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		currPL, currErr = m.GetOverview(ctx, sc, from, to)
+		currPL, currErr = m.getOverviewSlim(ctx, sc, from, to)
 	}()
 
-	// 2. Previous P&L (for growth % & trend)
+	// 2. Previous P&L (slim mode for growth % & trend)
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		prevPL, _ = m.GetOverview(ctx, sc, prevFromStr, prevToStr)
+		prevPL, _ = m.getOverviewSlim(ctx, sc, prevFromStr, prevToStr)
 	}()
 
 	// 3. Assets + Inventory Valuation (lightweight SQL aggregates only)
@@ -278,7 +360,7 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 			  AND ($2 = '' OR seller_store_id::text = $2)
 		`, sc.MerchantID, storeUUID).Scan(&curLiab, &nonCurLiab, &overdueLiab, &overdueCnt)
 
-		var poCur, poOverdue float64
+		var poOverdue float64
 		var poOverdueCnt int
 		_ = m.pool.QueryRow(ctx, `
 			SELECT
@@ -321,7 +403,6 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		var manualBal, walletBal float64
 		_ = m.pool.QueryRow(ctx, `
 			SELECT COALESCE(SUM(current_balance), 0), COALESCE(SUM(reserved_balance), 0)
 			FROM finance.cash_accounts
@@ -440,6 +521,7 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 						pt.Outflow += amt
 					}
 					cashOutflow += pAmt
+					poCashOutflow += pAmt
 					opCF -= pAmt
 				}
 			}
@@ -570,6 +652,7 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 						pt.Outflow += amt
 					}
 					cashOutflow += pAmt
+					poCashOutflow += pAmt
 					opCF -= pAmt
 				}
 			}
@@ -589,69 +672,80 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 			cashMonthlyTrend[i].Position = math.Round(runningPos)
 			runningPos -= cashMonthlyTrend[i].Net
 		}
+	}()
 
-		// Recent 40 activities (UNION of manual cash tx, posted expenses, and daily wallet settlements)
+	// 7. Recent 50 activities (parallelized & bounded per source table)
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
 		if rRows, err := m.pool.Query(ctx, `
 			SELECT id, dt, descr, cat, typ, amt, acct, st FROM (
-				SELECT tx_code AS id, TO_CHAR(tx_date, 'YYYY-MM-DD') AS dt,
-				       COALESCE(NULLIF(description, ''), NULLIF(counterparty, ''), category) AS descr,
-				       category AS cat,
-				       CASE WHEN direction = 'INFLOW' THEN 'INCOME' WHEN direction = 'TRANSFER' THEN 'TRANSFER' ELSE 'EXPENSE' END AS typ,
-				       amount::float8 AS amt, 'Cash Flow' AS acct, status AS st
-				FROM finance.cash_transactions
-				WHERE merchant_id = $1::uuid AND ($2 = '' OR seller_store_id::text = $2)
+				(SELECT tx_code AS id, TO_CHAR(tx_date, 'YYYY-MM-DD') AS dt,
+				        COALESCE(NULLIF(description, ''), NULLIF(counterparty, ''), category) AS descr,
+				        category AS cat,
+				        CASE WHEN direction = 'INFLOW' THEN 'INCOME' WHEN direction = 'TRANSFER' THEN 'TRANSFER' ELSE 'EXPENSE' END AS typ,
+				        amount::float8 AS amt, 'Cash Flow' AS acct, status AS st
+				 FROM finance.cash_transactions
+				 WHERE merchant_id = $1::uuid AND ($2 = '' OR seller_store_id::text = $2)
+				 ORDER BY tx_date DESC LIMIT 50)
 				UNION ALL
-				SELECT e.entry_code AS id, TO_CHAR(e.entry_date, 'YYYY-MM-DD') AS dt,
-				       e.title AS descr, COALESCE(cc.name, 'Operational Expense') AS cat,
-				       'EXPENSE' AS typ, e.amount::float8 AS amt, 'Expense Ledger' AS acct, e.status AS st
-				FROM finance.expense_entries e
-				LEFT JOIN finance.cost_categories cc ON cc.id = e.category_id
-				WHERE e.merchant_id = $1::uuid AND e.status = 'POSTED' AND ($2 = '' OR e.seller_store_id::text = $2)
+				(SELECT e.entry_code AS id, TO_CHAR(e.entry_date, 'YYYY-MM-DD') AS dt,
+				        e.title AS descr, COALESCE(cc.name, 'Operational Expense') AS cat,
+				        'EXPENSE' AS typ, e.amount::float8 AS amt, 'Expense Ledger' AS acct, e.status AS st
+				 FROM finance.expense_entries e
+				 LEFT JOIN finance.cost_categories cc ON cc.id = e.category_id
+				 WHERE e.merchant_id = $1::uuid AND e.status = 'POSTED' AND ($2 = '' OR e.seller_store_id::text = $2)
+				 ORDER BY e.entry_date DESC LIMIT 50)
 				UNION ALL
-				SELECT 'WLT-' || TO_CHAR((w.occurred_at AT TIME ZONE 'Asia/Jakarta')::date, 'YYYYMMDD') AS id,
-				       TO_CHAR((w.occurred_at AT TIME ZONE 'Asia/Jakarta')::date, 'YYYY-MM-DD') AS dt,
-				       COUNT(*)::text || ' mutasi wallet ' || COALESCE(NULLIF(ca.store_name, ''), 'Shopee') || ' (' || w.category || ')' AS descr,
-				       CASE WHEN w.category = 'ORDER' THEN 'Marketplace Settlement' WHEN w.category = 'ADS' THEN 'Advertising' ELSE w.category END AS cat,
-				       CASE WHEN w.category = 'WITHDRAWAL' THEN 'TRANSFER' WHEN SUM(w.amount) >= 0 THEN 'INCOME' ELSE 'EXPENSE' END AS typ,
-				       ABS(SUM(w.amount))::float8 AS amt, COALESCE(NULLIF(ca.store_name, ''), 'Shopee') || ' Wallet' AS acct, 'POSTED' AS st
-				FROM finance.wallet_transactions w
-				JOIN sentrix.channel_accounts ca ON ca.id = w.channel_account_id
-				WHERE w.merchant_id = $1::uuid AND w.effective = true
-				  AND (w.occurred_at AT TIME ZONE 'Asia/Jakarta')::date >= CURRENT_DATE - 30
-				  AND ($2 = '' OR ca.seller_store_id::text = $2)
-				GROUP BY (w.occurred_at AT TIME ZONE 'Asia/Jakarta')::date, w.category, ca.store_name
+				(SELECT 'WLT-' || TO_CHAR((w.occurred_at AT TIME ZONE 'Asia/Jakarta')::date, 'YYYYMMDD') AS id,
+				        TO_CHAR((w.occurred_at AT TIME ZONE 'Asia/Jakarta')::date, 'YYYY-MM-DD') AS dt,
+				        COUNT(*)::text || ' mutasi wallet ' || COALESCE(NULLIF(ca.store_name, ''), 'Shopee') || ' (' || w.category || ')' AS descr,
+				        CASE WHEN w.category = 'ORDER' THEN 'Marketplace Settlement' WHEN w.category = 'ADS' THEN 'Advertising' ELSE w.category END AS cat,
+				        CASE WHEN w.category = 'WITHDRAWAL' THEN 'TRANSFER' WHEN SUM(w.amount) >= 0 THEN 'INCOME' ELSE 'EXPENSE' END AS typ,
+				        ABS(SUM(w.amount))::float8 AS amt, COALESCE(NULLIF(ca.store_name, ''), 'Shopee') || ' Wallet' AS acct, 'POSTED' AS st
+				 FROM finance.wallet_transactions w
+				 JOIN sentrix.channel_accounts ca ON ca.id = w.channel_account_id
+				 WHERE w.merchant_id = $1::uuid AND w.effective = true
+				   AND (w.occurred_at AT TIME ZONE 'Asia/Jakarta')::date >= CURRENT_DATE - 30
+				   AND ($2 = '' OR ca.seller_store_id::text = $2)
+				 GROUP BY (w.occurred_at AT TIME ZONE 'Asia/Jakarta')::date, w.category, ca.store_name
+				 ORDER BY dt DESC LIMIT 50)
 				UNION ALL
-				SELECT l.liability_code AS id, TO_CHAR(p.payment_date, 'YYYY-MM-DD') AS dt,
-				       'Pembayaran: ' || l.name AS descr, l.category AS cat, 'LIABILITY' AS typ,
-				       p.total_paid::float8 AS amt, COALESCE(NULLIF(p.bank_account, ''), 'Liability') AS acct, p.status AS st
-				FROM finance.liability_payments p
-				JOIN finance.liabilities l ON l.id = p.liability_id
-				WHERE p.merchant_id = $1::uuid AND p.status = 'PAID' AND ($2 = '' OR l.seller_store_id::text = $2)
+				(SELECT l.liability_code AS id, TO_CHAR(p.payment_date, 'YYYY-MM-DD') AS dt,
+				        'Pembayaran: ' || l.name AS descr, l.category AS cat, 'LIABILITY' AS typ,
+				        p.total_paid::float8 AS amt, COALESCE(NULLIF(p.bank_account, ''), 'Liability') AS acct, p.status AS st
+				 FROM finance.liability_payments p
+				 JOIN finance.liabilities l ON l.id = p.liability_id
+				 WHERE p.merchant_id = $1::uuid AND p.status = 'PAID' AND ($2 = '' OR l.seller_store_id::text = $2)
+				 ORDER BY p.payment_date DESC LIMIT 50)
 				UNION ALL
-				SELECT asset_code AS id, TO_CHAR(acquisition_date, 'YYYY-MM-DD') AS dt,
-				       'Perolehan Aset: ' || name AS descr, category AS cat, 'ASSET' AS typ,
-				       acquisition_cost::float8 AS amt, 'Asset Management' AS acct, status AS st
-				FROM finance.assets
-				WHERE merchant_id = $1::uuid AND asset_class IN ('FIXED', 'INTANGIBLE') AND acquisition_cost > 0 AND ($2 = '' OR seller_store_id::text = $2)
+				(SELECT asset_code AS id, TO_CHAR(acquisition_date, 'YYYY-MM-DD') AS dt,
+				        'Perolehan Aset: ' || name AS descr, category AS cat, 'ASSET' AS typ,
+				        acquisition_cost::float8 AS amt, 'Asset Management' AS acct, status AS st
+				 FROM finance.assets
+				 WHERE merchant_id = $1::uuid AND asset_class IN ('FIXED', 'INTANGIBLE') AND acquisition_cost > 0 AND ($2 = '' OR seller_store_id::text = $2)
+				 ORDER BY acquisition_date DESC LIMIT 50)
 				UNION ALL
-				SELECT 'DIV-' || TO_CHAR(COALESCE(paid_at, updated_at), 'YYYYMMDD') AS id,
-				       TO_CHAR(COALESCE(paid_at, updated_at), 'YYYY-MM-DD') AS dt,
-				       'Dividen Pemilik: ' || recipient_name AS descr, 'Owner Dividend' AS cat, 'DISTRIBUTION' AS typ,
-				       amount::float8 AS amt, 'Profit Distribution' AS acct, status AS st
-				FROM finance.profit_distributions
-				WHERE merchant_id = $1::uuid AND status = 'PAID'
+				(SELECT 'DIV-' || TO_CHAR(COALESCE(paid_at, updated_at), 'YYYYMMDD') AS id,
+				        TO_CHAR(COALESCE(paid_at, updated_at), 'YYYY-MM-DD') AS dt,
+				        'Dividen Pemilik: ' || recipient_name AS descr, 'Owner Dividend' AS cat, 'DISTRIBUTION' AS typ,
+				        amount::float8 AS amt, 'Profit Distribution' AS acct, status AS st
+				 FROM finance.profit_distributions
+				 WHERE merchant_id = $1::uuid AND status = 'PAID'
+				 ORDER BY COALESCE(paid_at, updated_at) DESC LIMIT 50)
 				UNION ALL
-				SELECT po.po_number AS id,
-				       TO_CHAR(po.order_date, 'YYYY-MM-DD') AS dt,
-				       'PO Cash Lunas: ' || po.po_number || ' (' || COALESCE(s.name, 'Supplier') || ')' AS descr,
-				       'Inventory Purchases' AS cat, 'EXPENSE' AS typ,
-				       po.total_amount::float8 AS amt, 'Purchase Order (Cash)' AS acct, po.status AS st
-				FROM procure.purchase_orders po
-				JOIN procure.suppliers s ON s.id = po.supplier_id
-				WHERE po.merchant_id = $1::uuid
-				  AND po.status IN ('ORDERED', 'PARTIALLY_RECEIVED', 'COMPLETED')
-				  AND s.payment_terms IN ('CASH', 'CBD')
-				  AND po.total_amount > 0
+				(SELECT po.po_number AS id,
+				        TO_CHAR(po.order_date, 'YYYY-MM-DD') AS dt,
+				        'PO Cash Lunas: ' || po.po_number || ' (' || COALESCE(s.name, 'Supplier') || ')' AS descr,
+				        'Inventory Purchases' AS cat, 'EXPENSE' AS typ,
+				        po.total_amount::float8 AS amt, 'Purchase Order (Cash)' AS acct, po.status AS st
+				 FROM procure.purchase_orders po
+				 JOIN procure.suppliers s ON s.id = po.supplier_id
+				 WHERE po.merchant_id = $1::uuid
+				   AND po.status IN ('ORDERED', 'PARTIALLY_RECEIVED', 'COMPLETED')
+				   AND s.payment_terms IN ('CASH', 'CBD')
+				   AND po.total_amount > 0
+				 ORDER BY po.order_date DESC LIMIT 50)
 			) u
 			ORDER BY dt DESC
 			LIMIT 50
@@ -732,6 +826,7 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 
 	resp.CashInflow = math.Round(cashInflow)
 	resp.CashOutflow = math.Round(cashOutflow)
+	resp.POCashOutflow = math.Round(poCashOutflow)
 	resp.NetCashFlow = math.Round(cashInflow - cashOutflow)
 	resp.OpeningCashBalance = math.Round(totalCashBank - resp.NetCashFlow)
 	resp.OperatingCashFlow = math.Round(opCF)
@@ -750,6 +845,42 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 	resp.RetainedEarnings = math.Round(retainedEarnings)
 	resp.OwnerCapital = math.Round(resp.TotalEquity - resp.RetainedEarnings - currPL.NetOperatingProfit)
 	resp.WorkingCapital = math.Round(resp.CurrentAssets - resp.CurrentLiabilities)
+
+	otherMPFees := math.Round(currPL.TotalMarketplaceFees - (currPL.CommissionFees + currPL.ServiceFees + currPL.TransactionFees + currPL.ShippingNetCost + currPL.AffiliateFees))
+	resp.SummaryBreakdown = &SummaryBreakdown{
+		GrossSales:                 math.Round(currPL.GrossSales),
+		SellerDiscounts:            math.Round(currPL.SellerDiscounts),
+		RefundAndReturnTotal:       math.Round(currPL.RefundTotal + currPL.ReturningTotal),
+		OnlineNetSales:             math.Round(currPL.OnlineNetSales),
+		OnlineOrders:               currPL.OnlineOrders,
+		OfflineNetSales:            math.Round(currPL.OfflineNetSales),
+		OfflineOrders:              currPL.OfflineOrders,
+		TotalOrders:                currPL.TotalOrders,
+		TotalUnits:                 currPL.TotalUnits,
+		ConfirmedEscrow:            math.Round(currPL.ConfirmedEscrow),
+		ConfirmedOrdersCount:       currPL.ConfirmedOrdersCount,
+		PendingOrdersCount:         currPL.PendingSettlementOrders,
+		COGS:                       math.Round(currPL.COGS),
+		MarketplaceFees:            math.Round(currPL.TotalMarketplaceFees),
+		CommissionFees:             math.Round(currPL.CommissionFees),
+		ServiceFees:                math.Round(currPL.ServiceFees),
+		TransactionFees:            math.Round(currPL.TransactionFees),
+		ShippingNetCost:            math.Round(currPL.ShippingNetCost),
+		AffiliateFees:              math.Round(currPL.AffiliateFees),
+		OtherMarketplaceFees:       otherMPFees,
+		AdSpend:                    math.Round(currPL.AdSpend),
+		CostRulesAmt:               math.Round(currPL.ConfiguredCostRulesAmt),
+		PostedExpensesAmt:          math.Round(currPL.PostedExpensesAmt),
+		AssetDepreciationAmt:       math.Round(currPL.AssetDepreciationAmt),
+		AssetMaintenanceAmt:        math.Round(currPL.AssetMaintenanceAmt),
+		LoanInterestPenaltyAmt:     math.Round(currPL.LoanInterestPenaltyAmt),
+		ManualCashBalance:          math.Round(manualBal),
+		WalletCashBalance:          math.Round(walletBal),
+		ManualCurrentAssets:        math.Round(manualCurAssets),
+		RecordedCurrentLiabilities: math.Round(math.Max(0, curLiab-poCur)),
+		OngoingPOLiabilities:       math.Round(poCur),
+		OverdueLiabilitiesCount:    overdueCnt,
+	}
 
 	// Financial Health Ratios & Score
 	score := 70
@@ -824,7 +955,7 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 		resp.AlertsInsights = append(resp.AlertsInsights, FinancialAlertInsight{
 			Kind: "ALERT", Priority: "CRITICAL",
 			Title: "Terdapat Kewajiban Jatuh Tempo (Overdue)",
-			FinancialImpact: fmt.Sprintf("Total overdue Rp %.0f berisiko denda keterlambatan", resp.OverdueLiabilities),
+			FinancialImpact: fmt.Sprintf("Total overdue %s berisiko denda keterlambatan", formatIDR(resp.OverdueLiabilities)),
 			SupportingData:  fmt.Sprintf("%d kewajiban melewati jatuh tempo di Liability Management", overdueCnt),
 			Action:          "Segera jadwalkan pembayaran melalui Liability Payments",
 			Href:            "/finance/liabilities?tab=payments",
@@ -834,8 +965,8 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 		resp.AlertsInsights = append(resp.AlertsInsights, FinancialAlertInsight{
 			Kind: "ALERT", Priority: "HIGH",
 			Title: "Saldo Kas Tersedia di Bawah Minimum Cash Reserve",
-			FinancialImpact: fmt.Sprintf("Available Cash Rp %.0f vs target reserve Rp %.0f", resp.AvailableCash, resp.MinimumCashReserve),
-			SupportingData:  fmt.Sprintf("Cash Runway saat ini %.1f bulan (Burn Rate Rp %.0f/bln)", resp.CashRunwayMonths, resp.CashBurnRateMonthly),
+			FinancialImpact: fmt.Sprintf("Available Cash %s vs target reserve %s", formatIDR(resp.AvailableCash), formatIDR(resp.MinimumCashReserve)),
+			SupportingData:  fmt.Sprintf("Cash Runway saat ini %.1f bulan (Burn Rate %s/bln)", resp.CashRunwayMonths, formatIDR(resp.CashBurnRateMonthly)),
 			Action:          "Tarik saldo marketplace yang sudah cair & tahan pengeluaran non-prioritas",
 			Href:            "/finance/cash-flow?tab=position",
 		})
@@ -854,7 +985,7 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 		resp.AlertsInsights = append(resp.AlertsInsights, FinancialAlertInsight{
 			Kind: "INSIGHT", Priority: "MEDIUM",
 			Title: "Persediaan Menyerap Sebagian Besar Modal Kerja",
-			FinancialImpact: fmt.Sprintf("Nilai stok Rp %.0f (%.1f%% dari total aset)", resp.InventoryValue, (resp.InventoryValue/resp.TotalAssets)*100),
+			FinancialImpact: fmt.Sprintf("Nilai stok %s (%.1f%% dari total aset)", formatIDR(resp.InventoryValue), (resp.InventoryValue/resp.TotalAssets)*100),
 			SupportingData:  fmt.Sprintf("Inventory Turnover periode ini %.2fx", invTurnover),
 			Action:          "Percepat penjualan slow-moving stock melalui promosi bundle di Growth",
 			Href:            "/growth/promotions",
@@ -864,7 +995,7 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 		resp.AlertsInsights = append(resp.AlertsInsights, FinancialAlertInsight{
 			Kind: "INSIGHT", Priority: "LOW",
 			Title: "Profitabilitas Membaik Dibanding Periode Sebelumnya",
-			FinancialImpact: fmt.Sprintf("Net Profit tumbuh +%.1f%% menjadi Rp %.0f", resp.NetProfit.GrowthPct, resp.NetProfit.Current),
+			FinancialImpact: fmt.Sprintf("Net Profit tumbuh +%.1f%% menjadi %s", resp.NetProfit.GrowthPct, formatIDR(resp.NetProfit.Current)),
 			SupportingData:  fmt.Sprintf("Net Margin %.1f%% (sebelumnya %.1f%%)", resp.NetMarginPct.Current, resp.NetMarginPct.Previous),
 			Action:          "Alokasikan sebagian laba bersih ke Reserve Fund & Reinvestment di Profit Management",
 			Href:            "/finance/profit-management",
@@ -878,6 +1009,63 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 		}
 	}
 	return resp, nil
+}
+
+// revalidateFinancialOverviewAsync refreshes a soft-stale cache entry in the background
+// without blocking the caller, deduplicating concurrent refreshes for the same cacheKey.
+func (m *Module) revalidateFinancialOverviewAsync(cacheKey string, sc Scope, from, to string) {
+	if _, loaded := execOverviewRevalidating.LoadOrStore(cacheKey, struct{}{}); loaded {
+		return
+	}
+	go func() {
+		defer execOverviewRevalidating.Delete(cacheKey)
+		bgCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		_, _ = m.GetFinancialOverview(bgCtx, sc, from, to, true)
+	}()
+}
+
+// WarmFinancialOverviewAsync pre-populates Redis/memory cache in the background for
+// active merchants on default date presets (LAST_30_DAYS & LAST_7_DAYS) so initial
+// /finance page loads hit warm cache immediately.
+func (m *Module) WarmFinancialOverviewAsync() {
+	if m == nil || m.pool == nil {
+		return
+	}
+	go func() {
+		bgCtx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+		defer cancel()
+
+		rows, err := m.pool.Query(bgCtx, `
+			SELECT DISTINCT merchant_id::text
+			FROM sentrix.orders
+			LIMIT 10
+		`)
+		if err != nil {
+			return
+		}
+		var merchants []string
+		for rows.Next() {
+			var mid string
+			if rows.Scan(&mid) == nil && mid != "" {
+				merchants = append(merchants, mid)
+			}
+		}
+		rows.Close()
+
+		wib := time.FixedZone("WIB", 7*3600)
+		nowWIB := time.Now().In(wib)
+		today := nowWIB.Format("2006-01-02")
+		from30 := nowWIB.AddDate(0, 0, -29).Format("2006-01-02")
+		from7 := nowWIB.AddDate(0, 0, -6).Format("2006-01-02")
+
+		for _, mid := range merchants {
+			sc := Scope{MerchantID: mid}
+			_, _ = m.GetFinancialOverview(bgCtx, sc, today, today, false)
+			_, _ = m.GetFinancialOverview(bgCtx, sc, from30, today, false)
+			_, _ = m.GetFinancialOverview(bgCtx, sc, from7, today, false)
+		}
+	}()
 }
 
 func firstNonEmpty(vals ...string) string {

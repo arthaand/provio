@@ -4,6 +4,7 @@
 // background), today's operating profit is checked every 30 seconds and a rise or a drop
 // is announced with the profit sounds and a small notice that opens /finance.
 
+import { useQueryClient } from "@tanstack/react-query";
 import { TrendingDown, TrendingUp, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -35,6 +36,7 @@ function todayWIB() {
 type Notice = { id: number; delta: number; profit: number; title: string; message: string };
 
 export function ProfitWatcher() {
+  const queryClient = useQueryClient();
   const me = useSession();
   const hasFinance = useCanModule("FINANCE");
   const canRead = useCan("integrations:read");
@@ -85,6 +87,10 @@ export function ProfitWatcher() {
         last.current = { key, profit, snapshot };
         // The first look of a day or store only sets the baseline.
         if (prev && prev.key === key && prev.profit !== profit) {
+          // Immediately refresh Executive Dashboard KPIs & live transactions when profit changes
+          void queryClient.invalidateQueries({ queryKey: ["exec-dash-finance"] });
+          void queryClient.invalidateQueries({ queryKey: ["exec-dash-profit-transactions"] });
+          void queryClient.invalidateQueries({ queryKey: ["exec-dash-split-store"] });
           const delta = profit - prev.profit;
           let reason: string | undefined;
           if (delta < 0) {
@@ -145,7 +151,7 @@ export function ProfitWatcher() {
   const up = notice.delta > 0;
   // On the body: the top bar it is mounted in would otherwise contain the fixed position.
   return createPortal(
-    <div role="status" aria-live="polite" className="fixed right-4 bottom-4 z-[140] w-[320px] max-w-[calc(100vw-2rem)]">
+    <div role="status" aria-live="polite" className="fixed right-4 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-[140] w-[320px] max-w-[calc(100vw-2rem)] md:bottom-4">
       <div
         className={cn(
           "flex items-start gap-3 rounded-2xl border px-4 py-3 shadow-2xl",

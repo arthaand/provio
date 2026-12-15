@@ -1,15 +1,23 @@
 "use client";
 
-import { CalendarDays, Check, ChevronDown, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import {
+  CalendarDays,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  RotateCcw,
+  X,
+} from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils/format";
 
-// Date range filter shared by Consolidated Seller Analytics and Unified Orders:
-// all time, today, yesterday, last 7/30 days, one calendar month, or a custom
-// range. Dates are compared as local calendar days (YYYY-MM-DD).
+// Date range filter shared across PROViO modules (Dashboard, Finance, Commerce, Insight, Orders):
+// all time, today, yesterday, last 7/14/30 days, calendar month, single date, or custom range.
+// Dates are compared as local calendar days (YYYY-MM-DD).
 
-/** "ALL" | "TODAY" | "YESTERDAY" | "LAST_7_DAYS" | "LAST_30_DAYS" | "MONTH:YYYY-MM" | "CUSTOM:YYYY-MM-DD:YYYY-MM-DD" */
+/** "ALL" | "TODAY" | "YESTERDAY" | "LAST_7_DAYS" | "LAST_14_DAYS" | "LAST_30_DAYS" | "MONTH:YYYY-MM" | "CUSTOM:YYYY-MM-DD:YYYY-MM-DD" */
 export type DateRangeValue = string;
 
 export function toLocalDateKey(d: Date): string {
@@ -34,11 +42,20 @@ export function formatMonthLabel(ym: string): string {
   return new Intl.DateTimeFormat("id-ID", { month: "long", year: "numeric" }).format(new Date(y, m - 1, 1));
 }
 
-/** Months (YYYY-MM, newest first) that occur in the dates, plus the current month. */
+export function formatShortMonthLabel(ym: string): string {
+  const [y, m] = ym.split("-").map(Number);
+  if (!y || !m) return ym;
+  return new Intl.DateTimeFormat("id-ID", { month: "short", year: "numeric" }).format(new Date(y, m - 1, 1));
+}
+
+/** Months (YYYY-MM, newest first) that occur in the dates, plus recent 6 calendar months. */
 export function monthsOf(dates: Iterable<string>): string[] {
   const set = new Set<string>();
   const now = new Date();
-  set.add(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`);
+  for (let i = 0; i < 6; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    set.add(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
+  }
   for (const raw of dates) {
     const k = normalizeOrderDateKey(raw);
     if (k.length >= 7) set.add(k.slice(0, 7));
@@ -99,38 +116,115 @@ export function dateRangeBounds(range: DateRangeValue, now = new Date()): { from
   return { from: "", to: "" };
 }
 
-const PRESETS: { value: DateRangeValue; label: string }[] = [
-  { value: "TODAY", label: "Hari Ini" },
-  { value: "YESTERDAY", label: "Kemarin" },
-  { value: "LAST_7_DAYS", label: "7 Hari Terakhir" },
-  { value: "LAST_14_DAYS", label: "14 Hari Terakhir" },
-  { value: "LAST_30_DAYS", label: "30 Hari Terakhir" },
-  { value: "ALL", label: "Semua Waktu" },
+const PRESETS: { value: DateRangeValue; label: string; shortLabel: string }[] = [
+  { value: "TODAY", label: "Hari Ini", shortLabel: "Hari Ini" },
+  { value: "YESTERDAY", label: "Kemarin", shortLabel: "Kemarin" },
+  { value: "LAST_7_DAYS", label: "7 Hari Terakhir", shortLabel: "7 Hari" },
+  { value: "LAST_14_DAYS", label: "14 Hari Terakhir", shortLabel: "14 Hari" },
+  { value: "LAST_30_DAYS", label: "30 Hari Terakhir", shortLabel: "30 Hari" },
+  { value: "ALL", label: "Semua Waktu", shortLabel: "Semua" },
 ];
 
-function formatDayLabel(key: string): string {
+const WEEKDAYS = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"];
+
+function formatDayLabel(key: string, withYear = true): string {
   const [y, m, d] = key.split("-").map(Number);
   if (!y || !m || !d) return key;
-  return new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric" }).format(new Date(y, m - 1, d));
+  return new Intl.DateTimeFormat(
+    "id-ID",
+    withYear ? { day: "numeric", month: "short", year: "numeric" } : { day: "numeric", month: "short" },
+  ).format(new Date(y, m - 1, d));
 }
 
-/** Human label of a range value, e.g. "Hari Ini · 5 Des 2026". */
+function countInclusiveDays(from: string, to: string): number {
+  const [fy, fm, fd] = from.split("-").map(Number);
+  const [ty, tm, td] = to.split("-").map(Number);
+  if (!fy || !fm || !fd || !ty || !tm || !td) return 0;
+  const a = new Date(fy, fm - 1, fd).getTime();
+  const b = new Date(ty, tm - 1, td).getTime();
+  if (b < a) return 0;
+  return Math.round((b - a) / 86_400_000) + 1;
+}
+
+/** Human label of a range value, e.g. "Hari Ini · 15 Des 2026". */
 export function dateRangeLabel(value: DateRangeValue, now = new Date()): string {
   const preset = PRESETS.find((p) => p.value === value);
-  if (value === "TODAY") return `Hari Ini · ${formatDayLabel(toLocalDateKey(now))}`;
+  if (value === "TODAY") return `Hari Ini · ${formatDayLabel(toLocalDateKey(now), false)}`;
   if (value === "YESTERDAY") {
     const d = new Date(now);
     d.setDate(now.getDate() - 1);
-    return `Kemarin · ${formatDayLabel(toLocalDateKey(d))}`;
+    return `Kemarin · ${formatDayLabel(toLocalDateKey(d), false)}`;
   }
   if (preset) return preset.label;
   if (value.startsWith("MONTH:")) return formatMonthLabel(value.slice(6));
   if (value.startsWith("CUSTOM:")) {
     const [from, to] = value.slice(7).split(":");
     if (from && to && from === to) return formatDayLabel(from);
-    return `${from ? formatDayLabel(from) : "…"} – ${to ? formatDayLabel(to) : "…"}`;
+    const sameYear = from?.slice(0, 4) === to?.slice(0, 4);
+    return `${from ? formatDayLabel(from, !sameYear) : "…"} – ${to ? formatDayLabel(to, true) : "…"}`;
   }
   return value;
+}
+
+function formatBoundsHint(value: DateRangeValue, now = new Date()): string {
+  if (value === "ALL" || value === "TODAY" || value === "YESTERDAY" || value.startsWith("CUSTOM:")) return "";
+  const b = dateRangeBounds(value, now);
+  if (!b.from || !b.to) return "";
+  const sameYear = b.from.slice(0, 4) === b.to.slice(0, 4);
+  return `${formatDayLabel(b.from, !sameYear)} – ${formatDayLabel(b.to, false)}`;
+}
+
+type CalendarCell = {
+  key: string;
+  day: number;
+  inMonth: boolean;
+  disabled: boolean;
+  isToday: boolean;
+};
+
+function buildCalendarMonth(year: number, monthIdx: number, todayKey: string): CalendarCell[] {
+  const firstDay = new Date(year, monthIdx, 1);
+  // Monday-first index (0 = Mon ... 6 = Sun)
+  const startOffset = (firstDay.getDay() + 6) % 7;
+  const daysInMonth = new Date(year, monthIdx + 1, 0).getDate();
+  const prevMonthDays = new Date(year, monthIdx, 0).getDate();
+
+  const cells: CalendarCell[] = [];
+  for (let i = startOffset - 1; i >= 0; i--) {
+    const d = new Date(year, monthIdx - 1, prevMonthDays - i);
+    const key = toLocalDateKey(d);
+    cells.push({
+      key,
+      day: d.getDate(),
+      inMonth: false,
+      disabled: key > todayKey,
+      isToday: key === todayKey,
+    });
+  }
+  for (let day = 1; day <= daysInMonth; day++) {
+    const d = new Date(year, monthIdx, day);
+    const key = toLocalDateKey(d);
+    cells.push({
+      key,
+      day,
+      inMonth: true,
+      disabled: key > todayKey,
+      isToday: key === todayKey,
+    });
+  }
+  const trailing = (7 - (cells.length % 7)) % 7;
+  for (let day = 1; day <= trailing; day++) {
+    const d = new Date(year, monthIdx + 1, day);
+    const key = toLocalDateKey(d);
+    cells.push({
+      key,
+      day,
+      inMonth: false,
+      disabled: key > todayKey,
+      isToday: key === todayKey,
+    });
+  }
+  return cells;
 }
 
 export function DateRangeSelect({
@@ -139,6 +233,8 @@ export function DateRangeSelect({
   months,
   className,
   align = "end",
+  forceSheet = false,
+  renderTrigger,
 }: {
   value: DateRangeValue;
   onChange: (value: DateRangeValue) => void;
@@ -146,35 +242,65 @@ export function DateRangeSelect({
   className?: string;
   /** Which edge of the button the panel lines up with. */
   align?: "start" | "end";
+  /** Always open as a mobile bottom sheet modal (ideal for bottom navigation bars). */
+  forceSheet?: boolean;
+  /** Custom trigger element replacing the default pill button. */
+  renderTrigger?: (props: { open: boolean; toggle: () => void; label: string }) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
-  // On a phone the panel is a sheet at the bottom of the screen, outside whatever holds
-  // the button: next to it, it would run off the screen or be cut off by a pop-up.
   const [sheet, setSheet] = useState(false);
+  const useSheet = forceSheet || sheet;
   const boxRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  const today = toLocalDateKey(new Date());
+
+  const now = useMemo(() => new Date(), []);
+  const today = toLocalDateKey(now);
+  const currentYM = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+
+  // Merge passed months with recent 6 months so "Per Bulan" is always useful
+  const displayMonths = useMemo(() => {
+    const set = new Set<string>(months);
+    for (let i = 0; i < 6; i++) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      set.add(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
+    }
+    return Array.from(set).sort((a, b) => b.localeCompare(a)).slice(0, 8);
+  }, [months, now]);
+
+  // Draft range inside the open calendar
+  const [draftPreset, setDraftPreset] = useState<DateRangeValue>(value);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  const [hoverDate, setHoverDate] = useState<string | null>(null);
+  const [pickingEnd, setPickingEnd] = useState(false);
+
+  const [viewYear, setViewYear] = useState(now.getFullYear());
+  const [viewMonth, setViewMonth] = useState(now.getMonth());
 
   useEffect(() => {
     if (!open) return;
-    // Prefill the custom range from the current value.
-    if (value.startsWith("CUSTOM:")) {
-      const [f, t] = value.slice(7).split(":");
-      setFrom(f ?? "");
-      setTo(t ?? "");
-    } else {
-      setFrom("");
-      setTo("");
+    setDraftPreset(value);
+    setPickingEnd(false);
+    setHoverDate(null);
+
+    const b = dateRangeBounds(value);
+    setFrom(b.from);
+    setTo(b.to);
+
+    const anchorKey = b.to || b.from || today;
+    const [ay, am] = anchorKey.split("-").map(Number);
+    if (ay && am) {
+      setViewYear(ay);
+      setViewMonth(am - 1);
     }
+
     function onDown(e: MouseEvent) {
       const target = e.target as Node;
       if (!boxRef.current?.contains(target) && !panelRef.current?.contains(target)) setOpen(false);
     }
     function onKey(e: KeyboardEvent) {
       if (e.key !== "Escape") return;
-      e.stopPropagation(); // closes the panel only, not the pop-up it was opened from
+      e.stopPropagation();
       setOpen(false);
     }
     document.addEventListener("mousedown", onDown);
@@ -183,7 +309,7 @@ export function DateRangeSelect({
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [open, value]);
+  }, [open, value, today]);
 
   useEffect(() => {
     const phone = window.matchMedia("(max-width: 639px)");
@@ -193,125 +319,282 @@ export function DateRangeSelect({
     return () => phone.removeEventListener("change", update);
   }, []);
 
-  // The page behind the sheet stays where it is.
   useEffect(() => {
-    if (!open || !sheet) return;
+    if (!open || !useSheet) return;
     const before = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
       document.body.style.overflow = before;
     };
-  }, [open, sheet]);
+  }, [open, useSheet]);
 
-  function choose(v: DateRangeValue) {
+  function chooseImmediate(v: DateRangeValue) {
     onChange(v);
     setOpen(false);
   }
 
+  function handleDayClick(key: string) {
+    if (key > today) return;
+    if (!pickingEnd || !from) {
+      // First click starts a new range selection
+      setFrom(key);
+      setTo(key);
+      setDraftPreset(`CUSTOM:${key}:${key}`);
+      setPickingEnd(true);
+      return;
+    }
+    // Second click completes the range (auto-orders earlier/later date)
+    const start = key < from ? key : from;
+    const end = key < from ? from : key;
+    setFrom(start);
+    setTo(end);
+    setDraftPreset(`CUSTOM:${start}:${end}`);
+    setPickingEnd(false);
+  }
+
+  function shiftMonth(delta: number) {
+    const next = new Date(viewYear, viewMonth + delta, 1);
+    setViewYear(next.getFullYear());
+    setViewMonth(next.getMonth());
+  }
+
+  const canGoNextMonth = useMemo(() => {
+    const nextFirst = new Date(viewYear, viewMonth + 1, 1);
+    return toLocalDateKey(nextFirst) <= today;
+  }, [viewYear, viewMonth, today]);
+
+  const calendarCells = useMemo(
+    () => buildCalendarMonth(viewYear, viewMonth, today),
+    [viewYear, viewMonth, today],
+  );
+
+  // Preview range while hovering after 1st click
+  const previewStart = useMemo(() => {
+    if (pickingEnd && from && hoverDate && hoverDate <= today) {
+      return hoverDate < from ? hoverDate : from;
+    }
+    return from;
+  }, [pickingEnd, from, hoverDate, today]);
+
+  const previewEnd = useMemo(() => {
+    if (pickingEnd && from && hoverDate && hoverDate <= today) {
+      return hoverDate < from ? from : hoverDate;
+    }
+    return to;
+  }, [pickingEnd, from, hoverDate, today]);
+
   const customValid = !!from && !!to && from <= to;
-  const isCustom = value.startsWith("CUSTOM:");
+  const selectedDaysCount = customValid ? countInclusiveDays(from, to) : 0;
+  const boundsHint = formatBoundsHint(value, now);
 
   const panel = (
-    <div className="grid gap-3 sm:grid-cols-[170px_1fr]">
-      <div className="grid grid-cols-2 gap-2 sm:block sm:space-y-0.5 sm:border-r sm:border-[#F1F5F9] sm:pr-3">
-        <p className="col-span-2 text-[11px] sm:px-2 sm:pb-1 sm:text-[10.5px] font-bold tracking-wide text-[#94A3B8] uppercase">Cepat</p>
-        {PRESETS.map((p) => (
-          <button
-            key={p.value}
-            type="button"
-            onClick={() => choose(p.value)}
-            className={cn(
-              "flex h-11 w-full items-center justify-between rounded-lg border px-3 text-left text-[13.5px] font-semibold sm:h-auto sm:border-0 sm:px-2 sm:py-1.5 sm:text-[12.5px]",
-              value === p.value ? "border-[#007AFF] bg-[#E6F2FF] text-[#007AFF]" : "border-[#E2E8F0] text-[#334155] hover:bg-[#F8FAFC]",
-            )}
-          >
-            {p.label}
-            {value === p.value && <Check className="h-3.5 w-3.5" />}
-          </button>
-        ))}
-      </div>
-
-      <div className="space-y-3">
-        <div className={cn(months.length === 0 && "hidden")}>
-          <p className="pb-1.5 text-[10.5px] font-bold tracking-wide text-[#94A3B8] uppercase">Per bulan</p>
-          <div className="flex max-h-[148px] flex-wrap gap-2 overflow-auto sm:max-h-[104px] sm:gap-1.5">
-            {months.map((ym) => {
-              const v = `MONTH:${ym}`;
+    <div className="flex flex-col gap-3.5 sm:grid sm:grid-cols-[185px_1fr] sm:gap-4">
+      {/* Left / Top Column: Presets + Monthly Chips */}
+      <div className="flex flex-col justify-between gap-3 sm:border-r sm:border-[#EEF2F7] sm:pr-3.5">
+        <div>
+          <p className="mb-1.5 text-[10.5px] font-bold tracking-wider text-[#94A3B8] uppercase sm:px-1.5">
+            Rentang Cepat
+          </p>
+          <div className="grid grid-cols-3 gap-1.5 sm:flex sm:flex-col sm:gap-0.5">
+            {PRESETS.map((p) => {
+              const active = draftPreset === p.value;
               return (
                 <button
-                  key={ym}
+                  key={p.value}
                   type="button"
-                  onClick={() => choose(v)}
+                  onClick={() => chooseImmediate(p.value)}
                   className={cn(
-                    "h-11 rounded-lg border px-3 text-[13.5px] font-semibold sm:h-auto sm:px-2.5 sm:py-1 sm:text-[12px]",
-                    value === v
-                      ? "border-[#007AFF] bg-[#007AFF] text-white"
-                      : "border-[#E2E8F0] text-[#334155] hover:bg-[#F8FAFC]",
+                    "flex h-9 items-center justify-center gap-1.5 rounded-xl border px-2.5 text-[12px] font-semibold transition sm:h-8 sm:w-full sm:justify-between sm:rounded-lg sm:border-transparent sm:px-2.5",
+                    active
+                      ? "border-[#007AFF]/35 bg-[#E6F2FF] text-[#007AFF]"
+                      : "border-[#E6ECF5] bg-[#F8FAFC] text-[#334155] hover:bg-slate-100 sm:bg-transparent",
                   )}
                 >
-                  {formatMonthLabel(ym)}
+                  <span className="truncate sm:hidden">{p.shortLabel}</span>
+                  <span className="hidden truncate sm:inline">{p.label}</span>
+                  {active && <Check className="hidden h-3.5 w-3.5 shrink-0 sm:inline" />}
                 </button>
               );
             })}
           </div>
         </div>
 
-        <div className="rounded-xl bg-[#F8FAFC] p-2.5">
-          <p className="pb-1.5 text-[10.5px] font-bold tracking-wide text-[#94A3B8] uppercase">
-            Pilih satu tanggal{isCustom && from && from === to ? " · aktif" : ""}
+        {/* Monthly Quick Selector */}
+        <div>
+          <p className="mb-1.5 text-[10.5px] font-bold tracking-wider text-[#94A3B8] uppercase sm:px-1.5">
+            Pilih Bulan
           </p>
-          <div className="flex items-center gap-2">
-            <input
-              type="date"
-              aria-label="Pilih satu tanggal"
-              value={from && from === to ? from : ""}
-              max={today}
-              onChange={(e) => {
-                const picked = e.target.value;
-                if (picked) {
-                  setFrom(picked);
-                  setTo(picked);
-                  choose(`CUSTOM:${picked}:${picked}`);
-                }
-              }}
-              className="h-11 min-w-0 flex-1 appearance-none rounded-lg border border-[#DCE3EE] bg-white px-2.5 text-[16px] text-[#0F172A] sm:h-8 sm:appearance-auto sm:text-[12.5px]"
-            />
+          <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:grid sm:max-h-[138px] sm:grid-cols-2 sm:overflow-y-auto sm:px-0">
+            {displayMonths.map((ym) => {
+              const v = `MONTH:${ym}`;
+              const active = draftPreset === v;
+              return (
+                <button
+                  key={ym}
+                  type="button"
+                  onClick={() => chooseImmediate(v)}
+                  className={cn(
+                    "shrink-0 rounded-xl border px-2.5 py-1.5 text-[11.5px] font-semibold transition sm:rounded-lg sm:px-2 sm:py-1 text-center",
+                    active
+                      ? "border-[#007AFF] bg-[#007AFF] text-white shadow-2xs"
+                      : "border-[#E6ECF5] bg-white text-[#334155] hover:border-blue-300 hover:bg-[#F8FAFC]",
+                  )}
+                >
+                  {ym === currentYM ? "Bulan Ini" : formatShortMonthLabel(ym)}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Right / Main Area: Interactive Visual Calendar + Selected Range Footer */}
+      <div className="flex flex-col justify-between">
+        <div>
+          {/* Calendar Month Header */}
+          <div className="mb-2 flex items-center justify-between rounded-xl bg-[#F8FAFC] px-2 py-1.5">
+            <button
+              type="button"
+              onClick={() => shiftMonth(-1)}
+              aria-label="Bulan sebelumnya"
+              className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#E6ECF5] bg-white text-[#334155] shadow-2xs transition hover:bg-slate-50 active:scale-95"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+
+            <div className="text-center">
+              <p className="text-[13px] font-bold text-[#0F172A]">
+                {formatMonthLabel(`${viewYear}-${String(viewMonth + 1).padStart(2, "0")}`)}
+              </p>
+              <p className="text-[10px] font-medium text-[#64748B]">
+                {pickingEnd ? "Ketuk tanggal akhir rentang…" : "Ketuk tanggal awal & akhir"}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              disabled={!canGoNextMonth}
+              onClick={() => shiftMonth(1)}
+              aria-label="Bulan berikutnya"
+              className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#E6ECF5] bg-white text-[#334155] shadow-2xs transition hover:bg-slate-50 active:scale-95 disabled:opacity-35"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+
+          {/* Weekday Headers */}
+          <div className="grid grid-cols-7 text-center text-[10.5px] font-semibold text-[#94A3B8]">
+            {WEEKDAYS.map((wd) => (
+              <span key={wd} className="py-1">
+                {wd}
+              </span>
+            ))}
+          </div>
+
+          {/* Interactive 7-Col Day Grid */}
+          <div
+            className="mt-0.5 grid grid-cols-7 gap-y-1"
+            onMouseLeave={() => setHoverDate(null)}
+          >
+            {calendarCells.map((cell) => {
+              const isStart = Boolean(previewStart && cell.key === previewStart);
+              const isEnd = Boolean(previewEnd && cell.key === previewEnd);
+              const inRange = Boolean(
+                previewStart &&
+                  previewEnd &&
+                  cell.key > previewStart &&
+                  cell.key < previewEnd,
+              );
+              const isSingle = isStart && isEnd;
+
+              return (
+                <div
+                  key={cell.key}
+                  className={cn(
+                    "relative flex h-9 items-center justify-center sm:h-8.5",
+                    inRange && "bg-[#E6F2FF]",
+                    isStart && !isSingle && "rounded-l-xl bg-gradient-to-r from-transparent via-[#E6F2FF] to-[#E6F2FF]",
+                    isEnd && !isSingle && "rounded-r-xl bg-gradient-to-l from-transparent via-[#E6F2FF] to-[#E6F2FF]",
+                  )}
+                >
+                  <button
+                    type="button"
+                    disabled={cell.disabled}
+                    onMouseEnter={() => pickingEnd && setHoverDate(cell.key)}
+                    onClick={() => handleDayClick(cell.key)}
+                    className={cn(
+                      "relative z-10 flex h-8.5 w-8.5 items-center justify-center rounded-xl text-[12.5px] font-semibold tabular-nums transition sm:h-8 sm:w-8 sm:text-[12px]",
+                      cell.disabled && "cursor-not-allowed opacity-30",
+                      isStart || isEnd
+                        ? "bg-[#007AFF] font-bold text-white shadow-[0_2px_8px_rgba(0,122,255,0.35)]"
+                        : inRange
+                          ? "text-[#0051D5] hover:bg-[#CCE4FF]/60"
+                          : cell.inMonth
+                            ? "text-[#0F172A] hover:bg-slate-100"
+                            : "text-[#94A3B8] hover:bg-slate-50",
+                      cell.isToday && !isStart && !isEnd && "ring-1.5 ring-[#007AFF]/60 font-bold text-[#007AFF]",
+                    )}
+                  >
+                    {cell.day}
+                  </button>
+                </div>
+              );
+            })}
           </div>
         </div>
 
-        <div className="rounded-xl bg-[#F8FAFC] p-2.5">
-          <p className="pb-1.5 text-[10.5px] font-bold tracking-wide text-[#94A3B8] uppercase">
-            Rentang kustom{isCustom && from !== to ? " · aktif" : ""}
-          </p>
-          <div className="grid grid-cols-2 items-end gap-2 sm:flex sm:flex-wrap">
-            <label className="min-w-0 text-[12px] font-semibold sm:text-[11px] text-[#64748B]">
-              Dari
-              <input
-                type="date"
-                value={from}
-                max={to || today}
-                onChange={(e) => setFrom(e.target.value)}
-                className="mt-0.5 block h-11 w-full min-w-0 appearance-none rounded-lg border border-[#DCE3EE] bg-white px-2 text-[16px] text-[#0F172A] sm:h-8 sm:w-auto sm:appearance-auto sm:text-[12.5px]"
-              />
-            </label>
-            <label className="min-w-0 text-[12px] font-semibold sm:text-[11px] text-[#64748B]">
-              Sampai
-              <input
-                type="date"
-                value={to}
-                min={from || undefined}
-                max={today}
-                onChange={(e) => setTo(e.target.value)}
-                className="mt-0.5 block h-11 w-full min-w-0 appearance-none rounded-lg border border-[#DCE3EE] bg-white px-2 text-[16px] text-[#0F172A] sm:h-8 sm:w-auto sm:appearance-auto sm:text-[12.5px]"
-              />
-            </label>
+        {/* Selected Range Summary & Apply Bar */}
+        <div className="mt-3 flex flex-col gap-2 border-t border-[#EEF2F7] pt-3">
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-[#EEF2F7] bg-[#F8FAFC] px-3 py-2 text-[11.5px]">
+            <div className="min-w-0">
+              <span className="block text-[10px] font-semibold tracking-wide text-[#94A3B8] uppercase">
+                Rentang Terpilih
+              </span>
+              <span className="block truncate font-semibold text-[#0F172A]">
+                {customValid
+                  ? from === to
+                    ? `${formatDayLabel(from)} (1 hari)`
+                    : `${formatDayLabel(from, from.slice(0, 4) !== to.slice(0, 4))} – ${formatDayLabel(to)} (${selectedDaysCount} hari)`
+                  : draftPreset === "ALL"
+                    ? "Semua Waktu"
+                    : "Pilih tanggal pada kalender"}
+              </span>
+            </div>
+            {(from || to) && (
+              <button
+                type="button"
+                title="Reset ke 30 Hari Terakhir"
+                onClick={() => chooseImmediate("LAST_30_DAYS")}
+                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#E6ECF5] bg-white text-[#64748B] hover:text-[#0F172A]"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center justify-end gap-2">
             <button
               type="button"
-              disabled={!customValid}
-              onClick={() => choose(`CUSTOM:${from}:${to}`)}
-              className="col-span-2 h-11 rounded-lg bg-[#007AFF] px-3 text-[14px] sm:h-8 sm:text-[12px] font-semibold text-white hover:bg-[#0062CC] disabled:opacity-40"
+              onClick={() => setOpen(false)}
+              className="h-9 flex-1 rounded-xl border border-[#E2E8F0] bg-white px-3 text-[12.5px] font-semibold text-[#475569] transition hover:bg-slate-50 sm:h-8 sm:flex-none sm:text-[12px]"
             >
-              Terapkan
+              Batal
+            </button>
+            <button
+              type="button"
+              disabled={!customValid && draftPreset !== "ALL"}
+              onClick={() => {
+                if (draftPreset.startsWith("CUSTOM:") && customValid) {
+                  chooseImmediate(`CUSTOM:${from}:${to}`);
+                } else if (customValid) {
+                  chooseImmediate(draftPreset);
+                } else if (draftPreset === "ALL") {
+                  chooseImmediate("ALL");
+                }
+              }}
+              className="h-9 flex-[1.4] rounded-xl bg-[#007AFF] px-4 text-[12.5px] font-semibold text-white shadow-[0_2px_8px_rgba(0,122,255,0.28)] transition hover:bg-[#0062CC] disabled:opacity-40 sm:h-8 sm:flex-none sm:text-[12px]"
+            >
+              Terapkan Tanggal
             </button>
           </div>
         </div>
@@ -321,54 +604,82 @@ export function DateRangeSelect({
 
   return (
     <div ref={boxRef} className={cn("relative", className)}>
-      <button
-        type="button"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-        className={cn(
-          "inline-flex h-9 items-center gap-2 rounded-xl border bg-white px-3 text-[12.5px] font-semibold text-[#0F172A] transition",
-          open ? "border-[#007AFF] ring-2 ring-[#007AFF]/15" : "border-[#DCE3EE] hover:bg-[#F8FAFC]",
-        )}
-      >
-        <CalendarDays className="h-4 w-4 text-[#007AFF]" />
-        <span className="whitespace-nowrap">{dateRangeLabel(value)}</span>
-        <ChevronDown className={cn("h-3.5 w-3.5 text-[#94A3B8] transition", open && "rotate-180")} />
-      </button>
+      {renderTrigger ? (
+        renderTrigger({
+          open,
+          toggle: () => setOpen((o) => !o),
+          label: dateRangeLabel(value, now),
+        })
+      ) : (
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={() => setOpen((o) => !o)}
+          className={cn(
+            "group inline-flex h-9 items-center justify-between gap-2 rounded-xl border bg-white px-2.5 text-[12.5px] font-semibold text-[#0F172A] shadow-2xs transition",
+            open
+              ? "border-[#007AFF] ring-3 ring-[#007AFF]/12"
+              : "border-[#DCE3EE] hover:border-blue-300 hover:bg-[#FAFCFF]",
+          )}
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#E6F2FF] text-[#007AFF] transition group-hover:bg-[#007AFF] group-hover:text-white">
+              <CalendarDays className="h-3.5 w-3.5" />
+            </span>
+            <span className="truncate whitespace-nowrap">{dateRangeLabel(value, now)}</span>
+            {boundsHint && (
+              <span className="hidden rounded-md bg-slate-100 px-1.5 py-0.5 text-[10.5px] font-medium text-[#64748B] md:inline">
+                {boundsHint}
+              </span>
+            )}
+          </span>
+          <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 text-[#94A3B8] transition", open && "rotate-180 text-[#007AFF]")} />
+        </button>
+      )}
 
-      {open && !sheet && (
+      {open && !useSheet && (
         <div
           ref={panelRef}
           role="dialog"
           aria-label="Pilih rentang waktu"
           className={cn(
-            "absolute top-full z-40 mt-1.5 w-[min(560px,calc(100vw-32px))] rounded-2xl border border-[#E2E8F0] bg-white p-3 shadow-xl",
+            "absolute top-full z-40 mt-2 w-[min(540px,calc(100vw-32px))] rounded-2xl border border-[#E2E8F0] bg-white p-3.5 shadow-[0_18px_48px_rgba(15,23,42,0.14)]",
             align === "start" ? "left-0" : "right-0",
           )}
         >
           {panel}
         </div>
       )}
+
       {open &&
-        sheet &&
+        useSheet &&
         createPortal(
-          <div className="fixed inset-0 z-[130] flex items-end bg-slate-950/45">
+          <div
+            className="fixed inset-0 z-[130] flex items-end bg-slate-950/40 backdrop-blur-[2px]"
+            onClick={() => setOpen(false)}
+          >
             <div
               ref={panelRef}
               role="dialog"
               aria-modal="true"
               aria-label="Pilih rentang waktu"
-              className="max-h-[88dvh] w-full overflow-y-auto overscroll-contain rounded-t-3xl bg-white px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+              className="max-h-[90dvh] w-full overflow-y-auto overscroll-contain rounded-t-3xl border-t border-white/60 bg-white px-4 pt-2.5 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl"
             >
-              <div className="mb-2 flex items-center justify-between">
-                <p className="text-[15px] font-bold text-[#0F172A]">Pilih tanggal</p>
+              <div className="mx-auto mb-2.5 h-1.5 w-10 rounded-full bg-slate-200" aria-hidden="true" />
+              <div className="mb-3 flex items-center justify-between">
+                <div>
+                  <p className="text-[15px] font-bold text-[#0F172A]">Pilih Periode Tanggal</p>
+                  <p className="text-[11.5px] text-[#64748B]">Pilih rentang cepat atau ketuk kalender</p>
+                </div>
                 <button
                   type="button"
                   onClick={() => setOpen(false)}
                   aria-label="Tutup pilihan tanggal"
-                  className="-mr-2 flex h-11 w-11 items-center justify-center rounded-xl text-[#64748B]"
+                  className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#E6ECF5] bg-[#F8FAFC] text-[#64748B] hover:text-[#0F172A]"
                 >
-                  <X className="h-5 w-5" />
+                  <X className="h-4 w-4" />
                 </button>
               </div>
               {panel}

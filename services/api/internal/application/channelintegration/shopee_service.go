@@ -125,6 +125,10 @@ func (s *Service) resolveSellerConfig(ctx context.Context, sellerID string) (sho
 	baseProv := s.provider
 	s.mu.RUnlock()
 
+	if baseCfg.Disabled {
+		return baseCfg, nil, "DISABLED", SellerPartnerConfig{}, nil
+	}
+
 	if s.repo != nil && strings.TrimSpace(sellerID) != "" {
 		dbCfg, found, err := s.repo.GetPartnerConfig(ctx, sellerID)
 		if err != nil && !errors.Is(err, ErrCredentialStoreDisabled) {

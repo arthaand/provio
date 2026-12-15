@@ -239,6 +239,7 @@ func main() {
 		if redisLim != nil {
 			financeMod.SetCache(redisLim)
 		}
+		financeMod.WarmFinancialOverviewAsync()
 		commerceMod = commerce.New(pool)
 		mpAuth := postgres.NewMarketplaceAuthStore(pool, credStore)
 		syncHubSvc = synchub.NewService(
@@ -754,6 +755,8 @@ func buildChannelIntegration(logger *slog.Logger, pool *pgxpool.Pool) (*channeli
 			"env", shopeeCfg.Environment,
 			"base_url", shopeeCfg.ActiveBaseURL(),
 			"callback_url", shopeeCfg.CallbackURL)
+	} else if shopeeCfg.Disabled {
+		logger.Info("Shopee Open Platform integration disabled by environment (SHOPEE_ENABLED=false)")
 	} else {
 		logger.Info("Shopee Open Platform partner credentials not yet set; configuration inspectable, OAuth awaits SHOPEE_PARTNER_ID & SHOPEE_PARTNER_KEY")
 	}
