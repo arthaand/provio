@@ -607,6 +607,37 @@ func (m *Module) GetCashFlowOverview(ctx context.Context, sc Scope, fromStr, toS
 		}
 	}
 
+	// (vi) Cash / CBD Purchase Orders (paid upfront -> Operating Cash Outflow: Inventory Purchases)
+	poCashRows, err := m.pool.Query(ctx, `
+		SELECT po.id::text, po.po_number, COALESCE(s.name, 'Supplier'),
+		       TO_CHAR(po.order_date, 'YYYY-MM-DD'), po.total_amount::float8
+		FROM procure.purchase_orders po
+		JOIN procure.suppliers s ON s.id = po.supplier_id
+		WHERE po.merchant_id = $1::uuid
+		  AND po.status IN ('ORDERED', 'PARTIALLY_RECEIVED', 'COMPLETED')
+		  AND s.payment_terms IN ('CASH', 'CBD')
+		  AND po.total_amount > 0
+		  AND po.order_date >= $2::date
+		ORDER BY po.order_date DESC
+		LIMIT 200
+	`, sc.MerchantID, sixMonthsAgo)
+	if err == nil {
+		defer poCashRows.Close()
+		for poCashRows.Next() {
+			var id, poNum, sup, dt string
+			var amt float64
+			if err := poCashRows.Scan(&id, &poNum, &sup, &dt, &amt); err == nil {
+				resp.Transactions = append(resp.Transactions, CashTransactionItem{
+					ID: "pocash-" + id, TxCode: poNum, TxDate: dt,
+					Direction: "OUTFLOW", ActivityType: "OPERATING", Category: "Inventory Purchases",
+					Description: "PO Cash Lunas: " + poNum + " (" + sup + ")", Counterparty: sup,
+					AccountName: "Purchase Order (Cash)", Amount: math.Round(amt), Currency: "IDR",
+					Status: "POSTED", IsReconciled: true, SourceModule: "PURCHASE_ORDER",
+				})
+			}
+		}
+	}
+
 	// Sort all combined transactions newest first
 	sort.Slice(resp.Transactions, func(i, j int) bool {
 		return resp.Transactions[i].TxDate > resp.Transactions[j].TxDate
@@ -679,8 +710,8 @@ func (m *Module) GetCashFlowOverview(ctx context.Context, sc Scope, fromStr, toS
 		netProfit = finOv.NetOperatingProfit
 	}
 
-	// 4. Integrate Upcoming Payments (next 30 days) from Liability Management
-	var upcomingLiab float64
+	// 4. Integrate Upcoming Payments (next 30 days) from Liability Management + Ongoing Purchase Orders
+	var upcomingLiab, upcomingPO float64
 	_ = m.pool.QueryRow(ctx, `
 		SELECT COALESCE(SUM(outstanding_amount), 0)
 		FROM finance.liabilities
@@ -689,7 +720,24 @@ func (m *Module) GetCashFlowOverview(ctx context.Context, sc Scope, fromStr, toS
 		  AND status NOT IN ('PAID', 'CANCELLED')
 		  AND due_date <= CURRENT_DATE + 30
 	`, sc.MerchantID, storeUUID).Scan(&upcomingLiab)
-	kpis.UpcomingPayments30d = math.Round(upcomingLiab)
+	_ = m.pool.QueryRow(ctx, `
+		SELECT COALESCE(SUM(po.total_amount), 0)
+		FROM procure.purchase_orders po
+		LEFT JOIN procure.suppliers s ON s.id = po.supplier_id
+		WHERE po.merchant_id = $1::uuid
+		  AND po.status IN ('APPROVED', 'ORDERED', 'PARTIALLY_RECEIVED')
+		  AND COALESCE(s.payment_terms, 'NET_30') NOT IN ('CASH', 'CBD')
+		  AND po.total_amount > 0
+		  AND COALESCE(po.expected_delivery_date, po.order_date + 14) <= CURRENT_DATE + 30
+		  AND NOT EXISTS (
+			SELECT 1 FROM finance.liabilities fl
+			WHERE fl.merchant_id = po.merchant_id
+			  AND fl.status <> 'CANCELLED'
+			  AND fl.po_number <> ''
+			  AND LOWER(fl.po_number) = LOWER(po.po_number)
+		  )
+	`, sc.MerchantID).Scan(&upcomingPO)
+	kpis.UpcomingPayments30d = math.Round(upcomingLiab + upcomingPO)
 
 	// 5. Integrate Depreciation (non-cash) for Indirect Method
 	var deprAddBack float64

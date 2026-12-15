@@ -1,6 +1,6 @@
 "use client";
 
-import { Edit3, Eye, FileDown, Loader2, Plus, Truck } from "lucide-react";
+import { AlertTriangle, Edit3, Eye, FileDown, Loader2, Plus, Truck, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -11,7 +11,15 @@ import {
   EnterpriseStatusBadge,
   type TableColumn,
 } from "@/components/enterprise/enterprise-ui";
-import { PO_EDITABLE, PO_RECEIVABLE, usePurchaseOrders, useSuppliers, type PurchaseOrder } from "@/features/purchase/api";
+import {
+  PO_EDITABLE,
+  PO_RECEIVABLE,
+  usePurchaseMutations,
+  usePurchaseOrders,
+  useSuppliers,
+  type PurchaseOrder,
+  type PurchaseOrderAction,
+} from "@/features/purchase/api";
 import { downloadPurchaseOrderPDF } from "@/features/purchase/po-pdf";
 import { ReplenishmentRequestsPanel } from "@/features/purchase/replenishment-requests-panel";
 import { ErrorBanner, ProductThumb } from "@/features/purchase/ui";
@@ -41,13 +49,47 @@ export function PurchaseOrderListView() {
   const { activeStore, visibleStores, canViewAllStores, selectedStoreScope } = useSellerStores();
   const ordersQuery = usePurchaseOrders();
   const suppliersQuery = useSuppliers();
+  const mutations = usePurchaseMutations();
   const [statusTab, setStatusTab] = useState<string>("ALL");
+  const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<PurchaseOrder | null>(null);
+  const [cancelReason, setCancelReason] = useState("");
   const supplierById = useMemo(
     () => new Map((suppliersQuery.data ?? []).map((s) => [s.id, s])),
     [suppliersQuery.data],
   );
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [pdfError, setPdfError] = useState<string | null>(null);
+
+  async function runStatusAction(po: PurchaseOrder, action: PurchaseOrderAction, note = "") {
+    setUpdatingStatusId(po.id);
+    setPdfError(null);
+    try {
+      const updated = await mutations.purchaseOrderAction(po.id, action, note);
+      setNotice(`Status PO ${updated.poNumber} berhasil diubah ke ${updated.status.replaceAll("_", " ")}.`);
+      setCancelTarget(null);
+      setCancelReason("");
+    } catch (err) {
+      setPdfError(`Gagal mengubah status ${po.poNumber}: ${errorMessage(err)}`);
+    } finally {
+      setUpdatingStatusId((cur) => (cur === po.id ? null : cur));
+    }
+  }
+
+  async function handleStatusChange(po: PurchaseOrder, targetStatus: string) {
+    if (!targetStatus || targetStatus === po.status) return;
+    if (targetStatus === "CANCELLED") {
+      setCancelTarget(po);
+      setCancelReason("");
+      return;
+    }
+    let action: PurchaseOrderAction | null = null;
+    if (targetStatus === "PENDING_APPROVAL") action = "SUBMIT";
+    else if (targetStatus === "APPROVED") action = "APPROVE";
+    else if (targetStatus === "ORDERED") action = "ORDER";
+    if (!action) return;
+    await runStatusAction(po, action);
+  }
 
   async function handleDownloadPDF(po: PurchaseOrder) {
     setDownloadingId(po.id);
@@ -221,7 +263,41 @@ export function PurchaseOrderListView() {
       header: "Status",
       sortValue: (r) => r.status,
       csvValue: (r) => r.status,
-      render: (r) => <EnterpriseStatusBadge status={r.status} />,
+      render: (r) => {
+        const nextStatuses: Array<{ value: string; label: string }> = [];
+        if (r.status === "DRAFT") {
+          nextStatuses.push({ value: "PENDING_APPROVAL", label: "Pending Approval" }, { value: "CANCELLED", label: "Cancelled" });
+        } else if (r.status === "PENDING_APPROVAL") {
+          nextStatuses.push({ value: "APPROVED", label: "Approved" }, { value: "CANCELLED", label: "Cancelled" });
+        } else if (r.status === "APPROVED") {
+          nextStatuses.push({ value: "ORDERED", label: "Ordered" }, { value: "CANCELLED", label: "Cancelled" });
+        } else if (r.status === "ORDERED") {
+          nextStatuses.push({ value: "CANCELLED", label: "Cancelled" });
+        }
+        if (!canWrite || nextStatuses.length === 0) {
+          return <EnterpriseStatusBadge status={r.status} />;
+        }
+        const currentLabel = STATUS_OPTIONS.find((s) => s.value === r.status)?.label ?? r.status;
+        return (
+          <div className="inline-flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+            <select
+              value={r.status}
+              disabled={updatingStatusId === r.id}
+              onChange={(e) => void handleStatusChange(r, e.target.value)}
+              aria-label={`Ubah status ${r.poNumber}`}
+              className="rounded-lg border border-[#DCE3EE] bg-white px-2 py-1 text-[11.5px] font-semibold text-[#0F172A] focus:border-[#007AFF] focus:outline-none disabled:opacity-60"
+            >
+              <option value={r.status}>{currentLabel}</option>
+              {nextStatuses.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  → {opt.label}
+                </option>
+              ))}
+            </select>
+            {updatingStatusId === r.id && <Loader2 className="h-3.5 w-3.5 animate-spin text-[#007AFF]" />}
+          </div>
+        );
+      },
     },
     {
       key: "actions",
@@ -370,6 +446,108 @@ export function PurchaseOrderListView() {
         exportFilename="sentrix-purchase-orders.csv"
         onRowClick={(r) => router.push(`/purchase/orders/${r.id}`)}
       />
+
+      {cancelTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-[2px]"
+          onClick={() => {
+            if (updatingStatusId !== cancelTarget.id) setCancelTarget(null);
+          }}
+        >
+          <div
+            className="w-full max-w-md overflow-hidden rounded-2xl border border-[#E6ECF5] bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-[#F1F5F9] px-5 py-4">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
+                  <AlertTriangle className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-[15px] font-bold text-[#0F172A]">Batalkan Purchase Order</h3>
+                  <p className="font-mono text-[12px] font-semibold text-rose-600">{cancelTarget.poNumber}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={updatingStatusId === cancelTarget.id}
+                onClick={() => setCancelTarget(null)}
+                className="rounded-lg p-1 text-[#94A3B8] hover:bg-[#F1F5F9] hover:text-[#475569]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-4 px-5 py-4">
+              <div className="rounded-xl border border-[#E6ECF5] bg-[#F8FAFC] p-3 text-[12px]">
+                <div className="flex items-center justify-between">
+                  <span className="text-[#64748B]">Supplier</span>
+                  <span className="font-semibold text-[#0F172A]">{cancelTarget.supplierName}</span>
+                </div>
+                <div className="mt-1 flex items-center justify-between">
+                  <span className="text-[#64748B]">Total PO</span>
+                  <span className="font-bold text-[#0F172A]">{formatIDR(cancelTarget.totalAmount)}</span>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-[12px] font-semibold text-[#334155]">Alasan Pembatalan</label>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    "Salah input qty / SKU",
+                    "Supplier kehabisan stok",
+                    "Ganti supplier",
+                    "Harga berubah",
+                    "Duplikat PO",
+                  ].map((chip) => (
+                    <button
+                      key={chip}
+                      type="button"
+                      onClick={() => setCancelReason(chip)}
+                      className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+                        cancelReason === chip
+                          ? "border-rose-300 bg-rose-50 text-rose-700"
+                          : "border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F8FAFC]"
+                      }`}
+                    >
+                      {chip}
+                    </button>
+                  ))}
+                </div>
+                <textarea
+                  rows={3}
+                  value={cancelReason}
+                  onChange={(e) => setCancelReason(e.target.value)}
+                  placeholder="Tulis alasan pembatalan PO..."
+                  className="w-full rounded-xl border border-[#DCE3EE] px-3 py-2 text-[12.5px] text-[#0F172A] placeholder:text-[#94A3B8] focus:border-rose-400 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 border-t border-[#F1F5F9] bg-[#F8FAFC] px-5 py-3">
+              <button
+                type="button"
+                disabled={updatingStatusId === cancelTarget.id}
+                onClick={() => setCancelTarget(null)}
+                className="rounded-xl border border-[#DCE3EE] bg-white px-4 py-2 text-[12.5px] font-semibold text-[#475569] hover:bg-[#F1F5F9]"
+              >
+                Kembali
+              </button>
+              <button
+                type="button"
+                disabled={updatingStatusId === cancelTarget.id}
+                onClick={() =>
+                  void runStatusAction(cancelTarget, "CANCEL", cancelReason.trim() || "Dibatalkan oleh pengguna")
+                }
+                className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-[12.5px] font-semibold text-white shadow-xs hover:bg-rose-700 disabled:opacity-60"
+              >
+                {updatingStatusId === cancelTarget.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Ya, Batalkan PO
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

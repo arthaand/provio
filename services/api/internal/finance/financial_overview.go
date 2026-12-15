@@ -262,7 +262,7 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 		`, sc.MerchantID, storeUUID).Scan(&invValue)
 	}()
 
-	// 4. Liabilities Summary (single aggregate SQL query)
+	// 4. Liabilities Summary + Ongoing Purchase Orders (anti-duplication by po_number)
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
@@ -277,6 +277,31 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 			  AND status NOT IN ('PAID', 'CANCELLED')
 			  AND ($2 = '' OR seller_store_id::text = $2)
 		`, sc.MerchantID, storeUUID).Scan(&curLiab, &nonCurLiab, &overdueLiab, &overdueCnt)
+
+		var poCur, poOverdue float64
+		var poOverdueCnt int
+		_ = m.pool.QueryRow(ctx, `
+			SELECT
+				COALESCE(SUM(po.total_amount), 0),
+				COALESCE(SUM(po.total_amount) FILTER (WHERE po.expected_delivery_date < CURRENT_DATE), 0),
+				COUNT(*) FILTER (WHERE po.expected_delivery_date < CURRENT_DATE)
+			FROM procure.purchase_orders po
+			LEFT JOIN procure.suppliers s ON s.id = po.supplier_id
+			WHERE po.merchant_id = $1::uuid
+			  AND po.status IN ('APPROVED', 'ORDERED', 'PARTIALLY_RECEIVED')
+			  AND COALESCE(s.payment_terms, 'NET_30') NOT IN ('CASH', 'CBD')
+			  AND po.total_amount > 0
+			  AND NOT EXISTS (
+				SELECT 1 FROM finance.liabilities fl
+				WHERE fl.merchant_id = po.merchant_id
+				  AND fl.status <> 'CANCELLED'
+				  AND fl.po_number <> ''
+				  AND LOWER(fl.po_number) = LOWER(po.po_number)
+			  )
+		`, sc.MerchantID).Scan(&poCur, &poOverdue, &poOverdueCnt)
+		curLiab += poCur
+		overdueLiab += poOverdue
+		overdueCnt += poOverdueCnt
 	}()
 
 	// 5. Retained Earnings (single SUM query)
@@ -523,6 +548,33 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 			}
 		}
 
+		// PO Cash / CBD (paid upfront -> Operating Cash Outflow: Inventory Purchases)
+		if pcRows, err := m.pool.Query(ctx, `
+			SELECT TO_CHAR(po.order_date, 'YYYY-MM'), COALESCE(SUM(po.total_amount), 0)::float8,
+			       COALESCE(SUM(po.total_amount) FILTER (WHERE po.order_date BETWEEN $3::date AND $4::date), 0)::float8
+			FROM procure.purchase_orders po
+			JOIN procure.suppliers s ON s.id = po.supplier_id
+			WHERE po.merchant_id = $1::uuid
+			  AND po.status IN ('ORDERED', 'PARTIALLY_RECEIVED', 'COMPLETED')
+			  AND s.payment_terms IN ('CASH', 'CBD')
+			  AND po.total_amount > 0
+			  AND po.order_date >= $2::date
+			GROUP BY 1
+		`, sc.MerchantID, sixMoAgo, from, to); err == nil {
+			defer pcRows.Close()
+			for pcRows.Next() {
+				var ym string
+				var amt, pAmt float64
+				if err := pcRows.Scan(&ym, &amt, &pAmt); err == nil {
+					if pt, ok := mMap[ym]; ok {
+						pt.Outflow += amt
+					}
+					cashOutflow += pAmt
+					opCF -= pAmt
+				}
+			}
+		}
+
 		runningPos := totalCashBank
 		cashMonthlyTrend = make([]CashFlowTrendPoint, 0, 6)
 		for i := 5; i >= 0; i-- {
@@ -588,6 +640,18 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 				       amount::float8 AS amt, 'Profit Distribution' AS acct, status AS st
 				FROM finance.profit_distributions
 				WHERE merchant_id = $1::uuid AND status = 'PAID'
+				UNION ALL
+				SELECT po.po_number AS id,
+				       TO_CHAR(po.order_date, 'YYYY-MM-DD') AS dt,
+				       'PO Cash Lunas: ' || po.po_number || ' (' || COALESCE(s.name, 'Supplier') || ')' AS descr,
+				       'Inventory Purchases' AS cat, 'EXPENSE' AS typ,
+				       po.total_amount::float8 AS amt, 'Purchase Order (Cash)' AS acct, po.status AS st
+				FROM procure.purchase_orders po
+				JOIN procure.suppliers s ON s.id = po.supplier_id
+				WHERE po.merchant_id = $1::uuid
+				  AND po.status IN ('ORDERED', 'PARTIALLY_RECEIVED', 'COMPLETED')
+				  AND s.payment_terms IN ('CASH', 'CBD')
+				  AND po.total_amount > 0
 			) u
 			ORDER BY dt DESC
 			LIMIT 50

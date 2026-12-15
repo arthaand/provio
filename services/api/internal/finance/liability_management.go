@@ -46,6 +46,7 @@ type LiabilityItem struct {
 	Status             string  `json:"status"`
 	DaysOverdue        int     `json:"days_overdue"`
 	AgingBucket        string  `json:"aging_bucket"`
+	IsSynced           bool    `json:"is_synced"`
 	CreatedAt          string  `json:"created_at"`
 }
 
@@ -392,6 +393,108 @@ func (m *Module) GetLiabilityOverview(ctx context.Context, sc Scope, from, to st
 		}
 
 		resp.Liabilities = append(resp.Liabilities, l)
+	}
+
+	// 1b. Auto-sync ongoing Purchase Orders (APPROVED, ORDERED, PARTIALLY_RECEIVED) not yet recorded in finance.liabilities
+	if poRows, err := m.pool.Query(ctx, `
+		SELECT
+			po.id::text, po.po_number, COALESCE(s.name, 'Supplier'),
+			TO_CHAR(po.order_date, 'YYYY-MM-DD'),
+			TO_CHAR(COALESCE(po.expected_delivery_date, po.order_date + 14), 'YYYY-MM-DD'),
+			po.total_amount::float8, po.status, po.created_at
+		FROM procure.purchase_orders po
+		LEFT JOIN procure.suppliers s ON s.id = po.supplier_id
+		WHERE po.merchant_id = $1::uuid
+		  AND po.status IN ('APPROVED', 'ORDERED', 'PARTIALLY_RECEIVED')
+		  AND COALESCE(s.payment_terms, 'NET_30') NOT IN ('CASH', 'CBD')
+		  AND po.total_amount > 0
+		  AND NOT EXISTS (
+			SELECT 1 FROM finance.liabilities fl
+			WHERE fl.merchant_id = po.merchant_id
+			  AND fl.status <> 'CANCELLED'
+			  AND fl.po_number <> ''
+			  AND LOWER(fl.po_number) = LOWER(po.po_number)
+		  )
+		ORDER BY po.expected_delivery_date ASC, po.created_at DESC
+		LIMIT 200
+	`, sc.MerchantID); err == nil {
+		defer poRows.Close()
+		for poRows.Next() {
+			var poID, poNum, supName, ordDate, expDate, poStatus string
+			var totAmt float64
+			var createdAt time.Time
+			if err := poRows.Scan(&poID, &poNum, &supName, &ordDate, &expDate, &totAmt, &poStatus, &createdAt); err != nil {
+				continue
+			}
+			l := LiabilityItem{
+				ID:                "po-" + poID,
+				LiabilityCode:     poNum,
+				LiabilityClass:    "CURRENT",
+				LiabilityType:     "AP",
+				Category:          "Purchase Order (" + poStatus + ")",
+				Name:              "PO " + poNum + " — " + supName,
+				CreditorName:      supName,
+				PONumber:          poNum,
+				IssueDate:         ordDate,
+				DueDate:           expDate,
+				OriginalAmount:    math.Round(totAmt),
+				PaidAmount:        0,
+				OutstandingAmount: math.Round(totAmt),
+				InterestMethod:    "NONE",
+				Priority:          "HIGH",
+				Status:            "APPROVED",
+				IsSynced:          true,
+				CreatedAt:         createdAt.UTC().Format(time.RFC3339),
+			}
+			if dueT, err := time.Parse("2006-01-02", l.DueDate); err == nil {
+				daysDiff := int(today.Sub(dueT).Hours() / 24)
+				if daysDiff > 0 {
+					l.DaysOverdue = daysDiff
+					l.Status = "OVERDUE"
+				}
+				l.AgingBucket = agingBucketForDays(l.DaysOverdue)
+
+				kpis.ActiveCount++
+				kpis.TotalLiabilities += l.OriginalAmount
+				kpis.TotalOutstandingDebt += l.OutstandingAmount
+				kpis.CurrentLiabilities += l.OutstandingAmount
+				if l.DaysOverdue > 0 {
+					kpis.OverdueLiabilities += l.OutstandingAmount
+					kpis.OverdueCount++
+				}
+				if !dueT.After(upcomingCutoff) && l.DaysOverdue <= 0 {
+					kpis.UpcomingPayments += l.OutstandingAmount
+					kpis.DueSoonCount++
+				}
+				if nextDue == "" || (!dueT.Before(today) && (nextDue == "" || l.DueDate < nextDue)) {
+					nextDue = l.DueDate
+				}
+				if _, ok := compMap["AP"]; !ok {
+					compMap["AP"] = &LiabilityChartPoint{Label: "AP"}
+				}
+				compMap["AP"].Value += l.OutstandingAmount
+				compMap["AP"].Count++
+
+				agingMap[l.AgingBucket].Value += l.OutstandingAmount
+				agingMap[l.AgingBucket].Count++
+
+				daysUntil := int(dueT.Sub(today).Hours() / 24)
+				mBucket := ">12 Bulan"
+				switch {
+				case daysUntil < 0:
+					mBucket = "Overdue"
+				case daysUntil <= 30:
+					mBucket = "0-30 Hari"
+				case daysUntil <= 90:
+					mBucket = "31-90 Hari"
+				case daysUntil <= 365:
+					mBucket = "3-12 Bulan"
+				}
+				maturityMap[mBucket].Value += l.OutstandingAmount
+				maturityMap[mBucket].Count++
+			}
+			resp.Liabilities = append(resp.Liabilities, l)
+		}
 	}
 	kpis.NextPaymentDue = nextDue
 

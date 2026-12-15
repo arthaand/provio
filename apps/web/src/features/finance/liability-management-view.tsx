@@ -83,6 +83,7 @@ type LiabilityItem = {
   status: string;
   days_overdue: number;
   aging_bucket: string;
+  is_synced?: boolean;
 };
 
 type InstallmentItem = {
@@ -405,7 +406,7 @@ export function LiabilityManagementView() {
   });
 
   const liabilities = data?.liabilities ?? [];
-  const activeLiabilities = useMemo(() => liabilities.filter((l) => l.status !== "PAID" && l.status !== "CANCELLED"), [liabilities]);
+  const activeLiabilities = useMemo(() => liabilities.filter((l) => !l.is_synced && l.status !== "PAID" && l.status !== "CANCELLED"), [liabilities]);
   const apItems = useMemo(() => liabilities.filter((l) => l.liability_type === "AP"), [liabilities]);
   const shortTermItems = useMemo(() => liabilities.filter((l) => l.liability_class === "CURRENT"), [liabilities]);
   const longTermItems = useMemo(() => liabilities.filter((l) => l.liability_class === "NON_CURRENT"), [liabilities]);
@@ -1176,9 +1177,16 @@ function LiabilityTable({
                 <td className="py-2.5 pr-3 text-right">{formatIDR(l.original_amount)}</td>
                 <td className="py-2.5 pr-3 text-right text-emerald-700">{formatIDR(l.paid_amount)}</td>
                 <td className="py-2.5 pr-3 text-right font-semibold text-[#0F172A]">{formatIDR(l.outstanding_amount)}</td>
-                <td className="py-2.5 pr-3"><StatusBadge status={l.status} /></td>
+                <td className="py-2.5 pr-3">
+                  <StatusBadge status={l.status} />
+                  {l.is_synced && (
+                    <span className="ml-1.5 rounded-full bg-blue-50 px-1.5 py-0.5 text-[10px] font-medium text-[#2563EB]">
+                      Synced PO
+                    </span>
+                  )}
+                </td>
                 <td className="py-2.5 text-right space-x-1.5">
-                  {l.status !== "PAID" && l.status !== "CANCELLED" && (
+                  {!l.is_synced && l.status !== "PAID" && l.status !== "CANCELLED" && (
                     <button
                       type="button"
                       onClick={() => onPay(l)}
@@ -1187,7 +1195,7 @@ function LiabilityTable({
                       Bayar
                     </button>
                   )}
-                  {l.paid_amount === 0 && l.status !== "CANCELLED" && (
+                  {!l.is_synced && l.paid_amount === 0 && l.status !== "CANCELLED" && (
                     <button
                       type="button"
                       onClick={() => onCancel(l.id)}
