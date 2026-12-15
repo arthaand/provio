@@ -1,13 +1,14 @@
 "use client";
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BadgePercent, Gift, Layers, Lightbulb, Loader2, PackagePlus, Pencil, Plus, RefreshCw, Square, Star, Ticket, TrendingUp, Zap, type LucideIcon } from "lucide-react";
+import { BadgePercent, Gift, Layers, Lightbulb, Loader2, PackagePlus, Pencil, Plus, RefreshCw, Sparkles, Square, Star, Ticket, TrendingUp, Zap, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/enterprise/enterprise-ui";
 import { message, Notice, ShopeeShops, type Shop } from "@/features/growth/boost-view";
 import { GrowthShell, useGrowthUI } from "@/features/growth/growth-shell";
 import { PromoEditor } from "@/features/growth/promotion-editor";
+import { SmartCrossSellingPanel } from "@/features/growth/smart-cross-selling-panel";
 import { KINDS, promotionKey, rupiah, when, type Forecast, type Kind, type Overview, type Promotion, type PromoDraft, type Recommendation, type SyncResult } from "@/features/growth/promotions-api";
 import { ProductThumb } from "@/features/purchase/ui";
 import { api } from "@/lib/api/client";
@@ -16,7 +17,7 @@ import { cn, formatNumber } from "@/lib/utils/format";
 
 export const KIND_ICONS: Record<Kind, LucideIcon> = { DISCOUNT: BadgePercent, VOUCHER: Ticket, BUNDLE: Layers, ADD_ON: PackagePlus, TOP_PICKS: Star, FOLLOW_PRIZE: Gift, FLASH_SALE: Zap };
 
-type Tab = "RECOMMENDED" | Kind;
+type Tab = "RECOMMENDED" | "CROSS_SELL" | Kind;
 
 const STATUS: Record<Promotion["status"], { label: string; tone: string }> = {
   RUNNING: { label: "Berjalan", tone: "bg-emerald-100 text-emerald-800" },
@@ -87,7 +88,7 @@ function PromoShop({ shop }: { shop: Shop }) {
     setNotice(null);
     setDraft(next);
   };
-  const kind = tab === "RECOMMENDED" ? null : tab;
+  const kind = tab === "RECOMMENDED" || tab === "CROSS_SELL" ? null : tab;
 
   return (
     <div className="space-y-4">
@@ -116,10 +117,15 @@ function PromoShop({ shop }: { shop: Shop }) {
       </section>
 
       <div role="tablist" aria-label="Jenis promo" className={cn("flex gap-1 overflow-x-auto border-b", isDark ? "border-slate-800" : "border-slate-200")}>
-        {(["RECOMMENDED", ...Object.keys(KINDS)] as Tab[]).map((t) => {
+        {(["RECOMMENDED", "CROSS_SELL", ...Object.keys(KINDS)] as Tab[]).map((t) => {
           const on = t === tab;
-          const Icon = t === "RECOMMENDED" ? Lightbulb : KIND_ICONS[t];
-          const n = t === "RECOMMENDED" ? d.recommendations.length : d.promotions.filter((p) => p.kind === t && active(p)).length;
+          const Icon = t === "RECOMMENDED" ? Lightbulb : t === "CROSS_SELL" ? Sparkles : KIND_ICONS[t];
+          const n =
+            t === "RECOMMENDED"
+              ? d.recommendations.length
+              : t === "CROSS_SELL"
+                ? 0
+                : d.promotions.filter((p) => p.kind === t && active(p)).length;
           return (
             <button
               key={t}
@@ -130,14 +136,16 @@ function PromoShop({ shop }: { shop: Shop }) {
               className={cn("-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2.5 text-[12.5px] font-semibold whitespace-nowrap", on ? "border-[#007AFF] text-[#007AFF]" : cn("border-transparent", isDark ? "text-slate-400 hover:text-white" : "text-slate-600 hover:text-slate-900"))}
             >
               <Icon className="h-3.5 w-3.5" />
-              {t === "RECOMMENDED" ? "Rekomendasi" : KINDS[t].label}
+              {t === "RECOMMENDED" ? "Rekomendasi" : t === "CROSS_SELL" ? "Smart Cross-Selling" : KINDS[t].label}
               {n > 0 && <span className={cn("rounded-full px-1.5 text-[11px] tabular-nums", on ? "bg-[#007AFF]/12" : isDark ? "bg-slate-800" : "bg-slate-100")}>{n}</span>}
             </button>
           );
         })}
       </div>
 
-      {kind === null ? (
+      {tab === "CROSS_SELL" ? (
+        <SmartCrossSellingPanel isDark={isDark} canWrite={canWrite} products={d.products} onCreatePromo={start} />
+      ) : kind === null ? (
         <>
           {d.recommendations.length === 0 ? (
             <p className={cn(card, "px-5 py-10 text-center text-[13px]", muted)}>Belum ada promo yang terbukti menguntungkan dari data toko ini. Lengkapi HPP dan tunggu penjualan lebih banyak.</p>

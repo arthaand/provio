@@ -215,6 +215,7 @@ const SECTIONS: NavSection[] = [
     title: "PROVIO OPSCORE",
     items: [
       { href: "/insight/opscore", label: "OpsCore Overview", icon: Gauge, permission: "integrations:read", exact: true },
+      { href: "/insight/order-performance", label: "Order Health Performance", icon: ShieldAlert, permission: "integrations:read" },
       { href: "/insight/opscore/sla-risk", label: "SLA Risk Alerts", icon: AlertTriangle, permission: "integrations:read" },
       { href: "/insight/opscore/returns", label: "City Return Rate", icon: MapPinned, permission: "integrations:read" },
       { href: "/insight/opscore/processing", label: "Processing Time", icon: Timer, permission: "integrations:read" },

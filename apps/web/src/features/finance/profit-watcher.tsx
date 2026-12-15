@@ -86,7 +86,34 @@ export function ProfitWatcher() {
         // The first look of a day or store only sets the baseline.
         if (prev && prev.key === key && prev.profit !== profit) {
           const delta = profit - prev.profit;
-          const reason = delta < 0 ? profitDropReason(prev.snapshot, snapshot) : undefined;
+          let reason: string | undefined;
+          if (delta < 0) {
+            let topAdProductName = "";
+            if ((snapshot.ad_spend ?? 0) > (prev.snapshot.ad_spend ?? 0)) {
+              try {
+                const pc = await api<{ items?: { product_name?: string; ads?: number }[] }>("/finance/product-costs", {
+                  query: { from: day, to: day },
+                });
+                const top = [...(pc?.items ?? [])]
+                  .filter((x) => (x.ads ?? 0) > 0 && x.product_name)
+                  .sort((a, b) => (b.ads ?? 0) - (a.ads ?? 0))[0];
+                if (top?.product_name) topAdProductName = top.product_name;
+              } catch {
+                /* optional enrichment */
+              }
+            }
+            reason = profitDropReason(prev.snapshot, snapshot, topAdProductName);
+          } else {
+            try {
+              const st = await api<{ items?: { product_names?: string[] }[] }>("/finance/settlements", {
+                query: { from: day, to: day, limit: 3 },
+              });
+              const latestProduct = (st?.items ?? []).find((x) => (x.product_names?.length ?? 0) > 0)?.product_names?.[0];
+              if (latestProduct) reason = latestProduct;
+            } catch {
+              /* optional enrichment */
+            }
+          }
           if (!profitPopupActive() && claimProfitAnnouncement(key, profit)) {
             const msg = profitSoundEnabled()
               ? playProfitSound(delta > 0, delta, { reason })

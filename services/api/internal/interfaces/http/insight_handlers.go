@@ -197,6 +197,35 @@ func (h *insightHandlers) routes(mux *http.ServeMux, read, write, sharedDeadStoc
 		return m.OpsCore.GetStatusDistribution(ctx)
 	})))
 
+	// Order Health Performance (Omnichannel)
+	mux.Handle("GET /api/v1/insight/order-performance", read(func(w http.ResponseWriter, r *http.Request) {
+		p, ok := requirePrincipal(w, r)
+		if !ok {
+			return
+		}
+		q := r.URL.Query()
+		storeID := strings.TrimSpace(q.Get("store_id"))
+		if storeID == "" {
+			storeID = strings.TrimSpace(StoreIDFrom(r.Context()))
+		}
+		res, err := m.GetOrderPerformance(r.Context(), p.MerchantID, insight.OrderPerformanceQuery{
+			From:         q.Get("from"),
+			To:           q.Get("to"),
+			Channel:      q.Get("channel"),
+			StoreID:      storeID,
+			WarehouseID:  q.Get("warehouse_id"),
+			SKU:          q.Get("sku"),
+			OrderStatus:  q.Get("status"),
+			CancelReason: q.Get("cancel_reason"),
+		})
+		if err != nil {
+			h.logger.Error("insight query failed", "endpoint", "order-performance", "err", err)
+			insightError(w, http.StatusInternalServerError, "Gagal memuat Order Health Performance")
+			return
+		}
+		writeJSON(w, http.StatusOK, res)
+	}))
+
 	// RiskGuard
 	mux.Handle("GET /api/v1/insight/riskguard/returns", read(h.cached("riskguard_returns", func(ctx context.Context, _ *http.Request) (any, error) {
 		return m.RiskGuard.GetProductReturnRisk(ctx)

@@ -906,6 +906,14 @@ function ReorderPointBody() {
     () => selectedSkus.reduce((total, sku) => total + (adjustedQuantities[sku.variant_id] ?? 0) * Math.max(0, sku.unit_cost), 0),
     [selectedSkus, adjustedQuantities],
   );
+  const selectedTotalReplenishQty = useMemo(
+    () => selectedSkus.reduce((total, sku) => total + getDefaultReplenishmentQty(sku), 0),
+    [selectedSkus],
+  );
+  const totalAdjustedQty = useMemo(
+    () => selectedSkus.reduce((total, sku) => total + (adjustedQuantities[sku.variant_id] ?? 0), 0),
+    [selectedSkus, adjustedQuantities],
+  );
   const hasManualOverrides = Object.keys(quantityOverrides).length > 0;
   const effectiveBudgetTarget = hasManualOverrides ? adjustedHPP : Math.max(budgetTarget, adjustedHPP);
   const stockoutQtyValues = selectedOutOfStockQtyOneSkus.map((sku) => stockoutSliderQuantities[sku.variant_id] ?? getBudgetInitialQty(sku));
@@ -1328,7 +1336,7 @@ function ReorderPointBody() {
           { label: "SKU dianalisis", value: allSortedSkus.length, note: "Total variasi produk", icon: Boxes, tone: isDark ? "bg-blue-500/10 text-blue-300" : "bg-blue-50 text-blue-600" },
           { label: "Perlu replenishment", value: needReplenishmentIDs.length, note: "Termasuk stok kosong", icon: AlertTriangle, tone: isDark ? "bg-amber-500/10 text-amber-300" : "bg-amber-50 text-amber-600" },
           { label: "Stok habis", value: outOfStockCount, note: "Stok tersedia 0", icon: PackageX, tone: isDark ? "bg-rose-500/10 text-rose-300" : "bg-rose-50 text-rose-600" },
-          { label: "Estimasi HPP pilihan", value: fmtIDR(estimatedSelectedHPP), note: `${selectedSkus.length} SKU dipilih`, icon: Coins, tone: isDark ? "bg-emerald-500/10 text-emerald-300" : "bg-emerald-50 text-emerald-600" },
+          { label: "Estimasi HPP pilihan", value: fmtIDR(estimatedSelectedHPP), note: `${selectedSkus.length} SKU · ${selectedTotalReplenishQty.toLocaleString("id-ID")} unit`, icon: Coins, tone: isDark ? "bg-emerald-500/10 text-emerald-300" : "bg-emerald-50 text-emerald-600" },
         ].map((card) => {
           const Icon = card.icon;
           return (
@@ -1899,8 +1907,10 @@ function ReorderPointBody() {
             <div className="space-y-4 overflow-y-auto px-5 py-4">
               <div className="grid gap-3 sm:grid-cols-3">
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                  <p className="text-[11px] text-slate-500">SKU terpilih</p>
-                  <p className="mt-1 text-sm font-bold tabular-nums text-slate-900">{selectedSkus.length} SKU</p>
+                  <p className="text-[11px] text-slate-500">SKU terpilih &amp; Total Qty</p>
+                  <p className="mt-1 text-sm font-bold tabular-nums text-slate-900">
+                    {selectedSkus.length} SKU · {totalAdjustedQty.toLocaleString("id-ID")} unit
+                  </p>
                 </div>
                 <div className="rounded-xl border border-blue-200 bg-blue-50 p-3">
                   <p className="text-[11px] text-blue-700">Budget target</p>
@@ -2033,6 +2043,20 @@ function ReorderPointBody() {
                         );
                       })}
                     </tbody>
+                    <tfoot className="sticky bottom-0 border-t border-slate-200 bg-slate-50 font-bold text-slate-900">
+                      <tr>
+                        <td className="px-3 py-2">Total ({selectedSkus.length} SKU)</td>
+                        <td className="px-3 py-2 text-right tabular-nums text-slate-600">
+                          {selectedTotalReplenishQty.toLocaleString("id-ID")}
+                        </td>
+                        <td className="px-3 py-2 text-right tabular-nums text-[#007AFF]">
+                          {totalAdjustedQty.toLocaleString("id-ID")} unit
+                        </td>
+                        <td className="px-3 py-2 text-right tabular-nums text-emerald-700">
+                          {fmtIDR(adjustedHPP)}
+                        </td>
+                      </tr>
+                    </tfoot>
                   </table>
                 </div>
               </div>
@@ -2493,7 +2517,7 @@ function ReorderPointBody() {
             </span>
             {selectedSkus.length > 0 && (
               <span className="rounded-full bg-blue-50 px-2.5 py-1 font-bold text-[#007AFF] dark:bg-blue-950/50 dark:text-blue-300">
-                {selectedSkus.length.toLocaleString("id-ID")} dipilih
+                {selectedSkus.length.toLocaleString("id-ID")} SKU · {selectedTotalReplenishQty.toLocaleString("id-ID")} unit
               </span>
             )}
           </div>

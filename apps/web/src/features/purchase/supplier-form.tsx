@@ -43,7 +43,7 @@ const EMPTY: SupplierInput = {
   productCategory: "",
   productLinks: [],
   productLinkDetails: [{ url: "", parentSku: "" }],
-  paymentTerms: "NET_30",
+  paymentTerms: "CASH",
   status: "ACTIVE",
   notes: "",
 };

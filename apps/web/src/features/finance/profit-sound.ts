@@ -40,11 +40,22 @@ export type ProfitSnapshot = {
   posted_expenses_amt?: number;
 };
 
+function shortAdProductName(name?: string): string {
+  const clean = (name ?? "").replace(/\[[^\]]+\]/g, "").replace(/\s+/g, " ").trim();
+  if (!clean) return "";
+  const words = clean.split(" ");
+  return words.length > 5 ? words.slice(0, 5).join(" ") : clean;
+}
+
 /**
  * Explains why operating profit dropped between two snapshots of today's Finance Overview,
- * returning up to the top 2 drivers in Indonesian (e.g. "biaya iklan naik Rp25.000").
+ * returning up to the top 2 drivers in Indonesian (e.g. "biaya iklan produk Lanyard Marvel naik Rp25.000").
  */
-export function profitDropReason(prev?: ProfitSnapshot | null, curr?: ProfitSnapshot | null): string {
+export function profitDropReason(
+  prev?: ProfitSnapshot | null,
+  curr?: ProfitSnapshot | null,
+  topAdProductName?: string,
+): string {
   if (!prev || !curr) return "";
   const refundDiff =
     (curr.refund_total ?? 0) +
@@ -59,8 +70,11 @@ export function profitDropReason(prev?: ProfitSnapshot | null, curr?: ProfitSnap
   const cogsDiff = (curr.cogs ?? 0) - (prev.cogs ?? 0);
   const salesDrop = Math.max(0, (prev.net_sales ?? 0) - (curr.net_sales ?? 0) - Math.max(0, refundDiff));
 
+  const adProd = shortAdProductName(topAdProductName);
+  const adLabel = adProd ? `biaya iklan produk ${adProd} naik` : "biaya iklan naik";
+
   const drivers: { label: string; amount: number }[] = [
-    { label: "biaya iklan naik", amount: adDiff },
+    { label: adLabel, amount: adDiff },
     { label: "ada refund/retur", amount: refundDiff },
     { label: "biaya marketplace bertambah", amount: feeDiff },
     { label: "biaya operasional bertambah", amount: opDiff },
@@ -110,7 +124,13 @@ export function profitMessage(
     choice === RANDOM_MESSAGE
       ? PROFIT_MESSAGES[Math.floor(Math.random() * PROFIT_MESSAGES.length)]
       : (PROFIT_MESSAGES.find((x) => x.id === choice) ?? PROFIT_MESSAGES[0]);
-  return { title: m.title, message: m.message.replaceAll("{amount}", rupiah(delta)) };
+  const hasAmount = m.message.includes("{amount}");
+  const baseBody = hasAmount
+    ? m.message.replaceAll("{amount}", rupiah(delta))
+    : `${m.message} Profit ${rupiah(delta)} masuk.`;
+  const prod = shortAdProductName(reason);
+  const body = prod ? `${baseBody} Dari produk ${prod}.` : baseBody;
+  return { title: m.title, message: body };
 }
 
 /** Spoken text: no emoji, "Rp" read as rupiah. */

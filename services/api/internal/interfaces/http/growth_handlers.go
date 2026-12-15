@@ -38,6 +38,7 @@ func (h *growthHandlers) routes(
 	mux.Handle("POST /api/v1/growth/profit-optimization/apply", write(h.applyOptimization))
 	mux.Handle("POST /api/v1/growth/profit-optimization/target-plan", read(h.generateTargetProfitPlan))
 	mux.Handle("POST /api/v1/growth/profit-optimization/target-plan/apply", write(h.applyTargetProfitPlan))
+	mux.Handle("GET /api/v1/growth/promotions/cross-sell", read(h.smartCrossSelling))
 	mux.Handle("GET /api/v1/growth/approvals", read(h.approvals))
 	mux.Handle("GET /api/v1/growth/approvals/{id}", read(h.approval))
 	mux.Handle("POST /api/v1/growth/approvals/{id}/revalidate", write(h.revalidateApproval))
@@ -253,6 +254,25 @@ func (h *growthHandlers) generateRecommendations(w http.ResponseWriter, r *http.
 		list = filtered
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"recommendations": list})
+}
+
+func (h *growthHandlers) smartCrossSelling(w http.ResponseWriter, r *http.Request) {
+	p, ok := requirePrincipal(w, r)
+	if !ok {
+		return
+	}
+	q := r.URL.Query()
+	days, _ := strconv.Atoi(q.Get("days"))
+	storeID := strings.TrimSpace(q.Get("store_id"))
+	if storeID == "" {
+		storeID = strings.TrimSpace(StoreIDFrom(r.Context()))
+	}
+	res, err := h.m.GetSmartCrossSelling(r.Context(), p.MerchantID, storeID, days)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "growth_error", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
 }
 
 func (h *growthHandlers) generateTargetProfitPlan(w http.ResponseWriter, r *http.Request) {

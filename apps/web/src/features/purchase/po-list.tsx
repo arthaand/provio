@@ -19,7 +19,7 @@ import { errorMessage } from "@/lib/api/client";
 import { useCan } from "@/lib/auth/session";
 import { formatIDR, formatIDRCompact } from "@/lib/enterprise/mock-data";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
-import { formatNumber } from "@/lib/utils/format";
+import { cn, formatNumber } from "@/lib/utils/format";
 
 const STATUS_OPTIONS = [
   { value: "DRAFT", label: "Draft" },
@@ -41,6 +41,7 @@ export function PurchaseOrderListView() {
   const { activeStore, visibleStores, canViewAllStores, selectedStoreScope } = useSellerStores();
   const ordersQuery = usePurchaseOrders();
   const suppliersQuery = useSuppliers();
+  const [statusTab, setStatusTab] = useState<string>("ALL");
   const supplierById = useMemo(
     () => new Map((suppliersQuery.data ?? []).map((s) => [s.id, s])),
     [suppliersQuery.data],
@@ -302,8 +303,45 @@ export function PurchaseOrderListView() {
         <EnterpriseKpiCard label="Nilai PO Aktif" value={formatIDRCompact(activeValue)} tone="emerald" />
       </div>
 
+      {/* Status Tabs */}
+      <div
+        role="tablist"
+        aria-label="Filter status Purchase Order"
+        className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-[#E6ECF5] bg-white p-1.5 shadow-2xs"
+      >
+        {[{ value: "ALL", label: "Semua" }, ...STATUS_OPTIONS].map((tab) => {
+          const active = statusTab === tab.value;
+          const tabCount = tab.value === "ALL" ? orders.length : count(tab.value as PurchaseOrder["status"]);
+          return (
+            <button
+              key={tab.value}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setStatusTab(tab.value)}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12px] font-semibold transition",
+                active
+                  ? "bg-[#007AFF] text-white shadow-2xs"
+                  : "text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]",
+              )}
+            >
+              <span>{tab.label}</span>
+              <span
+                className={cn(
+                  "rounded-full px-1.5 py-0.5 font-mono text-[10.5px] font-bold tabular-nums",
+                  active ? "bg-white/20 text-white" : "bg-[#F1F5F9] text-[#64748B]",
+                )}
+              >
+                {formatNumber(tabCount)}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
       <EnterpriseDataTable
-        data={orders}
+        data={statusTab === "ALL" ? orders : orders.filter((o) => o.status === statusTab)}
         columns={columns}
         getRowId={(r) => r.id}
         isLoading={ordersQuery.isLoading}
@@ -318,12 +356,10 @@ export function PurchaseOrderListView() {
           r.items.some((i) => i.sku.toLowerCase().includes(q) || i.productName.toLowerCase().includes(q))
         }
         filters={[
-          { key: "status", label: "Status PO", options: STATUS_OPTIONS },
           { key: "storeScope", label: "Peruntukan Store", options: storeFilterOptions },
           { key: "warehouse", label: "Gudang", options: warehouseCodes.map((c) => ({ value: c, label: c })) },
         ]}
         filterMatcher={(r, f) => {
-          if (f.status && f.status !== "ALL" && r.status !== f.status) return false;
           if (f.storeScope && f.storeScope !== "ALL") {
             if (f.storeScope === "GENERAL_ALL" && r.storeId !== "") return false;
             if (f.storeScope !== "GENERAL_ALL" && r.storeId !== f.storeScope) return false;
