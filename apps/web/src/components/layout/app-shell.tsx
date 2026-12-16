@@ -282,6 +282,7 @@ const SECTIONS: NavSection[] = [
       { href: "/growth/promotions", label: "Promotion Engine", icon: TicketPercent, permission: "integrations:read" },
       { href: "/growth/recommendations", label: "AI Recommendations & Approvals", icon: Sparkles, permission: "integrations:read" },
       { href: "/growth/profit-optimization", label: "Profit Optimization", icon: TrendingUp, permission: "integrations:read" },
+      { href: "/growth/calculator", label: "Profit Calculator", icon: Calculator, permission: "integrations:read" },
       { href: "/growth/review-tasks", label: "Campaign Recovery", icon: Target, permission: "integrations:read" },
       { href: "/growth/rules", label: "Automation Rules", icon: SlidersHorizontal, permission: "integrations:read" },
       { href: "/growth/executions", label: "Execution History", icon: History, permission: "integrations:read" },
@@ -302,7 +303,6 @@ const SECTIONS: NavSection[] = [
       { href: "/finance/liabilities", label: "Liability Management", icon: CreditCard, permission: "integrations:read" },
       { href: "/finance/cash-flow", label: "Cash Flow", icon: ArrowLeftRight, permission: "integrations:read" },
       { href: "/finance/expenses", label: "Expense Ledger", icon: FileSpreadsheet, permission: "integrations:read" },
-      { href: "/finance/calculator", label: "Profit Calculator", icon: Coins, permission: "integrations:read" },
     ],
   },
   {

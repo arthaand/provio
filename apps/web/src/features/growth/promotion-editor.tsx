@@ -5,6 +5,7 @@ import { Loader2, Plus, Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { DetailDrawer } from "@/components/enterprise/enterprise-ui";
 import { message, Notice, type Shop } from "@/features/growth/boost-view";
+import { PromoDraftNetProfitCard, useStoreCalcDefaults } from "@/features/growth/promo-profit-breakdown";
 import { KINDS, rupiah, when, type FlashSlot, type Forecast, type Kind, type Overview, type PromoDraft, type PromoProduct, type Promotion } from "@/features/growth/promotions-api";
 import { ProductThumb } from "@/features/purchase/ui";
 import { api } from "@/lib/api/client";
@@ -102,6 +103,7 @@ export function PromoEditor({ shop, overview, draft, editing, onClose, onDone, o
   });
 
   const f = ready && !editing ? preview.data : undefined;
+  const calcDefaultsQuery = useStoreCalcDefaults(true);
   const risky = f && (f.losing > 0 || f.unknown > 0);
   const missing = editing
     ? !d.name.trim()
@@ -297,6 +299,14 @@ export function PromoEditor({ shop, overview, draft, editing, onClose, onDone, o
       {kind === "ADD_ON" && !editing && (
         <ProductList title="Produk tambahan" empty="Belum ada produk." products={overview.products} exclude={d.product_ids} value={d.add_on_ids} forecast={f} onChange={(add_on_ids) => set({ add_on_ids })} />
       )}
+      {kind !== "TOP_PICKS" && (
+        <PromoDraftNetProfitCard
+          draft={d}
+          products={overview.products}
+          economics={overview.economics}
+          defaults={calcDefaultsQuery.data}
+        />
+      )}
       {preview.isError && !editing && ready && <p className="text-[12.5px] font-medium text-rose-700">{message(preview.error)}</p>}
       {f && f.lines.length > 0 && kind !== "TOP_PICKS" && (
         <p className="text-[12px] leading-relaxed text-slate-600">
@@ -323,13 +333,23 @@ function ProductList({ title, empty, products, exclude, value, forecast, lossTex
 }) {
   const [adding, setAdding] = useState(false);
   const [query, setQuery] = useState("");
+  const [sortMode, setSortMode] = useState<"BEST_SELLER" | "DEAD_STOCK">("BEST_SELLER");
   const byId = new Map(products.map((p) => [p.id, p]));
   const lines = new Map(forecast?.lines.map((l) => [l.product_id, l]));
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const stockValueOf = (p: PromoProduct) => p.stock * (p.cost && p.cost > 0 ? p.cost : p.price);
+  const isDeadOrOverstock = (p: PromoProduct) =>
+    p.stock > 0 && (p.units_30d === 0 || p.stock > Math.max(p.units_90d ?? 0, p.units_30d * 3));
   const found = adding
     ? products
-        .filter((p) => !value.includes(p.id) && !exclude.includes(p.id) && words.every((w) => `${p.name} ${p.sku}`.toLowerCase().includes(w)))
-        .sort((a, b) => b.units_30d - a.units_30d || b.stock - a.stock)
+        .filter((p) => !value.includes(p.id) && !exclude.includes(p.id) && (sortMode === "BEST_SELLER" || p.stock > 0) && words.every((w) => `${p.name} ${p.sku}`.toLowerCase().includes(w)))
+        .sort((a, b) =>
+          sortMode === "DEAD_STOCK"
+            ? Number(isDeadOrOverstock(b)) - Number(isDeadOrOverstock(a)) ||
+              stockValueOf(b) - stockValueOf(a) ||
+              a.units_30d - b.units_30d
+            : b.units_30d - a.units_30d || b.stock - a.stock,
+        )
         .slice(0, 8)
     : [];
   return (
@@ -353,6 +373,28 @@ function ProductList({ title, empty, products, exclude, value, forecast, lossTex
             <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-500" />
             <input type="search" autoFocus value={query} onChange={(e) => setQuery(e.target.value)} aria-label={`Cari ${title.toLowerCase()}`} placeholder="Cari nama produk atau SKU" className={cn(field, "mt-0 pl-9")} />
           </div>
+          <div className="mt-1.5 flex items-center gap-1 text-[11.5px] font-semibold">
+            <button
+              type="button"
+              onClick={() => setSortMode("BEST_SELLER")}
+              className={cn(
+                "rounded-lg px-2.5 py-1 transition",
+                sortMode === "BEST_SELLER" ? "bg-[#007AFF] text-white" : "bg-white text-slate-600 hover:bg-slate-100",
+              )}
+            >
+              Terlaris
+            </button>
+            <button
+              type="button"
+              onClick={() => setSortMode("DEAD_STOCK")}
+              className={cn(
+                "rounded-lg px-2.5 py-1 transition",
+                sortMode === "DEAD_STOCK" ? "bg-amber-500 text-white" : "bg-white text-slate-600 hover:bg-slate-100",
+              )}
+            >
+              Dead Stock (Nilai Stok Tertinggi)
+            </button>
+          </div>
           <ul className="mt-1.5">
             {found.map((p) => (
               <li key={p.id}>
@@ -362,6 +404,7 @@ function ProductList({ title, empty, products, exclude, value, forecast, lossTex
                     <span className="block truncate font-medium">{p.name}</span>
                     <span className="block text-[11.5px] text-slate-600">
                       {rupiah(p.price)} · {formatNumber(p.units_30d)} terjual · stok {formatNumber(p.stock)}
+                      {sortMode === "DEAD_STOCK" && ` · nilai stok ${rupiah(stockValueOf(p))}`}
                       {p.cost === null && " · tanpa HPP"}
                     </span>
                   </span>

@@ -2,6 +2,7 @@
 
 import {
   Boxes,
+  Calculator,
   CheckCircle2,
   ClipboardCheck,
   Coins,
@@ -65,6 +66,7 @@ const GROWTH_TABS = [
   { href: "/growth/promotions", label: "Promotion Engine", icon: TicketPercent },
   { href: "/growth/recommendations", label: "Recommendations & Approvals", icon: Sparkles },
   { href: "/growth/profit-optimization", label: "Profit Optimization", icon: TrendingUp },
+  { href: "/growth/calculator", label: "Profit Calculator", icon: Calculator },
   { href: "/growth/review-tasks", label: "Campaign Recovery", icon: ListTodo },
   { href: "/growth/rules", label: "Automation Rules", icon: SlidersHorizontal },
   { href: "/growth/executions", label: "Execution History", icon: History },

@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
 
-export default function LegacyProfitCalculatorRedirect() {
-  redirect("/finance/calculator");
+export default function KalkulatorRedirectPage() {
+  redirect("/growth/calculator");
 }

@@ -30,11 +30,18 @@ type ShopeePromoter interface {
 
 var promoKinds = []shopee.PromoKind{shopee.PromoDiscount, shopee.PromoVoucher, shopee.PromoBundle, shopee.PromoAddOn, shopee.PromoTopPicks, shopee.PromoFollowPrize, shopee.PromoFlashSale}
 
-// PromoResult compares a promotion with the same number of days before it.
+// PromoResult compares a promotion with the same duration right before it.
 type PromoResult struct {
-	Days         float64 `json:"days"`
-	Orders       int     `json:"orders"` // with the promoted products; the whole shop for shop vouchers
-	OrdersBefore int     `json:"orders_before"`
+	Days          float64 `json:"days"`
+	Hours         float64 `json:"hours"`
+	Orders        int     `json:"orders"` // with the promoted products; the whole shop for shop vouchers
+	OrdersBefore  int     `json:"orders_before"`
+	Units         int     `json:"units"`
+	UnitsBefore   int     `json:"units_before"`
+	Revenue       float64 `json:"revenue"`
+	RevenueBefore float64 `json:"revenue_before"`
+	TotalProfit   float64 `json:"total_profit"`
+	TotalBefore   float64 `json:"total_profit_before"`
 	// Profit per day after Shopee's share, HPP and packing, before ads; lines
 	// without HPP are left out of both.
 	Profit       float64 `json:"profit_per_day"`
@@ -83,6 +90,7 @@ type PromoOverview struct {
 	OneProductPct    float64               `json:"one_product_pct"`
 	Recommendations  []PromoRecommendation `json:"recommendations"`
 	Warnings         []PromoWarning        `json:"warnings"`
+	DeadStock        []DeadStockItem       `json:"dead_stock"`
 	Promotions       []Promotion           `json:"promotions"`
 	Products         []PromoProduct        `json:"products"`
 	LastOrderAt      *time.Time            `json:"last_order_at"`
@@ -100,16 +108,35 @@ func (m *Module) loadPromoFacts(ctx context.Context, merchantID string, shop Boo
 			SELECT DISTINCT ON (variant_id) variant_id, unit_cost FROM procure.purchase_order_items WHERE merchant_id = $1 AND unit_cost > 0 ORDER BY variant_id, created_at DESC
 		), known AS MATERIALIZED (
 			SELECT variant_id, MAX(cogs) AS cogs FROM insight.product_cost WHERE merchant_id = $1 AND variant_id IS NOT NULL AND cogs > 0 GROUP BY variant_id
+		), known_sku AS MATERIALIZED (
+			SELECT LOWER(TRIM(variation_sku)) AS sku_key, MAX(cogs)::float8 AS cogs
+			FROM insight.product_cost
+			WHERE merchant_id = $1 AND is_active = true AND NULLIF(TRIM(variation_sku), '') IS NOT NULL AND cogs > 0
+			GROUP BY 1
 		), cost AS MATERIALIZED (
-			SELECT v.id, COALESCE(NULLIF(v.cost_price, 0), bought.unit_cost, known.cogs)::float8 AS cost, COALESCE(stock.available, 0) AS stock
+			SELECT v.id, LOWER(TRIM(v.sku)) AS sku_key, COALESCE(NULLIF(v.cost_price, 0), bought.unit_cost, known.cogs)::float8 AS cost, COALESCE(stock.available, 0) AS stock
 			FROM sentrix.product_variants v LEFT JOIN stock ON stock.variant_id = v.id LEFT JOIN bought ON bought.variant_id = v.id LEFT JOIN known ON known.variant_id = v.id
 			WHERE v.merchant_id = $1
 		), sales AS MATERIALIZED (
-			SELECT oi.variant_id, SUM(oi.quantity)::int AS units, SUM(oi.quantity * oi.deal_price) / NULLIF(SUM(oi.quantity), 0) AS price,
-			       COALESCE(bool_or(oi.original_price > oi.deal_price * 1.01), false) AS on_sale
+			SELECT oi.variant_id,
+			       (SUM(oi.quantity) FILTER (WHERE o.order_date >= now() - interval '30 days'))::int AS units_30d,
+			       (SUM(oi.quantity) FILTER (WHERE o.order_date >= now() - interval '90 days'))::int AS units_90d,
+			       (SUM(oi.quantity * oi.deal_price) FILTER (WHERE o.order_date >= now() - interval '30 days'))
+			         / NULLIF(SUM(oi.quantity) FILTER (WHERE o.order_date >= now() - interval '30 days'), 0) AS price,
+			       COALESCE(bool_or(oi.original_price > oi.deal_price * 1.01) FILTER (WHERE o.order_date >= now() - interval '30 days'), false) AS on_sale,
+			       MAX(o.order_date) AS last_sold_at
 			FROM sentrix.order_items oi JOIN sentrix.orders o ON o.id = oi.order_id AND o.merchant_id = oi.merchant_id
-			WHERE o.merchant_id = $1 AND o.channel_account_id = $2 AND o.order_status NOT IN ('CANCELLED', 'UNPAID') AND o.order_date >= now() - interval '30 days' AND oi.variant_id IS NOT NULL
+			WHERE o.merchant_id = $1 AND o.channel_account_id = $2 AND o.order_status NOT IN ('CANCELLED', 'UNPAID') AND oi.variant_id IS NOT NULL
 			GROUP BY oi.variant_id
+		), sales_sku AS MATERIALIZED (
+			SELECT LOWER(TRIM(oi.external_sku)) AS sku_key,
+			       (SUM(oi.quantity) FILTER (WHERE o.order_date >= now() - interval '30 days'))::int AS units_30d,
+			       (SUM(oi.quantity) FILTER (WHERE o.order_date >= now() - interval '90 days'))::int AS units_90d,
+			       MAX(o.order_date) AS last_sold_at
+			FROM sentrix.order_items oi JOIN sentrix.orders o ON o.id = oi.order_id AND o.merchant_id = oi.merchant_id
+			WHERE o.merchant_id = $1 AND o.channel_account_id = $2 AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
+			  AND oi.variant_id IS NULL AND NULLIF(TRIM(oi.external_sku), '') IS NOT NULL
+			GROUP BY 1
 		), baskets AS MATERIALIZED (
 			SELECT x.product_id, COUNT(*)::int AS orders, (COUNT(*) FILTER (WHERE x.units = 1))::int AS singles FROM (
 				SELECT oi.order_id, oi.product_id, SUM(oi.quantity) AS units
@@ -119,12 +146,24 @@ func (m *Module) loadPromoFacts(ctx context.Context, merchantID string, shop Boo
 		)
 		SELECT cp.id::text, cp.external_product_id, cp.name, COALESCE(NULLIF(p.internal_sku, ''), cp.external_parent_sku, ''), COALESCE(NULLIF(cp.image_url, ''), p.image_url, ''),
 		       COALESCE(b.orders, 0), COALESCE(b.singles, 0),
-		       COALESCE(cv.external_variant_id, ''), COALESCE(NULLIF(cv.selling_price, 0), s.price, 0)::float8, cost.cost, COALESCE(cost.stock, 0), COALESCE(s.units, 0), COALESCE(s.on_sale, false)
+		       COALESCE(cv.external_variant_id, ''), COALESCE(NULLIF(cv.selling_price, 0), s.price, 0)::float8,
+		       COALESCE(cost.cost, ks.cogs),
+		       GREATEST(COALESCE(cost.stock, 0), COALESCE(cv.channel_reported_qty, 0)),
+		       COALESCE(s.units_30d, 0) + COALESCE(ss.units_30d, 0),
+		       COALESCE(s.units_90d, 0) + COALESCE(ss.units_90d, 0),
+		       CASE
+		           WHEN GREATEST(s.last_sold_at, ss.last_sold_at) IS NOT NULL
+		           THEN GREATEST(0, EXTRACT(DAY FROM (now() - GREATEST(s.last_sold_at, ss.last_sold_at)))::int)
+		           ELSE NULL
+		       END,
+		       COALESCE(s.on_sale, false)
 		FROM sentrix.channel_products cp
 		JOIN sentrix.channel_product_variants cv ON cv.channel_product_id = cp.id AND cv.status = 'ACTIVE'
 		LEFT JOIN sentrix.products p ON p.id = cp.master_product_id AND p.merchant_id = cp.merchant_id
 		LEFT JOIN cost ON cost.id = cv.master_variant_id
+		LEFT JOIN known_sku ks ON ks.sku_key = COALESCE(NULLIF(LOWER(TRIM(cv.external_sku)), ''), cost.sku_key)
 		LEFT JOIN sales s ON s.variant_id = cv.master_variant_id
+		LEFT JOIN sales_sku ss ON ss.sku_key = NULLIF(LOWER(TRIM(cv.external_sku)), '')
 		LEFT JOIN baskets b ON b.product_id = cp.master_product_id
 		WHERE cp.merchant_id = $1 AND cp.channel_account_id = $2 AND cp.status = 'ACTIVE'
 		ORDER BY cp.id, cv.id`, merchantID, account)
@@ -137,8 +176,10 @@ func (m *Module) loadPromoFacts(ctx context.Context, merchantID string, shop Boo
 		var p PromoProduct
 		var v PromoVariant
 		var item, model string
+		var units90 int
+		var daysUnsold *int
 		var onSale bool
-		if err := rows.Scan(&p.ID, &item, &p.Name, &p.SKU, &p.ImageURL, &p.Orders, &p.Singles, &model, &v.Price, &v.Cost, &v.Stock, &v.Units, &onSale); err != nil {
+		if err := rows.Scan(&p.ID, &item, &p.Name, &p.SKU, &p.ImageURL, &p.Orders, &p.Singles, &model, &v.Price, &v.Cost, &v.Stock, &v.Units, &units90, &daysUnsold, &onSale); err != nil {
 			return f, fmt.Errorf("promotion products: %w", err)
 		}
 		if p.ItemID, err = strconv.ParseInt(item, 10, 64); err != nil || p.ItemID <= 0 {
@@ -151,7 +192,11 @@ func (m *Module) loadPromoFacts(ctx context.Context, merchantID string, shop Boo
 			index[p.ID], f.Products = i, append(f.Products, p)
 		}
 		q := &f.Products[i]
-		q.Variants, q.Units, q.OnSale = append(q.Variants, v), q.Units+v.Units, q.OnSale || onSale
+		q.Variants, q.Units, q.Units90d, q.OnSale = append(q.Variants, v), q.Units+v.Units, q.Units90d+units90, q.OnSale || onSale
+		if daysUnsold != nil && (q.DaysUnsold == nil || *daysUnsold < *q.DaysUnsold) {
+			d := *daysUnsold
+			q.DaysUnsold = &d
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return f, fmt.Errorf("promotion products: %w", err)
@@ -269,6 +314,7 @@ func (m *Module) PromoOverview(ctx context.Context, merchantID, accountID string
 		out.Products = []PromoProduct{}
 	}
 	out.Recommendations, out.Warnings = recommendPromos(f, now)
+	out.DeadStock = buildDeadStockPriorities(f)
 	if len(f.Orders) > 0 {
 		out.OneProductPct = float64(f.OneItem) / float64(len(f.Orders)) * 100
 		if err := m.pool.QueryRow(ctx, `
@@ -333,7 +379,7 @@ func (m *Module) measurePromo(ctx context.Context, merchantID, accountID string,
 		until = *p.EndsAt
 	}
 	span := until.Sub(*p.StartsAt)
-	if span < 24*time.Hour { // too short to say anything
+	if span < 1*time.Hour { // allow short promos (e.g. Flash Sale >= 1h)
 		return nil
 	}
 	span = min(span, 30*24*time.Hour)
@@ -341,29 +387,50 @@ func (m *Module) measurePromo(ctx context.Context, merchantID, accountID string,
 	if len(ids) == 0 && p.Kind != shopee.PromoVoucher && p.Kind != shopee.PromoFollowPrize {
 		return nil // read from Shopee: its products are not known here
 	}
-	sum := func(from, to time.Time) (orders int, profit float64, err error) {
-		var sales, cogs float64
+	sum := func(from, to time.Time) (orders int, units int, totalSales float64, profit float64, err error) {
+		var costedSales, cogs float64
 		var costed int // orders with a known HPP
 		err = m.pool.QueryRow(ctx, `
-			SELECT COUNT(DISTINCT o.id)::int, (COUNT(DISTINCT o.id) FILTER (WHERE v.cost_price > 0))::int, COALESCE(SUM(oi.quantity * oi.deal_price) FILTER (WHERE v.cost_price > 0), 0)::float8, COALESCE(SUM(oi.quantity * v.cost_price), 0)::float8
-			FROM sentrix.orders o JOIN sentrix.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
+			SELECT
+				COUNT(DISTINCT o.id)::int,
+				COALESCE(SUM(oi.quantity), 0)::int,
+				COALESCE(SUM(oi.quantity * oi.deal_price), 0)::float8,
+				(COUNT(DISTINCT o.id) FILTER (WHERE COALESCE(v.cost_price, 0) > 0))::int,
+				COALESCE(SUM(oi.quantity * oi.deal_price) FILTER (WHERE COALESCE(v.cost_price, 0) > 0), 0)::float8,
+				COALESCE(SUM(oi.quantity * COALESCE(v.cost_price, 0)), 0)::float8
+			FROM sentrix.orders o
+			JOIN sentrix.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
 			LEFT JOIN sentrix.product_variants v ON v.id = oi.variant_id AND v.merchant_id = o.merchant_id
 			WHERE o.merchant_id = $1 AND o.channel_account_id = $2 AND o.order_status NOT IN ('CANCELLED', 'UNPAID') AND o.order_date >= $3 AND o.order_date < $4
-			  AND (cardinality($5::text[]) = 0 OR oi.product_id IN (SELECT master_product_id FROM sentrix.channel_products WHERE channel_account_id = $2 AND id::text = ANY($5)))`,
-			merchantID, accountID, from, to, ids).Scan(&orders, &costed, &sales, &cogs)
-		return orders, sales*e.PayoutRate - cogs - float64(costed)*e.perOrder(), err
+			  AND (
+			       cardinality($5::text[]) = 0
+			    OR oi.product_id IN (SELECT master_product_id FROM sentrix.channel_products WHERE channel_account_id = $2 AND id::text = ANY($5) AND master_product_id IS NOT NULL)
+			    OR (COALESCE(oi.external_sku, '') <> '' AND LOWER(oi.external_sku) IN (
+			          SELECT LOWER(cv.external_sku) FROM sentrix.channel_product_variants cv
+			          WHERE cv.channel_account_id = $2 AND cv.channel_product_id::text = ANY($5) AND COALESCE(cv.external_sku, '') <> ''
+			       ))
+			  )`,
+			merchantID, accountID, from, to, ids).Scan(&orders, &units, &totalSales, &costed, &costedSales, &cogs)
+		return orders, units, math.Round(totalSales), costedSales*e.PayoutRate - cogs - float64(costed)*e.perOrder(), err
 	}
-	days := span.Hours() / 24
-	r := PromoResult{Days: math.Round(days*10) / 10}
+	hours := span.Hours()
+	days := hours / 24
+	rateDays := math.Max(days, 1.0)
+	r := PromoResult{
+		Days:  math.Round(days*10) / 10,
+		Hours: math.Round(hours*10) / 10,
+	}
 	var during, before float64
 	var err error
-	if r.Orders, during, err = sum(*p.StartsAt, p.StartsAt.Add(span)); err == nil {
-		r.OrdersBefore, before, err = sum(p.StartsAt.Add(-span), *p.StartsAt)
+	if r.Orders, r.Units, r.Revenue, during, err = sum(*p.StartsAt, p.StartsAt.Add(span)); err == nil {
+		r.OrdersBefore, r.UnitsBefore, r.RevenueBefore, before, err = sum(p.StartsAt.Add(-span), *p.StartsAt)
 	}
 	if err != nil {
 		return fmt.Errorf("measure promotion: %w", err)
 	}
-	r.Profit, r.ProfitBefore = math.Round(during/days), math.Round(before/days)
+	r.TotalProfit = math.Round(during)
+	r.TotalBefore = math.Round(before)
+	r.Profit, r.ProfitBefore = math.Round(during/rateDays), math.Round(before/rateDays)
 	p.Result = &r
 	return nil
 }

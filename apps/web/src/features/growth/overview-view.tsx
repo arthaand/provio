@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   ArrowRight,
+  Calculator,
   CheckCircle2,
   ClipboardCheck,
   Coins,
@@ -112,6 +113,18 @@ function OverviewBody() {
             {analyzeMut.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
             Jalankan Analisis AI
           </button>
+          <Link
+            href="/growth/calculator"
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-[12.5px] font-semibold transition",
+              isDark
+                ? "border-slate-700 bg-slate-800 text-slate-100 hover:bg-slate-700"
+                : "border-slate-200 bg-white text-slate-800 hover:bg-slate-50",
+            )}
+          >
+            <Calculator className="h-3.5 w-3.5 text-[#007AFF]" />
+            Profit Calculator
+          </Link>
           <Link
             href="/growth/approvals"
             className={cn(

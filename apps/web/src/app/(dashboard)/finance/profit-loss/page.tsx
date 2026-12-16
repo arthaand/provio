@@ -1298,7 +1298,7 @@ export default function FinanceOverviewPage() {
             icon: FileSpreadsheet,
           },
           {
-            href: "/finance/calculator",
+            href: "/growth/calculator",
             title: "Profit Calculator",
             desc: "Simulasi harga jual, HPP, komisi marketplace, ROAS & target margin SKU.",
             icon: Coins,
@@ -1863,7 +1863,7 @@ export default function FinanceOverviewPage() {
                 </Link>
                 <span className="text-[#CBD5E1]">•</span>
                 <Link
-                  href="/finance/calculator"
+                  href="/growth/calculator"
                   className="inline-flex items-center gap-1 font-semibold text-[#059669] hover:underline"
                 >
                   <span>Simulasi Margin SKU</span>

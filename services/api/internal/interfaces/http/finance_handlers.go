@@ -28,6 +28,7 @@ func (h *financeHandlers) routes(
 	mux *http.ServeMux,
 	read func(http.HandlerFunc) http.Handler,
 	write func(http.HandlerFunc) http.Handler,
+	calcRead func(http.HandlerFunc) http.Handler,
 ) {
 	// 1. Overview & P&L + Marketplace Settlement Reconciliation
 	mux.Handle("GET /api/v1/finance/financial-overview", read(h.financialOverview))
@@ -36,7 +37,7 @@ func (h *financeHandlers) routes(
 	mux.Handle("GET /api/v1/finance/product-costs", read(h.productCosts))
 	mux.Handle("GET /api/v1/finance/profit-overview", read(h.profitOverview))
 	mux.Handle("GET /api/v1/finance/product-history", read(h.productHistory))
-	mux.Handle("GET /api/v1/finance/calculator-defaults", read(h.calculatorDefaults))
+	mux.Handle("GET /api/v1/finance/calculator-defaults", calcRead(h.calculatorDefaults))
 	mux.Handle("GET /api/v1/finance/balance", read(h.balance))
 	mux.Handle("GET /api/v1/finance/balance/orders", read(h.balanceOrders))
 	mux.Handle("GET /api/v1/finance/balance/movements", read(h.balanceMovements))
@@ -57,8 +58,8 @@ func (h *financeHandlers) routes(
 	mux.Handle("PUT /api/v1/finance/expenses/{id}", write(h.updateExpense))
 	mux.Handle("DELETE /api/v1/finance/expenses/{id}", write(h.deleteExpense))
 
-	// 4. Variant HPP & Fee Rates for Profit Calculator & Missing-HPP Reconciliation in PROViO Finance
-	mux.Handle("GET /api/v1/finance/product-cost", read(h.listProductCosts))
+	// 4. Variant HPP & Fee Rates for Profit Calculator & Missing-HPP Reconciliation
+	mux.Handle("GET /api/v1/finance/product-cost", calcRead(h.listProductCosts))
 	mux.Handle("PUT /api/v1/finance/missing-hpp", write(h.updateMissingHPP))
 
 	// 5. Profit Management & Profit Allocation (Ledger-based)

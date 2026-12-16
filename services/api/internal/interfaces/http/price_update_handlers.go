@@ -113,3 +113,22 @@ func (h *priceUpdateHandlers) update(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"price": price, "results": results})
 }
+
+// GET /api/v1/finance/price-updates?channel_account_id=…
+func (h *priceUpdateHandlers) history(w http.ResponseWriter, r *http.Request) {
+	p, ok := requirePrincipal(w, r)
+	if !ok {
+		return
+	}
+	items, err := h.fin.ListPriceUpdateImpacts(
+		r.Context(),
+		(&financeHandlers{}).scopeFrom(r, p),
+		r.URL.Query().Get("channel_account_id"),
+	)
+	if err != nil {
+		h.logger.Error("price update history failed", "err", err)
+		writeError(w, http.StatusInternalServerError, "internal", "Riwayat dampak update harga gagal dimuat")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}

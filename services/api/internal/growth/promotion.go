@@ -73,9 +73,11 @@ type PromoProduct struct {
 	Stock    int      `json:"stock"`
 	Price    float64  `json:"price"` // average of what sells
 	Cost     *float64 `json:"cost"`  // HPP, nil when a variation has none
-	Units    int      `json:"units_30d"`
-	Orders   int      `json:"orders_30d"`
-	Singles  int      `json:"single_orders_30d"` // orders with one unit of it
+	Units      int            `json:"units_30d"`
+	Units90d   int            `json:"units_90d"`
+	DaysUnsold *int           `json:"days_unsold,omitempty"`
+	Orders     int            `json:"orders_30d"`
+	Singles    int            `json:"single_orders_30d"` // orders with one unit of it
 	// OnSale: sold below its list price in the last 30 days, so a discount
 	// probably runs already.
 	OnSale   bool           `json:"on_sale"`
@@ -468,6 +470,37 @@ type PromoWarning struct {
 	SaferPrice float64 `json:"safer_price"` // price with a 10% margin
 }
 
+// DeadStockItem is a stocked product that has zero sales or >90 days of excess
+// inventory, prioritized by highest tied-up stock value.
+type DeadStockItem struct {
+	ProductID              string           `json:"product_id"`
+	Name                   string           `json:"name"`
+	SKU                    string           `json:"sku"`
+	ImageURL               string           `json:"image_url"`
+	Tier                   string           `json:"tier"` // DEAD | OVERSTOCK
+	Stock                  int              `json:"stock"`
+	DeadUnits              int              `json:"dead_units"`
+	Price                  float64          `json:"price"`
+	Cost                   *float64         `json:"cost"`
+	StockCostValue         *float64         `json:"stock_cost_value"`   // Stock × HPP
+	StockRetailValue       float64          `json:"stock_retail_value"` // Stock × Price
+	StockValue             float64          `json:"stock_value"`        // Priority metric: StockCostValue if HPP known, else StockRetailValue
+	DeadValue              float64          `json:"dead_value"`         // DeadUnits × COALESCE(HPP, Price)
+	Units30d               int              `json:"units_30d"`
+	Units90d               int              `json:"units_90d"`
+	DaysUnsold             *int             `json:"days_unsold"`
+	OnSale                 bool             `json:"on_sale"`
+	SuggestedKind          shopee.PromoKind `json:"suggested_kind"`
+	AnchorProductID        string           `json:"anchor_product_id,omitempty"`
+	AnchorProductName      string           `json:"anchor_product_name,omitempty"`
+	RecommendedDiscountPct int              `json:"recommended_discount_pct"`
+	MaxSafeDiscountPct     int              `json:"max_safe_discount_pct"`
+	EstPromoPrice          float64          `json:"est_promo_price"`
+	EstUnitProfit          *float64         `json:"est_unit_profit"`
+	EstCashRecovery        float64          `json:"est_cash_recovery"` // Net payout cash recovered if Stock clears at EstPromoPrice
+	Reason                 string           `json:"reason"`
+}
+
 // The examples assume this share of the buyers responds. An add-on is another
 // product, which far fewer buyers take than one more of the same.
 const (
@@ -700,20 +733,35 @@ func recommendPromos(f PromoFacts, now time.Time) ([]PromoRecommendation, []Prom
 		}
 	}
 
-	// 4. Discount only what does not move and can bear it.
+	// 4. Dead stock & slow movers prioritized strictly by highest tied-up stock value.
 	type slow struct {
 		p       PromoProduct
 		capital float64
 	}
 	var slows []slow
-	const clearance = 10
-	for _, p := range f.Products {
-		if p.Cost == nil || p.OnSale || p.Stock < 3 || p.Units*6 > p.Stock { // under six months of stock
-			continue
+	chosenClearance := 10
+	for _, pctTry := range []int{10, 8, 5} {
+		var candidate []slow
+		for _, p := range f.Products {
+			if p.Cost == nil || p.OnSale || p.Stock < 1 || (p.Units > 0 && p.Units*6 > p.Stock) { // dead stock (0 sales) or >= 6 months of stock
+				continue
+			}
+			if pctTry == 10 && p.Stock < 3 {
+				continue
+			}
+			after := e.unitProfit(promoPrice(p.Price, pctTry), *p.Cost, p.unitsPerOrder())
+			minMargin := 0.05 * p.Price
+			if pctTry < 10 {
+				minMargin = 0
+			}
+			if capital := float64(p.Stock) * *p.Cost; after >= minMargin && capital >= 100_000 {
+				candidate = append(candidate, slow{p, capital})
+			}
 		}
-		after := e.unitProfit(promoPrice(p.Price, clearance), *p.Cost, p.unitsPerOrder())
-		if capital := float64(p.Stock) * *p.Cost; after >= 0.05*p.Price && capital >= 100_000 {
-			slows = append(slows, slow{p, capital})
+		if len(candidate) > 0 {
+			slows = candidate
+			chosenClearance = pctTry
+			break
 		}
 	}
 	sort.SliceStable(slows, func(i, j int) bool { return slows[i].capital > slows[j].capital })
@@ -728,13 +776,18 @@ func recommendPromos(f PromoFacts, now time.Time) ([]PromoRecommendation, []Prom
 			ids, capital = append(ids, s.p.ID), capital+s.capital
 			unsold += boolInt(s.p.Units == 0)
 		}
+		topLabel := shortName(slows[0].p.Name)
+		title := fmt.Sprintf("Diskon %d%% prioritas dead stock & lambat laku (%d SKU)", chosenClearance, len(slows))
+		if unsold == 0 {
+			title = fmt.Sprintf("Diskon %d%% untuk %d produk lambat laku", chosenClearance, len(slows))
+		}
 		add(PromoRecommendation{
-			Title: fmt.Sprintf("Diskon %d%% untuk %d produk lambat laku", clearance, len(slows)), Goal: "Uang kembali dari stok yang diam",
+			Title: title, Goal: "Cairkan modal dead stock bernilai paling tinggi",
 			Reasons: []string{
-				fmt.Sprintf("Modal %s tertahan di produk ini, dan stoknya cukup untuk lebih dari 6 bulan.", rp(capital)),
-				map[bool]string{true: fmt.Sprintf("%d di antaranya tidak terjual sama sekali dalam 30 hari. ", unsold)}[unsold > 0] + "Setelah diskon, setiap unit masih untung.",
+				fmt.Sprintf("Modal stok %s tertahan di produk ini (prioritas #1: %q senilai %s).", rp(capital), topLabel, rp(slows[0].capital)),
+				map[bool]string{true: fmt.Sprintf("%d di antaranya dead stock (0 terjual dalam 30 hari). ", unsold)}[unsold > 0] + "Diurutkan dari nilai stok tertinggi dan setelah diskon setiap unit tetap untung.",
 			},
-			Draft: PromoDraft{Kind: shopee.PromoDiscount, Name: "Diskon Stok Lama", ProductIDs: ids, Percent: clearance},
+			Draft: PromoDraft{Kind: shopee.PromoDiscount, Name: "Clearance Prioritas Stok", ProductIDs: ids, Percent: chosenClearance},
 		}, 14)
 	}
 
@@ -849,5 +902,194 @@ func promoWarnings(f PromoFacts) []PromoWarning {
 		out = append(out, w)
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Lost30d > out[j].Lost30d })
+	return out
+}
+
+// buildDeadStockPriorities finds all active products with dead stock (0 sales in 30d)
+// or excess stock (>90 days supply), computes safe liquidation promo parameters,
+// and sorts strictly by highest stock value first.
+func buildDeadStockPriorities(f PromoFacts) []DeadStockItem {
+	e := f.Economics
+	out := []DeadStockItem{}
+
+	// Find best-selling in-stock product to serve as Add-On anchor for tight-margin dead stock.
+	var bestAnchor PromoProduct
+	for _, p := range f.Products {
+		if p.Stock > 0 && (p.Orders > bestAnchor.Orders || (p.Orders == bestAnchor.Orders && p.Units > bestAnchor.Units)) {
+			bestAnchor = p
+		}
+	}
+
+	for _, p := range f.Products {
+		if p.Stock <= 0 || p.Price <= 0 {
+			continue
+		}
+		demand90 := p.Units90d
+		if demand90 < p.Units*3 {
+			demand90 = p.Units * 3
+		}
+
+		var tier string
+		var deadUnits int
+		switch {
+		case p.Units == 0:
+			tier = "DEAD"
+			deadUnits = p.Stock
+		case p.Stock > demand90 && p.Stock >= 3 && (p.Stock-demand90) >= 2:
+			tier = "OVERSTOCK"
+			deadUnits = p.Stock - demand90
+		default:
+			continue
+		}
+
+		retailVal := math.Round(float64(p.Stock) * p.Price)
+		var costVal *float64
+		priorityVal := retailVal
+		deadVal := math.Round(float64(deadUnits) * p.Price)
+		if p.Cost != nil && *p.Cost > 0 {
+			cv := math.Round(float64(p.Stock) * *p.Cost)
+			costVal = &cv
+			priorityVal = cv
+			deadVal = math.Round(float64(deadUnits) * *p.Cost)
+		}
+
+		maxSafePct := 0
+		recPct := 10
+		suggestedKind := shopee.PromoDiscount
+		anchorID, anchorName := "", ""
+		share := p.unitsPerOrder()
+
+		if p.Cost != nil && *p.Cost > 0 && e.PayoutRate > 0 {
+			// Max discount keeping standalone order unit profit >= 0
+			for pct := 1; pct <= 65; pct++ {
+				pr := promoPrice(p.Price, pct)
+				if e.unitProfit(pr, *p.Cost, share) >= 0 {
+					maxSafePct = pct
+				} else {
+					break
+				}
+			}
+
+			// Max discount as Add-On (fixed order fee covered by anchor item)
+			maxAddOnPct := 0
+			for pct := 1; pct <= 65; pct++ {
+				pr := promoPrice(p.Price, pct)
+				if pr*e.PayoutRate-*p.Cost >= 0 {
+					maxAddOnPct = pct
+				} else {
+					break
+				}
+			}
+
+			switch {
+			case maxSafePct >= 15 && p.Stock >= 15 && tier == "DEAD":
+				suggestedKind = shopee.PromoFlashSale
+				recPct = min(25, max(10, (maxSafePct*2)/3))
+			case maxSafePct >= 8:
+				suggestedKind = shopee.PromoDiscount
+				recPct = min(25, max(8, (maxSafePct*2)/3))
+			case maxAddOnPct >= 8 && bestAnchor.ID != "" && bestAnchor.ID != p.ID && bestAnchor.Orders >= 3:
+				suggestedKind = shopee.PromoAddOn
+				anchorID, anchorName = bestAnchor.ID, bestAnchor.Name
+				recPct = min(20, max(8, (maxAddOnPct*2)/3))
+			case maxSafePct >= 3:
+				suggestedKind = shopee.PromoBundle
+				recPct = maxSafePct
+			case bestAnchor.ID != "" && bestAnchor.ID != p.ID && maxAddOnPct >= 3:
+				suggestedKind = shopee.PromoAddOn
+				anchorID, anchorName = bestAnchor.ID, bestAnchor.Name
+				recPct = maxAddOnPct
+			default:
+				suggestedKind = shopee.PromoDiscount
+				recPct = max(5, maxSafePct)
+			}
+		} else {
+			// Without HPP: conservative 10% discount or Top Picks / Bundle
+			recPct = 10
+			if p.Stock >= 20 && tier == "DEAD" {
+				suggestedKind = shopee.PromoFlashSale
+			}
+		}
+
+		estPrice := promoPrice(p.Price, max(recPct, 1))
+		var estProfit *float64
+		if p.Cost != nil && *p.Cost > 0 {
+			var up float64
+			if suggestedKind == shopee.PromoAddOn {
+				up = math.Round(estPrice*e.PayoutRate - *p.Cost)
+			} else if suggestedKind == shopee.PromoBundle {
+				up = math.Round(e.unitProfit(estPrice, *p.Cost, 2))
+			} else {
+				up = math.Round(e.unitProfit(estPrice, *p.Cost, share))
+			}
+			estProfit = &up
+		}
+
+		unitNetPayout := estPrice*e.PayoutRate - e.perOrder()/share
+		if suggestedKind == shopee.PromoAddOn {
+			unitNetPayout = estPrice * e.PayoutRate
+		} else if suggestedKind == shopee.PromoBundle {
+			unitNetPayout = estPrice*e.PayoutRate - e.perOrder()/2
+		}
+		estRecovery := math.Round(math.Max(0, unitNetPayout) * float64(p.Stock))
+
+		var reason string
+		if tier == "DEAD" {
+			switch {
+			case p.DaysUnsold == nil && p.Units90d == 0:
+				reason = fmt.Sprintf("0 terjual dalam 90 hari terakhir (%s unit tertahan).", count(p.Stock))
+			case p.DaysUnsold != nil:
+				reason = fmt.Sprintf("Tidak terjual selama %d hari (%s unit mengendap).", *p.DaysUnsold, count(p.Stock))
+			default:
+				reason = fmt.Sprintf("0 terjual dalam 30 hari terakhir (%s unit tertahan).", count(p.Stock))
+			}
+		} else {
+			monthsCover := float64(p.Stock) / math.Max(1, float64(p.Units))
+			reason = fmt.Sprintf("Stok %s unit (≈ %.1f bulan penjualan), %s unit melebihi kebutuhan 90 hari.", count(p.Stock), monthsCover, count(deadUnits))
+		}
+
+		out = append(out, DeadStockItem{
+			ProductID:              p.ID,
+			Name:                   p.Name,
+			SKU:                    p.SKU,
+			ImageURL:               p.ImageURL,
+			Tier:                   tier,
+			Stock:                  p.Stock,
+			DeadUnits:              deadUnits,
+			Price:                  math.Round(p.Price),
+			Cost:                   p.Cost,
+			StockCostValue:         costVal,
+			StockRetailValue:       retailVal,
+			StockValue:             priorityVal,
+			DeadValue:              deadVal,
+			Units30d:               p.Units,
+			Units90d:               p.Units90d,
+			DaysUnsold:             p.DaysUnsold,
+			OnSale:                 p.OnSale,
+			SuggestedKind:          suggestedKind,
+			AnchorProductID:        anchorID,
+			AnchorProductName:      anchorName,
+			RecommendedDiscountPct: recPct,
+			MaxSafeDiscountPct:     maxSafePct,
+			EstPromoPrice:          estPrice,
+			EstUnitProfit:          estProfit,
+			EstCashRecovery:        estRecovery,
+			Reason:                 reason,
+		})
+	}
+
+	// Prioritize strictly by highest stock value first!
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].StockValue != out[j].StockValue {
+			return out[i].StockValue > out[j].StockValue
+		}
+		if out[i].DeadValue != out[j].DeadValue {
+			return out[i].DeadValue > out[j].DeadValue
+		}
+		if out[i].StockRetailValue != out[j].StockRetailValue {
+			return out[i].StockRetailValue > out[j].StockRetailValue
+		}
+		return out[i].Stock > out[j].Stock
+	})
 	return out
 }

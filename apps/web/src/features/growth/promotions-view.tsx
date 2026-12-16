@@ -1,13 +1,28 @@
 "use client";
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BadgePercent, Gift, Layers, Lightbulb, Loader2, PackagePlus, Pencil, Plus, RefreshCw, Sparkles, Square, Star, Ticket, TrendingUp, Zap, type LucideIcon } from "lucide-react";
+import { ArrowRight, BadgePercent, BarChart3, Calculator, Gift, Layers, Lightbulb, Loader2, PackagePlus, PackageX, Pencil, Plus, RefreshCw, Sparkles, Square, Star, Ticket, TrendingUp, Upload, Zap, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/enterprise/enterprise-ui";
 import { message, Notice, ShopeeShops, type Shop } from "@/features/growth/boost-view";
 import { GrowthShell, useGrowthUI } from "@/features/growth/growth-shell";
+import {
+  buildSingleDeadStockDraft,
+  DeadStockPromoPanel,
+} from "@/features/growth/dead-stock-promo-panel";
+import {
+  LosingProductPriceModal,
+  type LosingProductWarning,
+} from "@/features/growth/losing-product-price-modal";
 import { PromoEditor } from "@/features/growth/promotion-editor";
+import { PromoImpactPanel } from "@/features/growth/promo-impact-panel";
+import {
+  PromoDraftNetProfitCard,
+  PromoProfitSimulatorPanel,
+  useStoreCalcDefaults,
+  type CalcDefaults,
+} from "@/features/growth/promo-profit-breakdown";
 import { SmartCrossSellingPanel } from "@/features/growth/smart-cross-selling-panel";
 import { KINDS, promotionKey, rupiah, when, type Forecast, type Kind, type Overview, type Promotion, type PromoDraft, type Recommendation, type SyncResult } from "@/features/growth/promotions-api";
 import { ProductThumb } from "@/features/purchase/ui";
@@ -17,7 +32,7 @@ import { cn, formatNumber } from "@/lib/utils/format";
 
 export const KIND_ICONS: Record<Kind, LucideIcon> = { DISCOUNT: BadgePercent, VOUCHER: Ticket, BUNDLE: Layers, ADD_ON: PackagePlus, TOP_PICKS: Star, FOLLOW_PRIZE: Gift, FLASH_SALE: Zap };
 
-type Tab = "RECOMMENDED" | "CROSS_SELL" | Kind;
+type Tab = "RECOMMENDED" | "DEAD_STOCK" | "IMPACT" | "PROFIT_CALC" | "CROSS_SELL" | Kind;
 
 const STATUS: Record<Promotion["status"], { label: string; tone: string }> = {
   RUNNING: { label: "Berjalan", tone: "bg-emerald-100 text-emerald-800" },
@@ -46,8 +61,10 @@ function PromoShop({ shop }: { shop: Shop }) {
   const [draft, setDraft] = useState<Partial<PromoDraft> & { kind: Kind } | null>(null);
   const [editing, setEditing] = useState<Promotion | null>(null);
   const [ending, setEnding] = useState<Promotion | null>(null);
+  const [updatingWarning, setUpdatingWarning] = useState<LosingProductWarning | null>(null);
   const [notice, setNotice] = useState<{ tone: "ok" | "error" | "info"; text: string } | null>(null);
   const query = useQuery({ queryKey: promotionKey(id), queryFn: () => api<Overview>(`/growth/promotions/${id}`), staleTime: 60_000, placeholderData: keepPreviousData });
+  const calcDefaultsQuery = useStoreCalcDefaults(true);
   const refresh = () => qc.invalidateQueries({ queryKey: promotionKey(id) });
 
   const sync = useMutation({
@@ -88,7 +105,12 @@ function PromoShop({ shop }: { shop: Shop }) {
     setNotice(null);
     setDraft(next);
   };
-  const kind = tab === "RECOMMENDED" || tab === "CROSS_SELL" ? null : tab;
+  const deadStock = d.dead_stock ?? [];
+  const totalDeadStockValue = deadStock.reduce((acc, x) => acc + x.stock_value, 0);
+  const kind =
+    tab === "RECOMMENDED" || tab === "DEAD_STOCK" || tab === "IMPACT" || tab === "PROFIT_CALC" || tab === "CROSS_SELL"
+      ? null
+      : tab;
 
   return (
     <div className="space-y-4">
@@ -117,15 +139,30 @@ function PromoShop({ shop }: { shop: Shop }) {
       </section>
 
       <div role="tablist" aria-label="Jenis promo" className={cn("flex gap-1 overflow-x-auto border-b", isDark ? "border-slate-800" : "border-slate-200")}>
-        {(["RECOMMENDED", "CROSS_SELL", ...Object.keys(KINDS)] as Tab[]).map((t) => {
+        {(["RECOMMENDED", "DEAD_STOCK", "IMPACT", "PROFIT_CALC", "CROSS_SELL", ...Object.keys(KINDS)] as Tab[]).map((t) => {
           const on = t === tab;
-          const Icon = t === "RECOMMENDED" ? Lightbulb : t === "CROSS_SELL" ? Sparkles : KIND_ICONS[t];
+          const Icon =
+            t === "RECOMMENDED"
+              ? Lightbulb
+              : t === "DEAD_STOCK"
+                ? PackageX
+                : t === "IMPACT"
+                  ? BarChart3
+                  : t === "PROFIT_CALC"
+                    ? Calculator
+                    : t === "CROSS_SELL"
+                      ? Sparkles
+                      : KIND_ICONS[t];
           const n =
             t === "RECOMMENDED"
               ? d.recommendations.length
-              : t === "CROSS_SELL"
-                ? 0
-                : d.promotions.filter((p) => p.kind === t && active(p)).length;
+              : t === "DEAD_STOCK"
+                ? deadStock.length
+                : t === "IMPACT"
+                  ? d.promotions.filter((p) => p.result !== null).length
+                  : t === "PROFIT_CALC" || t === "CROSS_SELL"
+                    ? 0
+                    : d.promotions.filter((p) => p.kind === t && active(p)).length;
           return (
             <button
               key={t}
@@ -136,14 +173,34 @@ function PromoShop({ shop }: { shop: Shop }) {
               className={cn("-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2.5 text-[12.5px] font-semibold whitespace-nowrap", on ? "border-[#007AFF] text-[#007AFF]" : cn("border-transparent", isDark ? "text-slate-400 hover:text-white" : "text-slate-600 hover:text-slate-900"))}
             >
               <Icon className="h-3.5 w-3.5" />
-              {t === "RECOMMENDED" ? "Rekomendasi" : t === "CROSS_SELL" ? "Smart Cross-Selling" : KINDS[t].label}
+              {t === "RECOMMENDED"
+                ? "Rekomendasi"
+                : t === "DEAD_STOCK"
+                  ? "Dead Stock"
+                  : t === "IMPACT"
+                    ? "Dampak & Evaluasi"
+                    : t === "PROFIT_CALC"
+                      ? "Kalkulasi Profit & Biaya"
+                      : t === "CROSS_SELL"
+                        ? "Smart Cross-Selling"
+                        : KINDS[t].label}
               {n > 0 && <span className={cn("rounded-full px-1.5 text-[11px] tabular-nums", on ? "bg-[#007AFF]/12" : isDark ? "bg-slate-800" : "bg-slate-100")}>{n}</span>}
             </button>
           );
         })}
       </div>
 
-      {tab === "CROSS_SELL" ? (
+      {tab === "DEAD_STOCK" ? (
+        <DeadStockPromoPanel overview={d} isDark={isDark} canWrite={canWrite} onCreatePromo={start} />
+      ) : tab === "IMPACT" ? (
+        <PromoImpactPanel overview={d} channelAccountId={id} isDark={isDark} />
+      ) : tab === "PROFIT_CALC" ? (
+        <PromoProfitSimulatorPanel
+          overview={d}
+          isDark={isDark}
+          onCreatePromoFromSim={(simDraft) => start(simDraft)}
+        />
+      ) : tab === "CROSS_SELL" ? (
         <SmartCrossSellingPanel isDark={isDark} canWrite={canWrite} products={d.products} onCreatePromo={start} />
       ) : kind === null ? (
         <>
@@ -152,7 +209,16 @@ function PromoShop({ shop }: { shop: Shop }) {
           ) : (
             <div className="grid gap-4 xl:grid-cols-2">
               {d.recommendations.map((r) => (
-                <RecommendationCard key={r.title} r={r} running={d.promotions.some((p) => p.kind === r.draft.kind && active(p))} canWrite={canWrite} onUse={() => start(r.draft)} />
+                <RecommendationCard
+                  key={r.title}
+                  r={r}
+                  products={d.products}
+                  economics={d.economics}
+                  defaults={calcDefaultsQuery.data}
+                  running={d.promotions.some((p) => p.kind === r.draft.kind && active(p))}
+                  canWrite={canWrite}
+                  onUse={() => start(r.draft)}
+                />
               ))}
             </div>
           )}
@@ -168,6 +234,110 @@ function PromoShop({ shop }: { shop: Shop }) {
                 Isi HPP
               </Link>
             </Notice>
+          )}
+          {deadStock.length > 0 && (
+            <section className={cn(card, "overflow-hidden")}>
+              <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4 pb-3 sm:px-5">
+                <div>
+                  <h2 className="flex items-center gap-2 text-[14px] font-bold">
+                    <PackageX className="h-4 w-4 text-amber-500" />
+                    <span>
+                      {formatNumber(deadStock.length)} barang dead stock — prioritas nilai stok tertinggi ({rupiah(totalDeadStockValue)})
+                    </span>
+                  </h2>
+                  <p className={cn("text-[12px]", muted)}>
+                    Diurutkan dari nilai stok tertahan paling besar agar pencairan modal maksimal dengan harga promo yang tetap aman.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={!canWrite}
+                    onClick={() => {
+                      const topPool = deadStock
+                        .filter((x) => !x.on_sale && (x.cost === null || x.max_safe_discount_pct >= 5))
+                        .slice(0, 15);
+                      const chosen = topPool.length > 0 ? topPool : deadStock.slice(0, 15);
+                      const safeWithHpp = chosen.filter((x) => x.cost !== null && x.max_safe_discount_pct > 0);
+                      const pctVal =
+                        safeWithHpp.length > 0
+                          ? Math.max(5, Math.min(20, Math.min(...safeWithHpp.map((x) => x.max_safe_discount_pct)), 10))
+                          : 10;
+                      start({
+                        kind: "DISCOUNT",
+                        name: `Clearance Prioritas Stok ${pctVal}%`,
+                        product_ids: chosen.map((x) => x.product_id),
+                        percent: pctVal,
+                      });
+                    }}
+                    className="inline-flex h-8.5 items-center gap-1.5 rounded-xl bg-[#007AFF] px-3 text-[12px] font-semibold text-white shadow-2xs transition hover:bg-[#0062CC] disabled:opacity-45"
+                  >
+                    <BadgePercent className="h-3.5 w-3.5" />
+                    <span>Buat Promo Top Prioritas</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTab("DEAD_STOCK")}
+                    className={cn(
+                      "inline-flex h-8.5 items-center gap-1 rounded-xl border px-3 text-[12px] font-semibold transition",
+                      isDark ? "border-slate-700 hover:bg-slate-800" : "border-slate-300 hover:bg-slate-50",
+                    )}
+                  >
+                    <span>Lihat Semua ({formatNumber(deadStock.length)})</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+              <ul className={cn("divide-y border-t text-[12.5px]", isDark ? "divide-slate-800 border-slate-800" : "divide-slate-100 border-slate-100")}>
+                {deadStock.slice(0, 5).map((item, idx) => (
+                  <li key={item.product_id} className="flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3 sm:px-5">
+                    <div className="flex min-w-0 flex-1 basis-64 items-center gap-3">
+                      <div className="relative shrink-0">
+                        <ProductThumb src={item.image_url} alt="" size={38} />
+                        <span className="absolute -top-1.5 -left-1.5 rounded-md bg-amber-500 px-1.5 py-0.5 text-[10px] font-extrabold text-white tabular-nums">
+                          #{idx + 1}
+                        </span>
+                      </div>
+                      <div className="min-w-0">
+                        <p className="line-clamp-2 leading-snug font-semibold" title={item.name}>
+                          {item.name}
+                        </p>
+                        <p className={cn("text-[11.5px]", muted)}>
+                          {item.tier === "DEAD" ? "0 terjual 30 hari" : `Overstock (${formatNumber(item.dead_units)} pcs >90h)`} · stok {formatNumber(item.stock)} pcs
+                        </p>
+                      </div>
+                    </div>
+                    <Pair
+                      label={item.stock_cost_value !== null ? "Nilai modal stok" : "Nilai jual stok"}
+                      value={rupiah(item.stock_value)}
+                      note={`${formatNumber(item.stock)} pcs`}
+                      muted={muted}
+                    />
+                    <Pair
+                      label={`Saran ${KINDS[item.suggested_kind].label}`}
+                      value={rupiah(item.est_promo_price)}
+                      note={`diskon ${item.recommended_discount_pct}%`}
+                      muted={muted}
+                    />
+                    <Pair
+                      label="Est. kas cair"
+                      value={rupiah(item.est_cash_recovery)}
+                      note={item.est_unit_profit !== null ? `profit +${rupiah(Math.max(0, item.est_unit_profit))}/pcs` : "cek HPP"}
+                      muted={muted}
+                    />
+                    <button
+                      type="button"
+                      disabled={!canWrite}
+                      onClick={() => start(buildSingleDeadStockDraft(item, d))}
+                      className="inline-flex h-8.5 shrink-0 items-center gap-1.5 rounded-xl bg-[#007AFF] px-3 text-[12px] font-semibold text-white shadow-2xs transition hover:bg-[#0062CC] disabled:opacity-45"
+                    >
+                      <BadgePercent className="h-3.5 w-3.5" />
+                      <span>Promosikan</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
           )}
           {d.warnings.length > 0 && (
             <section className={cn(card, "overflow-hidden")}>
@@ -194,6 +364,15 @@ function PromoShop({ shop }: { shop: Shop }) {
                     <Pair label="Harga sekarang" value={rupiah(w.price)} note={`rugi ${rupiah(-w.profit)}/unit`} bad muted={muted} />
                     <Pair label="Minimal" value={rupiah(w.break_even)} note="tidak rugi" muted={muted} />
                     <Pair label="Disarankan" value={rupiah(w.safer_price)} note="margin 10%" muted={muted} />
+                    <button
+                      type="button"
+                      disabled={!canWrite}
+                      onClick={() => setUpdatingWarning(w)}
+                      className="inline-flex h-8.5 shrink-0 items-center gap-1.5 rounded-xl bg-[#007AFF] px-3 text-[12px] font-semibold text-white shadow-2xs transition hover:bg-[#0062CC] disabled:opacity-45"
+                    >
+                      <Upload className="h-3.5 w-3.5" />
+                      <span>Update ke Marketplace</span>
+                    </button>
                   </li>
                 ))}
               </ul>
@@ -204,6 +383,7 @@ function PromoShop({ shop }: { shop: Shop }) {
         <KindPanel
           kind={kind}
           overview={d}
+          defaults={calcDefaultsQuery.data}
           canWrite={canWrite}
           card={card}
           muted={muted}
@@ -231,6 +411,24 @@ function PromoShop({ shop }: { shop: Shop }) {
             await refresh();
           }}
           onFailed={() => void refresh()}
+        />
+      )}
+      {updatingWarning && (
+        <LosingProductPriceModal
+          warning={updatingWarning}
+          hpp={d.products.find((p) => p.id === updatingWarning.product_id)?.cost ?? null}
+          economics={d.economics}
+          defaults={calcDefaultsQuery.data}
+          preferredAccountId={id}
+          onClose={() => setUpdatingWarning(null)}
+          onUpdated={() => {
+            setNotice({
+              tone: "ok",
+              text: `Harga "${updatingWarning.name}" berhasil diperbarui ke marketplace.`,
+            });
+            void qc.invalidateQueries({ queryKey: ["growth-price-update-impacts", id] });
+            void refresh();
+          }}
         />
       )}
       <ConfirmDialog
@@ -272,7 +470,23 @@ function Pair({ label, value, note, bad, muted }: { label: string; value: string
 
 const pct = (v: number) => `${(v * 100).toLocaleString("id-ID", { maximumFractionDigits: 1 })}%`;
 
-function RecommendationCard({ r, running, canWrite, onUse }: { r: Recommendation; running: boolean; canWrite: boolean; onUse: () => void }) {
+function RecommendationCard({
+  r,
+  products,
+  economics,
+  defaults,
+  running,
+  canWrite,
+  onUse,
+}: {
+  r: Recommendation;
+  products: Overview["products"];
+  economics: Overview["economics"];
+  defaults?: CalcDefaults;
+  running: boolean;
+  canWrite: boolean;
+  onUse: () => void;
+}) {
   const { isDark } = useGrowthUI();
   const muted = isDark ? "text-slate-400" : "text-slate-500";
   const Icon = KIND_ICONS[r.draft.kind];
@@ -307,6 +521,13 @@ function RecommendationCard({ r, running, canWrite, onUse }: { r: Recommendation
         ))}
       </ul>
       <Thumbs forecast={r.forecast} muted={muted} />
+      <PromoDraftNetProfitCard
+        draft={r.draft}
+        products={products}
+        economics={economics}
+        defaults={defaults}
+        isDark={isDark}
+      />
       <div className="mt-auto flex flex-wrap items-center gap-3 pt-4">
         <button type="button" disabled={!canWrite} onClick={onUse} className="inline-flex h-9 items-center rounded-xl bg-[#007AFF] px-4 text-[12.5px] font-semibold text-white hover:bg-[#0062CC] disabled:opacity-50">
           Tinjau promo
@@ -331,9 +552,10 @@ function Thumbs({ forecast, muted }: { forecast: Forecast; muted: string }) {
   );
 }
 
-function KindPanel({ kind, overview, canWrite, card, muted, onCreate, onEdit, onEnd }: {
+function KindPanel({ kind, overview, defaults, canWrite, card, muted, onCreate, onEdit, onEnd }: {
   kind: Kind;
   overview: Overview;
+  defaults?: CalcDefaults;
   canWrite: boolean;
   card: string;
   muted: string;
@@ -370,6 +592,15 @@ function KindPanel({ kind, overview, canWrite, card, muted, onCreate, onEdit, on
                   {[p.starts_at && p.ends_at ? `${when(p.starts_at)} – ${when(p.ends_at)}` : "Tanpa batas waktu", planText(p), p.source === "SHOPEE" && "dari Seller Centre"].filter(Boolean).join(" · ")}
                 </p>
                 {p.problem && <p className={cn("mt-1 text-[12px] font-medium", p.status === "FAILED" ? "text-rose-600" : isDark ? "text-amber-300" : "text-amber-800")}>{p.problem}</p>}
+                {kind !== "TOP_PICKS" && (
+                  <PromoDraftNetProfitCard
+                    draft={p.plan}
+                    products={overview.products}
+                    economics={overview.economics}
+                    defaults={defaults}
+                    isDark={isDark}
+                  />
+                )}
               </div>
               {p.result && (
                 <div title={`${p.result.days.toLocaleString("id-ID")} hari promo dibanding ${p.result.days.toLocaleString("id-ID")} hari sebelumnya, sebelum iklan. Produk tanpa HPP tidak dihitung.`}>

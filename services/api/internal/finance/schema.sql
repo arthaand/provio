@@ -655,3 +655,20 @@ WHERE mr.id = mu.role_id
       'INSIGHT' = ANY(COALESCE(mu.allowed_modules, '{}'))
       OR UPPER(COALESCE(mr.code, '')) IN ('OWNER', 'BUSINESS_OWNER', 'SUPER_ADMIN', 'OPERATIONS_ADMIN', 'FINANCE_MANAGER')
   );
+
+CREATE TABLE IF NOT EXISTS finance.listing_price_updates (
+    id                  uuid          PRIMARY KEY DEFAULT public.uuid_generate_v7(),
+    merchant_id         uuid          NOT NULL REFERENCES identity.merchants (id) ON DELETE CASCADE,
+    channel_account_id  uuid          NOT NULL,
+    channel_variant_id  uuid          NOT NULL,
+    master_variant_id   uuid          NULL,
+    external_sku        varchar(120)  NOT NULL DEFAULT '',
+    product_name        varchar(300)  NOT NULL DEFAULT '',
+    variant_name        varchar(200)  NOT NULL DEFAULT '',
+    old_price           numeric(16,2) NOT NULL DEFAULT 0,
+    new_price           numeric(16,2) NOT NULL DEFAULT 0,
+    created_at          timestamptz   NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS finance_listing_price_updates_account_idx
+    ON finance.listing_price_updates (merchant_id, channel_account_id, created_at DESC);

@@ -3,7 +3,9 @@ package finance
 import (
 	"context"
 	"fmt"
+	"math"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -26,7 +28,8 @@ type PriceTarget struct {
 	Supported         bool    `json:"supported"` // the price can be sent from PROViO
 }
 
-// PriceTargets lists the marketplace listings of the master variant with the SKU, in the
+// PriceTargets lists the marketplace listings matching a variant SKU, parent SKU, or
+// channel_product_id UUID (e.g. from Promotion Engine losing-product warnings), within the
 // stores of the scope.
 func (m *Module) PriceTargets(ctx context.Context, sc Scope, sku string) ([]PriceTarget, error) {
 	out := []PriceTarget{}
@@ -46,12 +49,20 @@ func (m *Module) PriceTargets(ctx context.Context, sc Scope, sku string) ([]Pric
 		       COALESCE(cv.external_sku, ''), cv.external_product_id, COALESCE(cv.external_variant_id, ''),
 		       COALESCE(NULLIF(cv.image_url, ''), cp.image_url, ''), cv.selling_price::float8, cv.status,
 		       ca.connection_status = 'CONNECTED'
-		FROM sentrix.product_variants pv
-		JOIN sentrix.channel_product_variants cv ON cv.merchant_id = pv.merchant_id AND cv.master_variant_id = pv.id
+		FROM sentrix.channel_product_variants cv
 		JOIN sentrix.channel_accounts ca ON ca.id = cv.channel_account_id AND ca.merchant_id = cv.merchant_id
 		JOIN sentrix.sales_channels sc ON sc.id = ca.sales_channel_id
 		LEFT JOIN sentrix.channel_products cp ON cp.id = cv.channel_product_id AND cp.merchant_id = cv.merchant_id
-		WHERE pv.merchant_id = $1 AND (LOWER(pv.sku) = LOWER($2) OR LOWER(COALESCE(cv.external_sku, '')) = LOWER($2))
+		LEFT JOIN sentrix.product_variants pv ON pv.id = cv.master_variant_id AND pv.merchant_id = cv.merchant_id
+		LEFT JOIN sentrix.products p ON p.id = cp.master_product_id AND p.merchant_id = cv.merchant_id
+		WHERE cv.merchant_id = $1
+		  AND (
+		        cv.channel_product_id::text = $2
+		     OR LOWER(COALESCE(pv.sku, '')) = LOWER($2)
+		     OR LOWER(COALESCE(cv.external_sku, '')) = LOWER($2)
+		     OR LOWER(COALESCE(p.internal_sku, '')) = LOWER($2)
+		     OR LOWER(COALESCE(cp.external_parent_sku, '')) = LOWER($2)
+		  )
 		  AND (NOT $3::bool OR ca.seller_store_id = ANY($4::uuid[]))
 		ORDER BY ca.store_name, cv.variant_name`, sc.MerchantID, sku, filterStores, stores)
 	if err != nil {
@@ -70,9 +81,114 @@ func (m *Module) PriceTargets(ctx context.Context, sc Scope, sku string) ([]Pric
 	return out, nil
 }
 
-// RecordListingPrice keeps the price just sent to a listing.
+// RecordListingPrice keeps the price just sent to a listing and logs it for before/after impact tracking.
 func (m *Module) RecordListingPrice(ctx context.Context, merchantID, targetID string, price float64) error {
+	_, _ = m.pool.Exec(ctx, `
+		INSERT INTO finance.listing_price_updates (
+			merchant_id, channel_account_id, channel_variant_id, master_variant_id,
+			external_sku, product_name, variant_name, old_price, new_price
+		)
+		SELECT
+			cv.merchant_id, cv.channel_account_id, cv.id, cv.master_variant_id,
+			COALESCE(cv.external_sku, ''), COALESCE(cp.name, ''), COALESCE(cv.variant_name, ''),
+			COALESCE(cv.selling_price, 0), $3
+		FROM sentrix.channel_product_variants cv
+		LEFT JOIN sentrix.channel_products cp ON cp.id = cv.channel_product_id AND cp.merchant_id = cv.merchant_id
+		WHERE cv.merchant_id = $1 AND cv.id::text = $2`,
+		merchantID, targetID, price)
+
 	_, err := m.pool.Exec(ctx, `UPDATE sentrix.channel_product_variants SET selling_price = $3, updated_at = now() WHERE merchant_id = $1 AND id::text = $2`,
 		merchantID, targetID, price)
 	return err
+}
+
+type PriceUpdateImpact struct {
+	ID            string    `json:"id"`
+	ProductName   string    `json:"product_name"`
+	VariantName   string    `json:"variant_name"`
+	ExternalSKU   string    `json:"external_sku"`
+	OldPrice      float64   `json:"old_price"`
+	NewPrice      float64   `json:"new_price"`
+	UpdatedAt     time.Time `json:"updated_at"`
+	SpanHours     float64   `json:"span_hours"`
+	UnitsBefore   int       `json:"units_before"`
+	UnitsAfter    int       `json:"units_after"`
+	RevenueBefore float64   `json:"revenue_before"`
+	RevenueAfter  float64   `json:"revenue_after"`
+	ProfitBefore  float64   `json:"profit_before"`
+	ProfitAfter   float64   `json:"profit_after"`
+}
+
+func (m *Module) ListPriceUpdateImpacts(ctx context.Context, sc Scope, channelAccountID string) ([]PriceUpdateImpact, error) {
+	out := []PriceUpdateImpact{}
+	rows, err := m.pool.Query(ctx, `
+		SELECT
+			u.id::text, u.product_name, u.variant_name, u.external_sku,
+			u.old_price::float8, u.new_price::float8, u.created_at,
+			COALESCE(u.master_variant_id::text, '')
+		FROM finance.listing_price_updates u
+		WHERE u.merchant_id = $1
+		  AND ($2 = '' OR u.channel_account_id::text = $2)
+		ORDER BY u.created_at DESC
+		LIMIT 25`, sc.MerchantID, strings.TrimSpace(channelAccountID))
+	if err != nil {
+		return out, nil
+	}
+	type rawRow struct {
+		item      PriceUpdateImpact
+		masterVID string
+	}
+	var list []rawRow
+	for rows.Next() {
+		var r rawRow
+		if err := rows.Scan(
+			&r.item.ID, &r.item.ProductName, &r.item.VariantName, &r.item.ExternalSKU,
+			&r.item.OldPrice, &r.item.NewPrice, &r.item.UpdatedAt, &r.masterVID,
+		); err == nil {
+			list = append(list, r)
+		}
+	}
+	rows.Close()
+
+	now := time.Now()
+	for _, r := range list {
+		it := r.item
+		span := now.Sub(it.UpdatedAt)
+		if span < 5*time.Minute {
+			span = 5 * time.Minute
+		}
+		if span > 30*24*time.Hour {
+			span = 30 * 24 * time.Hour
+		}
+		it.SpanHours = math.Round((span.Hours())*10) / 10
+		if r.masterVID != "" || it.ExternalSKU != "" {
+			measure := func(from, to time.Time) (units int, rev float64, prof float64) {
+				var cogs float64
+				_ = m.pool.QueryRow(ctx, `
+					SELECT
+						COALESCE(SUM(oi.quantity), 0)::int,
+						COALESCE(SUM(oi.quantity * oi.deal_price), 0)::float8,
+						COALESCE(SUM(oi.quantity * COALESCE(v.cost_price, 0)), 0)::float8
+					FROM sentrix.orders o
+					JOIN sentrix.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
+					LEFT JOIN sentrix.product_variants v ON v.id = oi.variant_id AND v.merchant_id = o.merchant_id
+					WHERE o.merchant_id = $1
+					  AND ($2 = '' OR o.channel_account_id::text = $2)
+					  AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
+					  AND o.order_date >= $3 AND o.order_date < $4
+					  AND (
+					       ($5 <> '' AND oi.variant_id::text = $5)
+					    OR ($6 <> '' AND LOWER(COALESCE(oi.external_sku, '')) = LOWER($6))
+					  )`,
+					sc.MerchantID, strings.TrimSpace(channelAccountID), from, to, r.masterVID, it.ExternalSKU,
+				).Scan(&units, &rev, &cogs)
+				// Approximate net payout after ~16% marketplace fee + HPP
+				return units, math.Round(rev), math.Round(rev*0.84 - cogs)
+			}
+			it.UnitsAfter, it.RevenueAfter, it.ProfitAfter = measure(it.UpdatedAt, it.UpdatedAt.Add(span))
+			it.UnitsBefore, it.RevenueBefore, it.ProfitBefore = measure(it.UpdatedAt.Add(-span), it.UpdatedAt)
+		}
+		out = append(out, it)
+	}
+	return out, nil
 }

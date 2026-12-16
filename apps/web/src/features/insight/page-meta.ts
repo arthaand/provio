@@ -49,7 +49,7 @@ const PAGES: Record<string, [string, string]> = {
   "/insight/profitos/biaya": ["Cost Management", "Kelola biaya operasional dan biaya marketplace yang masuk ke perhitungan profit."],
   "/insight/profitos/kalkulator": ["Profit Calculator", "Simulasi margin, ROI, dan harga jual sebelum produk dipasarkan."],
   "/finance/costs": ["Cost Management", "Kelola aturan biaya operasional, bulanan, dan per pesanan pada schema finance."],
-  "/finance/calculator": ["Profit Calculator", "Simulasi margin, HPP, komisi marketplace, ROI, dan harga jual SKU."],
+  "/growth/calculator": ["Profit Calculator", "Simulasi margin, HPP, komisi marketplace, ROI, dan harga jual SKU."],
 
   "/insight/riskguard": ["RiskGuard Overview", "Mitigasi risiko strategis dan pengawasan operasional."],
   "/insight/riskguard/returns": ["Product Return Risk", "Produk yang menggerus pendapatan karena tingkat refund yang tinggi."],

@@ -158,3 +158,38 @@ func TestRecommendPromos(t *testing.T) {
 		t.Errorf("without data = %+v", recs)
 	}
 }
+
+func TestDeadStockPriorities(t *testing.T) {
+	days45 := 45
+	lowDead := promoItem("l", 35_000, 12_000, 10, 0, 0, 0) // stock value = 120.000
+	highDead := promoItem("h", 80_000, 30_000, 50, 0, 0, 0) // stock value = 1.500.000
+	highDead.DaysUnsold = &days45
+	overstock := promoItem("o", 60_000, 20_000, 40, 2, 2, 2) // stock value = 800.000, demand90 = 6, deadUnits = 34
+	fastMover := promoItem("f", 50_000, 18_000, 30, 25, 22, 20)
+
+	f := PromoFacts{
+		Economics: promoEcon,
+		Products:  []PromoProduct{lowDead, fastMover, overstock, highDead},
+	}
+	list := buildDeadStockPriorities(f)
+	if len(list) != 3 {
+		t.Fatalf("expected 3 dead/overstock items, got %d: %+v", len(list), list)
+	}
+	if list[0].ProductID != "h" || list[1].ProductID != "o" || list[2].ProductID != "l" {
+		t.Fatalf("wrong stock-value priority order: %s (%.0f), %s (%.0f), %s (%.0f)",
+			list[0].ProductID, list[0].StockValue,
+			list[1].ProductID, list[1].StockValue,
+			list[2].ProductID, list[2].StockValue)
+	}
+	if list[0].Tier != "DEAD" || list[0].StockValue != 1_500_000 {
+		t.Errorf("top item = %+v", list[0])
+	}
+	if list[1].Tier != "OVERSTOCK" || list[1].DeadUnits != 34 {
+		t.Errorf("second item = %+v", list[1])
+	}
+	for _, it := range list {
+		if it.EstUnitProfit == nil || *it.EstUnitProfit < 0 {
+			t.Errorf("item %s suggested losing promo: %+v", it.ProductID, it)
+		}
+	}
+}

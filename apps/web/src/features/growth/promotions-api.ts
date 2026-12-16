@@ -46,7 +46,50 @@ export type Forecast = { lines: ForecastLine[]; losing: number; unknown: number;
 
 export type Recommendation = { title: string; goal: string; reasons: string[]; draft: PromoDraft; forecast: Forecast; monthly: number | null; uptake: number; break_even: number | null };
 
-export type PromoProduct = { id: string; item_id: number; name: string; sku: string; image_url: string; stock: number; price: number; cost: number | null; units_30d: number; orders_30d: number; on_sale: boolean };
+export type PromoProduct = {
+  id: string;
+  item_id: number;
+  name: string;
+  sku: string;
+  image_url: string;
+  stock: number;
+  price: number;
+  cost: number | null;
+  units_30d: number;
+  units_90d?: number;
+  days_unsold?: number | null;
+  orders_30d: number;
+  on_sale: boolean;
+};
+
+export type DeadStockItem = {
+  product_id: string;
+  name: string;
+  sku: string;
+  image_url: string;
+  tier: "DEAD" | "OVERSTOCK";
+  stock: number;
+  dead_units: number;
+  price: number;
+  cost: number | null;
+  stock_cost_value: number | null;
+  stock_retail_value: number;
+  stock_value: number;
+  dead_value: number;
+  units_30d: number;
+  units_90d: number;
+  days_unsold: number | null;
+  on_sale: boolean;
+  suggested_kind: Kind;
+  anchor_product_id?: string;
+  anchor_product_name?: string;
+  recommended_discount_pct: number;
+  max_safe_discount_pct: number;
+  est_promo_price: number;
+  est_unit_profit: number | null;
+  est_cash_recovery: number;
+  reason: string;
+};
 
 export type Promotion = {
   id: string;
@@ -62,7 +105,20 @@ export type Promotion = {
   used: number;
   problem: string;
   created_at: string;
-  result: { days: number; orders: number; orders_before: number; profit_per_day: number; profit_per_day_before: number } | null;
+  result: {
+    days: number;
+    hours?: number;
+    orders: number;
+    orders_before: number;
+    units?: number;
+    units_before?: number;
+    revenue?: number;
+    revenue_before?: number;
+    total_profit?: number;
+    total_profit_before?: number;
+    profit_per_day: number;
+    profit_per_day_before: number;
+  } | null;
 };
 
 export type Overview = {
@@ -74,6 +130,7 @@ export type Overview = {
   one_product_pct: number;
   recommendations: Recommendation[];
   warnings: { product_id: string; name: string; image_url: string; units_30d: number; price: number; profit: number; lost_30d: number; break_even: number; safer_price: number }[];
+  dead_stock?: DeadStockItem[];
   promotions: Promotion[];
   products: PromoProduct[];
   last_order_at: string | null;

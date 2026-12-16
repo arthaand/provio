@@ -356,13 +356,17 @@ func NewRouter(d Deps) http.Handler {
 					RequireAnyPermission(dom.PermCatalogWrite, dom.PermIntegrationsWrite)(h),
 				))))
 			},
+			func(h http.HandlerFunc) http.Handler {
+				return protectedAnyModule([]string{dom.ModuleGrowth, dom.ModuleFinance}, dom.PermIntegrationsRead, h)
+			},
 		)
 	}
 	if d.Finance != nil && d.SyncHub != nil {
 		ph := &priceUpdateHandlers{fin: d.Finance, sync: d.SyncHub, logger: logger}
-		mux.Handle("GET /api/v1/finance/price-targets", protectedModule(dom.ModuleFinance, dom.PermIntegrationsRead, ph.targets))
+		mux.Handle("GET /api/v1/finance/price-targets", protectedAnyModule([]string{dom.ModuleGrowth, dom.ModuleFinance}, dom.PermIntegrationsRead, ph.targets))
+		mux.Handle("GET /api/v1/finance/price-updates", protectedAnyModule([]string{dom.ModuleGrowth, dom.ModuleFinance}, dom.PermIntegrationsRead, ph.history))
 		// Changes live marketplace prices: needs sync or write permission, and is audited.
-		mux.Handle("POST /api/v1/finance/price-update", requireAuth(audit(RequireModule(dom.ModuleFinance)(RequireStoreAccess(
+		mux.Handle("POST /api/v1/finance/price-update", requireAuth(audit(RequireAnyModule(dom.ModuleGrowth, dom.ModuleFinance)(RequireStoreAccess(
 			RequireAnyPermission(dom.PermSyncRun, dom.PermIntegrationsWrite, dom.PermCatalogWrite)(http.HandlerFunc(ph.update)),
 		)))))
 	}
