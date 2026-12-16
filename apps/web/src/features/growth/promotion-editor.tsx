@@ -1,8 +1,8 @@
 "use client";
 
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
-import { Loader2, Plus, Search, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { AlertTriangle, Loader2, Plus, Search, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { DetailDrawer } from "@/components/enterprise/enterprise-ui";
 import { message, Notice, type Shop } from "@/features/growth/boost-view";
 import { PromoDraftNetProfitCard, useStoreCalcDefaults } from "@/features/growth/promo-profit-breakdown";
@@ -39,6 +39,14 @@ function blank(kind: Kind): PromoDraft {
     timeslot_id: 0,
     allow_loss: false,
   };
+}
+
+function kindsConflict(a: Kind, b: Kind): boolean {
+  if (a === "BUNDLE") return b === "BUNDLE" || b === "ADD_ON";
+  if (a === "ADD_ON") return b === "ADD_ON" || b === "BUNDLE";
+  if (a === "DISCOUNT") return b === "DISCOUNT" || b === "FLASH_SALE";
+  if (a === "FLASH_SALE") return b === "DISCOUNT" || b === "FLASH_SALE";
+  return false;
 }
 
 const field = "mt-1 h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-[13px] font-medium text-slate-900 focus:border-[#007AFF] focus:outline-none";
@@ -104,6 +112,65 @@ export function PromoEditor({ shop, overview, draft, editing, onClose, onDone, o
 
   const f = ready && !editing ? preview.data : undefined;
   const calcDefaultsQuery = useStoreCalcDefaults(true);
+
+  const { conflicts, conflictByProductId } = useMemo(() => {
+    const empty = {
+      conflicts: [] as Array<{
+        productId: string;
+        productName: string;
+        promoName: string;
+        promoKind: Kind;
+        endsAt: string | null;
+      }>,
+      conflictByProductId: new Map<string, string>(),
+    };
+    if (editing) return empty;
+    const desiredIds = Array.from(new Set([...d.product_ids, ...d.add_on_ids]));
+    if (desiredIds.length === 0) return empty;
+    const dStart = d.starts_at ? new Date(d.starts_at).getTime() : 0;
+    const dEnd = d.ends_at ? new Date(d.ends_at).getTime() : 0;
+    const byProd = new Map(overview.products.map((p) => [p.id, p]));
+    const items: typeof empty.conflicts = [];
+    const byPid = new Map<string, string>();
+    const seenPair = new Set<string>();
+
+    for (const p of overview.promotions) {
+      if ((p.status !== "RUNNING" && p.status !== "UPCOMING") || !kindsConflict(kind, p.kind)) {
+        continue;
+      }
+      if (dStart > 0 && dEnd > 0 && p.starts_at && p.ends_at) {
+        const pStart = new Date(p.starts_at).getTime();
+        const pEnd = new Date(p.ends_at).getTime();
+        if (!(dStart < pEnd && pStart < dEnd)) {
+          continue;
+        }
+      }
+      const promoProdSet = new Set([...p.plan.product_ids, ...p.plan.add_on_ids]);
+      for (const pid of desiredIds) {
+        if (!promoProdSet.has(pid)) continue;
+        const pairKey = `${pid}:${p.id}`;
+        if (seenPair.has(pairKey)) continue;
+        seenPair.add(pairKey);
+        const prodName = byProd.get(pid)?.name ?? "Produk";
+        items.push({
+          productId: pid,
+          productName: prodName,
+          promoName: p.name,
+          promoKind: p.kind,
+          endsAt: p.ends_at,
+        });
+        if (!byPid.has(pid)) {
+          byPid.set(
+            pid,
+            `Bentrok dengan ${KINDS[p.kind].label}: "${p.name}"${p.ends_at ? ` (s/d ${when(p.ends_at)})` : ""}`,
+          );
+        }
+      }
+    }
+    return { conflicts: items, conflictByProductId: byPid };
+  }, [editing, overview.promotions, overview.products, kind, d.starts_at, d.ends_at, d.product_ids, d.add_on_ids]);
+
+  const conflictIdSet = useMemo(() => new Set(conflicts.map((c) => c.productId)), [conflicts]);
   const risky = f && (f.losing > 0 || f.unknown > 0);
   const missing = editing
     ? !d.name.trim()
@@ -123,6 +190,42 @@ export function PromoEditor({ shop, overview, draft, editing, onClose, onDone, o
               {error}
             </p>
           )}
+          {conflicts.length > 0 && (
+            <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-[12px] text-rose-900">
+              <div className="flex items-start gap-2">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                <div className="min-w-0 flex-1">
+                  <p className="font-bold">
+                    {conflictIdSet.size} produk bentrok dengan promo aktif lain
+                  </p>
+                  <p className="mt-0.5 text-[11.5px] leading-snug text-rose-800">
+                    Aturan Shopee: 1 produk tidak bisa mengikuti Bundle Deal &amp; Add-on Deal sekaligus (atau 2 promo sejenis) pada jadwal yang bertumpukan.
+                  </p>
+                  <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-[11.5px]">
+                    {conflicts.slice(0, 4).map((c) => (
+                      <li key={`${c.productId}-${c.promoName}`}>
+                        <span className="font-semibold">{c.productName}</span> → sudah di {KINDS[c.promoKind].label} &quot;{c.promoName}&quot;
+                        {c.endsAt ? ` (s/d ${when(c.endsAt)})` : ""}
+                      </li>
+                    ))}
+                    {conflicts.length > 4 && <li>dan {conflicts.length - 4} konflik lainnya…</li>}
+                  </ul>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      set({
+                        product_ids: d.product_ids.filter((id) => !conflictIdSet.has(id)),
+                        add_on_ids: d.add_on_ids.filter((id) => !conflictIdSet.has(id)),
+                      })
+                    }
+                    className="mt-2 inline-flex h-7.5 items-center rounded-lg bg-rose-600 px-2.5 text-[11.5px] font-semibold text-white hover:bg-rose-700"
+                  >
+                    Keluarkan {conflictIdSet.size} produk yang bentrok
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
           {risky && (
             <label className="flex items-start gap-2 text-[12.5px] font-medium text-amber-900">
               <input type="checkbox" checked={d.allow_loss} onChange={(e) => set({ allow_loss: e.target.checked })} className="mt-0.5 h-4 w-4 accent-[#007AFF]" />
@@ -131,7 +234,7 @@ export function PromoEditor({ shop, overview, draft, editing, onClose, onDone, o
           )}
           <button
             type="button"
-            disabled={missing || submit.isPending || Boolean(risky && !d.allow_loss) || (!editing && preview.isError)}
+            disabled={missing || submit.isPending || conflicts.length > 0 || Boolean(risky && !d.allow_loss) || (!editing && preview.isError)}
             onClick={() => submit.mutate()}
             className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#007AFF] text-[13.5px] font-semibold text-white hover:bg-[#0062CC] disabled:opacity-50"
           >
@@ -146,7 +249,7 @@ export function PromoEditor({ shop, overview, draft, editing, onClose, onDone, o
       {kind !== "FLASH_SALE" && (
         <label className="block text-[12.5px] font-semibold text-slate-700">
           Nama promo
-          <input value={d.name} maxLength={kind === "FOLLOW_PRIZE" ? 20 : kind === "BUNDLE" ? 25 : 100} onChange={(e) => set({ name: e.target.value })} className={field} />
+          <input value={d.name} maxLength={kind === "FOLLOW_PRIZE" ? 20 : kind === "BUNDLE" || kind === "ADD_ON" ? 25 : 100} onChange={(e) => set({ name: e.target.value })} className={field} />
         </label>
       )}
 
@@ -292,12 +395,13 @@ export function PromoEditor({ shop, overview, draft, editing, onClose, onDone, o
           exclude={d.add_on_ids}
           value={d.product_ids}
           forecast={kind === "ADD_ON" ? undefined : f}
+          conflictByProductId={conflictByProductId}
           lossText={kind === "BUNDLE" ? "Lebih kecil dari 1 barang" : undefined}
           onChange={(product_ids) => set({ product_ids })}
         />
       ) : null}
       {kind === "ADD_ON" && !editing && (
-        <ProductList title="Produk tambahan" empty="Belum ada produk." products={overview.products} exclude={d.product_ids} value={d.add_on_ids} forecast={f} onChange={(add_on_ids) => set({ add_on_ids })} />
+        <ProductList title="Produk tambahan" empty="Belum ada produk." products={overview.products} exclude={d.product_ids} value={d.add_on_ids} forecast={f} conflictByProductId={conflictByProductId} onChange={(add_on_ids) => set({ add_on_ids })} />
       )}
       {kind !== "TOP_PICKS" && (
         <PromoDraftNetProfitCard
@@ -321,13 +425,14 @@ export function PromoEditor({ shop, overview, draft, editing, onClose, onDone, o
   );
 }
 
-function ProductList({ title, empty, products, exclude, value, forecast, lossText = "Sebagian variasi rugi", onChange }: {
+function ProductList({ title, empty, products, exclude, value, forecast, conflictByProductId, lossText = "Sebagian variasi rugi", onChange }: {
   title: string;
   empty: string;
   products: PromoProduct[];
   exclude: string[];
   value: string[];
   forecast?: Forecast;
+  conflictByProductId?: Map<string, string>;
   lossText?: string;
   onChange: (ids: string[]) => void;
 }) {
@@ -423,9 +528,10 @@ function ProductList({ title, empty, products, exclude, value, forecast, lossTex
           {value.map((id) => {
             const p = byId.get(id);
             const l = lines.get(id);
+            const conflictNote = conflictByProductId?.get(id);
             const name = p?.name ?? "Produk tidak aktif lagi";
             return (
-              <li key={id} className="flex items-center gap-2.5 px-3 py-2.5 text-[12.5px]">
+              <li key={id} className={cn("flex items-center gap-2.5 px-3 py-2.5 text-[12.5px]", conflictNote && "bg-rose-50/70")}>
                 <ProductThumb src={p?.image_url} alt="" size={36} />
                 <div className="min-w-0 flex-1">
                   <p className="line-clamp-2 leading-snug font-medium" title={name}>
@@ -441,6 +547,9 @@ function ProductList({ title, empty, products, exclude, value, forecast, lossTex
                     )}
                     {p?.on_sale && " · sudah ada harga coret"}
                   </p>
+                  {conflictNote && (
+                    <p className="mt-0.5 text-[11px] font-semibold text-rose-700">{conflictNote}</p>
+                  )}
                 </div>
                 {l && (
                   <div className="shrink-0 text-right">

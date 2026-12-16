@@ -209,7 +209,7 @@ export function DeadStockPromoPanel({
       const pct = chooseSafeBatchDiscount(addOnTargets, 12);
       onCreatePromo({
         kind: "ADD_ON",
-        name: `Tebus Hemat Dead Stock ${pct}%`.slice(0, 40),
+        name: `Tebus Hemat ${pct}%`.slice(0, 25),
         product_ids: anchor ? [anchor.id] : [],
         add_on_ids: addOnTargets.map((x) => x.product_id),
         percent: pct,

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Loader2 } from "lucide-react";
 import type ApexCharts from "apexcharts";
 import type { ApexOptions } from "apexcharts";
 import { formatIDR, formatIDRCompact } from "@/lib/enterprise/mock-data";
@@ -50,9 +51,11 @@ const SERIES_META: Array<{
 export function FinanceTrendApexChart({
   data,
   isLoading,
+  statusText,
 }: {
   data: DailyTrendPoint[];
   isLoading?: boolean;
+  statusText?: string;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<ApexCharts | null>(null);
@@ -317,14 +320,39 @@ export function FinanceTrendApexChart({
       </div>
 
       {/* Chart Canvas */}
-      <div className="mt-2 h-[225px] sm:mt-3 sm:h-[285px]">
-        {data.length > 0 ? (
-          <div ref={containerRef} className="h-full w-full" />
-        ) : (
-          <div className="flex h-full items-center justify-center rounded-xl bg-slate-50 text-[12px] text-[#64748B]">
-            {isLoading ? "Memuat grafik keuangan…" : "Belum ada transaksi pada rentang tanggal ini"}
+      <div className="relative mt-2 h-[225px] sm:mt-3 sm:h-[285px]">
+        <div
+          ref={containerRef}
+          className={cn(
+            "h-full w-full transition-opacity duration-200",
+            (isLoading || data.length === 0) && "pointer-events-none opacity-0",
+          )}
+        />
+        {isLoading ? (
+          <div className="absolute inset-0 flex flex-col justify-between rounded-xl border border-[#EEF2F7] bg-[#F8FAFC] p-4">
+            <div className="flex items-center justify-center pt-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE7F7] bg-white px-3 py-1 text-[11.5px] font-semibold text-[#475569] shadow-2xs">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#007AFF]" />
+                <span>{statusText || "Memuat grafik keuangan…"}</span>
+              </span>
+            </div>
+            <div className="grid flex-1 grid-cols-7 items-end gap-2.5 px-2 pt-5 pb-2 sm:gap-4 sm:px-6">
+              {[42, 68, 54, 86, 62, 74, 48].map((h, i) => (
+                <div key={i} className="flex h-full flex-col items-center justify-end gap-2">
+                  <div
+                    className="provio-skeleton w-full max-w-[34px] rounded-t-lg"
+                    style={{ height: `${h}%` }}
+                  />
+                  <div className="provio-skeleton h-2.5 w-9 rounded" />
+                </div>
+              ))}
+            </div>
           </div>
-        )}
+        ) : data.length === 0 ? (
+          <div className="absolute inset-0 flex items-center justify-center rounded-xl bg-slate-50 text-[12px] text-[#64748B]">
+            Belum ada transaksi pada rentang tanggal ini
+          </div>
+        ) : null}
       </div>
     </div>
   );

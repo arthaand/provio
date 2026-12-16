@@ -88,7 +88,7 @@ func (m *Module) ProductCosts(ctx context.Context, sc Scope, fromStr, toStr stri
 		return []ProductCost{}, nil
 	}
 	// The overview holds the store's operating costs for the period.
-	ov, err := m.GetOverview(ctx, Scope{MerchantID: sc.MerchantID, StoreID: sc.StoreID, AllowedStoreIDs: sc.AllowedStoreIDs, Restricted: sc.Restricted}, fromStr, toStr)
+	ov, err := m.getOverviewSlim(ctx, Scope{MerchantID: sc.MerchantID, StoreID: sc.StoreID, AllowedStoreIDs: sc.AllowedStoreIDs, Restricted: sc.Restricted}, fromStr, toStr)
 	if err != nil {
 		return nil, err
 	}

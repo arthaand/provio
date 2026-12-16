@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowDownRight,
@@ -7,6 +8,7 @@ import {
   ChevronRight,
   Layers,
   LayoutGrid,
+  Loader2,
   Megaphone,
   ShoppingCart,
 } from "lucide-react";
@@ -50,6 +52,9 @@ function StoreMetricCard({
   from,
   to,
   refreshTick,
+  enabled,
+  isQueued,
+  onSettled,
   onFocusStore,
 }: {
   store: SellerStoreEntity;
@@ -57,6 +62,9 @@ function StoreMetricCard({
   from: string;
   to: string;
   refreshTick: number;
+  enabled: boolean;
+  isQueued: boolean;
+  onSettled: (idx: number) => void;
   onFocusStore: (storeCode: string) => void;
 }) {
   const q = useQuery({
@@ -70,14 +78,28 @@ function StoreMetricCard({
           ...(refreshTick > 0 ? { refresh: "1" } : {}),
         },
       }),
+    enabled,
     staleTime: 10_000,
     refetchInterval: 15_000,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
-    placeholderData: (prev) => prev,
+    placeholderData: (prev, prevQuery) =>
+      prevQuery?.queryKey?.[1] === store.id &&
+      prevQuery?.queryKey?.[2] === from &&
+      prevQuery?.queryKey?.[3] === to &&
+      prevQuery?.queryKey?.[4] === refreshTick
+        ? prev
+        : undefined,
   });
 
+  useEffect(() => {
+    if (enabled && !isQueued && !q.isPending) {
+      onSettled(index);
+    }
+  }, [enabled, isQueued, q.isPending, index, onSettled]);
+
   const d = q.data;
+  const showSkeleton = isQueued || q.isPending || !d;
   const sb = d?.summary_breakdown;
   const adSpend = sb?.ad_spend ?? 0;
   const score = Math.max(0, Math.min(100, Math.round(d?.health_score ?? 0)));
@@ -179,17 +201,25 @@ function StoreMetricCard({
             )}
           </div>
           <p className="mt-1 truncate text-[14px] font-bold text-[#0F172A] tabular-nums sm:text-[16px]">
-            {d ? formatIDR(d.revenue.current) : "Memuat…"}
+            {showSkeleton ? (
+              <span className="provio-skeleton inline-block h-4.5 w-24 rounded-md align-middle" />
+            ) : (
+              formatIDR(d.revenue.current)
+            )}
           </p>
           <p className="mt-0.5 truncate text-[10px] text-[#64748B]">
-            Prev: {formatIDRCompact(d?.revenue.previous ?? 0)}
+            {showSkeleton ? (
+              <span className="provio-skeleton inline-block h-2.5 w-16 rounded" />
+            ) : (
+              `Prev: ${formatIDRCompact(d?.revenue.previous ?? 0)}`
+            )}
           </p>
         </div>
 
         <div className="provio-profit-hero rounded-xl border border-indigo-400/30 bg-gradient-to-br from-[#0751C9] via-[#1743D0] to-[#8B35EC] p-2.5 text-white shadow-xs">
           <div className="flex items-center justify-between gap-1">
             <span className="truncate text-[10.5px] font-semibold text-white/90">Laba Bersih</span>
-            {d?.net_profit && (
+            {d?.net_profit && !showSkeleton && (
               <span
                 className={cn(
                   "inline-flex items-center rounded-full border px-1.5 py-0.5 text-[9.5px] font-bold tabular-nums",
@@ -206,10 +236,20 @@ function StoreMetricCard({
             )}
           </div>
           <p className="mt-1 truncate text-[14px] font-extrabold text-white tabular-nums sm:text-[16px]">
-            {d ? formatIDR(d.net_profit.current) : "Memuat…"}
+            {showSkeleton ? (
+              <span className="provio-skeleton-hero inline-block h-4.5 w-24 rounded-md align-middle" />
+            ) : (
+              formatIDR(d.net_profit.current)
+            )}
           </p>
           <p className="mt-0.5 truncate text-[10px] text-white/80">
-            Margin <strong className="text-white">{d?.net_margin_pct.current ?? 0}%</strong>
+            {showSkeleton ? (
+              <span className="provio-skeleton-hero inline-block h-2.5 w-20 rounded" />
+            ) : (
+              <>
+                Margin <strong className="text-white">{d?.net_margin_pct.current ?? 0}%</strong>
+              </>
+            )}
           </p>
         </div>
 
@@ -219,10 +259,18 @@ function StoreMetricCard({
             <ShoppingCart className="h-3.5 w-3.5 shrink-0 text-[#007AFF]" />
           </div>
           <p className="mt-1 truncate text-[14px] font-bold text-[#0F172A] tabular-nums sm:text-[16px]">
-            {d ? `${formatNumber(sb?.total_orders ?? 0)} pesanan` : "Memuat…"}
+            {showSkeleton ? (
+              <span className="provio-skeleton inline-block h-4.5 w-20 rounded-md align-middle" />
+            ) : (
+              `${formatNumber(sb?.total_orders ?? 0)} pesanan`
+            )}
           </p>
           <p className="mt-0.5 truncate text-[10px] text-[#64748B]">
-            {formatNumber(sb?.total_units ?? 0)} unit terjual
+            {showSkeleton ? (
+              <span className="provio-skeleton inline-block h-2.5 w-16 rounded" />
+            ) : (
+              `${formatNumber(sb?.total_units ?? 0)} unit terjual`
+            )}
           </p>
         </div>
 
@@ -232,12 +280,20 @@ function StoreMetricCard({
             <Megaphone className="h-3.5 w-3.5 shrink-0 text-fuchsia-600" />
           </div>
           <p className="mt-1 truncate text-[14px] font-bold text-[#0F172A] tabular-nums sm:text-[16px]">
-            {d ? formatIDR(adSpend) : "Memuat…"}
+            {showSkeleton ? (
+              <span className="provio-skeleton inline-block h-4.5 w-20 rounded-md align-middle" />
+            ) : (
+              formatIDR(adSpend)
+            )}
           </p>
           <p className="mt-0.5 truncate text-[10px] text-[#64748B]">
-            {d && d.revenue.current > 0
-              ? `${((adSpend / d.revenue.current) * 100).toFixed(1)}% dari omzet`
-              : "Shopee Ads"}
+            {showSkeleton ? (
+              <span className="provio-skeleton inline-block h-2.5 w-16 rounded" />
+            ) : d && d.revenue.current > 0 ? (
+              `${((adSpend / d.revenue.current) * 100).toFixed(1)}% dari omzet`
+            ) : (
+              "Shopee Ads"
+            )}
           </p>
         </div>
       </div>
@@ -250,6 +306,8 @@ export function MultiStoreDashboardGrid({
   from,
   to,
   refreshTick,
+  scopeKey,
+  onAllLoaded,
   onFocusStore,
   onSwitchCombined,
 }: {
@@ -257,9 +315,36 @@ export function MultiStoreDashboardGrid({
   from: string;
   to: string;
   refreshTick: number;
+  scopeKey?: string;
+  onAllLoaded?: (scopeKey: string) => void;
   onFocusStore: (storeCode: string) => void;
   onSwitchCombined: () => void;
 }) {
+  const effectiveKey = scopeKey || `${from}:${to}:${refreshTick}:${stores.map((s) => s.id).join(",")}`;
+  const [progress, setProgress] = useState<{ key: string; index: number }>({
+    key: effectiveKey,
+    index: 0,
+  });
+  const activeIndex = progress.key === effectiveKey ? progress.index : 0;
+
+  useEffect(() => {
+    if (stores.length === 0 && scopeKey) {
+      onAllLoaded?.(scopeKey);
+    }
+  }, [stores.length, scopeKey, onAllLoaded]);
+
+  const handleSettled = (idx: number) => {
+    if (idx < stores.length - 1) {
+      setProgress((prev) =>
+        prev.key === effectiveKey && prev.index >= idx + 1
+          ? prev
+          : { key: effectiveKey, index: idx + 1 },
+      );
+    } else if (scopeKey) {
+      onAllLoaded?.(scopeKey);
+    }
+  };
+
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-violet-200/80 bg-gradient-to-r from-violet-50/90 via-indigo-50/60 to-white px-3.5 py-2.5 sm:px-4">
@@ -268,9 +353,17 @@ export function MultiStoreDashboardGrid({
             <LayoutGrid className="h-4 w-4" />
           </span>
           <div className="min-w-0">
-            <p className="truncate text-[13px] font-bold text-[#0F172A]">
-              Perbandingan Per Store ({stores.length} Toko)
-            </p>
+            <div className="flex items-center gap-2">
+              <p className="truncate text-[13px] font-bold text-[#0F172A]">
+                Perbandingan Per Store ({stores.length} Toko)
+              </p>
+              {activeIndex < stores.length && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-semibold text-violet-700">
+                  <Loader2 className="h-2.5 w-2.5 animate-spin" />
+                  <span>Memuat {Math.min(activeIndex + 1, stores.length)}/{stores.length}</span>
+                </span>
+              )}
+            </div>
             <p className="truncate text-[11px] text-[#64748B]">
               Performa real-time masing-masing toko dalam satu halaman
             </p>
@@ -295,6 +388,9 @@ export function MultiStoreDashboardGrid({
             from={from}
             to={to}
             refreshTick={refreshTick}
+            enabled={idx <= activeIndex}
+            isQueued={idx > activeIndex}
+            onSettled={handleSettled}
             onFocusStore={onFocusStore}
           />
         ))}

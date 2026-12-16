@@ -9,7 +9,7 @@ import {
   Trophy,
 } from "lucide-react";
 import Link from "next/link";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { api } from "@/lib/api/client";
 import { formatIDR, formatIDRCompact } from "@/lib/enterprise/mock-data";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
@@ -33,11 +33,17 @@ export function ProductProfitRanking({
   to,
   refreshTick,
   enabled,
+  isQueued = false,
+  scopeKey,
+  onStageLoaded,
 }: {
   from: string;
   to: string;
   refreshTick: number;
   enabled: boolean;
+  isQueued?: boolean;
+  scopeKey?: string;
+  onStageLoaded?: (scopeKey: string) => void;
 }) {
   const { selectedStoreScope, visibleStores } = useSellerStores();
 
@@ -46,15 +52,16 @@ export function ProductProfitRanking({
     [visibleStores, selectedStoreScope],
   );
   const storeParam =
-    selectedStoreScope !== "ALL" && selectedStoreScope !== "NONE"
-      ? activeStore?.id
-      : undefined;
+    selectedStoreScope === "ALL"
+      ? "ALL"
+      : selectedStoreScope !== "NONE"
+        ? activeStore?.id || selectedStoreScope
+        : undefined;
 
   const query = useQuery({
     queryKey: [
       "exec-dash-product-ranking",
       selectedStoreScope,
-      storeParam,
       from,
       to,
       refreshTick,
@@ -72,8 +79,22 @@ export function ProductProfitRanking({
     refetchInterval: 15_000,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
-    placeholderData: (prev) => prev,
+    placeholderData: (prev, prevQuery) =>
+      prevQuery?.queryKey?.[1] === selectedStoreScope &&
+      prevQuery?.queryKey?.[2] === from &&
+      prevQuery?.queryKey?.[3] === to &&
+      prevQuery?.queryKey?.[4] === refreshTick
+        ? prev
+        : undefined,
   });
+
+  useEffect(() => {
+    if (!isQueued && enabled && !query.isPending && scopeKey) {
+      onStageLoaded?.(scopeKey);
+    }
+  }, [isQueued, enabled, query.isPending, scopeKey, onStageLoaded]);
+
+  const showLoading = isQueued || query.isPending;
 
   const { topProfit, topLoss } = useMemo(() => {
     const items = query.data?.items ?? [];
@@ -115,10 +136,30 @@ export function ProductProfitRanking({
         </div>
 
         <div className="p-3 sm:p-3.5">
-          {query.isLoading ? (
-            <div className="flex h-36 items-center justify-center gap-2 text-[12.5px] text-[#64748B]">
-              <Loader2 className="h-4 w-4 animate-spin text-emerald-600" />
-              <span>Memuat top produk profit…</span>
+          {showLoading ? (
+            <div className="space-y-2">
+              <div className="flex items-center gap-1.5 px-1 pb-1 text-[11.5px] font-medium text-[#64748B]">
+                <Loader2 className={cn("h-3.5 w-3.5 text-emerald-600", !isQueued && "animate-spin")} />
+                <span>{isQueued ? "Menunggu transaksi berkontribusi…" : "Memuat top produk profit…"}</span>
+              </div>
+              {Array.from({ length: 4 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="flex items-center justify-between gap-2.5 rounded-xl border border-[#EEF2F7] bg-[#FAFCFF] px-3 py-2.5"
+                >
+                  <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                    <div className="provio-skeleton h-6 w-6 shrink-0 rounded-lg" />
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="provio-skeleton h-3.5 w-3/4 rounded" />
+                      <div className="provio-skeleton h-2.5 w-1/2 rounded" />
+                    </div>
+                  </div>
+                  <div className="shrink-0 space-y-1 text-right">
+                    <div className="provio-skeleton ml-auto h-3.5 w-20 rounded" />
+                    <div className="provio-skeleton ml-auto h-2.5 w-14 rounded" />
+                  </div>
+                </div>
+              ))}
             </div>
           ) : topProfit.length === 0 ? (
             <p className="py-10 text-center text-[12.5px] text-[#64748B]">
@@ -198,10 +239,30 @@ export function ProductProfitRanking({
         </div>
 
         <div className="p-3 sm:p-3.5">
-          {query.isLoading ? (
-            <div className="flex h-36 items-center justify-center gap-2 text-[12.5px] text-[#64748B]">
-              <Loader2 className="h-4 w-4 animate-spin text-rose-600" />
-              <span>Memuat produk merugi…</span>
+          {showLoading ? (
+            <div className="space-y-2">
+              <div className="flex items-center gap-1.5 px-1 pb-1 text-[11.5px] font-medium text-[#64748B]">
+                <Loader2 className={cn("h-3.5 w-3.5 text-rose-600", !isQueued && "animate-spin")} />
+                <span>{isQueued ? "Menunggu transaksi berkontribusi…" : "Memuat top produk merugi…"}</span>
+              </div>
+              {Array.from({ length: 4 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="flex items-center justify-between gap-2.5 rounded-xl border border-[#EEF2F7] bg-[#FAFCFF] px-3 py-2.5"
+                >
+                  <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                    <div className="provio-skeleton h-6 w-6 shrink-0 rounded-lg" />
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="provio-skeleton h-3.5 w-3/4 rounded" />
+                      <div className="provio-skeleton h-2.5 w-1/2 rounded" />
+                    </div>
+                  </div>
+                  <div className="shrink-0 space-y-1 text-right">
+                    <div className="provio-skeleton ml-auto h-3.5 w-20 rounded" />
+                    <div className="provio-skeleton ml-auto h-2.5 w-14 rounded" />
+                  </div>
+                </div>
+              ))}
             </div>
           ) : topLoss.length === 0 ? (
             <div className="flex h-36 flex-col items-center justify-center rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-4 text-center">

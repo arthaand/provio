@@ -60,12 +60,18 @@ export function LiveProfitTransactions({
   refreshTick,
   enabled,
   totalIncome,
+  isQueued = false,
+  scopeKey,
+  onStageLoaded,
 }: {
   from: string;
   to: string;
   refreshTick: number;
   enabled: boolean;
   totalIncome?: number;
+  isQueued?: boolean;
+  scopeKey?: string;
+  onStageLoaded?: (scopeKey: string) => void;
 }) {
   const { selectedStoreScope, visibleStores } = useSellerStores();
   const [search, setSearch] = useState("");
@@ -82,15 +88,16 @@ export function LiveProfitTransactions({
     [visibleStores, selectedStoreScope],
   );
   const storeParam =
-    selectedStoreScope !== "ALL" && selectedStoreScope !== "NONE"
-      ? activeStore?.id
-      : undefined;
+    selectedStoreScope === "ALL"
+      ? "ALL"
+      : selectedStoreScope !== "NONE"
+        ? activeStore?.id || selectedStoreScope
+        : undefined;
 
   const txQuery = useQuery({
     queryKey: [
       "exec-dash-profit-transactions",
       selectedStoreScope,
-      storeParam,
       from,
       to,
       refreshTick,
@@ -111,8 +118,22 @@ export function LiveProfitTransactions({
     refetchInterval: 15_000,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
-    placeholderData: (prev) => prev,
+    placeholderData: (prev, prevQuery) =>
+      prevQuery?.queryKey?.[1] === selectedStoreScope &&
+      prevQuery?.queryKey?.[2] === from &&
+      prevQuery?.queryKey?.[3] === to &&
+      prevQuery?.queryKey?.[4] === refreshTick
+        ? prev
+        : undefined,
   });
+
+  useEffect(() => {
+    if (!isQueued && enabled && !txQuery.isPending && scopeKey) {
+      onStageLoaded?.(scopeKey);
+    }
+  }, [isQueued, enabled, txQuery.isPending, scopeKey, onStageLoaded]);
+
+  const showLoading = isQueued || txQuery.isPending;
 
   const rows = txQuery.data?.items ?? [];
   const filteredRows = useMemo(() => {
@@ -191,16 +212,44 @@ export function LiveProfitTransactions({
           </label>
           <div className="inline-flex h-9 shrink-0 items-center justify-between gap-2 rounded-xl border border-[#EFEDFA] bg-[#FAF9FE] px-3 text-[12px] font-bold text-[#172033]">
             <span className="text-[11px] font-semibold text-[#5F6C84]">Total penghasilan</span>
-            <span className="font-mono tabular-nums">{formatIDR(computedTotalIncome)}</span>
+            {showLoading ? (
+              <span className="provio-skeleton inline-block h-4 w-24 rounded-md" />
+            ) : (
+              <span className="font-mono tabular-nums">{formatIDR(computedTotalIncome)}</span>
+            )}
           </div>
         </div>
       </div>
 
       {/* Body */}
-      {txQuery.isLoading ? (
-        <div className="flex h-32 items-center justify-center gap-2 text-[13px] text-[#64748B]">
-          <Loader2 className="h-4 w-4 animate-spin text-[#6D28D9]" />
-          <span>Memuat transaksi berkontribusi…</span>
+      {showLoading ? (
+        <div className="p-3.5 sm:p-5">
+          <div className="mb-3 flex items-center gap-2 text-[12px] font-medium text-[#64748B]">
+            <Loader2 className={cn("h-3.5 w-3.5 text-[#6D28D9]", !isQueued && "animate-spin")} />
+            <span>
+              {isQueued
+                ? "Menunggu grafik tren selesai dimuat…"
+                : "Memuat transaksi penjualan berkontribusi…"}
+            </span>
+          </div>
+          <div className="divide-y divide-[#F0EFF7]">
+            {Array.from({ length: 5 }).map((_, idx) => (
+              <div key={idx} className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-1">
+                <div className="min-w-0 flex-1 space-y-2">
+                  <div className="flex items-center gap-2">
+                    <div className="provio-skeleton h-3.5 w-32 rounded-md" />
+                    <div className="provio-skeleton h-3.5 w-16 rounded-full" />
+                  </div>
+                  <div className="provio-skeleton h-3 w-3/4 max-w-xs rounded" />
+                  <div className="provio-skeleton h-2.5 w-40 rounded" />
+                </div>
+                <div className="shrink-0 space-y-1.5 text-right">
+                  <div className="provio-skeleton ml-auto h-4 w-24 rounded-md" />
+                  <div className="provio-skeleton ml-auto h-3 w-14 rounded" />
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       ) : filteredRows.length === 0 ? (
         <div className="px-4 py-10 text-center text-[13px] text-[#64748B]">

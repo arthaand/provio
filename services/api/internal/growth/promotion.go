@@ -200,7 +200,7 @@ func (d PromoDraft) plan(products map[string]PromoProduct, e PromoEconomics, now
 	switch d.Kind {
 	case shopee.PromoFollowPrize:
 		nameLimit = 20
-	case shopee.PromoBundle:
+	case shopee.PromoBundle, shopee.PromoAddOn:
 		nameLimit = 25
 	}
 	if d.Kind != shopee.PromoFlashSale && (d.Name == "" || len([]rune(d.Name)) > nameLimit) {

@@ -566,3 +566,33 @@ html.dark *::-webkit-scrollbar-thumb {
     background-color: #f6f6f8;
   }
 }
+
+/* =====================================================================
+   SHIMMER SKELETON LOADERS
+===================================================================== */
+@keyframes provio-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.provio-skeleton {
+  background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%);
+  background-size: 200% 100%;
+  animation: provio-shimmer 1.35s ease-in-out infinite;
+}
+
+html.dark .provio-skeleton {
+  background: linear-gradient(90deg, #1e293b 25%, #334155 50%, #1e293b 75%);
+  background-size: 200% 100%;
+}
+
+.provio-skeleton-hero {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.16) 25%,
+    rgba(255, 255, 255, 0.34) 50%,
+    rgba(255, 255, 255, 0.16) 75%
+  );
+  background-size: 200% 100%;
+  animation: provio-shimmer 1.35s ease-in-out infinite;
+}

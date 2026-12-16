@@ -50,6 +50,7 @@ export function ProfitWatcher() {
       : `${visibleStores.length} store yang diizinkan`;
   const [notice, setNotice] = useState<Notice | null>(null);
   const last = useRef<{ key: string; profit: number; snapshot: ProfitSnapshot } | null>(null);
+  const isFirstMountRef = useRef(true);
 
   // Browsers allow sound only after an interaction: unlock it on the first click or key.
   useEffect(() => {
@@ -134,7 +135,11 @@ export function ProfitWatcher() {
       }
       if (!stopped) timer = window.setTimeout(check, EVERY_MS);
     };
-    void check();
+    const initialDelay = isFirstMountRef.current ? 1200 : 1500;
+    isFirstMountRef.current = false;
+    timer = window.setTimeout(() => {
+      if (!stopped) void check();
+    }, initialDelay);
     return () => {
       stopped = true;
       window.clearTimeout(timer);

@@ -193,3 +193,44 @@ func TestDeadStockPriorities(t *testing.T) {
 		}
 	}
 }
+
+func TestFindPromoConflicts(t *testing.T) {
+	products := map[string]PromoProduct{
+		"a": promoItem("a", 50_000, 15_000, 20, 10, 10, 8),
+		"b": promoItem("b", 30_000, 10_000, 20, 10, 10, 8),
+	}
+	s1 := boostNow
+	e1 := boostNow.Add(10 * 24 * time.Hour)
+	existing := []Promotion{
+		{
+			ID:       "p1",
+			Kind:     shopee.PromoAddOn,
+			Name:     "Tebus Hemat 25%",
+			Status:   "RUNNING",
+			StartsAt: &s1,
+			EndsAt:   &e1,
+			Plan:     PromoDraft{Kind: shopee.PromoAddOn, ProductIDs: []string{"b"}, AddOnIDs: []string{"a"}},
+		},
+	}
+
+	// Overlapping BUNDLE on product "a" must conflict with RUNNING ADD_ON
+	draftOverlap := PromoDraft{
+		Kind:       shopee.PromoBundle,
+		Name:       "Bundle Test",
+		StartsAt:   boostNow.Add(2 * time.Hour),
+		EndsAt:     boostNow.Add(5 * 24 * time.Hour),
+		ProductIDs: []string{"a"},
+	}
+	conflicts := findPromoConflicts(existing, draftOverlap, products)
+	if len(conflicts) != 1 || !strings.Contains(conflicts[0], "Tebus Hemat 25%") {
+		t.Fatalf("expected overlap conflict with Tebus Hemat 25%%, got %+v", conflicts)
+	}
+
+	// Scheduled strictly after existingEndsAt must NOT conflict
+	draftAfter := draftOverlap
+	draftAfter.StartsAt = e1.Add(time.Hour)
+	draftAfter.EndsAt = e1.Add(10 * 24 * time.Hour)
+	if afterConflicts := findPromoConflicts(existing, draftAfter, products); len(afterConflicts) != 0 {
+		t.Fatalf("expected zero conflicts after promo ends, got %+v", afterConflicts)
+	}
+}

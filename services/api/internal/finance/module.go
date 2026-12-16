@@ -1168,12 +1168,14 @@ func (m *Module) listSettlements(
 		return out, nil
 	}
 
-	minOrd, maxOrd, availMonths := m.loadOrderSpanAndMonths(ctx, sc.MerchantID, filterStores, storeUUIDs)
-	out.AvailableMonths = availMonths
 	effFrom, effTo := strings.TrimSpace(fromStr), strings.TrimSpace(toStr)
-	if effFrom == "" && effTo == "" && minOrd != nil && maxOrd != nil {
-		effFrom = minOrd.Format("2006-01-02")
-		effTo = maxOrd.Format("2006-01-02")
+	if !includeNetProfit || (effFrom == "" && effTo == "") {
+		minOrd, maxOrd, availMonths := m.loadOrderSpanAndMonths(ctx, sc.MerchantID, filterStores, storeUUIDs)
+		out.AvailableMonths = availMonths
+		if effFrom == "" && effTo == "" && minOrd != nil && maxOrd != nil {
+			effFrom = minOrd.Format("2006-01-02")
+			effTo = maxOrd.Format("2006-01-02")
+		}
 	}
 	_, _, fromWIB, toExclWIB, _ := parsePeriodWIB(effFrom, effTo)
 
@@ -1318,7 +1320,7 @@ func (m *Module) listSettlements(
 		return out, err
 	}
 	if includeNetProfit && len(out.Items) > 0 {
-		periodOverview, err := m.GetOverview(ctx, sc, fromStr, toStr)
+		periodOverview, err := m.getOverviewSlim(ctx, sc, fromStr, toStr)
 		if err != nil {
 			return out, fmt.Errorf("calculate settlement net profit: %w", err)
 		}

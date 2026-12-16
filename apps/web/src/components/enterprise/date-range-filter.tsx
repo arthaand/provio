@@ -9,7 +9,7 @@ import {
   RotateCcw,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils/format";
 
@@ -252,6 +252,7 @@ export function DateRangeSelect({
   const useSheet = forceSheet || sheet;
   const boxRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ top: number; left: number; width: number } | null>(null);
 
   const now = useMemo(() => new Date(), []);
   const today = toLocalDateKey(now);
@@ -327,6 +328,42 @@ export function DateRangeSelect({
       document.body.style.overflow = before;
     };
   }, [open, useSheet]);
+
+  useLayoutEffect(() => {
+    if (!open || useSheet) {
+      setPos(null);
+      return;
+    }
+
+    const updatePosition = () => {
+      const box = boxRef.current;
+      if (!box) return;
+      const rect = box.getBoundingClientRect();
+      const panelWidth = Math.min(540, window.innerWidth - 24);
+      const rawLeft = align === "start" ? rect.left : rect.right - panelWidth;
+      const left = Math.max(12, Math.min(rawLeft, window.innerWidth - 12 - panelWidth));
+
+      const estimatedHeight = panelRef.current?.offsetHeight || 420;
+      const spaceBelow = window.innerHeight - rect.bottom - 12;
+      const spaceAbove = rect.top - 12;
+      const top =
+        spaceBelow < estimatedHeight && spaceAbove > spaceBelow
+          ? Math.max(12, rect.top - 8 - estimatedHeight)
+          : Math.max(12, Math.min(rect.bottom + 8, window.innerHeight - 12 - estimatedHeight));
+
+      setPos({ top, left, width: panelWidth });
+    };
+
+    updatePosition();
+    const raf = window.requestAnimationFrame(updatePosition);
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+    };
+  }, [open, useSheet, align]);
 
   function chooseImmediate(v: DateRangeValue) {
     onChange(v);
@@ -638,19 +675,25 @@ export function DateRangeSelect({
         </button>
       )}
 
-      {open && !useSheet && (
-        <div
-          ref={panelRef}
-          role="dialog"
-          aria-label="Pilih rentang waktu"
-          className={cn(
-            "absolute top-full z-40 mt-2 w-[min(540px,calc(100vw-32px))] rounded-2xl border border-[#E2E8F0] bg-white p-3.5 shadow-[0_18px_48px_rgba(15,23,42,0.14)]",
-            align === "start" ? "left-0" : "right-0",
-          )}
-        >
-          {panel}
-        </div>
-      )}
+      {open &&
+        !useSheet &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            ref={panelRef}
+            role="dialog"
+            aria-label="Pilih rentang waktu"
+            style={{
+              top: pos ? `${pos.top}px` : "-9999px",
+              left: pos ? `${pos.left}px` : "-9999px",
+              width: pos ? `${pos.width}px` : "min(540px, calc(100vw - 24px))",
+            }}
+            className="fixed z-[130] max-h-[calc(100dvh-24px)] overflow-y-auto rounded-2xl border border-[#E2E8F0] bg-white p-3.5 shadow-[0_18px_48px_rgba(15,23,42,0.16)]"
+          >
+            {panel}
+          </div>,
+          document.body,
+        )}
 
       {open &&
         useSheet &&

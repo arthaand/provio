@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { api, errorMessage, setActiveStoreHeader } from "@/lib/api/client";
 import { useCan, useSession } from "@/lib/auth/session";
 
@@ -331,20 +331,31 @@ export function SellerStoreProvider({ children }: { children: React.ReactNode })
     [safeScope, stores],
   );
 
-  // Keep central API client X-Store-ID header synchronized during render AND invalidate store-scoped queries on change.
+  // Keep central API client X-Store-ID header synchronized during render AND invalidate non-store-keyed queries only on actual changes after mount.
   const effectiveHeaderValue =
     safeScope === "ALL" || safeScope === "NONE" ? "" : (activeStore?.id || safeScope);
   setActiveStoreHeader(effectiveHeaderValue);
 
+  const prevScopeSigRef = useRef<string | null>(null);
   useEffect(() => {
     setActiveStoreHeader(effectiveHeaderValue);
+    const sig = `${safeScope}:${effectiveHeaderValue}`;
+    if (prevScopeSigRef.current === null) {
+      prevScopeSigRef.current = sig;
+      return;
+    }
+    if (prevScopeSigRef.current === sig) return;
+    prevScopeSigRef.current = sig;
+
     void queryClient.invalidateQueries({
       predicate: (q) => {
         const root = String(q.queryKey[0] ?? "");
         return (
           root !== "seller-stores" &&
           root !== "seller-members" &&
-          root !== "me"
+          root !== "me" &&
+          !root.startsWith("exec-dash-") &&
+          !root.startsWith("dash-modal-")
         );
       },
     });

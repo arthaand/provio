@@ -64,8 +64,19 @@ function shouldAttachActiveStoreHeader(path: string): boolean {
 export async function api<T>(path: string, opts: Options = {}): Promise<T> {
   const method = opts.method ?? "GET";
   const headers: Record<string, string> = { Accept: "application/json", ...opts.headers };
-  if (!headers["X-Store-ID"] && shouldAttachActiveStoreHeader(path)) {
-    headers["X-Store-ID"] = activeStoreScopeHeader;
+  const explicitStore =
+    opts.query?.store_id !== undefined && opts.query?.store_id !== null
+      ? String(opts.query.store_id).trim()
+      : "";
+  if (!headers["X-Store-ID"]) {
+    if (explicitStore) {
+      const upper = explicitStore.toUpperCase();
+      if (upper !== "ALL" && upper !== "ALL_STORES" && upper !== "NONE") {
+        headers["X-Store-ID"] = explicitStore;
+      }
+    } else if (shouldAttachActiveStoreHeader(path)) {
+      headers["X-Store-ID"] = activeStoreScopeHeader;
+    }
   }
   // The API rejects state-changing requests without a JSON content type (CSRF guard).
   if (method !== "GET") headers["Content-Type"] = "application/json";

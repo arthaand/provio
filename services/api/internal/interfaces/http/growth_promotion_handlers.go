@@ -51,6 +51,9 @@ func (h *growthHandlers) promotionRoutes(mux *http.ServeMux, read, write func(ht
 	mux.Handle("GET "+base, read(h.promo(func(ctx context.Context, p dom.Principal, _ *http.Request, account string) (any, error) {
 		return h.m.PromoOverview(ctx, p.MerchantID, account)
 	})))
+	mux.Handle("GET "+base+"/{id}/impact-detail", read(h.promo(func(ctx context.Context, p dom.Principal, r *http.Request, account string) (any, error) {
+		return h.m.PromoImpactDetail(ctx, p.MerchantID, account, r.PathValue("id"))
+	})))
 	mux.Handle("POST "+base+"/preview", read(promoBody(h, func(ctx context.Context, p dom.Principal, _ *http.Request, account string, d growth.PromoDraft) (any, error) {
 		return h.m.PreviewPromo(ctx, p.MerchantID, account, d)
 	})))

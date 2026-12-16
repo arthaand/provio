@@ -223,7 +223,11 @@ func (c *Client) CreatePromo(ctx context.Context, auth ShopAuth, p Promo) (int64
 				break
 			}
 			for _, e := range r.Failed {
-				failed = append(failed, PromoFailure{e.ItemID, 0, firstOf(e.Message, e.Error)})
+				reason := firstOf(e.Message, e.Error)
+				if strings.EqualFold(strings.TrimSpace(e.Message), "Unknown error occurred in the service") && strings.TrimSpace(e.Error) != "" {
+					reason = fmt.Sprintf("%s (%s)", e.Message, e.Error)
+				}
+				failed = append(failed, PromoFailure{e.ItemID, 0, reason})
 			}
 		}
 	case PromoAddOn:

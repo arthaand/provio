@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -46,6 +47,42 @@ type PromoResult struct {
 	// without HPP are left out of both.
 	Profit       float64 `json:"profit_per_day"`
 	ProfitBefore float64 `json:"profit_per_day_before"`
+}
+
+type PromoImpactProduct struct {
+	ProductID     string  `json:"product_id"`
+	Name          string  `json:"name"`
+	SKU           string  `json:"sku"`
+	ImageURL      string  `json:"image_url"`
+	HasHPP        bool    `json:"has_hpp"`
+	UnitsBefore   int     `json:"units_before"`
+	UnitsDuring   int     `json:"units_during"`
+	RevenueBefore float64 `json:"revenue_before"`
+	RevenueDuring float64 `json:"revenue_during"`
+	ProfitBefore  float64 `json:"profit_before"`
+	ProfitDuring  float64 `json:"profit_during"`
+}
+
+type PromoImpactOrder struct {
+	OrderID      string   `json:"order_id"`
+	OrderSN      string   `json:"order_sn"`
+	OrderDate    string   `json:"order_date"`
+	OrderStatus  string   `json:"order_status"`
+	Units        int      `json:"units"`
+	Revenue      float64  `json:"revenue"`
+	EstProfit    float64  `json:"est_profit"`
+	ProductNames []string `json:"product_names"`
+}
+
+type PromoImpactDetail struct {
+	Promotion  Promotion            `json:"promotion"`
+	Economics  PromoEconomics       `json:"economics"`
+	BeforeFrom *time.Time           `json:"before_from,omitempty"`
+	BeforeTo   *time.Time           `json:"before_to,omitempty"`
+	DuringFrom *time.Time           `json:"during_from,omitempty"`
+	DuringTo   *time.Time           `json:"during_to,omitempty"`
+	Products   []PromoImpactProduct `json:"products"`
+	Orders     []PromoImpactOrder   `json:"orders"`
 }
 
 // Promotion is a stored promotion.
@@ -435,6 +472,199 @@ func (m *Module) measurePromo(ctx context.Context, merchantID, accountID string,
 	return nil
 }
 
+// PromoImpactDetail returns the detailed before-vs-during breakdown by product
+// and contributing orders during a promotion.
+func (m *Module) PromoImpactDetail(ctx context.Context, merchantID, accountID, promoID string) (PromoImpactDetail, error) {
+	_, f, err := m.promoContext(ctx, merchantID, accountID)
+	if err != nil {
+		return PromoImpactDetail{}, err
+	}
+	now := time.Now()
+	promos, err := m.listPromotions(ctx, merchantID, accountID, promoID, now)
+	if err != nil {
+		return PromoImpactDetail{}, err
+	}
+	if len(promos) == 0 {
+		return PromoImpactDetail{}, fmt.Errorf("%w: promo tidak ditemukan", ErrNotFound)
+	}
+	p := promos[0]
+	var lastOrderAt *time.Time
+	_ = m.pool.QueryRow(ctx, `SELECT MAX(order_date) FROM sentrix.orders WHERE merchant_id = $1 AND channel_account_id = $2`, merchantID, accountID).Scan(&lastOrderAt)
+	until := now
+	if lastOrderAt != nil && lastOrderAt.Before(now) {
+		until = *lastOrderAt
+	}
+	if err := m.measurePromo(ctx, merchantID, accountID, f.Economics, &p, until); err != nil {
+		return PromoImpactDetail{}, err
+	}
+
+	out := PromoImpactDetail{
+		Promotion: p,
+		Economics: f.Economics,
+		Products:  []PromoImpactProduct{},
+		Orders:    []PromoImpactOrder{},
+	}
+
+	ids := append(append([]string{}, p.Plan.ProductIDs...), p.Plan.AddOnIDs...)
+	if p.Result != nil && p.StartsAt != nil {
+		winEnd := until
+		if p.EndsAt != nil && p.EndsAt.Before(until) {
+			winEnd = *p.EndsAt
+		}
+		span := min(winEnd.Sub(*p.StartsAt), 30*24*time.Hour)
+		duringFrom := *p.StartsAt
+		duringTo := p.StartsAt.Add(span)
+		beforeFrom := p.StartsAt.Add(-span)
+		beforeTo := *p.StartsAt
+		out.BeforeFrom, out.BeforeTo = &beforeFrom, &beforeTo
+		out.DuringFrom, out.DuringTo = &duringFrom, &duringTo
+
+		// 1. Per-product comparison before vs during promo
+		pRows, err := m.pool.Query(ctx, `
+			SELECT
+				COALESCE(MAX(cp.id::text), MAX(oi.product_id::text), ''),
+				COALESCE(NULLIF(MAX(p.name), ''), MAX(oi.product_name), 'Produk'),
+				COALESCE(NULLIF(MAX(p.internal_sku), ''), NULLIF(MAX(oi.external_sku), ''), ''),
+				COALESCE(NULLIF(MAX(cp.image_url), ''), NULLIF(MAX(p.image_url), ''), ''),
+				BOOL_OR(COALESCE(v.cost_price, 0) > 0),
+				COALESCE(SUM(oi.quantity) FILTER (WHERE o.order_date < $6), 0)::int,
+				COALESCE(SUM(oi.quantity) FILTER (WHERE o.order_date >= $6), 0)::int,
+				COALESCE(SUM(oi.quantity * oi.deal_price) FILTER (WHERE o.order_date < $6), 0)::float8,
+				COALESCE(SUM(oi.quantity * oi.deal_price) FILTER (WHERE o.order_date >= $6), 0)::float8,
+				COALESCE(SUM(oi.quantity * COALESCE(v.cost_price, 0)) FILTER (WHERE o.order_date < $6), 0)::float8,
+				COALESCE(SUM(oi.quantity * COALESCE(v.cost_price, 0)) FILTER (WHERE o.order_date >= $6), 0)::float8,
+				COALESCE(SUM(oi.quantity * oi.deal_price) FILTER (WHERE o.order_date < $6 AND COALESCE(v.cost_price, 0) > 0), 0)::float8,
+				COALESCE(SUM(oi.quantity * oi.deal_price) FILTER (WHERE o.order_date >= $6 AND COALESCE(v.cost_price, 0) > 0), 0)::float8,
+				(COUNT(DISTINCT o.id) FILTER (WHERE o.order_date < $6 AND COALESCE(v.cost_price, 0) > 0))::int,
+				(COUNT(DISTINCT o.id) FILTER (WHERE o.order_date >= $6 AND COALESCE(v.cost_price, 0) > 0))::int
+			FROM sentrix.orders o
+			JOIN sentrix.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
+			LEFT JOIN sentrix.product_variants v ON v.id = oi.variant_id AND v.merchant_id = o.merchant_id
+			LEFT JOIN sentrix.products p ON p.id = oi.product_id AND p.merchant_id = o.merchant_id
+			LEFT JOIN LATERAL (
+				SELECT cp2.id, cp2.image_url FROM sentrix.channel_products cp2
+				WHERE cp2.channel_account_id = $2 AND cp2.merchant_id = $1 AND cp2.master_product_id = oi.product_id
+				LIMIT 1
+			) cp ON true
+			WHERE o.merchant_id = $1 AND o.channel_account_id = $2 AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
+			  AND o.order_date >= $3 AND o.order_date < $4
+			  AND (
+			       cardinality($5::text[]) = 0
+			    OR oi.product_id IN (SELECT master_product_id FROM sentrix.channel_products WHERE channel_account_id = $2 AND id::text = ANY($5) AND master_product_id IS NOT NULL)
+			    OR (COALESCE(oi.external_sku, '') <> '' AND LOWER(oi.external_sku) IN (
+			          SELECT LOWER(cv.external_sku) FROM sentrix.channel_product_variants cv
+			          WHERE cv.channel_account_id = $2 AND cv.channel_product_id::text = ANY($5) AND COALESCE(cv.external_sku, '') <> ''
+			       ))
+			  )
+			GROUP BY COALESCE(oi.product_id::text, LOWER(NULLIF(oi.external_sku, '')), oi.product_name)`,
+			merchantID, accountID, beforeFrom, duringTo, ids, duringFrom)
+		if err != nil {
+			return out, fmt.Errorf("promo impact detail products: %w", err)
+		}
+		for pRows.Next() {
+			var pr PromoImpactProduct
+			var cogsB, cogsD, costedSalesB, costedSalesD float64
+			var costedOrdB, costedOrdD int
+			if scanErr := pRows.Scan(
+				&pr.ProductID, &pr.Name, &pr.SKU, &pr.ImageURL, &pr.HasHPP,
+				&pr.UnitsBefore, &pr.UnitsDuring,
+				&pr.RevenueBefore, &pr.RevenueDuring,
+				&cogsB, &cogsD, &costedSalesB, &costedSalesD,
+				&costedOrdB, &costedOrdD,
+			); scanErr == nil {
+				pr.RevenueBefore = math.Round(pr.RevenueBefore)
+				pr.RevenueDuring = math.Round(pr.RevenueDuring)
+				pr.ProfitBefore = math.Round(costedSalesB*f.Economics.PayoutRate - cogsB - float64(costedOrdB)*f.Economics.perOrder())
+				pr.ProfitDuring = math.Round(costedSalesD*f.Economics.PayoutRate - cogsD - float64(costedOrdD)*f.Economics.perOrder())
+				out.Products = append(out.Products, pr)
+			}
+		}
+		pRows.Close()
+		sort.SliceStable(out.Products, func(i, j int) bool {
+			di := math.Abs(out.Products[i].ProfitDuring - out.Products[i].ProfitBefore)
+			dj := math.Abs(out.Products[j].ProfitDuring - out.Products[j].ProfitBefore)
+			if di != dj {
+				return di > dj
+			}
+			return out.Products[i].RevenueDuring > out.Products[j].RevenueDuring
+		})
+		if len(out.Products) > 40 {
+			out.Products = out.Products[:40]
+		}
+
+		// 2. Contributing orders during the promo window
+		oRows, err := m.pool.Query(ctx, `
+			SELECT
+				o.id::text,
+				o.external_order_sn,
+				to_char(o.order_date AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI'),
+				o.order_status,
+				COALESCE(SUM(oi.quantity), 0)::int,
+				COALESCE(SUM(oi.quantity * oi.deal_price), 0)::float8,
+				COALESCE(SUM(oi.quantity * COALESCE(v.cost_price, 0)), 0)::float8,
+				BOOL_OR(COALESCE(v.cost_price, 0) > 0),
+				COALESCE(array_agg(DISTINCT COALESCE(NULLIF(BTRIM(oi.product_name), ''), 'Produk')), ARRAY[]::text[])
+			FROM sentrix.orders o
+			JOIN sentrix.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
+			LEFT JOIN sentrix.product_variants v ON v.id = oi.variant_id AND v.merchant_id = o.merchant_id
+			WHERE o.merchant_id = $1 AND o.channel_account_id = $2 AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
+			  AND o.order_date >= $3 AND o.order_date < $4
+			  AND (
+			       cardinality($5::text[]) = 0
+			    OR oi.product_id IN (SELECT master_product_id FROM sentrix.channel_products WHERE channel_account_id = $2 AND id::text = ANY($5) AND master_product_id IS NOT NULL)
+			    OR (COALESCE(oi.external_sku, '') <> '' AND LOWER(oi.external_sku) IN (
+			          SELECT LOWER(cv.external_sku) FROM sentrix.channel_product_variants cv
+			          WHERE cv.channel_account_id = $2 AND cv.channel_product_id::text = ANY($5) AND COALESCE(cv.external_sku, '') <> ''
+			       ))
+			  )
+			GROUP BY o.id, o.external_order_sn, o.order_date, o.order_status
+			ORDER BY o.order_date DESC
+			LIMIT 50`,
+			merchantID, accountID, duringFrom, duringTo, ids)
+		if err != nil {
+			return out, fmt.Errorf("promo impact detail orders: %w", err)
+		}
+		for oRows.Next() {
+			var ord PromoImpactOrder
+			var cogs float64
+			var hasCost bool
+			if scanErr := oRows.Scan(
+				&ord.OrderID, &ord.OrderSN, &ord.OrderDate, &ord.OrderStatus,
+				&ord.Units, &ord.Revenue, &cogs, &hasCost, &ord.ProductNames,
+			); scanErr == nil {
+				ord.Revenue = math.Round(ord.Revenue)
+				if hasCost {
+					ord.EstProfit = math.Round(ord.Revenue*f.Economics.PayoutRate - cogs - f.Economics.perOrder())
+				}
+				out.Orders = append(out.Orders, ord)
+			}
+		}
+		oRows.Close()
+	}
+
+	// If no measured order rows yet (e.g. result == nil), still list planned promo products
+	if len(out.Products) == 0 && len(ids) > 0 {
+		byID := f.byID()
+		seen := map[string]bool{}
+		for _, id := range ids {
+			if seen[id] {
+				continue
+			}
+			seen[id] = true
+			if prod, ok := byID[id]; ok {
+				out.Products = append(out.Products, PromoImpactProduct{
+					ProductID: prod.ID,
+					Name:      prod.Name,
+					SKU:       prod.SKU,
+					ImageURL:  prod.ImageURL,
+					HasHPP:    prod.Cost != nil && *prod.Cost > 0,
+				})
+			}
+		}
+	}
+	return out, nil
+}
+
 func (m *Module) promoContext(ctx context.Context, merchantID, accountID string) (BoostShop, PromoFacts, error) {
 	shop, err := m.boostShop(ctx, merchantID, accountID)
 	if err != nil {
@@ -467,13 +697,114 @@ func promoProblem(err error) string {
 	}
 	var api *shopee.APIError
 	if errors.As(err, &api) && api.Message != "" {
-		msg := "Shopee: " + api.Message
+		msg := "Shopee: " + humanizeShopeeReason(api.Message)
 		if strings.Contains(err.Error(), "tertinggal di Shopee") {
 			msg += ". Promo yang belum lengkap masih ada di Shopee, hapus lewat Seller Centre"
 		}
 		return msg
 	}
 	return "Shopee tidak bisa dihubungi"
+}
+
+func promoKindLabel(k shopee.PromoKind) string {
+	switch k {
+	case shopee.PromoDiscount:
+		return "Discount"
+	case shopee.PromoVoucher:
+		return "Voucher"
+	case shopee.PromoBundle:
+		return "Bundle Deal"
+	case shopee.PromoAddOn:
+		return "Add-on Deal"
+	case shopee.PromoTopPicks:
+		return "Top Picks"
+	case shopee.PromoFollowPrize:
+		return "Follow Prize"
+	case shopee.PromoFlashSale:
+		return "Flash Sale"
+	default:
+		return string(k)
+	}
+}
+
+func promoKindsConflict(a, b shopee.PromoKind) bool {
+	switch a {
+	case shopee.PromoBundle:
+		return b == shopee.PromoBundle || b == shopee.PromoAddOn
+	case shopee.PromoAddOn:
+		return b == shopee.PromoAddOn || b == shopee.PromoBundle
+	case shopee.PromoDiscount:
+		return b == shopee.PromoDiscount || b == shopee.PromoFlashSale
+	case shopee.PromoFlashSale:
+		return b == shopee.PromoDiscount || b == shopee.PromoFlashSale
+	default:
+		return false
+	}
+}
+
+func findPromoConflicts(existing []Promotion, d PromoDraft, products map[string]PromoProduct) []string {
+	var desired []string
+	seenDesired := map[string]bool{}
+	for _, id := range append(append([]string{}, d.ProductIDs...), d.AddOnIDs...) {
+		if id != "" && !seenDesired[id] {
+			seenDesired[id] = true
+			desired = append(desired, id)
+		}
+	}
+	if len(desired) == 0 {
+		return nil
+	}
+
+	var conflicts []string
+	seenPair := map[string]bool{}
+	for _, p := range existing {
+		if (p.Status != "RUNNING" && p.Status != "UPCOMING") || !promoKindsConflict(d.Kind, p.Kind) {
+			continue
+		}
+		if p.StartsAt == nil || p.EndsAt == nil {
+			continue
+		}
+		if !d.StartsAt.Before(*p.EndsAt) || !p.StartsAt.Before(d.EndsAt) {
+			continue
+		}
+		used := map[string]bool{}
+		for _, id := range p.Plan.ProductIDs {
+			used[id] = true
+		}
+		for _, id := range p.Plan.AddOnIDs {
+			used[id] = true
+		}
+		for _, id := range desired {
+			if !used[id] {
+				continue
+			}
+			key := id + "|" + p.ID
+			if seenPair[key] {
+				continue
+			}
+			seenPair[key] = true
+			name := id
+			if prod, ok := products[id]; ok {
+				name = shortName(prod.Name)
+			}
+			conflicts = append(conflicts, fmt.Sprintf("%s sudah terdaftar di %s %q (s/d %s)", name, promoKindLabel(p.Kind), p.Name, p.EndsAt.In(boostWIB).Format("02 Jan 15:04")))
+		}
+	}
+	return conflicts
+}
+
+func humanizeShopeeReason(reason string) string {
+	low := strings.ToLower(strings.TrimSpace(reason))
+	switch {
+	case strings.Contains(low, "unknown error occurred in the service"):
+		return "ditolak Shopee (kemungkinan produk sudah terdaftar di Bundle Deal / Add-on Deal aktif lain di Seller Centre atau status produk tidak memenuhi syarat)"
+	case strings.Contains(low, "status of this product is abnormal"):
+		return "status produk di Shopee tidak aktif/dibatasi atau Pre-Order"
+	case strings.Contains(low, "discount price less than the original price"):
+		return "harga promo harus lebih rendah dari harga asli di Shopee"
+	default:
+		return reason
+	}
 }
 
 func cut(s string, n int) string {
@@ -517,6 +848,15 @@ func (m *Module) CreatePromo(ctx context.Context, merchantID, actorID, accountID
 		}
 		d.Name = "Flash sale " + d.StartsAt.In(boostWIB).Format("02/01 15.04")
 	}
+	existing, _ := m.listPromotions(ctx, merchantID, accountID, "", now)
+	if conflicts := findPromoConflicts(existing, d, f.byID()); len(conflicts) > 0 {
+		shown := conflicts[:min(len(conflicts), 3)]
+		extra := ""
+		if len(conflicts) > 3 {
+			extra = fmt.Sprintf(" (+%d lainnya)", len(conflicts)-3)
+		}
+		return Promotion{}, fmt.Errorf("%w: Produk bentrok dengan promo aktif lain: %s%s. Keluarkan produk tersebut, akhiri promo yang bentrok, atau ubah jadwal mulai setelah promo selesai.", ErrInvalidInput, strings.Join(shown, "; "), extra)
+	}
 	var from, to *time.Time
 	if d.Kind != shopee.PromoTopPicks {
 		from, to = &d.StartsAt, &d.EndsAt
@@ -545,7 +885,7 @@ func (m *Module) CreatePromo(ctx context.Context, merchantID, actorID, accountID
 		}
 		var parts []string
 		for _, x := range failed {
-			parts = append(parts, names[x.ItemID]+": "+x.Reason)
+			parts = append(parts, names[x.ItemID]+": "+humanizeShopeeReason(x.Reason))
 		}
 		problem = fmt.Sprintf("%d produk atau variasi ditolak Shopee. %s", len(failed), strings.Join(parts, "; "))
 	}
