@@ -38,7 +38,32 @@ export type ProfitSnapshot = {
   ad_spend?: number;
   configured_cost_rules_amt?: number;
   posted_expenses_amt?: number;
+  cancelled_orders?: number;
+  total_orders?: number;
 };
+
+export type ProfitDropDriver = {
+  key: "ads" | "cancelled" | "refund" | "marketplace_fees" | "opex" | "cogs" | "sales_drop";
+  label: string;
+  amount: number;
+};
+
+export type ProfitDropLogEntry = {
+  id: string;
+  recordedAt: string;
+  date: string;
+  storeScope: string;
+  storeLabel: string;
+  delta: number;
+  profitBefore: number;
+  profitAfter: number;
+  reason: string;
+  drivers: ProfitDropDriver[];
+};
+
+const DROP_LOG_KEY = "provio_profit_drop_log_v1";
+const DROP_LOG_LIMIT = 150;
+export const PROFIT_DROP_LOG_EVENT = "provio:profit-drop-log-updated";
 
 function shortAdProductName(name?: string): string {
   const clean = (name ?? "").replace(/\[[^\]]+\]/g, "").replace(/\s+/g, " ").trim();
@@ -48,15 +73,14 @@ function shortAdProductName(name?: string): string {
 }
 
 /**
- * Explains why operating profit dropped between two snapshots of today's Finance Overview,
- * returning up to the top 2 drivers in Indonesian (e.g. "biaya iklan produk Lanyard Marvel naik Rp25.000").
+ * Returns structured drivers explaining why operating profit dropped between two snapshots.
  */
-export function profitDropReason(
+export function profitDropBreakdown(
   prev?: ProfitSnapshot | null,
   curr?: ProfitSnapshot | null,
   topAdProductName?: string,
-): string {
-  if (!prev || !curr) return "";
+): ProfitDropDriver[] {
+  if (!prev || !curr) return [];
   const refundDiff =
     (curr.refund_total ?? 0) +
     (curr.returning_total ?? 0) -
@@ -68,25 +92,116 @@ export function profitDropReason(
     (curr.posted_expenses_amt ?? 0) -
     ((prev.configured_cost_rules_amt ?? 0) + (prev.posted_expenses_amt ?? 0));
   const cogsDiff = (curr.cogs ?? 0) - (prev.cogs ?? 0);
+  const cancelledDiff = Math.max(0, Math.round((curr.cancelled_orders ?? 0) - (prev.cancelled_orders ?? 0)));
   const salesDrop = Math.max(0, (prev.net_sales ?? 0) - (curr.net_sales ?? 0) - Math.max(0, refundDiff));
 
   const adProd = shortAdProductName(topAdProductName);
-  const adLabel = adProd ? `biaya iklan produk ${adProd} naik` : "biaya iklan naik";
+  const adLabel = adProd ? `Biaya iklan produk ${adProd} naik` : "Biaya iklan naik";
 
-  const drivers: { label: string; amount: number }[] = [
-    { label: adLabel, amount: adDiff },
-    { label: "ada refund/retur", amount: refundDiff },
-    { label: "biaya marketplace bertambah", amount: feeDiff },
-    { label: "biaya operasional bertambah", amount: opDiff },
-    { label: "HPP bertambah", amount: cogsDiff },
-    { label: "penjualan bersih turun", amount: salesDrop },
-  ]
-    .filter((d) => Math.round(d.amount) > 0)
-    .sort((a, b) => b.amount - a.amount)
-    .slice(0, 2);
+  const rawDrivers: ProfitDropDriver[] = [
+    { key: "ads", label: adLabel, amount: Math.round(adDiff) },
+    ...(cancelledDiff > 0
+      ? [
+          {
+            key: "cancelled" as const,
+            label: `${cancelledDiff} pesanan dibatalkan`,
+            amount: Math.round(salesDrop),
+          },
+        ]
+      : []),
+    { key: "refund", label: "Ada refund/retur", amount: Math.round(refundDiff) },
+    { key: "marketplace_fees", label: "Biaya marketplace bertambah", amount: Math.round(feeDiff) },
+    { key: "opex", label: "Biaya operasional bertambah", amount: Math.round(opDiff) },
+    { key: "cogs", label: "HPP bertambah", amount: Math.round(cogsDiff) },
+    ...(cancelledDiff <= 0
+      ? [{ key: "sales_drop" as const, label: "Penjualan bersih turun", amount: Math.round(salesDrop) }]
+      : []),
+  ];
 
+  return rawDrivers
+    .filter((d) => d.key === "cancelled" || d.amount > 0)
+    .sort((a, b) => {
+      if (b.amount !== a.amount) return b.amount - a.amount;
+      return a.key === "cancelled" ? -1 : b.key === "cancelled" ? 1 : 0;
+    });
+}
+
+/**
+ * Explains why operating profit dropped between two snapshots of today's Finance Overview,
+ * returning up to the top 2 drivers in Indonesian (e.g. "biaya iklan produk Lanyard Marvel naik Rp25.000").
+ */
+export function profitDropReason(
+  prev?: ProfitSnapshot | null,
+  curr?: ProfitSnapshot | null,
+  topAdProductName?: string,
+): string {
+  const drivers = profitDropBreakdown(prev, curr, topAdProductName).slice(0, 2);
   if (drivers.length === 0) return "";
-  return drivers.map((d) => `${d.label} ${rupiah(d.amount)}`).join(" & ");
+  return drivers
+    .map((d) => {
+      const lowerLabel = d.label.charAt(0).toLowerCase() + d.label.slice(1);
+      return d.amount > 0 ? `${lowerLabel} ${rupiah(d.amount)}` : lowerLabel;
+    })
+    .join(" & ");
+}
+
+export function readProfitDropLog(): ProfitDropLogEntry[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(DROP_LOG_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as ProfitDropLogEntry[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function recordProfitDropEvent(entry: Omit<ProfitDropLogEntry, "id" | "recordedAt">): void {
+  if (typeof window === "undefined") return;
+  try {
+    const current = readProfitDropLog();
+    const nowMs = Date.now();
+    const duplicate = current.find(
+      (item) =>
+        item.date === entry.date &&
+        item.storeScope === entry.storeScope &&
+        item.profitBefore === entry.profitBefore &&
+        item.profitAfter === entry.profitAfter &&
+        nowMs - new Date(item.recordedAt).getTime() < 5_000,
+    );
+    if (duplicate) return;
+
+    const nextEntry: ProfitDropLogEntry = {
+      ...entry,
+      id: `${nowMs}-${Math.random().toString(36).slice(2, 8)}`,
+      recordedAt: new Date(nowMs).toISOString(),
+    };
+    const next = [nextEntry, ...current].slice(0, DROP_LOG_LIMIT);
+    window.localStorage.setItem(DROP_LOG_KEY, JSON.stringify(next));
+    window.dispatchEvent(new CustomEvent(PROFIT_DROP_LOG_EVENT));
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+export function clearProfitDropLog(from?: string, to?: string, storeScope?: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (!from && !to && (!storeScope || storeScope === "ALL")) {
+      window.localStorage.removeItem(DROP_LOG_KEY);
+    } else {
+      const kept = readProfitDropLog().filter((item) => {
+        const inDateRange = (!from || item.date >= from) && (!to || item.date <= to);
+        const inScope = !storeScope || storeScope === "ALL" || item.storeScope === storeScope;
+        return !(inDateRange && inScope);
+      });
+      window.localStorage.setItem(DROP_LOG_KEY, JSON.stringify(kept));
+    }
+    window.dispatchEvent(new CustomEvent(PROFIT_DROP_LOG_EVENT));
+  } catch {
+    /* storage unavailable */
+  }
 }
 
 export function profitMessageChoice(): string {

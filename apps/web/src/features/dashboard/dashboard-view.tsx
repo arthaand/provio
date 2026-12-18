@@ -31,9 +31,13 @@ import {
 import {
   claimProfitAnnouncement,
   playProfitSound,
+  profitDropBreakdown,
+  profitDropReason,
   profitMessage,
   profitSoundEnabled,
+  recordProfitDropEvent,
   setProfitSoundEnabled,
+  type ProfitSnapshot,
   unlockProfitSound,
 } from "@/features/finance/profit-sound";
 import {
@@ -69,6 +73,11 @@ type ExecFinanceSummaryBreakdown = {
   cancelled_orders?: number;
   cancelled_paid_orders?: number;
   unpaid_orders?: number;
+  refund_and_return_total?: number;
+  cogs?: number;
+  marketplace_fees?: number;
+  cost_rules_amt?: number;
+  posted_expenses_amt?: number;
 };
 
 type ExecFinanceOverview = {
@@ -520,7 +529,11 @@ export function DashboardView() {
     title: string;
     message: string;
   } | null>(null);
-  const lastProfitRef = useRef<{ key: string; profit: number } | null>(null);
+  const [txTabRequest, setTxTabRequest] = useState<{
+    tab: "transactions" | "drops";
+    seq: number;
+  } | null>(null);
+  const lastProfitRef = useRef<{ key: string; profit: number; snapshot: ProfitSnapshot } | null>(null);
   const consumedFinRefreshRef = useRef(refreshTick);
   const consumedTrendRefreshRef = useRef(refreshTick);
 
@@ -697,17 +710,92 @@ export function DashboardView() {
     if (fin.period_from !== bounds.from || fin.period_to !== bounds.to) return;
 
     const profit = Math.round(fin.net_profit.current ?? 0);
+    const breakdown = fin.summary_breakdown;
+    const snapshot: ProfitSnapshot = {
+      net_sales: fin.revenue.current,
+      refund_total: breakdown?.refund_and_return_total ?? 0,
+      returning_total: 0,
+      cogs: breakdown?.cogs ?? 0,
+      total_marketplace_fees: breakdown?.marketplace_fees ?? 0,
+      ad_spend: breakdown?.ad_spend ?? 0,
+      configured_cost_rules_amt: breakdown?.cost_rules_amt ?? 0,
+      posted_expenses_amt: breakdown?.posted_expenses_amt ?? 0,
+      cancelled_orders: breakdown?.cancelled_orders ?? 0,
+      total_orders: breakdown?.total_orders ?? 0,
+    };
+
     const scopeKey = `${me.user_id}:${selectedStoreScope}:${fin.period_from}:${fin.period_to}`;
     const prev = lastProfitRef.current;
-    lastProfitRef.current = { key: scopeKey, profit };
+    lastProfitRef.current = { key: scopeKey, profit, snapshot };
 
-    if (prev && prev.key === scopeKey && prev.profit !== profit) {
-      const delta = profit - prev.profit;
-      const announceKey = `${me.user_id}:${selectedStoreScope}:${fin.period_from}`;
+    const announceKey = `${me.user_id}:${selectedStoreScope}:${fin.period_from}`;
+    if (!prev || prev.key !== scopeKey || prev.profit === profit) {
+      if (!prev || prev.key !== scopeKey) {
+        claimProfitAnnouncement(announceKey, profit);
+      }
+      return;
+    }
+
+    let cancelled = false;
+    const delta = profit - prev.profit;
+    const run = async () => {
+      let reason = "";
+      if (delta < 0) {
+        let topAdProductName = "";
+        if ((snapshot.ad_spend ?? 0) > (prev.snapshot.ad_spend ?? 0)) {
+          try {
+            const pc = await api<{ items?: { product_name?: string; ads?: number }[] }>(
+              "/finance/product-costs",
+              {
+                query: {
+                  from: bounds.from,
+                  to: bounds.to,
+                  ...(storeQueryParam ? { store_id: storeQueryParam } : {}),
+                },
+              },
+            );
+            const top = [...(pc?.items ?? [])]
+              .filter((x) => (x.ads ?? 0) > 0 && x.product_name)
+              .sort((a, b) => (b.ads ?? 0) - (a.ads ?? 0))[0];
+            if (top?.product_name) topAdProductName = top.product_name;
+          } catch {
+            /* optional enrichment */
+          }
+        }
+        reason = profitDropReason(prev.snapshot, snapshot, topAdProductName);
+        const drivers = profitDropBreakdown(prev.snapshot, snapshot, topAdProductName);
+        recordProfitDropEvent({
+          date: fin.period_from,
+          storeScope: selectedStoreScope,
+          storeLabel: storeScopeLabel,
+          delta,
+          profitBefore: prev.profit,
+          profitAfter: profit,
+          reason,
+          drivers,
+        });
+      } else {
+        try {
+          const st = await api<{ items?: { product_names?: string[] }[] }>("/finance/settlements", {
+            query: {
+              from: bounds.from,
+              to: bounds.to,
+              limit: 3,
+              ...(storeQueryParam ? { store_id: storeQueryParam } : {}),
+            },
+          });
+          const latestProduct = (st?.items ?? []).find((x) => (x.product_names?.length ?? 0) > 0)?.product_names?.[0];
+          if (latestProduct) reason = latestProduct;
+        } catch {
+          /* optional enrichment */
+        }
+      }
+
+      if (cancelled) return;
       if (claimProfitAnnouncement(announceKey, profit)) {
         const msg = profitSoundEnabled()
-          ? playProfitSound(delta > 0, delta)
-          : profitMessage(delta);
+          ? playProfitSound(delta > 0, delta, { reason: reason || undefined })
+          : profitMessage(delta, undefined, reason || undefined);
         setProfitNotice({
           id: Date.now(),
           delta,
@@ -715,10 +803,13 @@ export function DashboardView() {
           ...msg,
         });
       }
-    } else if (!prev || prev.key !== scopeKey) {
-      claimProfitAnnouncement(`${me.user_id}:${selectedStoreScope}:${fin.period_from}`, profit);
-    }
-  }, [fin, finQuery.isPlaceholderData, isTodayView, me.user_id, selectedStoreScope, bounds.from, bounds.to]);
+    };
+
+    void run();
+    return () => {
+      cancelled = true;
+    };
+  }, [fin, finQuery.isPlaceholderData, isTodayView, me.user_id, selectedStoreScope, storeQueryParam, storeScopeLabel, bounds.from, bounds.to]);
 
   useEffect(() => {
     if (!profitNotice) return;
@@ -1261,6 +1352,8 @@ export function DashboardView() {
               isQueued={activeStage < 3}
               scopeKey={loadScopeKey}
               onStageLoaded={setTxDoneKey}
+              summaryBreakdown={sb}
+              tabRequest={txTabRequest}
             />
           </div>
         )}
@@ -1390,26 +1483,43 @@ export function DashboardView() {
                     <TrendingDown className="h-5 w-5" />
                   )}
                 </span>
-                <Link
-                  href="/finance/profit-loss"
-                  onClick={() => setProfitNotice(null)}
-                  className="min-w-0 flex-1"
-                >
-                  <p
-                    className={cn(
-                      "text-[13.5px] font-extrabold",
-                      profitNotice.delta > 0 ? "text-emerald-800" : "text-rose-700",
-                    )}
+                {profitNotice.delta < 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProfitNotice(null);
+                      setTxTabRequest({ tab: "drops", seq: Date.now() });
+                      document
+                        .getElementById("dashboard-profit-transactions")
+                        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    }}
+                    className="min-w-0 flex-1 text-left"
                   >
-                    {profitNotice.title}
-                  </p>
-                  <p className="mt-0.5 text-[12px] text-slate-700">{profitNotice.message}</p>
-                  <p className="mt-1 text-[11px] font-semibold text-slate-600">🏪 {storeScopeLabel}</p>
-                  <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
-                    {profitNotice.delta > 0 ? "+" : "−"}
-                    {formatIDR(Math.abs(profitNotice.delta))} · laba bersih {formatIDR(profitNotice.profit)}
-                  </p>
-                </Link>
+                    <p className="text-[13.5px] font-extrabold text-rose-700">
+                      {profitNotice.title}
+                    </p>
+                    <p className="mt-0.5 text-[12px] text-slate-700">{profitNotice.message}</p>
+                    <p className="mt-1 text-[11px] font-semibold text-slate-600">🏪 {storeScopeLabel}</p>
+                    <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
+                      −{formatIDR(Math.abs(profitNotice.delta))} · laba bersih {formatIDR(profitNotice.profit)} · lihat rincian
+                    </p>
+                  </button>
+                ) : (
+                  <Link
+                    href="/finance/profit-loss"
+                    onClick={() => setProfitNotice(null)}
+                    className="min-w-0 flex-1"
+                  >
+                    <p className="text-[13.5px] font-extrabold text-emerald-800">
+                      {profitNotice.title}
+                    </p>
+                    <p className="mt-0.5 text-[12px] text-slate-700">{profitNotice.message}</p>
+                    <p className="mt-1 text-[11px] font-semibold text-slate-600">🏪 {storeScopeLabel}</p>
+                    <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
+                      +{formatIDR(Math.abs(profitNotice.delta))} · laba bersih {formatIDR(profitNotice.profit)}
+                    </p>
+                  </Link>
+                )}
                 <button
                   type="button"
                   onClick={() => setProfitNotice(null)}

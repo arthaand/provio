@@ -12,10 +12,12 @@ import { createPortal } from "react-dom";
 import {
   claimProfitAnnouncement,
   playProfitSound,
+  profitDropBreakdown,
   profitDropReason,
   profitMessage,
   profitPopupActive,
   profitSoundEnabled,
+  recordProfitDropEvent,
   type ProfitSnapshot,
   unlockProfitSound,
 } from "@/features/finance/profit-sound";
@@ -110,6 +112,17 @@ export function ProfitWatcher() {
               }
             }
             reason = profitDropReason(prev.snapshot, snapshot, topAdProductName);
+            const drivers = profitDropBreakdown(prev.snapshot, snapshot, topAdProductName);
+            recordProfitDropEvent({
+              date: day,
+              storeScope: selectedStoreScope,
+              storeLabel,
+              delta,
+              profitBefore: prev.profit,
+              profitAfter: profit,
+              reason,
+              drivers,
+            });
           } else {
             try {
               const st = await api<{ items?: { product_names?: string[] }[] }>("/finance/settlements", {
