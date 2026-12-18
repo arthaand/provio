@@ -86,10 +86,14 @@ type ProfitDay struct {
 	Profit  float64 `json:"total_profit"`
 }
 
-// ProfitAd is ad spend that no product sold on its day.
+// ProfitAd is ad spend that no product sold on its day, or multi-product/auto shop ads.
 type ProfitAd struct {
-	Name  string  `json:"nama_iklan"`
-	Spend float64 `json:"sisa_biaya"`
+	Name        string  `json:"nama_iklan"`
+	Spend       float64 `json:"sisa_biaya"`
+	Category    string  `json:"category,omitempty"` // AUTO_OR_SHOP | NO_ORDERS
+	AdType      string  `json:"ad_type,omitempty"`
+	BroadGMV    float64 `json:"broad_gmv,omitempty"`
+	BroadOrders int64   `json:"broad_orders,omitempty"`
 }
 
 // ProfitPareto tells how concentrated net sales are.
@@ -384,7 +388,13 @@ func (m *Module) unallocatedAds(ctx context.Context, sc Scope, ov FinanceOvervie
 	}
 	_, _, from, toExcl, _ := parsePeriodWIB(ov.From, ov.To)
 	rows, err := m.pool.Query(ctx, productDaysSQL+`
-		SELECT COALESCE(NULLIF(c.name, ''), 'Iklan ' || a.campaign_id::text), SUM(a.expense)::float8
+		SELECT
+			COALESCE(NULLIF(c.name, ''), 'Iklan ' || a.campaign_id::text),
+			COALESCE(LOWER(MAX(c.ad_type)), 'manual'),
+			COALESCE(MAX(cardinality(c.item_ids)), 0)::int,
+			SUM(a.expense)::float8,
+			COALESCE(SUM(a.broad_gmv), 0)::float8,
+			COALESCE(SUM(a.broad_orders), 0)::bigint
 		FROM insight.shopee_ads_campaign_daily a
 		JOIN insight.shopee_ads_campaigns c ON c.merchant_id = a.merchant_id AND c.channel_account_id = a.channel_account_id AND c.campaign_id = a.campaign_id
 		JOIN sentrix.channel_accounts ca ON ca.id = a.channel_account_id AND ca.merchant_id = a.merchant_id
@@ -395,16 +405,29 @@ func (m *Module) unallocatedAds(ctx context.Context, sc Scope, ov FinanceOvervie
 		LEFT JOIN product_days pd ON pd.account = a.channel_account_id AND pd.day = a.date AND pd.product = cp.master_product_id
 		WHERE a.merchant_id = $1 AND a.date >= ($2::timestamptz AT TIME ZONE 'Asia/Jakarta')::date AND a.date < ($3::timestamptz AT TIME ZONE 'Asia/Jakarta')::date
 		  AND a.expense > 0 AND pd.product IS NULL AND (NOT $4::bool OR ca.seller_store_id = ANY($5::uuid[]))
-		GROUP BY 1 ORDER BY 2 DESC`, sc.MerchantID, from, toExcl, filterStores, stores)
+		GROUP BY 1, COALESCE(LOWER(c.ad_type), 'manual') ORDER BY 4 DESC`, sc.MerchantID, from, toExcl, filterStores, stores)
 	if err != nil {
 		return nil, fmt.Errorf("unallocated ads: %w", err)
 	}
-	var name string
-	var spend float64
-	if _, err := pgx.ForEachRow(rows, []any{&name, &spend}, func() error {
+	var name, adType string
+	var itemCount int
+	var spend, broadGMV float64
+	var broadOrders int64
+	if _, err := pgx.ForEachRow(rows, []any{&name, &adType, &itemCount, &spend, &broadGMV, &broadOrders}, func() error {
 		v := math.Round(settlement.AdsCost(spend))
 		if v > 0 && v <= rest {
-			out = append(out, ProfitAd{Name: name, Spend: v})
+			cat := "NO_ORDERS"
+			if adType == "auto" || itemCount == 0 || itemCount > 1 {
+				cat = "AUTO_OR_SHOP"
+			}
+			out = append(out, ProfitAd{
+				Name:        name,
+				Spend:       v,
+				Category:    cat,
+				AdType:      adType,
+				BroadGMV:    math.Round(broadGMV),
+				BroadOrders: broadOrders,
+			})
 			rest -= v
 		}
 		return nil
@@ -412,7 +435,44 @@ func (m *Module) unallocatedAds(ctx context.Context, sc Scope, ov FinanceOvervie
 		return nil, fmt.Errorf("unallocated ads: %w", err)
 	}
 	if math.Round(rest) > 0 {
-		out = append(out, ProfitAd{Name: "Iklan toko & iklan lain tanpa produk", Spend: math.Round(rest)})
+		var residualGMV float64
+		var residualOrders int64
+		_ = m.pool.QueryRow(ctx, `
+			SELECT
+				COALESCE(SUM(d.broad_gmv), 0)::float8 - COALESCE((
+					SELECT SUM(cd.broad_gmv)
+					FROM insight.shopee_ads_campaign_daily cd
+					JOIN sentrix.channel_accounts ca2 ON ca2.id = cd.channel_account_id AND ca2.merchant_id = cd.merchant_id
+					WHERE cd.merchant_id = $1
+					  AND cd.date >= ($2::timestamptz AT TIME ZONE 'Asia/Jakarta')::date
+					  AND cd.date < ($3::timestamptz AT TIME ZONE 'Asia/Jakarta')::date
+					  AND (NOT $4::bool OR ca2.seller_store_id = ANY($5::uuid[]))
+				), 0)::float8,
+				COALESCE(SUM(d.broad_orders), 0)::bigint - COALESCE((
+					SELECT SUM(cd.broad_orders)
+					FROM insight.shopee_ads_campaign_daily cd
+					JOIN sentrix.channel_accounts ca2 ON ca2.id = cd.channel_account_id AND ca2.merchant_id = cd.merchant_id
+					WHERE cd.merchant_id = $1
+					  AND cd.date >= ($2::timestamptz AT TIME ZONE 'Asia/Jakarta')::date
+					  AND cd.date < ($3::timestamptz AT TIME ZONE 'Asia/Jakarta')::date
+					  AND (NOT $4::bool OR ca2.seller_store_id = ANY($5::uuid[]))
+				), 0)::bigint
+			FROM insight.shopee_ads_daily d
+			JOIN sentrix.channel_accounts ca ON ca.id = d.channel_account_id AND ca.merchant_id = d.merchant_id
+			WHERE d.merchant_id = $1
+			  AND d.date >= ($2::timestamptz AT TIME ZONE 'Asia/Jakarta')::date
+			  AND d.date < ($3::timestamptz AT TIME ZONE 'Asia/Jakarta')::date
+			  AND (NOT $4::bool OR ca.seller_store_id = ANY($5::uuid[]))
+		`, sc.MerchantID, from, toExcl, filterStores, stores).Scan(&residualGMV, &residualOrders)
+
+		out = append(out, ProfitAd{
+			Name:        "Iklan Produk Otomatis / Iklan Toko",
+			Spend:       math.Round(rest),
+			Category:    "AUTO_OR_SHOP",
+			AdType:      "auto",
+			BroadGMV:    math.Max(0, math.Round(residualGMV)),
+			BroadOrders: max(int64(0), residualOrders),
+		})
 	}
 	return out, nil
 }

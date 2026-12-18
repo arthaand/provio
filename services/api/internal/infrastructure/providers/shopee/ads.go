@@ -328,30 +328,57 @@ func (c *Client) LastAdsRaw() json.RawMessage { return c.lastAdsRaw }
 // names and settings.
 func (c *Client) GetProductCampaigns(ctx context.Context, auth ShopAuth) ([]AdsCampaign, error) {
 	var camps []AdsCampaign
-	for offset := 0; offset < 5000; offset += 100 {
-		params := url.Values{}
-		params.Set("offset", strconv.Itoa(offset))
-		params.Set("limit", "100")
-		raw, err := c.adsGET(ctx, auth, AdsProductCampaignIDListPath, params)
-		if err != nil {
-			return nil, err
+	seen := map[int64]bool{}
+	hasAuto := false
+
+	fetchByType := func(adType string) error {
+		for offset := 0; offset < 5000; offset += 100 {
+			params := url.Values{}
+			params.Set("offset", strconv.Itoa(offset))
+			params.Set("limit", "100")
+			if adType != "" {
+				params.Set("ad_type", adType)
+			}
+			raw, err := c.adsGET(ctx, auth, AdsProductCampaignIDListPath, params)
+			if err != nil {
+				return err
+			}
+			var page struct {
+				HasNextPage  bool `json:"has_next_page"`
+				CampaignList []struct {
+					AdType     string `json:"ad_type"`
+					CampaignID int64  `json:"campaign_id"`
+				} `json:"campaign_list"`
+			}
+			if err := json.Unmarshal(raw, &page); err != nil {
+				return fmt.Errorf("decode campaign list: %w", err)
+			}
+			for _, cp := range page.CampaignList {
+				if seen[cp.CampaignID] {
+					continue
+				}
+				seen[cp.CampaignID] = true
+				resolvedType := strings.TrimSpace(cp.AdType)
+				if resolvedType == "" && adType != "all" {
+					resolvedType = adType
+				}
+				if strings.EqualFold(resolvedType, "auto") {
+					hasAuto = true
+				}
+				camps = append(camps, AdsCampaign{CampaignID: cp.CampaignID, AdType: resolvedType})
+			}
+			if !page.HasNextPage || len(page.CampaignList) == 0 {
+				break
+			}
 		}
-		var page struct {
-			HasNextPage  bool `json:"has_next_page"`
-			CampaignList []struct {
-				AdType     string `json:"ad_type"`
-				CampaignID int64  `json:"campaign_id"`
-			} `json:"campaign_list"`
-		}
-		if err := json.Unmarshal(raw, &page); err != nil {
-			return nil, fmt.Errorf("decode campaign list: %w", err)
-		}
-		for _, cp := range page.CampaignList {
-			camps = append(camps, AdsCampaign{CampaignID: cp.CampaignID, AdType: cp.AdType})
-		}
-		if !page.HasNextPage || len(page.CampaignList) == 0 {
-			break
-		}
+		return nil
+	}
+
+	if err := fetchByType("all"); err != nil {
+		return nil, err
+	}
+	if !hasAuto {
+		_ = fetchByType("auto")
 	}
 	// Names and status, 100 campaigns per call.
 	byID := map[int64]*AdsCampaign{}

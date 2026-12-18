@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -84,6 +85,7 @@ type SummaryBreakdown struct {
 	AffiliateFees          float64 `json:"affiliate_fees"`
 	OtherMarketplaceFees   float64 `json:"other_marketplace_fees"`
 	AdSpend                float64 `json:"ad_spend"`
+	AdTax                  float64 `json:"ad_tax"`
 	CostRulesAmt           float64 `json:"cost_rules_amt"`
 	PostedExpensesAmt      float64 `json:"posted_expenses_amt"`
 	AssetDepreciationAmt   float64 `json:"asset_depreciation_amt"`
@@ -236,13 +238,24 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 	prevFromStr := prevFrom.Format("2006-01-02")
 	prevToStr := prevTo.Format("2006-01-02")
 
+	filterStores, storeUUIDs := effectiveStoreUUIDs(ctx, m, sc)
 	storeUUID := ""
 	if sc.StoreID != "" {
 		storeUUID = m.ResolveStoreUUID(ctx, sc.MerchantID, sc.StoreID)
 	}
 	stKey := storeUUID
 	if stKey == "" {
-		stKey = "ALL"
+		if filterStores {
+			if len(storeUUIDs) == 0 {
+				stKey = "NONE"
+			} else {
+				sorted := append([]string(nil), storeUUIDs...)
+				sort.Strings(sorted)
+				stKey = "SCOPE:" + strings.Join(sorted, ",")
+			}
+		} else {
+			stKey = "ALL"
+		}
 	}
 	cacheKey := fmt.Sprintf("provio:finance:exec-overview:v3:%s:%s:%s:%s", sc.MerchantID, stKey, from, to)
 	if !forceRefresh && m.cache != nil {
@@ -769,7 +782,6 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 		}
 	}()
 
-	filterStores, storeUUIDs := effectiveStoreUUIDs(ctx, m, sc)
 	if !filterStores || len(storeUUIDs) > 0 {
 		wg.Add(1)
 		go func() {
@@ -899,6 +911,7 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 		AffiliateFees:              math.Round(currPL.AffiliateFees),
 		OtherMarketplaceFees:       otherMPFees,
 		AdSpend:                    math.Round(currPL.AdSpend),
+		AdTax:                      math.Round(currPL.AdTax),
 		CostRulesAmt:               math.Round(currPL.ConfiguredCostRulesAmt),
 		PostedExpensesAmt:          math.Round(currPL.PostedExpensesAmt),
 		AssetDepreciationAmt:       math.Round(currPL.AssetDepreciationAmt),

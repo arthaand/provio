@@ -70,6 +70,7 @@ type ExecFinanceSummaryBreakdown = {
   total_orders: number;
   total_units: number;
   ad_spend: number;
+  ad_tax?: number;
   cancelled_orders?: number;
   cancelled_paid_orders?: number;
   unpaid_orders?: number;
@@ -78,6 +79,9 @@ type ExecFinanceSummaryBreakdown = {
   marketplace_fees?: number;
   cost_rules_amt?: number;
   posted_expenses_amt?: number;
+  asset_depreciation_amt?: number;
+  asset_maintenance_amt?: number;
+  loan_interest_penalty_amt?: number;
 };
 
 type ExecFinanceOverview = {
@@ -739,6 +743,10 @@ export function DashboardView() {
     let cancelled = false;
     const delta = profit - prev.profit;
     const run = async () => {
+      if (!claimProfitAnnouncement(announceKey, profit)) {
+        return;
+      }
+
       let reason = "";
       if (delta < 0) {
         let topAdProductName = "";
@@ -792,17 +800,15 @@ export function DashboardView() {
       }
 
       if (cancelled) return;
-      if (claimProfitAnnouncement(announceKey, profit)) {
-        const msg = profitSoundEnabled()
-          ? playProfitSound(delta > 0, delta, { reason: reason || undefined })
-          : profitMessage(delta, undefined, reason || undefined);
-        setProfitNotice({
-          id: Date.now(),
-          delta,
-          profit,
-          ...msg,
-        });
-      }
+      const msg = profitSoundEnabled()
+        ? playProfitSound(delta > 0, delta, { reason: reason || undefined })
+        : profitMessage(delta, undefined, reason || undefined);
+      setProfitNotice({
+        id: Date.now(),
+        delta,
+        profit,
+        ...msg,
+      });
     };
 
     void run();
@@ -883,6 +889,8 @@ export function DashboardView() {
     emailFirstSegment || me.username || me.seller_name || me.merchant_name || "PROViO Enterprise";
   const healthScore = fin?.health_score ?? 82;
   const adSpend = sb?.ad_spend ?? 0;
+  const adTax = sb?.ad_tax ?? (adSpend > 0 ? Math.round(adSpend - adSpend / 1.11) : 0);
+  const adSpendExclTax = Math.max(0, Math.round(adSpend - adTax));
   const metricScopeKey = `${selectedStoreScope}:${fin?.period_from ?? ""}:${fin?.period_to ?? ""}`;
 
   return (
@@ -1275,6 +1283,14 @@ export function DashboardView() {
                 )}
                 <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#94A3B8] transition group-hover:translate-x-0.5 group-hover:text-[#2563EB]" />
               </div>
+              {!finQuery.isPending && adSpend > 0 && (
+                <p
+                  title={`Iklan Shopee ${formatIDR(adSpendExclTax)} + PPN 11% ${formatIDR(adTax)} = ${formatIDR(adSpend)}`}
+                  className="mt-1 truncate text-[10px] font-medium text-fuchsia-700"
+                >
+                  Termasuk PPN 11% ({formatIDR(adTax)})
+                </p>
+              )}
             </button>
           </section>
         )}
@@ -1353,6 +1369,7 @@ export function DashboardView() {
               scopeKey={loadScopeKey}
               onStageLoaded={setTxDoneKey}
               summaryBreakdown={sb}
+              netProfit={fin ? Math.round(fin.net_profit.current) : undefined}
               tabRequest={txTabRequest}
             />
           </div>
@@ -1452,6 +1469,7 @@ export function DashboardView() {
           dateRange={dateRange}
           from={bounds.from}
           to={bounds.to}
+          adSpendSummary={adSpend > 0 ? { total: adSpend, tax: adTax, beforeTax: adSpendExclTax } : undefined}
         />
 
         {/* Real-Time Profit Change Toast Notification */}

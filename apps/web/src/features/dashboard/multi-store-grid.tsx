@@ -34,6 +34,7 @@ type StoreFinanceOverview = {
     total_orders: number;
     total_units: number;
     ad_spend: number;
+    ad_tax?: number;
     cancelled_orders?: number;
   };
 };
@@ -103,6 +104,7 @@ function StoreMetricCard({
   const showSkeleton = isQueued || q.isPending || !d;
   const sb = d?.summary_breakdown;
   const adSpend = sb?.ad_spend ?? 0;
+  const adTax = sb?.ad_tax ?? (adSpend > 0 ? Math.round(adSpend - adSpend / 1.11) : 0);
   const score = Math.max(0, Math.min(100, Math.round(d?.health_score ?? 0)));
   const scoreCls =
     score >= 75
@@ -306,6 +308,11 @@ function StoreMetricCard({
               "Shopee Ads"
             )}
           </p>
+          {!showSkeleton && adSpend > 0 && (
+            <p className="mt-0.5 truncate text-[9.5px] font-medium text-fuchsia-700">
+              Termasuk PPN 11% ({formatIDRCompact(adTax)})
+            </p>
+          )}
         </div>
       </div>
     </article>

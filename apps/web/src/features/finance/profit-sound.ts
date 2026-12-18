@@ -145,13 +145,52 @@ export function profitDropReason(
     .join(" & ");
 }
 
+const DROP_SAME_SCOPE_MS = 180_000;
+const DROP_CROSS_TAB_MS = 90_000;
+
+function isDuplicateDropEntry(
+  a: Pick<ProfitDropLogEntry, "date" | "storeScope" | "delta" | "profitBefore" | "profitAfter" | "reason" | "recordedAt">,
+  b: Pick<ProfitDropLogEntry, "date" | "storeScope" | "delta" | "profitBefore" | "profitAfter" | "reason" | "recordedAt">,
+): boolean {
+  if (a.date !== b.date) return false;
+  const tA = new Date(a.recordedAt).getTime();
+  const tB = new Date(b.recordedAt).getTime();
+  const elapsedMs = Math.abs((Number.isFinite(tA) ? tA : 0) - (Number.isFinite(tB) ? tB : 0));
+
+  if (a.storeScope === b.storeScope) {
+    const sameTransition = a.profitBefore === b.profitBefore && a.profitAfter === b.profitAfter;
+    const sameOutcome = a.profitAfter === b.profitAfter && a.delta === b.delta;
+    if ((sameTransition || sameOutcome) && elapsedMs < DROP_SAME_SCOPE_MS) {
+      return true;
+    }
+  }
+
+  return (
+    a.delta === b.delta &&
+    Boolean(a.reason) &&
+    a.reason === b.reason &&
+    elapsedMs < DROP_CROSS_TAB_MS
+  );
+}
+
+function dedupeProfitDropLog(entries: ProfitDropLogEntry[]): ProfitDropLogEntry[] {
+  const result: ProfitDropLogEntry[] = [];
+  for (const entry of entries) {
+    if (!result.some((kept) => isDuplicateDropEntry(kept, entry))) {
+      result.push(entry);
+    }
+  }
+  return result;
+}
+
 export function readProfitDropLog(): ProfitDropLogEntry[] {
   if (typeof window === "undefined") return [];
   try {
     const raw = window.localStorage.getItem(DROP_LOG_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as ProfitDropLogEntry[]) : [];
+    if (!Array.isArray(parsed)) return [];
+    return dedupeProfitDropLog(parsed as ProfitDropLogEntry[]);
   } catch {
     return [];
   }
@@ -162,22 +201,16 @@ export function recordProfitDropEvent(entry: Omit<ProfitDropLogEntry, "id" | "re
   try {
     const current = readProfitDropLog();
     const nowMs = Date.now();
-    const duplicate = current.find(
-      (item) =>
-        item.date === entry.date &&
-        item.storeScope === entry.storeScope &&
-        item.profitBefore === entry.profitBefore &&
-        item.profitAfter === entry.profitAfter &&
-        nowMs - new Date(item.recordedAt).getTime() < 5_000,
-    );
-    if (duplicate) return;
-
-    const nextEntry: ProfitDropLogEntry = {
+    const candidate: ProfitDropLogEntry = {
       ...entry,
       id: `${nowMs}-${Math.random().toString(36).slice(2, 8)}`,
       recordedAt: new Date(nowMs).toISOString(),
     };
-    const next = [nextEntry, ...current].slice(0, DROP_LOG_LIMIT);
+    if (current.some((item) => isDuplicateDropEntry(item, candidate))) {
+      return;
+    }
+
+    const next = [candidate, ...current].slice(0, DROP_LOG_LIMIT);
     window.localStorage.setItem(DROP_LOG_KEY, JSON.stringify(next));
     window.dispatchEvent(new CustomEvent(PROFIT_DROP_LOG_EVENT));
   } catch {

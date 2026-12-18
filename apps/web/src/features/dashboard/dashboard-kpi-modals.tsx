@@ -119,12 +119,18 @@ export function DashboardKpiModal({
   dateRange,
   from,
   to,
+  adSpendSummary,
 }: {
   kind: DashboardKpiModalKind;
   onClose: () => void;
   dateRange: string;
   from: string;
   to: string;
+  adSpendSummary?: {
+    total: number;
+    tax: number;
+    beforeTax: number;
+  };
 }) {
   const { selectedStoreScope, visibleStores } = useSellerStores();
   const [search, setSearch] = useState("");
@@ -260,8 +266,8 @@ export function DashboardKpiModal({
   const adsRows = useMemo(() => {
     const q = search.trim().toLowerCase();
     return [...(adsQuery.data?.items ?? [])]
-      .filter((p) => (p.ads ?? 0) + (p.ads_tax ?? 0) > 0)
-      .sort((a, b) => b.ads + b.ads_tax - (a.ads + a.ads_tax))
+      .filter((p) => (p.ads ?? 0) > 0)
+      .sort((a, b) => (b.ads ?? 0) - (a.ads ?? 0))
       .filter((p) => {
         if (!q) return true;
         return (
@@ -270,6 +276,23 @@ export function DashboardKpiModal({
         );
       });
   }, [adsQuery.data, search]);
+
+  const adsTaxOverview = useMemo(() => {
+    if (adSpendSummary && adSpendSummary.total > 0) {
+      return adSpendSummary;
+    }
+    const items = adsQuery.data?.items ?? [];
+    const total = items.reduce((s, p) => s + (p.ads ?? 0), 0);
+    const tax = items.reduce(
+      (s, p) => s + (p.ads_tax ?? Math.round((p.ads ?? 0) - (p.ads ?? 0) / 1.11)),
+      0,
+    );
+    return {
+      total,
+      tax,
+      beforeTax: Math.max(0, total - tax),
+    };
+  }, [adSpendSummary, adsQuery.data]);
 
   if (!kind || typeof document === "undefined") return null;
 
@@ -615,49 +638,84 @@ export function DashboardKpiModal({
                 <Loader2 className="h-4 w-4 animate-spin text-fuchsia-600" />
                 <span>Memuat produk yang memakai iklan…</span>
               </div>
-            ) : adsRows.length === 0 ? (
-              <p className="py-12 text-center text-[13px] text-[#64748B]">
-                Tidak ada produk dengan biaya iklan pada periode ini.
-              </p>
             ) : (
-              <div className="space-y-2">
-                {adsRows.map((p) => {
-                  const totalAds = (p.ads ?? 0) + (p.ads_tax ?? 0);
-                  const roas = p.ads > 0 ? (p.net_sales / p.ads).toFixed(2) : "0.00";
-                  return (
-                    <div
-                      key={p.key}
-                      className="flex items-center justify-between gap-3 rounded-2xl border border-[#EEF2F7] bg-[#FAFCFF] p-3"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-[13px] font-bold text-[#0F172A]">
-                          {p.product_name || p.sku || "Produk"}
-                        </p>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10.5px] text-[#64748B]">
-                          {p.sku && (
-                            <span className="rounded bg-slate-100 px-1.5 py-0.2 font-mono text-[10px] font-semibold text-[#475569]">
-                              {p.sku}
-                            </span>
-                          )}
-                          <span>
-                            {formatNumber(p.orders)} pesanan · {formatNumber(p.units)} unit
-                          </span>
-                        </div>
-                        <p className="mt-0.5 text-[10.5px] text-[#64748B] tabular-nums">
-                          Omzet: <strong className="text-[#0F172A]">{formatIDR(p.net_sales)}</strong>
+              <div className="space-y-2.5">
+                {adsTaxOverview.total > 0 && (
+                  <div className="rounded-xl border border-violet-200 bg-fuchsia-50 px-3.5 py-2.5 text-[11px]">
+                    <div className="grid grid-cols-3 gap-2 tabular-nums">
+                      <div>
+                        <p className="text-[10px] font-semibold text-[#64748B]">Iklan Shopee (Net)</p>
+                        <p className="font-mono text-[12.5px] font-bold text-[#0F172A]">
+                          {formatIDR(adsTaxOverview.beforeTax)}
                         </p>
                       </div>
-                      <div className="shrink-0 text-right">
-                        <p className="font-mono text-[13.5px] font-extrabold text-fuchsia-700 tabular-nums">
-                          {formatIDR(totalAds)}
+                      <div>
+                        <p className="text-[10px] font-semibold text-fuchsia-700">Pajak PPN 11%</p>
+                        <p className="font-mono text-[12.5px] font-bold text-fuchsia-700">
+                          +{formatIDR(adsTaxOverview.tax)}
                         </p>
-                        <span className="mt-1 inline-flex rounded-full bg-fuchsia-50 px-2 py-0.5 text-[10px] font-bold text-fuchsia-700 tabular-nums">
-                          ROAS {roas}x
-                        </span>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-[10px] font-semibold text-[#64748B]">Total (Inc. PPN)</p>
+                        <p className="font-mono text-[12.5px] font-extrabold text-fuchsia-700">
+                          {formatIDR(adsTaxOverview.total)}
+                        </p>
                       </div>
                     </div>
-                  );
-                })}
+                    <p className="mt-1.5 text-[10.5px] leading-snug text-[#475569]">
+                      Angka Biaya Iklan di Dashboard sudah termasuk pajak <strong>PPN 11%</strong> sesuai potongan saldo top-up Shopee Ads.
+                    </p>
+                  </div>
+                )}
+
+                {adsRows.length === 0 ? (
+                  <p className="py-10 text-center text-[13px] text-[#64748B]">
+                    Tidak ada produk dengan biaya iklan pada periode ini.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {adsRows.map((p) => {
+                      const totalAds = p.ads ?? 0;
+                      const adsTax = p.ads_tax ?? Math.round(totalAds - totalAds / 1.11);
+                      const adsBeforeTax = Math.max(0, totalAds - adsTax);
+                      const roas = adsBeforeTax > 0 ? (p.net_sales / adsBeforeTax).toFixed(2) : "0.00";
+                      return (
+                        <div
+                          key={p.key}
+                          className="flex items-center justify-between gap-3 rounded-2xl border border-[#EEF2F7] bg-[#FAFCFF] p-3"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-[13px] font-bold text-[#0F172A]">
+                              {p.product_name || p.sku || "Produk"}
+                            </p>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10.5px] text-[#64748B]">
+                              {p.sku && (
+                                <span className="rounded bg-slate-100 px-1.5 py-0.2 font-mono text-[10px] font-semibold text-[#475569]">
+                                  {p.sku}
+                                </span>
+                              )}
+                              <span>
+                                {formatNumber(p.orders)} pesanan · {formatNumber(p.units)} unit
+                              </span>
+                            </div>
+                            <p className="mt-0.5 text-[10.5px] text-[#64748B] tabular-nums">
+                              Omzet: <strong className="text-[#0F172A]">{formatIDR(p.net_sales)}</strong>
+                              {" · "}Iklan {formatIDR(adsBeforeTax)} + PPN {formatIDR(adsTax)}
+                            </p>
+                          </div>
+                          <div className="shrink-0 text-right">
+                            <p className="font-mono text-[13.5px] font-extrabold text-fuchsia-700 tabular-nums">
+                              {formatIDR(totalAds)}
+                            </p>
+                            <span className="mt-1 inline-flex rounded-full bg-fuchsia-50 px-2 py-0.5 text-[10px] font-bold text-fuchsia-700 tabular-nums">
+                              ROAS {roas}x
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )
           )}

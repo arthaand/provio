@@ -105,3 +105,52 @@ func TestAdsHourlyPerformance(t *testing.T) {
 		t.Fatalf("calls = %v", calls)
 	}
 }
+
+func TestGetProductCampaignsFetchesAllAndAutoFallback(t *testing.T) {
+	var queriedTypes []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case AdsProductCampaignIDListPath:
+			adType := r.URL.Query().Get("ad_type")
+			queriedTypes = append(queriedTypes, adType)
+			if adType == "all" {
+				_, _ = w.Write([]byte(`{"error":"","response":{"has_next_page":false,"campaign_list":[{"ad_type":"manual","campaign_id":101}]}}`))
+				return
+			}
+			if adType == "auto" {
+				_, _ = w.Write([]byte(`{"error":"","response":{"has_next_page":false,"campaign_list":[{"ad_type":"manual","campaign_id":101},{"ad_type":"","campaign_id":202}]}}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"error":"","response":{"has_next_page":false,"campaign_list":[]}}`))
+		case AdsProductCampaignSettingPath:
+			_, _ = w.Write([]byte(`{"error":"","response":{"campaign_list":[
+				{"campaign_id":101,"common_info":{"ad_name":"Produk Manual","campaign_status":"ongoing","item_id_list":[111]}},
+				{"campaign_id":202,"common_info":{"ad_name":"Iklan Produk Otomatis","campaign_status":"ongoing","item_id_list":[111,222]}}
+			]}}`))
+		}
+	}))
+	defer srv.Close()
+
+	signer, _ := NewSigner(1, "partner-key")
+	c, err := NewClient(srv.URL, srv.Client(), signer)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	camps, err := c.GetProductCampaigns(context.Background(), ShopAuth{ShopID: 42, AccessToken: "tok"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(queriedTypes, ",") != "all,auto" {
+		t.Fatalf("queried ad_type = %v, want [all auto]", queriedTypes)
+	}
+	if len(camps) != 2 {
+		t.Fatalf("got %d campaigns, want 2: %+v", len(camps), camps)
+	}
+	if camps[0].CampaignID != 101 || camps[0].AdType != "manual" {
+		t.Fatalf("first campaign = %+v", camps[0])
+	}
+	if camps[1].CampaignID != 202 || camps[1].AdType != "auto" || camps[1].Name != "Iklan Produk Otomatis" || len(camps[1].ItemIDs) != 2 {
+		t.Fatalf("auto campaign = %+v", camps[1])
+	}
+}

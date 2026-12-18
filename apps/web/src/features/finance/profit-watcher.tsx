@@ -50,6 +50,12 @@ export function ProfitWatcher() {
     : canViewAllStores
       ? "Semua store"
       : `${visibleStores.length} store yang diizinkan`;
+  const storeQueryParam =
+    selectedStoreScope === "ALL"
+      ? "ALL"
+      : selectedStoreScope !== "NONE"
+        ? activeStore?.id || selectedStoreScope
+        : undefined;
   const [notice, setNotice] = useState<Notice | null>(null);
   const last = useRef<{ key: string; profit: number; snapshot: ProfitSnapshot } | null>(null);
   const isFirstMountRef = useRef(true);
@@ -73,7 +79,13 @@ export function ProfitWatcher() {
       const day = todayWIB();
       const key = `${me.user_id}:${selectedStoreScope}:${day}`;
       try {
-        const ov = await api<ProfitSnapshot & { net_operating_profit: number }>("/finance/overview", { query: { from: day, to: day } });
+        const ov = await api<ProfitSnapshot & { net_operating_profit: number }>("/finance/overview", {
+          query: {
+            from: day,
+            to: day,
+            ...(storeQueryParam ? { store_id: storeQueryParam } : {}),
+          },
+        });
         if (stopped) return;
         const profit = Math.round(ov.net_operating_profit ?? 0);
         const snapshot: ProfitSnapshot = {
@@ -94,6 +106,11 @@ export function ProfitWatcher() {
           void queryClient.invalidateQueries({ queryKey: ["exec-dash-finance"] });
           void queryClient.invalidateQueries({ queryKey: ["exec-dash-profit-transactions"] });
           void queryClient.invalidateQueries({ queryKey: ["exec-dash-split-store"] });
+          const claimed = claimProfitAnnouncement(key, profit);
+          if (!claimed) {
+            if (!stopped) timer = window.setTimeout(check, EVERY_MS);
+            return;
+          }
           const delta = profit - prev.profit;
           let reason: string | undefined;
           if (delta < 0) {
@@ -101,7 +118,11 @@ export function ProfitWatcher() {
             if ((snapshot.ad_spend ?? 0) > (prev.snapshot.ad_spend ?? 0)) {
               try {
                 const pc = await api<{ items?: { product_name?: string; ads?: number }[] }>("/finance/product-costs", {
-                  query: { from: day, to: day },
+                  query: {
+                    from: day,
+                    to: day,
+                    ...(storeQueryParam ? { store_id: storeQueryParam } : {}),
+                  },
                 });
                 const top = [...(pc?.items ?? [])]
                   .filter((x) => (x.ads ?? 0) > 0 && x.product_name)
@@ -126,7 +147,12 @@ export function ProfitWatcher() {
           } else {
             try {
               const st = await api<{ items?: { product_names?: string[] }[] }>("/finance/settlements", {
-                query: { from: day, to: day, limit: 3 },
+                query: {
+                  from: day,
+                  to: day,
+                  limit: 3,
+                  ...(storeQueryParam ? { store_id: storeQueryParam } : {}),
+                },
               });
               const latestProduct = (st?.items ?? []).find((x) => (x.product_names?.length ?? 0) > 0)?.product_names?.[0];
               if (latestProduct) reason = latestProduct;
@@ -134,7 +160,7 @@ export function ProfitWatcher() {
               /* optional enrichment */
             }
           }
-          if (!profitPopupActive() && claimProfitAnnouncement(key, profit)) {
+          if (!profitPopupActive()) {
             const msg = profitSoundEnabled()
               ? playProfitSound(delta > 0, delta, { reason })
               : profitMessage(delta, undefined, reason);
@@ -157,7 +183,7 @@ export function ProfitWatcher() {
       stopped = true;
       window.clearTimeout(timer);
     };
-  }, [canFinance, selectedStoreScope, me.user_id]);
+  }, [canFinance, selectedStoreScope, storeQueryParam, storeLabel, me.user_id]);
 
   useEffect(() => {
     if (!notice) return;

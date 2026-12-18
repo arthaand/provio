@@ -59,6 +59,61 @@ type ProfitSettlementPage = {
   ads_without_orders: number;
 };
 
+type UnallocatedAdItem = {
+  nama_iklan: string;
+  sisa_biaya: number;
+  category?: "AUTO_OR_SHOP" | "NO_ORDERS" | string;
+  ad_type?: string;
+  broad_gmv?: number;
+  broad_orders?: number;
+};
+
+type CancelledOrderItem = {
+  id: string;
+  externalOrderSn: string;
+  sellerStoreName: string;
+  channel: string;
+  canonicalStatus: string;
+  sku: string;
+  productName: string;
+  quantity: number;
+  buyerPaidAmount: number;
+  orderDate: string;
+  rawPayload?: Record<string, unknown>;
+};
+
+function orderDateKeyWIB(raw: string): string {
+  if (!raw) return "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+  const parsed = new Date(raw);
+  if (!Number.isNaN(parsed.getTime())) {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Jakarta",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(parsed);
+  }
+  const prefix = raw.slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(prefix) ? prefix : "";
+}
+
+function isPaidOrCod(rawPayload?: Record<string, unknown>): boolean {
+  if (!rawPayload || typeof rawPayload !== "object") return false;
+  const cod = (rawPayload as { cod?: unknown }).cod;
+  if (cod === true || cod === "true") return true;
+  const payTime = Number((rawPayload as { pay_time?: unknown }).pay_time || 0);
+  return Number.isFinite(payTime) && payTime > 0;
+}
+
+function cancelReasonText(rawPayload?: Record<string, unknown>): string {
+  if (!rawPayload || typeof rawPayload !== "object") return "";
+  const reason = String((rawPayload as { cancel_reason?: unknown }).cancel_reason ?? "").trim();
+  const by = String((rawPayload as { cancel_by?: unknown }).cancel_by ?? "").trim();
+  if (by && reason) return `${by}: ${reason}`;
+  return reason || by;
+}
+
 function returnOnHPP(profit: number, cogs: number): string {
   if (!(cogs > 0)) return "—";
   const pct = (profit / cogs) * 100;
@@ -86,6 +141,7 @@ export function LiveProfitTransactions({
   scopeKey,
   onStageLoaded,
   summaryBreakdown,
+  netProfit,
   tabRequest,
 }: {
   from: string;
@@ -101,7 +157,11 @@ export function LiveProfitTransactions({
     cancelled_paid_orders?: number;
     refund_and_return_total?: number;
     ad_spend?: number;
+    asset_depreciation_amt?: number;
+    asset_maintenance_amt?: number;
+    loan_interest_penalty_amt?: number;
   };
+  netProfit?: number;
   tabRequest?: { tab: "transactions" | "drops"; seq: number } | null;
 }) {
   const { selectedStoreScope, visibleStores } = useSellerStores();
@@ -111,6 +171,7 @@ export function LiveProfitTransactions({
   const [detailRow, setDetailRow] = useState<ProfitSettlementRow | null>(null);
   const [expandedProducts, setExpandedProducts] = useState<Record<string, boolean>>({});
   const [activeTab, setActiveTab] = useState<"transactions" | "drops">("transactions");
+  const [dropSection, setDropSection] = useState<"loss" | "unallocated_ads" | "cancelled">("loss");
   const [dropLogs, setDropLogs] = useState<ProfitDropLogEntry[]>([]);
 
   useEffect(() => {
@@ -233,9 +294,7 @@ export function LiveProfitTransactions({
         (entry) =>
           entry.date >= from &&
           entry.date <= to &&
-          (selectedStoreScope === "ALL" ||
-            entry.storeScope === selectedStoreScope ||
-            entry.storeScope === "ALL"),
+          (selectedStoreScope === "ALL" || entry.storeScope === selectedStoreScope),
       ),
     [dropLogs, from, to, selectedStoreScope],
   );
@@ -265,6 +324,126 @@ export function LiveProfitTransactions({
     [lossRows],
   );
 
+  const reconciliation = useMemo(() => {
+    const loadedTxProfit = Math.round(
+      rows.reduce((sum, r) => sum + (r.profit_contribution ?? 0), 0),
+    );
+    const totalTxCount = txQuery.data?.total ?? rows.length;
+    const isPartialLoaded = totalTxCount > rows.length;
+    const adsWithoutOrders = Math.round(txQuery.data?.ads_without_orders ?? 0);
+    const explicitNonTx = Math.round(
+      (summaryBreakdown?.asset_depreciation_amt ?? 0) +
+        (summaryBreakdown?.asset_maintenance_amt ?? 0) +
+        (summaryBreakdown?.loan_interest_penalty_amt ?? 0),
+    );
+
+    if (typeof netProfit !== "number") {
+      return {
+        ready: false as const,
+        loadedTxProfit,
+        txProfitDisplay: loadedTxProfit,
+        totalTxCount,
+        isPartialLoaded,
+        adsWithoutOrders,
+        nonTxAdjustment: explicitNonTx,
+        netProfit: Math.round(loadedTxProfit - adsWithoutOrders - explicitNonTx),
+      };
+    }
+
+    if (!isPartialLoaded) {
+      const nonTxAdjustment = Math.round(loadedTxProfit - adsWithoutOrders - netProfit);
+      return {
+        ready: true as const,
+        loadedTxProfit,
+        txProfitDisplay: loadedTxProfit,
+        totalTxCount,
+        isPartialLoaded: false,
+        adsWithoutOrders,
+        nonTxAdjustment,
+        netProfit,
+      };
+    }
+
+    const nonTxAdjustment = explicitNonTx;
+    return {
+      ready: true as const,
+      loadedTxProfit,
+      txProfitDisplay: Math.round(netProfit + adsWithoutOrders + nonTxAdjustment),
+      totalTxCount,
+      isPartialLoaded: true,
+      adsWithoutOrders,
+      nonTxAdjustment,
+      netProfit,
+    };
+  }, [rows, txQuery.data?.total, txQuery.data?.ads_without_orders, summaryBreakdown, netProfit]);
+
+  const unallocatedAdsQuery = useQuery({
+    queryKey: ["exec-dash-unallocated-ads", selectedStoreScope, storeParam, from, to],
+    queryFn: () =>
+      api<{ unallocated_ads?: UnallocatedAdItem[] }>("/finance/profit-overview", {
+        query: {
+          from,
+          to,
+          ...(storeParam ? { store_id: storeParam } : {}),
+        },
+      }),
+    enabled:
+      enabled &&
+      selectedStoreScope !== "NONE" &&
+      activeTab === "drops" &&
+      dropSection === "unallocated_ads",
+    staleTime: 15_000,
+  });
+
+  const cancelledOrdersQuery = useQuery({
+    queryKey: ["exec-dash-cancelled-orders", selectedStoreScope, storeParam],
+    queryFn: () =>
+      api<{ items?: CancelledOrderItem[] }>("/orders", {
+        query: storeParam && storeParam !== "ALL" ? { store_id: storeParam } : undefined,
+      }),
+    enabled:
+      enabled &&
+      selectedStoreScope !== "NONE" &&
+      activeTab === "drops" &&
+      dropSection === "cancelled",
+    staleTime: 15_000,
+  });
+
+  const filteredUnallocatedAds = useMemo(() => {
+    const list = unallocatedAdsQuery.data?.unallocated_ads ?? [];
+    const q = search.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter((ad) => (ad.nama_iklan || "").toLowerCase().includes(q));
+  }, [unallocatedAdsQuery.data, search]);
+
+  const autoOrShopAds = useMemo(
+    () => filteredUnallocatedAds.filter((ad) => ad.category === "AUTO_OR_SHOP"),
+    [filteredUnallocatedAds],
+  );
+  const noOrderProductAds = useMemo(
+    () => filteredUnallocatedAds.filter((ad) => ad.category !== "AUTO_OR_SHOP"),
+    [filteredUnallocatedAds],
+  );
+
+  const filteredCancelledOrders = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return (cancelledOrdersQuery.data?.items ?? [])
+      .filter((o) => {
+        if (o.canonicalStatus !== "CANCELLED" && o.canonicalStatus !== "TO_RETURN") return false;
+        const d = orderDateKeyWIB(o.orderDate);
+        return (!from || d >= from) && (!to || d <= to);
+      })
+      .filter((o) => {
+        if (!q) return true;
+        return (
+          (o.externalOrderSn || "").toLowerCase().includes(q) ||
+          (o.productName || "").toLowerCase().includes(q) ||
+          (o.sku || "").toLowerCase().includes(q) ||
+          (o.sellerStoreName || "").toLowerCase().includes(q)
+        );
+      });
+  }, [cancelledOrdersQuery.data, from, to, search]);
+
   const dropBadgeCount = scopedDropLogs.length + lossRows.length;
 
   return (
@@ -290,10 +469,10 @@ export function LiveProfitTransactions({
             </div>
             {(txQuery.data?.ads_without_orders ?? 0) > 0 && (
               <p
-                title={`${formatIDR(txQuery.data!.ads_without_orders)} dari ${formatIDR(txQuery.data!.ad_spend)} biaya iklan terpakai untuk produk tanpa pesanan di hari yang sama.`}
+                title={`${formatIDR(txQuery.data!.ads_without_orders)} dari ${formatIDR(txQuery.data!.ad_spend)} biaya iklan berasal dari Iklan Produk Otomatis/Toko atau produk tanpa pesanan terbayar di hari yang sama.`}
                 className="mt-0.5 truncate text-[11px] font-medium text-[#B45309]"
               >
-                Iklan tanpa pesanan: <span className="font-semibold tabular-nums">{formatIDR(txQuery.data!.ads_without_orders)}</span> / {formatIDR(txQuery.data!.ad_spend)}
+                Iklan otomatis / tanpa pesanan: <span className="font-semibold tabular-nums">{formatIDR(txQuery.data!.ads_without_orders)}</span> / {formatIDR(txQuery.data!.ad_spend)}
               </p>
             )}
           </div>
@@ -395,30 +574,72 @@ export function LiveProfitTransactions({
       {/* Body */}
       {activeTab === "drops" ? (
         <div className="space-y-4 p-3.5 sm:p-5">
-          {/* 1. Ringkasan Penekan Profit Periode Ini */}
+          {/* 1. Ringkasan Penekan Profit Periode Ini (Klik untuk lihat rincian) */}
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-            <div className="rounded-xl border border-rose-200 bg-rose-50 p-3">
-              <p className="text-[11px] font-semibold text-rose-800">Transaksi Merugi</p>
+            <button
+              type="button"
+              onClick={() => setDropSection("loss")}
+              aria-pressed={dropSection === "loss"}
+              className={cn(
+                "group cursor-pointer rounded-xl border border-rose-200 bg-rose-50 p-3 text-left transition hover:shadow-xs active:scale-[0.99]",
+                dropSection === "loss" && "ring-2 ring-rose-500/45 shadow-xs",
+              )}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-semibold text-rose-800">Transaksi Merugi</p>
+                <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-rose-700">
+                  {dropSection === "loss" ? "Aktif" : "Lihat"}
+                  <ChevronRight className="h-3 w-3 transition group-hover:translate-x-0.5" />
+                </span>
+              </div>
               <p className="mt-1 font-mono text-[16px] font-extrabold text-rose-700 tabular-nums">
                 {lossRows.length > 0 ? `−${formatIDR(Math.abs(totalLoss))}` : "Rp 0"}
               </p>
               <p className="mt-0.5 text-[11px] text-rose-700">
                 {formatNumber(lossRows.length)} pesanan berkontribusi negatif
               </p>
-            </div>
+            </button>
 
-            <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
-              <p className="text-[11px] font-semibold text-amber-800">Iklan Tanpa Pesanan</p>
+            <button
+              type="button"
+              onClick={() => setDropSection("unallocated_ads")}
+              aria-pressed={dropSection === "unallocated_ads"}
+              className={cn(
+                "group cursor-pointer rounded-xl border border-amber-200 bg-amber-50 p-3 text-left transition hover:shadow-xs active:scale-[0.99]",
+                dropSection === "unallocated_ads" && "ring-2 ring-amber-500/45 shadow-xs",
+              )}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-semibold text-amber-800">Iklan Otomatis &amp; Tanpa Pesanan</p>
+                <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-amber-700">
+                  {dropSection === "unallocated_ads" ? "Aktif" : "Lihat"}
+                  <ChevronRight className="h-3 w-3 transition group-hover:translate-x-0.5" />
+                </span>
+              </div>
               <p className="mt-1 font-mono text-[16px] font-extrabold text-amber-700 tabular-nums">
                 {formatIDR(txQuery.data?.ads_without_orders ?? 0)}
               </p>
               <p className="mt-0.5 text-[11px] text-amber-700">
                 Dari total biaya iklan {formatIDR(txQuery.data?.ad_spend ?? summaryBreakdown?.ad_spend ?? 0)}
               </p>
-            </div>
+            </button>
 
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-              <p className="text-[11px] font-semibold text-[#334155]">Pesanan Batal &amp; Refund/Retur</p>
+            <button
+              type="button"
+              onClick={() => setDropSection("cancelled")}
+              aria-pressed={dropSection === "cancelled"}
+              className={cn(
+                "group cursor-pointer rounded-xl border border-slate-200 bg-slate-50 p-3 text-left transition hover:border-blue-300 hover:shadow-xs active:scale-[0.99]",
+                dropSection === "cancelled" && "border-blue-300 ring-2 ring-blue-500/35 shadow-xs",
+              )}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-semibold text-[#334155]">Pesanan Batal &amp; Refund/Retur</p>
+                <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[#007AFF]">
+                  {dropSection === "cancelled" ? "Aktif" : "Lihat"}
+                  <ChevronRight className="h-3 w-3 transition group-hover:translate-x-0.5" />
+                </span>
+              </div>
               <p className="mt-1 font-mono text-[16px] font-extrabold text-[#0F172A] tabular-nums">
                 {formatNumber(summaryBreakdown?.cancelled_orders ?? 0)} batal
               </p>
@@ -428,10 +649,291 @@ export function LiveProfitTransactions({
                   : ""}
                 Refund/retur {formatIDR(summaryBreakdown?.refund_and_return_total ?? 0)}
               </p>
-            </div>
+            </button>
           </div>
 
-          {/* 2. Pencatatan Penurunan Profit Realtime */}
+          {/* 2. Rincian Panel Sesuai Kartu yang Diklik */}
+          {dropSection === "loss" && (
+            <div className="overflow-hidden rounded-xl border border-[#EEF2F7] bg-white">
+              <div className="flex items-center justify-between gap-2 border-b border-[#EEF2F7] bg-[#FAF9FE] px-3.5 py-2.5">
+                <h3 className="text-[12.5px] font-bold text-[#0F172A]">
+                  Transaksi Berkontribusi Negatif (Merugi)
+                </h3>
+                <span className="text-[11px] font-semibold text-[#64748B] tabular-nums">
+                  {formatNumber(filteredLossRows.length)} pesanan
+                </span>
+              </div>
+
+              {showLoading ? (
+                <div className="flex items-center justify-center gap-2 py-8 text-[12px] text-[#64748B]">
+                  <Loader2 className="h-4 w-4 animate-spin text-rose-600" />
+                  <span>Memuat transaksi merugi…</span>
+                </div>
+              ) : filteredLossRows.length === 0 ? (
+                <div className="bg-emerald-50 px-4 py-6 text-center text-[12px] font-semibold text-emerald-700">
+                  {search
+                    ? "Tidak ada transaksi merugi yang cocok dengan pencarian."
+                    : "Tidak ada transaksi merugi pada periode ini."}
+                </div>
+              ) : (
+                <div className="divide-y divide-[#F0EFF7]">
+                  {filteredLossRows.map((row) => {
+                    const costs = [
+                      { label: "Iklan", val: row.allocated_ad_spend },
+                      { label: "Fee Marketplace", val: row.marketplace_fees },
+                      { label: "HPP", val: row.cogs },
+                      { label: "Biaya Ops", val: row.allocated_operating_costs },
+                    ]
+                      .filter((c) => c.val > 0)
+                      .sort((a, b) => b.val - a.val)
+                      .slice(0, 3);
+                    return (
+                      <button
+                        key={row.order_id}
+                        type="button"
+                        onClick={() => setDetailRow(row)}
+                        className="flex w-full cursor-pointer items-start justify-between gap-3 px-3.5 py-3 text-left transition hover:bg-[#FCFBFF]"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-[12.5px] font-bold text-[#0F172A]">
+                              {row.external_order_sn || `Pesanan ${row.order_id.slice(0, 8)}`}
+                            </span>
+                            <span className="rounded-md bg-slate-100 px-1.5 py-0.2 text-[10px] font-semibold text-[#475569]">
+                              {row.store_name} · {row.channel}
+                            </span>
+                            <span className="text-[10.5px] text-[#64748B]">{row.order_date}</span>
+                          </div>
+                          <p className="mt-0.5 truncate text-[12px] font-medium text-[#334155]">
+                            {row.product_names?.[0] ?? "Nama produk belum tersedia"}
+                            {(row.product_names?.length ?? 0) > 1 && (
+                              <span className="ml-1.5 rounded bg-violet-50 px-1.5 py-0.2 text-[10px] font-semibold text-violet-700">
+                                +{(row.product_names?.length ?? 1) - 1} produk lainnya
+                              </span>
+                            )}
+                          </p>
+                          {costs.length > 0 && (
+                            <div className="mt-1 flex flex-wrap gap-1.5">
+                              {costs.map((c) => (
+                                <span
+                                  key={`${row.order_id}-${c.label}`}
+                                  className="rounded-md border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 tabular-nums"
+                                >
+                                  {c.label} {formatIDR(c.val)}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="shrink-0 text-right">
+                          <p className="font-mono text-[13px] font-extrabold text-rose-700 tabular-nums">
+                            {formatIDR(row.profit_contribution)}
+                          </p>
+                          <p className="text-[10px] text-[#64748B]">Ketuk rincian</p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {dropSection === "unallocated_ads" && (
+            <div className="overflow-hidden rounded-xl border border-amber-200 bg-white">
+              <div className="flex items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-3.5 py-2.5">
+                <div>
+                  <h3 className="text-[12.5px] font-bold text-amber-800">
+                    Rincian Iklan Otomatis &amp; Iklan Tanpa Pesanan
+                  </h3>
+                  <p className="text-[11px] text-amber-700">
+                    Mencakup Iklan Produk Otomatis / Iklan Toko (multi-produk) dan iklan produk tunggal tanpa pesanan terbayar.
+                  </p>
+                </div>
+                <span className="shrink-0 text-[11px] font-semibold text-amber-800 tabular-nums">
+                  {formatNumber(filteredUnallocatedAds.length)} kampanye
+                </span>
+              </div>
+
+              {unallocatedAdsQuery.isLoading ? (
+                <div className="flex items-center justify-center gap-2 py-8 text-[12px] text-[#64748B]">
+                  <Loader2 className="h-4 w-4 animate-spin text-amber-600" />
+                  <span>Memuat rincian iklan…</span>
+                </div>
+              ) : filteredUnallocatedAds.length === 0 ? (
+                <div className="bg-emerald-50 px-4 py-6 text-center text-[12px] font-semibold text-emerald-700">
+                  {search
+                    ? "Tidak ada kampanye iklan yang cocok dengan pencarian."
+                    : "Semua biaya iklan pada periode ini terhubung dengan produk yang memiliki pesanan terbayar."}
+                </div>
+              ) : (
+                <div className="divide-y divide-[#EEF2F7]">
+                  {(
+                    [
+                      {
+                        title: "Iklan Produk Otomatis & Iklan Toko (Multi-Produk)",
+                        note: "Biaya iklan level toko / otomatis tidak dipecah per SKU satuan, namun penjualan dan biayanya sudah masuk ke perhitungan Laba Bersih.",
+                        items: autoOrShopAds,
+                        isAuto: true,
+                      },
+                      {
+                        title: "Iklan Produk Tanpa Pesanan Terbayar",
+                        note: "Iklan produk tunggal tanpa pesanan terbayar pada hari yang sama (pesanan UNPAID/batal tidak dihitung).",
+                        items: noOrderProductAds,
+                        isAuto: false,
+                      },
+                    ] as const
+                  )
+                    .filter((g) => g.items.length > 0)
+                    .map((group) => (
+                      <div key={group.title}>
+                        <div className="border-b border-[#EEF2F7] bg-[#FAF9FE] px-3.5 py-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-[11.5px] font-bold text-[#0F172A]">{group.title}</p>
+                            <span className="text-[10.5px] font-semibold text-[#64748B] tabular-nums">
+                              {formatNumber(group.items.length)} item
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-[10.5px] text-[#64748B]">{group.note}</p>
+                        </div>
+                        <div className="divide-y divide-[#F0EFF7]">
+                          {group.items.map((ad, idx) => {
+                            const spend = Math.round(ad.sisa_biaya ?? 0);
+                            const beforeTax = Math.round(spend / 1.11);
+                            const tax = Math.max(0, spend - beforeTax);
+                            const gmv = Math.round(ad.broad_gmv ?? 0);
+                            const orders = ad.broad_orders ?? 0;
+                            const roas = beforeTax > 0 && gmv > 0 ? (gmv / beforeTax).toFixed(2) : "0.00";
+                            return (
+                              <div
+                                key={`${ad.nama_iklan}-${idx}`}
+                                className="flex items-start justify-between gap-3 px-3.5 py-3"
+                              >
+                                <div className="min-w-0 flex-1">
+                                  <p className="truncate text-[12.5px] font-bold text-[#0F172A]">
+                                    {ad.nama_iklan || "Kampanye Iklan"}
+                                  </p>
+                                  <p className="mt-0.5 text-[11px] text-[#64748B] tabular-nums">
+                                    Iklan {formatIDR(beforeTax)} + PPN 11% {formatIDR(tax)}
+                                  </p>
+                                  {group.isAuto && (gmv > 0 || orders > 0) && (
+                                    <span className="mt-1 inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-700 tabular-nums">
+                                      Penjualan Shopee Ads: {formatIDR(gmv)} · {formatNumber(orders)} pesanan · ROAS {roas}x
+                                    </span>
+                                  )}
+                                  {!group.isAuto && (gmv > 0 || orders > 0) && (
+                                    <span className="mt-1 inline-flex items-center rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-800 tabular-nums">
+                                      Shopee Ads: {formatNumber(orders)} checkout ({formatIDR(gmv)}) belum bayar / batal
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="shrink-0 font-mono text-[13px] font-extrabold text-amber-700 tabular-nums">
+                                  −{formatIDR(spend)}
+                                </p>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {dropSection === "cancelled" && (
+            <div className="overflow-hidden rounded-xl border border-[#EEF2F7] bg-white">
+              <div className="flex items-center justify-between gap-2 border-b border-[#EEF2F7] bg-[#FAF9FE] px-3.5 py-2.5">
+                <div>
+                  <h3 className="text-[12.5px] font-bold text-[#0F172A]">
+                    Rincian Pesanan Batal &amp; Retur
+                  </h3>
+                  <p className="text-[11px] text-[#64748B]">
+                    Daftar pesanan berstatus batal (CANCELLED) atau pengembalian (TO_RETURN) pada periode ini.
+                  </p>
+                </div>
+                <span className="shrink-0 text-[11px] font-semibold text-[#64748B] tabular-nums">
+                  {formatNumber(filteredCancelledOrders.length)} pesanan
+                </span>
+              </div>
+
+              {cancelledOrdersQuery.isLoading ? (
+                <div className="flex items-center justify-center gap-2 py-8 text-[12px] text-[#64748B]">
+                  <Loader2 className="h-4 w-4 animate-spin text-[#007AFF]" />
+                  <span>Memuat daftar pesanan batal &amp; retur…</span>
+                </div>
+              ) : filteredCancelledOrders.length === 0 ? (
+                <div className="bg-emerald-50 px-4 py-6 text-center text-[12px] font-semibold text-emerald-700">
+                  {search
+                    ? "Tidak ada pesanan batal/retur yang cocok dengan pencarian."
+                    : "Tidak ada pesanan batal atau pengembalian pada periode ini."}
+                </div>
+              ) : (
+                <div className="divide-y divide-[#F0EFF7]">
+                  {filteredCancelledOrders.map((o) => {
+                    const reason = cancelReasonText(o.rawPayload);
+                    const paidOrCod = isPaidOrCod(o.rawPayload);
+                    return (
+                      <div
+                        key={o.id}
+                        className="flex items-start justify-between gap-3 px-3.5 py-3"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono text-[12.5px] font-bold text-[#0F172A]">
+                              {o.externalOrderSn}
+                            </span>
+                            <span
+                              className={cn(
+                                "rounded-md px-1.5 py-0.2 text-[10px] font-bold",
+                                o.canonicalStatus === "CANCELLED"
+                                  ? "bg-rose-50 text-rose-700"
+                                  : "bg-amber-50 text-amber-700",
+                              )}
+                            >
+                              {o.canonicalStatus}
+                            </span>
+                            {paidOrCod && (
+                              <span className="rounded-md bg-amber-50 px-1.5 py-0.2 text-[10px] font-semibold text-amber-700">
+                                COD/sempat bayar
+                              </span>
+                            )}
+                            {o.sku && (
+                              <span className="rounded bg-slate-100 px-1.5 py-0.2 font-mono text-[10px] text-[#475569]">
+                                {o.sku}
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-0.5 truncate text-[12px] font-medium text-[#334155]">
+                            {o.productName || "Produk tanpa nama"}
+                          </p>
+                          <p className="mt-0.5 truncate text-[10.5px] text-[#64748B]">
+                            {o.sellerStoreName} · {o.channel} · {orderDateKeyWIB(o.orderDate) || o.orderDate}
+                          </p>
+                          {reason && (
+                            <p className="mt-0.5 truncate text-[10.5px] text-rose-700">
+                              Alasan: {reason}
+                            </p>
+                          )}
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <p className="font-mono text-[13px] font-extrabold text-[#0F172A] tabular-nums">
+                            {formatIDR(o.buyerPaidAmount ?? 0)}
+                          </p>
+                          <span className="mt-1 inline-flex rounded-full bg-[#EBF4FF] px-2 py-0.5 text-[10px] font-bold text-[#007AFF] tabular-nums">
+                            Qty: {formatNumber(o.quantity ?? 0)} unit
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* 3. Pencatatan Penurunan Profit Realtime */}
           <div className="overflow-hidden rounded-xl border border-[#EEF2F7] bg-[#FAFCFF]">
             <div className="flex items-center justify-between gap-2 border-b border-[#EEF2F7] px-3.5 py-2.5">
               <div className="flex items-center gap-2">
@@ -496,92 +998,6 @@ export function LiveProfitTransactions({
                     </div>
                   </div>
                 ))}
-              </div>
-            )}
-          </div>
-
-          {/* 3. Daftar Transaksi Berkontribusi Negatif */}
-          <div className="overflow-hidden rounded-xl border border-[#EEF2F7] bg-white">
-            <div className="flex items-center justify-between gap-2 border-b border-[#EEF2F7] bg-[#FAF9FE] px-3.5 py-2.5">
-              <h3 className="text-[12.5px] font-bold text-[#0F172A]">
-                Transaksi Berkontribusi Negatif (Merugi)
-              </h3>
-              <span className="text-[11px] font-semibold text-[#64748B] tabular-nums">
-                {formatNumber(filteredLossRows.length)} pesanan
-              </span>
-            </div>
-
-            {showLoading ? (
-              <div className="flex items-center justify-center gap-2 py-8 text-[12px] text-[#64748B]">
-                <Loader2 className="h-4 w-4 animate-spin text-rose-600" />
-                <span>Memuat transaksi merugi…</span>
-              </div>
-            ) : filteredLossRows.length === 0 ? (
-              <div className="bg-emerald-50 px-4 py-6 text-center text-[12px] font-semibold text-emerald-700">
-                {search
-                  ? "Tidak ada transaksi merugi yang cocok dengan pencarian."
-                  : "Tidak ada transaksi merugi pada periode ini."}
-              </div>
-            ) : (
-              <div className="divide-y divide-[#F0EFF7]">
-                {filteredLossRows.map((row) => {
-                  const costs = [
-                    { label: "Iklan", val: row.allocated_ad_spend },
-                    { label: "Fee Marketplace", val: row.marketplace_fees },
-                    { label: "HPP", val: row.cogs },
-                    { label: "Biaya Ops", val: row.allocated_operating_costs },
-                  ]
-                    .filter((c) => c.val > 0)
-                    .sort((a, b) => b.val - a.val)
-                    .slice(0, 3);
-                  return (
-                    <button
-                      key={row.order_id}
-                      type="button"
-                      onClick={() => setDetailRow(row)}
-                      className="flex w-full cursor-pointer items-start justify-between gap-3 px-3.5 py-3 text-left transition hover:bg-[#FCFBFF]"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-[12.5px] font-bold text-[#0F172A]">
-                            {row.external_order_sn || `Pesanan ${row.order_id.slice(0, 8)}`}
-                          </span>
-                          <span className="rounded-md bg-slate-100 px-1.5 py-0.2 text-[10px] font-semibold text-[#475569]">
-                            {row.store_name} · {row.channel}
-                          </span>
-                          <span className="text-[10.5px] text-[#64748B]">{row.order_date}</span>
-                        </div>
-                        <p className="mt-0.5 truncate text-[12px] font-medium text-[#334155]">
-                          {row.product_names?.[0] ?? "Nama produk belum tersedia"}
-                          {(row.product_names?.length ?? 0) > 1 && (
-                            <span className="ml-1.5 rounded bg-violet-50 px-1.5 py-0.2 text-[10px] font-semibold text-violet-700">
-                              +{(row.product_names?.length ?? 1) - 1} produk lainnya
-                            </span>
-                          )}
-                        </p>
-                        {costs.length > 0 && (
-                          <div className="mt-1 flex flex-wrap gap-1.5">
-                            {costs.map((c) => (
-                              <span
-                                key={`${row.order_id}-${c.label}`}
-                                className="rounded-md border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 tabular-nums"
-                              >
-                                {c.label} {formatIDR(c.val)}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="shrink-0 text-right">
-                        <p className="font-mono text-[13px] font-extrabold text-rose-700 tabular-nums">
-                          {formatIDR(row.profit_contribution)}
-                        </p>
-                        <p className="text-[10px] text-[#64748B]">Ketuk rincian</p>
-                      </div>
-                    </button>
-                  );
-                })}
               </div>
             )}
           </div>
@@ -876,6 +1292,71 @@ export function LiveProfitTransactions({
               })}
             </div>
           </div>
+
+          {/* Reconciliation Footer */}
+          {reconciliation.ready && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#EEF2F7] bg-[#F8FAFC] px-3.5 py-2.5 text-[11.5px] sm:px-5">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[#475569]">
+                <span className="font-semibold text-[#334155]">
+                  Profit Transaksi:{" "}
+                  <strong className="font-mono text-[#0F172A] tabular-nums">
+                    {formatIDR(reconciliation.txProfitDisplay)}
+                  </strong>
+                  {reconciliation.isPartialLoaded && (
+                    <span className="ml-1 text-[10px] font-normal text-[#64748B]">
+                      ({formatNumber(rows.length)}/{formatNumber(reconciliation.totalTxCount)} tampil:{" "}
+                      {formatIDR(reconciliation.loadedTxProfit)})
+                    </span>
+                  )}
+                </span>
+                <span aria-hidden="true" className="text-[#94A3B8]">−</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab("drops");
+                    setDropSection("unallocated_ads");
+                  }}
+                  title="Lihat rincian iklan otomatis & iklan tanpa pesanan"
+                  className="cursor-pointer font-semibold text-amber-700 underline decoration-dotted underline-offset-2 transition hover:text-amber-800"
+                >
+                  Iklan Otomatis / Tanpa Pesanan:{" "}
+                  <span className="font-mono font-bold tabular-nums">
+                    {formatIDR(reconciliation.adsWithoutOrders)}
+                  </span>
+                </button>
+                {reconciliation.nonTxAdjustment !== 0 && (
+                  <>
+                    <span aria-hidden="true" className="text-[#94A3B8]">
+                      {reconciliation.nonTxAdjustment > 0 ? "−" : "+"}
+                    </span>
+                    <span
+                      title="Penyusutan/maintenance aset, bunga & denda pinjaman, biaya tetap store tanpa pesanan, retur TO_RETURN, dan pembulatan."
+                      className="font-medium text-[#64748B]"
+                    >
+                      {reconciliation.nonTxAdjustment > 0 ? "Biaya Non-Transaksi" : "Penyesuaian"}:{" "}
+                      <strong className="font-mono text-[#334155] tabular-nums">
+                        {formatIDR(Math.abs(reconciliation.nonTxAdjustment))}
+                      </strong>
+                    </span>
+                  </>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-semibold text-[#64748B]">= Laba Bersih:</span>
+                <span
+                  className={cn(
+                    "inline-flex items-center rounded-lg border px-2 py-0.5 font-mono text-[12px] font-extrabold tabular-nums",
+                    reconciliation.netProfit >= 0
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                      : "border-rose-200 bg-rose-50 text-rose-700",
+                  )}
+                >
+                  {formatIDR(reconciliation.netProfit)}
+                </span>
+              </div>
+            </div>
+          )}
 
           {/* Pagination Footer */}
           <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-[#EEF2F7] bg-[#FAF9FE]/70 px-3.5 py-2.5 sm:px-5">
