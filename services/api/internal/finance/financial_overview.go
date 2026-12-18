@@ -67,6 +67,9 @@ type SummaryBreakdown struct {
 	OfflineOrders        int     `json:"offline_orders"`
 	TotalOrders          int     `json:"total_orders"`
 	TotalUnits           int     `json:"total_units"`
+	CancelledOrders      int     `json:"cancelled_orders"`
+	CancelledPaidOrders  int     `json:"cancelled_paid_orders"`
+	UnpaidOrders         int     `json:"unpaid_orders"`
 	ConfirmedEscrow      float64 `json:"confirmed_escrow"`
 	ConfirmedOrdersCount int     `json:"confirmed_orders_count"`
 	PendingOrdersCount   int     `json:"pending_orders_count"`
@@ -225,7 +228,7 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 		return nil, fmt.Errorf("%w: merchant_id diperlukan", ErrInvalidInput)
 	}
 
-	fromDate, toDate, _, _, days := parsePeriodWIB(fromStr, toStr)
+	fromDate, toDate, fromWIB, toExclWIB, days := parsePeriodWIB(fromStr, toStr)
 	from := fromDate.Format("2006-01-02")
 	to := toDate.Format("2006-01-02")
 	prevTo := fromDate.AddDate(0, 0, -1)
@@ -241,7 +244,7 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 	if stKey == "" {
 		stKey = "ALL"
 	}
-	cacheKey := fmt.Sprintf("provio:finance:exec-overview:v2:%s:%s:%s:%s", sc.MerchantID, stKey, from, to)
+	cacheKey := fmt.Sprintf("provio:finance:exec-overview:v3:%s:%s:%s:%s", sc.MerchantID, stKey, from, to)
 	if !forceRefresh && m.cache != nil {
 		if raw, ok, err := m.cache.Get(ctx, cacheKey); err == nil && ok && len(raw) > 0 {
 			var cached FinancialOverviewResponse
@@ -279,6 +282,11 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 		// Retained earnings
 		retainedEarnings float64
 		poCashOutflow    float64
+
+		// Excluded orders breakdown for dashboard note
+		cancelledOrders     int
+		cancelledPaidOrders int
+		unpaidOrders        int
 	)
 
 	// 1. Current P&L (slim mode: skips unused diagnostics & full-table month span scan)
@@ -761,6 +769,25 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 		}
 	}()
 
+	filterStores, storeUUIDs := effectiveStoreUUIDs(ctx, m, sc)
+	if !filterStores || len(storeUUIDs) > 0 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_ = m.pool.QueryRow(ctx, `
+				SELECT
+					COUNT(*) FILTER (WHERE o.order_status = 'CANCELLED')::int,
+					COUNT(*) FILTER (WHERE o.order_status = 'CANCELLED' AND (COALESCE(o.raw_payload->>'cod', '') = 'true' OR COALESCE(NULLIF(o.raw_payload->>'pay_time', ''), '0') <> '0'))::int,
+					COUNT(*) FILTER (WHERE o.order_status = 'UNPAID')::int
+				FROM sentrix.orders o
+				WHERE o.merchant_id = $1::uuid
+				  AND o.order_status IN ('CANCELLED', 'UNPAID')
+				  AND o.order_date >= $2 AND o.order_date < $3
+				  AND (NOT $4::bool OR o.seller_store_id = ANY($5::uuid[]))
+			`, sc.MerchantID, fromWIB, toExclWIB, filterStores, storeUUIDs).Scan(&cancelledOrders, &cancelledPaidOrders, &unpaidOrders)
+		}()
+	}
+
 	wg.Wait()
 	if currErr != nil {
 		return nil, fmt.Errorf("current P&L: %w", currErr)
@@ -857,6 +884,9 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 		OfflineOrders:              currPL.OfflineOrders,
 		TotalOrders:                currPL.TotalOrders,
 		TotalUnits:                 currPL.TotalUnits,
+		CancelledOrders:            cancelledOrders,
+		CancelledPaidOrders:        cancelledPaidOrders,
+		UnpaidOrders:               unpaidOrders,
 		ConfirmedEscrow:            math.Round(currPL.ConfirmedEscrow),
 		ConfirmedOrdersCount:       currPL.ConfirmedOrdersCount,
 		PendingOrdersCount:         currPL.PendingSettlementOrders,

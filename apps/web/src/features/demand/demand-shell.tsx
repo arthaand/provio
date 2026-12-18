@@ -117,8 +117,31 @@ export function DemandShell({
   const [procureMsg, setProcureMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    const saved = window.localStorage.getItem("provio.demand.theme");
-    if (saved === "dark") setIsDark(true);
+    const readDark = () => {
+      try {
+        return (
+          document.documentElement.classList.contains("dark") ||
+          window.localStorage.getItem("provio-theme") === "dark" ||
+          window.localStorage.getItem("provio.demand.theme") === "dark"
+        );
+      } catch {
+        return document.documentElement.classList.contains("dark");
+      }
+    };
+    const syncFromDom = () => {
+      setIsDark(document.documentElement.classList.contains("dark"));
+    };
+
+    const initial = readDark();
+    document.documentElement.classList.toggle("dark", initial);
+    setIsDark(initial);
+
+    const observer = new MutationObserver(syncFromDom);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class"],
+    });
+    return () => observer.disconnect();
   }, []);
 
   useEffect(() => {
@@ -130,7 +153,13 @@ export function DemandShell({
   function toggleTheme() {
     setIsDark((prev) => {
       const next = !prev;
-      window.localStorage.setItem("provio.demand.theme", next ? "dark" : "light");
+      document.documentElement.classList.toggle("dark", next);
+      try {
+        window.localStorage.setItem("provio-theme", next ? "dark" : "light");
+        window.localStorage.setItem("provio.demand.theme", next ? "dark" : "light");
+      } catch {
+        /* ignore storage errors */
+      }
       return next;
     });
   }
@@ -239,7 +268,9 @@ export function DemandShell({
             <h1 className={cn("mt-1 text-xl font-bold sm:text-2xl", isDark ? "text-white" : "text-slate-900")}>
               {title}
             </h1>
-            <p className="mt-0.5 text-[13px] text-slate-500">{description}</p>
+            <p className={cn("mt-0.5 text-[13px]", isDark ? "text-slate-400" : "text-slate-500")}>
+              {description}
+            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -446,10 +477,10 @@ export function DemandShell({
                 className={cn(
                   "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-medium",
                   s.freshness === "FRESH"
-                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600"
+                    ? cn("border-emerald-500/30 bg-emerald-500/10", isDark ? "text-emerald-400" : "text-emerald-600")
                     : s.freshness === "AGING"
-                      ? "border-amber-500/30 bg-amber-500/10 text-amber-600"
-                      : "border-rose-500/30 bg-rose-500/10 text-rose-600",
+                      ? cn("border-amber-500/30 bg-amber-500/10", isDark ? "text-amber-400" : "text-amber-600")
+                      : cn("border-rose-500/30 bg-rose-500/10", isDark ? "text-rose-400" : "text-rose-600"),
                 )}
               >
                 <span className="h-1.5 w-1.5 rounded-full bg-current" />
@@ -539,15 +570,20 @@ export function DemandShell({
                 )}
               >
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold uppercase tracking-wider text-[#007AFF]">
+                  <span className={cn("font-bold uppercase tracking-wider", isDark ? "text-sky-400" : "text-[#007AFF]")}>
                     Multi-Horizon Demand Forecast ({drawerSKU.forecast_method})
                   </span>
-                  <span className="font-semibold text-emerald-600">
+                  <span className={cn("font-semibold", isDark ? "text-emerald-400" : "text-emerald-600")}>
                     Confidence {drawerSKU.confidence_pct.toFixed(0)}% · Accuracy {drawerSKU.forecast_accuracy_pct.toFixed(1)}%
                   </span>
                 </div>
                 <table className="mt-2.5 w-full text-left text-xs">
-                  <thead className="border-b text-[11px] text-slate-400" style={{ borderColor: isDark ? "#1E293B" : "#CBD5E1" }}>
+                  <thead
+                    className={cn(
+                      "border-b text-[11px]",
+                      isDark ? "border-slate-800 text-slate-400" : "border-slate-300 text-slate-500",
+                    )}
+                  >
                     <tr>
                       <th className="py-1.5">Horizon</th>
                       <th className="py-1.5 text-right">Predicted Units</th>
@@ -555,17 +591,17 @@ export function DemandShell({
                       <th className="py-1.5 text-right">Kebutuhan Tambah Stok</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y" style={{ borderColor: isDark ? "#1E293B" : "#E2E8F0" }}>
+                  <tbody className={cn("divide-y", isDark ? "divide-slate-800" : "divide-slate-200")}>
                     {drawerSKU.horizons.map((h) => (
                       <tr key={h.horizon_days}>
                         <td className="py-1.5 font-semibold">{h.horizon_days} Hari</td>
-                        <td className="py-1.5 text-right font-bold text-[#007AFF] tabular-nums">
+                        <td className={cn("py-1.5 text-right font-bold tabular-nums", isDark ? "text-sky-400" : "text-[#007AFF]")}>
                           {h.predicted_units.toLocaleString("id-ID")} unit
                         </td>
-                        <td className="py-1.5 text-right text-slate-500 tabular-nums">
+                        <td className={cn("py-1.5 text-right tabular-nums", isDark ? "text-slate-400" : "text-slate-500")}>
                           {h.lower_bound_units.toLocaleString("id-ID")} – {h.upper_bound_units.toLocaleString("id-ID")}
                         </td>
-                        <td className="py-1.5 text-right font-semibold text-emerald-600 tabular-nums">
+                        <td className={cn("py-1.5 text-right font-semibold tabular-nums", isDark ? "text-emerald-400" : "text-emerald-600")}>
                           +{h.net_replenish_qty.toLocaleString("id-ID")} unit
                         </td>
                       </tr>
@@ -581,7 +617,7 @@ export function DemandShell({
                   isDark ? "border-slate-800 bg-slate-900/80" : "border-slate-200 bg-slate-50/70",
                 )}
               >
-                <p className="font-bold uppercase tracking-wider text-[#007AFF]">
+                <p className={cn("font-bold uppercase tracking-wider", isDark ? "text-sky-400" : "text-[#007AFF]")}>
                   Posisi Stok Sentrix & Parameter Perencanaan
                 </p>
                 <div className="grid grid-cols-3 gap-2">
@@ -597,14 +633,16 @@ export function DemandShell({
                   </div>
                   <div>
                     <span className="text-slate-400">Incoming PO (Belum Tiba)</span>
-                    <p className="font-bold text-sm text-emerald-600">{drawerSKU.incoming_stock} unit</p>
+                    <p className={cn("font-bold text-sm", isDark ? "text-emerald-400" : "text-emerald-600")}>
+                      {drawerSKU.incoming_stock} unit
+                    </p>
                   </div>
                 </div>
-                <p className="pt-1 text-slate-500">
+                <p className={cn("pt-1", isDark ? "text-slate-300" : "text-slate-500")}>
                   <strong>Stock Coverage:</strong> {drawerSKU.stock_coverage_days.toFixed(1)} hari ({drawerSKU.coverage_status}) ·{" "}
                   <strong>Reorder Point:</strong> {drawerSKU.calculated_reorder_point} unit (Lead Time {drawerSKU.supplier_lead_time_days} hari)
                 </p>
-                <p className="text-slate-500">
+                <p className={isDark ? "text-slate-300" : "text-slate-500"}>
                   <strong>Safety Stock ({drawerSKU.safety_stock_method}):</strong> {drawerSKU.recommended_safety_stock} unit —{" "}
                   {drawerSKU.safety_explanation}
                 </p>
@@ -694,30 +732,42 @@ export function PaginationFooter({
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
   return (
     <div
-      className="flex items-center justify-between border-t px-4 py-2.5 text-xs text-slate-500"
-      style={{ borderColor: isDark ? "#1E293B" : "#E2E8F0" }}
+      className={cn(
+        "flex items-center justify-between border-t px-4 py-2.5 text-xs",
+        isDark ? "border-slate-800 text-slate-400" : "border-slate-200 text-slate-500",
+      )}
     >
       <span>
         Menampilkan {totalItems === 0 ? 0 : (page - 1) * pageSize + 1}–{Math.min(page * pageSize, totalItems)} dari{" "}
-        <strong>{totalItems}</strong> SKU
+        <strong className={isDark ? "text-slate-200" : "text-slate-800"}>{totalItems}</strong> SKU
       </span>
       <div className="flex items-center gap-1.5">
         <button
           type="button"
           disabled={page <= 1}
           onClick={() => onPageChange(page - 1)}
-          className="rounded-lg border border-slate-300/60 p-1 disabled:opacity-40"
+          className={cn(
+            "rounded-lg border p-1 transition disabled:opacity-40",
+            isDark
+              ? "border-slate-700 text-slate-200 hover:bg-slate-800"
+              : "border-slate-300/60 text-slate-700 hover:bg-slate-100",
+          )}
         >
           <ChevronLeft className="h-4 w-4" />
         </button>
-        <span className="px-2 font-semibold">
+        <span className={cn("px-2 font-semibold", isDark ? "text-slate-200" : "text-slate-700")}>
           {page} / {totalPages}
         </span>
         <button
           type="button"
           disabled={page >= totalPages}
           onClick={() => onPageChange(page + 1)}
-          className="rounded-lg border border-slate-300/60 p-1 disabled:opacity-40"
+          className={cn(
+            "rounded-lg border p-1 transition disabled:opacity-40",
+            isDark
+              ? "border-slate-700 text-slate-200 hover:bg-slate-800"
+              : "border-slate-300/60 text-slate-700 hover:bg-slate-100",
+          )}
         >
           <ChevronRight className="h-4 w-4" />
         </button>

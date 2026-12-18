@@ -34,6 +34,7 @@ type StoreFinanceOverview = {
     total_orders: number;
     total_units: number;
     ad_spend: number;
+    cancelled_orders?: number;
   };
 };
 
@@ -269,7 +270,17 @@ function StoreMetricCard({
             {showSkeleton ? (
               <span className="provio-skeleton inline-block h-2.5 w-16 rounded" />
             ) : (
-              `${formatNumber(sb?.total_units ?? 0)} unit terjual`
+              <>
+                {formatNumber(sb?.total_units ?? 0)} unit terjual
+                {(sb?.cancelled_orders ?? 0) > 0 && (
+                  <>
+                    {" · "}
+                    <span className="font-semibold text-rose-700">
+                      {formatNumber(sb?.cancelled_orders ?? 0)} batal
+                    </span>
+                  </>
+                )}
+              </>
             )}
           </p>
         </div>

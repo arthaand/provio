@@ -5,8 +5,10 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   Calculator,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Loader2,
   Search,
   ShoppingCart,
@@ -78,9 +80,18 @@ export function LiveProfitTransactions({
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [detailRow, setDetailRow] = useState<ProfitSettlementRow | null>(null);
+  const [expandedProducts, setExpandedProducts] = useState<Record<string, boolean>>({});
+
+  const toggleProducts = (orderId: string) => {
+    setExpandedProducts((prev) => ({
+      ...prev,
+      [orderId]: !prev[orderId],
+    }));
+  };
 
   useEffect(() => {
     setPage(1);
+    setExpandedProducts({});
   }, [search, from, to, selectedStoreScope, pageSize]);
 
   const activeStore = useMemo(
@@ -263,12 +274,22 @@ export function LiveProfitTransactions({
           <div className="divide-y divide-[#F0EFF7] md:hidden">
             {paginatedRows.map((row) => {
               const positive = row.profit_contribution >= 0;
+              const productNames = row.product_names ?? [];
+              const extraCount = productNames.length - 1;
+              const isExpanded = Boolean(expandedProducts[row.order_id]);
               return (
-                <button
+                <div
                   key={row.order_id}
-                  type="button"
+                  role="button"
+                  tabIndex={0}
                   onClick={() => setDetailRow(row)}
-                  className="flex w-full items-start justify-between gap-2.5 px-3.5 py-3 text-left transition active:bg-[#FAF9FE]"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setDetailRow(row);
+                    }
+                  }}
+                  className="flex w-full cursor-pointer items-start justify-between gap-2.5 px-3.5 py-3 text-left transition active:bg-[#FAF9FE]"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
@@ -279,14 +300,50 @@ export function LiveProfitTransactions({
                         {row.verification_status === "CONFIRMED" ? "Terverifikasi" : "Estimasi"}
                       </span>
                     </div>
-                    <p className="mt-0.5 truncate text-[12px] font-medium text-[#334155]">
-                      {row.product_names?.[0] ?? "Nama produk belum tersedia"}
-                      {(row.product_names?.length ?? 0) > 1 && (
-                        <span className="ml-1 text-[10.5px] text-[#7B8497]">
-                          +{(row.product_names?.length ?? 1) - 1} lainnya
-                        </span>
+                    <div className="mt-0.5">
+                      <p
+                        className={cn(
+                          "text-[12px] font-medium text-[#334155]",
+                          !isExpanded && "truncate",
+                        )}
+                      >
+                        {productNames[0] ?? "Nama produk belum tersedia"}
+                      </p>
+                      {isExpanded && extraCount > 0 && (
+                        <ul className="mt-1 space-y-0.5 border-l-2 border-violet-200 pl-2">
+                          {productNames.slice(1).map((name, idx) => (
+                            <li
+                              key={`${row.order_id}-m-prod-${idx}`}
+                              className="text-[11.5px] leading-snug text-[#334155]"
+                            >
+                              {name}
+                            </li>
+                          ))}
+                        </ul>
                       )}
-                    </p>
+                      {extraCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleProducts(row.order_id);
+                          }}
+                          className="mt-1 inline-flex cursor-pointer items-center gap-0.5 rounded-md border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-[10.5px] font-semibold text-violet-700 transition hover:bg-violet-100"
+                        >
+                          {isExpanded ? (
+                            <>
+                              Sembunyikan
+                              <ChevronUp className="h-3 w-3" />
+                            </>
+                          ) : (
+                            <>
+                              +{extraCount} produk lainnya
+                              <ChevronDown className="h-3 w-3" />
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </div>
                     <p className="mt-0.5 truncate text-[10.5px] text-[#64748B]">
                       {row.store_name} · {row.channel} · {row.order_date}
                     </p>
@@ -313,7 +370,7 @@ export function LiveProfitTransactions({
                       Ketuk rincian
                     </p>
                   </div>
-                </button>
+                </div>
               );
             })}
           </div>
@@ -331,10 +388,16 @@ export function LiveProfitTransactions({
               </div>
               {paginatedRows.map((row) => {
                 const positive = row.profit_contribution >= 0;
+                const productNames = row.product_names ?? [];
+                const extraCount = productNames.length - 1;
+                const isExpanded = Boolean(expandedProducts[row.order_id]);
                 return (
                   <div
                     key={row.order_id}
-                    className="grid grid-cols-[1.15fr_1.3fr_1fr_0.95fr_0.8fr_1.1fr] items-center gap-3 border-b border-[#F0EFF7] px-5 py-3 last:border-0 hover:bg-[#FCFBFF]"
+                    className={cn(
+                      "grid grid-cols-[1.15fr_1.3fr_1fr_0.95fr_0.8fr_1.1fr] gap-3 border-b border-[#F0EFF7] px-5 py-3 last:border-0 hover:bg-[#FCFBFF]",
+                      isExpanded ? "items-start" : "items-center",
+                    )}
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
                       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F1EAFE] text-[#6D28D9]">
@@ -345,15 +408,47 @@ export function LiveProfitTransactions({
                       </p>
                     </div>
                     <div className="min-w-0">
-                      {row.product_names?.length ? (
+                      {productNames.length ? (
                         <>
-                          <p className="truncate text-[13px] font-semibold text-[#28354D]">
-                            {row.product_names[0]}
+                          <p
+                            title={productNames[0]}
+                            className={cn(
+                              "text-[13px] font-semibold text-[#28354D]",
+                              !isExpanded && "truncate",
+                            )}
+                          >
+                            {productNames[0]}
                           </p>
-                          {row.product_names.length > 1 && (
-                            <p className="mt-0.5 text-[10px] font-semibold text-[#7B8497]">
-                              +{row.product_names.length - 1} produk lainnya
-                            </p>
+                          {isExpanded && extraCount > 0 && (
+                            <ul className="mt-1.5 space-y-1 border-l-2 border-violet-200 pl-2.5">
+                              {productNames.slice(1).map((name, idx) => (
+                                <li
+                                  key={`${row.order_id}-d-prod-${idx}`}
+                                  className="text-[12px] leading-snug text-[#334155]"
+                                >
+                                  {name}
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                          {extraCount > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => toggleProducts(row.order_id)}
+                              className="mt-1 inline-flex cursor-pointer items-center gap-0.5 rounded-md border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-[10.5px] font-semibold text-violet-700 transition hover:bg-violet-100 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-violet-500"
+                            >
+                              {isExpanded ? (
+                                <>
+                                  Sembunyikan
+                                  <ChevronUp className="h-3 w-3" />
+                                </>
+                              ) : (
+                                <>
+                                  +{extraCount} produk lainnya
+                                  <ChevronDown className="h-3 w-3" />
+                                </>
+                              )}
+                            </button>
                           )}
                         </>
                       ) : (
@@ -517,6 +612,24 @@ export function LiveProfitTransactions({
               </div>
 
               <div className="space-y-2.5 px-4 py-3.5 text-[12.5px]">
+                {detailRow.product_names && detailRow.product_names.length > 0 && (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+                    <p className="text-[10.5px] font-bold tracking-wide text-slate-500 uppercase">
+                      Produk ({detailRow.product_names.length})
+                    </p>
+                    <ul className="mt-1 max-h-28 space-y-1 overflow-y-auto pr-1">
+                      {detailRow.product_names.map((name, idx) => (
+                        <li
+                          key={`${detailRow.order_id}-modal-prod-${idx}`}
+                          className="text-[12px] leading-snug font-medium text-slate-700"
+                        >
+                          {detailRow.product_names!.length > 1 ? `${idx + 1}. ` : ""}
+                          {name}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
                 <div className="flex items-center justify-between gap-3">
                   <span className="font-semibold text-slate-600">Penjualan bersih</span>
                   <span className="font-mono font-bold text-emerald-700 tabular-nums">

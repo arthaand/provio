@@ -66,6 +66,9 @@ type ExecFinanceSummaryBreakdown = {
   total_orders: number;
   total_units: number;
   ad_spend: number;
+  cancelled_orders?: number;
+  cancelled_paid_orders?: number;
+  unpaid_orders?: number;
 };
 
 type ExecFinanceOverview = {
@@ -1135,6 +1138,16 @@ export function DashboardView() {
                 )}
                 <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#94A3B8] transition group-hover:translate-x-0.5 group-hover:text-[#2563EB]" />
               </div>
+              {!finQuery.isPending && (sb?.cancelled_orders ?? 0) > 0 && (
+                <p className="mt-1 truncate text-[10px] font-medium text-rose-700">
+                  Tidak termasuk {formatNumber(sb?.cancelled_orders ?? 0)} batal
+                  {(sb?.cancelled_paid_orders ?? 0) > 0 && (
+                    <span className="hidden sm:inline">
+                      {" "}({formatNumber(sb?.cancelled_paid_orders ?? 0)} COD/bayar)
+                    </span>
+                  )}
+                </p>
+              )}
             </button>
 
             <button
