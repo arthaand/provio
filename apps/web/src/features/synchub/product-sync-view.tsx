@@ -3,9 +3,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
+  ArrowLeftRight,
   ArrowRight,
   Store,
   CheckSquare,
+  Copy,
   Eye,
   Pause,
   Play,
@@ -48,10 +50,13 @@ export function ProductSyncView() {
   // A. Source & Destination Selection
   const [routePattern, setRoutePattern] = useState<ProductSyncRoutePattern>("SHOPEE_TO_SENTRIX_TO_LOOPA");
 
-  // 0. Store scope: a sync can be limited to one Seller Store so the source
-  // catalog is pulled from, and published to, that store's own accounts.
+  // 0. Store scope & cross-store Transfer/Copy mode:
+  // - SINGLE: source & destination belong to the same Seller Store.
+  // - TRANSFER: pick any Source Store/Account (e.g. Minio Shopee) -> Destination Store/Account (e.g. Diamonic Mall Shopee/Loopa).
   const { visibleStores, activeStore } = useSellerStores();
+  const [syncMode, setSyncMode] = useState<"SINGLE" | "TRANSFER">("SINGLE");
   const [storeId, setStoreIdState] = useState<string>("");
+  const [destStoreId, setDestStoreId] = useState<string>("");
   const [sourceAccountId, setSourceAccountId] = useState("");
   const [destAccountId, setDestAccountId] = useState("");
   useEffect(() => {
@@ -110,11 +115,44 @@ export function ProductSyncView() {
     [visibleStores],
   );
   const selectedStore = dbStores.find((st) => st.id === storeId) ?? null;
+  const selectedDestStore = dbStores.find((st) => st.id === destStoreId) ?? null;
+  const storeLabelById = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const st of dbStores) m.set(st.id, `${st.storeCode} — ${st.storeName}`);
+    return m;
+  }, [dbStores]);
+
+  function bridgeRouteFor(srcChannel?: string, dstChannel?: string): ProductSyncRoutePattern | null {
+    const s = (srcChannel || "").toUpperCase();
+    const d = (dstChannel || "").toUpperCase();
+    if (s === "SHOPEE" && d === "SHOPEE") return "SHOPEE_TO_SENTRIX_TO_SHOPEE";
+    if (s === "SHOPEE" && d === "LOOPA") return "SHOPEE_TO_SENTRIX_TO_LOOPA";
+    if (s === "LOOPA" && d === "SHOPEE") return "LOOPA_TO_SENTRIX_TO_SHOPEE";
+    if (s === "LOOPA" && d === "LOOPA") return "LOOPA_TO_SENTRIX_TO_LOOPA";
+    return null;
+  }
+
+  function switchSyncMode(mode: "SINGLE" | "TRANSFER") {
+    setSyncMode(mode);
+    setSourceAccountId("");
+    setDestAccountId("");
+    setSelectedProductIds(new Set());
+    setPage(1);
+    if (mode === "TRANSFER") {
+      const src = storeId || activeStore?.id || dbStores[0]?.id || "";
+      if (src !== storeId) setStoreIdState(src);
+      const other = dbStores.find((st) => st.id !== src)?.id || src;
+      setDestStoreId((prev) => prev || other);
+      if (routePattern !== "SHOPEE_TO_SENTRIX_TO_SHOPEE" && routePattern !== "SHOPEE_TO_SENTRIX_TO_LOOPA" && routePattern !== "LOOPA_TO_SENTRIX_TO_SHOPEE" && routePattern !== "LOOPA_TO_SENTRIX_TO_LOOPA") {
+        setRoutePattern("SHOPEE_TO_SENTRIX_TO_SHOPEE");
+      }
+    }
+  }
 
   function setStoreId(id: string) {
     setStoreIdState(id);
     setSourceAccountId("");
-    setDestAccountId("");
+    if (syncMode === "SINGLE") setDestAccountId("");
     setSelectedProductIds(new Set());
     setPage(1);
     try {
@@ -124,19 +162,89 @@ export function ProductSyncView() {
     }
   }
 
+  function handleDestStoreChange(id: string) {
+    setDestStoreId(id);
+    setDestAccountId("");
+  }
+
+  const selectedRouteMeta =
+    PRODUCT_SYNC_ROUTES.find((r) => r.value === routePattern) ?? PRODUCT_SYNC_ROUTES[0];
+
+  // Accounts per channel (SINGLE mode scopes both sides to storeId; TRANSFER mode allows any store -> any destination store).
+  const transferableChannel = (ch: string) => ch === "SHOPEE" || ch === "LOOPA";
+  const accountsFor = (channel: string, targetStoreId: string) =>
+    connectedAccounts.filter((a) => a.channel_code === channel && (!targetStoreId || a.seller_store_id === targetStoreId));
+  const sourceChannel = selectedRouteMeta.source !== "SENTRIX" ? selectedRouteMeta.source : "";
+  const destChannel =
+    selectedRouteMeta.destination === "SHOPEE" || selectedRouteMeta.destination === "LOOPA"
+      ? selectedRouteMeta.destination
+      : "";
+
+  const transferSourceOptions = useMemo(
+    () => connectedAccounts.filter((a) => transferableChannel(a.channel_code) && (!storeId || a.seller_store_id === storeId)),
+    [connectedAccounts, storeId],
+  );
+  const transferDestOptions = useMemo(
+    () => connectedAccounts.filter((a) => transferableChannel(a.channel_code) && (!destStoreId || a.seller_store_id === destStoreId)),
+    [connectedAccounts, destStoreId],
+  );
+
+  const sourceOptions = syncMode === "TRANSFER" ? transferSourceOptions : sourceChannel ? accountsFor(sourceChannel, storeId) : [];
+  const destOptions = syncMode === "TRANSFER" ? transferDestOptions : destChannel ? accountsFor(destChannel, storeId) : [];
+
+  const effectiveSource =
+    sourceAccountId && sourceOptions.some((a) => a.id === sourceAccountId)
+      ? sourceAccountId
+      : sourceOptions.length === 1
+        ? sourceOptions[0].id
+        : "";
+  const effectiveDest =
+    destAccountId && destOptions.some((a) => a.id === destAccountId)
+      ? destAccountId
+      : syncMode === "TRANSFER"
+        ? (destOptions.find((a) => a.id !== effectiveSource)?.id ?? "")
+        : destOptions.length === 1
+          ? destOptions[0].id
+          : "";
+
+  const effectiveSourceAcc = sourceOptions.find((a) => a.id === effectiveSource) ?? null;
+  const effectiveDestAcc = destOptions.find((a) => a.id === effectiveDest) ?? null;
+
+  // Keep bridge route aligned automatically in TRANSFER mode when source/destination accounts are selected.
+  useEffect(() => {
+    if (syncMode !== "TRANSFER" || !effectiveSourceAcc || !effectiveDestAcc) return;
+    const target = bridgeRouteFor(effectiveSourceAcc.channel_code, effectiveDestAcc.channel_code);
+    if (target && target !== routePattern) {
+      setRoutePattern(target);
+    }
+  }, [syncMode, effectiveSourceAcc, effectiveDestAcc, routePattern]);
+
   const productsQuery = useQuery({
-    queryKey: ["sync-hub", "products", storeId, searchQuery, categoryFilter, skuFilter, channelFilter, page, pageSize],
-    queryFn: () => {
-      const sp = new URLSearchParams();
-      if (storeId) sp.set("store_id", storeId);
-      if (searchQuery.trim()) sp.set("q", searchQuery.trim());
-      if (categoryFilter.trim()) sp.set("category", categoryFilter.trim());
-      if (skuFilter.trim()) sp.set("sku", skuFilter.trim());
-      if (channelFilter.trim()) sp.set("channel", channelFilter.trim());
-      sp.set("limit", String(pageSize));
-      sp.set("offset", String((page - 1) * pageSize));
-      return api<{ items: SyncableProductRow[]; total: number }>(`/sync-hub/products?${sp.toString()}`);
-    },
+    queryKey: [
+      "sync-hub",
+      "products",
+      storeId,
+      syncMode === "TRANSFER" ? effectiveSource : "",
+      searchQuery,
+      categoryFilter,
+      skuFilter,
+      channelFilter,
+      page,
+      pageSize,
+    ],
+    queryFn: () =>
+      api<{ items: SyncableProductRow[]; total: number }>("/sync-hub/products", {
+        query: {
+          store_id: storeId,
+          source_account_id: syncMode === "TRANSFER" && effectiveSource ? effectiveSource : undefined,
+          q: searchQuery.trim() || undefined,
+          category: categoryFilter.trim() || undefined,
+          sku: skuFilter.trim() || undefined,
+          channel: channelFilter.trim() || undefined,
+          limit: pageSize,
+          offset: (page - 1) * pageSize,
+        },
+      }),
     placeholderData: (prev) => prev,
     enabled: canRead,
   });
@@ -153,7 +261,6 @@ export function ProductSyncView() {
 
   const products = useMemo(() => productsQuery.data?.items ?? [], [productsQuery.data?.items]);
   const totalFiltered = productsQuery.data?.total ?? products.length;
-
   const categories = useMemo(() => {
     const set = new Set<string>();
     for (const p of products) {
@@ -161,41 +268,34 @@ export function ProductSyncView() {
     }
     return Array.from(set).sort();
   }, [products]);
-
   const pagedProducts = products;
   const totalPages = Math.max(1, Math.ceil(totalFiltered / pageSize));
-  const selectedRouteMeta =
-    PRODUCT_SYNC_ROUTES.find((r) => r.value === routePattern) ?? PRODUCT_SYNC_ROUTES[0];
-
   const syncCandidateCount = scope === "FULL" ? totalFiltered : selectedProductIds.size;
 
-  // Accounts of the chosen store per channel the route reads from / writes to.
-  const accountsFor = (channel: string) =>
-    connectedAccounts.filter((a) => a.channel_code === channel && (!storeId || a.seller_store_id === storeId));
-  const sourceChannel = selectedRouteMeta.source !== "SENTRIX" ? selectedRouteMeta.source : "";
-  const destChannel =
-    selectedRouteMeta.destination === "SHOPEE" || selectedRouteMeta.destination === "LOOPA"
-      ? selectedRouteMeta.destination
-      : "";
-  const sourceOptions = sourceChannel ? accountsFor(sourceChannel) : [];
-  const destOptions = destChannel ? accountsFor(destChannel) : [];
-  const effectiveSource = sourceAccountId || (sourceOptions.length === 1 ? sourceOptions[0].id : "");
-  const effectiveDest = destAccountId || (destOptions.length === 1 ? destOptions[0].id : "");
-  const storeIssue = !storeId
-    ? ""
-    : sourceChannel && sourceOptions.length === 0
-      ? `Store ${selectedStore?.storeCode ?? ""} belum punya akun ${sourceChannel} yang terhubung.`
-      : destChannel && destOptions.length === 0
-        ? `Store ${selectedStore?.storeCode ?? ""} belum punya akun ${destChannel} yang terhubung.`
-        : sourceChannel && !effectiveSource
-          ? `Pilih akun ${sourceChannel} sumber.`
-          : destChannel && !effectiveDest
-            ? `Pilih akun ${destChannel} tujuan.`
-            : "";
+  const storeIssue =
+    syncMode === "TRANSFER"
+      ? !effectiveSource
+        ? "Pilih akun toko sumber (mis. Shopee Minio) untuk disalin produknya."
+        : !effectiveDest
+          ? "Pilih akun toko tujuan (mis. Shopee atau Loopa Diamonic Mall)."
+          : effectiveSource === effectiveDest
+            ? "Akun sumber dan akun tujuan tidak boleh sama pada mode Transfer / Copy Antar Toko."
+            : ""
+      : !storeId
+        ? ""
+        : sourceChannel && sourceOptions.length === 0
+          ? `Store ${selectedStore?.storeCode ?? ""} belum punya akun ${sourceChannel} yang terhubung.`
+          : destChannel && destOptions.length === 0
+            ? `Store ${selectedStore?.storeCode ?? ""} belum punya akun ${destChannel} yang terhubung.`
+            : sourceChannel && !effectiveSource
+              ? `Pilih akun ${sourceChannel} sumber.`
+              : destChannel && !effectiveDest
+                ? `Pilih akun ${destChannel} tujuan.`
+                : "";
   const scopeBody = {
     seller_store_id: storeId,
-    source_account_id: storeId ? effectiveSource : "",
-    dest_account_id: storeId ? effectiveDest : "",
+    source_account_id: syncMode === "TRANSFER" ? effectiveSource : storeId ? effectiveSource : "",
+    dest_account_id: syncMode === "TRANSFER" ? effectiveDest : storeId ? effectiveDest : "",
   };
 
   function toggleField(fieldKey: string) {
@@ -273,7 +373,7 @@ export function ProductSyncView() {
     }
     setStartingSync(true);
     try {
-      const idemKey = `prod-sync-${routePattern}-${scope}-${storeId || "ALL"}-${Date.now()}`;
+      const idemKey = `prod-sync-${routePattern}-${scope}-${storeId || "ALL"}-${effectiveDest || "D"}-${Date.now()}`;
       const job = await api<SyncJobSummary>("/sync-hub/products/sync", {
         method: "POST",
         body: {
@@ -293,9 +393,15 @@ export function ProductSyncView() {
         queryClient.invalidateQueries({ queryKey: ["sync-hub", "dashboard"] }),
         queryClient.invalidateQueries({ queryKey: ["sync-hub", "jobs"] }),
       ]);
+      const targetScopeLabel =
+        syncMode === "TRANSFER" && effectiveSourceAcc && effectiveDestAcc
+          ? ` dari ${effectiveSourceAcc.shop_name} (${effectiveSourceAcc.channel_code}) ke ${effectiveDestAcc.shop_name} (${effectiveDestAcc.channel_code})`
+          : selectedStore
+            ? ` di Store ${selectedStore.storeCode} — ${selectedStore.storeName}`
+            : " (semua store)";
       setToast({
         tone: "ok",
-        msg: `Job sinkronisasi produk (${job.id.slice(0, 8)}) berhasil masuk antrian untuk ${job.total_items} produk${selectedStore ? ` di Store ${selectedStore.storeCode} — ${selectedStore.storeName}` : " (semua store)"}.`,
+        msg: `Job ${syncMode === "TRANSFER" ? "transfer/copy produk" : "sinkronisasi produk"} (${job.id.slice(0, 8)}) berhasil masuk antrian untuk ${job.total_items} produk${targetScopeLabel}.`,
       });
     } catch (err) {
       setToast({ tone: "err", msg: errorMessage(err) });
@@ -355,7 +461,9 @@ export function ProductSyncView() {
                 <span>
                   {startingSync
                     ? "Menjadwalkan Job..."
-                    : `Start Synchronization (${formatNumber(syncCandidateCount)} Produk)`}
+                    : syncMode === "TRANSFER"
+                      ? `Copy & Sync (${formatNumber(syncCandidateCount)} Produk)`
+                      : `Start Synchronization (${formatNumber(syncCandidateCount)} Produk)`}
                 </span>
               </button>
             )}
@@ -478,35 +586,180 @@ export function ProductSyncView() {
         </div>
       )}
 
-      {/* 0. Store scope */}
+      {/* 0. Store scope / Cross-Store Transfer & Copy */}
       <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5 shadow-xs">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 className="flex items-center gap-1.5 text-[14.5px] font-bold text-[#0F172A]">
-              <Store className="h-4 w-4 text-[#007AFF]" /> Toko yang Disinkronkan
+              {syncMode === "TRANSFER" ? (
+                <Copy className="h-4 w-4 text-[#007AFF]" />
+              ) : (
+                <Store className="h-4 w-4 text-[#007AFF]" />
+              )}{" "}
+              {syncMode === "TRANSFER"
+                ? "Transfer / Copy Produk Antar Toko (Cross-Store)"
+                : "Toko yang Disinkronkan"}
             </h2>
             <p className="text-[12px] text-[#64748B]">
-              Pilih Seller Store agar katalog hanya ditarik dari akun sumber di store itu dan dipublikasikan ke akun
-              tujuan di store yang sama. Daftar produk menampilkan produk store ini + produk master yang belum ada di
-              channel mana pun.
+              {syncMode === "TRANSFER"
+                ? "Salin produk dari satu toko ke toko berbeda (mis. Minio Shopee → Diamonic Mall Shopee atau ke Loopa). Produk yang belum ada di tujuan akan otomatis dibuat."
+                : "Pilih Seller Store untuk sinkronisasi rutin di dalam satu toko, atau gunakan mode Transfer / Copy Antar Toko untuk menyalin katalog ke toko berbeda."}
             </p>
           </div>
-          <select
-            aria-label="Pilih store"
-            value={storeId}
-            onChange={(e) => setStoreId(e.target.value)}
-            className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-[13px] font-semibold text-[#0F172A] sm:w-[320px]"
-          >
-            <option value="">Semua Store (gabungan)</option>
-            {dbStores.map((st) => (
-              <option key={st.id} value={st.id}>
-                {st.storeCode} — {st.storeName}
-              </option>
-            ))}
-          </select>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-xl border border-[#DCE3EE] bg-[#F8FAFC] p-1">
+              <button
+                type="button"
+                onClick={() => switchSyncMode("SINGLE")}
+                className={cn(
+                  "rounded-lg px-3 py-1.5 text-[12px] font-bold transition",
+                  syncMode === "SINGLE" ? "bg-[#007AFF] text-white" : "text-[#475569] hover:text-[#0F172A]",
+                )}
+              >
+                1 Store
+              </button>
+              <button
+                type="button"
+                onClick={() => switchSyncMode("TRANSFER")}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-bold transition",
+                  syncMode === "TRANSFER" ? "bg-[#007AFF] text-white" : "text-[#475569] hover:text-[#0F172A]",
+                )}
+              >
+                <ArrowLeftRight className="h-3.5 w-3.5" />
+                <span>Transfer / Copy Antar Toko</span>
+              </button>
+            </div>
+            {syncMode === "SINGLE" && (
+              <select
+                aria-label="Pilih store"
+                value={storeId}
+                onChange={(e) => setStoreId(e.target.value)}
+                className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-[13px] font-semibold text-[#0F172A] sm:w-[280px]"
+              >
+                <option value="">Semua Store (gabungan)</option>
+                {dbStores.map((st) => (
+                  <option key={st.id} value={st.id}>
+                    {st.storeCode} — {st.storeName}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
         </div>
 
-        {storeId ? (
+        {syncMode === "TRANSFER" ? (
+          <div className="mt-4 grid gap-3 lg:grid-cols-[1fr_auto_1fr] lg:items-center">
+            {/* Source Store + Account */}
+            <div className="rounded-xl border border-[#DCE3EE] bg-[#F8FAFC] p-3.5">
+              <p className="text-[11px] font-bold tracking-wide text-[#007AFF] uppercase">
+                Toko & Akun Sumber (Copy Dari)
+              </p>
+              <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                <select
+                  aria-label="Pilih store sumber"
+                  value={storeId}
+                  onChange={(e) => setStoreId(e.target.value)}
+                  className="h-9 rounded-lg border border-[#CBD5E1] bg-white px-2.5 text-[12.5px] font-semibold text-[#0F172A]"
+                >
+                  <option value="">Semua Store Sumber</option>
+                  {dbStores.map((st) => (
+                    <option key={st.id} value={st.id}>
+                      {st.storeCode} — {st.storeName}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Pilih akun sumber"
+                  value={effectiveSource}
+                  onChange={(e) => {
+                    setSourceAccountId(e.target.value);
+                    setSelectedProductIds(new Set());
+                    setPage(1);
+                  }}
+                  className="h-9 rounded-lg border border-[#CBD5E1] bg-white px-2.5 text-[12.5px] font-semibold text-[#0F172A]"
+                >
+                  <option value="">Pilih akun sumber…</option>
+                  {sourceOptions.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      [{a.channel_code}] {a.shop_name}
+                      {!storeId && a.seller_store_id && storeLabelById.get(a.seller_store_id)
+                        ? ` (${storeLabelById.get(a.seller_store_id)})`
+                        : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {effectiveSourceAcc && (
+                <div className="mt-2 flex items-center gap-2 text-[12px] text-[#334155]">
+                  <ChannelBadge channel={effectiveSourceAcc.channel_code} className="h-4 w-4 rounded-xs" />
+                  <span className="font-semibold">{effectiveSourceAcc.shop_name}</span>
+                  <span className="font-mono text-[11px] text-[#64748B]">
+                    {effectiveSourceAcc.external_shop_id}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <div className="hidden items-center justify-center lg:flex">
+              <div className="flex h-9 w-9 items-center justify-center rounded-full border border-[#B3D7FF] bg-[#E6F2FF] text-[#007AFF]">
+                <ArrowRight className="h-4 w-4" />
+              </div>
+            </div>
+
+            {/* Destination Store + Account */}
+            <div className="rounded-xl border border-[#DCE3EE] bg-[#F8FAFC] p-3.5">
+              <p className="text-[11px] font-bold tracking-wide text-[#059669] uppercase">
+                Toko & Akun Tujuan (Salin Ke)
+              </p>
+              <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                <select
+                  aria-label="Pilih store tujuan"
+                  value={destStoreId}
+                  onChange={(e) => handleDestStoreChange(e.target.value)}
+                  className="h-9 rounded-lg border border-[#CBD5E1] bg-white px-2.5 text-[12.5px] font-semibold text-[#0F172A]"
+                >
+                  <option value="">Semua Store Tujuan</option>
+                  {dbStores.map((st) => (
+                    <option key={st.id} value={st.id}>
+                      {st.storeCode} — {st.storeName}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Pilih akun tujuan"
+                  value={effectiveDest}
+                  onChange={(e) => setDestAccountId(e.target.value)}
+                  className="h-9 rounded-lg border border-[#CBD5E1] bg-white px-2.5 text-[12.5px] font-semibold text-[#0F172A]"
+                >
+                  <option value="">Pilih akun tujuan…</option>
+                  {destOptions.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      [{a.channel_code}] {a.shop_name}
+                      {!destStoreId && a.seller_store_id && storeLabelById.get(a.seller_store_id)
+                        ? ` (${storeLabelById.get(a.seller_store_id)})`
+                        : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {effectiveDestAcc && (
+                <div className="mt-2 flex items-center gap-2 text-[12px] text-[#334155]">
+                  <ChannelBadge channel={effectiveDestAcc.channel_code} className="h-4 w-4 rounded-xs" />
+                  <span className="font-semibold">{effectiveDestAcc.shop_name}</span>
+                  <span className="font-mono text-[11px] text-[#64748B]">
+                    {effectiveDestAcc.external_shop_id}
+                  </span>
+                  {selectedDestStore && (
+                    <span className="rounded bg-[#ECFDF5] px-1.5 py-0.5 text-[10.5px] font-bold text-[#059669]">
+                      {selectedDestStore.storeCode}
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        ) : storeId ? (
           <div className="mt-3.5 grid gap-2.5 sm:grid-cols-2">
             {(
               [
@@ -549,14 +802,14 @@ export function ProductSyncView() {
         ) : (
           <p className="mt-3 rounded-lg border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-[12px] text-[#92400E]">
             Mode gabungan: katalog ditarik dari semua akun {sourceChannel || "channel"}, dan produk yang belum
-            terdaftar di tujuan dipublikasikan ke akun {destChannel || "channel"} tertua. Untuk toko yang berbeda
-            brand (mis. Minio vs Diamonic), pilih store di atas.
+            terdaftar di tujuan dipublikasikan ke akun {destChannel || "channel"} tertua. Untuk transfer antar toko
+            yang berbeda brand (mis. Minio → Diamonic Mall), klik <strong>Transfer / Copy Antar Toko</strong> di atas.
           </p>
         )}
-        {storeIssue && storeId && (
+        {storeIssue && (syncMode === "TRANSFER" || storeId) && (
           <p className="mt-2.5 text-[12px] font-semibold text-[#B91C1C]">
             {storeIssue}{" "}
-            {(sourceChannel && sourceOptions.length === 0) || (destChannel && destOptions.length === 0) ? (
+            {syncMode === "SINGLE" && ((sourceChannel && sourceOptions.length === 0) || (destChannel && destOptions.length === 0)) ? (
               <a href="/integrations" className="underline">
                 Buka Integrations
               </a>

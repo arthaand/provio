@@ -44,6 +44,7 @@ func (h *syncHubHandlers) listProducts(w http.ResponseWriter, r *http.Request) {
 		r.Context(),
 		p.MerchantID,
 		StoreIDFrom(r.Context()),
+		q.Get("source_account_id"),
 		q.Get("q"),
 		q.Get("category"),
 		q.Get("sku"),

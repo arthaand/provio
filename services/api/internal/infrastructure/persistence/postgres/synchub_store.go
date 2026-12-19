@@ -291,7 +291,16 @@ func (s *SyncHubStore) ListSyncableProducts(
 	sellerID, storeID, search, category, skuFilter, channelFilter string,
 	limit, offset int,
 ) ([]synchub.SyncableProductRow, int, error) {
+	return s.ListSyncableProductsForSourceAccount(ctx, sellerID, storeID, "", search, category, skuFilter, channelFilter, limit, offset)
+}
+
+func (s *SyncHubStore) ListSyncableProductsForSourceAccount(
+	ctx context.Context,
+	sellerID, storeID, sourceAccountID, search, category, skuFilter, channelFilter string,
+	limit, offset int,
+) ([]synchub.SyncableProductRow, int, error) {
 	storeID = strings.TrimSpace(storeID)
+	srcAccID := strings.TrimSpace(sourceAccountID)
 	q := "%" + strings.ToLower(strings.TrimSpace(search)) + "%"
 	cat := strings.TrimSpace(category)
 	skuQ := "%" + strings.ToLower(strings.TrimSpace(skuFilter)) + "%"
@@ -314,7 +323,14 @@ func (s *SyncHubStore) ListSyncableProducts(
 		        SELECT 1 FROM channel_sku_mappings m WHERE m.master_product_id = p.id AND m.merchant_id = p.merchant_id AND m.channel_code = $5
 		          AND ($6 = '' OR m.channel_account_id IN (SELECT id FROM channel_accounts WHERE merchant_id = $1 AND seller_store_id::text = $6))
 		      ))
-		  AND ($6 = '' OR EXISTS (
+		  AND ($7 = '' OR EXISTS (
+		        SELECT 1 FROM channel_products cp
+		        WHERE cp.merchant_id = p.merchant_id AND cp.master_product_id = p.id AND cp.channel_account_id::text = $7
+		      ) OR EXISTS (
+		        SELECT 1 FROM channel_sku_mappings m
+		        WHERE m.master_product_id = p.id AND m.merchant_id = p.merchant_id AND m.channel_account_id::text = $7
+		      ))
+		  AND ($7 <> '' OR $6 = '' OR EXISTS (
 		        SELECT 1 FROM channel_products cp
 		        JOIN channel_accounts ca ON ca.id = cp.channel_account_id AND ca.merchant_id = cp.merchant_id
 		        WHERE cp.merchant_id = p.merchant_id AND cp.master_product_id = p.id AND ca.seller_store_id::text = $6
@@ -326,7 +342,7 @@ func (s *SyncHubStore) ListSyncableProducts(
 		        NOT EXISTS (SELECT 1 FROM channel_products cp WHERE cp.merchant_id = p.merchant_id AND cp.master_product_id = p.id)
 		        AND NOT EXISTS (SELECT 1 FROM channel_sku_mappings m WHERE m.master_product_id = p.id AND m.merchant_id = p.merchant_id)
 		      ))`,
-		sellerID, q, cat, skuQ, chF, storeID,
+		sellerID, q, cat, skuQ, chF, storeID, srcAccID,
 	).Scan(&total); err != nil {
 		return nil, 0, err
 	}
@@ -372,7 +388,14 @@ func (s *SyncHubStore) ListSyncableProducts(
 		        SELECT 1 FROM channel_sku_mappings m WHERE m.master_product_id = p.id AND m.merchant_id = p.merchant_id AND m.channel_code = $5
 		          AND ($8 = '' OR m.channel_account_id IN (SELECT id FROM channel_accounts WHERE merchant_id = $1 AND seller_store_id::text = $8))
 		      ))
-		  AND ($8 = '' OR EXISTS (
+		  AND ($9 = '' OR EXISTS (
+		        SELECT 1 FROM channel_products cp
+		        WHERE cp.merchant_id = p.merchant_id AND cp.master_product_id = p.id AND cp.channel_account_id::text = $9
+		      ) OR EXISTS (
+		        SELECT 1 FROM channel_sku_mappings m
+		        WHERE m.master_product_id = p.id AND m.merchant_id = p.merchant_id AND m.channel_account_id::text = $9
+		      ))
+		  AND ($9 <> '' OR $8 = '' OR EXISTS (
 		        SELECT 1 FROM channel_products cp
 		        JOIN channel_accounts ca ON ca.id = cp.channel_account_id AND ca.merchant_id = cp.merchant_id
 		        WHERE cp.merchant_id = p.merchant_id AND cp.master_product_id = p.id AND ca.seller_store_id::text = $8
@@ -382,11 +405,11 @@ func (s *SyncHubStore) ListSyncableProducts(
 		        WHERE m.master_product_id = p.id AND m.merchant_id = p.merchant_id AND ca.seller_store_id::text = $8
 		      ) OR (
 		        NOT EXISTS (SELECT 1 FROM channel_products cp WHERE cp.merchant_id = p.merchant_id AND cp.master_product_id = p.id)
-		        AND NOT EXISTS (SELECT 1 FROM channel_sku_mappings m WHERE m.master_product_id = p.id AND m.merchant_id = p.merchant_id)
+		        AND NOT EXISTS (SELECT 1 FROM channel_sku_mappings m WHERE m.master_product_id = p.id AND m.merchant_id = p.id)
 		      ))
 		ORDER BY p.updated_at DESC, p.internal_sku ASC
 		LIMIT $6 OFFSET $7`,
-		sellerID, q, cat, skuQ, chF, limit, offset, storeID,
+		sellerID, q, cat, skuQ, chF, limit, offset, storeID, srcAccID,
 	)
 	if err != nil {
 		return nil, 0, err
@@ -448,7 +471,7 @@ func (s *SyncHubStore) ListSyncableProducts(
 
 func (s *SyncHubStore) resolveCandidateProducts(ctx context.Context, in synchub.StartProductSyncInput) ([]synchub.SyncableProductRow, error) {
 	if in.Scope == "SELECTIVE" && len(in.ProductIDs) > 0 {
-		all, _, err := s.ListSyncableProducts(ctx, in.SellerID, in.StoreID, "", "", "", "", 100000, 0)
+		all, _, err := s.ListSyncableProductsForSourceAccount(ctx, in.SellerID, in.StoreID, in.SourceAccountID, "", "", "", "", 100000, 0)
 		if err != nil {
 			return nil, err
 		}
@@ -465,7 +488,7 @@ func (s *SyncHubStore) resolveCandidateProducts(ctx context.Context, in synchub.
 		return filtered, nil
 	}
 	// FULL scope covers every matching product (previously capped at 500).
-	rows, _, err := s.ListSyncableProducts(ctx, in.SellerID, in.StoreID, in.SearchQuery, in.CategoryFilter, "", "", 100000, 0)
+	rows, _, err := s.ListSyncableProductsForSourceAccount(ctx, in.SellerID, in.StoreID, in.SourceAccountID, in.SearchQuery, in.CategoryFilter, "", "", 100000, 0)
 	return rows, err
 }
 
@@ -496,13 +519,25 @@ func (s *SyncHubStore) BuildProductSyncPreview(ctx context.Context, in synchub.S
 		return len(in.SelectedFields) == 0 || slices.Contains(in.SelectedFields, f)
 	}
 
+	var destListings map[string]destChannelProductInfo
+	if strings.TrimSpace(in.DestAccountID) != "" && route.DestinationChannel != "SENTRIX" {
+		ids := make([]string, 0, len(candidates))
+		for _, c := range candidates {
+			ids = append(ids, c.ProductID)
+		}
+		destListings, err = s.loadDestAccountProducts(ctx, in.SellerID, in.DestAccountID, ids)
+		if err != nil {
+			return synchub.ProductSyncPreviewResponse{}, err
+		}
+	}
+
 	var variantSKUs map[string]variantSKUDiff
 	if hasField("sku") && route.DestinationChannel == "SHOPEE" {
 		ids := make([]string, 0, len(candidates))
 		for _, c := range candidates {
 			ids = append(ids, c.ProductID)
 		}
-		variantSKUs, err = s.variantSKUDiffs(ctx, in.SellerID, route.DestinationChannel, ids)
+		variantSKUs, err = s.variantSKUDiffsForAccount(ctx, in.SellerID, route.DestinationChannel, in.DestAccountID, ids)
 		if err != nil {
 			return synchub.ProductSyncPreviewResponse{}, err
 		}
@@ -513,7 +548,12 @@ func (s *SyncHubStore) BuildProductSyncPreview(ctx context.Context, in synchub.S
 		if d, ok := variantSKUs[c.ProductID]; ok {
 			vsku = &d
 		}
-		plan := planProductSync(route, c, hasField, vsku)
+		var destOv *destChannelProductInfo
+		if destListings != nil {
+			info := destListings[c.ProductID]
+			destOv = &info
+		}
+		plan := planProductSyncForDest(route, c, hasField, vsku, destOv)
 		if plan.AnyChanged {
 			resp.WillModifyCount++
 		}
@@ -557,13 +597,24 @@ func (s *SyncHubStore) EnqueueProductSyncJob(ctx context.Context, in synchub.Sta
 	hasField := func(f string) bool {
 		return len(in.SelectedFields) == 0 || slices.Contains(in.SelectedFields, f)
 	}
+	var destListings map[string]destChannelProductInfo
+	if strings.TrimSpace(in.DestAccountID) != "" && route.DestinationChannel != "SENTRIX" {
+		ids := make([]string, 0, len(candidates))
+		for _, c := range candidates {
+			ids = append(ids, c.ProductID)
+		}
+		if destListings, err = s.loadDestAccountProducts(ctx, in.SellerID, in.DestAccountID, ids); err != nil {
+			return synchub.SyncJobSummary{}, err
+		}
+	}
+
 	var variantSKUs map[string]variantSKUDiff
 	if hasField("sku") && route.DestinationChannel == "SHOPEE" {
 		ids := make([]string, 0, len(candidates))
 		for _, c := range candidates {
 			ids = append(ids, c.ProductID)
 		}
-		if variantSKUs, err = s.variantSKUDiffs(ctx, in.SellerID, route.DestinationChannel, ids); err != nil {
+		if variantSKUs, err = s.variantSKUDiffsForAccount(ctx, in.SellerID, route.DestinationChannel, in.DestAccountID, ids); err != nil {
 			return synchub.SyncJobSummary{}, err
 		}
 	}
@@ -621,7 +672,12 @@ func (s *SyncHubStore) EnqueueProductSyncJob(ctx context.Context, in synchub.Sta
 			if d, ok := variantSKUs[c.ProductID]; ok {
 				vsku = &d
 			}
-			plan := planProductSync(route, c, hasField, vsku)
+			var destOv *destChannelProductInfo
+			if destListings != nil {
+				info := destListings[c.ProductID]
+				destOv = &info
+			}
+			plan := planProductSyncForDest(route, c, hasField, vsku, destOv)
 			before := map[string]any{
 				"name":           c.Name,
 				"master_sku":     c.MasterSKU,
@@ -816,7 +872,44 @@ type productSyncPlan struct {
 	AnyChanged     bool
 }
 
+type destChannelProductInfo struct {
+	Exists bool
+	SKU    string
+	Title  string
+	Price  float64
+}
+
+func (s *SyncHubStore) loadDestAccountProducts(ctx context.Context, sellerID, destAccountID string, productIDs []string) (map[string]destChannelProductInfo, error) {
+	out := make(map[string]destChannelProductInfo, len(productIDs))
+	destAccountID = strings.TrimSpace(destAccountID)
+	if destAccountID == "" || len(productIDs) == 0 {
+		return out, nil
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT cp.master_product_id::text, COALESCE(cp.external_parent_sku, ''), cp.selling_price::float8, cp.name
+		FROM channel_products cp
+		WHERE cp.merchant_id = $1 AND cp.channel_account_id::text = $2 AND cp.master_product_id::text = ANY($3)`,
+		sellerID, destAccountID, productIDs)
+	if err != nil {
+		return nil, fmt.Errorf("query destination account products: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var pid, sku, name string
+		var price float64
+		if err := rows.Scan(&pid, &sku, &price, &name); err != nil {
+			return nil, err
+		}
+		out[pid] = destChannelProductInfo{Exists: true, SKU: sku, Title: name, Price: price}
+	}
+	return out, rows.Err()
+}
+
 func planProductSync(route synchub.RouteSpec, c synchub.SyncableProductRow, hasField func(string) bool, vsku *variantSKUDiff) productSyncPlan {
+	return planProductSyncForDest(route, c, hasField, vsku, nil)
+}
+
+func planProductSyncForDest(route synchub.RouteSpec, c synchub.SyncableProductRow, hasField func(string) bool, vsku *variantSKUDiff, destOverride *destChannelProductInfo) productSyncPlan {
 	srcSKU := c.MasterSKU
 	if route.SourceChannel != "SENTRIX" {
 		if sSKU := c.ChannelSKUs[route.SourceChannel]; sSKU != "" {
@@ -825,7 +918,11 @@ func planProductSync(route synchub.RouteSpec, c synchub.SyncableProductRow, hasF
 	}
 	destSKU := c.MasterSKU
 	if route.DestinationChannel != "SENTRIX" {
-		if dSKU := c.ChannelSKUs[route.DestinationChannel]; dSKU != "" {
+		if destOverride != nil {
+			if destOverride.Exists && destOverride.SKU != "" {
+				destSKU = destOverride.SKU
+			}
+		} else if dSKU := c.ChannelSKUs[route.DestinationChannel]; dSKU != "" {
 			destSKU = dSKU
 		}
 	}
@@ -835,6 +932,9 @@ func planProductSync(route synchub.RouteSpec, c synchub.SyncableProductRow, hasF
 	hasConflict := false
 
 	destExists := route.DestinationChannel == "SENTRIX" || slices.Contains(c.MappedChannels, route.DestinationChannel)
+	if destOverride != nil && route.DestinationChannel != "SENTRIX" {
+		destExists = destOverride.Exists
+	}
 	if !destExists {
 		action = "CREATE_LISTING"
 	} else if route.Direction == "INBOUND" {
@@ -843,7 +943,13 @@ func planProductSync(route synchub.RouteSpec, c synchub.SyncableProductRow, hasF
 
 	destTitle := c.Name
 	if route.DestinationChannel != "SENTRIX" {
-		if t, ok := c.ChannelTitles[route.DestinationChannel]; ok && t != "" {
+		if destOverride != nil {
+			if destOverride.Exists && destOverride.Title != "" {
+				destTitle = destOverride.Title
+			} else if !destExists {
+				destTitle = "(Belum dipublikasikan di toko tujuan)"
+			}
+		} else if t, ok := c.ChannelTitles[route.DestinationChannel]; ok && t != "" {
 			destTitle = t
 		} else if !destExists {
 			destTitle = "(Belum dipublikasikan)"
@@ -917,7 +1023,11 @@ func planProductSync(route synchub.RouteSpec, c synchub.SyncableProductRow, hasF
 		}
 		destPrice := c.SellingPrice
 		if route.DestinationChannel != "SENTRIX" {
-			destPrice = c.ChannelPrices[route.DestinationChannel]
+			if destOverride != nil {
+				destPrice = destOverride.Price
+			} else {
+				destPrice = c.ChannelPrices[route.DestinationChannel]
+			}
 		}
 		changed := !destExists || math.Abs(srcPrice-destPrice) >= 1
 		conflict := destExists && destPrice > 0 && srcPrice > 0 && math.Abs(srcPrice-destPrice) >= 1
@@ -977,7 +1087,12 @@ type variantSKUDiff struct {
 // the connected account that already lists the product, else the oldest connected one
 // (the same choice as LoadOutboundProductPayload).
 func (s *SyncHubStore) variantSKUDiffs(ctx context.Context, sellerID, channelCode string, productIDs []string) (map[string]variantSKUDiff, error) {
+	return s.variantSKUDiffsForAccount(ctx, sellerID, channelCode, "", productIDs)
+}
+
+func (s *SyncHubStore) variantSKUDiffsForAccount(ctx context.Context, sellerID, channelCode, destAccountID string, productIDs []string) (map[string]variantSKUDiff, error) {
 	out := make(map[string]variantSKUDiff, len(productIDs))
+	destAccountID = strings.TrimSpace(destAccountID)
 	if len(productIDs) == 0 {
 		return out, nil
 	}
@@ -987,6 +1102,7 @@ func (s *SyncHubStore) variantSKUDiffs(ctx context.Context, sellerID, channelCod
 		    FROM channel_accounts ca
 		    JOIN sales_channels sc ON sc.id = ca.sales_channel_id
 		    WHERE ca.merchant_id = $1 AND sc.code = $2 AND ca.connection_status = 'CONNECTED'
+		      AND ($4 = '' OR ca.id::text = $4)
 		),
 		prod_acc AS (
 		    SELECT p.pid,
@@ -1009,7 +1125,7 @@ func (s *SyncHubStore) variantSKUDiffs(ctx context.Context, sellerID, channelCod
 		JOIN channel_product_mappings m
 		  ON m.variant_id = v.id AND m.merchant_id = v.merchant_id AND m.channel_account_id = pa.acc_id
 		WHERE v.merchant_id = $1 AND v.status <> 'ARCHIVED'
-		ORDER BY v.product_id, v.sku, m.updated_at DESC`, sellerID, channelCode, productIDs)
+		ORDER BY v.product_id, v.sku, m.updated_at DESC`, sellerID, channelCode, productIDs, destAccountID)
 	if err != nil {
 		return nil, fmt.Errorf("query variant sku diffs: %w", err)
 	}
@@ -1046,13 +1162,19 @@ func (s *SyncHubStore) validateRouteAccounts(ctx context.Context, in synchub.Sta
 	storeID := strings.TrimSpace(in.StoreID)
 	check := func(channel, accountID, role string) error {
 		accountID = strings.TrimSpace(accountID)
+		// When an explicit accountID is supplied (including cross-store transfers),
+		// validate that account across the merchant without locking it to storeID.
+		filterStore := storeID
+		if accountID != "" {
+			filterStore = ""
+		}
 		rows, err := s.pool.Query(ctx, `
 			SELECT ca.id::text, ca.store_name
 			FROM channel_accounts ca
 			JOIN sales_channels sc ON sc.id = ca.sales_channel_id
 			WHERE ca.merchant_id = $1 AND sc.code = $2 AND ca.connection_status = 'CONNECTED'
 			  AND ($3 = '' OR ca.seller_store_id::text = $3)
-			  AND ($4 = '' OR ca.id::text = $4)`, in.SellerID, channel, storeID, accountID)
+			  AND ($4 = '' OR ca.id::text = $4)`, in.SellerID, channel, filterStore, accountID)
 		if err != nil {
 			return err
 		}

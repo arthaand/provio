@@ -139,23 +139,25 @@ func (l *ChannelRateLimiter) Wait(ctx context.Context, channelCode string, perMi
 // ChannelExecutionPort abstracts outbound & inbound channel operations executed by the async Worker.
 // Implementations wrap Shopee Open Platform v2 and Loopa sentrix-providers (:8078).
 type OutboundProductPayload struct {
-	ProductID         string
-	MasterSKU         string
-	Name              string
-	Description       string
-	Brand             string
-	Category          string
-	Subcategory       string
-	CategoryID        string
-	SubcategoryID     string
-	Status            string
-	SellingPrice      float64
-	WeightGrams       int
-	ImageURL          string
-	Images            []string
-	SelectedFields    []string
-	ExternalProductID string
-	Variants          []OutboundVariantPayload
+	ProductID               string
+	MasterSKU               string
+	Name                    string
+	Description             string
+	Brand                   string
+	Category                string
+	Subcategory             string
+	CategoryID              string
+	SubcategoryID           string
+	Status                  string
+	SellingPrice            float64
+	WeightGrams             int
+	ImageURL                string
+	Images                  []string
+	SelectedFields          []string
+	ExternalProductID       string
+	SourceChannelAccountID  string
+	SourceExternalProductID string
+	Variants                []OutboundVariantPayload
 }
 
 type OutboundVariantPayload struct {
@@ -255,11 +257,18 @@ type Store interface {
 	ListConnectedChannelAccountIDs(ctx context.Context, sellerID, channelCode string, scope AccountScope) ([]string, error)
 }
 
+// SourceAccountProductLister is an optional extension on Store that narrows the
+// product catalog list to items belonging to one explicit channel account.
+type SourceAccountProductLister interface {
+	ListSyncableProductsForSourceAccount(ctx context.Context, sellerID, storeID, sourceAccountID, search, category, skuFilter, channelFilter string, limit, offset int) ([]SyncableProductRow, int, error)
+}
+
 // AccountScope narrows channel account selection to one Seller Store and,
 // optionally, one explicit channel account. The zero value means "any".
 type AccountScope struct {
-	StoreID   string
-	AccountID string
+	StoreID         string
+	AccountID       string
+	SourceAccountID string
 }
 
 type WorkerJobClaim struct {

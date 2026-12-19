@@ -1,6 +1,8 @@
 export type ProductSyncRoutePattern =
   | "SHOPEE_TO_SENTRIX_TO_LOOPA"
+  | "SHOPEE_TO_SENTRIX_TO_SHOPEE"
   | "LOOPA_TO_SENTRIX_TO_SHOPEE"
+  | "LOOPA_TO_SENTRIX_TO_LOOPA"
   | "SHOPEE_TO_SENTRIX_TO_TIKTOK"
   | "SHOPEE_TO_SENTRIX_TO_TOKOPEDIA"
   | "SHOPEE_TO_SENTRIX"
@@ -37,12 +39,28 @@ export const PRODUCT_SYNC_ROUTES: Array<{
     summary: "Tarik katalog Shopee ke Master Sentrix, validasi SKU/atribut, lalu publikasikan ke Loopa.",
   },
   {
+    value: "SHOPEE_TO_SENTRIX_TO_SHOPEE",
+    label: "Shopee → Sentrix → Shopee",
+    source: "SHOPEE",
+    via: "SENTRIX",
+    destination: "SHOPEE",
+    summary: "Transfer / copy atau sinkronkan produk antar toko Shopee (mis. Minio → Diamonic Mall) via Sentrix.",
+  },
+  {
     value: "LOOPA_TO_SENTRIX_TO_SHOPEE",
     label: "Loopa → Sentrix → Shopee",
     source: "LOOPA",
     via: "SENTRIX",
     destination: "SHOPEE",
     summary: "Tarik katalog Loopa (catalog-service) ke Master Sentrix, lalu publikasikan ke Shopee.",
+  },
+  {
+    value: "LOOPA_TO_SENTRIX_TO_LOOPA",
+    label: "Loopa → Sentrix → Loopa",
+    source: "LOOPA",
+    via: "SENTRIX",
+    destination: "LOOPA",
+    summary: "Transfer / copy atau sinkronkan produk antar toko Loopa melalui Master Sentrix.",
   },
   {
     value: "SHOPEE_TO_SENTRIX_TO_TIKTOK",
@@ -415,8 +433,12 @@ export function formatRouteLabel(pattern: string): string {
   switch (pattern) {
     case "SHOPEE_TO_SENTRIX_TO_LOOPA":
       return "Shopee → Sentrix → Loopa";
+    case "SHOPEE_TO_SENTRIX_TO_SHOPEE":
+      return "Shopee → Sentrix → Shopee";
     case "LOOPA_TO_SENTRIX_TO_SHOPEE":
       return "Loopa → Sentrix → Shopee";
+    case "LOOPA_TO_SENTRIX_TO_LOOPA":
+      return "Loopa → Sentrix → Loopa";
     case "SHOPEE_TO_SENTRIX_TO_TIKTOK":
       return "Shopee → Sentrix → TikTok Shop";
     case "SHOPEE_TO_SENTRIX_TO_TOKOPEDIA":

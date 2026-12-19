@@ -76,7 +76,9 @@ func NormalizeSKU(sku string) string {
 
 const (
 	RouteShopeeToSentrixToLoopa     = "SHOPEE_TO_SENTRIX_TO_LOOPA"
+	RouteShopeeToSentrixToShopee    = "SHOPEE_TO_SENTRIX_TO_SHOPEE"
 	RouteLoopaToSentrixToShopee     = "LOOPA_TO_SENTRIX_TO_SHOPEE"
+	RouteLoopaToSentrixToLoopa      = "LOOPA_TO_SENTRIX_TO_LOOPA"
 	RouteShopeeToSentrixToTikTok    = "SHOPEE_TO_SENTRIX_TO_TIKTOK"
 	RouteShopeeToSentrixToTokopedia = "SHOPEE_TO_SENTRIX_TO_TOKOPEDIA"
 	RouteShopeeToSentrix            = "SHOPEE_TO_SENTRIX"
@@ -110,6 +112,15 @@ func ParseProductRoute(route string) (RouteSpec, error) {
 			InboundChannel:     "SHOPEE",
 			OutboundChannels:   []string{"LOOPA"},
 		}, nil
+	case RouteShopeeToSentrixToShopee:
+		return RouteSpec{
+			RoutePattern:       RouteShopeeToSentrixToShopee,
+			SourceChannel:      "SHOPEE",
+			DestinationChannel: "SHOPEE",
+			Direction:          "BRIDGE",
+			InboundChannel:     "SHOPEE",
+			OutboundChannels:   []string{"SHOPEE"},
+		}, nil
 	case RouteLoopaToSentrixToShopee:
 		return RouteSpec{
 			RoutePattern:       RouteLoopaToSentrixToShopee,
@@ -118,6 +129,15 @@ func ParseProductRoute(route string) (RouteSpec, error) {
 			Direction:          "BRIDGE",
 			InboundChannel:     "LOOPA",
 			OutboundChannels:   []string{"SHOPEE"},
+		}, nil
+	case RouteLoopaToSentrixToLoopa:
+		return RouteSpec{
+			RoutePattern:       RouteLoopaToSentrixToLoopa,
+			SourceChannel:      "LOOPA",
+			DestinationChannel: "LOOPA",
+			Direction:          "BRIDGE",
+			InboundChannel:     "LOOPA",
+			OutboundChannels:   []string{"LOOPA"},
 		}, nil
 	case RouteShopeeToSentrixToTikTok:
 		return RouteSpec{

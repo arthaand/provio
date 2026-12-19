@@ -64,14 +64,15 @@ function shouldAttachActiveStoreHeader(path: string): boolean {
 export async function api<T>(path: string, opts: Options = {}): Promise<T> {
   const method = opts.method ?? "GET";
   const headers: Record<string, string> = { Accept: "application/json", ...opts.headers };
-  const explicitStore =
-    opts.query?.store_id !== undefined && opts.query?.store_id !== null
-      ? String(opts.query.store_id).trim()
-      : "";
+  const hasExplicitStore =
+    opts.query !== undefined && Object.prototype.hasOwnProperty.call(opts.query, "store_id");
+  const explicitStore = hasExplicitStore && opts.query?.store_id !== null && opts.query?.store_id !== undefined
+    ? String(opts.query.store_id).trim()
+    : "";
   if (!headers["X-Store-ID"]) {
-    if (explicitStore) {
+    if (hasExplicitStore) {
       const upper = explicitStore.toUpperCase();
-      if (upper !== "ALL" && upper !== "ALL_STORES" && upper !== "NONE") {
+      if (explicitStore && upper !== "ALL" && upper !== "ALL_STORES" && upper !== "NONE") {
         headers["X-Store-ID"] = explicitStore;
       }
     } else if (shouldAttachActiveStoreHeader(path)) {

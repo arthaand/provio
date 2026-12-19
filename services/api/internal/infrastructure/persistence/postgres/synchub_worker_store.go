@@ -108,16 +108,30 @@ func (s *SyncHubStore) LoadOutboundProductPayload(
 		WHERE merchant_id = $1 AND channel_account_id = $2 AND master_product_id = $3
 		LIMIT 1`, sellerID, accID, productID).Scan(&payload.ExternalProductID)
 
+	payload.SourceChannelAccountID = strings.TrimSpace(scope.SourceAccountID)
+	if payload.SourceChannelAccountID != "" {
+		_ = s.pool.QueryRow(ctx, `
+			SELECT external_product_id FROM channel_products
+			WHERE merchant_id = $1 AND channel_account_id::text = $2 AND master_product_id = $3
+			LIMIT 1`, sellerID, payload.SourceChannelAccountID, productID).Scan(&payload.SourceExternalProductID)
+	}
+
 	vRows, err := s.pool.Query(ctx, `
 		SELECT pv.id::text, pv.sku, COALESCE(pv.variant_name, pv.attributes->>'variation', 'Default'),
 		       GREATEST(
 		           pv.selling_price,
 		           CASE WHEN (pv.attributes->>'selling_price') ~ '^[0-9]+(\.[0-9]+)?$'
 		                THEN (pv.attributes->>'selling_price')::numeric(15,2)
-		                ELSE 0 END
+		                ELSE 0 END,
+		           COALESCE((
+		               SELECT MAX(cpv.selling_price)
+		               FROM channel_product_variants cpv
+		               WHERE cpv.merchant_id = pv.merchant_id AND cpv.master_variant_id = pv.id
+		                 AND ($4 = '' OR cpv.channel_account_id::text = $4)
+		           ), 0)
 		       )::float8,
 		       COALESCE(pv.weight_grams, 200),
-		       COALESCE(pv.image_url, ''),
+		       COALESCE(NULLIF(pv.image_url, ''), ''),
 		       COALESCE((
 		           SELECT SUM(GREATEST(0, ib.on_hand - ib.quarantined - ib.reserved - ib.safety_stock))
 		           FROM inventory_balances ib
@@ -131,7 +145,7 @@ func (s *SyncHubStore) LoadOutboundProductPayload(
 		  ON m.master_variant_id = pv.id AND m.channel_account_id = $3 AND m.merchant_id = pv.merchant_id
 		WHERE pv.product_id = $1 AND pv.merchant_id = $2 AND pv.status <> 'ARCHIVED'
 		ORDER BY pv.sku ASC`,
-		productID, sellerID, accID)
+		productID, sellerID, accID, payload.SourceChannelAccountID)
 	if err != nil {
 		return payload, "", err
 	}
@@ -157,6 +171,12 @@ func (s *SyncHubStore) LoadOutboundProductPayload(
 			payload.WeightGrams = v.WeightGrams
 		}
 		payload.Variants = append(payload.Variants, v)
+	}
+	if payload.SellingPrice <= 0 && payload.SourceChannelAccountID != "" {
+		_ = s.pool.QueryRow(ctx, `
+			SELECT selling_price::float8 FROM channel_products
+			WHERE merchant_id = $1 AND channel_account_id::text = $2 AND master_product_id = $3
+			LIMIT 1`, sellerID, payload.SourceChannelAccountID, productID).Scan(&payload.SellingPrice)
 	}
 	return payload, accID, nil
 }

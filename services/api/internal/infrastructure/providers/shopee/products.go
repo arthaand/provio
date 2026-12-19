@@ -16,9 +16,12 @@ import (
 )
 
 const (
-	GetItemListPath     = "/api/v2/product/get_item_list"
-	GetItemBaseInfoPath = "/api/v2/product/get_item_base_info"
-	GetModelListPath    = "/api/v2/product/get_model_list"
+	GetItemListPath             = "/api/v2/product/get_item_list"
+	GetItemBaseInfoPath         = "/api/v2/product/get_item_base_info"
+	GetModelListPath            = "/api/v2/product/get_model_list"
+	GetLogisticsChannelListPath = "/api/v2/logistics/get_channel_list"
+	CategoryRecommendPath       = "/api/v2/product/category_recommend"
+	GetCategoryPath             = "/api/v2/product/get_category"
 )
 
 type ItemIndexEntry struct {
@@ -94,8 +97,29 @@ type ItemBaseInfo struct {
 	LocationID  string
 }
 
+type TierOptionImage struct {
+	ImageID  string `json:"image_id,omitempty"`
+	ImageURL string `json:"image_url,omitempty"`
+}
+
+type TierOption struct {
+	Option string           `json:"option"`
+	Image  *TierOptionImage `json:"image,omitempty"`
+}
+
+type TierVariation struct {
+	Name       string       `json:"name"`
+	OptionList []TierOption `json:"option_list"`
+}
+
+type ItemTierAndModels struct {
+	TierVariations []TierVariation
+	Models         []ModelDetail
+}
+
 type ModelDetail struct {
 	ModelID     int64
+	TierIndex   []int
 	ModelName   string
 	ModelSKU    string
 	ModelStatus string
@@ -257,8 +281,18 @@ func (c *Client) GetItemBaseInfo(ctx context.Context, auth ShopAuth, itemIDs []i
 // GetModelList fetches variation/model SKUs and per-model stock_info_v2 for an item
 // via GET /api/v2/product/get_model_list.
 func (c *Client) GetModelList(ctx context.Context, auth ShopAuth, itemID int64) ([]ModelDetail, error) {
+	res, err := c.GetItemTierAndModels(ctx, auth, itemID)
+	if err != nil {
+		return nil, err
+	}
+	return res.Models, nil
+}
+
+// GetItemTierAndModels fetches tier variations (including option image_id) and
+// models (including tier_index) via GET /api/v2/product/get_model_list.
+func (c *Client) GetItemTierAndModels(ctx context.Context, auth ShopAuth, itemID int64) (ItemTierAndModels, error) {
 	if itemID <= 0 {
-		return nil, fmt.Errorf("%w: item_id must be positive", ErrInvalidRequest)
+		return ItemTierAndModels{}, fmt.Errorf("%w: item_id must be positive", ErrInvalidRequest)
 	}
 	params := url.Values{}
 	params.Set("item_id", strconv.FormatInt(itemID, 10))
@@ -273,6 +307,7 @@ func (c *Client) GetModelList(ctx context.Context, auth ShopAuth, itemID int64) 
 				OptionList []struct {
 					Option string `json:"option"`
 					Image  struct {
+						ImageID  string `json:"image_id"`
 						ImageURL string `json:"image_url"`
 					} `json:"image"`
 				} `json:"option_list"`
@@ -289,15 +324,33 @@ func (c *Client) GetModelList(ctx context.Context, auth ShopAuth, itemID int64) 
 		} `json:"response"`
 	}
 	if err := c.doShopGET(ctx, auth, GetModelListPath, params, &env); err != nil {
-		return nil, err
+		return ItemTierAndModels{}, err
 	}
 	if hasError(env.Error) {
-		return nil, &APIError{
+		return ItemTierAndModels{}, &APIError{
 			Code:      normalizeCode(env.Error),
 			Message:   env.Message,
 			RequestID: env.RequestID,
 			Class:     Classify(env.Error, env.Message),
 		}
+	}
+
+	tiers := make([]TierVariation, 0, len(env.Response.TierVariation))
+	for _, tv := range env.Response.TierVariation {
+		opts := make([]TierOption, 0, len(tv.OptionList))
+		for _, o := range tv.OptionList {
+			opt := TierOption{Option: strings.TrimSpace(o.Option)}
+			imgID := strings.TrimSpace(o.Image.ImageID)
+			imgURL := strings.TrimSpace(o.Image.ImageURL)
+			if imgID != "" || imgURL != "" {
+				opt.Image = &TierOptionImage{ImageID: imgID, ImageURL: imgURL}
+			}
+			opts = append(opts, opt)
+		}
+		tiers = append(tiers, TierVariation{
+			Name:       strings.TrimSpace(tv.Name),
+			OptionList: opts,
+		})
 	}
 
 	out := make([]ModelDetail, 0, len(env.Response.Model))
@@ -342,6 +395,7 @@ func (c *Client) GetModelList(ctx context.Context, auth ShopAuth, itemID int64) 
 		}
 		out = append(out, ModelDetail{
 			ModelID:     m.ModelID,
+			TierIndex:   append([]int(nil), m.TierIndex...),
 			ModelName:   name,
 			ModelSKU:    strings.TrimSpace(m.ModelSKU),
 			ModelStatus: strings.TrimSpace(m.ModelStatus),
@@ -353,10 +407,18 @@ func (c *Client) GetModelList(ctx context.Context, auth ShopAuth, itemID int64) 
 			LocationID:  locID,
 		})
 	}
-	return out, nil
+	return ItemTierAndModels{TierVariations: tiers, Models: out}, nil
 }
 
 func parseWeightKgToGrams(raw json.RawMessage) int {
+	f := parseWeightKg(raw)
+	if f <= 0 {
+		return 0
+	}
+	return int(f * 1000)
+}
+
+func parseWeightKg(raw json.RawMessage) float64 {
 	if len(raw) == 0 {
 		return 0
 	}
@@ -365,5 +427,280 @@ func parseWeightKgToGrams(raw json.RawMessage) int {
 	if err != nil || f <= 0 {
 		return 0
 	}
-	return int(f * 1000)
+	return f
+}
+
+type ItemDimension struct {
+	PackageLength int `json:"package_length"`
+	PackageWidth  int `json:"package_width"`
+	PackageHeight int `json:"package_height"`
+}
+
+type ItemBrand struct {
+	BrandID           int64  `json:"brand_id"`
+	OriginalBrandName string `json:"original_brand_name"`
+}
+
+type ItemPreOrder struct {
+	IsPreOrder bool `json:"is_pre_order"`
+	DaysToShip int  `json:"days_to_ship,omitempty"`
+}
+
+type ItemAttributeValue struct {
+	ValueID           int64  `json:"value_id,omitempty"`
+	OriginalValueName string `json:"original_value_name,omitempty"`
+	ValueUnit         string `json:"value_unit,omitempty"`
+}
+
+type ItemAttribute struct {
+	AttributeID        int64                `json:"attribute_id"`
+	AttributeValueList []ItemAttributeValue `json:"attribute_value_list,omitempty"`
+}
+
+type ItemLogisticSetting struct {
+	LogisticID   int64   `json:"logistic_id"`
+	LogisticName string  `json:"logistic_name,omitempty"`
+	Enabled      bool    `json:"enabled"`
+	IsFree       bool    `json:"is_free,omitempty"`
+	ShippingFee  float64 `json:"shipping_fee,omitempty"`
+	SizeID       int64   `json:"size_id,omitempty"`
+}
+
+type RawItemDetail struct {
+	ItemID          int64
+	CategoryID      int64
+	ItemName        string
+	Description     string
+	DescriptionType string
+	ItemSKU         string
+	ItemStatus      string
+	HasModel        bool
+	WeightKg        float64
+	Condition       string
+	Dimension       ItemDimension
+	Brand           ItemBrand
+	PreOrder        ItemPreOrder
+	Attributes      []ItemAttribute
+	Logistics       []ItemLogisticSetting
+	ImageURLs       []string
+	OrigPrice       float64
+	Available       int
+	LocationID      string
+}
+
+// GetRawItemDetail fetches full Shopee base item metadata (category, brand,
+// attributes, dimension, pre_order, logistics, images) for copying/transferring
+// an existing Shopee listing to another Shopee shop.
+func (c *Client) GetRawItemDetail(ctx context.Context, auth ShopAuth, itemID int64) (RawItemDetail, error) {
+	if itemID <= 0 {
+		return RawItemDetail{}, fmt.Errorf("%w: item_id must be positive", ErrInvalidRequest)
+	}
+	params := url.Values{}
+	params.Set("item_id_list", strconv.FormatInt(itemID, 10))
+	params.Set("need_complaint_policy", "false")
+	params.Set("need_tax_info", "false")
+
+	var env struct {
+		Error     string `json:"error"`
+		Message   string `json:"message"`
+		RequestID string `json:"request_id"`
+		Response  struct {
+			ItemList []struct {
+				ItemID          int64                 `json:"item_id"`
+				CategoryID      int64                 `json:"category_id"`
+				ItemName        string                `json:"item_name"`
+				Description     string                `json:"description"`
+				DescriptionType string                `json:"description_type"`
+				DescriptionInfo *struct {
+					ExtendedDescription *struct {
+						FieldList []struct {
+							FieldType string `json:"field_type"`
+							Text      string `json:"text"`
+						} `json:"field_list"`
+					} `json:"extended_description"`
+				} `json:"description_info"`
+				ItemSKU       string                `json:"item_sku"`
+				ItemStatus    string                `json:"item_status"`
+				HasModel      bool                  `json:"has_model"`
+				Weight        json.RawMessage       `json:"weight"`
+				Condition     string                `json:"condition"`
+				Dimension     ItemDimension         `json:"dimension"`
+				Brand         ItemBrand             `json:"brand"`
+				PreOrder      ItemPreOrder          `json:"pre_order"`
+				AttributeList []ItemAttribute       `json:"attribute_list"`
+				LogisticInfo  []ItemLogisticSetting `json:"logistic_info"`
+				Image         struct {
+					ImageURLList []string `json:"image_url_list"`
+				} `json:"image"`
+				PriceInfo   []PriceEntry `json:"price_info"`
+				StockInfoV2 StockInfoV2  `json:"stock_info_v2"`
+			} `json:"item_list"`
+		} `json:"response"`
+	}
+	if err := c.doShopGET(ctx, auth, GetItemBaseInfoPath, params, &env); err != nil {
+		return RawItemDetail{}, err
+	}
+	if hasError(env.Error) {
+		return RawItemDetail{}, &APIError{
+			Code:      normalizeCode(env.Error),
+			Message:   env.Message,
+			RequestID: env.RequestID,
+			Class:     Classify(env.Error, env.Message),
+		}
+	}
+	if len(env.Response.ItemList) == 0 {
+		return RawItemDetail{}, fmt.Errorf("shopee item %d not found", itemID)
+	}
+	raw := env.Response.ItemList[0]
+	desc := strings.TrimSpace(raw.Description)
+	if desc == "" && raw.DescriptionInfo != nil && raw.DescriptionInfo.ExtendedDescription != nil {
+		var parts []string
+		for _, f := range raw.DescriptionInfo.ExtendedDescription.FieldList {
+			if strings.EqualFold(f.FieldType, "text") && strings.TrimSpace(f.Text) != "" {
+				parts = append(parts, strings.TrimSpace(f.Text))
+			}
+		}
+		desc = strings.Join(parts, "\n")
+	}
+	avail, _ := raw.StockInfoV2.AvailableAndReserved()
+	var locID string
+	if len(raw.StockInfoV2.SellerStock) > 0 {
+		locID = raw.StockInfoV2.SellerStock[0].LocationID
+	}
+	var orig float64
+	if len(raw.PriceInfo) > 0 {
+		orig = raw.PriceInfo[0].OriginalPrice
+		if orig <= 0 {
+			orig = raw.PriceInfo[0].CurrentPrice
+		}
+	}
+	var imgs []string
+	for _, u := range raw.Image.ImageURLList {
+		if t := strings.TrimSpace(u); t != "" {
+			imgs = append(imgs, t)
+		}
+	}
+	return RawItemDetail{
+		ItemID:          raw.ItemID,
+		CategoryID:      raw.CategoryID,
+		ItemName:        strings.TrimSpace(raw.ItemName),
+		Description:     desc,
+		DescriptionType: strings.TrimSpace(raw.DescriptionType),
+		ItemSKU:         strings.TrimSpace(raw.ItemSKU),
+		ItemStatus:      strings.TrimSpace(raw.ItemStatus),
+		HasModel:        raw.HasModel,
+		WeightKg:        parseWeightKg(raw.Weight),
+		Condition:       strings.TrimSpace(raw.Condition),
+		Dimension:       raw.Dimension,
+		Brand:           raw.Brand,
+		PreOrder:        raw.PreOrder,
+		Attributes:      raw.AttributeList,
+		Logistics:       raw.LogisticInfo,
+		ImageURLs:       imgs,
+		OrigPrice:       orig,
+		Available:       avail,
+		LocationID:      locID,
+	}, nil
+}
+
+type LogisticsChannel struct {
+	LogisticsChannelID   int64  `json:"logistics_channel_id"`
+	LogisticsChannelName string `json:"logistics_channel_name"`
+	Enabled              bool   `json:"enabled"`
+	MaskChannelID        int64  `json:"mask_channel_id"`
+	CODEnabled           bool   `json:"cod_enabled"`
+}
+
+// GetLogisticsChannels fetches available logistics channels for the authorized shop
+// via GET /api/v2/logistics/get_channel_list.
+func (c *Client) GetLogisticsChannels(ctx context.Context, auth ShopAuth) ([]LogisticsChannel, error) {
+	var env struct {
+		Error     string `json:"error"`
+		Message   string `json:"message"`
+		RequestID string `json:"request_id"`
+		Response  struct {
+			List []LogisticsChannel `json:"logistics_channel_list"`
+		} `json:"response"`
+	}
+	if err := c.doShopGET(ctx, auth, GetLogisticsChannelListPath, url.Values{}, &env); err != nil {
+		return nil, err
+	}
+	if hasError(env.Error) {
+		return nil, &APIError{
+			Code:      normalizeCode(env.Error),
+			Message:   env.Message,
+			RequestID: env.RequestID,
+			Class:     Classify(env.Error, env.Message),
+		}
+	}
+	return env.Response.List, nil
+}
+
+// RecommendCategory asks Shopee for the best matching leaf category IDs for an item title.
+func (c *Client) RecommendCategory(ctx context.Context, auth ShopAuth, itemName string) (int64, error) {
+	name := strings.TrimSpace(itemName)
+	if name == "" {
+		return 0, fmt.Errorf("%w: item_name is required", ErrInvalidRequest)
+	}
+	params := url.Values{}
+	params.Set("item_name", name)
+	var env struct {
+		Error     string `json:"error"`
+		Message   string `json:"message"`
+		RequestID string `json:"request_id"`
+		Response  struct {
+			CategoryID []int64 `json:"category_id"`
+		} `json:"response"`
+	}
+	if err := c.doShopGET(ctx, auth, CategoryRecommendPath, params, &env); err != nil {
+		return 0, err
+	}
+	if hasError(env.Error) {
+		return 0, &APIError{
+			Code:      normalizeCode(env.Error),
+			Message:   env.Message,
+			RequestID: env.RequestID,
+			Class:     Classify(env.Error, env.Message),
+		}
+	}
+	if len(env.Response.CategoryID) == 0 {
+		return 0, fmt.Errorf("shopee returned no recommended category for %q", name)
+	}
+	return env.Response.CategoryID[0], nil
+}
+
+type CategoryEntry struct {
+	CategoryID          int64  `json:"category_id"`
+	ParentCategoryID    int64  `json:"parent_category_id"`
+	OriginalCategoryName string `json:"original_category_name"`
+	DisplayCategoryName string `json:"display_category_name"`
+	HasChildren         bool   `json:"has_children"`
+}
+
+// GetCategories fetches Shopee's category list for the shop region.
+func (c *Client) GetCategories(ctx context.Context, auth ShopAuth, language string) ([]CategoryEntry, error) {
+	params := url.Values{}
+	if strings.TrimSpace(language) != "" {
+		params.Set("language", strings.TrimSpace(language))
+	}
+	var env struct {
+		Error     string `json:"error"`
+		Message   string `json:"message"`
+		RequestID string `json:"request_id"`
+		Response  struct {
+			CategoryList []CategoryEntry `json:"category_list"`
+		} `json:"response"`
+	}
+	if err := c.doShopGET(ctx, auth, GetCategoryPath, params, &env); err != nil {
+		return nil, err
+	}
+	if hasError(env.Error) {
+		return nil, &APIError{
+			Code:      normalizeCode(env.Error),
+			Message:   env.Message,
+			RequestID: env.RequestID,
+			Class:     Classify(env.Error, env.Message),
+		}
+	}
+	return env.Response.CategoryList, nil
 }

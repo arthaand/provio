@@ -108,7 +108,7 @@ func (s *Service) Dashboard(ctx context.Context, sellerID, storeID string) (Sync
 	return s.store.GetDashboardSummary(ctx, sellerID, storeID)
 }
 
-func (s *Service) ListProducts(ctx context.Context, sellerID, storeID, search, category, skuFilter, channelFilter string, limit, offset int) ([]SyncableProductRow, int, error) {
+func (s *Service) ListProducts(ctx context.Context, sellerID, storeID, sourceAccountID, search, category, skuFilter, channelFilter string, limit, offset int) ([]SyncableProductRow, int, error) {
 	if limit <= 0 {
 		limit = 200
 	}
@@ -117,6 +117,11 @@ func (s *Service) ListProducts(ctx context.Context, sellerID, storeID, search, c
 	}
 	if offset < 0 {
 		offset = 0
+	}
+	if strings.TrimSpace(sourceAccountID) != "" {
+		if lister, ok := s.store.(SourceAccountProductLister); ok {
+			return lister.ListSyncableProductsForSourceAccount(ctx, sellerID, storeID, strings.TrimSpace(sourceAccountID), search, category, skuFilter, channelFilter, limit, offset)
+		}
 	}
 	return s.store.ListSyncableProducts(ctx, sellerID, storeID, search, category, skuFilter, channelFilter, limit, offset)
 }
@@ -766,20 +771,29 @@ func (s *Service) processOneJob(ctx context.Context, workerID int) bool {
 	return true
 }
 
-// sourceScope narrows the inbound (pull) side of a job to its store / account.
+// sourceScope narrows the inbound (pull) side of a job to its explicit source
+// account (if specified, allowing cross-store transfers) or its store.
 func (c *WorkerJobClaim) sourceScope() AccountScope {
-	return AccountScope{StoreID: c.StoreID, AccountID: c.SourceAccountID}
+	if strings.TrimSpace(c.SourceAccountID) != "" {
+		return AccountScope{AccountID: c.SourceAccountID}
+	}
+	return AccountScope{StoreID: c.StoreID}
 }
 
 // destScope narrows the outbound (push) side. An explicit destination account
-// only applies to single-destination routes; SENTRIX_TO_ALL_CHANNELS resolves
-// one account per channel inside the store.
+// applies independently of StoreID so cross-store transfers (e.g. Minio -> Diamonic Mall)
+// resolve the chosen destination account cleanly.
 func (c *WorkerJobClaim) destScope(route RouteSpec) AccountScope {
-	sc := AccountScope{StoreID: c.StoreID}
-	if len(route.OutboundChannels) == 1 {
-		sc.AccountID = c.DestAccountID
+	if len(route.OutboundChannels) == 1 && strings.TrimSpace(c.DestAccountID) != "" {
+		return AccountScope{
+			AccountID:       c.DestAccountID,
+			SourceAccountID: c.SourceAccountID,
+		}
 	}
-	return sc
+	return AccountScope{
+		StoreID:         c.StoreID,
+		SourceAccountID: c.SourceAccountID,
+	}
 }
 
 func (s *Service) executeProductItem(ctx context.Context, claim *WorkerJobClaim, item WorkerClaimedItem) {

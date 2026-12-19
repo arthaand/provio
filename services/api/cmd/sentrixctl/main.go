@@ -103,6 +103,8 @@ func main() {
 		err = separateSellerTenantsCLI(ctx)
 	case "optimize-db":
 		err = optimizeDBCLI(os.Args[2:])
+	case "add-shopee-variants":
+		err = addShopeeVariantsCLI(os.Args[2:])
 	default:
 		usage()
 	}

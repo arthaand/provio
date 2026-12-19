@@ -48,13 +48,17 @@ func (a *ShopeeChannelAdapter) PushProduct(ctx context.Context, sellerID, channe
 	if a.deps == nil {
 		return OutboundProductResult{}, fmt.Errorf("shopee adapter not configured")
 	}
-	itemID, err := strconv.ParseInt(strings.TrimSpace(payload.ExternalProductID), 10, 64)
-	if err != nil || itemID <= 0 {
-		return OutboundProductResult{}, fmt.Errorf("Shopee membutuhkan item_id terdaftar untuk update produk (petakan SKU terlebih dahulu pada SKU Mapping)")
-	}
 	client, auth, err := a.deps.BuildLiveShopeeClient(ctx, sellerID, channelAccountID)
 	if err != nil {
 		return OutboundProductResult{}, err
+	}
+	extID := strings.TrimSpace(payload.ExternalProductID)
+	if extID == "" {
+		return a.createShopeeListing(ctx, sellerID, client, auth, payload)
+	}
+	itemID, err := strconv.ParseInt(extID, 10, 64)
+	if err != nil || itemID <= 0 {
+		return OutboundProductResult{}, fmt.Errorf("item_id Shopee tidak valid (%q) untuk update produk", extID)
 	}
 
 	hasField := func(f string) bool {
@@ -350,7 +354,12 @@ func (a *LoopaChannelAdapter) PushProduct(ctx context.Context, sellerID, channel
 		Images:            images,
 		Status:            payload.Status,
 		SKUs:              skus,
-		KeepFields:        keepFieldsFor(payload.SelectedFields),
+		KeepFields: func() []string {
+			if strings.TrimSpace(payload.ExternalProductID) == "" {
+				return nil
+			}
+			return keepFieldsFor(payload.SelectedFields)
+		}(),
 	}, cred.AccessToken)
 	if err != nil {
 		return OutboundProductResult{}, err
@@ -394,4 +403,434 @@ func (a *LoopaChannelAdapter) PushStock(ctx context.Context, sellerID, channelAc
 		return err
 	}
 	return client.UpdateSKUStock(ctx, loopaStoreID, externalVariantID, max(0, availableQty), "SENTRIX_INVENTORY_SYNC", cred.AccessToken)
+}
+
+func (a *ShopeeChannelAdapter) createShopeeListing(
+	ctx context.Context,
+	sellerID string,
+	destClient *shopee.Client,
+	destAuth shopee.ShopAuth,
+	payload OutboundProductPayload,
+) (OutboundProductResult, error) {
+	// 1. If the source account is Shopee and has a live item_id, read its full metadata
+	//    (leaf category_id, brand, attributes, dimensions, images, and multi-tier structure).
+	var (
+		rawSrc   shopee.RawItemDetail
+		srcTiers shopee.ItemTierAndModels
+		hasSrc   bool
+	)
+	if strings.TrimSpace(payload.SourceChannelAccountID) != "" && strings.TrimSpace(payload.SourceExternalProductID) != "" {
+		if srcItemID, err := strconv.ParseInt(strings.TrimSpace(payload.SourceExternalProductID), 10, 64); err == nil && srcItemID > 0 {
+			if srcClient, srcAuth, err := a.deps.BuildLiveShopeeClient(ctx, sellerID, payload.SourceChannelAccountID); err == nil {
+				if det, dErr := srcClient.GetRawItemDetail(ctx, srcAuth, srcItemID); dErr == nil {
+					rawSrc = det
+					hasSrc = true
+					if det.HasModel {
+						srcTiers, _ = srcClient.GetItemTierAndModels(ctx, srcAuth, srcItemID)
+					}
+				}
+			}
+		}
+	}
+
+	itemName := strings.TrimSpace(payload.Name)
+	if itemName == "" && hasSrc {
+		itemName = rawSrc.ItemName
+	}
+	if itemName == "" {
+		return OutboundProductResult{}, fmt.Errorf("nama produk kosong, tidak dapat membuat produk di Shopee")
+	}
+
+	// 2. Upload product gallery images (max 9) to the destination Shopee shop's media space.
+	var srcURLs []string
+	if hasSrc && len(rawSrc.ImageURLs) > 0 {
+		srcURLs = append(srcURLs, rawSrc.ImageURLs...)
+	} else {
+		srcURLs = append(srcURLs, payload.Images...)
+		if len(srcURLs) == 0 && strings.TrimSpace(payload.ImageURL) != "" {
+			srcURLs = append(srcURLs, strings.TrimSpace(payload.ImageURL))
+		}
+	}
+	seenURL := map[string]bool{}
+	imageIDCache := map[string]string{}
+	var imageIDs []string
+	for _, u := range srcURLs {
+		u = strings.TrimSpace(u)
+		if u == "" || seenURL[u] {
+			continue
+		}
+		seenURL[u] = true
+		id, err := destClient.UploadImageFromURL(ctx, destAuth, u)
+		if err != nil {
+			continue
+		}
+		imageIDCache[u] = id
+		imageIDs = append(imageIDs, id)
+		if len(imageIDs) >= 9 {
+			break
+		}
+	}
+	if len(imageIDs) == 0 {
+		return OutboundProductResult{}, fmt.Errorf("produk %q membutuhkan minimal 1 gambar valid yang bisa diunggah ke Shopee", itemName)
+	}
+
+	// 3. Resolve leaf category_id.
+	catID := int64(0)
+	if hasSrc && rawSrc.CategoryID > 0 {
+		catID = rawSrc.CategoryID
+	} else {
+		recID, recErr := destClient.RecommendCategory(ctx, destAuth, itemName)
+		if recErr != nil {
+			return OutboundProductResult{}, fmt.Errorf("gagal menentukan kategori Shopee untuk %q: %w", itemName, recErr)
+		}
+		catID = recID
+	}
+
+	// 4. Resolve destination shop enabled logistics channels (intersecting source if available).
+	destChans, err := destClient.GetLogisticsChannels(ctx, destAuth)
+	if err != nil {
+		return OutboundProductResult{}, fmt.Errorf("ambil daftar jasa kirim Shopee tujuan: %w", err)
+	}
+	srcEnabled := map[int64]bool{}
+	if hasSrc {
+		for _, lc := range rawSrc.Logistics {
+			if lc.Enabled {
+				srcEnabled[lc.LogisticID] = true
+			}
+		}
+	}
+	var logits []shopee.ItemLogisticSetting
+	for _, ch := range destChans {
+		if ch.Enabled && ch.MaskChannelID == 0 {
+			if len(srcEnabled) == 0 || srcEnabled[ch.LogisticsChannelID] {
+				logits = append(logits, shopee.ItemLogisticSetting{LogisticID: ch.LogisticsChannelID, Enabled: true})
+			}
+		}
+	}
+	if len(logits) == 0 {
+		for _, ch := range destChans {
+			if ch.Enabled && ch.MaskChannelID == 0 {
+				logits = append(logits, shopee.ItemLogisticSetting{LogisticID: ch.LogisticsChannelID, Enabled: true})
+			}
+		}
+	}
+	if len(logits) == 0 {
+		return OutboundProductResult{}, fmt.Errorf("aktifkan minimal 1 jasa kirim di toko Shopee tujuan sebelum copy produk")
+	}
+
+	desc := strings.TrimSpace(payload.Description)
+	if desc == "" && hasSrc {
+		desc = rawSrc.Description
+	}
+	if len([]rune(desc)) < 20 {
+		if desc == "" {
+			desc = itemName + " — Produk original berkualitas siap kirim."
+		} else {
+			desc = desc + " — " + itemName
+		}
+	}
+
+	weightKg := float64(payload.WeightGrams) / 1000.0
+	if weightKg <= 0 && hasSrc && rawSrc.WeightKg > 0 {
+		weightKg = rawSrc.WeightKg
+	}
+	if weightKg <= 0 {
+		weightKg = 0.2
+	}
+
+	basePrice := payload.SellingPrice
+	totalStock := 0
+	for _, v := range payload.Variants {
+		if basePrice <= 0 && v.SellingPrice > 0 {
+			basePrice = v.SellingPrice
+		}
+		totalStock += max(0, v.AvailableStock)
+	}
+	if basePrice <= 0 && hasSrc && rawSrc.OrigPrice > 0 {
+		basePrice = rawSrc.OrigPrice
+	}
+	if basePrice <= 0 {
+		return OutboundProductResult{}, fmt.Errorf("harga jual produk %q belum diset (> 0) untuk dikirim ke Shopee", itemName)
+	}
+
+	itemStatus := "NORMAL"
+	if strings.EqualFold(payload.Status, "INACTIVE") || strings.EqualFold(payload.Status, "ARCHIVED") {
+		itemStatus = "UNLIST"
+	}
+	brandName := strings.TrimSpace(payload.Brand)
+	if brandName == "" {
+		brandName = "No Brand"
+	}
+	brand := &shopee.ItemBrand{BrandID: 0, OriginalBrandName: brandName}
+	if hasSrc && (rawSrc.Brand.BrandID > 0 || strings.TrimSpace(rawSrc.Brand.OriginalBrandName) != "") {
+		bCopy := rawSrc.Brand
+		brand = &bCopy
+	}
+	cond := "NEW"
+	if hasSrc && rawSrc.Condition != "" {
+		cond = rawSrc.Condition
+	}
+
+	addReq := shopee.AddItemRequest{
+		OriginalPrice: basePrice,
+		Description:   desc,
+		Weight:        weightKg,
+		ItemName:      itemName,
+		ItemStatus:    itemStatus,
+		LogisticInfo:  logits,
+		CategoryID:    catID,
+		Image:         shopee.AddItemImage{ImageIDList: imageIDs},
+		ItemSKU:       strings.TrimSpace(payload.MasterSKU),
+		Condition:     cond,
+		Brand:         brand,
+		SellerStock:   []shopee.SellerStock{{Stock: int64(totalStock)}},
+	}
+	if hasSrc {
+		if rawSrc.Dimension.PackageLength > 0 && rawSrc.Dimension.PackageWidth > 0 && rawSrc.Dimension.PackageHeight > 0 {
+			d := rawSrc.Dimension
+			addReq.Dimension = &d
+		}
+		if len(rawSrc.Attributes) > 0 && rawSrc.CategoryID == catID {
+			addReq.AttributeList = rawSrc.Attributes
+		}
+		if rawSrc.PreOrder.IsPreOrder && rawSrc.PreOrder.DaysToShip > 0 {
+			po := rawSrc.PreOrder
+			addReq.PreOrder = &po
+		}
+	}
+
+	newItemID, err := destClient.AddItem(ctx, destAuth, addReq)
+	if err != nil {
+		return OutboundProductResult{}, fmt.Errorf("shopee add_item: %w", err)
+	}
+
+	out := OutboundProductResult{
+		ExternalProductID: strconv.FormatInt(newItemID, 10),
+		VariantIDs:        make(map[string]string, len(payload.Variants)),
+		ExternalSKUs:      make(map[string]string, len(payload.Variants)),
+		Action:            "CREATED",
+		ParentSKU:         addReq.ItemSKU,
+		PushedVariantSKUs: make(map[string]string),
+	}
+
+	hasNamedSingle := len(payload.Variants) == 1 && !strings.EqualFold(strings.TrimSpace(payload.Variants[0].VariantName), "Default")
+	needTiers := (hasSrc && len(srcTiers.TierVariations) > 0 && len(srcTiers.Models) > 0) ||
+		len(payload.Variants) > 1 || hasNamedSingle
+	if !needTiers {
+		for _, v := range payload.Variants {
+			out.VariantIDs[v.VariantID] = "0"
+			out.ExternalSKUs[v.VariantID] = addReq.ItemSKU
+			out.PushedVariantSKUs[v.VariantID] = addReq.ItemSKU
+		}
+		return out, nil
+	}
+
+	initReq, err := buildInitTierRequest(ctx, destClient, destAuth, newItemID, basePrice, imageIDs[0], imageIDCache, payload, srcTiers)
+	if err != nil {
+		return OutboundProductResult{}, err
+	}
+	if err := destClient.InitTierVariation(ctx, destAuth, initReq); err != nil {
+		return OutboundProductResult{}, fmt.Errorf("shopee init_tier_variation (item %d): %w", newItemID, err)
+	}
+
+	models, err := destClient.GetModelList(ctx, destAuth, newItemID)
+	if err != nil {
+		return OutboundProductResult{}, fmt.Errorf("verifikasi model baru Shopee (item %d): %w", newItemID, err)
+	}
+	bySKU := make(map[string]shopee.ModelDetail, len(models))
+	for _, m := range models {
+		if m.ModelSKU != "" {
+			bySKU[NormalizeSKU(m.ModelSKU)] = m
+		}
+	}
+	for i, v := range payload.Variants {
+		if m, ok := bySKU[NormalizeSKU(v.MasterSKU)]; ok {
+			out.VariantIDs[v.VariantID] = strconv.FormatInt(m.ModelID, 10)
+			out.ExternalSKUs[v.VariantID] = m.ModelSKU
+			out.PushedVariantSKUs[v.VariantID] = m.ModelSKU
+		} else if i < len(models) {
+			out.VariantIDs[v.VariantID] = strconv.FormatInt(models[i].ModelID, 10)
+			out.ExternalSKUs[v.VariantID] = models[i].ModelSKU
+			if models[i].ModelSKU != "" {
+				out.PushedVariantSKUs[v.VariantID] = models[i].ModelSKU
+			}
+		}
+	}
+	return out, nil
+}
+
+func buildInitTierRequest(
+	ctx context.Context,
+	destClient *shopee.Client,
+	destAuth shopee.ShopAuth,
+	itemID int64,
+	basePrice float64,
+	fallbackImgID string,
+	imgCache map[string]string,
+	payload OutboundProductPayload,
+	srcTiers shopee.ItemTierAndModels,
+) (shopee.InitTierVariationRequest, error) {
+	uploadCached := func(u string) string {
+		u = strings.TrimSpace(u)
+		if u == "" {
+			return ""
+		}
+		if id, ok := imgCache[u]; ok {
+			return id
+		}
+		id, err := destClient.UploadImageFromURL(ctx, destAuth, u)
+		if err != nil {
+			return ""
+		}
+		imgCache[u] = id
+		return id
+	}
+
+	// Preserve exact multi-tier structure when copying Shopee -> Shopee with matching counts.
+	if len(srcTiers.TierVariations) > 0 && len(srcTiers.Models) > 0 {
+		tiers := make([]shopee.TierVariation, len(srcTiers.TierVariations))
+		for ti, tv := range srcTiers.TierVariations {
+			opts := make([]shopee.TierOption, len(tv.OptionList))
+			anyImg := false
+			for oi, o := range tv.OptionList {
+				opt := shopee.TierOption{Option: trimOptionName(o.Option, oi)}
+				if ti == 0 && o.Image != nil && strings.TrimSpace(o.Image.ImageURL) != "" {
+					if id := uploadCached(o.Image.ImageURL); id != "" {
+						opt.Image = &shopee.TierOptionImage{ImageID: id}
+						anyImg = true
+					}
+				}
+				opts[oi] = opt
+			}
+			if ti == 0 && anyImg {
+				for oi := range opts {
+					if opts[oi].Image == nil {
+						opts[oi].Image = &shopee.TierOptionImage{ImageID: fallbackImgID}
+					}
+				}
+			}
+			tiers[ti] = shopee.TierVariation{Name: trimTierName(tv.Name), OptionList: opts}
+		}
+
+		bySKU := make(map[string]OutboundVariantPayload, len(payload.Variants))
+		byName := make(map[string]OutboundVariantPayload, len(payload.Variants))
+		for _, v := range payload.Variants {
+			bySKU[NormalizeSKU(v.MasterSKU)] = v
+			byName[strings.ToLower(strings.TrimSpace(v.VariantName))] = v
+		}
+
+		models := make([]shopee.AddModelItem, 0, len(srcTiers.Models))
+		for i, sm := range srcTiers.Models {
+			matched, ok := bySKU[NormalizeSKU(sm.ModelSKU)]
+			if !ok {
+				matched, ok = byName[strings.ToLower(strings.TrimSpace(sm.ModelName))]
+			}
+			if !ok && i < len(payload.Variants) {
+				matched = payload.Variants[i]
+				ok = true
+			}
+			sku := strings.TrimSpace(sm.ModelSKU)
+			price := sm.OrigPrice
+			if price <= 0 {
+				price = sm.Price
+			}
+			stock := max(0, sm.Available)
+			if ok {
+				if strings.TrimSpace(matched.MasterSKU) != "" {
+					sku = strings.TrimSpace(matched.MasterSKU)
+				}
+				if matched.SellingPrice > 0 {
+					price = matched.SellingPrice
+				}
+				stock = max(0, matched.AvailableStock)
+			}
+			if price <= 0 {
+				price = basePrice
+			}
+			models = append(models, shopee.AddModelItem{
+				TierIndex:     sm.TierIndex,
+				OriginalPrice: price,
+				ModelSKU:      sku,
+				SellerStock:   []shopee.SellerStock{{Stock: int64(stock)}},
+			})
+		}
+		return shopee.InitTierVariationRequest{
+			ItemID:        itemID,
+			TierVariation: tiers,
+			Model:         models,
+		}, nil
+	}
+
+	// Generic 1-tier build from Sentrix/Loopa variants (capped at Shopee 50-model limit).
+	variants := payload.Variants
+	if len(variants) > shopee.MaxModelsPerUpdate {
+		variants = variants[:shopee.MaxModelsPerUpdate]
+	}
+	opts := make([]shopee.TierOption, len(variants))
+	models := make([]shopee.AddModelItem, len(variants))
+	seenOpt := map[string]bool{}
+	anyImg := false
+	for i, v := range variants {
+		label := trimOptionName(v.VariantName, i)
+		if seenOpt[strings.ToLower(label)] {
+			label = trimOptionName(fmt.Sprintf("%s-%d", label, i+1), i)
+		}
+		seenOpt[strings.ToLower(label)] = true
+		opt := shopee.TierOption{Option: label}
+		if id := uploadCached(v.ImageURL); id != "" {
+			opt.Image = &shopee.TierOptionImage{ImageID: id}
+			anyImg = true
+		}
+		opts[i] = opt
+
+		price := v.SellingPrice
+		if price <= 0 {
+			price = basePrice
+		}
+		models[i] = shopee.AddModelItem{
+			TierIndex:     []int{i},
+			OriginalPrice: price,
+			ModelSKU:      strings.TrimSpace(v.MasterSKU),
+			SellerStock:   []shopee.SellerStock{{Stock: int64(max(0, v.AvailableStock))}},
+		}
+	}
+	if anyImg {
+		for i := range opts {
+			if opts[i].Image == nil {
+				opts[i].Image = &shopee.TierOptionImage{ImageID: fallbackImgID}
+			}
+		}
+	}
+	return shopee.InitTierVariationRequest{
+		ItemID: itemID,
+		TierVariation: []shopee.TierVariation{{
+			Name:       "Variasi",
+			OptionList: opts,
+		}},
+		Model: models,
+	}, nil
+}
+
+func trimTierName(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return "Variasi"
+	}
+	r := []rune(s)
+	if len(r) > 14 {
+		return strings.TrimSpace(string(r[:14]))
+	}
+	return s
+}
+
+func trimOptionName(s string, idx int) string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return fmt.Sprintf("Varian %d", idx+1)
+	}
+	r := []rune(s)
+	if len(r) > shopee.MaxTierOptionLength {
+		return strings.TrimSpace(string(r[:shopee.MaxTierOptionLength]))
+	}
+	return s
 }
