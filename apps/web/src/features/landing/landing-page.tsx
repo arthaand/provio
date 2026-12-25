@@ -2,15 +2,20 @@
 
 import {
   ArrowRight,
+  Bot,
   Check,
+  Database,
   FileLock2,
   KeyRound,
   LayoutDashboard,
   Link2,
   Lock,
+  MessageSquare,
   RefreshCw,
   ScrollText,
   ShieldCheck,
+  Sparkles,
+  TrendingUp,
   UserCheck,
   Warehouse,
   type LucideIcon,
@@ -59,6 +64,7 @@ const SECURITY: { icon: LucideIcon; title: string; body: string }[] = [
 
 const NAV = [
   { href: "#produk", label: "Produk" },
+  { href: "#ai-copilot", label: "AI Copilot" },
   { href: "#alur", label: "Alur Kerja" },
   { href: "#integrasi", label: "Integrasi" },
   { href: "#keamanan", label: "Keamanan" },
@@ -112,6 +118,7 @@ function SectionHeading({ eyebrow, title, body }: { eyebrow: string; title: stri
 
 /** Illustrative macOS window with a dashboard skeleton (no real or invented figures). */
 function ProductWindow() {
+  const { t } = useLocale();
   const bars = [38, 52, 44, 66, 58, 74, 62, 81, 70, 88, 79, 92];
   return (
     <div className="relative">
@@ -144,9 +151,9 @@ function ProductWindow() {
           <div className="min-w-0 flex-1 space-y-3 p-4">
             <div className="grid grid-cols-3 gap-2.5">
               {[
-                ["Stok tersedia", "bg-[#007AFF]"],
-                ["Pesanan", "bg-[#34C759]"],
-                ["Tersinkron", "bg-[#AF52DE]"],
+                [t("Stok tersedia", "Available stock"), "bg-[#007AFF]"],
+                [t("Pesanan", "Orders"), "bg-[#34C759]"],
+                [t("Tersinkron", "Synced"), "bg-[#AF52DE]"],
               ].map(([label, color]) => (
                 <div key={label} className="rounded-xl border border-black/[0.05] bg-white p-2.5">
                   <span className={cn("block h-5 w-5 rounded-md", color)} />
@@ -203,6 +210,7 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
   const navItems = isEN
     ? [
         { href: "#produk", label: "Products" },
+        { href: "#ai-copilot", label: "AI Copilot" },
         { href: "#alur", label: "Workflow" },
         { href: "#integrasi", label: "Integrations" },
         { href: "#keamanan", label: "Security" },
@@ -351,7 +359,9 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
                   <span className="text-black/35">PROViO</span> {p.name}
                 </h3>
                 <p className="mt-0.5 text-[14px] font-semibold text-[#3A3A3C]">{p.category}</p>
-                <p className="mt-3 text-[14px] leading-relaxed text-[#6E6E73]">{p.description}</p>
+                <p className="mt-3 text-[14px] leading-relaxed text-[#6E6E73]">
+                  {isEN ? p.descriptionEn : p.description}
+                </p>
                 <ul className="mt-5 space-y-2 border-t border-black/[0.06] pt-4">
                   {p.features.map((f) => (
                     <li key={f} className="flex items-center gap-2 text-[14px] text-[#1D1D1F]">
@@ -364,6 +374,114 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
                 </ul>
               </article>
             ))}
+          </div>
+        </section>
+
+        {/* AI Copilot */}
+        <section id="ai-copilot" className="scroll-mt-20 px-4 py-20 sm:px-6">
+          <div className={cn(glassCard, "mx-auto grid max-w-6xl items-center gap-10 p-8 sm:p-10 lg:grid-cols-[1.05fr_0.95fr]")}>
+            <div>
+              <p className="inline-flex items-center gap-1.5 text-[12px] font-semibold tracking-[0.16em] text-[#5856D6] uppercase">
+                <Sparkles className="h-3.5 w-3.5" />
+                PROViO AI Copilot
+              </p>
+              <h2 className="mt-2 text-[26px] leading-tight font-bold tracking-[-0.025em] text-[#1D1D1F] sm:text-[34px]">
+                {t(
+                  "Asisten AI yang terhubung langsung ke seluruh data bisnis Anda",
+                  "An AI assistant connected directly to all your business data",
+                )}
+              </h2>
+              <p className="mt-3 text-[15px] leading-relaxed text-[#6E6E73]">
+                {t(
+                  "Tanyakan performa omset, margin profit, stok menipis, varian terlaris, hingga status Purchase Order dalam bahasa natural—didukung MCP & RAG yang membaca data real-time dari semua modul PROViO.",
+                  "Ask about revenue performance, net profit margins, low-stock SKUs, best-selling variants, or Purchase Order status in natural language—powered by MCP & RAG across every PROViO module.",
+                )}
+              </p>
+              <div className="mt-6 grid gap-3 sm:grid-cols-2">
+                {[
+                  {
+                    icon: Database,
+                    title: t("Terhubung ke Semua Modul", "Connected to All Modules"),
+                    body: t(
+                      "Commerce, Inventory, Procure, Insight, Growth, dan Finance dalam satu konteks.",
+                      "Commerce, Inventory, Procure, Insight, Growth, and Finance in one context.",
+                    ),
+                  },
+                  {
+                    icon: TrendingUp,
+                    title: t("Diagnosa & Rekomendasi", "Diagnosis & Recommendations"),
+                    body: t(
+                      "Bantu analisis penyebab omset turun, varian terlaris, dan prioritas restock.",
+                      "Analyze revenue drops, top-performing variants, and restock priorities.",
+                    ),
+                  },
+                  {
+                    icon: MessageSquare,
+                    title: t("Bilingual (ID & EN)", "Bilingual (ID & EN)"),
+                    body: t(
+                      "Mendukung percakapan Bahasa Indonesia dan English sesuai preferensi tim.",
+                      "Supports both Indonesian and English conversations to match your team.",
+                    ),
+                  },
+                  {
+                    icon: Bot,
+                    title: t("Jawaban Berbasis Data Aktual", "Grounded in Live Data"),
+                    body: t(
+                      "Mengambil angka langsung dari database bisnis Anda, bukan jawaban generik.",
+                      "Queries actual figures from your business database instead of generic guesses.",
+                    ),
+                  },
+                ].map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <div key={item.title} className="rounded-2xl border border-white/80 bg-white/70 p-4 shadow-xs">
+                      <div className="flex items-center gap-2.5">
+                        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#5856D6]/10 text-[#5856D6]">
+                          <Icon className="h-4 w-4" />
+                        </span>
+                        <h3 className="text-[14px] font-semibold text-[#1D1D1F]">{item.title}</h3>
+                      </div>
+                      <p className="mt-2 text-[13px] leading-relaxed text-[#6E6E73]">{item.body}</p>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-black/[0.08] bg-white/80 p-5 shadow-[0_20px_50px_-18px_rgba(15,30,80,0.25)] backdrop-blur-xl">
+              <div className="flex items-center justify-between border-b border-black/[0.06] pb-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-[#007AFF] to-[#5856D6] text-white shadow-xs">
+                    <Sparkles className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <p className="text-[13px] font-semibold text-[#1D1D1F]">PROViO AI Copilot</p>
+                    <p className="text-[11px] text-[#34C759]">{t("Terhubung ke MCP & RAG", "Connected to MCP & RAG")}</p>
+                  </div>
+                </div>
+                <span className="rounded-full border border-[#007AFF]/20 bg-[#007AFF]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#007AFF]">
+                  ID / EN
+                </span>
+              </div>
+              <div className="mt-4 space-y-3 text-[13px]">
+                <div className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-[#007AFF] px-3.5 py-2.5 text-white shadow-xs">
+                  {t(
+                    "Cek status PO aktif, produk terlaris bulan ini, dan kenapa omset minggu ini berubah?",
+                    "Check active PO status, top-selling products this month, and why revenue changed this week?",
+                  )}
+                </div>
+                <div className="max-w-[92%] rounded-2xl rounded-bl-sm border border-black/[0.06] bg-[#F6F6F8] px-3.5 py-3 text-[#1D1D1F]">
+                  <p className="font-semibold text-[#5856D6]">
+                    {t("Ringkasan Lintas Modul (Live)", "Cross-Module Summary (Live)")}
+                  </p>
+                  <ul className="mt-2 space-y-1.5 text-[12.5px] leading-relaxed text-[#3A3A3C]">
+                    <li>• <span className="font-medium text-[#1D1D1F]">Procure:</span> {t("Status & nilai total PO aktif terverifikasi", "Active PO status & total value verified")}</li>
+                    <li>• <span className="font-medium text-[#1D1D1F]">SalesPro:</span> {t("Rincian SKU & variasi terlaris per periode", "Top-selling SKUs & variants by period")}</li>
+                    <li>• <span className="font-medium text-[#1D1D1F]">Growth & Finance:</span> {t("Diagnosa faktor perubahan omset & profit", "Revenue variance & profit factor diagnosis")}</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -497,11 +615,22 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
 
       <footer className="border-t border-black/[0.06] bg-white/40 backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 py-8 text-[13px] text-black/50 sm:flex-row sm:px-6">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-center gap-2.5 text-center sm:justify-start sm:text-left">
             <ProvioAppIcon className="h-5 w-5 drop-shadow-none" />
             <span>
               © {year} PROVIO Business Solutions · Business Technology Platform
             </span>
+            <a
+              href="https://dayone.co.id/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-white/80 px-3 py-1 text-[12px] font-medium text-[#6E6E73] shadow-xs backdrop-blur transition hover:border-[#007AFF]/30 hover:bg-white hover:shadow-sm"
+            >
+              <span>Powered by</span>
+              <span className="bg-gradient-to-r from-[#007AFF] via-[#5856D6] to-[#AF52DE] bg-clip-text font-semibold tracking-tight text-transparent">
+                dayone.co.id
+              </span>
+            </a>
           </div>
           <div className="flex items-center gap-5">
             {navItems.map((n) => (

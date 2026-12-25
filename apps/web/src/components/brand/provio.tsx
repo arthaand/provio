@@ -44,6 +44,7 @@ export type Product = {
   category: string;
   /** What the product does. Every capability named here and in features exists today. */
   description: string;
+  descriptionEn: string;
   features: string[];
   icon: LucideIcon;
   /** Glyph colour (the product colour; the glass itself is clear). */
@@ -60,6 +61,8 @@ export const PRODUCTS: Product[] = [
     category: "Central Inventory & Warehouse",
     description:
       "Satu sumber data stok untuk semua gudang dan channel, dengan sinkronisasi ke marketplace dan peramalan kebutuhan stok.",
+    descriptionEn:
+      "A single source of stock truth across all warehouses and channels, with marketplace sync and demand forecasting.",
     features: ["Inventory", "Warehouse", "SyncHub", "Demand Engine"],
     icon: Boxes,
     ink: "text-[#007AFF]",
@@ -71,6 +74,8 @@ export const PRODUCTS: Product[] = [
     category: "Sentrix Omnichannel, Orders & Mini POS",
     description:
       "Pesanan marketplace, kasir toko, dan penjualan offline dikelola dari satu tempat, termasuk retur dan alokasi stok per channel.",
+    descriptionEn:
+      "Manage marketplace orders, store POS, and offline sales in one place, including returns and per-channel stock allocation.",
     features: ["Sentrix Omnichannel", "Marketplace Orders", "Mini POS", "Offline Sales"],
     icon: Store,
     ink: "text-[#EA580C]",
@@ -82,6 +87,8 @@ export const PRODUCTS: Product[] = [
     category: "Purchasing & Procurement Management",
     description:
       "Alur pembelian dari Purchase Order, persetujuan, hingga penerimaan barang yang langsung menambah stok dan memperbarui HPP.",
+    descriptionEn:
+      "End-to-end purchasing from Purchase Orders and approvals to goods receiving that updates stock and COGS automatically.",
     features: ["Purchase Orders", "Suppliers", "Goods Receiving"],
     icon: ShoppingBag,
     ink: "text-[#1C3D8F]",
@@ -93,6 +100,8 @@ export const PRODUCTS: Product[] = [
     category: "Business Intelligence & Analytics",
     description:
       "Analisis omzet, profit, dan performa per produk, channel, dan waktu, lengkap dengan deteksi risiko penjualan dan retur.",
+    descriptionEn:
+      "Analyze revenue, profit, and performance by product, channel, and time, complete with sales and return risk detection.",
     features: ["Revenue & Profit", "Heat Map", "SKU Performance", "Risk Analysis"],
     icon: Sparkles,
     ink: "text-[#7C3AED]",
@@ -104,6 +113,8 @@ export const PRODUCTS: Product[] = [
     category: "Marketing, AdEngine & AI Ads Automation",
     description:
       "Pantau biaya dan hasil Shopee Ads, terima rekomendasi AI, lalu jalankan optimasi lewat persetujuan dan aturan otomatis.",
+    descriptionEn:
+      "Track Shopee Ads spend and results, receive AI recommendations, and run optimizations via approvals and automated rules.",
     features: ["PROViO AdEngine", "Marketing Funnel", "Ad Cost & CPS", "AI Ads Automation"],
     icon: Megaphone,
     ink: "text-[#0284C7]",
@@ -115,6 +126,8 @@ export const PRODUCTS: Product[] = [
     category: "Financial, Settlement & Cost Management",
     description:
       "Laba rugi, dana cair marketplace, dan biaya operasional dalam satu laporan, dari penjualan kotor sampai laba bersih.",
+    descriptionEn:
+      "Profit & loss, marketplace settlements, and operating expenses in one report—from gross sales to net profit.",
     features: ["P&L Overview", "Escrow & Settlements", "Cost Management", "Expense Ledger"],
     icon: Landmark,
     ink: "text-[#059669]",

@@ -217,7 +217,7 @@ export function ProvioAIChat() {
             </div>
             <div className="flex items-center gap-1.5">
               <div
-                className="inline-flex rounded-lg border border-[#DCE3EE] bg-white p-0.5 text-[10.5px] font-bold"
+                className="inline-flex items-center gap-0.5 rounded-full border border-[#007AFF]/20 bg-white p-0.5 text-[10.5px] font-bold shadow-xs"
                 role="group"
                 aria-label="Bahasa balasan"
               >
@@ -225,21 +225,25 @@ export function ProvioAIChat() {
                   type="button"
                   onClick={() => setLang("id")}
                   className={cn(
-                    "rounded-md px-1.5 py-0.5 transition",
-                    lang === "id" ? "bg-[#007AFF] text-white" : "text-[#64748B] hover:text-[#0F172A]",
+                    "rounded-full px-2 py-0.5 transition cursor-pointer",
+                    lang === "id"
+                      ? "bg-gradient-to-r from-[#007AFF] to-[#5856D6] text-white shadow-xs"
+                      : "text-[#3B82F6] hover:bg-[#007AFF]/10 hover:text-[#0051B3]",
                   )}
                 >
-                  ID
+                  🇮🇩 ID
                 </button>
                 <button
                   type="button"
                   onClick={() => setLang("en")}
                   className={cn(
-                    "rounded-md px-1.5 py-0.5 transition",
-                    lang === "en" ? "bg-[#007AFF] text-white" : "text-[#64748B] hover:text-[#0F172A]",
+                    "rounded-full px-2 py-0.5 transition cursor-pointer",
+                    lang === "en"
+                      ? "bg-gradient-to-r from-[#007AFF] to-[#5856D6] text-white shadow-xs"
+                      : "text-[#3B82F6] hover:bg-[#007AFF]/10 hover:text-[#0051B3]",
                   )}
                 >
-                  EN
+                  🇺🇸 EN
                 </button>
               </div>
               <button

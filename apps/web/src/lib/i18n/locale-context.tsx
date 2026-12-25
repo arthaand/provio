@@ -1,5 +1,6 @@
 "use client";
 
+import { Globe } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { cn } from "@/lib/utils/format";
 
@@ -59,39 +60,44 @@ export function useLocale() {
 
 export function LanguageSwitcher({ className }: { className?: string }) {
   const { locale, setLocale } = useLocale();
+  const options: { value: Locale; label: string; flag: string; title: string }[] = [
+    { value: "id", label: "ID", flag: "🇮🇩", title: "Bahasa Indonesia" },
+    { value: "en", label: "EN", flag: "🇺🇸", title: "English" },
+  ];
+
   return (
     <div
       role="group"
       aria-label="Language switcher"
       className={cn(
-        "inline-flex items-center rounded-lg border border-black/[0.1] bg-white/80 p-0.5 text-[11px] font-bold shadow-2xs backdrop-blur dark:border-slate-700 dark:bg-slate-900/80",
+        "inline-flex items-center gap-0.5 rounded-full border border-[#007AFF]/20 bg-white/90 p-0.5 text-[11px] font-semibold shadow-[0_2px_8px_rgba(0,122,255,0.12),inset_0_1px_0_rgba(255,255,255,0.95)] backdrop-blur-md",
         className,
       )}
     >
-      <button
-        type="button"
-        onClick={() => setLocale("id")}
-        className={cn(
-          "rounded-md px-2 py-1 transition",
-          locale === "id"
-            ? "bg-[#007AFF] text-white"
-            : "text-[#64748B] hover:text-[#0F172A] dark:text-slate-400 dark:hover:text-white",
-        )}
-      >
-        ID
-      </button>
-      <button
-        type="button"
-        onClick={() => setLocale("en")}
-        className={cn(
-          "rounded-md px-2 py-1 transition",
-          locale === "en"
-            ? "bg-[#007AFF] text-white"
-            : "text-[#64748B] hover:text-[#0F172A] dark:text-slate-400 dark:hover:text-white",
-        )}
-      >
-        EN
-      </button>
+      <Globe className="ml-1.5 mr-0.5 h-3 w-3 shrink-0 text-[#007AFF]" aria-hidden="true" />
+      {options.map((opt) => {
+        const active = locale === opt.value;
+        return (
+          <button
+            key={opt.value}
+            type="button"
+            title={opt.title}
+            aria-pressed={active}
+            onClick={() => setLocale(opt.value)}
+            className={cn(
+              "inline-flex items-center gap-1 rounded-full px-2 py-0.5 transition-all duration-200 cursor-pointer",
+              active
+                ? "bg-gradient-to-r from-[#007AFF] to-[#5856D6] text-white shadow-[0_2px_8px_-1px_rgba(0,122,255,0.45)]"
+                : "text-[#3B82F6] hover:bg-[#007AFF]/10 hover:text-[#0051B3]",
+            )}
+          >
+            <span className="text-[11px] leading-none" aria-hidden="true">
+              {opt.flag}
+            </span>
+            <span>{opt.label}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }

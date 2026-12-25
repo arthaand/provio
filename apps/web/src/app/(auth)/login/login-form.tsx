@@ -11,6 +11,7 @@ import { clearTenantBrowserCache } from "@/app/providers";
 import { Alert } from "@/components/ui/alert";
 import { ApiError } from "@/lib/api/client";
 import { sendEncryptedAuthRequest } from "@/lib/auth/payload-crypto";
+import { useLocale } from "@/lib/i18n/locale-context";
 import { cn } from "@/lib/utils/format";
 import { ProvioBrandHeader } from "../_components/auth-scene";
 import { VisualCaptchaBox, type CaptchaChallengeData } from "../_components/visual-captcha-box";
@@ -37,26 +38,53 @@ type OtpChallengeState = {
 
 const DEFAULT_POST_LOGIN_PATH = "/dashboard";
 
-const LOGIN_ERRORS: Record<string, string> = {
-  google_state: "Sesi login Google kedaluwarsa atau tidak valid. Coba lagi.",
-  google_denied: "Login dengan Google dibatalkan.",
-  google_not_invited: "Akses ditolak. Saat ini hanya akun utama dan email yang telah menerima undangan resmi yang dapat masuk ke PROViO.",
-  google_no_account: "Email ini sudah tertaut ke identitas akun Google yang berbeda.",
-  google_no_membership: "Akun Anda belum memiliki akses ke Seller atau Store mana pun.",
-  google_email_unverified: "Email akun Google Anda belum terverifikasi.",
-  google_domain: "Domain akun Google ini tidak diizinkan untuk PROViO.",
-  google_merchant: "Permintaan login tidak valid. Coba lagi.",
-  google_failed: "Login dengan Google gagal. Coba lagi.",
+const LOGIN_ERRORS: Record<string, { id: string; en: string }> = {
+  google_state: {
+    id: "Sesi login Google kedaluwarsa atau tidak valid. Coba lagi.",
+    en: "Google sign-in session expired or invalid. Please try again.",
+  },
+  google_denied: {
+    id: "Login dengan Google dibatalkan.",
+    en: "Google sign-in was cancelled.",
+  },
+  google_not_invited: {
+    id: "Akses ditolak. Saat ini hanya akun utama dan email yang telah menerima undangan resmi yang dapat masuk ke PROViO.",
+    en: "Access denied. Currently only primary accounts and officially invited emails can sign in to PROViO.",
+  },
+  google_no_account: {
+    id: "Email ini sudah tertaut ke identitas akun Google yang berbeda.",
+    en: "This email is already linked to a different Google account identity.",
+  },
+  google_no_membership: {
+    id: "Akun Anda belum memiliki akses ke Seller atau Store mana pun.",
+    en: "Your account does not have access to any Seller or Store yet.",
+  },
+  google_email_unverified: {
+    id: "Email akun Google Anda belum terverifikasi.",
+    en: "Your Google account email is not verified yet.",
+  },
+  google_domain: {
+    id: "Domain akun Google ini tidak diizinkan untuk PROViO.",
+    en: "This Google account domain is not allowed for PROViO.",
+  },
+  google_merchant: {
+    id: "Permintaan login tidak valid. Coba lagi.",
+    en: "Invalid login request. Please try again.",
+  },
+  google_failed: {
+    id: "Login dengan Google gagal. Coba lagi.",
+    en: "Google sign-in failed. Please try again.",
+  },
 };
 
-function formatCooldownTimer(totalSec: number): string {
+function formatCooldownTimer(totalSec: number, isEN: boolean): string {
   const s = Math.max(0, Math.ceil(totalSec));
   const m = Math.floor(s / 60);
   const rem = s % 60;
   if (m > 0) {
     return `${String(m).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
   }
-  return `${rem} detik`;
+  return isEN ? `${rem} sec` : `${rem} detik`;
 }
 
 function GoogleMark() {
@@ -94,11 +122,14 @@ function MicrosoftMark() {
 }
 
 export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
+  const { locale, t } = useLocale();
+  const isEN = locale === "en";
   const router = useRouter();
   const queryClient = useQueryClient();
   const params = useSearchParams();
   const next = DEFAULT_POST_LOGIN_PATH;
-  const oauthError = LOGIN_ERRORS[params.get("error") ?? ""];
+  const oauthErrorEntry = LOGIN_ERRORS[params.get("error") ?? ""];
+  const oauthError = oauthErrorEntry ? (isEN ? oauthErrorEntry.en : oauthErrorEntry.id) : undefined;
   const resetSuccess = params.get("reset") === "success";
 
   const [showPassword, setShowPassword] = useState(false);
@@ -197,7 +228,7 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
 
     if (captchaRequired && (!captchaChallenge?.token || captchaPicked.length === 0)) {
       triggerCaptchaShake();
-      setCaptchaError("Pilih semua gambar yang sesuai terlebih dahulu.");
+      setCaptchaError(t("Pilih semua gambar yang sesuai terlebih dahulu.", "Please select all matching images first."));
       return;
     }
 
@@ -221,8 +252,8 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
       if (res?.otp_required && res.challenge_id) {
         setOtpChallenge({
           challengeId: res.challenge_id,
-          maskedEmail: res.masked_email || "email terdaftar Anda",
-          deviceLabel: res.device_label || "Perangkat baru",
+          maskedEmail: res.masked_email || t("email terdaftar Anda", "your registered email"),
+          deviceLabel: res.device_label || t("Perangkat baru", "New device"),
           identifierUsed: values.email.trim(),
         });
         setOtpCode("");
@@ -265,20 +296,20 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
         } else if (err.code === "login_cooldown") {
           setServerError(err.message);
         } else if (err.status === 401) {
-          setServerError("Email/username atau kata sandi salah.");
+          setServerError(t("Email/username atau kata sandi salah.", "Incorrect email/username or password."));
         } else if (err.status === 403) {
-          setServerError(err.message || "Akun ini belum memiliki akses ke Seller atau Store mana pun.");
+          setServerError(err.message || t("Akun ini belum memiliki akses ke Seller atau Store mana pun.", "This account does not have access to any Seller or Store yet."));
         } else if (err.status === 429) {
-          setServerError(err.message || "Terlalu banyak percobaan login. Silakan tunggu sebentar lalu coba lagi.");
+          setServerError(err.message || t("Terlalu banyak percobaan login. Silakan tunggu sebentar lalu coba lagi.", "Too many login attempts. Please wait a moment and try again."));
         } else if (err.code === "otp_delivery_failed" || err.code.startsWith("auth_payload_") || err.status === 0) {
           setServerError(err.message);
         } else {
-          setServerError(err.message || "Login gagal. Coba lagi beberapa saat lagi.");
+          setServerError(err.message || t("Login gagal. Coba lagi beberapa saat lagi.", "Sign in failed. Please try again in a moment."));
         }
       } else if (err instanceof Error && err.message.includes("Web Crypto")) {
         setServerError(err.message);
       } else {
-        setServerError("Login gagal. Coba lagi beberapa saat lagi.");
+        setServerError(t("Login gagal. Coba lagi beberapa saat lagi.", "Sign in failed. Please try again in a moment."));
       }
     }
   }
@@ -288,7 +319,7 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
     if (!otpChallenge || verifyingOtp) return;
     const cleanCode = otpCode.replace(/\D/g, "").slice(0, 6);
     if (cleanCode.length !== 6) {
-      setServerError("Masukkan 6 digit kode OTP yang dikirim ke email Anda.");
+      setServerError(t("Masukkan 6 digit kode OTP yang dikirim ke email Anda.", "Enter the 6-digit OTP code sent to your email."));
       return;
     }
     setVerifyingOtp(true);
@@ -311,7 +342,7 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
       } else if (err instanceof ApiError) {
         setServerError(err.message);
       } else {
-        setServerError("Verifikasi OTP gagal. Silakan coba lagi.");
+        setServerError(t("Verifikasi OTP gagal. Silakan coba lagi.", "OTP verification failed. Please try again."));
       }
     } finally {
       setVerifyingOtp(false);
@@ -329,7 +360,11 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
       });
       setOtpCode("");
       setResendCooldown(res?.resend_after_seconds ?? 45);
-      setProviderNotice(`Kode OTP baru telah dikirim ke ${res?.masked_email || otpChallenge.maskedEmail}.`);
+      setProviderNotice(
+        isEN
+          ? `A new OTP code has been sent to ${res?.masked_email || otpChallenge.maskedEmail}.`
+          : `Kode OTP baru telah dikirim ke ${res?.masked_email || otpChallenge.maskedEmail}.`,
+      );
     } catch (err) {
       if (err instanceof ApiError && err.code === "otp_expired") {
         setOtpChallenge(null);
@@ -337,7 +372,7 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
       } else if (err instanceof ApiError) {
         setServerError(err.message);
       } else {
-        setServerError("Gagal mengirim ulang kode OTP.");
+        setServerError(t("Gagal mengirim ulang kode OTP.", "Failed to resend OTP code."));
       }
     } finally {
       setResendingOtp(false);
@@ -347,7 +382,12 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
   function signInWithGoogle() {
     setServerError(null);
     if (!googleEnabled) {
-      setProviderNotice("Login dengan Google belum dikonfigurasi di server ini. Silakan masuk menggunakan email dan kata sandi.");
+      setProviderNotice(
+        t(
+          "Login dengan Google belum dikonfigurasi di server ini. Silakan masuk menggunakan email dan kata sandi.",
+          "Google sign-in is not configured on this server. Please sign in using your email and password.",
+        ),
+      );
       return;
     }
     setProviderNotice(null);
@@ -358,7 +398,12 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
 
   function signInWithMicrosoft() {
     setServerError(null);
-    setProviderNotice("Integrasi Single Sign-On Microsoft belum diaktifkan untuk organisasi ini. Silakan masuk dengan email atau Google.");
+    setProviderNotice(
+      t(
+        "Integrasi Single Sign-On Microsoft belum diaktifkan untuk organisasi ini. Silakan masuk dengan email atau Google.",
+        "Microsoft Single Sign-On is not enabled for this organization yet. Please sign in with email or Google.",
+      ),
+    );
   }
 
   const busy = isSubmitting || redirectingGoogle || verifyingOtp || resendingOtp;
@@ -380,17 +425,22 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
       <div className="w-full">
         <ProvioBrandHeader
           showIcon={false}
-          title="Verifikasi Perangkat Baru"
-          subtitle={`Masukkan 6 digit kode OTP yang dikirim ke ${otpChallenge.maskedEmail}.`}
+          title={t("Verifikasi Perangkat Baru", "New Device Verification")}
+          subtitle={
+            isEN
+              ? `Enter the 6-digit OTP code sent to ${otpChallenge.maskedEmail}.`
+              : `Masukkan 6 digit kode OTP yang dikirim ke ${otpChallenge.maskedEmail}.`
+          }
         />
 
         <div className="mt-4 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF]/90 px-3.5 py-3 text-[12.5px] text-[#1E3A8A]">
           <div className="flex items-start gap-2.5">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#007AFF]" />
             <div>
-              <p className="font-semibold">Login dari perangkat berbeda terdeteksi</p>
+              <p className="font-semibold">{t("Login dari perangkat berbeda terdeteksi", "Sign-in from a new device detected")}</p>
               <p className="mt-0.5 text-[12px] text-[#1E40AF]/90">
-                Perangkat: <strong>{otpChallenge.deviceLabel}</strong> · Pengirim: <span className="font-mono">noreply@provio.co.id</span>
+                {t("Perangkat", "Device")}: <strong>{otpChallenge.deviceLabel}</strong> · {t("Pengirim", "Sender")}:{" "}
+                <span className="font-mono">noreply@provio.co.id</span>
               </p>
             </div>
           </div>
@@ -406,7 +456,7 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
         <form onSubmit={handleVerifyOtp} className="mt-4 space-y-3.5" noValidate>
           <div>
             <label htmlFor="otp-code" className="mb-1 block text-[12px] font-medium text-[#6E6E73]">
-              Kode OTP 6 Digit
+              {t("Kode OTP 6 Digit", "6-Digit OTP Code")}
             </label>
             <div className="relative">
               <KeyRound
@@ -441,7 +491,9 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
               disabled={busy}
               className="h-3.5 w-3.5 rounded-[4px]"
             />
-            <span className="text-[12.5px] text-[#1D1D1F]">Percayai perangkat ini selama 90 hari</span>
+            <span className="text-[12.5px] text-[#1D1D1F]">
+              {t("Percayai perangkat ini selama 90 hari", "Trust this device for 90 days")}
+            </span>
           </label>
 
           <button
@@ -458,7 +510,7 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
             ) : (
               <ArrowRight className="h-4 w-4" strokeWidth={2.3} aria-hidden="true" />
             )}
-            <span>Verifikasi &amp; Masuk</span>
+            <span>{t("Verifikasi & Masuk", "Verify & Sign In")}</span>
           </button>
 
           <div className="flex items-center justify-between pt-1 text-[12.5px]">
@@ -474,7 +526,7 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
               className="inline-flex items-center gap-1 font-medium text-[#6E6E73] hover:text-[#1D1D1F] disabled:opacity-50"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              <span>Kembali</span>
+              <span>{t("Kembali", "Back")}</span>
             </button>
 
             <button
@@ -484,7 +536,13 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
               className="inline-flex items-center gap-1 font-medium text-[#007AFF] hover:underline disabled:cursor-not-allowed disabled:text-[#94A3B8] disabled:no-underline"
             >
               <RefreshCw className={cn("h-3.5 w-3.5", resendingOtp && "animate-spin")} />
-              <span>{resendCooldown > 0 ? `Kirim ulang (${resendCooldown}d)` : "Kirim ulang OTP"}</span>
+              <span>
+                {resendCooldown > 0
+                  ? isEN
+                    ? `Resend (${resendCooldown}s)`
+                    : `Kirim ulang (${resendCooldown}d)`
+                  : t("Kirim ulang OTP", "Resend OTP")}
+              </span>
             </button>
           </div>
         </form>
@@ -496,8 +554,11 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
     <div className="w-full">
       <ProvioBrandHeader
         showIcon={false}
-        title="Masuk ke PROViO"
-        subtitle="Akses aman dan terpadu untuk operasional, pengadaan, dan analitik bisnis Anda."
+        title={t("Masuk ke PROViO", "Sign In to PROViO")}
+        subtitle={t(
+          "Akses aman dan terpadu untuk operasional, pengadaan, dan analitik bisnis Anda.",
+          "Secure, unified access to your operations, procurement, and business analytics.",
+        )}
       />
 
       {/* Feedback banners */}
@@ -505,7 +566,10 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
         <div className="mt-5 space-y-2">
           {resetSuccess && !serverError && !oauthError && (
             <Alert tone="success">
-              Kata sandi berhasil diperbarui! Silakan masuk dengan kata sandi baru Anda.
+              {t(
+                "Kata sandi berhasil diperbarui! Silakan masuk dengan kata sandi baru Anda.",
+                "Password updated successfully! Please sign in with your new password.",
+              )}
             </Alert>
           )}
           {loginCooldown > 0 && (
@@ -515,8 +579,8 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
             >
               <Timer className="h-4 w-4 shrink-0 text-[#D97706]" />
               <span>
-                Cooldown keamanan aktif. Coba masuk kembali dalam{" "}
-                <strong className="font-mono font-bold text-[#B45309]">{formatCooldownTimer(loginCooldown)}</strong>.
+                {t("Cooldown keamanan aktif. Coba masuk kembali dalam", "Security cooldown active. Try signing in again in")}{" "}
+                <strong className="font-mono font-bold text-[#B45309]">{formatCooldownTimer(loginCooldown, isEN)}</strong>.
               </span>
             </div>
           )}
@@ -530,7 +594,7 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
       <form onSubmit={handleSubmit(onSubmit)} className="mt-5 space-y-3" noValidate>
         <div>
           <label htmlFor="email" className="mb-1 block text-[12px] font-medium text-[#6E6E73]">
-            Email atau username
+            {t("Email atau username", "Email or username")}
           </label>
           <div className="relative">
             <Mail
@@ -543,7 +607,7 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
               type="text"
               inputMode="text"
               autoComplete="username"
-              placeholder="nama@perusahaan.com atau username"
+              placeholder={t("nama@perusahaan.com atau username", "name@company.com or username")}
               aria-invalid={!!errors.email}
               disabled={busy}
               className={cn(field(!!errors.email), "pr-3")}
@@ -560,10 +624,10 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
         <div>
           <div className="mb-1 flex items-center justify-between">
             <label htmlFor="password" className="block text-[12px] font-medium text-[#6E6E73]">
-              Kata sandi
+              {t("Kata sandi", "Password")}
             </label>
             <Link href="/forgot-password" className="text-[12px] font-medium text-[#007AFF] hover:underline">
-              Lupa kata sandi?
+              {t("Lupa kata sandi?", "Forgot password?")}
             </Link>
           </div>
           <div className="relative">
@@ -576,7 +640,7 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
               id="password"
               type={showPassword ? "text" : "password"}
               autoComplete="current-password"
-              placeholder="Kata sandi"
+              placeholder={t("Kata sandi", "Password")}
               aria-invalid={!!errors.password}
               disabled={busy}
               className={cn(field(!!errors.password), "pr-10")}
@@ -585,7 +649,11 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
             <button
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
-              aria-label={showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
+              aria-label={
+                showPassword
+                  ? t("Sembunyikan kata sandi", "Hide password")
+                  : t("Tampilkan kata sandi", "Show password")
+              }
               className="absolute top-1/2 right-1.5 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-black/40 transition hover:bg-black/[0.05] hover:text-black/70"
             >
               {showPassword ? (
@@ -629,7 +697,7 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
             disabled={busy}
             className="h-3.5 w-3.5 rounded-[4px]"
           />
-          <span className="text-[12.5px] text-[#1D1D1F]">Ingat saya di perangkat ini</span>
+          <span className="text-[12.5px] text-[#1D1D1F]">{t("Ingat saya di perangkat ini", "Remember me on this device")}</span>
         </label>
 
         <button
@@ -648,14 +716,20 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
           ) : (
             <ArrowRight className="h-4 w-4" strokeWidth={2.3} aria-hidden="true" />
           )}
-          <span>{loginCooldown > 0 ? `Tunggu ${formatCooldownTimer(loginCooldown)}...` : "Masuk"}</span>
+          <span>
+            {loginCooldown > 0
+              ? isEN
+                ? `Wait ${formatCooldownTimer(loginCooldown, true)}...`
+                : `Tunggu ${formatCooldownTimer(loginCooldown, false)}...`
+              : t("Masuk", "Sign In")}
+          </span>
         </button>
       </form>
 
       {/* Divider */}
       <div className="my-4 flex items-center gap-3" role="separator">
         <div className="h-px flex-1 bg-black/[0.08]" />
-        <span className="text-[11.5px] text-black/40">atau</span>
+        <span className="text-[11.5px] text-black/40">{t("atau", "or")}</span>
         <div className="h-px flex-1 bg-black/[0.08]" />
       </div>
 
@@ -666,7 +740,7 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
           onClick={signInWithGoogle}
           disabled={busy}
           className={secondaryBtn}
-          aria-label="Lanjutkan dengan Google"
+          aria-label={t("Lanjutkan dengan Google", "Continue with Google")}
         >
           {redirectingGoogle ? (
             <LoaderCircle className="h-4 w-4 animate-spin text-[#007AFF]" aria-hidden="true" />
@@ -681,7 +755,7 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
           onClick={signInWithMicrosoft}
           disabled={busy}
           className={secondaryBtn}
-          aria-label="Lanjutkan dengan Microsoft"
+          aria-label={t("Lanjutkan dengan Microsoft", "Continue with Microsoft")}
         >
           <MicrosoftMark />
           <span>Microsoft</span>
@@ -689,9 +763,9 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
       </div>
 
       <p className="mt-5 text-center text-[12.5px] text-[#6E6E73]">
-        Belum punya akun?{" "}
+        {t("Belum punya akun?", "Don't have an account?")}{" "}
         <Link href="/register" className="font-medium text-[#007AFF] hover:underline">
-          Daftar sekarang
+          {t("Daftar sekarang", "Sign up now")}
         </Link>
       </p>
     </div>

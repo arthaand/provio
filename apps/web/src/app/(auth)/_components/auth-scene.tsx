@@ -1,4 +1,7 @@
+"use client";
+
 import { PRODUCTS, ProductTile, ProvioAppIcon, ProvioWordmark } from "@/components/brand/provio";
+import { LanguageSwitcher } from "@/lib/i18n/locale-context";
 import { MenuBarClock } from "./lock-clock";
 
 /** Centered brand block shown at the top of every auth card. */
@@ -37,9 +40,12 @@ function MenuBar() {
           </span>
         ))}
       </div>
-      <span className="font-medium">
-        <MenuBarClock />
-      </span>
+      <div className="flex items-center gap-3">
+        <LanguageSwitcher className="h-5 text-[10px]" />
+        <span className="font-medium">
+          <MenuBarClock />
+        </span>
+      </div>
     </div>
   );
 }
