@@ -92,6 +92,7 @@ import { api } from "@/lib/api/client";
 import type { Permission, ProvioModuleCode } from "@/lib/api/types";
 import { useCan, useSession } from "@/lib/auth/session";
 import { ProvioAIChat } from "@/components/ai/provio-ai-chat";
+import { LanguageSwitcher } from "@/lib/i18n/locale-context";
 import { PurchaseProvider } from "@/lib/enterprise/purchase-store";
 import { SellerStoreProvider, useSellerStores } from "@/lib/enterprise/seller-store-context";
 import { cn } from "@/lib/utils/format";
@@ -562,8 +563,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 
   const renderSidebar = (isMobile: boolean) => {
     const compact = !isMobile && collapsed;
-
-    return (
+  return (
       <div className="flex h-full flex-col justify-between">
         <div>
           {/* Window controls (desktop only) */}
@@ -604,8 +604,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               const visible = sec.items.filter((item) => me.permissions.includes(item.permission));
               if (visible.length === 0) return null;
               const isOpen = openSections[sec.id] ?? true;
-
-              return (
+  return (
                 <div key={sec.id}>
                   {!compact && (
                     <button
@@ -628,7 +627,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                       {visible.map((item) => {
                         const Icon = item.icon;
                         const active = isActive(item.href);
-                        return (
+  return (
                           <Link
                             key={item.href}
                             href={item.href}
@@ -753,7 +752,6 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       </div>
     );
   };
-
   return (
     <div className={cn("min-h-screen text-[#1D1D1F] lg:mac-wallpaper lg:h-screen lg:overflow-hidden", !zoomed && "lg:p-3 xl:p-4")}>
       {/* The app window */}
@@ -842,6 +840,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
             </div>
 
             <div className="flex shrink-0 items-center gap-1.5">
+              <LanguageSwitcher />
               <ThemeToggle />
               <NotificationBell />
               <ProfitWatcher />
@@ -965,14 +964,13 @@ function WorkspaceSwitcher({
     }
     document.addEventListener("mousedown", onDoc);
     document.addEventListener("keydown", onKey);
-    return () => {
+  return () => {
       document.removeEventListener("mousedown", onDoc);
       document.removeEventListener("keydown", onKey);
     };
   }, []);
 
   const CurrentIcon = current.icon;
-
   return (
     <div ref={ref} className="relative shrink-0">
       <button
@@ -1006,7 +1004,7 @@ function WorkspaceSwitcher({
           {workspaces.map((ws) => {
             const Icon = ws.icon;
             const selected = ws.id === current.id;
-            return (
+  return (
               <button
                 key={ws.id}
                 type="button"
@@ -1048,14 +1046,13 @@ function UserMenu({ loggingOut, onLogout }: { loggingOut: boolean; onLogout: () 
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     }
     document.addEventListener("mousedown", onDoc);
-    return () => document.removeEventListener("mousedown", onDoc);
+  return () => document.removeEventListener("mousedown", onDoc);
   }, []);
 
   const canManage = me.permissions.includes("merchant:manage");
   const roleLabel = canManage
     ? "Business Owner"
     : me.role_name || me.role_code || "Member";
-
   return (
     <div ref={ref} className="relative">
       <button
@@ -1146,14 +1143,14 @@ function TopBarStoreSwitcher() {
 
   if (visibleStores.length === 0) {
     if (!canViewAllStores) {
-      return (
+  return (
         <div className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-2.5 text-[12px] font-semibold text-[#B91C1C]">
           <Store className="h-3.5 w-3.5" />
           <span>Belum ada akses Store ditugaskan</span>
         </div>
       );
     }
-    return (
+  return (
       <div className="flex flex-wrap items-center gap-2">
         {canManageMerchant ? (
           <Link
@@ -1172,7 +1169,6 @@ function TopBarStoreSwitcher() {
       </div>
     );
   }
-
   return (
     <div className="flex min-w-0 items-center">
       <div className="inline-flex h-9 min-w-0 items-center gap-1.5 rounded-md sm:h-8 border border-black/[0.08] bg-white/70 shadow-xs transition hover:bg-white px-2.5">
@@ -1225,7 +1221,7 @@ function SidebarSellerCard() {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     }
     document.addEventListener("mousedown", onDoc);
-    return () => document.removeEventListener("mousedown", onDoc);
+  return () => document.removeEventListener("mousedown", onDoc);
   }, []);
 
   const sellerList =
@@ -1247,7 +1243,6 @@ function SidebarSellerCard() {
       setSwitching(false);
     }
   }
-
   return (
     <div ref={ref} className="relative">
       <button
@@ -1267,7 +1262,7 @@ function SidebarSellerCard() {
         <div className="absolute right-0 bottom-full left-0 z-30 mb-1.5 rounded-xl border border-black/[0.1] bg-white/85 shadow-xl backdrop-blur-xl p-1.5">
           {sellerList.map((s) => {
             const active = s.seller_id === currentSellerId;
-            return (
+  return (
               <button
                 key={s.seller_id}
                 type="button"
@@ -1363,7 +1358,7 @@ function MobileStoreSheetTrigger({
       if (e.key === "Escape") setOpen(false);
     }
     document.addEventListener("keydown", onKey);
-    return () => {
+  return () => {
       document.body.style.overflow = before;
       document.removeEventListener("keydown", onKey);
     };
@@ -1382,7 +1377,7 @@ function MobileStoreSheetTrigger({
   const filteredStores = query.trim()
     ? visibleStores.filter((st) => {
         const q = query.trim().toLowerCase();
-        return (
+  return (
           st.storeName.toLowerCase().includes(q) ||
           st.storeCode.toLowerCase().includes(q) ||
           st.marketplaces.some((m) => m.channel.toLowerCase().includes(q))
@@ -1407,7 +1402,6 @@ function MobileStoreSheetTrigger({
     if (c.includes("LAZADA")) return "bg-indigo-50 text-indigo-700 border-indigo-200/70";
     return "bg-sky-50 text-sky-700 border-sky-200/70";
   };
-
   return (
     <>
       {variant === "dock" ? (
@@ -1687,8 +1681,7 @@ function MobileStoreSheetTrigger({
                         const channels = Array.from(
                           new Set(st.marketplaces.map((m) => m.channel).filter(Boolean)),
                         ).slice(0, 3);
-
-                        return (
+  return (
                           <button
                             key={st.id}
                             type="button"
@@ -1789,7 +1782,6 @@ function MobileBottomDock({ pathname }: { pathname: string }) {
   const is30d = dateRange === "LAST_30_DAYS";
   const isMonth = dateRange === currentMonthValue;
   const isCustomOrOther = !isToday && !is7d && !is30d && !isMonth;
-
   return (
     <nav
       aria-label="Menu filter periode & dashboard mobile"
@@ -1922,7 +1914,7 @@ function MobileBottomDock({ pathname }: { pathname: string }) {
             className="min-w-0 flex-1"
             renderTrigger={({ open, toggle }) => {
               const active = open || isCustomOrOther;
-              return (
+  return (
                 <button
                   type="button"
                   aria-haspopup="dialog"

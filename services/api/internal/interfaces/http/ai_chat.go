@@ -48,7 +48,9 @@ func (h *aiHandlers) chatAI(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if key := strings.TrimSpace(os.Getenv("GEMINI_API_KEY")); key != "" {
-		if resp, err := h.runGeminiChat(r, p.MerchantID, key, req); err == nil {
+		gCtx, cancel := context.WithTimeout(r.Context(), 22*time.Second)
+		defer cancel()
+		if resp, err := h.runGeminiChat(r.WithContext(gCtx), p.MerchantID, key, req); err == nil {
 			writeJSON(w, http.StatusOK, resp)
 			return
 		}
@@ -137,7 +139,97 @@ func (h *aiHandlers) executeToolByName(r *http.Request, merchantID, name string,
 		q.Set("limit", fmt.Sprintf("%d", numInt("limit", 100)))
 		return h.dispatchInternalGET(r, "/api/v1/returns", q)
 	case "list_purchase_orders":
-		return h.dispatchInternalGET(r, "/api/v1/purchase/orders", q)
+		raw, err := h.dispatchInternalGET(r, "/api/v1/purchase/orders", q)
+		if err != nil {
+			return "", err
+		}
+		return summarizePurchaseOrders(raw, str("store_id"))
+	case "get_sku_monthly_sales":
+		return h.querySKUMonthlySales(r.Context(), merchantID, str("query"), numInt("months", 6), str("store_id"))
+	case "get_top_variants":
+		return h.queryTopVariants(r.Context(), merchantID, str("query"), str("from"), str("to"), numInt("months", 6), str("store_id"), numInt("limit", 15))
+	case "list_orders":
+		if f := str("from"); f != "" {
+			q.Set("from", f)
+		}
+		if t := str("to"); t != "" {
+			q.Set("to", t)
+		}
+		if s := str("status"); s != "" {
+			q.Set("status", s)
+		}
+		if s := str("store_id"); s != "" {
+			q.Set("store_id", s)
+		}
+		if s := str("search"); s != "" {
+			q.Set("search", s)
+		}
+		q.Set("limit", fmt.Sprintf("%d", numInt("limit", 50)))
+		return h.dispatchInternalGET(r, "/api/v1/orders", q)
+	case "get_sync_dashboard":
+		return h.dispatchInternalGET(r, "/api/v1/sync-hub/dashboard", q)
+	case "get_inventory_balances":
+		if s := str("search"); s != "" {
+			q.Set("search", s)
+		}
+		q.Set("limit", fmt.Sprintf("%d", numInt("limit", 100)))
+		return h.dispatchInternalGET(r, "/api/v1/inventory/balances", q)
+	case "get_inventory_sync_kilat":
+		q.Set("limit", fmt.Sprintf("%d", numInt("limit", 100)))
+		return h.dispatchInternalGET(r, "/api/v1/sync-hub/inventory", q)
+	case "list_suppliers":
+		return h.dispatchInternalGET(r, "/api/v1/purchase/suppliers", q)
+	case "list_replenishment_requests":
+		if s := str("status"); s != "" {
+			q.Set("status", s)
+		}
+		if s := str("store_id"); s != "" {
+			q.Set("store_id", s)
+		}
+		return h.dispatchInternalGET(r, "/api/v1/demand/replenishments", q)
+	case "get_product_trends":
+		if p := str("period"); p != "" {
+			q.Set("period", p)
+		} else {
+			q.Set("period", "30d")
+		}
+		if s := str("store_id"); s != "" {
+			q.Set("store_id", s)
+		}
+		return h.dispatchInternalGET(r, "/api/v1/insight/product-trends", q)
+	case "get_order_performance":
+		if f := str("from"); f != "" {
+			q.Set("from", f)
+		}
+		if t := str("to"); t != "" {
+			q.Set("to", t)
+		}
+		if s := str("store_id"); s != "" {
+			q.Set("store_id", s)
+		}
+		return h.dispatchInternalGET(r, "/api/v1/insight/order-performance", q)
+	case "get_heatmap_overview":
+		if s := str("store_id"); s != "" {
+			q.Set("store_id", s)
+		}
+		return h.dispatchInternalGET(r, "/api/v1/insight/heatmap/overview", q)
+	case "get_ads_campaigns":
+		q.Set("days", fmt.Sprintf("%d", numInt("days", 30)))
+		return h.dispatchInternalGET(r, "/api/v1/growth/campaigns", q)
+	case "get_growth_rules":
+		return h.dispatchInternalGET(r, "/api/v1/growth/rules", q)
+	case "list_settlements":
+		if f := str("from"); f != "" {
+			q.Set("from", f)
+		}
+		if t := str("to"); t != "" {
+			q.Set("to", t)
+		}
+		if s := str("store_id"); s != "" {
+			q.Set("store_id", s)
+		}
+		q.Set("limit", fmt.Sprintf("%d", numInt("limit", 50)))
+		return h.dispatchInternalGET(r, "/api/v1/finance/settlements", q)
 	default:
 		return "", fmt.Errorf("unknown tool: %s", name)
 	}
@@ -541,7 +633,7 @@ func (h *aiHandlers) runBuiltinCopilot(r *http.Request, merchantID, msg, storeID
 			var poRes struct {
 				Items []struct {
 					Status      string  `json:"status"`
-					TotalAmount float64 `json:"total_amount"`
+					TotalAmount float64 `json:"totalAmount"`
 				} `json:"items"`
 			}
 			if json.Unmarshal([]byte(raw), &poRes) == nil {
@@ -588,6 +680,239 @@ func (h *aiHandlers) runBuiltinCopilot(r *http.Request, merchantID, msg, storeID
 		ToolsUsed:  toolsUsed,
 		RAGSources: ragSources,
 	}
+}
+
+func (h *aiHandlers) querySKUMonthlySales(ctx context.Context, merchantID, query string, months int, storeID string) (string, error) {
+	if months <= 0 || months > 12 {
+		months = 6
+	}
+	q := strings.TrimSpace(query)
+	if q == "" {
+		return "", fmt.Errorf("query is required")
+	}
+	rows, err := h.rag.Pool().Query(ctx, `
+		SELECT
+			to_char(o.order_date AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM') AS ym,
+			COALESCE(pv.sku, oi.internal_sku, oi.external_sku, '-') AS variant_sku,
+			COALESCE(NULLIF(pv.variant_name, ''), pv.attributes->>'variation', NULLIF(oi.variation_name, ''), 'Default') AS variant_name,
+			COALESCE(p.name, oi.product_name) AS product_name,
+			SUM(oi.quantity)::bigint AS qty,
+			ROUND(SUM(oi.deal_price * oi.quantity))::bigint AS sales,
+			COUNT(DISTINCT o.id)::bigint AS orders
+		FROM order_items oi
+		JOIN orders o ON o.id = oi.order_id AND o.merchant_id = oi.merchant_id
+		LEFT JOIN product_variants pv ON pv.id = oi.variant_id AND pv.merchant_id = oi.merchant_id
+		LEFT JOIN products p ON p.id = COALESCE(pv.product_id, oi.product_id) AND p.merchant_id = oi.merchant_id
+		WHERE oi.merchant_id = $1::uuid
+		  AND o.order_status NOT IN ('CANCELLED', 'IN_CANCEL', 'UNPAID')
+		  AND o.order_date >= (date_trunc('month', now() AT TIME ZONE 'Asia/Jakarta') - ($2 || ' months')::interval) AT TIME ZONE 'Asia/Jakarta'
+		  AND ($3 = '' OR $3 = 'ALL' OR o.seller_store_id = NULLIF($3, '')::uuid)
+		  AND (
+			COALESCE(pv.sku, '') ILIKE '%' || $4 || '%'
+			OR COALESCE(pv.variant_name, '') ILIKE '%' || $4 || '%'
+			OR COALESCE(pv.attributes->>'variation', '') ILIKE '%' || $4 || '%'
+			OR COALESCE(oi.variation_name, '') ILIKE '%' || $4 || '%'
+			OR COALESCE(p.internal_sku, '') ILIKE '%' || $4 || '%'
+			OR COALESCE(p.name, oi.product_name, '') ILIKE '%' || $4 || '%'
+		  )
+		GROUP BY 1, 2, 3, 4
+		ORDER BY qty DESC, ym DESC
+		LIMIT 40`, merchantID, months, storeID, q)
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+
+	type rowItem struct {
+		Month       string `json:"month"`
+		VariantSKU  string `json:"variant_sku"`
+		VariantName string `json:"variant_name"`
+		ProductName string `json:"product_name"`
+		Qty         int64  `json:"qty"`
+		Sales       int64  `json:"sales"`
+		Orders      int64  `json:"orders"`
+	}
+	out := []rowItem{}
+	for rows.Next() {
+		var it rowItem
+		if err := rows.Scan(&it.Month, &it.VariantSKU, &it.VariantName, &it.ProductName, &it.Qty, &it.Sales, &it.Orders); err != nil {
+			return "", err
+		}
+		out = append(out, it)
+	}
+	if err := rows.Err(); err != nil {
+		return "", err
+	}
+	b, _ := json.Marshal(map[string]any{"query": q, "months": months, "items": out, "count": len(out)})
+	return string(b), nil
+}
+
+func (h *aiHandlers) queryTopVariants(ctx context.Context, merchantID, query, from, to string, months int, storeID string, limit int) (string, error) {
+	if months <= 0 || months > 12 {
+		months = 6
+	}
+	if limit <= 0 || limit > 50 {
+		limit = 15
+	}
+	q := strings.TrimSpace(query)
+	rows, err := h.rag.Pool().Query(ctx, `
+		WITH stock AS (
+			SELECT variant_id, SUM(GREATEST(on_hand - reserved - quarantined - locked, 0))::bigint AS avail
+			FROM sentrix.inventory_balances
+			WHERE merchant_id = $1::uuid
+			GROUP BY variant_id
+		)
+		SELECT
+			COALESCE(p.internal_sku, '-') AS parent_sku,
+			COALESCE(p.name, oi.product_name) AS product_name,
+			COALESCE(pv.sku, oi.internal_sku, oi.external_sku, '-') AS variant_sku,
+			COALESCE(NULLIF(pv.variant_name, ''), pv.attributes->>'variation', NULLIF(oi.variation_name, ''), 'Default') AS variant_name,
+			COALESCE(MAX(st.avail), 0)::bigint AS avail_stock,
+			SUM(oi.quantity)::bigint AS total_qty,
+			ROUND(SUM(oi.deal_price * oi.quantity))::bigint AS total_sales,
+			COUNT(DISTINCT o.id)::bigint AS total_orders
+		FROM order_items oi
+		JOIN orders o ON o.id = oi.order_id AND o.merchant_id = oi.merchant_id
+		LEFT JOIN product_variants pv ON pv.id = oi.variant_id AND pv.merchant_id = oi.merchant_id
+		LEFT JOIN products p ON p.id = COALESCE(pv.product_id, oi.product_id) AND p.merchant_id = oi.merchant_id
+		LEFT JOIN stock st ON st.variant_id = oi.variant_id
+		WHERE oi.merchant_id = $1::uuid
+		  AND o.order_status NOT IN ('CANCELLED', 'IN_CANCEL', 'UNPAID')
+		  AND (
+			($2 <> '' AND $3 <> '' AND o.order_date >= ($2 || ' 00:00:00+07')::timestamptz AND o.order_date < (($3::date + 1)::text || ' 00:00:00+07')::timestamptz)
+			OR (($2 = '' OR $3 = '') AND o.order_date >= (date_trunc('month', now() AT TIME ZONE 'Asia/Jakarta') - ($4 || ' months')::interval) AT TIME ZONE 'Asia/Jakarta')
+		  )
+		  AND ($5 = '' OR $5 = 'ALL' OR o.seller_store_id = NULLIF($5, '')::uuid)
+		  AND ($6 = '' OR COALESCE(p.name, oi.product_name, '') ILIKE '%' || $6 || '%' OR COALESCE(pv.sku, '') ILIKE '%' || $6 || '%' OR COALESCE(pv.variant_name, oi.variation_name, '') ILIKE '%' || $6 || '%' OR COALESCE(p.internal_sku, '') ILIKE '%' || $6 || '%')
+		GROUP BY 1, 2, 3, 4
+		ORDER BY total_qty DESC, total_sales DESC
+		LIMIT $7`, merchantID, from, to, months, storeID, q, limit)
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+
+	type topVar struct {
+		ParentSKU   string `json:"parent_sku"`
+		ProductName string `json:"product_name"`
+		VariantSKU  string `json:"variant_sku"`
+		VariantName string `json:"variant_name"`
+		AvailStock  int64  `json:"avail_stock"`
+		TotalQty    int64  `json:"total_qty"`
+		TotalSales  int64  `json:"total_sales"`
+		TotalOrders int64  `json:"total_orders"`
+	}
+	out := []topVar{}
+	for rows.Next() {
+		var it topVar
+		if err := rows.Scan(&it.ParentSKU, &it.ProductName, &it.VariantSKU, &it.VariantName, &it.AvailStock, &it.TotalQty, &it.TotalSales, &it.TotalOrders); err != nil {
+			return "", err
+		}
+		out = append(out, it)
+	}
+	if err := rows.Err(); err != nil {
+		return "", err
+	}
+	b, _ := json.Marshal(map[string]any{"query": q, "from": from, "to": to, "months": months, "items": out, "count": len(out)})
+	return string(b), nil
+}
+
+func summarizePurchaseOrders(raw, storeID string) (string, error) {
+	var src struct {
+		Items []struct {
+			ID                   string  `json:"id"`
+			PONumber             string  `json:"poNumber"`
+			StoreID              string  `json:"storeId"`
+			StoreCode            string  `json:"storeCode"`
+			StoreName            string  `json:"storeName"`
+			SupplierName         string  `json:"supplierName"`
+			WarehouseCode        string  `json:"warehouseCode"`
+			Status               string  `json:"status"`
+			OrderDate            string  `json:"orderDate"`
+			ExpectedDeliveryDate string  `json:"expectedDeliveryDate"`
+			TotalAmount          float64 `json:"totalAmount"`
+			Items                []struct {
+				OrderedQty int `json:"orderedQty"`
+			} `json:"items"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal([]byte(raw), &src); err != nil {
+		return raw, nil
+	}
+
+	type compactPO struct {
+		PONumber             string `json:"po_number"`
+		Status               string `json:"status"`
+		StoreCode            string `json:"store_code,omitempty"`
+		StoreName            string `json:"store_name,omitempty"`
+		SupplierName         string `json:"supplier_name"`
+		WarehouseCode        string `json:"warehouse_code"`
+		OrderDate            string `json:"order_date"`
+		ExpectedDeliveryDate string `json:"expected_delivery_date"`
+		TotalAmount          int64  `json:"total_amount"`
+		ItemCount            int    `json:"item_count"`
+		TotalQty             int    `json:"total_qty"`
+	}
+	type statusAgg struct {
+		Count       int   `json:"count"`
+		TotalAmount int64 `json:"total_amount"`
+	}
+
+	byStatus := map[string]*statusAgg{}
+	var items []compactPO
+	var activeNonCancelledCount, inProgressCount int
+	var activeNonCancelledTotal, inProgressTotal int64
+
+	for _, po := range src.Items {
+		if storeID != "" && storeID != "ALL" && po.StoreID != "" && po.StoreID != storeID {
+			continue
+		}
+		qtySum := 0
+		for _, it := range po.Items {
+			qtySum += it.OrderedQty
+		}
+		amt := int64(po.TotalAmount)
+		agg := byStatus[po.Status]
+		if agg == nil {
+			agg = &statusAgg{}
+			byStatus[po.Status] = agg
+		}
+		agg.Count++
+		agg.TotalAmount += amt
+
+		if po.Status != "CANCELLED" {
+			activeNonCancelledCount++
+			activeNonCancelledTotal += amt
+			if po.Status != "COMPLETED" {
+				inProgressCount++
+				inProgressTotal += amt
+			}
+		}
+		items = append(items, compactPO{
+			PONumber:             po.PONumber,
+			Status:               po.Status,
+			StoreCode:            po.StoreCode,
+			StoreName:            po.StoreName,
+			SupplierName:         po.SupplierName,
+			WarehouseCode:        po.WarehouseCode,
+			OrderDate:            po.OrderDate,
+			ExpectedDeliveryDate: po.ExpectedDeliveryDate,
+			TotalAmount:          amt,
+			ItemCount:            len(po.Items),
+			TotalQty:             qtySum,
+		})
+	}
+
+	b, _ := json.Marshal(map[string]any{
+		"total_po_count":             len(items),
+		"active_non_cancelled_count": activeNonCancelledCount,
+		"active_non_cancelled_total": activeNonCancelledTotal,
+		"in_progress_count":          inProgressCount,
+		"in_progress_total":          inProgressTotal,
+		"totals_by_status":           byStatus,
+		"items":                      items,
+	})
+	return string(b), nil
 }
 
 func fmtID(n int64) string {

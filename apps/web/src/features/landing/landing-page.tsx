@@ -1,3 +1,5 @@
+"use client";
+
 import {
   ArrowRight,
   Check,
@@ -16,6 +18,7 @@ import {
 import Link from "next/link";
 import { PRODUCTS, ProductTile, ProvioAppIcon, ProvioWordmark } from "@/components/brand/provio";
 import { LoopaBadge, ShopeeBadge } from "@/components/ui/marketplace-icons";
+import { LanguageSwitcher, useLocale } from "@/lib/i18n/locale-context";
 import { cn } from "@/lib/utils/format";
 
 // Copy for the landing page. Every capability listed here exists in the product today.
@@ -190,41 +193,89 @@ function ProductWindow() {
 }
 
 export function LandingPage({ signedIn }: { signedIn: boolean }) {
+  const { locale, t } = useLocale();
+  const isEN = locale === "en";
   const primary = signedIn
-    ? { href: "/dashboard", label: "Buka Dashboard" }
-    : { href: "/login", label: "Masuk ke PROViO" };
+    ? { href: "/dashboard", label: t("Buka Dashboard", "Open Dashboard") }
+    : { href: "/login", label: t("Masuk ke PROViO", "Sign In to PROViO") };
   const year = new Date().getFullYear();
+
+  const navItems = isEN
+    ? [
+        { href: "#produk", label: "Products" },
+        { href: "#alur", label: "Workflow" },
+        { href: "#integrasi", label: "Integrations" },
+        { href: "#keamanan", label: "Security" },
+      ]
+    : NAV;
+
+  const steps = isEN
+    ? [
+        {
+          icon: Link2,
+          title: "Connect channels",
+          body: "Link your Shopee and Loopa stores. Catalogs, stock, and orders sync automatically.",
+        },
+        {
+          icon: Warehouse,
+          title: "Centralize inventory",
+          body: "Every stock receipt, deduction, and sale is recorded in an immutable ledger.",
+        },
+        {
+          icon: RefreshCw,
+          title: "Auto-sync stock",
+          body: "Stock updates are pushed to all marketplaces without manual re-entry per store.",
+        },
+        {
+          icon: LayoutDashboard,
+          title: "Track performance",
+          body: "Monitor net profit, margins, ads, and performance per order, product, and channel.",
+        },
+      ]
+    : STEPS;
+
+  const securityItems = isEN
+    ? [
+        { icon: ScrollText, title: "Append-only ledger", body: "Stock movements cannot be edited or deleted, only corrected with new entries." },
+        { icon: UserCheck, title: "Role-based access control", body: "Each user only views and modifies modules permitted by their role." },
+        { icon: FileLock2, title: "Audit log", body: "Every critical change is logged with actor identity and timestamp." },
+        { icon: ShieldCheck, title: "Dual control", body: "Purchase Orders must be approved by someone other than the creator." },
+        { icon: Lock, title: "Encrypted credentials", body: "Marketplace tokens are stored with AES-256-GCM encryption." },
+        { icon: KeyRound, title: "Sign in with Google", body: "Single sign-on using your organization's Google account." },
+      ]
+    : SECURITY;
 
   return (
     <div className="mac-wallpaper min-h-screen overflow-x-clip text-[#1D1D1F]">
       {/* Navigation */}
       <header className="sticky top-0 z-40 border-b border-black/[0.06] bg-white/60 backdrop-blur-2xl backdrop-saturate-150">
-        <nav className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6" aria-label="Navigasi utama">
-          <Link href="/" className="flex items-center gap-2" aria-label="PROViO, beranda">
+        <nav className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6" aria-label={t("Navigasi utama", "Main navigation")}>
+          <Link href="/" className="flex items-center gap-2" aria-label="PROViO">
             <ProvioAppIcon className="h-7 w-7 drop-shadow-none" priority />
             <ProvioWordmark className="w-[92px]" />
           </Link>
           <div className="hidden items-center gap-7 text-[14px] font-medium text-black/60 md:flex">
-            {NAV.map((n) => (
+            {navItems.map((n) => (
               <a key={n.href} href={n.href} className="transition hover:text-[#1D1D1F]">
                 {n.label}
               </a>
             ))}
           </div>
           <div className="flex items-center gap-2">
+            <LanguageSwitcher />
             {!signedIn && (
               <Link
                 href="/register"
                 className="hidden h-9 items-center rounded-lg px-3 text-[14px] font-semibold text-[#1D1D1F] transition hover:bg-black/[0.05] sm:inline-flex"
               >
-                Daftar
+                {t("Daftar", "Sign Up")}
               </Link>
             )}
             <Link
               href={primary.href}
               className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#007AFF] px-3.5 text-[14px] font-semibold text-white shadow-xs transition hover:bg-[#0070EB]"
             >
-              {signedIn ? "Buka Dashboard" : "Masuk"}
+              {signedIn ? t("Buka Dashboard", "Open Dashboard") : t("Masuk", "Sign In")}
               <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
@@ -240,15 +291,29 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
               PROVIO Business Solutions
             </p>
             <h1 className="mt-5 text-[38px] leading-[1.06] font-bold tracking-[-0.035em] text-[#1D1D1F] sm:text-[52px] lg:text-[58px]">
-              Kendalikan operasional, pengadaan, dan analitik bisnis dalam{" "}
-              <span className="bg-gradient-to-r from-[#007AFF] via-[#5856D6] to-[#AF52DE] bg-clip-text text-transparent">
-                satu platform
-              </span>
-              .
+              {isEN ? (
+                <>
+                  Control operations, procurement, and business analytics in{" "}
+                  <span className="bg-gradient-to-r from-[#007AFF] via-[#5856D6] to-[#AF52DE] bg-clip-text text-transparent">
+                    one platform
+                  </span>
+                  .
+                </>
+              ) : (
+                <>
+                  Kendalikan operasional, pengadaan, dan analitik bisnis dalam{" "}
+                  <span className="bg-gradient-to-r from-[#007AFF] via-[#5856D6] to-[#AF52DE] bg-clip-text text-transparent">
+                    satu platform
+                  </span>
+                  .
+                </>
+              )}
             </h1>
             <p className="mx-auto mt-5 max-w-xl text-[16px] leading-relaxed text-[#6E6E73] sm:text-[18px] lg:mx-0">
-              PROViO menyatukan stok, pesanan, pembelian, dan profit dari semua channel penjualan Anda: tersinkron
-              otomatis, tercatat rapi, dan siap diaudit.
+              {t(
+                "PROViO menyatukan stok, pesanan, pembelian, dan profit dari semua channel penjualan Anda: tersinkron otomatis, tercatat rapi, dan siap diaudit.",
+                "PROViO unifies inventory, orders, purchasing, and profit across all your sales channels: auto-synced, cleanly recorded, and audit-ready.",
+              )}
             </p>
             <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row lg:justify-start">
               <PrimaryLink href={primary.href} className="w-full sm:w-auto">
@@ -256,10 +321,12 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
                 <ArrowRight className="h-4 w-4" />
               </PrimaryLink>
               <SecondaryLink href="#produk" className="w-full sm:w-auto">
-                Jelajahi Produk
+                {t("Jelajahi Produk", "Explore Products")}
               </SecondaryLink>
             </div>
-            <p className="mt-6 text-[13px] text-black/45">Business Technology Platform · Terhubung dengan Shopee dan Loopa</p>
+            <p className="mt-6 text-[13px] text-black/45">
+              {t("Business Technology Platform · Terhubung dengan Shopee dan Loopa", "Business Technology Platform · Connected with Shopee and Loopa")}
+            </p>
           </div>
           <div className="mx-auto w-full max-w-[560px] pb-6">
             <ProductWindow />
@@ -270,8 +337,11 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
         <section id="produk" className="scroll-mt-20 px-4 py-20 sm:px-6">
           <SectionHeading
             eyebrow="Product Ecosystem"
-            title={`Satu ekosistem, ${PRODUCT_COUNT} produk`}
-            body="Setiap produk fokus pada satu bagian bisnis Anda, dan semuanya berbagi data yang sama."
+            title={isEN ? `One ecosystem, ${PRODUCTS.length} products` : `Satu ekosistem, ${PRODUCT_COUNT} produk`}
+            body={t(
+              "Setiap produk fokus pada satu bagian bisnis Anda, dan semuanya berbagi data yang sama.",
+              "Each product focuses on one part of your business, and all share the exact same data.",
+            )}
           />
           <div className="mx-auto mt-12 grid max-w-6xl gap-5 md:grid-cols-2 lg:grid-cols-3">
             {PRODUCTS.map((p) => (
@@ -300,12 +370,15 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
         {/* How it works */}
         <section id="alur" className="scroll-mt-20 px-4 py-20 sm:px-6">
           <SectionHeading
-            eyebrow="Alur Kerja"
-            title="Dari pesanan masuk hingga laporan profit"
-            body="Data mengalir otomatis antar channel dan modul, sehingga tim fokus pada keputusan, bukan input ulang."
+            eyebrow={t("Alur Kerja", "Workflow")}
+            title={t("Dari pesanan masuk hingga laporan profit", "From incoming orders to profit reports")}
+            body={t(
+              "Data mengalir otomatis antar channel dan modul, sehingga tim fokus pada keputusan, bukan input ulang.",
+              "Data flows automatically across channels and modules so your team focuses on decisions, not manual entry.",
+            )}
           />
           <ol className="mx-auto mt-12 grid max-w-6xl gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {STEPS.map((step, i) => {
+            {steps.map((step, i) => {
               const Icon = step.icon;
               return (
                 <li key={step.title} className={cn(glassCard, "relative p-5")}>
@@ -327,13 +400,15 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
         <section id="integrasi" className="scroll-mt-20 px-4 py-20 sm:px-6">
           <div className={cn(glassCard, "mx-auto grid max-w-6xl items-center gap-8 p-8 sm:p-10 lg:grid-cols-[1fr_auto]")}>
             <div>
-              <p className="text-[12px] font-semibold tracking-[0.16em] text-[#007AFF] uppercase">Integrasi</p>
+              <p className="text-[12px] font-semibold tracking-[0.16em] text-[#007AFF] uppercase">{t("Integrasi", "Integrations")}</p>
               <h2 className="mt-2 text-[26px] leading-tight font-bold tracking-[-0.025em] sm:text-[32px]">
-                Terhubung langsung dengan marketplace Anda
+                {t("Terhubung langsung dengan marketplace Anda", "Directly connected to your marketplaces")}
               </h2>
               <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-[#6E6E73]">
-                Integrasi resmi Shopee Open Platform dan Loopa Marketplace untuk katalog, stok, pesanan, dan rincian
-                penghasilan, dengan kredensial yang tersimpan terenkripsi.
+                {t(
+                  "Integrasi resmi Shopee Open Platform dan Loopa Marketplace untuk katalog, stok, pesanan, dan rincian penghasilan, dengan kredensial yang tersimpan terenkripsi.",
+                  "Official Shopee Open Platform and Loopa Marketplace integrations for catalogs, stock, orders, and settlement breakdowns with encrypted credentials.",
+                )}
               </p>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-4">
@@ -349,7 +424,7 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
                   <p className="mt-3 text-[15px] font-semibold">{name}</p>
                   <p className="mt-1 inline-flex items-center gap-1 text-[12px] font-medium text-[#34C759]">
                     <span className="h-1.5 w-1.5 rounded-full bg-[#34C759]" />
-                    Integrasi tersedia
+                    {t("Integrasi tersedia", "Available")}
                   </p>
                 </div>
               ))}
@@ -360,12 +435,15 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
         {/* Security */}
         <section id="keamanan" className="scroll-mt-20 px-4 py-20 sm:px-6">
           <SectionHeading
-            eyebrow="Keamanan & Kontrol"
-            title="Dirancang untuk data yang harus bisa dipertanggungjawabkan"
-            body="Setiap angka stok dan setiap keputusan pembelian dapat ditelusuri kembali ke sumbernya."
+            eyebrow={t("Keamanan & Kontrol", "Security & Control")}
+            title={t("Dirancang untuk data yang harus bisa dipertanggungjawabkan", "Built for accountable business data")}
+            body={t(
+              "Setiap angka stok dan setiap keputusan pembelian dapat ditelusuri kembali ke sumbernya.",
+              "Every stock figure and every purchasing decision can be traced back to its source.",
+            )}
           />
           <div className="mx-auto mt-12 grid max-w-6xl gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {SECURITY.map((item) => {
+            {securityItems.map((item) => {
               const Icon = item.icon;
               return (
                 <div key={item.title} className={cn(glassCard, "flex gap-4 p-5")}>
@@ -388,10 +466,13 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
             <div className="pointer-events-none absolute -top-24 -right-16 h-64 w-64 rounded-full bg-white/15 blur-3xl" />
             <div className="pointer-events-none absolute -bottom-24 -left-16 h-64 w-64 rounded-full bg-white/10 blur-3xl" />
             <h2 className="relative text-[28px] leading-tight font-bold tracking-[-0.025em] sm:text-[38px]">
-              Siap menyatukan operasional bisnis Anda?
+              {t("Siap menyatukan operasional bisnis Anda?", "Ready to unify your business operations?")}
             </h2>
             <p className="relative mx-auto mt-3 max-w-xl text-[15px] text-white/80 sm:text-[17px]">
-              Masuk dengan akun Anda atau daftar menggunakan Google untuk mulai memakai PROViO.
+              {t(
+                "Masuk dengan akun Anda atau daftar menggunakan Google untuk mulai memakai PROViO.",
+                "Sign in with your account or register with Google to start using PROViO.",
+              )}
             </p>
             <div className="relative mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
               <Link
@@ -406,7 +487,7 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
                   href="/register"
                   className="inline-flex h-11 w-full items-center justify-center rounded-xl border border-white/40 bg-white/10 px-6 text-[15px] font-semibold text-white backdrop-blur transition hover:bg-white/20 sm:w-auto"
                 >
-                  Daftar dengan Google
+                  {t("Daftar dengan Google", "Sign up with Google")}
                 </Link>
               )}
             </div>
@@ -423,13 +504,13 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
             </span>
           </div>
           <div className="flex items-center gap-5">
-            {NAV.map((n) => (
+            {navItems.map((n) => (
               <a key={n.href} href={n.href} className="hover:text-[#1D1D1F]">
                 {n.label}
               </a>
             ))}
             <Link href="/login" className="font-semibold text-[#007AFF] hover:underline">
-              Masuk
+              {t("Masuk", "Sign In")}
             </Link>
           </div>
         </div>

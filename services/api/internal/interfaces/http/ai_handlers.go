@@ -178,8 +178,165 @@ func mcpToolDefs() []map[string]any {
 		},
 		{
 			"name":        "list_purchase_orders",
-			"description": "List Purchase Orders with status, supplier, store, and total amount.",
+			"description": "List Purchase Orders with status, supplier, store, totals_by_status, and active_non_cancelled total.",
+			"inputSchema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"store_id": map[string]any{"type": "string", "description": "Optional seller store UUID"},
+				},
+			},
+		},
+		{
+			"name":        "get_sku_monthly_sales",
+			"description": "Fast monthly sales breakdown (qty, revenue, orders) for any SKU, product name, or variant name (e.g. '01 Hitam', 'SKU-DASIXO4BZP') across the last N months. ALWAYS use this first when asked which month a product or variant sold the most.",
+			"inputSchema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"query":    map[string]any{"type": "string", "description": "SKU, product name, or variant name (e.g. '01 Hitam')"},
+					"months":   map[string]any{"type": "integer", "description": "Number of months back to check (default 6, max 12)"},
+					"store_id": map[string]any{"type": "string", "description": "Optional seller store UUID"},
+				},
+				"required": []string{"query"},
+			},
+		},
+		{
+			"name":        "get_top_variants",
+			"description": "Get best-selling product variants ranked by total units sold (qty) and revenue over a date range or the last N months. ALWAYS use this when asked for best-selling / top variants.",
+			"inputSchema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"query":    map[string]any{"type": "string", "description": "Optional keyword filter on product name, SKU, or variant name"},
+					"from":     map[string]any{"type": "string", "description": "Optional start date YYYY-MM-DD"},
+					"to":       map[string]any{"type": "string", "description": "Optional end date YYYY-MM-DD"},
+					"months":   map[string]any{"type": "integer", "description": "Months back if from/to omitted (default 6)"},
+					"store_id": map[string]any{"type": "string", "description": "Optional seller store UUID"},
+					"limit":    map[string]any{"type": "integer", "description": "Max variants (default 15)"},
+				},
+			},
+		},
+		// --- COMMERCE ---
+		{
+			"name":        "list_orders",
+			"description": "Commerce: List marketplace & unified orders with status, store, buyer amount, and order date.",
+			"inputSchema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"from":     map[string]any{"type": "string", "description": "Start date YYYY-MM-DD"},
+					"to":       map[string]any{"type": "string", "description": "End date YYYY-MM-DD"},
+					"status":   map[string]any{"type": "string", "description": "Optional order status (COMPLETED, SHIPPED, CANCELLED, etc.)"},
+					"store_id": map[string]any{"type": "string"},
+					"search":   map[string]any{"type": "string", "description": "Order SN or SKU"},
+					"limit":    map[string]any{"type": "integer", "description": "Max rows (default 50)"},
+				},
+			},
+		},
+		{
+			"name":        "get_sync_dashboard",
+			"description": "Commerce / SyncHub: Get marketplace product & inventory sync dashboard summary and recent sync status.",
 			"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}},
+		},
+		// --- INVENTORY ---
+		{
+			"name":        "get_inventory_balances",
+			"description": "Inventory: Get warehouse stock balances (on_hand, reserved, available, damaged, incoming) per SKU variant.",
+			"inputSchema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"search": map[string]any{"type": "string", "description": "Optional SKU or product name"},
+					"limit":  map[string]any{"type": "integer", "description": "Max rows (default 100)"},
+				},
+			},
+		},
+		{
+			"name":        "get_inventory_sync_kilat",
+			"description": "Inventory / Shopee Kilat: Get channel inventory sync status including Pengiriman Kilat (shopee_warehouse_stock) per store.",
+			"inputSchema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"limit": map[string]any{"type": "integer", "description": "Max rows (default 100)"},
+				},
+			},
+		},
+		// --- PROCURE ---
+		{
+			"name":        "list_suppliers",
+			"description": "Procure: List suppliers with contact info and payment terms.",
+			"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}},
+		},
+		{
+			"name":        "list_replenishment_requests",
+			"description": "Procure: List Demand Engine replenishment requests sent to Procurement (PENDING_PROCURE_REVIEW, CONVERTED_TO_PO, REJECTED).",
+			"inputSchema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"status":   map[string]any{"type": "string", "description": "PENDING_PROCURE_REVIEW, CONVERTED_TO_PO, or REJECTED"},
+					"store_id": map[string]any{"type": "string"},
+				},
+			},
+		},
+		// --- INSIGHT ---
+		{
+			"name":        "get_product_trends",
+			"description": "Insight: Get product trends, velocity changes, lost sales due to stockout, and replenishment priority.",
+			"inputSchema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"period":   map[string]any{"type": "string", "description": "Period e.g. 7d, 30d, 90d (default 30d)"},
+					"store_id": map[string]any{"type": "string"},
+				},
+			},
+		},
+		{
+			"name":        "get_order_performance",
+			"description": "Insight: Get order performance metrics (completion rate, cancellation rate, shipping SLA, daily trends).",
+			"inputSchema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"from":     map[string]any{"type": "string", "description": "Start date YYYY-MM-DD"},
+					"to":       map[string]any{"type": "string", "description": "End date YYYY-MM-DD"},
+					"store_id": map[string]any{"type": "string"},
+				},
+			},
+		},
+		{
+			"name":        "get_heatmap_overview",
+			"description": "Insight: Get geographic sales heatmap overview across provinces/cities.",
+			"inputSchema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"store_id": map[string]any{"type": "string"},
+				},
+			},
+		},
+		// --- GROWTH ---
+		{
+			"name":        "get_ads_campaigns",
+			"description": "Growth: Get Shopee Ads campaign performance (spend, impressions, clicks, orders, GMV, ROAS).",
+			"inputSchema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"days": map[string]any{"type": "integer", "description": "Lookback days (default 30)"},
+				},
+			},
+		},
+		{
+			"name":        "get_growth_rules",
+			"description": "Growth: List active ads & growth automation rules.",
+			"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}},
+		},
+		// --- FINANCE ---
+		{
+			"name":        "list_settlements",
+			"description": "Finance: List order-level settlement transactions (revenue, HPP, marketplace fees, escrow, net profit).",
+			"inputSchema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"from":     map[string]any{"type": "string", "description": "Start date YYYY-MM-DD"},
+					"to":       map[string]any{"type": "string", "description": "End date YYYY-MM-DD"},
+					"store_id": map[string]any{"type": "string"},
+					"limit":    map[string]any{"type": "integer", "description": "Max rows (default 50)"},
+				},
+			},
 		},
 	}
 }
@@ -239,91 +396,7 @@ func (h *aiHandlers) handleMCP(w http.ResponseWriter, r *http.Request) {
 			})
 			return
 		}
-		str := func(k string) string {
-			v, _ := params.Arguments[k].(string)
-			return strings.TrimSpace(v)
-		}
-		numInt := func(k string, def int) int {
-			if v, ok := params.Arguments[k].(float64); ok && v > 0 {
-				return int(v)
-			}
-			return def
-		}
-
-		var out string
-		var callErr error
-		q := url.Values{}
-		switch params.Name {
-		case "search_knowledge":
-			chunks, err := h.rag.Search(r.Context(), p.MerchantID, str("query"), str("source_type"), numInt("limit", 8))
-			if err != nil {
-				callErr = err
-			} else {
-				b, _ := json.Marshal(map[string]any{"items": chunks, "count": len(chunks)})
-				out = string(b)
-			}
-		case "sync_rag_catalog":
-			cnt, err := h.rag.SyncProductCatalog(r.Context(), p.MerchantID)
-			if err != nil {
-				callErr = err
-			} else {
-				out = fmt.Sprintf(`{"synced_products":%d}`, cnt)
-			}
-		case "get_profit_loss":
-			q.Set("from", str("from"))
-			q.Set("to", str("to"))
-			if s := str("store_id"); s != "" {
-				q.Set("store_id", s)
-			}
-			out, callErr = h.dispatchInternalGET(r, "/api/v1/finance/financial-overview", q)
-		case "get_product_profit_ranking":
-			q.Set("from", str("from"))
-			q.Set("to", str("to"))
-			if s := str("store_id"); s != "" {
-				q.Set("store_id", s)
-			}
-			out, callErr = h.dispatchInternalGET(r, "/api/v1/finance/product-costs", q)
-		case "get_demand_reorder_report":
-			if d := numInt("days", 0); d > 0 {
-				q.Set("days", strconv.Itoa(d))
-			}
-			if hDays := numInt("horizon_days", 0); hDays > 0 {
-				q.Set("horizon_days", strconv.Itoa(hDays))
-			}
-			if f := str("from"); f != "" {
-				q.Set("from", f)
-			}
-			if t := str("to"); t != "" {
-				q.Set("to", t)
-			}
-			if s := str("store_id"); s != "" {
-				q.Set("store_id", s)
-			}
-			if s := str("search"); s != "" {
-				q.Set("search", s)
-			}
-			out, callErr = h.dispatchInternalGET(r, "/api/v1/demand/report", q)
-		case "compare_sales_periods":
-			q.Set("from_a", str("from_a"))
-			q.Set("to_a", str("to_a"))
-			q.Set("from_b", str("from_b"))
-			q.Set("to_b", str("to_b"))
-			if s := str("store_id"); s != "" {
-				q.Set("store_id", s)
-			}
-			out, callErr = h.dispatchInternalGET(r, "/api/v1/growth/sales-analysis", q)
-		case "list_pending_returns":
-			if s := str("status"); s != "" {
-				q.Set("status", s)
-			}
-			q.Set("limit", strconv.Itoa(numInt("limit", 100)))
-			out, callErr = h.dispatchInternalGET(r, "/api/v1/returns", q)
-		case "list_purchase_orders":
-			out, callErr = h.dispatchInternalGET(r, "/api/v1/purchase/orders", q)
-		default:
-			callErr = fmt.Errorf("unknown tool: %s", params.Name)
-		}
-
+		out, callErr := h.executeToolByName(r, p.MerchantID, params.Name, params.Arguments)
 		isErr := callErr != nil
 		if callErr != nil {
 			out = callErr.Error()

@@ -4,6 +4,7 @@ import { Bot, Database, Loader2, Send, Sparkles, X } from "lucide-react";
 import { useState } from "react";
 import { api, errorMessage } from "@/lib/api/client";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
+import { useLocale } from "@/lib/i18n/locale-context";
 import { cn } from "@/lib/utils/format";
 
 type ChatMessage = {
@@ -96,8 +97,8 @@ function FormattedMessage({ content, isUser }: { content: string; isUser: boolea
 
 export function ProvioAIChat() {
   const { activeStore, selectedStoreScope } = useSellerStores();
+  const { locale: lang, setLocale: setLang } = useLocale();
   const [open, setOpen] = useState(false);
-  const [lang, setLang] = useState<"id" | "en">("id");
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [syncingRag, setSyncingRag] = useState(false);

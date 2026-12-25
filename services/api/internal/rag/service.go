@@ -56,6 +56,10 @@ func NewService(pool *pgxpool.Pool) *Service {
 	}
 }
 
+func (s *Service) Pool() *pgxpool.Pool {
+	return s.pool
+}
+
 // EnsureGlobalSeeds idempotently populates PROViO's built-in accounting, demand, and sync playbooks.
 func (s *Service) EnsureGlobalSeeds(ctx context.Context) error {
 	var seedErr error

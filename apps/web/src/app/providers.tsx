@@ -3,6 +3,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiError } from "@/lib/api/client";
+import { LocaleProvider } from "@/lib/i18n/locale-context";
 
 function createQueryClient() {
   return new QueryClient({
@@ -54,7 +55,11 @@ export function clearTenantBrowserCache() {
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [client] = useState(createQueryClient);
-  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  return (
+    <LocaleProvider>
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    </LocaleProvider>
+  );
 }
 
 /**
@@ -74,5 +79,9 @@ export function TenantScopedQueryBoundary({
 
 function TenantClientInstance({ children }: { children: React.ReactNode }) {
   const [client] = useState(createQueryClient);
-  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  return (
+    <LocaleProvider>
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    </LocaleProvider>
+  );
 }
