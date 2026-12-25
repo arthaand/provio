@@ -907,6 +907,11 @@ export function InventorySyncView() {
                               <span>
                                 Alloc:{r.channel_allocation?.[ch] ?? r.available_stock} · Synced:
                                 {r.last_synced_stock?.[ch] ?? r.channel_reported?.[ch] ?? 0}
+                                {(r.shopee_warehouse_stock?.[ch] ?? 0) > 0 && (
+                                  <span className="ml-1 font-semibold text-[#0369A1]">
+                                    · Kilat:{r.shopee_warehouse_stock?.[ch]}
+                                  </span>
+                                )}
                               </span>
                             </span>
                           ))}

@@ -11,8 +11,9 @@ type SyncedVariantInput struct {
 	Price         float64
 	OrigPrice     float64
 	WeightGrams   int
-	Available     int
-	Reserved      int
+	Available       int
+	Reserved        int
+	ShopeeWarehouse int
 }
 
 type SyncedProductInput struct {

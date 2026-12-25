@@ -591,7 +591,25 @@ func (a *ShopeeChannelAdapter) createShopeeListing(
 			addReq.Dimension = &d
 		}
 		if len(rawSrc.Attributes) > 0 && rawSrc.CategoryID == catID {
-			addReq.AttributeList = rawSrc.Attributes
+			var validAttrs []shopee.ItemAttribute
+			for _, attr := range rawSrc.Attributes {
+				if attr.AttributeID <= 0 {
+					continue
+				}
+				var vals []shopee.ItemAttributeValue
+				for _, av := range attr.AttributeValueList {
+					if av.ValueID > 0 || strings.TrimSpace(av.OriginalValueName) != "" {
+						vals = append(vals, av)
+					}
+				}
+				if len(vals) > 0 {
+					validAttrs = append(validAttrs, shopee.ItemAttribute{
+						AttributeID:        attr.AttributeID,
+						AttributeValueList: vals,
+					})
+				}
+			}
+			addReq.AttributeList = validAttrs
 		}
 		if rawSrc.PreOrder.IsPreOrder && rawSrc.PreOrder.DaysToShip > 0 {
 			po := rawSrc.PreOrder
@@ -601,6 +619,12 @@ func (a *ShopeeChannelAdapter) createShopeeListing(
 
 	newItemID, err := destClient.AddItem(ctx, destAuth, addReq)
 	if err != nil {
+		if strings.Contains(strings.ToLower(err.Error()), "duplicates another in your shop") {
+			return OutboundProductResult{}, fmt.Errorf(
+				"produk %q (SKU: %s) ditolak Shopee karena terdeteksi duplikat dengan produk yang sudah ada di toko tujuan (aktif, nonaktif/diarsipkan, ditinjau, atau diblokir di Shopee Seller Center). Cek/hapus duplikat atau ubah judul & gambar utama produk, lalu coba lagi (%w)",
+				itemName, addReq.ItemSKU, err,
+			)
+		}
 		return OutboundProductResult{}, fmt.Errorf("shopee add_item: %w", err)
 	}
 

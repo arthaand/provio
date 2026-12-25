@@ -304,14 +304,15 @@ func (s *ShopeeIntegrationStore) UpsertSyncedCatalog(
 				}
 				if _, err := tx.Exec(ctx, `
 					INSERT INTO channel_inventory_snapshots
-					    (id, merchant_id, mapping_id, channel_reported_qty, sentrix_pushed_qty, sync_status, captured_at)
-					VALUES ($1, $2, $3, $4, $4, 'SYNCED', now())
+					    (id, merchant_id, mapping_id, channel_reported_qty, shopee_warehouse_qty, sentrix_pushed_qty, sync_status, captured_at)
+					VALUES ($1, $2, $3, $4, $5, $4, 'SYNCED', now())
 					ON CONFLICT (mapping_id) DO UPDATE SET
 					    channel_reported_qty = EXCLUDED.channel_reported_qty,
+					    shopee_warehouse_qty = EXCLUDED.shopee_warehouse_qty,
 					    sync_status          = 'SYNCED',
 					    version              = channel_inventory_snapshots.version + 1,
 					    captured_at          = now()`,
-					snapMapID, sellerID, mapID, max(0, v.Available)); err != nil {
+					snapMapID, sellerID, mapID, max(0, v.Available), max(0, v.ShopeeWarehouse)); err != nil {
 					return fmt.Errorf("upsert channel_inventory_snapshot: %w", err)
 				}
 

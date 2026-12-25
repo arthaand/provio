@@ -43,6 +43,7 @@ import (
 	"sentrix/api/internal/infrastructure/persistence/postgres"
 	"sentrix/api/internal/infrastructure/providers/loopa"
 	"sentrix/api/internal/infrastructure/providers/shopee"
+	"sentrix/api/internal/insight"
 	"sentrix/api/internal/ports/providers"
 	"sentrix/api/internal/ports/repositories"
 )
@@ -688,12 +689,14 @@ func exchangeShopeeCLI(ctx context.Context, args []string) error {
 func syncShopeeCLI(args []string) error {
 	fs := flag.NewFlagSet("sync-shopee", flag.ExitOnError)
 	days := fs.Int("days", 90, "days back to sync orders")
+	fromStr := fs.String("from", "", "start date YYYY-MM-DD (WIB) for order range sync")
+	toStr := fs.String("to", "", "end date YYYY-MM-DD (WIB) for order range sync")
 	onlyOrders := fs.Bool("only-orders", false, "sync orders and escrows only")
 	onlyCatalog := fs.Bool("only-catalog", false, "sync catalog and stock balances only")
 	resetCatalog := fs.Bool("reset-catalog", false, "clean catalog tables before re-syncing catalog")
 	_ = fs.Parse(args)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	defer cancel()
 
 	pool, err := postgres.Connect(ctx, os.Getenv("SENTRIX_DATABASE_URL"))
@@ -752,11 +755,28 @@ func syncShopeeCLI(args []string) error {
 		_ = rows.Scan(&sid)
 		sellerIDs = append(sellerIDs, sid)
 	}
+	var rangeFrom, rangeTo time.Time
+	hasRange := strings.TrimSpace(*fromStr) != "" || strings.TrimSpace(*toStr) != ""
+	if hasRange {
+		wib := time.FixedZone("WIB", 7*60*60)
+		f, err := time.ParseInLocation("2006-01-02", strings.TrimSpace(*fromStr), wib)
+		if err != nil {
+			return fmt.Errorf("invalid -from date: %w", err)
+		}
+		t, err := time.ParseInLocation("2006-01-02", strings.TrimSpace(*toStr), wib)
+		if err != nil {
+			return fmt.Errorf("invalid -to date: %w", err)
+		}
+		rangeFrom = f
+		rangeTo = t.Add(24*time.Hour - time.Second)
+	}
 	for _, sid := range sellerIDs {
 		var summaries []channelintegration.SyncSummary
 		switch {
 		case *onlyCatalog:
 			summaries, err = svc.SyncShopeeCatalogOnly(ctx, sid)
+		case hasRange:
+			summaries, err = svc.SyncShopeeOrdersRange(ctx, sid, rangeFrom, rangeTo)
 		case *onlyOrders:
 			summaries, err = svc.SyncShopeeOrdersOnly(ctx, sid, *days)
 		default:
@@ -1498,15 +1518,16 @@ func inspectUsersCLI(ctx context.Context) error {
 	return nil
 }
 
-// shopeeAdsCLI checks Shopee Ads API access and shows what it returns:
-// sentrixctl shopee-ads [-days 7] [-raw]
+// shopeeAdsCLI checks Shopee Ads API access and optionally persists to DB:
+// sentrixctl shopee-ads [-days 7] [-raw] [-save]
 func shopeeAdsCLI(args []string) error {
 	fs := flag.NewFlagSet("shopee-ads", flag.ExitOnError)
 	days := fs.Int("days", 7, "days back")
 	raw := fs.Bool("raw", false, "include a raw response sample")
+	save := fs.Bool("save", false, "persist pulled ads data into insight.shopee_ads_daily & campaigns")
 	_ = fs.Parse(args)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	pool, err := postgres.Connect(ctx, os.Getenv("SENTRIX_DATABASE_URL"))
 	if err != nil {
@@ -1537,7 +1558,22 @@ func shopeeAdsCLI(args []string) error {
 	rows.Close()
 	to := time.Now().AddDate(0, 0, -1)
 	from := to.AddDate(0, 0, -(*days - 1))
+	var insightMod *insight.Module
+	if *save {
+		insightMod = insight.New(pool)
+		insightMod.SetAdsFetcher(svc)
+	}
 	for _, sid := range sellerIDs {
+		if *save {
+			sres, err := insightMod.SyncShopeeAds(ctx, sid, *days)
+			if err != nil {
+				fmt.Printf("seller %s save err: %v\n", sid, err)
+				continue
+			}
+			b, _ := json.MarshalIndent(sres, "", "  ")
+			fmt.Printf("seller %s saved ads:\n%s\n", sid, b)
+			continue
+		}
 		res, err := svc.FetchShopeeAds(ctx, sid, from, to, *raw)
 		if err != nil {
 			fmt.Printf("seller %s: %v\n", sid, err)

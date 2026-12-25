@@ -307,6 +307,13 @@ export function setProfitSoundEnabled(on: boolean) {
   } catch {
     /* storage unavailable */
   }
+  if (!on && typeof window !== "undefined" && "speechSynthesis" in window) {
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      /* speech unavailable */
+    }
+  }
 }
 
 function audio(): AudioContext | null {
@@ -343,9 +350,10 @@ function tone(a: AudioContext, freq: number, start: number, length: number, type
 
 // --- Voice, voice style and chime: chosen in Settings › Suara Profit, kept per browser.
 
-const VOICE_KEY = "provio_profit_voice"; // voiceURI, "" = the first Indonesian voice
+const VOICE_KEY = "provio_profit_voice"; // voiceURI, "" = first Indonesian voice, "none" = no speech
 const STYLE_KEY = "provio_profit_style";
 const CHIME_KEY = "provio_profit_chime";
+export const VOICE_NONE = "none";
 
 export type VoiceStyle = { id: string; label: string; hint: string; rate: number; pitch: number };
 export const VOICE_STYLES: VoiceStyle[] = [
@@ -403,6 +411,7 @@ export function onVoicesReady(cb: () => void): () => void {
 }
 
 function speak(text: string, voiceURI = profitVoiceChoice(), styleID = profitStyleChoice(), waited = false) {
+  if (voiceURI === VOICE_NONE) return;
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
   // Browsers load the voice list after the page: wait for it once, else the chosen voice
   // is not found and the default one speaks.

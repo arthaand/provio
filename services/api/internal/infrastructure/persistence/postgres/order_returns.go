@@ -23,24 +23,27 @@ func NewOrderReturnStore(pool *pgxpool.Pool) *OrderReturnStore {
 }
 
 const orderReturnSelect = `
-	SELECT t.id::text, t.order_id::text, t.order_sn, t.channel_code, t.source,
+	SELECT t.id::text, t.order_id::text, t.order_sn,
+	       COALESCE(o.seller_store_id::text, ''), COALESCE(ss.store_code, ''), COALESCE(ss.store_name, ''),
+	       t.channel_code, t.source,
 	       t.variant_id::text, v.sku, COALESCE(p.name, ''),
 	       COALESCE(NULLIF(v.variant_name, ''), v.attributes->>'variation', ''),
 	       COALESCE(t.warehouse_id::text, ''), COALESCE(w.code, ''),
 	       t.qty_expected, t.qty_sellable, t.qty_damaged, t.status, t.adds_stock,
-	       COALESCE(t.note, ''), COALESCE(t.handled_by, ''), t.handled_at, o.order_status, t.created_at
+	       COALESCE(t.note, ''), COALESCE(t.handled_by, ''), t.handled_at, o.order_status, o.order_date, t.created_at
 	FROM order_returns t
 	JOIN orders o ON o.id = t.order_id AND o.merchant_id = t.merchant_id
+	LEFT JOIN seller_stores ss ON ss.id = o.seller_store_id AND ss.seller_id = o.merchant_id
 	JOIN product_variants v ON v.id = t.variant_id AND v.merchant_id = t.merchant_id
 	LEFT JOIN products p ON p.id = v.product_id AND p.merchant_id = v.merchant_id
 	LEFT JOIN warehouses w ON w.id = t.warehouse_id AND w.merchant_id = t.merchant_id`
 
 func scanOrderReturn(row pgx.Row) (repositories.OrderReturnView, error) {
 	var r repositories.OrderReturnView
-	err := row.Scan(&r.ID, &r.OrderID, &r.OrderSN, &r.ChannelCode, &r.Source,
+	err := row.Scan(&r.ID, &r.OrderID, &r.OrderSN, &r.StoreID, &r.StoreCode, &r.StoreName, &r.ChannelCode, &r.Source,
 		&r.VariantID, &r.SKU, &r.ProductName, &r.VariantName, &r.WarehouseID, &r.WarehouseCode,
 		&r.QtyExpected, &r.QtySellable, &r.QtyDamaged, &r.Status, &r.AddsStock,
-		&r.Note, &r.HandledBy, &r.HandledAt, &r.OrderStatus, &r.CreatedAt)
+		&r.Note, &r.HandledBy, &r.HandledAt, &r.OrderStatus, &r.OrderDate, &r.CreatedAt)
 	return r, err
 }
 

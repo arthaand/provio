@@ -1136,7 +1136,7 @@ func (m *Module) ListSettlements(
 	fromStr, toStr, verificationFilter, search string,
 	limit, offset int,
 ) (SettlementPage, error) {
-	return m.listSettlements(ctx, sc, fromStr, toStr, verificationFilter, search, limit, offset, false)
+	return m.listSettlements(ctx, sc, fromStr, toStr, verificationFilter, search, "", limit, offset, false)
 }
 
 func (m *Module) ListSettlementsWithProfit(
@@ -1145,18 +1145,39 @@ func (m *Module) ListSettlementsWithProfit(
 	fromStr, toStr, verificationFilter, search string,
 	limit, offset int,
 ) (SettlementPage, error) {
-	return m.listSettlements(ctx, sc, fromStr, toStr, verificationFilter, search, limit, offset, true)
+	return m.listSettlements(ctx, sc, fromStr, toStr, verificationFilter, search, "", limit, offset, true)
+}
+
+func (m *Module) ListSettlementsByFee(
+	ctx context.Context,
+	sc Scope,
+	fromStr, toStr, verificationFilter, search, feeType string,
+	limit, offset int,
+) (SettlementPage, error) {
+	return m.listSettlements(ctx, sc, fromStr, toStr, verificationFilter, search, feeType, limit, offset, false)
 }
 
 func (m *Module) listSettlements(
 	ctx context.Context,
 	sc Scope,
-	fromStr, toStr, verificationFilter, search string,
+	fromStr, toStr, verificationFilter, search, feeType string,
 	limit, offset int,
 	includeNetProfit bool,
 ) (SettlementPage, error) {
-	if limit <= 0 || limit > 200 {
-		limit = 50
+	feeFilter := strings.ToLower(strings.TrimSpace(feeType))
+	if feeFilter != "affiliate" && feeFilter != "program" {
+		feeFilter = ""
+	}
+	maxLimit := 200
+	if feeFilter != "" {
+		maxLimit = 1000
+	}
+	if limit <= 0 || limit > maxLimit {
+		if feeFilter != "" {
+			limit = 500
+		} else {
+			limit = 50
+		}
 	}
 	if offset < 0 {
 		offset = 0
@@ -1203,8 +1224,9 @@ func (m *Module) listSettlements(
 		  AND o.order_date >= $2 AND o.order_date < $3
 		  AND (NOT $4::bool OR o.seller_store_id = ANY($5::uuid[]))
 		  AND ($6 = '' OR COALESCE(mfd.verification_status, 'ESTIMATED') = $6)
-		  AND ($7 = '%%' OR o.external_order_sn ILIKE $7)`,
-		sc.MerchantID, fromWIB, toExclWIB, filterStores, storeUUIDs, ver, q,
+		  AND ($7 = '%%' OR o.external_order_sn ILIKE $7)
+		  AND ($8 = '' OR ($8 = 'affiliate' AND COALESCE(mfd.affiliate_fee, 0) > 0) OR ($8 = 'program' AND COALESCE(mfd.shipping_program_fee, 0) > 0))`,
+		sc.MerchantID, fromWIB, toExclWIB, filterStores, storeUUIDs, ver, q, feeFilter,
 	).Scan(
 		&out.Total,
 		&out.ConfirmedCount,
@@ -1281,9 +1303,10 @@ func (m *Module) listSettlements(
 		  AND (NOT $4::bool OR o.seller_store_id = ANY($5::uuid[]))
 		  AND ($6 = '' OR COALESCE(mfd.verification_status, 'ESTIMATED') = $6)
 		  AND ($7 = '%%' OR o.external_order_sn ILIKE $7)
+		  AND ($10 = '' OR ($10 = 'affiliate' AND COALESCE(mfd.affiliate_fee, 0) > 0) OR ($10 = 'program' AND COALESCE(mfd.shipping_program_fee, 0) > 0))
 		ORDER BY o.order_date DESC
 		LIMIT $8 OFFSET $9`,
-		sc.MerchantID, fromWIB, toExclWIB, filterStores, storeUUIDs, ver, q, limit, offset)
+		sc.MerchantID, fromWIB, toExclWIB, filterStores, storeUUIDs, ver, q, limit, offset, feeFilter)
 	if err != nil {
 		return out, fmt.Errorf("list settlements: %w", err)
 	}

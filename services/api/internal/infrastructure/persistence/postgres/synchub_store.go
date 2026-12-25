@@ -800,6 +800,7 @@ func (s *SyncHubStore) ListInventorySyncRows(
 		r.AvailableStock = synchub.ComputeAvailableStock(r.PhysicalStock, r.ReservedStock, r.SafetyStock)
 		r.ChannelAllocation = map[string]int{}
 		r.ChannelReported = map[string]int{}
+		r.ShopeeWarehouseStock = map[string]int{}
 		r.LastSyncedStock = map[string]int{}
 		r.MappedChannels = []string{}
 		varIdx[r.VariantID] = append(varIdx[r.VariantID], len(all))
@@ -811,6 +812,7 @@ func (s *SyncHubStore) ListInventorySyncRows(
 		cRows, cErr := s.pool.Query(ctx, `
 			SELECT cpm.variant_id::text, sc.code,
 			       COALESCE(cis.channel_reported_qty, 0),
+			       COALESCE(cis.shopee_warehouse_qty, 0),
 			       COALESCE(cis.sentrix_pushed_qty, cis.channel_reported_qty, 0),
 			       cis.captured_at
 			FROM channel_product_mappings cpm
@@ -824,15 +826,18 @@ func (s *SyncHubStore) ListInventorySyncRows(
 			defer cRows.Close()
 			for cRows.Next() {
 				var vid, chCode string
-				var repQty, pushedQty int
+				var repQty, whQty, pushedQty int
 				var capAt *time.Time
-				if err := cRows.Scan(&vid, &chCode, &repQty, &pushedQty, &capAt); err == nil {
+				if err := cRows.Scan(&vid, &chCode, &repQty, &whQty, &pushedQty, &capAt); err == nil {
 					for _, idx := range varIdx[vid] {
 						if !slices.Contains(all[idx].MappedChannels, chCode) {
 							all[idx].MappedChannels = append(all[idx].MappedChannels, chCode)
 						}
 						all[idx].ChannelAllocation[chCode] = all[idx].AvailableStock
 						all[idx].ChannelReported[chCode] = repQty
+						if whQty > 0 {
+							all[idx].ShopeeWarehouseStock[chCode] = whQty
+						}
 						all[idx].LastSyncedStock[chCode] = pushedQty
 						if repQty != all[idx].AvailableStock {
 							all[idx].HasMismatch = true

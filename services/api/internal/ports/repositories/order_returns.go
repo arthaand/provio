@@ -11,6 +11,9 @@ type OrderReturnView struct {
 	ID            string     `json:"id"`
 	OrderID       string     `json:"order_id"`
 	OrderSN       string     `json:"order_sn"`
+	StoreID       string     `json:"store_id"`
+	StoreCode     string     `json:"store_code"`
+	StoreName     string     `json:"store_name"`
 	ChannelCode   string     `json:"channel_code"`
 	Source        string     `json:"source"` // RETURN | FAILED_DELIVERY
 	VariantID     string     `json:"variant_id"`
@@ -28,6 +31,7 @@ type OrderReturnView struct {
 	HandledBy     string     `json:"handled_by"`
 	HandledAt     *time.Time `json:"handled_at"`
 	OrderStatus   string     `json:"order_status"`
+	OrderDate     time.Time  `json:"order_date"`
 	CreatedAt     time.Time  `json:"created_at"`
 }
 

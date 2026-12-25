@@ -39,6 +39,7 @@ func (h *growthHandlers) routes(
 	mux.Handle("POST /api/v1/growth/profit-optimization/target-plan", read(h.generateTargetProfitPlan))
 	mux.Handle("POST /api/v1/growth/profit-optimization/target-plan/apply", write(h.applyTargetProfitPlan))
 	mux.Handle("GET /api/v1/growth/promotions/cross-sell", read(h.smartCrossSelling))
+	mux.Handle("GET /api/v1/growth/sales-analysis", read(h.salesAnalysis))
 	mux.Handle("GET /api/v1/growth/approvals", read(h.approvals))
 	mux.Handle("GET /api/v1/growth/approvals/{id}", read(h.approval))
 	mux.Handle("POST /api/v1/growth/approvals/{id}/revalidate", write(h.revalidateApproval))
@@ -270,6 +271,33 @@ func (h *growthHandlers) smartCrossSelling(w http.ResponseWriter, r *http.Reques
 	res, err := h.m.GetSmartCrossSelling(r.Context(), p.MerchantID, storeID, days)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "growth_error", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (h *growthHandlers) salesAnalysis(w http.ResponseWriter, r *http.Request) {
+	p, ok := requirePrincipal(w, r)
+	if !ok {
+		return
+	}
+	q := r.URL.Query()
+	storeID := strings.TrimSpace(q.Get("store_id"))
+	if storeID == "" {
+		storeID = strings.TrimSpace(StoreIDFrom(r.Context()))
+	}
+	ctx := growthScopedContext(r, p)
+	res, err := h.m.GetSalesAnalysis(
+		ctx,
+		p.MerchantID,
+		storeID,
+		q.Get("from_a"),
+		q.Get("to_a"),
+		q.Get("from_b"),
+		q.Get("to_b"),
+	)
+	if err != nil {
+		writeGrowthErr(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, res)

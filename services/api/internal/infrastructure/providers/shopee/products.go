@@ -56,14 +56,31 @@ type SellerStockLoc struct {
 type StockInfoV2 struct {
 	SummaryInfo StockSummary     `json:"summary_info"`
 	SellerStock []SellerStockLoc `json:"seller_stock"`
+	ShopeeStock []SellerStockLoc `json:"shopee_stock"`
+}
+
+// ShopeeWarehouseStock returns the total Fulfilled by Shopee (Pengiriman Kilat) stock across Shopee warehouses.
+func (s StockInfoV2) ShopeeWarehouseStock() int {
+	total := 0
+	for _, loc := range s.ShopeeStock {
+		if loc.Stock > 0 {
+			total += int(loc.Stock)
+		}
+	}
+	return total
 }
 
 // AvailableAndReserved extracts available and reserved stock from stock_info_v2.
 func (s StockInfoV2) AvailableAndReserved() (available int, reserved int) {
 	avail := int(s.SummaryInfo.TotalAvailableStock)
 	res := int(s.SummaryInfo.TotalReservedStock)
-	if avail == 0 && len(s.SellerStock) > 0 {
+	if avail == 0 && (len(s.SellerStock) > 0 || len(s.ShopeeStock) > 0) {
 		for _, loc := range s.SellerStock {
+			if loc.Stock > 0 {
+				avail += int(loc.Stock)
+			}
+		}
+		for _, loc := range s.ShopeeStock {
 			if loc.Stock > 0 {
 				avail += int(loc.Stock)
 			}
@@ -92,9 +109,10 @@ type ItemBaseInfo struct {
 	WeightGrams int
 	Price       float64
 	OrigPrice   float64
-	Available   int
-	Reserved    int
-	LocationID  string
+	Available       int
+	Reserved        int
+	ShopeeWarehouse int
+	LocationID      string
 }
 
 type TierOptionImage struct {
@@ -126,9 +144,10 @@ type ModelDetail struct {
 	ImageURL    string
 	Price       float64
 	OrigPrice   float64
-	Available   int
-	Reserved    int
-	LocationID  string
+	Available       int
+	Reserved        int
+	ShopeeWarehouse int
+	LocationID      string
 }
 
 // GetItemList fetches one page of product IDs from GET /api/v2/product/get_item_list.
@@ -269,10 +288,11 @@ func (c *Client) GetItemBaseInfo(ctx context.Context, auth ShopAuth, itemIDs []i
 			BrandName:   strings.TrimSpace(raw.Brand.OriginalBrandName),
 			WeightGrams: parseWeightKgToGrams(raw.Weight),
 			Price:       price,
-			OrigPrice:   orig,
-			Available:   avail,
-			Reserved:    res,
-			LocationID:  locID,
+			OrigPrice:       orig,
+			Available:       avail,
+			Reserved:        res,
+			ShopeeWarehouse: raw.StockInfoV2.ShopeeWarehouseStock(),
+			LocationID:      locID,
 		})
 	}
 	return out, nil
@@ -401,10 +421,11 @@ func (c *Client) GetItemTierAndModels(ctx context.Context, auth ShopAuth, itemID
 			ModelStatus: strings.TrimSpace(m.ModelStatus),
 			ImageURL:    modelImg,
 			Price:       price,
-			OrigPrice:   orig,
-			Available:   avail,
-			Reserved:    res,
-			LocationID:  locID,
+			OrigPrice:       orig,
+			Available:       avail,
+			Reserved:        res,
+			ShopeeWarehouse: m.StockInfoV2.ShopeeWarehouseStock(),
+			LocationID:      locID,
 		})
 	}
 	return ItemTierAndModels{TierVariations: tiers, Models: out}, nil
@@ -447,7 +468,7 @@ type ItemPreOrder struct {
 }
 
 type ItemAttributeValue struct {
-	ValueID           int64  `json:"value_id,omitempty"`
+	ValueID           int64  `json:"value_id"`
 	OriginalValueName string `json:"original_value_name,omitempty"`
 	ValueUnit         string `json:"value_unit,omitempty"`
 }

@@ -250,20 +250,39 @@ func (h *financeHandlers) settlements(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	limit, _ := strconv.Atoi(q.Get("limit"))
 	offset, _ := strconv.Atoi(q.Get("offset"))
-	listSettlements := h.m.ListSettlements
-	if strings.EqualFold(q.Get("include_profit"), "true") {
-		listSettlements = h.m.ListSettlementsWithProfit
-	}
-	res, err := listSettlements(
-		r.Context(),
-		h.scopeFrom(r, p),
-		q.Get("from"),
-		q.Get("to"),
-		q.Get("status"),
-		q.Get("q"),
-		limit,
-		offset,
+	feeType := strings.TrimSpace(q.Get("fee_type"))
+	var (
+		res finance.SettlementPage
+		err error
 	)
+	if feeType != "" {
+		res, err = h.m.ListSettlementsByFee(
+			r.Context(),
+			h.scopeFrom(r, p),
+			q.Get("from"),
+			q.Get("to"),
+			q.Get("status"),
+			q.Get("q"),
+			feeType,
+			limit,
+			offset,
+		)
+	} else {
+		listSettlements := h.m.ListSettlements
+		if strings.EqualFold(q.Get("include_profit"), "true") {
+			listSettlements = h.m.ListSettlementsWithProfit
+		}
+		res, err = listSettlements(
+			r.Context(),
+			h.scopeFrom(r, p),
+			q.Get("from"),
+			q.Get("to"),
+			q.Get("status"),
+			q.Get("q"),
+			limit,
+			offset,
+		)
+	}
 	if err != nil {
 		h.writeErr(w, "settlements", err)
 		return

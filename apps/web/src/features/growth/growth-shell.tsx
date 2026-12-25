@@ -8,6 +8,7 @@ import {
   Coins,
   History,
   LayoutDashboard,
+  LineChart,
   ListTodo,
   Megaphone,
   Moon,
@@ -57,6 +58,7 @@ export function useGrowthUI() {
 
 const GROWTH_TABS = [
   { href: "/growth", label: "Overview", icon: LayoutDashboard, exact: true },
+  { href: "/growth/sales-analysis", label: "Sales Analysis", icon: LineChart },
   { href: "/growth/adengine", label: "AdEngine Overview", icon: Megaphone, exact: true },
   { href: "/growth/adengine/funnel", label: "Marketing Funnel", icon: Target },
   { href: "/growth/adengine/cost-per-sale", label: "Cost per Sale", icon: Percent },

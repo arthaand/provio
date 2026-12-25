@@ -1909,6 +1909,7 @@ type FeeDetailSettlementRow = {
   external_order_sn: string;
   order_date: string;
   store_name: string;
+  product_names?: string[];
   order_status: string;
   buyer_paid_amount: number;
   affiliate_fee: number;
@@ -1945,6 +1946,7 @@ function FeeDetailDrawer({
         query: {
           from,
           to,
+          fee_type: feeKey,
           limit: 500,
           ...(storeParam ? { store_id: storeParam } : {}),
         },
@@ -1965,7 +1967,8 @@ function FeeDetailDrawer({
         (r) =>
           !q ||
           r.external_order_sn.toLowerCase().includes(q) ||
-          (r.store_name ?? "").toLowerCase().includes(q),
+          (r.store_name ?? "").toLowerCase().includes(q) ||
+          (r.product_names ?? []).some((p) => p.toLowerCase().includes(q)),
       )
       .sort((a, b) => b.feeValue - a.feeValue);
   }, [query.data, isAffiliate, search]);
@@ -1974,13 +1977,13 @@ function FeeDetailDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5"
       role="dialog"
       aria-modal="true"
       aria-label={title}
     >
-      <div className="fixed inset-0 bg-slate-900/35 backdrop-blur-[2px]" onClick={onClose} />
-      <div className="relative z-10 m-0 flex h-full w-full max-w-2xl flex-col overflow-hidden bg-white shadow-2xl sm:m-2 sm:h-[calc(100%-1rem)] sm:rounded-2xl sm:border sm:border-[#E2E8F0]">
+      <div className="fixed inset-0 bg-slate-900/45 backdrop-blur-[2px]" onClick={onClose} />
+      <div className="relative z-10 flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-2xl">
         <div className="flex items-start justify-between gap-4 border-b border-[#E6ECF5] bg-[#F8FAFC] px-5 py-4">
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -2065,8 +2068,14 @@ function FeeDetailDrawer({
                       <td className="py-2.5 pr-2">
                         <p className="font-mono font-bold text-[#0F172A]">{r.external_order_sn}</p>
                         <p className="text-[11px] text-[#64748B]">
-                          {r.order_date?.slice(0, 10)} · {r.store_name || "—"} · {r.order_status}
+                          {r.order_date?.slice(0, 16)} · {r.store_name || "—"} · {r.order_status}
                         </p>
+                        {r.product_names && r.product_names.length > 0 && (
+                          <p className="mt-0.5 max-w-[360px] truncate text-[11px] text-[#475569]" title={r.product_names.join(", ")}>
+                            {r.product_names[0]}
+                            {r.product_names.length > 1 ? ` (+${r.product_names.length - 1} produk)` : ""}
+                          </p>
+                        )}
                       </td>
                       <td className="py-2.5 px-2 text-right font-mono text-[#334155]">
                         {formatIDR(r.buyer_paid_amount)}

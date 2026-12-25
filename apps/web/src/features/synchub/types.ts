@@ -305,6 +305,7 @@ export type InventorySyncRow = {
   available_stock: number;
   channel_allocation: Record<string, number>;
   channel_reported: Record<string, number>;
+  shopee_warehouse_stock?: Record<string, number>;
   last_synced_stock: Record<string, number>;
   mapped_channels: string[];
   has_mismatch: boolean;

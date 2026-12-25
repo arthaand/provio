@@ -411,9 +411,10 @@ type InventorySyncRow struct {
 	ReservedStock     int            `json:"reserved_stock"`
 	SafetyStock       int            `json:"safety_stock"`
 	AvailableStock    int            `json:"available_stock"`
-	ChannelAllocation map[string]int `json:"channel_allocation"`
-	ChannelReported   map[string]int `json:"channel_reported"`
-	LastSyncedStock   map[string]int `json:"last_synced_stock"`
+	ChannelAllocation    map[string]int `json:"channel_allocation"`
+	ChannelReported      map[string]int `json:"channel_reported"`
+	ShopeeWarehouseStock map[string]int `json:"shopee_warehouse_stock"`
+	LastSyncedStock      map[string]int `json:"last_synced_stock"`
 	MappedChannels    []string       `json:"mapped_channels"`
 	HasMismatch       bool           `json:"has_mismatch"`
 	LastSyncedAt      *time.Time     `json:"last_synced_at,omitempty"`

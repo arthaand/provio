@@ -277,6 +277,7 @@ const SECTIONS: NavSection[] = [
     title: "MARKETING · ADS AUTOMATION",
     items: [
       { href: "/growth", label: "Overview", icon: LayoutDashboard, permission: "integrations:read", exact: true },
+      { href: "/growth/sales-analysis", label: "Sales Analysis", icon: LineChart, permission: "integrations:read" },
       { href: "/growth/shopee-ads", label: "Shopee Ads", icon: Megaphone, permission: "integrations:read" },
       { href: "/growth/boost", label: "Product Boost", icon: Rocket, permission: "integrations:read" },
       { href: "/growth/promotions", label: "Promotion Engine", icon: TicketPercent, permission: "integrations:read" },

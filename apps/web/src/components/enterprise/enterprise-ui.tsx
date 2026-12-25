@@ -403,6 +403,7 @@ export function EnterpriseDataTable<T>({
   emptyDescription = "Coba ubah kata kunci pencarian atau reset filter yang aktif.",
   toolbarRight,
   defaultPageSize = 10,
+  onFilteredChange,
 }: {
   data: T[];
   columns: TableColumn<T>[];
@@ -421,6 +422,7 @@ export function EnterpriseDataTable<T>({
   emptyDescription?: string;
   toolbarRight?: React.ReactNode;
   defaultPageSize?: number;
+  onFilteredChange?: (rows: T[]) => void;
 }) {
   const globalFetching = useIsFetching();
   const effectiveLoading = isLoading || (data.length === 0 && globalFetching > 0);
@@ -440,6 +442,10 @@ export function EnterpriseDataTable<T>({
       return true;
     });
   }, [data, search, searchMatcher, activeFilters, filterMatcher]);
+
+  useEffect(() => {
+    onFilteredChange?.(filtered);
+  }, [filtered, onFilteredChange]);
 
   const sorted = useMemo(() => {
     if (!sortKey) return filtered;

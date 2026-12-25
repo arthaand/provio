@@ -123,6 +123,78 @@ func computeDailyForecastMethods(series []float64, dates []time.Time) map[string
 
 // selectBestMethodAndBacktest evaluates walk-forward holdout accuracy on the last 7 days
 // (when series >= 14 days) to pick the best forecast method per SKU and compute MAE, RMSE, WAPE, Bias!
+// winsorizeDemandSeries caps extreme one-off bulk-order spikes (e.g. 135 pcs in
+// a day on a 6 pcs/day median SKU) using Median + 2.5*MAD (floored by P90 of
+// active days) so single wholesale/bulk orders do not distort Safety Stock or ROP.
+func winsorizeDemandSeries(series []float64) ([]float64, int) {
+	n := len(series)
+	out := make([]float64, n)
+	copy(out, series)
+	if n < 10 {
+		return out, 0
+	}
+
+	sorted := make([]float64, n)
+	copy(sorted, series)
+	sort.Float64s(sorted)
+
+	median := percentileSorted(sorted, 0.50)
+	devs := make([]float64, n)
+	var pos []float64
+	for i, v := range sorted {
+		devs[i] = math.Abs(v - median)
+		if v > 0 {
+			pos = append(pos, v)
+		}
+	}
+	if len(pos) < 3 {
+		return out, 0
+	}
+	sort.Float64s(devs)
+	mad := percentileSorted(devs, 0.50) * 1.4826
+
+	p90All := percentileSorted(sorted, 0.90)
+	p90Pos := percentileSorted(pos, 0.90)
+	capVal := math.Max(p90All, median+2.5*mad)
+	if mad == 0 {
+		capVal = p90Pos
+	}
+	if capVal <= 0 {
+		return out, 0
+	}
+	// Never clip below 2x median if median > 0.
+	if median > 0 && capVal < median*2.0 {
+		capVal = median * 2.0
+	}
+
+	capped := 0
+	for i, v := range out {
+		if v > capVal {
+			out[i] = capVal
+			capped++
+		}
+	}
+	return out, capped
+}
+
+func percentileSorted(sorted []float64, p float64) float64 {
+	n := len(sorted)
+	if n == 0 {
+		return 0
+	}
+	if n == 1 {
+		return sorted[0]
+	}
+	idx := p * float64(n-1)
+	lo := int(math.Floor(idx))
+	hi := int(math.Ceil(idx))
+	if lo == hi {
+		return sorted[lo]
+	}
+	frac := idx - float64(lo)
+	return sorted[lo]*(1-frac) + sorted[hi]*frac
+}
+
 func selectBestMethodAndBacktest(
 	series []float64,
 	dates []time.Time,
@@ -412,20 +484,30 @@ func buildDemandReport(b *rawDemandBundle) *DemandEngineReport {
 		orgVel := float64(orgUnits) / float64(b.PeriodDays)
 		paidVel := float64(paidUnits) / float64(b.PeriodDays)
 
-		// Standard deviation of daily demand
+		// Winsorize extreme one-off bulk spikes before computing variability & forecast
+		// so a single wholesale checkout doesn't inflate Safety Stock, ROP, or Replenish Qty.
+		cleanSeries, _ := winsorizeDemandSeries(series)
+		var cleanSum float64
+		for _, v := range cleanSeries {
+			cleanSum += v
+		}
+		cleanObsDaily := cleanSum / float64(max(1, activeDays))
+
+		// Standard deviation of winsorized daily demand
+		cleanMean := cleanSum / float64(max(1, len(cleanSeries)))
 		var sqDiff float64
-		for _, v := range series {
-			d := v - obsDaily
+		for _, v := range cleanSeries {
+			d := v - cleanMean
 			sqDiff += d * d
 		}
-		stdDev := math.Sqrt(sqDiff / float64(max(1, len(series))))
+		stdDev := math.Sqrt(sqDiff / float64(max(1, len(cleanSeries))))
 
 		prefMethod := b.Settings.DefaultForecastMethod
 		if vc.ConfigOverride != nil && vc.ConfigOverride.ForecastMethod != "" {
 			prefMethod = vc.ConfigOverride.ForecastMethod
 		}
 		chosenMethod, rawForecastDaily, mae, rmse, wape, biasPct, accPct, actEval, fcEval :=
-			selectBestMethodAndBacktest(series, dates, prefMethod)
+			selectBestMethodAndBacktest(cleanSeries, dates, prefMethod)
 
 		// If stockout truncated recent days, blend adjusted in-stock velocity so stockout isn't treated as zero demand!
 		forecastDaily := rawForecastDaily
@@ -475,7 +557,20 @@ func buildDemandReport(b *rawDemandBundle) *DemandEngineReport {
 			}
 		}
 
-		demandRateForPlanning := math.Max(obsDaily, forecastDaily)
+		// Damped planning rate avoids the upward bias of max(obsDaily, forecastDaily)
+		// while still adapting smoothly to recent acceleration or deceleration.
+		var demandRateForPlanning float64
+		if forecastDaily > cleanObsDaily {
+			demandRateForPlanning = 0.65*forecastDaily + 0.35*cleanObsDaily
+			if cleanObsDaily > 0 && demandRateForPlanning > cleanObsDaily*2.0 {
+				demandRateForPlanning = cleanObsDaily * 2.0
+			}
+		} else {
+			demandRateForPlanning = 0.70*forecastDaily + 0.30*cleanObsDaily
+		}
+		if stockoutDays > 0 && adjDaily > demandRateForPlanning {
+			demandRateForPlanning = 0.65*adjDaily + 0.35*demandRateForPlanning
+		}
 		recSafety, safetyExpl := computeSafetyStock(
 			safetyMethod, svcLevel, demandRateForPlanning, stdDev, ltDays, ltStd, fixedSafety, dosSafety,
 		)

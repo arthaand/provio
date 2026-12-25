@@ -1,8 +1,8 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { PackageCheck, PackageX, RefreshCw, Undo2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Calendar, PackageCheck, PackageX, RefreshCw, Store, Undo2 } from "lucide-react";
+import { useCallback, useMemo, useState } from "react";
 import {
   ConfirmDialog,
   DetailDrawer,
@@ -19,6 +19,9 @@ type OrderReturn = {
   id: string;
   order_id: string;
   order_sn: string;
+  store_id: string;
+  store_code: string;
+  store_name: string;
   channel_code: string;
   source: "RETURN" | "FAILED_DELIVERY";
   variant_id: string;
@@ -36,6 +39,7 @@ type OrderReturn = {
   note: string;
   handled_at: string | null;
   order_status: string;
+  order_date: string;
   created_at: string;
 };
 
@@ -67,6 +71,21 @@ function formatDate(iso: string | null): string {
   return new Date(iso).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" });
 }
 
+function toWibDateKey(iso: string | null | undefined): string {
+  if (!iso) return "";
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(iso));
+}
+
+function wibDaysAgoKey(days: number): string {
+  const d = new Date(Date.now() - days * 86_400_000);
+  return toWibDateKey(d.toISOString());
+}
+
 export function ReturnsView() {
   const queryClient = useQueryClient();
   const returnsQuery = useQuery({
@@ -80,14 +99,55 @@ export function ReturnsView() {
   const rows = useMemo(() => returnsQuery.data?.items ?? [], [returnsQuery.data]);
   const warehouses = (warehousesQuery.data?.items ?? []).filter((w) => w.status === "ACTIVE");
 
+  const [selectedStore, setSelectedStore] = useState<string>("ALL");
+  const [dateField, setDateField] = useState<"created_at" | "order_date">("created_at");
+  const [dateFrom, setDateFrom] = useState<string>("");
+  const [dateTo, setDateTo] = useState<string>("");
+  const [filteredRows, setFilteredRows] = useState<OrderReturn[] | null>(null);
   const [receiving, setReceiving] = useState<OrderReturn | null>(null);
   const [closing, setClosing] = useState<OrderReturn | null>(null);
   const [form, setForm] = useState({ sellable: 0, damaged: 0, warehouseId: "", note: "" });
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<{ tone: "ok" | "err"; msg: string } | null>(null);
 
-  const awaiting = rows.filter((r) => r.status === "AWAITING");
-  const received = rows.filter((r) => r.status === "RECEIVED");
+  const dateFilteredRows = useMemo(() => {
+    if (!dateFrom && !dateTo) return rows;
+    return rows.filter((r) => {
+      const key = toWibDateKey(dateField === "order_date" ? r.order_date : r.created_at);
+      if (!key) return false;
+      if (dateFrom && key < dateFrom) return false;
+      if (dateTo && key > dateTo) return false;
+      return true;
+    });
+  }, [rows, dateField, dateFrom, dateTo]);
+
+  const storeGroups = useMemo(() => {
+    const map = new Map<string, { key: string; label: string; total: number; awaiting: number; awaitingUnits: number }>();
+    for (const r of dateFilteredRows) {
+      const key = r.store_id || "UNASSIGNED";
+      const label = r.store_name || r.store_code || "Tanpa Store";
+      const cur = map.get(key) ?? { key, label, total: 0, awaiting: 0, awaitingUnits: 0 };
+      cur.total += 1;
+      if (r.status === "AWAITING") {
+        cur.awaiting += 1;
+        cur.awaitingUnits += r.qty_expected;
+      }
+      map.set(key, cur);
+    }
+    return Array.from(map.values()).sort((a, b) => b.awaiting - a.awaiting || a.label.localeCompare(b.label));
+  }, [dateFilteredRows]);
+
+  const storeRows = useMemo(() => {
+    if (selectedStore === "ALL") return dateFilteredRows;
+    return dateFilteredRows.filter((r) => (r.store_id || "UNASSIGNED") === selectedStore);
+  }, [dateFilteredRows, selectedStore]);
+
+  const activeRows = filteredRows ?? storeRows;
+  const awaiting = activeRows.filter((r) => r.status === "AWAITING");
+  const received = activeRows.filter((r) => r.status === "RECEIVED");
+  const handleFilteredChange = useCallback((next: OrderReturn[]) => {
+    setFilteredRows(next);
+  }, []);
 
   function openReceive(r: OrderReturn) {
     setForm({ sellable: r.qty_expected, damaged: 0, warehouseId: r.warehouse_id || warehouses[0]?.id || "", note: "" });
@@ -161,10 +221,22 @@ export function ReturnsView() {
           <div>
             <p className="font-mono text-[12.5px] font-bold text-[#0F172A]">{r.order_sn}</p>
             <p className="text-[11px] text-[#64748B]">
-              {r.source === "RETURN" ? "Retur pembeli" : "Gagal kirim"} · {formatDate(r.created_at)}
+              {r.source === "RETURN" ? "Retur pembeli" : "Gagal kirim"}
             </p>
             {!r.adds_stock && <p className="text-[11px] font-semibold text-[#B45309]">Hanya koreksi HPP</p>}
           </div>
+        </div>
+      ),
+    },
+    {
+      key: "date",
+      header: "Tanggal",
+      sortValue: (r) => (dateField === "order_date" ? r.order_date : r.created_at),
+      csvValue: (r) => `Retur: ${formatDate(r.created_at)} | Pembelian: ${formatDate(r.order_date)}`,
+      render: (r) => (
+        <div className="whitespace-nowrap">
+          <p className="text-[12px] font-semibold text-[#0F172A]">Retur: {formatDate(r.created_at)}</p>
+          <p className="text-[11px] text-[#64748B]">Beli: {formatDate(r.order_date)}</p>
         </div>
       ),
     },
@@ -201,6 +273,18 @@ export function ReturnsView() {
         ) : (
           <span className="font-bold text-[#0F172A]">{formatNumber(r.qty_expected)}</span>
         ),
+    },
+    {
+      key: "store",
+      header: "Store",
+      sortValue: (r) => r.store_name || "Tanpa Store",
+      csvValue: (r) => r.store_name || r.store_code || "Tanpa Store",
+      render: (r) => (
+        <span className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[11.5px] font-semibold text-[#334155]">
+          <Store className="h-3 w-3 text-[#007AFF]" />
+          {r.store_name || r.store_code || "Tanpa Store"}
+        </span>
+      ),
     },
     {
       key: "warehouse",
@@ -286,6 +370,114 @@ export function ReturnsView() {
         </div>
       )}
 
+      <div className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-[#E6ECF5] bg-white px-3.5 py-2.5">
+        <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#64748B]">
+          <Calendar className="h-3.5 w-3.5 text-[#007AFF]" />
+          Tanggal:
+        </span>
+        <select
+          value={dateField}
+          onChange={(e) => setDateField(e.target.value as "created_at" | "order_date")}
+          className="h-8 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2 text-[12px] font-medium text-[#334155]"
+        >
+          <option value="created_at">Tgl Retur</option>
+          <option value="order_date">Tgl Pembelian</option>
+        </select>
+        <input
+          type="date"
+          value={dateFrom}
+          max={dateTo || undefined}
+          onChange={(e) => setDateFrom(e.target.value)}
+          className="h-8 rounded-lg border border-[#E2E8F0] bg-white px-2 text-[12px] text-[#0F172A]"
+        />
+        <span className="text-[12px] text-[#94A3B8]">—</span>
+        <input
+          type="date"
+          value={dateTo}
+          min={dateFrom || undefined}
+          onChange={(e) => setDateTo(e.target.value)}
+          className="h-8 rounded-lg border border-[#E2E8F0] bg-white px-2 text-[12px] text-[#0F172A]"
+        />
+        <div className="flex flex-wrap items-center gap-1.5">
+          {[
+            { label: "Semua", from: "", to: "" },
+            { label: "Hari Ini", from: wibDaysAgoKey(0), to: wibDaysAgoKey(0) },
+            { label: "7 Hari", from: wibDaysAgoKey(6), to: wibDaysAgoKey(0) },
+            { label: "30 Hari", from: wibDaysAgoKey(29), to: wibDaysAgoKey(0) },
+            {
+              label: "Bulan Ini",
+              from: `${wibDaysAgoKey(0).slice(0, 7)}-01`,
+              to: wibDaysAgoKey(0),
+            },
+          ].map((preset) => {
+            const active = dateFrom === preset.from && dateTo === preset.to;
+            return (
+              <button
+                key={preset.label}
+                type="button"
+                onClick={() => {
+                  setDateFrom(preset.from);
+                  setDateTo(preset.to);
+                }}
+                className={cn(
+                  "rounded-lg border px-2.5 py-1 text-[11.5px] font-semibold transition",
+                  active
+                    ? "border-[#007AFF] bg-[#007AFF] text-white"
+                    : "border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:bg-[#EFF6FF]",
+                )}
+              >
+                {preset.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {storeGroups.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#E6ECF5] bg-white px-3.5 py-2.5">
+          <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#64748B]">
+            <Store className="h-3.5 w-3.5 text-[#007AFF]" />
+            Filter Store:
+          </span>
+          <button
+            type="button"
+            onClick={() => setSelectedStore("ALL")}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-xl border px-3 py-1 text-[12px] font-semibold transition",
+              selectedStore === "ALL"
+                ? "border-[#007AFF] bg-[#007AFF] text-white"
+                : "border-[#E2E8F0] bg-[#F8FAFC] text-[#334155] hover:bg-[#EFF6FF]",
+            )}
+          >
+            <span>Semua Store</span>
+            <span className={cn("rounded-full px-1.5 py-0.2 text-[10.5px]", selectedStore === "ALL" ? "bg-white/20 text-white" : "bg-[#FFF7ED] text-[#B45309]")}>
+              {formatNumber(dateFilteredRows.filter((r) => r.status === "AWAITING").length)} menunggu
+            </span>
+          </button>
+          {storeGroups.map((sg) => {
+            const active = selectedStore === sg.key;
+            return (
+              <button
+                key={sg.key}
+                type="button"
+                onClick={() => setSelectedStore(sg.key)}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-xl border px-3 py-1 text-[12px] font-semibold transition",
+                  active
+                    ? "border-[#007AFF] bg-[#007AFF] text-white"
+                    : "border-[#E2E8F0] bg-[#F8FAFC] text-[#334155] hover:bg-[#EFF6FF]",
+                )}
+              >
+                <span>{sg.label}</span>
+                <span className={cn("rounded-full px-1.5 py-0.2 text-[10.5px]", active ? "bg-white/20 text-white" : "bg-[#FFF7ED] text-[#B45309]")}>
+                  {formatNumber(sg.awaiting)} ({formatNumber(sg.awaitingUnits)} unit)
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
         <EnterpriseKpiCard
           label="Menunggu diterima"
@@ -308,7 +500,7 @@ export function ReturnsView() {
         />
         <EnterpriseKpiCard
           label="Ditutup"
-          value={formatNumber(rows.filter((r) => r.status === "CLOSED").length)}
+          value={formatNumber(activeRows.filter((r) => r.status === "CLOSED").length)}
           subtext="barang tidak kembali"
         />
       </div>
@@ -319,13 +511,16 @@ export function ReturnsView() {
         </p>
       ) : (
         <EnterpriseDataTable
-          data={rows}
+          data={storeRows}
           columns={columns}
           getRowId={(r) => r.id}
+          onFilteredChange={handleFilteredChange}
           searchMatcher={(r, q) =>
             r.order_sn.toLowerCase().includes(q) ||
             r.sku.toLowerCase().includes(q) ||
-            r.product_name.toLowerCase().includes(q)
+            r.product_name.toLowerCase().includes(q) ||
+            (r.store_name ?? "").toLowerCase().includes(q) ||
+            (r.store_code ?? "").toLowerCase().includes(q)
           }
           filters={[
             {

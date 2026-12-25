@@ -246,10 +246,18 @@ func TestAddItemInitTierLogisticsAndCategory(t *testing.T) {
 		CategoryID:    catID,
 		Image:         AddItemImage{ImageIDList: []string{"img-1"}},
 		LogisticInfo:  []ItemLogisticSetting{{LogisticID: 80014, Enabled: true}},
-		SellerStock:   []SellerStock{{Stock: 10}},
+		AttributeList: []ItemAttribute{{
+			AttributeID:        100061,
+			AttributeValueList: []ItemAttributeValue{{ValueID: 0, OriginalValueName: "Custom"}},
+		}},
+		SellerStock: []SellerStock{{Stock: 10}},
 	})
 	if err != nil || newID != 888999 || addReq.CategoryID != 100532 {
 		t.Fatalf("AddItem got id=%d req=%+v err=%v", newID, addReq, err)
+	}
+	rawAttrBytes, _ := json.Marshal(addReq.AttributeList)
+	if !strings.Contains(string(rawAttrBytes), `"value_id":0`) {
+		t.Fatalf("expected explicit value_id:0 in AttributeList JSON, got %s", string(rawAttrBytes))
 	}
 	err = c.InitTierVariation(context.Background(), testAuth, InitTierVariationRequest{
 		ItemID: newID,

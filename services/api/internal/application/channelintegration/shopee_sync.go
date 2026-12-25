@@ -293,6 +293,16 @@ func (s *Service) SyncShopeeOrdersOnly(ctx context.Context, sellerID string, day
 	if daysBack <= 0 || daysBack > 180 {
 		daysBack = defaultSyncDaysBack
 	}
+	now := s.now()
+	return s.SyncShopeeOrdersRange(ctx, sellerID, now.Add(-time.Duration(daysBack)*24*time.Hour), now)
+}
+
+// SyncShopeeOrdersRange pulls Orders & Escrow Fee Breakdowns created in [from, to]
+// without re-pulling the entire product catalog.
+func (s *Service) SyncShopeeOrdersRange(ctx context.Context, sellerID string, from, to time.Time) ([]SyncSummary, error) {
+	if !to.After(from) {
+		return nil, fmt.Errorf("%w: end time must be after start time", ErrInvalidInput)
+	}
 	cfg, _, _, _, err := s.resolveSellerConfig(ctx, sellerID)
 	if err != nil {
 		return nil, err
@@ -341,7 +351,7 @@ func (s *Service) SyncShopeeOrdersOnly(ctx context.Context, sellerID string, day
 			ShopName:         acc.ShopName,
 			Warnings:         []string{},
 		}
-		syncedOrders, ordWarn := s.fetchShopeeOrdersAndEscrows(ctx, client, auth, daysBack)
+		syncedOrders, ordWarn := s.fetchShopeeOrdersBy(ctx, client, auth, "create_time", from, to)
 		if ordWarn != "" {
 			sum.Warnings = append(sum.Warnings, ordWarn)
 		}
@@ -497,8 +507,9 @@ func (s *Service) fetchShopeeCatalog(ctx context.Context, client *shopee.Client,
 						Price:         m.Price,
 						OrigPrice:     m.OrigPrice,
 						WeightGrams:   info.WeightGrams,
-						Available:     m.Available,
-						Reserved:      m.Reserved,
+						Available:       m.Available,
+						Reserved:        m.Reserved,
+						ShopeeWarehouse: m.ShopeeWarehouse,
 					})
 				}
 			}
@@ -512,8 +523,9 @@ func (s *Service) fetchShopeeCatalog(ctx context.Context, client *shopee.Client,
 					Price:         info.Price,
 					OrigPrice:     info.OrigPrice,
 					WeightGrams:   info.WeightGrams,
-					Available:     info.Available,
-					Reserved:      info.Reserved,
+					Available:       info.Available,
+					Reserved:        info.Reserved,
+					ShopeeWarehouse: info.ShopeeWarehouse,
 				})
 			}
 			out = append(out, prod)

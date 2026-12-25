@@ -10,6 +10,7 @@ import {
   PROFIT_DOWN,
   PROFIT_MESSAGES,
   RANDOM_MESSAGE,
+  VOICE_NONE,
   VOICE_STYLES,
   deviceVoices,
   onVoicesReady,
@@ -93,12 +94,14 @@ export function ProfitSoundSettingsCard() {
     void updatePushChoice(id); // the push notifications of this browser use it too
   };
   const preview = (id: string, up = true, reason?: string) => {
+    if (!on) return;
     unlockProfitSound();
     playProfitSound(up, up ? SAMPLE : -SAMPLE, opts({ choice: id, reason }));
   };
   const try_ = (
     o: Partial<{ voice: string; style: string; chime: string }>,
   ) => {
+    if (!on) return;
     unlockProfitSound();
     playProfitSound(true, SAMPLE, opts(o));
   };
@@ -137,8 +140,8 @@ export function ProfitSoundSettingsCard() {
           className={cn(
             "inline-flex h-9 items-center gap-2 rounded-xl border px-3.5 text-[12.5px] font-semibold transition",
             on
-              ? "border-[#C4B5FD] bg-[#F5F3FF] text-[#6D28D9]"
-              : "border-[#E2E8F0] bg-white text-[#64748B]",
+              ? "border-[#C4B5FD] bg-[#F5F3FF] text-[#6D28D9] hover:bg-[#EDE9FE]"
+              : "border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C] hover:bg-[#FEE2E2]",
           )}
         >
           {on ? (
@@ -146,11 +149,17 @@ export function ProfitSoundSettingsCard() {
           ) : (
             <VolumeX className="h-4 w-4" />
           )}
-          {on ? "Suara aktif" : "Suara mati"}
+          {on ? "Suara Aktif (Klik untuk Matikan)" : "Suara Dinonaktifkan"}
         </button>
       </div>
 
-      <div className={cn("mt-4 space-y-4", !on && "opacity-60")}>
+      {!on && (
+        <div className="mt-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-[12px] text-[#475569]">
+          Seluruh suara pembaca &amp; nada notifikasi profit sedang <strong>dinonaktifkan</strong> di browser ini. Klik <strong>Suara Dinonaktifkan</strong> di atas untuk menyalakan kembali.
+        </div>
+      )}
+
+      <div className={cn("mt-4 space-y-4", !on && "pointer-events-none opacity-50")}>
         <div className="grid gap-4 lg:grid-cols-3">
           <div>
             <p className="mb-2 text-[11.5px] font-bold tracking-wide text-[#64748B] uppercase">
@@ -159,15 +168,17 @@ export function ProfitSoundSettingsCard() {
             <div className="flex gap-2">
               <select
                 aria-label="Suara pembaca"
+                disabled={!on}
                 value={voice}
                 onChange={(e) => {
                   setVoice(e.target.value);
                   setProfitVoiceChoice(e.target.value);
                   try_({ voice: e.target.value });
                 }}
-                className="h-9 min-w-0 flex-1 rounded-xl border border-[#E2E8F0] bg-white px-2.5 text-[12.5px] text-[#0F172A]"
+                className="h-9 min-w-0 flex-1 rounded-xl border border-[#E2E8F0] bg-white px-2.5 text-[12.5px] text-[#0F172A] disabled:bg-[#F8FAFC]"
               >
                 <option value="">Otomatis (bahasa Indonesia)</option>
+                <option value={VOICE_NONE}>Nonaktifkan suara pembaca (Hanya nada)</option>
                 {indonesian.length > 0 && (
                   <optgroup label="Bahasa Indonesia">
                     {indonesian.map((v) => (
@@ -197,9 +208,11 @@ export function ProfitSoundSettingsCard() {
               </button>
             </div>
             <p className="mt-1 text-[11px] text-[#94A3B8]">
-              {indonesian.length > 0
-                ? `${indonesian.length} suara bahasa Indonesia di perangkat ini. Daftarnya berbeda di tiap HP/laptop.`
-                : "Perangkat ini belum punya suara bahasa Indonesia; pesan dibaca dengan suara bawaan."}
+              {voice === VOICE_NONE
+                ? "Suara pembaca dinonaktifkan — hanya nada chime yang diputar."
+                : indonesian.length > 0
+                  ? `${indonesian.length} suara bahasa Indonesia di perangkat ini. Daftarnya berbeda di tiap HP/laptop.`
+                  : "Perangkat ini belum punya suara bahasa Indonesia; pesan dibaca dengan suara bawaan."}
             </p>
           </div>
           <ChipGroup
