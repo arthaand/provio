@@ -494,9 +494,9 @@ func (m *Module) SendReplenishmentToProcure(
 			}
 			qty := s.RecommendedOrderQty
 			if qty <= 0 {
-				qty = max(10, s.PredictedUnits+s.RecommendedSafetyStk-s.AvailableStock-s.IncomingStock)
+				qty = max(0, s.PredictedUnits+s.RecommendedSafetyStk-s.AvailableStock-s.IncomingStock)
 			}
-			if qty <= 0 {
+			if qty <= 0 && s.IncomingStock <= 0 {
 				qty = max(10, s.RecommendedSafetyStk)
 			}
 			if adjustedQty, ok := variantQuantities[s.VariantID]; ok {

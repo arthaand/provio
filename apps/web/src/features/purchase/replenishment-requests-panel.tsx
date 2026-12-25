@@ -13,7 +13,6 @@ import {
   X,
   XCircle,
 } from "lucide-react";
-import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { PROFIT_IMPACT_HELP, ProfitImpact } from "@/features/demand/profit-priority";
 import type { ProcureReplenishmentItem, ProcureReplenishmentRequest } from "@/features/demand/types";
@@ -297,7 +296,7 @@ export function ReplenishmentRequestsPanel({ compact = false }: { compact?: bool
                     <XCircle className="h-3.5 w-3.5" />
                     <span>Reject ({selectedSummary.reqCount})</span>
                   </button>
-                  <Link
+                  <a
                     href={buildPoHref(selectedIds)}
                     className="inline-flex h-8.5 items-center gap-1.5 rounded-xl bg-[#007AFF] px-3.5 text-[12px] font-semibold text-white shadow-2xs hover:bg-[#0062CC]"
                   >
@@ -305,7 +304,7 @@ export function ReplenishmentRequestsPanel({ compact = false }: { compact?: bool
                       Buat PO ({selectedSummary.reqCount} Request · {selectedSummary.uniqueSkuCount} SKU)
                     </span>
                     <ArrowRight className="h-3.5 w-3.5" />
-                  </Link>
+                  </a>
                 </>
               ) : (
                 <button
@@ -526,13 +525,13 @@ export function ReplenishmentRequestsPanel({ compact = false }: { compact?: bool
                       <div className="inline-flex items-center justify-end gap-1.5">
                         {canWrite && r.status === "PENDING_PROCURE_REVIEW" ? (
                           <>
-                            <Link
+                            <a
                               href={buildPoHref([r.request_id])}
                               className="inline-flex items-center gap-1 rounded-lg bg-[#007AFF] px-2.5 py-1 text-[11.5px] font-semibold text-white hover:bg-[#0062CC]"
                             >
                               <span>Buat PO</span>
                               <ArrowRight className="h-3 w-3" />
-                            </Link>
+                            </a>
                             <button
                               type="button"
                               onClick={() => openRejectModal([r])}
@@ -735,14 +734,14 @@ export function ReplenishmentRequestsPanel({ compact = false }: { compact?: bool
                       <XCircle className="h-3.5 w-3.5" />
                       <span>Reject Rekomendasi</span>
                     </button>
-                    <Link
+                    <a
                       href={buildPoHref([detailReq.request_id])}
                       onClick={() => setDetailReq(null)}
                       className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 text-[12px] font-semibold text-white hover:bg-[#0062CC]"
                     >
                       <span>Buat PO ({detailReq.sku_count} SKU)</span>
                       <ArrowRight className="h-3.5 w-3.5" />
-                    </Link>
+                    </a>
                   </>
                 )}
               </div>

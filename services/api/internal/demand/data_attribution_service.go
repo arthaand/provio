@@ -258,7 +258,7 @@ func (m *Module) loadDemandDataBundle(ctx context.Context, merchantID string, f 
 			FROM procure.purchase_order_items poi
 			JOIN procure.purchase_orders po ON po.id = poi.po_id AND po.merchant_id = poi.merchant_id
 			WHERE poi.merchant_id = $1
-			  AND po.status IN ('APPROVED', 'ORDERED', 'PARTIALLY_RECEIVED')
+			  AND po.status IN ('DRAFT', 'APPROVED', 'ORDERED', 'PARTIALLY_RECEIVED')
 			  AND ($2 = '' OR po.warehouse_id = NULLIF($2, '')::uuid)
 			  -- A PO for one store counts for it; a PO without a store is shared.
 			  AND ($5 = '' OR po.seller_store_id IS NULL OR po.seller_store_id = NULLIF($5, '')::uuid)

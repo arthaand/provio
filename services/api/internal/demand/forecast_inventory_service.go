@@ -677,14 +677,20 @@ func buildDemandReport(b *rawDemandBundle) *DemandEngineReport {
 
 		// Projected Inventory Position = Available + Valid Incoming - Committed
 		projInvPos := vc.Available + vc.Incoming - vc.Committed
-		// An empty available balance needs replenishment even when recent demand is
-		// absent; otherwise out-of-stock SKUs incorrectly appear as "Cukup".
-		repNeeded := vc.Available <= 0 || projInvPos <= 0 || (demandRateForPlanning > 0.01 && projInvPos <= calcROP)
 		// Order-Up-To target covers both supplier lead time and the planning horizon plus safety stock.
 		targetCycleUnits := int(math.Ceil(demandRateForPlanning*float64(b.HorizonDays+ltDays))) + recSafety
+		// An empty available balance needs replenishment only when incoming POs do not already cover it.
+		repNeeded := projInvPos <= 0 || (demandRateForPlanning > 0.01 && projInvPos <= calcROP) || (vc.Available <= 0 && vc.Incoming <= 0)
 		recOrderQty := 0
 		if repNeeded {
-			recOrderQty = max(1, targetCycleUnits-max(0, projInvPos))
+			needed := targetCycleUnits - max(0, projInvPos)
+			if needed > 0 {
+				recOrderQty = needed
+			} else if vc.Incoming <= 0 {
+				recOrderQty = 1
+			} else {
+				repNeeded = false
+			}
 		}
 		daysBeforeOrder := max(0, int(math.Floor(covDays))-ltDays)
 		reqPurchaseDate := b.To.AddDate(0, 0, daysBeforeOrder).Format("2006-01-02")

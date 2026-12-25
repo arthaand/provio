@@ -91,6 +91,7 @@ import { InstallAppItem } from "@/features/pwa/pwa";
 import { api } from "@/lib/api/client";
 import type { Permission, ProvioModuleCode } from "@/lib/api/types";
 import { useCan, useSession } from "@/lib/auth/session";
+import { ProvioAIChat } from "@/components/ai/provio-ai-chat";
 import { PurchaseProvider } from "@/lib/enterprise/purchase-store";
 import { SellerStoreProvider, useSellerStores } from "@/lib/enterprise/seller-store-context";
 import { cn } from "@/lib/utils/format";
@@ -423,6 +424,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <SellerStoreProvider>
           <PurchaseProvider>
             <AppShellInner>{children}</AppShellInner>
+            <ProvioAIChat />
           </PurchaseProvider>
         </SellerStoreProvider>
       </DashboardDateProvider>

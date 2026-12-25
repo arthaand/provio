@@ -366,7 +366,30 @@ export function DemandShell({
           </div>
 
           {filter.dateFrom ? (
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1">
+              <input
+                type="month"
+                aria-label="Pilih bulan"
+                title="Pilih bulan penuh"
+                value={(() => {
+                  const ym = filter.dateFrom.slice(0, 7);
+                  if (!/^\d{4}-\d{2}$/.test(ym)) return "";
+                  const [y, m] = ym.split("-").map(Number);
+                  const lastDay = String(new Date(y, m, 0).getDate()).padStart(2, "0");
+                  return filter.dateFrom === `${ym}-01` && filter.dateTo === `${ym}-${lastDay}` ? ym : "";
+                })()}
+                onChange={(e) => {
+                  const ym = e.target.value;
+                  if (!ym) return;
+                  const [y, m] = ym.split("-").map(Number);
+                  const lastDay = String(new Date(y, m, 0).getDate()).padStart(2, "0");
+                  setFilter((f) => ({ ...f, dateFrom: `${ym}-01`, dateTo: `${ym}-${lastDay}` }));
+                }}
+                className={cn(
+                  "rounded-lg border px-2 py-1 text-[11.5px]",
+                  isDark ? "border-slate-700 bg-slate-950 text-white" : "border-slate-200 bg-slate-50",
+                )}
+              />
               <input
                 type="date"
                 value={filter.dateFrom}

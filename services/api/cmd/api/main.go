@@ -33,6 +33,7 @@ import (
 	"sentrix/api/internal/infrastructure/mailer"
 	"sentrix/api/internal/infrastructure/memory"
 	"sentrix/api/internal/infrastructure/persistence/postgres"
+	"sentrix/api/internal/rag"
 	"sentrix/api/internal/infrastructure/providers/google"
 	"sentrix/api/internal/infrastructure/providers/loopa"
 	"sentrix/api/internal/infrastructure/providers/shopee"
@@ -355,13 +356,14 @@ func main() {
 			Notifications:      notificationsMod,
 			Push:               pushMod,
 			Reports:            reportsMod,
+			RAG:                rag.NewService(pool),
 			DistributedLimiter: redisLim,
 			CookieSecure:       cookieSecure,
 			Logger:             logger,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      30 * time.Second,
+		WriteTimeout:      90 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
 

@@ -152,13 +152,14 @@ function getSupplierProductLinks(sku: SKUDemandProfile, suppliers: Supplier[]): 
 }
 
 function isReplenishmentNeeded(sku: SKUDemandProfile) {
-  return sku.replenishment_needed || sku.available_stock <= 0;
+  return sku.replenishment_needed || (sku.available_stock <= 0 && sku.incoming_stock <= 0);
 }
 
 function getDefaultReplenishmentQty(sku: SKUDemandProfile) {
+  if (!isReplenishmentNeeded(sku)) return 0;
   let qty = sku.recommended_order_qty;
-  if (qty <= 0) qty = Math.max(10, sku.predicted_units + sku.recommended_safety_stock - sku.available_stock - sku.incoming_stock);
-  if (qty <= 0) qty = Math.max(10, sku.recommended_safety_stock);
+  if (qty <= 0) qty = Math.max(0, sku.predicted_units + sku.recommended_safety_stock - sku.available_stock - sku.incoming_stock);
+  if (qty <= 0 && sku.incoming_stock <= 0) qty = Math.max(10, sku.recommended_safety_stock);
   return qty;
 }
 

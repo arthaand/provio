@@ -9,6 +9,7 @@ import {
   Boxes,
   CalendarRange,
   CheckCircle2,
+  ChevronRight,
   Flame,
   Info,
   Loader2,
@@ -20,6 +21,7 @@ import {
   Store,
   TrendingDown,
   TrendingUp,
+  X,
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import {
@@ -412,6 +414,7 @@ function SalesAnalysisBody() {
   const [chartMetric, setChartMetric] = useState<ChartMetric>("net_sales");
   const [skuTab, setSkuTab] = useState<SKUTab>("all_drops");
   const [skuSearch, setSkuSearch] = useState("");
+  const [selectedInsight, setSelectedInsight] = useState<SalesInsightItem | null>(null);
 
   const presets = useMemo(() => {
     const curYear = today.year;
@@ -746,7 +749,15 @@ function SalesAnalysisBody() {
                         : "text-blue-500";
 
                 return (
-                  <div key={idx} className={cn("rounded-xl border p-3.5", badgeStyle)}>
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => setSelectedInsight(ins)}
+                    className={cn(
+                      "group rounded-xl border p-3.5 text-left transition hover:-translate-y-0.5 hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-[#007AFF]/40",
+                      badgeStyle,
+                    )}
+                  >
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-1.5 font-semibold text-[13px]">
                         <Icon className={cn("h-4 w-4 shrink-0", iconColor)} />
@@ -761,7 +772,11 @@ function SalesAnalysisBody() {
                     <p className={cn("mt-1.5 text-[12px] leading-relaxed", isDark ? "text-slate-300" : "text-slate-600")}>
                       {ins.detail}
                     </p>
-                  </div>
+                    <div className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-[#007AFF] group-hover:underline">
+                      <span>Lihat detail</span>
+                      <ChevronRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                    </div>
+                  </button>
                 );
               })}
             </div>
@@ -1138,7 +1153,7 @@ function SalesAnalysisBody() {
               </div>
             </div>
 
-            <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div id="sku-breakdown-section" className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className={cn("inline-flex flex-wrap rounded-xl border p-0.5 text-[12px]", isDark ? "border-slate-800 bg-slate-950" : "border-slate-200 bg-slate-50")}>
                 {[
                   { id: "all_drops", label: `All Declines (${data.top_dropping_skus.length})` },
@@ -1354,6 +1369,235 @@ function SalesAnalysisBody() {
           </div>
         </>
       ) : null}
+
+      {/* Sales Variance Diagnosis Detail Modal */}
+      {selectedInsight && data && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs"
+          onClick={() => setSelectedInsight(null)}
+        >
+          <div
+            className={cn(
+              "flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border shadow-2xl",
+              isDark ? "border-slate-800 bg-slate-900 text-slate-100" : "border-slate-200 bg-white text-slate-900",
+            )}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className={cn("flex items-start justify-between gap-3 border-b px-5 py-4", isDark ? "border-slate-800" : "border-slate-200")}>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-md bg-[#007AFF]/10 px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-[#007AFF]">
+                    {selectedInsight.category}
+                  </span>
+                  {selectedInsight.impact && (
+                    <span className={cn("rounded-md px-2 py-0.5 text-[11px] font-bold", isDark ? "bg-slate-800 text-slate-200" : "bg-slate-100 text-slate-800")}>
+                      Dampak: {selectedInsight.impact}
+                    </span>
+                  )}
+                </div>
+                <h3 className="mt-1.5 text-[16px] font-bold">{selectedInsight.title}</h3>
+                <p className={cn("mt-1 text-[12.5px] leading-relaxed", isDark ? "text-slate-300" : "text-slate-600")}>
+                  {selectedInsight.detail}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedInsight(null)}
+                aria-label="Tutup detail diagnosis"
+                className={cn("rounded-lg p-1.5 transition", isDark ? "hover:bg-slate-800 text-slate-400" : "hover:bg-slate-100 text-slate-500")}
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 space-y-4 overflow-y-auto p-5">
+              {/* Period comparison strip */}
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className={cn("rounded-xl border p-3", subSurface)}>
+                  <div className={cn("text-[11px]", mutedText)}>Net Sales ({periodALabel} → {periodBLabel})</div>
+                  <div className="mt-1 text-[13px] font-bold">{formatRupiah(data.period_a.net_sales)} → {formatRupiah(data.period_b.net_sales)}</div>
+                  <div className={cn("text-[11px] font-semibold", data.comparison.total_delta < 0 ? "text-rose-500" : "text-emerald-500")}>
+                    {formatSignedIDR(data.comparison.total_delta)}
+                  </div>
+                </div>
+                <div className={cn("rounded-xl border p-3", subSurface)}>
+                  <div className={cn("text-[11px]", mutedText)}>Velocity / Hari</div>
+                  <div className="mt-1 text-[13px] font-bold">{formatRupiah(data.period_a.sales_per_day)} → {formatRupiah(data.period_b.sales_per_day)}</div>
+                  <div className={cn("text-[11px] font-semibold", data.comparison.sales_per_day_delta < 0 ? "text-rose-500" : "text-emerald-500")}>
+                    {formatSignedIDR(data.comparison.sales_per_day_delta)}/hr
+                  </div>
+                </div>
+                <div className={cn("rounded-xl border p-3", subSurface)}>
+                  <div className={cn("text-[11px]", mutedText)}>Order Valid / Hari</div>
+                  <div className="mt-1 text-[13px] font-bold">{data.period_a.orders_per_day.toFixed(1)} → {data.period_b.orders_per_day.toFixed(1)}</div>
+                  <div className={cn("text-[11px]", mutedText)}>Total: {formatNumber(data.period_a.valid_orders)} → {formatNumber(data.period_b.valid_orders)}</div>
+                </div>
+                <div className={cn("rounded-xl border p-3", subSurface)}>
+                  <div className={cn("text-[11px]", mutedText)}>AOV</div>
+                  <div className="mt-1 text-[13px] font-bold">{formatRupiah(data.period_a.aov)} → {formatRupiah(data.period_b.aov)}</div>
+                  <div className={cn("text-[11px]", mutedText)}>Durasi: {data.period_a.days}d vs {data.period_b.days}d</div>
+                </div>
+              </div>
+
+              {/* Category-specific details */}
+              {selectedInsight.category === "STORE" && (
+                <div>
+                  <h4 className="mb-2 text-[13px] font-bold">Rincian Penjualan per Store</h4>
+                  <div className={cn("overflow-x-auto rounded-xl border", isDark ? "border-slate-800" : "border-slate-200")}>
+                    <table className="w-full text-left text-[12px]">
+                      <thead className={cn("text-[11px] uppercase", isDark ? "bg-slate-950 text-slate-400" : "bg-slate-50 text-slate-500")}>
+                        <tr>
+                          <th className="px-3 py-2">Store</th>
+                          <th className="px-3 py-2 text-right">{periodALabel}</th>
+                          <th className="px-3 py-2 text-right">{periodBLabel}</th>
+                          <th className="px-3 py-2 text-right">Selisih</th>
+                          <th className="px-3 py-2 text-right">Order (A → B)</th>
+                        </tr>
+                      </thead>
+                      <tbody className={cn("divide-y", isDark ? "divide-slate-800" : "divide-slate-100")}>
+                        {data.stores.map((st) => (
+                          <tr key={st.seller_store_id}>
+                            <td className="px-3 py-2 font-semibold">{st.store_name}</td>
+                            <td className="px-3 py-2 text-right tabular-nums">{formatRupiah(st.net_sales_a)}</td>
+                            <td className="px-3 py-2 text-right tabular-nums">{formatRupiah(st.net_sales_b)}</td>
+                            <td className={cn("px-3 py-2 text-right font-semibold tabular-nums", st.net_sales_delta < 0 ? "text-rose-500" : "text-emerald-500")}>
+                              {formatSignedIDR(st.net_sales_delta)} ({st.net_sales_delta_pct >= 0 ? "+" : ""}{st.net_sales_delta_pct.toFixed(1)}%)
+                            </td>
+                            <td className="px-3 py-2 text-right tabular-nums">{formatNumber(st.orders_a)} → {formatNumber(st.orders_b)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {selectedInsight.category === "IKLAN" && (
+                <div className="space-y-3">
+                  <h4 className="text-[13px] font-bold">Perbandingan Funnel Iklan ({periodALabel} vs {periodBLabel})</h4>
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                    {[
+                      { label: "Biaya Iklan", a: formatRupiah(data.ads.period_a.spend), b: formatRupiah(data.ads.period_b.spend), pct: data.ads.spend_delta_pct },
+                      { label: "Klik Iklan", a: formatNumber(data.ads.period_a.clicks), b: formatNumber(data.ads.period_b.clicks), pct: data.ads.clicks_delta_pct },
+                      { label: "Konversi Iklan", a: `${data.ads.period_a.conv_rate_pct.toFixed(2)}%`, b: `${data.ads.period_b.conv_rate_pct.toFixed(2)}%`, pct: data.ads.conv_rate_delta_pct },
+                      { label: "ROAS Iklan", a: `${data.ads.period_a.roas.toFixed(2)}x`, b: `${data.ads.period_b.roas.toFixed(2)}x`, pct: data.ads.roas_delta },
+                    ].map((m) => (
+                      <div key={m.label} className={cn("rounded-xl border p-2.5", subSurface)}>
+                        <div className={cn("text-[11px]", mutedText)}>{m.label}</div>
+                        <div className="mt-1 text-[12.5px] font-bold">{m.a} → {m.b}</div>
+                        <div className={cn("text-[11px] font-semibold", m.pct < 0 ? "text-rose-500" : "text-emerald-500")}>
+                          {m.pct >= 0 ? "+" : ""}{m.pct.toFixed(1)}%
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Matching SKUs table */}
+              {(() => {
+                const cat = selectedInsight.category;
+                let modalSkus: SKUComparisonRow[] = [];
+                let heading = "SKU Terkait Diagnosis";
+                if (cat === "STOK_HABIS") {
+                  modalSkus = data.stockout_skus.slice(0, 20);
+                  heading = `SKU Stok Habis / Kritis (${data.stockout_skus.length} SKU)`;
+                } else if (cat === "PRODUK_NAIK") {
+                  modalSkus = data.top_growing_skus.slice(0, 20);
+                  heading = `Top SKU Penjualan Naik (${data.top_growing_skus.length} SKU)`;
+                } else if (cat === "IKLAN") {
+                  modalSkus = [...data.top_dropping_skus, ...data.stockout_skus]
+                    .filter((r) => r.driver_tag === "IKLAN_TURUN" || r.driver_tag === "KONVERSI_TURUN" || Math.abs(r.ad_spend_b - r.ad_spend_a) > 0)
+                    .sort((a, b) => a.sales_delta - b.sales_delta)
+                    .slice(0, 20);
+                  heading = "SKU dengan Perubahan Iklan / Konversi Terbesar";
+                } else if (cat === "PERMINTAAN") {
+                  modalSkus = data.top_dropping_skus
+                    .filter((r) => r.driver_tag !== "STOK_HABIS")
+                    .slice(0, 20);
+                  heading = "SKU Penurunan Permintaan / Konversi (Stok Tersedia)";
+                } else {
+                  modalSkus = [...data.top_dropping_skus, ...data.top_growing_skus]
+                    .sort((a, b) => Math.abs(b.sales_delta) - Math.abs(a.sales_delta))
+                    .slice(0, 15);
+                  heading = "Top SKU Perubahan Terbesar";
+                }
+                if (modalSkus.length === 0) return null;
+                return (
+                  <div>
+                    <h4 className="mb-2 text-[13px] font-bold">{heading}</h4>
+                    <div className={cn("overflow-x-auto rounded-xl border", isDark ? "border-slate-800" : "border-slate-200")}>
+                      <table className="w-full text-left text-[12px]">
+                        <thead className={cn("text-[11px] uppercase", isDark ? "bg-slate-950 text-slate-400" : "bg-slate-50 text-slate-500")}>
+                          <tr>
+                            <th className="px-3 py-2">SKU &amp; Produk</th>
+                            <th className="px-3 py-2 text-right">Stok</th>
+                            <th className="px-3 py-2 text-right">Sales A</th>
+                            <th className="px-3 py-2 text-right">Sales B</th>
+                            <th className="px-3 py-2 text-right">Selisih</th>
+                            <th className="px-3 py-2">Keterangan</th>
+                          </tr>
+                        </thead>
+                        <tbody className={cn("divide-y", isDark ? "divide-slate-800" : "divide-slate-100")}>
+                          {modalSkus.map((r) => (
+                            <tr key={r.sku}>
+                              <td className="px-3 py-2">
+                                <div className="font-mono text-[11px] font-bold text-[#007AFF]">{r.sku}</div>
+                                <div className="max-w-[240px] truncate text-[11.5px] font-medium">{r.product_name}</div>
+                              </td>
+                              <td className="px-3 py-2 text-right tabular-nums">{formatNumber(r.available_stock)}</td>
+                              <td className="px-3 py-2 text-right tabular-nums">{formatRupiah(r.sales_a)}</td>
+                              <td className="px-3 py-2 text-right tabular-nums">{formatRupiah(r.sales_b)}</td>
+                              <td className={cn("px-3 py-2 text-right font-semibold tabular-nums", r.sales_delta < 0 ? "text-rose-500" : "text-emerald-500")}>
+                                {formatSignedIDR(r.sales_delta)}
+                              </td>
+                              <td className={cn("max-w-[240px] px-3 py-2 text-[11px]", mutedText)}>{r.diagnosis_reason || r.driver_tag}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+
+            <div className={cn("flex flex-wrap items-center justify-end gap-2 border-t px-5 py-3", isDark ? "border-slate-800" : "border-slate-200")}>
+              {(selectedInsight.category === "STOK_HABIS" ||
+                selectedInsight.category === "PERMINTAAN" ||
+                selectedInsight.category === "PRODUK_NAIK") && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextTab: SKUTab =
+                      selectedInsight.category === "STOK_HABIS"
+                        ? "stockout"
+                        : selectedInsight.category === "PRODUK_NAIK"
+                          ? "growing"
+                          : "demand_drop";
+                    setSkuTab(nextTab);
+                    setSelectedInsight(null);
+                    document.getElementById("sku-breakdown-section")?.scrollIntoView({ behavior: "smooth" });
+                  }}
+                  className="rounded-xl bg-[#007AFF] px-3.5 py-2 text-[12px] font-semibold text-white hover:bg-[#0062CC]"
+                >
+                  Filter Tabel SKU ke Kategori Ini
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setSelectedInsight(null)}
+                className={cn(
+                  "rounded-xl border px-3.5 py-2 text-[12px] font-semibold",
+                  isDark ? "border-slate-700 text-slate-200 hover:bg-slate-800" : "border-slate-200 text-slate-700 hover:bg-slate-50",
+                )}
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

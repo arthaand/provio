@@ -32,6 +32,7 @@ import (
 	"sentrix/api/internal/ports/repositories"
 	"sentrix/api/internal/notifications"
 	"sentrix/api/internal/pushnotify"
+	"sentrix/api/internal/rag"
 	"sentrix/api/internal/reports"
 )
 
@@ -57,6 +58,7 @@ type Deps struct {
 	Notifications      *notifications.Module // toolbar bell; nil disables the route
 	Push               *pushnotify.Module    // Web Push of the profit; nil disables the routes
 	Reports            *reports.Module     // Settings > Laporan Email; nil disables the routes
+	RAG                *rag.Service        // AI RAG + Remote MCP routes; nil disables the routes
 	Overview           repositories.OverviewRepository
 	OrderStock         repositories.OrderStockMonitor // nil disables the order deduction check
 	Returns            *orderreturns.Service          // nil disables the returns routes
@@ -494,6 +496,14 @@ func NewRouter(d Deps) http.Handler {
 		mux.Handle("POST /api/v1/sync-hub/jobs/{jobId}/retry", protectedModule(dom.ModuleSentrix, dom.PermSyncRun, sh.retryFailedItems))
 		mux.Handle("GET /api/v1/sync-hub/settings", protectedModule(dom.ModuleSentrix, dom.PermSyncRead, sh.getSettings))
 		mux.Handle("PUT /api/v1/sync-hub/settings", protectedModule(dom.ModuleSentrix, dom.PermSyncRun, sh.saveSettings))
+	}
+	if d.RAG != nil {
+		ah := &aiHandlers{rag: d.RAG, mux: mux}
+		mux.Handle("GET /api/v1/ai/rag/search", requireAuth(http.HandlerFunc(ah.searchRAG)))
+		mux.Handle("POST /api/v1/ai/rag/sync-catalog", requireAuth(http.HandlerFunc(ah.syncRAGCatalog)))
+		mux.Handle("POST /api/v1/ai/rag/chunks", requireAuth(http.HandlerFunc(ah.upsertRAGChunk)))
+		mux.Handle("POST /api/v1/mcp", requireAuth(http.HandlerFunc(ah.handleMCP)))
+		mux.Handle("POST /api/v1/ai/chat", requireAuth(http.HandlerFunc(ah.chatAI)))
 	}
 
 	return withRequestID(RateLimit(d.RateLimiter)(requireJSONForUnsafeMethods(mux)))

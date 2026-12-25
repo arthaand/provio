@@ -71,18 +71,24 @@ export function PurchaseOrderFormView({ poId }: { poId?: string }) {
   const suppliersQuery = useSuppliers();
   const ordersQuery = usePurchaseOrders();
   const warehousesQuery = useWarehouses();
+  const { centralInventory } = usePurchaseStore();
+  const { visibleStores, activeStore, canViewAllStores, selectedStoreScope } = useSellerStores();
+  const { savePurchaseOrder } = usePurchaseMutations();
+  const demandStoreQueryParam =
+    selectedStoreScope !== "ALL" && selectedStoreScope !== "NONE"
+      ? activeStore?.id || selectedStoreScope
+      : undefined;
   const demandReplQuery = useQuery({
-    queryKey: ["procure-demand-replenishments", "PENDING_PROCURE_REVIEW"],
+    queryKey: ["procure-demand-replenishments", "PENDING_PROCURE_REVIEW", selectedStoreScope],
     queryFn: () =>
       api<{
         requests: ProcureReplenishmentRequest[];
         replenishments: ProcureReplenishmentItem[];
-      }>("/demand/replenishments?status=PENDING_PROCURE_REVIEW"),
-    enabled: !editing,
+      }>("/demand/replenishments", {
+        query: { status: "PENDING_PROCURE_REVIEW", store_id: demandStoreQueryParam },
+      }),
+    enabled: !editing && selectedStoreScope !== "NONE",
   });
-  const { centralInventory } = usePurchaseStore();
-  const { visibleStores, activeStore, canViewAllStores } = useSellerStores();
-  const { savePurchaseOrder } = usePurchaseMutations();
 
   const [storeId, setStoreId] = useState<string>("ALL");
   const [storeInitDone, setStoreInitDone] = useState(false);
@@ -371,6 +377,14 @@ export function PurchaseOrderFormView({ poId }: { poId?: string }) {
 
   async function save(submit: boolean) {
     setError(null);
+    if (!supplierId) {
+      setError("Pilih supplier terlebih dahulu.");
+      return;
+    }
+    if (!warehouseId) {
+      setError("Pilih gudang tujuan terlebih dahulu.");
+      return;
+    }
     const valid = lines.filter((l) => l.product);
     if (valid.length === 0) {
       setError("Tambahkan minimal 1 produk.");
@@ -921,6 +935,8 @@ export function PurchaseOrderFormView({ poId }: { poId?: string }) {
           </div>
         </FormSection>
       </div>
+
+      <ErrorBanner message={error} />
 
       <div className="flex flex-wrap justify-end gap-2.5">
         <button

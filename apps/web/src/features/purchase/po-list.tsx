@@ -3,7 +3,7 @@
 import { AlertTriangle, Edit3, Eye, FileDown, Loader2, Plus, Truck, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   EnterpriseDataTable,
   EnterpriseKpiCard,
@@ -51,6 +51,10 @@ export function PurchaseOrderListView() {
   const suppliersQuery = useSuppliers();
   const mutations = usePurchaseMutations();
   const [statusTab, setStatusTab] = useState<string>("ALL");
+  const [filteredOrders, setFilteredOrders] = useState<PurchaseOrder[] | null>(null);
+  const handleFilteredChange = useCallback((rows: PurchaseOrder[]) => {
+    setFilteredOrders(rows);
+  }, []);
   const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null);
   const [cancelTarget, setCancelTarget] = useState<PurchaseOrder | null>(null);
   const [cancelReason, setCancelReason] = useState("");
@@ -130,7 +134,19 @@ export function PurchaseOrderListView() {
     [visibleStores, canViewAllStores],
   );
   const count = (s: PurchaseOrder["status"]) => orders.filter((p) => p.status === s).length;
-  const activeValue = orders.filter((p) => p.status !== "CANCELLED").reduce((s, p) => s + p.totalAmount, 0);
+  const statusValue = (s: PurchaseOrder["status"]) =>
+    orders.filter((p) => p.status === s).reduce((sum, p) => sum + p.totalAmount, 0);
+  const statusRows = useMemo(
+    () => (statusTab === "ALL" ? orders : orders.filter((o) => o.status === statusTab)),
+    [orders, statusTab],
+  );
+  const activeRows = filteredOrders ?? statusRows;
+  const valueRows = useMemo(
+    () => (statusTab === "ALL" ? activeRows.filter((p) => p.status !== "CANCELLED") : activeRows),
+    [activeRows, statusTab],
+  );
+  const activeValue = valueRows.reduce((s, p) => s + p.totalAmount, 0);
+  const selectedStatusLabel = STATUS_OPTIONS.find((s) => s.value === statusTab)?.label ?? "";
 
   const columns: TableColumn<PurchaseOrder>[] = [
     {
@@ -348,13 +364,13 @@ export function PurchaseOrderListView() {
         description="Buat PO multi-produk, ajukan approval (disetujui user lain), kirim ke supplier, lalu terima barang. PO yang sudah dikirim dicatat sebagai incoming stock; stok fisik bertambah saat barang diterima."
         actions={
           canWrite && (
-            <Link
+            <a
               href="/purchase/orders/new"
               className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 text-[12.5px] font-semibold text-white hover:bg-[#0062CC]"
             >
               <Plus className="h-4 w-4" />
               <span>Buat Purchase Order</span>
-            </Link>
+            </a>
           )
         }
       />
@@ -376,8 +392,51 @@ export function PurchaseOrderListView() {
         <EnterpriseKpiCard label="Menunggu Approval" value={formatNumber(count("PENDING_APPROVAL"))} tone="amber" />
         <EnterpriseKpiCard label="Dikirim (Incoming)" value={formatNumber(count("ORDERED"))} />
         <EnterpriseKpiCard label="Diterima Sebagian" value={formatNumber(count("PARTIALLY_RECEIVED"))} tone="amber" />
-        <EnterpriseKpiCard label="Nilai PO Aktif" value={formatIDRCompact(activeValue)} tone="emerald" />
+        <EnterpriseKpiCard
+          label={statusTab === "ALL" ? "Nilai PO Aktif" : `Nilai PO (${selectedStatusLabel})`}
+          value={formatIDRCompact(activeValue)}
+          subtext={`${formatIDR(activeValue)} · ${formatNumber(valueRows.length)} PO`}
+          tone={statusTab === "CANCELLED" ? "red" : "emerald"}
+        />
       </div>
+
+      {/* Ringkasan Nilai PO per Status (terpisah dari tab) */}
+      {orders.length > 0 && (
+        <div className="rounded-2xl border border-[#E6ECF5] bg-white px-4 py-3 shadow-2xs">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11.5px] font-bold uppercase tracking-wider text-[#64748B]">
+              Nilai PO per Status
+            </span>
+            <span className="text-[12px] font-semibold text-[#0F172A]">
+              Total Aktif (Non-Batal): <strong className="text-[#059669]">{formatIDR(orders.filter((p) => p.status !== "CANCELLED").reduce((s, p) => s + p.totalAmount, 0))}</strong>
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+            {STATUS_OPTIONS.map((st) => {
+              const stCount = count(st.value as PurchaseOrder["status"]);
+              const stVal = statusValue(st.value as PurchaseOrder["status"]);
+              return (
+                <div
+                  key={st.value}
+                  className={cn(
+                    "rounded-xl border px-3 py-2",
+                    statusTab === st.value
+                      ? "border-[#007AFF] bg-[#EFF6FF]"
+                      : "border-[#E2E8F0] bg-[#F8FAFC]",
+                  )}
+                >
+                  <p className="text-[11px] font-semibold text-[#64748B]">
+                    {st.label} ({formatNumber(stCount)})
+                  </p>
+                  <p className={cn("mt-0.5 text-[13px] font-bold tabular-nums", st.value === "CANCELLED" ? "text-[#DC2626]" : "text-[#0F172A]")}>
+                    {formatIDRCompact(stVal)}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Status Tabs */}
       <div
@@ -417,9 +476,10 @@ export function PurchaseOrderListView() {
       </div>
 
       <EnterpriseDataTable
-        data={statusTab === "ALL" ? orders : orders.filter((o) => o.status === statusTab)}
+        data={statusRows}
         columns={columns}
         getRowId={(r) => r.id}
+        onFilteredChange={handleFilteredChange}
         isLoading={ordersQuery.isLoading}
         searchPlaceholder="Cari nomor PO, referensi order, supplier, store, SKU, atau gudang..."
         searchMatcher={(r, q) =>
