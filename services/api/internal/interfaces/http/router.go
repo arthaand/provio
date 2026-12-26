@@ -291,6 +291,10 @@ func NewRouter(d Deps) http.Handler {
 		st := &stockHandlers{svc: d.Stock, channel: d.ChannelIntegration, syncHub: d.SyncHub}
 		mux.Handle("POST /api/v1/warehouses", protectedModule(dom.ModuleSentrix, dom.PermCatalogWrite, st.createWarehouse))
 		mux.Handle("GET /api/v1/warehouses", protected(dom.PermCatalogRead, st.listWarehouses))
+		mux.Handle("GET /api/v1/warehouse-locations", protected(dom.PermCatalogRead, st.listWarehouseLocations))
+		mux.Handle("POST /api/v1/warehouse-locations", protectedModule(dom.ModuleSentrix, dom.PermCatalogWrite, st.createWarehouseLocation))
+		mux.Handle("PUT /api/v1/warehouse-locations/{locationId}", protectedModule(dom.ModuleSentrix, dom.PermCatalogWrite, st.updateWarehouseLocation))
+		mux.Handle("DELETE /api/v1/warehouse-locations/{locationId}", protectedModule(dom.ModuleSentrix, dom.PermCatalogWrite, st.deleteWarehouseLocation))
 		mux.Handle("GET /api/v1/categories", protected(dom.PermCatalogRead, st.listCategories))
 		mux.Handle("POST /api/v1/categories/sync-loopa", protectedModule(dom.ModuleSentrix, dom.PermCatalogWrite, st.syncLoopaCategories))
 		mux.Handle("POST /api/v1/products/regenerate-skus", protectedModule(dom.ModuleSentrix, dom.PermCatalogWrite, st.regenerateProductSKUs))

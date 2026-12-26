@@ -1,75 +1,226 @@
 "use client";
 
-import { MapPin, Plus } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { MapPin, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import {
   DetailDrawer,
   EnterpriseDataTable,
   EnterpriseKpiCard,
   EnterprisePageHeader,
-  EnterprisePreviewBanner,
   EnterpriseStatusBadge,
   type TableColumn,
 } from "@/components/enterprise/enterprise-ui";
-import { ENTERPRISE_BINS, ENTERPRISE_WAREHOUSES, type BinLocationRecord } from "@/lib/enterprise/mock-data";
+import { api, errorMessage } from "@/lib/api/client";
+import { useCan } from "@/lib/auth/session";
 import { formatNumber } from "@/lib/utils/format";
 
-export default function WarehouseLocationsPage() {
-  const [bins, setBins] = useState<BinLocationRecord[]>(ENTERPRISE_BINS);
-  const [open, setOpen] = useState(false);
-  const [wh, setWh] = useState("WH-JKT-01");
-  const [locCode, setLocCode] = useState("");
-  const [zone, setZone] = useState("Zone A (Fast Moving)");
-  const [rack, setRack] = useState("R-05");
-  const bin = "B-01";
-  const [maxCap, setMaxCap] = useState(1200);
+type ApiWarehouse = {
+  id: string;
+  code: string;
+  name: string;
+  status: string;
+};
 
-  const columns: TableColumn<BinLocationRecord>[] = [
+type ApiWarehouseLocation = {
+  id: string;
+  warehouse_id: string;
+  warehouse_code: string;
+  warehouse_name: string;
+  location_code: string;
+  zone_code: string;
+  aisle_code: string;
+  rack_code: string;
+  bin_code: string;
+  location_type: "RECEIVING" | "PICKING" | "BULK_STORAGE" | "PACKING" | "QUARANTINE" | "RETURNS";
+  max_capacity: number;
+  occupied_qty: number;
+  status: "ACTIVE" | "FULL" | "MAINTENANCE" | "INACTIVE";
+};
+
+const LOCATION_TYPES = ["PICKING", "BULK_STORAGE", "RECEIVING", "PACKING", "QUARANTINE", "RETURNS"] as const;
+const LOCATION_STATUSES = ["ACTIVE", "FULL", "MAINTENANCE", "INACTIVE"] as const;
+
+export default function WarehouseLocationsPage() {
+  const queryClient = useQueryClient();
+  const canWrite = useCan("catalog:write");
+
+  const [warehouseFilter, setWarehouseFilter] = useState("");
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [editing, setEditing] = useState<ApiWarehouseLocation | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ tone: "ok" | "err"; msg: string } | null>(null);
+
+  const [warehouseId, setWarehouseId] = useState("");
+  const [locationCode, setLocationCode] = useState("");
+  const [zoneCode, setZoneCode] = useState("ZONE-A");
+  const [aisleCode, setAisleCode] = useState("A01");
+  const [rackCode, setRackCode] = useState("R01");
+  const [binCode, setBinCode] = useState("B01");
+  const [locationType, setLocationType] = useState<(typeof LOCATION_TYPES)[number]>("PICKING");
+  const [maxCapacity, setMaxCapacity] = useState(1000);
+  const [occupiedQty, setOccupiedQty] = useState(0);
+  const [status, setStatus] = useState<(typeof LOCATION_STATUSES)[number]>("ACTIVE");
+
+  const warehousesQuery = useQuery({
+    queryKey: ["warehouses"],
+    queryFn: () => api<{ items: ApiWarehouse[] }>("/warehouses"),
+  });
+
+  const locationsQuery = useQuery({
+    queryKey: ["warehouse-locations", warehouseFilter],
+    queryFn: () =>
+      api<{ items: ApiWarehouseLocation[] }>("/warehouse-locations", {
+        query: warehouseFilter ? { warehouse_id: warehouseFilter } : undefined,
+      }),
+  });
+
+  const warehouses = warehousesQuery.data?.items ?? [];
+  const locations = locationsQuery.data?.items ?? [];
+
+  function openCreateDrawer() {
+    setEditing(null);
+    setWarehouseId(warehouseFilter || warehouses[0]?.id || "");
+    setLocationCode("");
+    setZoneCode("ZONE-A");
+    setAisleCode("A01");
+    setRackCode("R01");
+    setBinCode("B01");
+    setLocationType("PICKING");
+    setMaxCapacity(1000);
+    setOccupiedQty(0);
+    setStatus("ACTIVE");
+    setDrawerOpen(true);
+  }
+
+  function openEditDrawer(loc: ApiWarehouseLocation) {
+    setEditing(loc);
+    setWarehouseId(loc.warehouse_id);
+    setLocationCode(loc.location_code);
+    setZoneCode(loc.zone_code);
+    setAisleCode(loc.aisle_code || "");
+    setRackCode(loc.rack_code || "");
+    setBinCode(loc.bin_code || "");
+    setLocationType(loc.location_type);
+    setMaxCapacity(loc.max_capacity);
+    setOccupiedQty(loc.occupied_qty);
+    setStatus(loc.status);
+    setDrawerOpen(true);
+  }
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setToast(null);
+    try {
+      const code =
+        locationCode.trim().toUpperCase() ||
+        [zoneCode, aisleCode, rackCode, binCode].filter(Boolean).join("-").toUpperCase();
+      if (editing) {
+        await api<ApiWarehouseLocation>(`/warehouse-locations/${encodeURIComponent(editing.id)}`, {
+          method: "PUT",
+          body: {
+            zone_code: zoneCode.trim(),
+            aisle_code: aisleCode.trim(),
+            rack_code: rackCode.trim(),
+            bin_code: binCode.trim(),
+            location_type: locationType,
+            max_capacity: maxCapacity,
+            occupied_qty: occupiedQty,
+            status,
+          },
+        });
+        setToast({ tone: "ok", msg: `Lokasi ${editing.location_code} berhasil diperbarui.` });
+      } else {
+        await api<ApiWarehouseLocation>("/warehouse-locations", {
+          method: "POST",
+          body: {
+            warehouse_id: warehouseId,
+            location_code: code,
+            zone_code: zoneCode.trim(),
+            aisle_code: aisleCode.trim(),
+            rack_code: rackCode.trim(),
+            bin_code: binCode.trim(),
+            location_type: locationType,
+            max_capacity: maxCapacity,
+            occupied_qty: occupiedQty,
+            status,
+          },
+        });
+        setToast({ tone: "ok", msg: `Lokasi ${code} berhasil dibuat.` });
+      }
+      await queryClient.invalidateQueries({ queryKey: ["warehouse-locations"] });
+      setDrawerOpen(false);
+    } catch (err) {
+      setToast({ tone: "err", msg: errorMessage(err) });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDelete(loc: ApiWarehouseLocation) {
+    setBusyId(loc.id);
+    setToast(null);
+    try {
+      await api(`/warehouse-locations/${encodeURIComponent(loc.id)}`, { method: "DELETE" });
+      await queryClient.invalidateQueries({ queryKey: ["warehouse-locations"] });
+      setToast({ tone: "ok", msg: `Lokasi ${loc.location_code} dihapus.` });
+    } catch (err) {
+      setToast({ tone: "err", msg: errorMessage(err) });
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  const columns: TableColumn<ApiWarehouseLocation>[] = [
     {
-      key: "locationCode",
+      key: "location_code",
       header: "Bin Barcode / Code",
-      sortValue: (r) => r.locationCode,
-      csvValue: (r) => r.locationCode,
-      render: (r) => <span className="font-mono text-[12.5px] font-bold text-[#0F172A]">{r.locationCode}</span>,
+      sortValue: (r) => r.location_code,
+      csvValue: (r) => r.location_code,
+      render: (r) => <span className="font-mono text-[12.5px] font-bold text-[#0F172A]">{r.location_code}</span>,
     },
     {
-      key: "warehouseCode",
+      key: "warehouse_code",
       header: "Warehouse & Zone",
-      sortValue: (r) => r.warehouseCode,
-      csvValue: (r) => `${r.warehouseCode} - ${r.zone}`,
+      sortValue: (r) => r.warehouse_code,
+      csvValue: (r) => `${r.warehouse_code} - ${r.zone_code}`,
       render: (r) => (
         <div>
-          <p className="font-semibold text-[#0F172A]">{r.warehouseCode}</p>
-          <p className="text-[11.5px] text-[#64748B]">{r.zone}</p>
+          <p className="font-semibold text-[#0F172A]">
+            {r.warehouse_code} {r.warehouse_name ? `— ${r.warehouse_name}` : ""}
+          </p>
+          <p className="text-[11.5px] text-[#64748B]">{r.zone_code}</p>
         </div>
       ),
     },
     {
-      key: "rack",
-      header: "Rack / Bin",
-      csvValue: (r) => `${r.rack} / ${r.bin}`,
+      key: "rack_code",
+      header: "Aisle / Rack / Bin",
+      csvValue: (r) => `${r.aisle_code || "-"} / ${r.rack_code || "-"} / ${r.bin_code || "-"}`,
       render: (r) => (
         <span className="font-mono text-[12px] text-[#334155]">
-          {r.rack} · {r.bin}
+          {[r.aisle_code, r.rack_code, r.bin_code].filter(Boolean).join(" · ") || "—"}
         </span>
       ),
     },
     {
-      key: "type",
+      key: "location_type",
       header: "Function",
-      sortValue: (r) => r.type,
-      csvValue: (r) => r.type,
-      render: (r) => <EnterpriseStatusBadge status="ACTIVE" label={r.type} />,
+      sortValue: (r) => r.location_type,
+      csvValue: (r) => r.location_type,
+      render: (r) => <EnterpriseStatusBadge status="ACTIVE" label={r.location_type} />,
     },
     {
-      key: "occupiedQty",
+      key: "occupied_qty",
       header: "Occupancy",
       align: "right",
-      sortValue: (r) => r.occupiedQty,
-      csvValue: (r) => `${r.occupiedQty}/${r.maxCapacity}`,
+      sortValue: (r) => r.occupied_qty,
+      csvValue: (r) => `${r.occupied_qty}/${r.max_capacity}`,
       render: (r) => (
         <span className="font-semibold">
-          {formatNumber(r.occupiedQty)} / {formatNumber(r.maxCapacity)}
+          {formatNumber(r.occupied_qty)} / {formatNumber(r.max_capacity)}
         </span>
       ),
     },
@@ -80,6 +231,32 @@ export default function WarehouseLocationsPage() {
       csvValue: (r) => r.status,
       render: (r) => <EnterpriseStatusBadge status={r.status === "FULL" ? "LOW_STOCK" : r.status} label={r.status} />,
     },
+    {
+      key: "actions",
+      header: "Aksi",
+      align: "right",
+      render: (r) =>
+        canWrite ? (
+          <div className="inline-flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              onClick={() => openEditDrawer(r)}
+              className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#DCE3EE] bg-white px-2 text-[11.5px] font-semibold text-[#334155] hover:bg-[#F8FAFC]"
+            >
+              <Pencil className="h-3 w-3" />
+              <span>Edit</span>
+            </button>
+            <button
+              type="button"
+              disabled={busyId === r.id}
+              onClick={() => void handleDelete(r)}
+              className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-2 text-[11.5px] font-semibold text-[#B91C1C] hover:bg-[#FEE2E2] disabled:opacity-50"
+            >
+              <Trash2 className="h-3 w-3" />
+            </button>
+          </div>
+        ) : null,
+    },
   ];
 
   return (
@@ -89,105 +266,213 @@ export default function WarehouseLocationsPage() {
         title="Warehouse Locations (Zone / Rack / Bin)"
         description="Pemetaan lokasi penyimpanan presisi untuk mempercepat alur Putaway dan meminimalkan jarak jalan staf saat Wave Picking."
         actions={
-          <button
-            type="button"
-            onClick={() => setOpen(true)}
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 text-[12.5px] font-semibold text-white hover:bg-[#0062CC]"
-          >
-            <Plus className="h-4 w-4" />
-            <span>Create Bin Location</span>
-          </button>
-        }
-      />
-
-      <EnterprisePreviewBanner
-        moduleName="Warehouse Locations (Zone / Rack / Bin)"
-        productionAlternative={{ label: "Buka Warehouse Management", href: "/warehouses" }}
-      />
-
-      <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
-        <EnterpriseKpiCard label="Registered Bins" value={formatNumber(bins.length)} icon={<MapPin className="h-4 w-4" />} />
-        <EnterpriseKpiCard label="Picking Face Bins" value={formatNumber(bins.filter((b) => b.type === "PICKING").length)} tone="emerald" />
-        <EnterpriseKpiCard label="Quarantine Bins" value={formatNumber(bins.filter((b) => b.type === "QUARANTINE").length)} tone="amber" />
-        <EnterpriseKpiCard label="Full Capacity Bins" value={formatNumber(bins.filter((b) => b.status === "FULL").length)} />
-      </div>
-
-      <EnterpriseDataTable
-        data={bins}
-        columns={columns}
-        getRowId={(r) => r.id}
-        searchMatcher={(r, q) =>
-          r.locationCode.toLowerCase().includes(q) ||
-          r.warehouseCode.toLowerCase().includes(q) ||
-          r.zone.toLowerCase().includes(q)
-        }
-        exportFilename="sentrix-warehouse-locations.csv"
-      />
-
-      <DetailDrawer open={open} onClose={() => setOpen(false)} title="Add Rack / Bin Location">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            setBins((prev) => [
-              {
-                id: `bin-${Date.now()}`,
-                warehouseCode: wh,
-                locationCode: locCode.trim().toUpperCase() || `Z-A-${rack}-${bin}`,
-                zone,
-                rack,
-                bin,
-                type: "PICKING",
-                skuCount: 0,
-                occupiedQty: 0,
-                maxCapacity: maxCap,
-                status: "ACTIVE",
-              },
-              ...prev,
-            ]);
-            setOpen(false);
-            setLocCode("");
-          }}
-          className="space-y-4"
-        >
-          <div>
-            <label className="mb-1 block text-[12px] font-semibold">Warehouse</label>
+          <div className="flex flex-wrap items-center gap-2">
             <select
-              value={wh}
-              onChange={(e) => setWh(e.target.value)}
-              className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-[13px]"
+              value={warehouseFilter}
+              onChange={(e) => setWarehouseFilter(e.target.value)}
+              aria-label="Filter Warehouse"
+              className="h-9 rounded-xl border border-[#DCE3EE] bg-white px-3 text-[12.5px] font-semibold text-[#0F172A]"
             >
-              {ENTERPRISE_WAREHOUSES.map((w) => (
-                <option key={w.code} value={w.code}>
+              <option value="">Semua Gudang ({warehouses.length})</option>
+              {warehouses.map((w) => (
+                <option key={w.id} value={w.id}>
                   {w.code} — {w.name}
                 </option>
               ))}
             </select>
+            {canWrite && (
+              <button
+                type="button"
+                disabled={warehouses.length === 0}
+                onClick={openCreateDrawer}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 text-[12.5px] font-semibold text-white hover:bg-[#0062CC] disabled:opacity-50"
+              >
+                <Plus className="h-4 w-4" />
+                <span>Create Bin Location</span>
+              </button>
+            )}
           </div>
-          <div>
-            <label className="mb-1 block text-[12px] font-semibold">Location Code</label>
-            <input
-              value={locCode}
-              onChange={(e) => setLocCode(e.target.value)}
-              placeholder="Z-A-R05-B01"
-              className="h-10 w-full rounded-xl border border-[#CBD5E1] px-3 font-mono text-[13px]"
-            />
-          </div>
-          <div className="grid grid-cols-3 gap-3">
+        }
+      />
+
+      {toast && (
+        <div
+          className={`flex items-center justify-between rounded-xl border px-4 py-2.5 text-[13px] font-medium ${
+            toast.tone === "ok"
+              ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#166534]"
+              : "border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]"
+          }`}
+        >
+          <span>{toast.msg}</span>
+          <button type="button" onClick={() => setToast(null)} className="ml-3 text-xs underline">
+            Tutup
+          </button>
+        </div>
+      )}
+
+      <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+        <EnterpriseKpiCard label="Registered Bins" value={formatNumber(locations.length)} icon={<MapPin className="h-4 w-4" />} />
+        <EnterpriseKpiCard
+          label="Picking Face Bins"
+          value={formatNumber(locations.filter((b) => b.location_type === "PICKING").length)}
+          tone="emerald"
+        />
+        <EnterpriseKpiCard
+          label="Quarantine Bins"
+          value={formatNumber(locations.filter((b) => b.location_type === "QUARANTINE").length)}
+          tone="amber"
+        />
+        <EnterpriseKpiCard
+          label="Full Capacity Bins"
+          value={formatNumber(locations.filter((b) => b.status === "FULL").length)}
+        />
+      </div>
+
+      <EnterpriseDataTable
+        data={locations}
+        columns={columns}
+        getRowId={(r) => r.id}
+        isLoading={locationsQuery.isLoading}
+        searchMatcher={(r, q) =>
+          r.location_code.toLowerCase().includes(q) ||
+          r.warehouse_code.toLowerCase().includes(q) ||
+          r.warehouse_name.toLowerCase().includes(q) ||
+          r.zone_code.toLowerCase().includes(q)
+        }
+        exportFilename="sentrix-warehouse-locations.csv"
+      />
+
+      <DetailDrawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        title={editing ? `Edit Lokasi ${editing.location_code}` : "Add Rack / Bin Location"}
+      >
+        <form onSubmit={(e) => void handleSave(e)} className="space-y-4">
+          {!editing && (
+            <>
+              <div>
+                <label className="mb-1 block text-[12px] font-semibold">Warehouse *</label>
+                <select
+                  required
+                  value={warehouseId}
+                  onChange={(e) => setWarehouseId(e.target.value)}
+                  className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-[13px]"
+                >
+                  {warehouses.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.code} — {w.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-[12px] font-semibold">Bin Barcode / Location Code</label>
+                <input
+                  value={locationCode}
+                  onChange={(e) => setLocationCode(e.target.value.toUpperCase())}
+                  placeholder="Otomatis dari Zone-Aisle-Rack-Bin jika kosong"
+                  className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 font-mono text-[13px] uppercase"
+                />
+              </div>
+            </>
+          )}
+
+          <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-[12px] font-semibold">Zone</label>
-              <input value={zone} onChange={(e) => setZone(e.target.value)} className="h-10 w-full rounded-xl border border-[#CBD5E1] px-3 text-[13px]" />
+              <label className="mb-1 block text-[12px] font-semibold">Zone *</label>
+              <input
+                required
+                value={zoneCode}
+                onChange={(e) => setZoneCode(e.target.value)}
+                className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-[13px]"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[12px] font-semibold">Aisle</label>
+              <input
+                value={aisleCode}
+                onChange={(e) => setAisleCode(e.target.value.toUpperCase())}
+                className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 font-mono text-[13px] uppercase"
+              />
             </div>
             <div>
               <label className="mb-1 block text-[12px] font-semibold">Rack</label>
-              <input value={rack} onChange={(e) => setRack(e.target.value)} className="h-10 w-full rounded-xl border border-[#CBD5E1] px-3 text-[13px]" />
+              <input
+                value={rackCode}
+                onChange={(e) => setRackCode(e.target.value.toUpperCase())}
+                className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 font-mono text-[13px] uppercase"
+              />
             </div>
             <div>
-              <label className="mb-1 block text-[12px] font-semibold">Max Units</label>
-              <input type="number" value={maxCap} onChange={(e) => setMaxCap(Number(e.target.value))} className="h-10 w-full rounded-xl border border-[#CBD5E1] px-3 text-[13px]" />
+              <label className="mb-1 block text-[12px] font-semibold">Bin</label>
+              <input
+                value={binCode}
+                onChange={(e) => setBinCode(e.target.value.toUpperCase())}
+                className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 font-mono text-[13px] uppercase"
+              />
             </div>
           </div>
-          <button type="submit" className="h-10 w-full rounded-xl bg-[#007AFF] font-semibold text-white hover:bg-[#0062CC]">
-            Simpan Lokasi Bin
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block text-[12px] font-semibold">Function / Type</label>
+              <select
+                value={locationType}
+                onChange={(e) => setLocationType(e.target.value as (typeof LOCATION_TYPES)[number])}
+                className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-[13px]"
+              >
+                {LOCATION_TYPES.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-[12px] font-semibold">Status</label>
+              <select
+                value={status}
+                onChange={(e) => setStatus(e.target.value as (typeof LOCATION_STATUSES)[number])}
+                className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-[13px]"
+              >
+                {LOCATION_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block text-[12px] font-semibold">Max Capacity (pcs)</label>
+              <input
+                type="number"
+                min={0}
+                value={maxCapacity}
+                onChange={(e) => setMaxCapacity(Number(e.target.value))}
+                className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-[13px]"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[12px] font-semibold">Occupied Qty (pcs)</label>
+              <input
+                type="number"
+                min={0}
+                value={occupiedQty}
+                onChange={(e) => setOccupiedQty(Number(e.target.value))}
+                className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-[13px]"
+              />
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={saving}
+            className="h-10 w-full rounded-xl bg-[#007AFF] text-[13px] font-semibold text-white hover:bg-[#0062CC] disabled:opacity-60"
+          >
+            {saving ? "Menyimpan..." : editing ? "Simpan Perubahan" : "Simpan Lokasi Bin"}
           </button>
         </form>
       </DetailDrawer>

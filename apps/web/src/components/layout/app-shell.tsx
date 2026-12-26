@@ -178,7 +178,7 @@ const SECTIONS: NavSection[] = [
     title: "WAREHOUSE",
     items: [
       { href: "/warehouses", label: "Warehouse Management", icon: Warehouse, permission: "catalog:read" },
-      { href: "/warehouse-locations", label: "Warehouse Locations", icon: MapPin, permission: "catalog:read", badge: "Preview" },
+      { href: "/warehouse-locations", label: "Warehouse Locations", icon: MapPin, permission: "catalog:read" },
       { href: "/stock-transfer", label: "Stock Transfer", icon: ArrowLeftRight, permission: "inventory:read" },
       { href: "/receiving-putaway", label: "Receiving & Putaway", icon: PackageCheck, permission: "inventory:read", badge: "Preview" },
       { href: "/picking-packing", label: "Picking & Packing", icon: Store, permission: "inventory:read", badge: "Preview" },

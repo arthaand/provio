@@ -90,6 +90,73 @@ func (s *Service) ListWarehouses(ctx context.Context, merchantID string) ([]repo
 	return s.master.ListWarehouses(ctx, merchantID)
 }
 
+func (s *Service) ListWarehouseLocations(ctx context.Context, merchantID, warehouseID string) ([]repositories.WarehouseLocation, error) {
+	return s.master.ListWarehouseLocations(ctx, merchantID, warehouseID)
+}
+
+func normalizeLocationInput(in repositories.WarehouseLocationInput, requireCore bool) (repositories.WarehouseLocationInput, error) {
+	in.WarehouseID = strings.TrimSpace(in.WarehouseID)
+	in.LocationCode = strings.ToUpper(strings.TrimSpace(in.LocationCode))
+	in.ZoneCode = strings.TrimSpace(in.ZoneCode)
+	in.AisleCode = strings.TrimSpace(in.AisleCode)
+	in.RackCode = strings.TrimSpace(in.RackCode)
+	in.BinCode = strings.TrimSpace(in.BinCode)
+	in.LocationType = strings.ToUpper(strings.TrimSpace(in.LocationType))
+	in.Status = strings.ToUpper(strings.TrimSpace(in.Status))
+
+	if requireCore {
+		if in.WarehouseID == "" {
+			return in, invalid("warehouse_id wajib dipilih")
+		}
+		if in.LocationCode == "" || len(in.LocationCode) > 80 {
+			return in, invalid("location_code wajib diisi (maks 80 karakter)")
+		}
+		if in.ZoneCode == "" || len(in.ZoneCode) > 30 {
+			return in, invalid("zone_code wajib diisi (maks 30 karakter)")
+		}
+	}
+	if in.LocationType == "" {
+		in.LocationType = "PICKING"
+	}
+	switch in.LocationType {
+	case "RECEIVING", "PICKING", "BULK_STORAGE", "PACKING", "QUARANTINE", "RETURNS":
+	default:
+		return in, invalid("location_type tidak valid")
+	}
+	if in.Status == "" {
+		in.Status = "ACTIVE"
+	}
+	switch in.Status {
+	case "ACTIVE", "FULL", "MAINTENANCE", "INACTIVE":
+	default:
+		return in, invalid("status lokasi tidak valid")
+	}
+	if in.MaxCapacity < 0 || in.OccupiedQty < 0 {
+		return in, invalid("kapasitas dan occupied_qty tidak boleh negatif")
+	}
+	return in, nil
+}
+
+func (s *Service) CreateWarehouseLocation(ctx context.Context, merchantID string, in repositories.WarehouseLocationInput) (repositories.WarehouseLocation, error) {
+	clean, err := normalizeLocationInput(in, true)
+	if err != nil {
+		return repositories.WarehouseLocation{}, err
+	}
+	return s.master.CreateWarehouseLocation(ctx, merchantID, clean)
+}
+
+func (s *Service) UpdateWarehouseLocation(ctx context.Context, merchantID, locationID string, in repositories.WarehouseLocationInput) (repositories.WarehouseLocation, error) {
+	clean, err := normalizeLocationInput(in, false)
+	if err != nil {
+		return repositories.WarehouseLocation{}, err
+	}
+	return s.master.UpdateWarehouseLocation(ctx, merchantID, strings.TrimSpace(locationID), clean)
+}
+
+func (s *Service) DeleteWarehouseLocation(ctx context.Context, merchantID, locationID string) error {
+	return s.master.DeleteWarehouseLocation(ctx, merchantID, strings.TrimSpace(locationID))
+}
+
 func (s *Service) ListCategories(ctx context.Context) ([]repositories.CategoryNode, error) {
 	return s.master.ListCategories(ctx)
 }

@@ -19,6 +19,37 @@ type Warehouse struct {
 	CreatedAt time.Time
 }
 
+type WarehouseLocation struct {
+	ID            string    `json:"id"`
+	WarehouseID   string    `json:"warehouse_id"`
+	WarehouseCode string    `json:"warehouse_code"`
+	WarehouseName string    `json:"warehouse_name"`
+	LocationCode  string    `json:"location_code"`
+	ZoneCode      string    `json:"zone_code"`
+	AisleCode     string    `json:"aisle_code"`
+	RackCode      string    `json:"rack_code"`
+	BinCode       string    `json:"bin_code"`
+	LocationType  string    `json:"location_type"`
+	MaxCapacity   int       `json:"max_capacity"`
+	OccupiedQty   int       `json:"occupied_qty"`
+	Status        string    `json:"status"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
+}
+
+type WarehouseLocationInput struct {
+	WarehouseID  string
+	LocationCode string
+	ZoneCode     string
+	AisleCode    string
+	RackCode     string
+	BinCode      string
+	LocationType string
+	MaxCapacity  int
+	OccupiedQty  int
+	Status       string
+}
+
 type VariantInput struct {
 	SKU         string
 	Barcode     string
@@ -119,6 +150,10 @@ type ProductView struct {
 type MasterDataRepository interface {
 	CreateWarehouse(ctx context.Context, merchantID, code, name string) (Warehouse, error)
 	ListWarehouses(ctx context.Context, merchantID string) ([]Warehouse, error)
+	ListWarehouseLocations(ctx context.Context, merchantID, warehouseID string) ([]WarehouseLocation, error)
+	CreateWarehouseLocation(ctx context.Context, merchantID string, in WarehouseLocationInput) (WarehouseLocation, error)
+	UpdateWarehouseLocation(ctx context.Context, merchantID, locationID string, in WarehouseLocationInput) (WarehouseLocation, error)
+	DeleteWarehouseLocation(ctx context.Context, merchantID, locationID string) error
 	ListCategories(ctx context.Context) ([]CategoryNode, error)
 	UpsertCategories(ctx context.Context, roots []CategoryNode) (int, error)
 	ReclassifyAndRegenerateSKUs(ctx context.Context, merchantID string) (RegenerateSKUsResult, error)

@@ -85,6 +85,99 @@ func (h *stockHandlers) listWarehouses(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
+type warehouseLocationDTO struct {
+	WarehouseID  string `json:"warehouse_id"`
+	LocationCode string `json:"location_code"`
+	ZoneCode     string `json:"zone_code"`
+	AisleCode    string `json:"aisle_code"`
+	RackCode     string `json:"rack_code"`
+	BinCode      string `json:"bin_code"`
+	LocationType string `json:"location_type"`
+	MaxCapacity  int    `json:"max_capacity"`
+	OccupiedQty  int    `json:"occupied_qty"`
+	Status       string `json:"status"`
+}
+
+func (h *stockHandlers) listWarehouseLocations(w http.ResponseWriter, r *http.Request) {
+	p, ok := requirePrincipal(w, r)
+	if !ok {
+		return
+	}
+	warehouseID := r.URL.Query().Get("warehouse_id")
+	items, err := h.svc.ListWarehouseLocations(r.Context(), p.MerchantID, warehouseID)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (h *stockHandlers) createWarehouseLocation(w http.ResponseWriter, r *http.Request) {
+	p, ok := requirePrincipal(w, r)
+	if !ok {
+		return
+	}
+	var req warehouseLocationDTO
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	loc, err := h.svc.CreateWarehouseLocation(r.Context(), p.MerchantID, repositories.WarehouseLocationInput{
+		WarehouseID:  req.WarehouseID,
+		LocationCode: req.LocationCode,
+		ZoneCode:     req.ZoneCode,
+		AisleCode:    req.AisleCode,
+		RackCode:     req.RackCode,
+		BinCode:      req.BinCode,
+		LocationType: req.LocationType,
+		MaxCapacity:  req.MaxCapacity,
+		OccupiedQty:  req.OccupiedQty,
+		Status:       req.Status,
+	})
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, loc)
+}
+
+func (h *stockHandlers) updateWarehouseLocation(w http.ResponseWriter, r *http.Request) {
+	p, ok := requirePrincipal(w, r)
+	if !ok {
+		return
+	}
+	var req warehouseLocationDTO
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	loc, err := h.svc.UpdateWarehouseLocation(r.Context(), p.MerchantID, r.PathValue("locationId"), repositories.WarehouseLocationInput{
+		ZoneCode:     req.ZoneCode,
+		AisleCode:    req.AisleCode,
+		RackCode:     req.RackCode,
+		BinCode:      req.BinCode,
+		LocationType: req.LocationType,
+		MaxCapacity:  req.MaxCapacity,
+		OccupiedQty:  req.OccupiedQty,
+		Status:       req.Status,
+	})
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, loc)
+}
+
+func (h *stockHandlers) deleteWarehouseLocation(w http.ResponseWriter, r *http.Request) {
+	p, ok := requirePrincipal(w, r)
+	if !ok {
+		return
+	}
+	if err := h.svc.DeleteWarehouseLocation(r.Context(), p.MerchantID, r.PathValue("locationId")); err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+}
+
 type variantDTO struct {
 	SKU         string            `json:"sku"`
 	Barcode     string            `json:"barcode"`

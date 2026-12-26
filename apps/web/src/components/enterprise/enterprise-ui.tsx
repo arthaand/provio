@@ -424,8 +424,12 @@ export function EnterpriseDataTable<T>({
   defaultPageSize?: number;
   onFilteredChange?: (rows: T[]) => void;
 }) {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
   const globalFetching = useIsFetching();
-  const effectiveLoading = isLoading || (data.length === 0 && globalFetching > 0);
+  const effectiveLoading = mounted && (isLoading || (data.length === 0 && globalFetching > 0));
   const [search, setSearch] = useState("");
   const [activeFilters, setActiveFilters] = useState<Record<string, string>>({});
   const [sortKey, setSortKey] = useState<string | null>(null);
