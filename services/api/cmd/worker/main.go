@@ -331,7 +331,7 @@ func buildWorkerIntegrations(logger *slog.Logger, pool *pgxpool.Pool) (*channeli
 
 	loopaCfg := loopa.LoadPartnerConfigFromEnv()
 	repo := postgres.NewShopeeIntegrationStore(pool, postgres.NewOAuthStore(pool), credStore)
-	svc := channelintegration.NewService(shopeeCfg, repo, provider, logger).WithLoopaSupport(loopaCfg, repo, nil)
+	svc := channelintegration.NewService(shopeeCfg, repo, provider, logger).WithLoopaSupport(loopaCfg, repo, nil).WithTikTokSupport(repo)
 	return svc, credStore, shopeeClient
 }
 

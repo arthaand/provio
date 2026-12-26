@@ -128,7 +128,7 @@ const SECTIONS: NavSection[] = [
   },
   {
     id: "commerce-channels",
-    title: "SENTRIX OMNICHANNEL",
+    title: "OMNICHANNEL",
     items: [
       { href: "/stores", label: "Seller Stores", icon: Store, permission: "integrations:read" },
       { href: "/integrations", label: "Marketplace Integration", icon: Plug, permission: "integrations:read" },
@@ -348,7 +348,7 @@ const WORKSPACES: Workspace[] = [
     moduleCode: "COMMERCE",
     name: "PROViO Commerce",
     product: "Commerce",
-    subtitle: "Sentrix Omnichannel, Orders & Mini POS",
+    subtitle: "Omnichannel, Orders & Mini POS",
     icon: Store,
     sections: ["commerce-sales", "commerce-channels"],
     prefixes: ["/commerce", "/orders", "/returns", "/stores", "/integrations", "/channel-rules"],

@@ -27,7 +27,7 @@ const MODULE_INFO: {
   {
     code: "COMMERCE",
     name: "PROViO Commerce",
-    desc: "Sentrix Omnichannel, Marketplace Orders, Pesanan Manual / Offline, Mode Kasir Cepat (Mini POS) & Retur",
+    desc: "Omnichannel, Marketplace Orders, Pesanan Manual / Offline, Mode Kasir Cepat (Mini POS) & Retur",
     icon: Store,
     activeClass: "border-[#FED7AA] bg-[#FFF7ED] text-[#C2410C]",
   },

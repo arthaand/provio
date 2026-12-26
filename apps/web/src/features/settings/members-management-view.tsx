@@ -118,7 +118,7 @@ export const PROVIO_MODULES: {
   {
     code: "COMMERCE",
     name: "PROViO Commerce",
-    subtitle: "Sentrix Omnichannel, Marketplace Orders, Pesanan Manual / Offline, Mode Kasir Cepat (Mini POS) & Returns",
+    subtitle: "Omnichannel, Marketplace Orders, Pesanan Manual / Offline, Mode Kasir Cepat (Mini POS) & Returns",
     badgeBg: "bg-[#FFF7ED] border-[#FED7AA]",
     badgeText: "text-[#C2410C]",
     icon: Store,

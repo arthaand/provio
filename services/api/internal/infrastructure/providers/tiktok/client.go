@@ -22,9 +22,13 @@ import (
 	"sentrix/api/internal/infrastructure/netguard"
 )
 
-var tiktokCloudPolicy = netguard.PublicCloudPolicy("tiktokglobalshop.com", "tiktokapis.com", "byteoversea.com")
+var tiktokCloudPolicy = netguard.PublicCloudPolicy("tiktokglobalshop.com", "tiktokapis.com", "byteoversea.com", "tiktok-shops.com", "tiktokshop.com")
 
-const DefaultBaseURL = "https://open-api.tiktokglobalshop.com"
+const (
+	DefaultBaseURL     = "https://open-api.tiktokglobalshop.com"
+	DefaultAuthBaseURL = "https://auth.tiktok-shops.com"
+	DefaultOAuthWebURL = "https://services.tiktokshop.com/open/authorize"
+)
 
 type Config struct {
 	AppKey     string
@@ -267,4 +271,104 @@ func (c *Client) SearchProducts(ctx context.Context, auth ShopAuth, pageSize int
 	var out ProductSearchResponse
 	err := c.doSignedJSON(ctx, http.MethodPost, "/product/202309/products/search", auth, q, map[string]any{"status": "ACTIVATE"}, &out)
 	return out, err
+}
+
+// AuthorizationURL builds the official TikTok Shop Partner Center OAuth consent URL.
+func AuthorizationURL(appKey, serviceID, state, redirectURL string) string {
+	q := url.Values{}
+	if strings.TrimSpace(serviceID) != "" {
+		q.Set("service_id", strings.TrimSpace(serviceID))
+	} else {
+		q.Set("app_key", strings.TrimSpace(appKey))
+	}
+	if strings.TrimSpace(state) != "" {
+		q.Set("state", strings.TrimSpace(state))
+	}
+	if strings.TrimSpace(redirectURL) != "" {
+		q.Set("redirect_uri", strings.TrimSpace(redirectURL))
+	}
+	return DefaultOAuthWebURL + "?" + q.Encode()
+}
+
+type TokenResponse struct {
+	AccessToken          string `json:"access_token"`
+	AccessTokenExpireIn  int64  `json:"access_token_expire_in"`
+	RefreshToken         string `json:"refresh_token"`
+	RefreshTokenExpireIn int64  `json:"refresh_token_expire_in"`
+	OpenID               string `json:"open_id"`
+	SellerName           string `json:"seller_name"`
+	SellerBaseRegion     string `json:"seller_base_region"`
+	UserType             int    `json:"user_type"`
+}
+
+// ExchangeToken exchanges an OAuth authorization code for access_token & refresh_token.
+func (c *Client) ExchangeToken(ctx context.Context, authCode string) (TokenResponse, error) {
+	if !c.cfg.Configured() {
+		return TokenResponse{}, fmt.Errorf("tiktok shop partner credentials (TIKTOK_APP_KEY / TIKTOK_APP_SECRET) belum dikonfigurasi")
+	}
+	q := url.Values{}
+	q.Set("app_key", c.cfg.AppKey)
+	q.Set("app_secret", c.cfg.AppSecret)
+	q.Set("auth_code", strings.TrimSpace(authCode))
+	q.Set("grant_type", "authorized_code")
+	return c.doAuthGet(ctx, DefaultAuthBaseURL+"/api/v2/token/get?"+q.Encode())
+}
+
+// RefreshToken exchanges a refresh_token for a new access_token & refresh_token.
+func (c *Client) RefreshToken(ctx context.Context, refreshToken string) (TokenResponse, error) {
+	if !c.cfg.Configured() {
+		return TokenResponse{}, fmt.Errorf("tiktok shop partner credentials (TIKTOK_APP_KEY / TIKTOK_APP_SECRET) belum dikonfigurasi")
+	}
+	q := url.Values{}
+	q.Set("app_key", c.cfg.AppKey)
+	q.Set("app_secret", c.cfg.AppSecret)
+	q.Set("refresh_token", strings.TrimSpace(refreshToken))
+	q.Set("grant_type", "refresh_token")
+	return c.doAuthGet(ctx, DefaultAuthBaseURL+"/api/v2/token/refresh?"+q.Encode())
+}
+
+func (c *Client) doAuthGet(ctx context.Context, endpoint string) (TokenResponse, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return TokenResponse{}, err
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return TokenResponse{}, fmt.Errorf("tiktok auth api: %w", err)
+	}
+	defer resp.Body.Close()
+	respBytes, err := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+	if err != nil {
+		return TokenResponse{}, fmt.Errorf("read tiktok auth response: %w", err)
+	}
+	var env apiEnvelope
+	if err := json.Unmarshal(respBytes, &env); err != nil {
+		return TokenResponse{}, fmt.Errorf("tiktok auth HTTP %d: %s", resp.StatusCode, string(respBytes))
+	}
+	if resp.StatusCode >= 400 || env.Code != 0 {
+		return TokenResponse{}, fmt.Errorf("tiktok auth error %d (%s) [req=%s]", env.Code, env.Message, env.RequestID)
+	}
+	var out TokenResponse
+	if err := json.Unmarshal(env.Data, &out); err != nil {
+		return TokenResponse{}, fmt.Errorf("decode tiktok token data: %w", err)
+	}
+	return out, nil
+}
+
+type AuthorizedShop struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Region     string `json:"region"`
+	Cipher     string `json:"cipher"`
+	Code       string `json:"code"`
+	SellerType string `json:"seller_type"`
+}
+
+// GetAuthorizedShops retrieves authorized shops and their shop_cipher via GET /authorization/202309/shops.
+func (c *Client) GetAuthorizedShops(ctx context.Context, accessToken string) ([]AuthorizedShop, error) {
+	var out struct {
+		Shops []AuthorizedShop `json:"shops"`
+	}
+	err := c.doSignedJSON(ctx, http.MethodGet, "/authorization/202309/shops", ShopAuth{AccessToken: accessToken}, nil, nil, &out)
+	return out.Shops, err
 }

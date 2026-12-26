@@ -120,6 +120,18 @@ type LoopaVerificationResult = {
   message: string;
 };
 
+type TikTokConfigStatus = {
+  configured: boolean;
+  config_source: string;
+  app_key: string;
+  app_secret_configured: boolean;
+  secret_version: number;
+  service_id: string;
+  api_base_url: string;
+  oauth_callback_url: string;
+  updated_at?: string;
+};
+
 /** Store picker value that creates a new Seller Store before Shopee OAuth. */
 const NEW_STORE = "__new__";
 
@@ -166,6 +178,53 @@ function ShopeeCallbackBanner() {
           </span>
         ) : (
           <span>{OAUTH_ERROR_LABELS[errCode ?? ""] ?? `Otorisasi Shopee gagal (${errCode}).`}</span>
+        )}
+      </div>
+      <button type="button" onClick={() => setDismissed(true)} className="ml-3 text-xs underline">
+        Tutup
+      </button>
+    </div>
+  );
+}
+
+const TIKTOK_ERROR_LABELS: Record<string, string> = {
+  access_denied: "Otorisasi dibatalkan pada halaman TikTok Shop Partner Center.",
+  missing_code: "Response otorisasi TikTok Shop tidak menyertakan authorization code.",
+  invalid_state: "Parameter state OAuth TikTok Shop tidak valid atau kedaluwarsa. Silakan ulangi.",
+  shop_already_connected: "Toko TikTok Shop ini sudah terhubung ke Store atau Seller lain.",
+  store_limit_reached: "Kuota koneksi marketplace pada Store ini telah penuh.",
+  store_unavailable: "Store tujuan tidak ditemukan atau sedang nonaktif.",
+  not_configured: "App Key dan App Secret TikTok Shop belum dikonfigurasi.",
+  token_exchange_failed: "Gagal menukarkan authorization code ke TikTok Shop API.",
+};
+
+function TikTokCallbackBanner() {
+  const searchParams = useSearchParams();
+  const [dismissed, setDismissed] = useState(false);
+
+  if (dismissed) return null;
+
+  const connectedShop = searchParams.get("tiktok_connected");
+  const errCode = searchParams.get("tiktok_error");
+  if (!connectedShop && !errCode) return null;
+
+  return (
+    <div
+      className={cn(
+        "flex items-center justify-between rounded-xl border px-4 py-3 text-[13px] font-medium",
+        connectedShop
+          ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#166534]"
+          : "border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]",
+      )}
+    >
+      <div className="flex items-center gap-2">
+        <CheckCircle2 className="h-4 w-4 shrink-0" />
+        {connectedShop ? (
+          <span>
+            Akun TikTok Shop <strong>{connectedShop}</strong> berhasil diotorisasi dan token dienkripsi AES-256-GCM!
+          </span>
+        ) : (
+          <span>{TIKTOK_ERROR_LABELS[errCode ?? ""] ?? `Otorisasi TikTok Shop gagal (${errCode}).`}</span>
         )}
       </div>
       <button type="button" onClick={() => setDismissed(true)} className="ml-3 text-xs underline">
@@ -229,6 +288,24 @@ export function IntegrationsView() {
   const [selectedLoopaStoreId, setSelectedLoopaStoreId] = useState("");
   const [connectingLoopa, setConnectingLoopa] = useState(false);
 
+  // TikTok Shop Partner Center states
+  const [tiktokConfigDrawerOpen, setTiktokConfigDrawerOpen] = useState(false);
+  const [tiktokConnectOpen, setTiktokConnectOpen] = useState(false);
+  const [tiktokAppKeyInput, setTiktokAppKeyInput] = useState("");
+  const [tiktokAppSecretInput, setTiktokAppSecretInput] = useState("");
+  const [tiktokServiceIdInput, setTiktokServiceIdInput] = useState("");
+  const [tiktokBaseUrlInput, setTiktokBaseUrlInput] = useState("https://open-api.tiktokglobalshop.com");
+  const [tiktokCallbackUrlInput, setTiktokCallbackUrlInput] = useState("");
+  const [savingTiktokCfg, setSavingTiktokCfg] = useState(false);
+  const [tiktokConnectStoreId, setTiktokConnectStoreId] = useState("");
+  const [tiktokRedirectUrl, setTiktokRedirectUrl] = useState("");
+  const [tiktokManualCode, setTiktokManualCode] = useState("");
+  const [startingTiktokOAuth, setStartingTiktokOAuth] = useState(false);
+  const [exchangingTiktok, setExchangingTiktok] = useState(false);
+  const [activeIntegrationTab, setActiveIntegrationTab] = useState<"SHOPEE" | "LOOPA" | "TIKTOK">("SHOPEE");
+  const [accountViewMode, setAccountViewMode] = useState<"GROUPED" | "TABLE">("GROUPED");
+  const [accountSearch, setAccountSearch] = useState("");
+
   const [toast, setToast] = useState<{ tone: "ok" | "err"; msg: string } | null>(null);
 
   const shopeeConfigQuery = useQuery({
@@ -240,6 +317,12 @@ export function IntegrationsView() {
   const loopaConfigQuery = useQuery({
     queryKey: ["loopa-config"],
     queryFn: () => api<LoopaConfigStatus>("/integrations/loopa/config"),
+    enabled: canRead,
+  });
+
+  const tiktokConfigQuery = useQuery({
+    queryKey: ["tiktok-config"],
+    queryFn: () => api<TikTokConfigStatus>("/integrations/tiktok/config"),
     enabled: canRead,
   });
 
@@ -397,10 +480,11 @@ export function IntegrationsView() {
   async function handleRefreshToken(acc: ApiChannelAccount) {
     setBusyAccountId(acc.id);
     try {
-      await api<ApiChannelAccount>(
-        `/integrations/shopee/accounts/${encodeURIComponent(acc.id)}/refresh`,
-        { method: "POST" },
-      );
+      const isTikTok = acc.channel_code === "TIKTOK_SHOP" || acc.channel_code === "TIKTOK";
+      const endpoint = isTikTok
+        ? `/integrations/tiktok/accounts/${encodeURIComponent(acc.id)}/refresh`
+        : `/integrations/shopee/accounts/${encodeURIComponent(acc.id)}/refresh`;
+      await api<ApiChannelAccount>(endpoint, { method: "POST" });
       await refreshStores();
       await queryClient.invalidateQueries({ queryKey: ["channel-accounts"] });
       setToast({
@@ -417,10 +501,13 @@ export function IntegrationsView() {
   async function handleSyncAccountData(acc: ApiChannelAccount) {
     setBusyAccountId(acc.id);
     try {
+      const isTikTok = acc.channel_code === "TIKTOK_SHOP" || acc.channel_code === "TIKTOK";
       const endpoint =
         acc.channel_code === "LOOPA"
           ? `/integrations/loopa/accounts/${encodeURIComponent(acc.id)}/sync`
-          : `/integrations/shopee/accounts/${encodeURIComponent(acc.id)}/sync`;
+          : isTikTok
+            ? `/integrations/tiktok/accounts/${encodeURIComponent(acc.id)}/sync`
+            : `/integrations/shopee/accounts/${encodeURIComponent(acc.id)}/sync`;
       const res = await api<{
         shop_name: string;
         products_synced: number;
@@ -810,7 +897,10 @@ export function IntegrationsView() {
       align: "right",
       render: (r) => (
         <div className="inline-flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
-          {(r.channel_code === "SHOPEE" || r.channel_code === "LOOPA") &&
+          {(r.channel_code === "SHOPEE" ||
+            r.channel_code === "LOOPA" ||
+            r.channel_code === "TIKTOK_SHOP" ||
+            r.channel_code === "TIKTOK") &&
             r.connection_status === "CONNECTED" &&
             canWrite && (
               <>
@@ -823,7 +913,9 @@ export function IntegrationsView() {
                   <RefreshCw className={cn("h-3 w-3", busyAccountId === r.id && "animate-spin")} />
                   <span>Sync Data</span>
                 </button>
-                {r.channel_code === "SHOPEE" && (
+                {(r.channel_code === "SHOPEE" ||
+                  r.channel_code === "TIKTOK_SHOP" ||
+                  r.channel_code === "TIKTOK") && (
                   <button
                     type="button"
                     disabled={busyAccountId === r.id}
@@ -890,6 +982,7 @@ export function IntegrationsView() {
 
       <Suspense fallback={null}>
         <ShopeeCallbackBanner />
+        <TikTokCallbackBanner />
       </Suspense>
 
       {toast && (
@@ -918,7 +1011,7 @@ export function IntegrationsView() {
         <EnterpriseKpiCard
           label="Connected Channel Accounts"
           value={formatNumber(connectedCount)}
-          subtext="Shopee & Loopa Terotorisasi"
+          subtext="Shopee, Loopa & TikTok Shop"
           icon={<Plug className="h-4 w-4" />}
           tone="emerald"
         />
@@ -936,7 +1029,77 @@ export function IntegrationsView() {
         />
       </div>
 
+      {/* Marketplace Integration Tabs */}
+      <div
+        role="tablist"
+        aria-label="Channel Integrations"
+        className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#E6ECF5] bg-white p-2 shadow-xs"
+      >
+        {[
+          {
+            id: "SHOPEE" as const,
+            label: "Shopee Open Platform",
+            channel: "Shopee",
+            configured: Boolean(shopeeConfig?.configured),
+            count: accounts.filter((a) => a.channel_code === "SHOPEE" && a.connection_status === "CONNECTED").length,
+          },
+          {
+            id: "LOOPA" as const,
+            label: "Loopa Marketplace",
+            channel: "Loopa",
+            configured: Boolean(loopaConfig?.configured),
+            count: accounts.filter((a) => a.channel_code === "LOOPA" && a.connection_status === "CONNECTED").length,
+          },
+          {
+            id: "TIKTOK" as const,
+            label: "TikTok Shop",
+            channel: "TikTok Shop",
+            configured: Boolean(tiktokConfigQuery.data?.configured),
+            count: accounts.filter(
+              (a) =>
+                (a.channel_code === "TIKTOK_SHOP" || a.channel_code === "TIKTOK") &&
+                a.connection_status === "CONNECTED",
+            ).length,
+          },
+        ].map((tab) => {
+          const active = activeIntegrationTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setActiveIntegrationTab(tab.id)}
+              className={cn(
+                "inline-flex items-center gap-2.5 rounded-xl px-3.5 py-2 text-[13px] font-semibold transition cursor-pointer",
+                active
+                  ? "bg-[#007AFF] text-white shadow-xs"
+                  : "text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]",
+              )}
+            >
+              <ChannelBadge channel={tab.channel} className="h-5 w-5 rounded-md" />
+              <span>{tab.label}</span>
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold",
+                  active ? "bg-white/20 text-white" : "bg-[#F1F5F9] text-[#475569]",
+                )}
+              >
+                <span
+                  className={cn(
+                    "h-1.5 w-1.5 rounded-full",
+                    tab.configured ? "bg-[#22C55E]" : "bg-[#F59E0B]",
+                  )}
+                />
+                {tab.count > 0 ? `${tab.count} toko` : tab.configured ? "Siap" : "Setup"}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
       {/* Shopee Open Platform v2 Application Configuration Card */}
+      {activeIntegrationTab === "SHOPEE" && (
       <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5 shadow-xs">
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#EEF2F7] pb-4">
           <div className="flex items-center gap-3">
@@ -1130,8 +1293,10 @@ export function IntegrationsView() {
           </div>
         )}
       </div>
+      )}
 
       {/* Loopa Omnichannel Integration Card (integrations/sentrix-providers -> catalog-service) */}
+      {activeIntegrationTab === "LOOPA" && (
       <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5 shadow-xs">
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#EEF2F7] pb-4">
           <div className="flex items-center gap-3">
@@ -1258,19 +1423,318 @@ export function IntegrationsView() {
           </div>
         </div>
       </div>
+      )}
 
-      <EnterpriseDataTable
-        data={accounts}
-        columns={columns}
-        getRowId={(r) => r.id}
-        searchPlaceholder="Cari nama toko Shopee / Loopa, shop_id / store_id, atau kode Store..."
-        searchMatcher={(r, q) =>
-          r.shop_name.toLowerCase().includes(q) ||
-          r.account_identifier.toLowerCase().includes(q) ||
-          r.seller_store_code.toLowerCase().includes(q)
-        }
-        exportFilename="sentrix-channel-accounts.csv"
-      />
+      {/* TikTok Shop Partner Center (v202309) Card */}
+      {activeIntegrationTab === "TIKTOK" && (
+      <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5 shadow-xs">
+        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#EEF2F7] pb-4">
+          <div className="flex items-center gap-3">
+            <ChannelBadge channel="TikTok Shop" className="h-10 w-10 rounded-xl" />
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-[15px] font-bold text-[#0F172A]">
+                  TikTok Shop Partner Center — Open API v202309
+                </h2>
+                <EnterpriseStatusBadge
+                  status={tiktokConfigQuery.data?.configured ? "CONNECTED" : "PENDING"}
+                  label={
+                    tiktokConfigQuery.data?.config_source === "DATABASE"
+                      ? "Stored in PostgreSQL (AES-256-GCM)"
+                      : tiktokConfigQuery.data?.configured
+                        ? "Env Ready"
+                        : "Belum Dikonfigurasi"
+                  }
+                />
+              </div>
+              <p className="mt-0.5 text-[12.5px] text-[#64748B]">
+                Otorisasi toko TikTok Shop resmi via OAuth 2.0 dan tanda tangan <strong>HMAC-SHA256</strong> untuk
+                sinkronisasi produk aktif, SKU, dan update stok real-time.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {canWrite && (
+              <button
+                type="button"
+                onClick={() => {
+                  const tc = tiktokConfigQuery.data;
+                  setTiktokAppKeyInput(tc?.app_key ?? "");
+                  setTiktokAppSecretInput("");
+                  setTiktokServiceIdInput(tc?.service_id ?? "");
+                  setTiktokBaseUrlInput(tc?.api_base_url || "https://open-api.tiktokglobalshop.com");
+                  setTiktokCallbackUrlInput(
+                    tc?.oauth_callback_url || `${window.location.origin}/api/v1/integrations/tiktok/callback`,
+                  );
+                  setTiktokConfigDrawerOpen(true);
+                }}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white px-3.5 text-[12.5px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+              >
+                <Settings2 className="h-3.5 w-3.5 text-[#007AFF]" />
+                <span>Konfigurasi App TikTok</span>
+              </button>
+            )}
+            {canWrite && (
+              <button
+                type="button"
+                onClick={() => {
+                  setTiktokConnectStoreId(activeStore?.id ?? visibleStores[0]?.id ?? "");
+                  setTiktokRedirectUrl(
+                    tiktokConfigQuery.data?.oauth_callback_url ||
+                      `${window.location.origin}/api/v1/integrations/tiktok/callback`,
+                  );
+                  setTiktokManualCode("");
+                  setTiktokConnectOpen(true);
+                }}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#0F172A] px-3.5 text-[12.5px] font-semibold text-white hover:bg-[#1E293B]"
+              >
+                <Plug className="h-3.5 w-3.5" />
+                <span>Connect TikTok Shop</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+          <div className="rounded-xl border border-[#EEF2F7] bg-[#FAFBFD] p-3">
+            <p className="text-[11px] font-semibold text-[#64748B] uppercase">App Key</p>
+            <p className="mt-1 font-mono text-[12.5px] font-bold text-[#0F172A]">
+              {tiktokConfigQuery.data?.app_key || "—"}
+            </p>
+            <p className="mt-0.5 text-[11px] text-[#64748B]">
+              Service ID: {tiktokConfigQuery.data?.service_id || "Opsional"}
+            </p>
+          </div>
+          <div className="rounded-xl border border-[#EEF2F7] bg-[#FAFBFD] p-3">
+            <p className="text-[11px] font-semibold text-[#64748B] uppercase">App Secret (AES-256-GCM)</p>
+            <p className="mt-1 font-mono text-[12.5px] font-bold text-[#059669]">
+              {tiktokConfigQuery.data?.app_secret_configured
+                ? `Tersimpan (v${tiktokConfigQuery.data.secret_version || 1})`
+                : "Belum disimpan"}
+            </p>
+            <p className="mt-0.5 text-[11px] text-[#64748B]">Tidak pernah dikirim ke browser</p>
+          </div>
+          <div className="rounded-xl border border-[#EEF2F7] bg-[#FAFBFD] p-3">
+            <p className="text-[11px] font-semibold text-[#64748B] uppercase">API &amp; Callback Endpoint</p>
+            <p className="mt-1 truncate font-mono text-[11.5px] font-semibold text-[#0F172A]">
+              {tiktokConfigQuery.data?.api_base_url || "https://open-api.tiktokglobalshop.com"}
+            </p>
+            <p className="mt-0.5 truncate font-mono text-[11px] text-[#64748B]">
+              {tiktokConfigQuery.data?.oauth_callback_url || "/api/v1/integrations/tiktok/callback"}
+            </p>
+          </div>
+        </div>
+      </div>
+      )}
+
+      {/* Channel Account & External Shop Identity — Grouped by Store / Table */}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E6ECF5] bg-white px-4 py-3 shadow-xs">
+          <div>
+            <h2 className="text-[14px] font-bold text-[#0F172A]">Channel Account &amp; External Shop Identity</h2>
+            <p className="text-[12px] text-[#64748B]">
+              Akun marketplace yang berada dalam toko (Seller Store) yang sama otomatis dikelompokkan.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {accountViewMode === "GROUPED" && (
+              <input
+                type="search"
+                value={accountSearch}
+                onChange={(e) => setAccountSearch(e.target.value)}
+                placeholder="Cari toko / shop_id / kode Store..."
+                className="h-9 w-56 rounded-xl border border-[#CBD5E1] bg-white px-3 text-[12.5px] placeholder:text-[#94A3B8]"
+              />
+            )}
+            <div className="inline-flex rounded-xl border border-[#DCE3EE] bg-[#F8FAFC] p-0.5 text-[12px] font-semibold">
+              <button
+                type="button"
+                onClick={() => setAccountViewMode("GROUPED")}
+                className={cn(
+                  "rounded-lg px-3 py-1.5 transition cursor-pointer",
+                  accountViewMode === "GROUPED" ? "bg-[#007AFF] text-white shadow-2xs" : "text-[#475569] hover:text-[#0F172A]",
+                )}
+              >
+                Grup Toko
+              </button>
+              <button
+                type="button"
+                onClick={() => setAccountViewMode("TABLE")}
+                className={cn(
+                  "rounded-lg px-3 py-1.5 transition cursor-pointer",
+                  accountViewMode === "TABLE" ? "bg-[#007AFF] text-white shadow-2xs" : "text-[#475569] hover:text-[#0F172A]",
+                )}
+              >
+                Tabel
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {accountViewMode === "GROUPED" ? (
+          (() => {
+            const q = accountSearch.trim().toLowerCase();
+            const filtered = q
+              ? accounts.filter(
+                  (r) =>
+                    r.shop_name.toLowerCase().includes(q) ||
+                    r.account_identifier.toLowerCase().includes(q) ||
+                    r.seller_store_code.toLowerCase().includes(q) ||
+                    (r.seller_store_name || "").toLowerCase().includes(q) ||
+                    (r.channel_name || "").toLowerCase().includes(q),
+                )
+              : accounts;
+
+            const groups = new Map<
+              string,
+              { key: string; storeCode: string; storeName: string; items: ApiChannelAccount[] }
+            >();
+            for (const acc of filtered) {
+              const key = acc.seller_store_id || acc.seller_store_code || acc.shop_name.toLowerCase();
+              const existing = groups.get(key);
+              if (existing) {
+                existing.items.push(acc);
+              } else {
+                groups.set(key, {
+                  key,
+                  storeCode: acc.seller_store_code || "STORE",
+                  storeName: acc.seller_store_name || acc.shop_name,
+                  items: [acc],
+                });
+              }
+            }
+            const groupList = Array.from(groups.values());
+
+            if (groupList.length === 0) {
+              return (
+                <div className="rounded-2xl border border-[#E6ECF5] bg-white p-8 text-center text-[13px] text-[#64748B]">
+                  Belum ada akun channel yang cocok dengan pencarian.
+                </div>
+              );
+            }
+
+            return (
+              <div className="space-y-3">
+                {groupList.map((grp) => (
+                  <div key={grp.key} className="overflow-hidden rounded-2xl border border-[#E6ECF5] bg-white shadow-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EEF2F7] bg-[#F8FAFC] px-4 py-2.5">
+                      <div className="flex items-center gap-2">
+                        <Store className="h-4 w-4 text-[#007AFF]" />
+                        <span className="text-[13.5px] font-bold text-[#0F172A]">{grp.storeName}</span>
+                        <span className="rounded-md bg-[#E6F2FF] px-2 py-0.5 font-mono text-[11px] font-bold text-[#007AFF]">
+                          {grp.storeCode}
+                        </span>
+                      </div>
+                      <span className="rounded-full bg-white px-2.5 py-0.5 text-[11.5px] font-semibold text-[#475569] ring-1 ring-[#E2E8F0]">
+                        {grp.items.length} channel terhubung
+                      </span>
+                    </div>
+                    <div className="divide-y divide-[#EEF2F7]">
+                      {grp.items.map((r) => {
+                        const isTikTok = r.channel_code === "TIKTOK_SHOP" || r.channel_code === "TIKTOK";
+                        const canSync =
+                          (r.channel_code === "SHOPEE" || r.channel_code === "LOOPA" || isTikTok) &&
+                          r.connection_status === "CONNECTED" &&
+                          canWrite;
+                        return (
+                          <div
+                            key={r.id}
+                            className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 transition hover:bg-[#FAFBFD]"
+                          >
+                            <div className="flex min-w-[240px] items-center gap-2.5">
+                              <ChannelBadge channel={r.channel_name || r.channel_code} className="h-8 w-8 rounded-lg" />
+                              <div>
+                                <div className="flex items-center gap-1.5">
+                                  <p className="text-[13.5px] font-bold text-[#0F172A]">{r.shop_name}</p>
+                                  {canWrite && (
+                                    <button
+                                      type="button"
+                                      title="Edit nama channel account"
+                                      onClick={() => openRename(r)}
+                                      className="inline-flex h-5 w-5 items-center justify-center rounded-md text-[#94A3B8] hover:bg-[#E6F2FF] hover:text-[#007AFF]"
+                                    >
+                                      <Pencil className="h-3 w-3" />
+                                    </button>
+                                  )}
+                                </div>
+                                <p className="text-[11.5px] text-[#64748B]">
+                                  {r.channel_name} · <span className="font-mono">{r.account_identifier}</span>
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2">
+                              <EnterpriseStatusBadge status={r.connection_status} />
+                              <EnterpriseStatusBadge status={r.authorization_status} />
+                              <EnterpriseStatusBadge status={r.api_status} />
+                            </div>
+
+                            <div className="text-[11.5px]">
+                              <p className="font-medium text-[#0F172A]">
+                                {r.has_encrypted_token ? "AES-256-GCM Active" : "Belum ada token"}
+                              </p>
+                              <p className="text-[#64748B]">
+                                {r.access_expires_at
+                                  ? `Exp: ${new Date(r.access_expires_at).toLocaleString("id-ID")}`
+                                  : "Menunggu otorisasi"}
+                              </p>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {canSync && (
+                                <button
+                                  type="button"
+                                  disabled={busyAccountId === r.id}
+                                  onClick={() => void handleSyncAccountData(r)}
+                                  className="inline-flex items-center gap-1 rounded-lg bg-[#E6F2FF] px-2.5 py-1 text-[11.5px] font-semibold text-[#007AFF] hover:bg-[#CCE4FF] disabled:opacity-50"
+                                >
+                                  <RefreshCw className={cn("h-3 w-3", busyAccountId === r.id && "animate-spin")} />
+                                  <span>Sync Data</span>
+                                </button>
+                              )}
+                              {(r.channel_code === "SHOPEE" || isTikTok) && r.connection_status === "CONNECTED" && canWrite && (
+                                <button
+                                  type="button"
+                                  disabled={busyAccountId === r.id}
+                                  onClick={() => void handleRefreshToken(r)}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-[#DCE3EE] bg-white px-2.5 py-1 text-[11.5px] font-semibold text-[#334155] hover:bg-[#F8FAFC] disabled:opacity-50"
+                                >
+                                  <span>Refresh Token</span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setVaultTarget(r)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-[#DCE3EE] bg-white px-2.5 py-1 text-[11.5px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+                              >
+                                <KeyRound className="h-3 w-3 text-[#64748B]" />
+                                <span>Vault</span>
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            );
+          })()
+        ) : (
+          <EnterpriseDataTable
+            data={accounts}
+            columns={columns}
+            getRowId={(r) => r.id}
+            searchPlaceholder="Cari nama toko Shopee / Loopa / TikTok Shop, shop_id / store_id, atau kode Store..."
+            searchMatcher={(r, q) =>
+              r.shop_name.toLowerCase().includes(q) ||
+              r.account_identifier.toLowerCase().includes(q) ||
+              r.seller_store_code.toLowerCase().includes(q)
+            }
+            exportFilename="sentrix-channel-accounts.csv"
+          />
+        )}
+      </div>
 
       {/* Shopee Partner Credentials Database Input Drawer */}
       <DetailDrawer
@@ -1988,6 +2452,207 @@ export function IntegrationsView() {
             </div>
           </form>
         )}
+      </DetailDrawer>
+
+      {/* TikTok Shop Partner Center Config Drawer */}
+      <DetailDrawer
+        open={tiktokConfigDrawerOpen}
+        onClose={() => setTiktokConfigDrawerOpen(false)}
+        title="Konfigurasi TikTok Shop Partner Center"
+        subtitle="Simpan App Key dan App Secret terenkripsi AES-256-GCM di PostgreSQL"
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setSavingTiktokCfg(true);
+            try {
+              await api<TikTokConfigStatus>("/integrations/tiktok/config", {
+                method: "PUT",
+                body: {
+                  app_key: tiktokAppKeyInput.trim(),
+                  app_secret: tiktokAppSecretInput.trim(),
+                  service_id: tiktokServiceIdInput.trim(),
+                  api_base_url: tiktokBaseUrlInput.trim(),
+                  oauth_callback_url: tiktokCallbackUrlInput.trim(),
+                },
+              });
+              await queryClient.invalidateQueries({ queryKey: ["tiktok-config"] });
+              setTiktokConfigDrawerOpen(false);
+              setToast({ tone: "ok", msg: "Konfigurasi TikTok Shop Partner Center berhasil disimpan." });
+            } catch (err) {
+              setToast({ tone: "err", msg: errorMessage(err) });
+            } finally {
+              setSavingTiktokCfg(false);
+            }
+          }}
+          className="space-y-4"
+        >
+          <div>
+            <label className="mb-1 block text-[12px] font-semibold">App Key *</label>
+            <input
+              required
+              value={tiktokAppKeyInput}
+              onChange={(e) => setTiktokAppKeyInput(e.target.value)}
+              placeholder="Contoh: 6a1b2c3d4e5f"
+              className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 font-mono text-[13px]"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-[12px] font-semibold">
+              App Secret {tiktokConfigQuery.data?.app_secret_configured ? "(kosongkan untuk pertahankan yang ada)" : "*"}
+            </label>
+            <input
+              type="password"
+              required={!tiktokConfigQuery.data?.app_secret_configured}
+              value={tiktokAppSecretInput}
+              onChange={(e) => setTiktokAppSecretInput(e.target.value)}
+              placeholder="Masukkan App Secret dari TikTok Shop Partner Center"
+              className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 font-mono text-[13px]"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-[12px] font-semibold">Service ID (Opsional, untuk Public App)</label>
+            <input
+              value={tiktokServiceIdInput}
+              onChange={(e) => setTiktokServiceIdInput(e.target.value)}
+              placeholder="Kosongkan jika memakai App Key langsung"
+              className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 font-mono text-[13px]"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-[12px] font-semibold">OAuth Callback URL</label>
+            <input
+              type="url"
+              value={tiktokCallbackUrlInput}
+              onChange={(e) => setTiktokCallbackUrlInput(e.target.value)}
+              placeholder="https://api.provio.co.id/api/v1/integrations/tiktok/callback"
+              className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 font-mono text-[12px]"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-[12px] font-semibold">API Base URL</label>
+            <input
+              type="url"
+              value={tiktokBaseUrlInput}
+              onChange={(e) => setTiktokBaseUrlInput(e.target.value)}
+              className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 font-mono text-[12px]"
+            />
+          </div>
+          <div className="flex gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setTiktokConfigDrawerOpen(false)}
+              className="h-10 flex-1 rounded-xl border border-[#DCE3EE] bg-white text-[12.5px] font-semibold text-[#334155]"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={savingTiktokCfg}
+              className="h-10 flex-1 rounded-xl bg-[#007AFF] text-[12.5px] font-semibold text-white hover:bg-[#0062CC] disabled:opacity-60"
+            >
+              {savingTiktokCfg ? "Menyimpan..." : "Simpan Konfigurasi"}
+            </button>
+          </div>
+        </form>
+      </DetailDrawer>
+
+      {/* Connect TikTok Shop OAuth Drawer */}
+      <DetailDrawer
+        open={tiktokConnectOpen}
+        onClose={() => setTiktokConnectOpen(false)}
+        title="Connect TikTok Shop (OAuth 2.0)"
+        subtitle="Pilih Seller Store tujuan lalu otorisasi toko melalui TikTok Shop Partner Center"
+      >
+        <div className="space-y-4">
+          <div>
+            <label className="mb-1 block text-[12px] font-semibold">Seller Store Tujuan *</label>
+            <select
+              value={tiktokConnectStoreId}
+              onChange={(e) => setTiktokConnectStoreId(e.target.value)}
+              className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-[13px]"
+            >
+              {visibleStores.map((st) => (
+                <option key={st.id} value={st.id}>
+                  {st.storeCode} — {st.storeName} ({st.marketplaces.length}/{st.maxMarketplaceConnections} kanal)
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block text-[12px] font-semibold">Redirect URL</label>
+            <input
+              type="url"
+              value={tiktokRedirectUrl}
+              onChange={(e) => setTiktokRedirectUrl(e.target.value)}
+              className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 font-mono text-[12px]"
+            />
+          </div>
+          <button
+            type="button"
+            disabled={startingTiktokOAuth || !tiktokConnectStoreId}
+            onClick={async () => {
+              setStartingTiktokOAuth(true);
+              try {
+                const res = await api<{ authorization_url: string }>("/integrations/tiktok/authorize", {
+                  method: "POST",
+                  body: {
+                    seller_store_id: tiktokConnectStoreId,
+                    return_path: "/integrations",
+                    redirect_url: tiktokRedirectUrl.trim(),
+                  },
+                });
+                window.location.assign(res.authorization_url);
+              } catch (err) {
+                setToast({ tone: "err", msg: errorMessage(err) });
+                setStartingTiktokOAuth(false);
+              }
+            }}
+            className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-[#0F172A] px-4 text-[13px] font-semibold text-white hover:bg-[#1E293B] disabled:opacity-60"
+          >
+            <ExternalLink className="h-4 w-4" />
+            <span>{startingTiktokOAuth ? "Mengarahkan..." : "Lanjutkan ke Otorisasi TikTok Shop"}</span>
+          </button>
+
+          <div className="border-t border-[#E2E8F0] pt-4">
+            <p className="text-[12px] font-semibold text-[#334155]">Atau tukar Authorization Code secara manual:</p>
+            <div className="mt-2 flex gap-2">
+              <input
+                value={tiktokManualCode}
+                onChange={(e) => setTiktokManualCode(e.target.value)}
+                placeholder="Tempel code dari callback URL"
+                className="h-9 flex-1 rounded-lg border border-[#CBD5E1] bg-white px-3 font-mono text-[12px]"
+              />
+              <button
+                type="button"
+                disabled={exchangingTiktok || !tiktokManualCode.trim() || !tiktokConnectStoreId}
+                onClick={async () => {
+                  setExchangingTiktok(true);
+                  try {
+                    await api("/integrations/tiktok/exchange", {
+                      method: "POST",
+                      body: {
+                        seller_store_id: tiktokConnectStoreId,
+                        code: tiktokManualCode.trim(),
+                      },
+                    });
+                    await refreshStores();
+                    await queryClient.invalidateQueries({ queryKey: ["channel-accounts"] });
+                    setTiktokConnectOpen(false);
+                    setToast({ tone: "ok", msg: "Toko TikTok Shop berhasil dihubungkan!" });
+                  } catch (err) {
+                    setToast({ tone: "err", msg: errorMessage(err) });
+                  } finally {
+                    setExchangingTiktok(false);
+                  }
+                }}
+                className="h-9 rounded-lg bg-[#007AFF] px-3 text-[12px] font-semibold text-white hover:bg-[#0062CC] disabled:opacity-60"
+              >
+                {exchangingTiktok ? "Memproses..." : "Tukar Code"}
+              </button>
+            </div>
+          </div>
+        </div>
       </DetailDrawer>
     </div>
   );

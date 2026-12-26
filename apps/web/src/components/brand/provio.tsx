@@ -71,12 +71,12 @@ export const PRODUCTS: Product[] = [
   {
     name: "Commerce",
     short: "Omnichannel",
-    category: "Sentrix Omnichannel, Orders & Mini POS",
+    category: "Omnichannel, Orders & Mini POS",
     description:
       "Pesanan marketplace, kasir toko, dan penjualan offline dikelola dari satu tempat, termasuk retur dan alokasi stok per channel.",
     descriptionEn:
       "Manage marketplace orders, store POS, and offline sales in one place, including returns and per-channel stock allocation.",
-    features: ["Sentrix Omnichannel", "Marketplace Orders", "Mini POS", "Offline Sales"],
+    features: ["Omnichannel", "Marketplace Orders", "Mini POS", "Offline Sales"],
     icon: Store,
     ink: "text-[#EA580C]",
     tint: "bg-[radial-gradient(circle_at_50%_85%,rgba(234,88,12,0.28),transparent_70%)]",

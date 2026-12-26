@@ -765,7 +765,7 @@ func buildChannelIntegration(logger *slog.Logger, pool *pgxpool.Pool) (*channeli
 
 	loopaCfg := loopa.LoadPartnerConfigFromEnv()
 	repo := postgres.NewShopeeIntegrationStore(pool, postgres.NewOAuthStore(pool), credStore)
-	return channelintegration.NewService(shopeeCfg, repo, provider, logger).WithLoopaSupport(loopaCfg, repo, nil), credStore
+	return channelintegration.NewService(shopeeCfg, repo, provider, logger).WithLoopaSupport(loopaCfg, repo, nil).WithTikTokSupport(repo), credStore
 }
 
 // ensureInventorySyncHardening applies idempotent P0/P1 database hardening indexes (migration 0021).

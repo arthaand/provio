@@ -68,6 +68,7 @@ DECLARE
         'integration_credentials',
         'shopee_partner_configs',
         'loopa_partner_configs',
+        'tiktok_partner_configs',
         'product_categories',
         'products',
         'product_variants',
