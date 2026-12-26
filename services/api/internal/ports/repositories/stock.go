@@ -12,11 +12,33 @@ import (
 // ---------------------------------------------------------------------------
 
 type Warehouse struct {
-	ID        string
-	Code      string
-	Name      string
-	Status    string
-	CreatedAt time.Time
+	ID            string
+	Code          string
+	Name          string
+	WarehouseType string
+	City          string
+	Address       string
+	ManagerName   string
+	StaffCount     int
+	CapacityUnits  int
+	BinCount       int
+	BinCapacity    int
+	OccupiedUnits  int
+	AvailableStock int
+	ReservedStock  int
+	Status         string
+	CreatedAt     time.Time
+}
+
+type WarehouseUpdateInput struct {
+	Name          string
+	WarehouseType string
+	City          string
+	Address       string
+	ManagerName   string
+	StaffCount    int
+	CapacityUnits int
+	Status        string
 }
 
 type WarehouseLocation struct {
@@ -35,6 +57,19 @@ type WarehouseLocation struct {
 	Status        string    `json:"status"`
 	CreatedAt     time.Time `json:"created_at"`
 	UpdatedAt     time.Time `json:"updated_at"`
+}
+
+type StockTransferView struct {
+	ID              string    `json:"id"`
+	TransferNo      string    `json:"transfer_no"`
+	SKU             string    `json:"sku"`
+	ProductName     string    `json:"product_name"`
+	SourceWarehouse string    `json:"source_warehouse"`
+	TargetWarehouse string    `json:"target_warehouse"`
+	Quantity        int       `json:"quantity"`
+	Reason          string    `json:"reason"`
+	Status          string    `json:"status"`
+	CreatedAt       time.Time `json:"created_at"`
 }
 
 type WarehouseLocationInput struct {
@@ -149,7 +184,9 @@ type ProductView struct {
 
 type MasterDataRepository interface {
 	CreateWarehouse(ctx context.Context, merchantID, code, name string) (Warehouse, error)
+	UpdateWarehouse(ctx context.Context, merchantID, warehouseID string, in WarehouseUpdateInput) (Warehouse, error)
 	ListWarehouses(ctx context.Context, merchantID string) ([]Warehouse, error)
+	ListTransfers(ctx context.Context, merchantID string, limit int) ([]StockTransferView, error)
 	ListWarehouseLocations(ctx context.Context, merchantID, warehouseID string) ([]WarehouseLocation, error)
 	CreateWarehouseLocation(ctx context.Context, merchantID string, in WarehouseLocationInput) (WarehouseLocation, error)
 	UpdateWarehouseLocation(ctx context.Context, merchantID, locationID string, in WarehouseLocationInput) (WarehouseLocation, error)

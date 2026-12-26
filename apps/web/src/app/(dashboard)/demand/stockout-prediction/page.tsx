@@ -1,5 +1,5 @@
-import { StockoutPredictionView } from "@/features/demand/inventory-planning-views";
+import { redirect } from "next/navigation";
 
 export default function StockoutPredictionPage() {
-  return <StockoutPredictionView />;
+  redirect("/demand/stock-coverage?tab=stockout");
 }

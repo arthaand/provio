@@ -57,7 +57,6 @@ const PAGES: Record<string, [string, string]> = {
   "/insight/riskguard/sales-trend": ["Sales Trend Risk", "Kecepatan penjualan per kuintil untuk mendeteksi produk yang mulai menurun."],
   "/insight/riskguard/revenue-drop": ["Revenue Drop Risk", "Produk unggulan yang mengalami penurunan pendapatan tajam."],
   "/insight/riskguard/days-clustering": ["Sales Cycle Segmentation", "Segmentasi produk berdasarkan aktivitas dan jumlah hari sejak penjualan terakhir."],
-  "/insight/riskguard/dead-stock": ["Dead Stock Risk", "Produk di daftar biaya produk yang belum pernah terjual di Shopee."],
   "/insight/riskguard/sla": ["SLA Alerts", "Produk dengan keterlambatan pengiriman kritis, untuk mencegah penalti marketplace."],
 };
 
@@ -77,11 +76,9 @@ export function insightPageMeta(
   const rootSeg = (pathname || "").split("/")[1];
   const segment = (pathname || "").split("/")[2];
   const moduleInfo =
-    pathname === "/insight/riskguard/dead-stock"
-      ? INSIGHT_MODULES.sentrix
-      : rootSeg === "growth" || segment === "adengine" || pathname === "/insight/ad-cost"
-        ? INSIGHT_MODULES.adengine
-        : (INSIGHT_MODULES[segment] ?? INSIGHT_MODULES.insight);
+    rootSeg === "growth" || segment === "adengine" || pathname === "/insight/ad-cost"
+      ? INSIGHT_MODULES.adengine
+      : (INSIGHT_MODULES[segment] ?? INSIGHT_MODULES.insight);
   const entry = pathname ? PAGES[pathname] : undefined;
   return {
     module: moduleInfo,

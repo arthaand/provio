@@ -1,7 +1,8 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Building2, Plus, Users, Warehouse } from "lucide-react";
+import { Building2, MapPin, Pencil, Plus, Users, Warehouse } from "lucide-react";
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import {
   DetailDrawer,
@@ -11,80 +12,157 @@ import {
   EnterpriseStatusBadge,
   type TableColumn,
 } from "@/components/enterprise/enterprise-ui";
-import { api } from "@/lib/api/client";
-import type { Balance, Page, Warehouse as ApiWarehouse } from "@/lib/api/types";
+import { api, errorMessage } from "@/lib/api/client";
+import type { Page } from "@/lib/api/types";
 import { useCan } from "@/lib/auth/session";
-import type { EnterpriseWarehouseRecord } from "@/lib/enterprise/mock-data";
 import { cn, formatNumber } from "@/lib/utils/format";
+
+type ApiWarehouseFull = {
+  id: string;
+  code: string;
+  name: string;
+  warehouse_type?: string;
+  city?: string;
+  address?: string;
+  manager_name?: string;
+  staff_count?: number;
+  capacity_units?: number;
+  bin_count?: number;
+  bin_capacity?: number;
+  occupied_units?: number;
+  available_stock?: number;
+  reserved_stock?: number;
+  status: string;
+  created_at: string;
+};
+
+type WarehouseRow = {
+  id: string;
+  code: string;
+  name: string;
+  warehouseType: string;
+  city: string;
+  address: string;
+  managerName: string;
+  staffCount: number;
+  capacityUnits: number;
+  binCount: number;
+  occupiedUnits: number;
+  availableStock: number;
+  reservedStock: number;
+  status: "ACTIVE" | "INACTIVE";
+};
+
+const WAREHOUSE_TYPES = [
+  { value: "FULFILLMENT", label: "Fulfillment Center" },
+  { value: "DISTRIBUTION", label: "Distribution Hub" },
+  { value: "TRANSIT", label: "Transit Cross-Dock" },
+  { value: "RETAIL_STORE", label: "Retail Storefront" },
+  { value: "COLD_STORAGE", label: "Cold Storage" },
+] as const;
 
 export function WarehousesView() {
   const qc = useQueryClient();
   const canRead = useCan("catalog:read");
   const canWrite = useCan("catalog:write");
-  const canInventory = useCan("inventory:read");
 
-  const [localWarehouses, setLocalWarehouses] = useState<EnterpriseWarehouseRecord[]>([]);
-  const [selected, setSelected] = useState<EnterpriseWarehouseRecord | null>(null);
-  const [createOpen, setCreateOpen] = useState(false);
+  const [selected, setSelected] = useState<WarehouseRow | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<WarehouseRow | null>(null);
+  const [toast, setToast] = useState<{ tone: "ok" | "err"; msg: string } | null>(null);
+
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
   const [city, setCity] = useState("");
   const [address, setAddress] = useState("");
-  const [type, setType] = useState<EnterpriseWarehouseRecord["type"]>("FULFILLMENT");
+  const [managerName, setManagerName] = useState("");
+  const [staffCount, setStaffCount] = useState(0);
+  const [warehouseType, setWarehouseType] = useState("FULFILLMENT");
   const [capacity, setCapacity] = useState(50000);
+  const [status, setStatus] = useState<"ACTIVE" | "INACTIVE">("ACTIVE");
 
   const whQuery = useQuery({
     queryKey: ["warehouses"],
-    queryFn: () => api<Page<ApiWarehouse>>("/warehouses", { query: { limit: 100 } }),
+    queryFn: () => api<Page<ApiWarehouseFull>>("/warehouses", { query: { limit: 100 } }),
     enabled: canRead,
   });
 
-  const balancesQuery = useQuery({
-    queryKey: ["inventory-balances", "warehouses"],
-    queryFn: () => api<Page<Balance>>("/inventory/balances", { query: { limit: 200 } }),
-    enabled: canInventory,
-  });
-
-  const createWhMutation = useMutation({
-    mutationFn: (body: { code: string; name: string }) =>
-      api("/warehouses", { method: "POST", body }),
+  const saveWhMutation = useMutation({
+    mutationFn: async (payload: {
+      id?: string;
+      code: string;
+      name: string;
+      warehouse_type: string;
+      city: string;
+      address: string;
+      manager_name: string;
+      staff_count: number;
+      capacity_units: number;
+      status: string;
+    }) => {
+      const { id, ...body } = payload;
+      if (id) {
+        return api(`/warehouses/${encodeURIComponent(id)}`, {
+          method: "PUT",
+          body,
+        });
+      }
+      return api("/warehouses", { method: "POST", body });
+    },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["warehouses"] }),
   });
 
-  const rows = useMemo<EnterpriseWarehouseRecord[]>(() => {
-    const stockByWh = new Map<string, { onHand: number; available: number; reserved: number }>();
-    for (const b of balancesQuery.data?.items ?? []) {
-      const cur = stockByWh.get(b.warehouse_id) ?? { onHand: 0, available: 0, reserved: 0 };
-      cur.onHand += b.on_hand;
-      cur.available += b.available;
-      cur.reserved += b.reserved;
-      stockByWh.set(b.warehouse_id, cur);
-    }
-
-    const fromDb: EnterpriseWarehouseRecord[] = (whQuery.data?.items ?? []).map((w) => {
-      const st = stockByWh.get(w.id) ?? { onHand: 0, available: 0, reserved: 0 };
+  const rows = useMemo<WarehouseRow[]>(() => {
+    return (whQuery.data?.items ?? []).map((w) => {
+      const effectiveCap = (w.capacity_units ?? 0) > 0 ? (w.capacity_units ?? 0) : (w.bin_capacity ?? 0);
       return {
         id: w.id,
         code: w.code,
         name: w.name,
-        city: "—",
-        address: "—",
-        type: "FULFILLMENT",
-        manager: "—",
-        staffCount: 0,
-        capacityUnits: 0,
-        occupiedUnits: st.onHand,
-        availableStock: st.available,
-        reservedStock: st.reserved,
+        warehouseType: w.warehouse_type || "FULFILLMENT",
+        city: w.city || "",
+        address: w.address || "",
+        managerName: w.manager_name || "",
+        staffCount: w.staff_count ?? 0,
+        capacityUnits: effectiveCap,
+        binCount: w.bin_count ?? 0,
+        occupiedUnits: w.occupied_units ?? 0,
+        availableStock: w.available_stock ?? 0,
+        reservedStock: w.reserved_stock ?? 0,
         status: w.status === "ACTIVE" ? "ACTIVE" : "INACTIVE",
       };
     });
+  }, [whQuery.data]);
 
-    const dbCodes = new Set(fromDb.map((w) => w.code));
-    return [...fromDb, ...localWarehouses.filter((l) => !dbCodes.has(l.code))];
-  }, [whQuery.data, balancesQuery.data, localWarehouses]);
+  function openCreate() {
+    setEditing(null);
+    setCode("");
+    setName("");
+    setCity("");
+    setAddress("");
+    setManagerName("");
+    setStaffCount(0);
+    setWarehouseType("FULFILLMENT");
+    setCapacity(50000);
+    setStatus("ACTIVE");
+    setFormOpen(true);
+  }
 
-  const columns: TableColumn<EnterpriseWarehouseRecord>[] = [
+  function openEdit(r: WarehouseRow) {
+    setEditing(r);
+    setCode(r.code);
+    setName(r.name);
+    setCity(r.city);
+    setAddress(r.address);
+    setManagerName(r.managerName);
+    setStaffCount(r.staffCount);
+    setWarehouseType(r.warehouseType || "FULFILLMENT");
+    setCapacity(r.capacityUnits);
+    setStatus(r.status);
+    setFormOpen(true);
+  }
+
+  const columns: TableColumn<WarehouseRow>[] = [
     {
       key: "code",
       header: "Warehouse Code & Name",
@@ -101,30 +179,35 @@ export function WarehousesView() {
       key: "city",
       header: "Address & Location",
       sortValue: (r) => r.city,
-      csvValue: (r) => `${r.city} - ${r.address}`,
+      csvValue: (r) => `${r.city || "-"} - ${r.address || "-"}`,
       render: (r) => (
         <div className="max-w-[230px]">
-          <p className="font-medium text-[#0F172A]">{r.city}</p>
-          <p className="truncate text-[11.5px] text-[#64748B]">{r.address}</p>
+          <p className="font-medium text-[#0F172A]">{r.city || "—"}</p>
+          <p className="truncate text-[11.5px] text-[#64748B]">{r.address || "Belum diisi"}</p>
         </div>
       ),
     },
     {
       key: "type",
-      header: "Type",
-      sortValue: (r) => r.type,
-      csvValue: (r) => r.type,
-      render: (r) => <EnterpriseStatusBadge status="ACTIVE" label={r.type.replace("_", " ")} />,
+      header: "Type & Bins",
+      sortValue: (r) => r.warehouseType,
+      csvValue: (r) => `${r.warehouseType} (${r.binCount} bin)`,
+      render: (r) => (
+        <div className="space-y-1">
+          <EnterpriseStatusBadge status="ACTIVE" label={r.warehouseType.replace("_", " ")} />
+          <p className="text-[11px] text-[#64748B]">{formatNumber(r.binCount)} lokasi bin</p>
+        </div>
+      ),
     },
     {
       key: "staff",
       header: "Manager & Staff",
       sortValue: (r) => r.staffCount,
-      csvValue: (r) => `${r.manager} (${r.staffCount})`,
+      csvValue: (r) => `${r.managerName || "-"} (${r.staffCount})`,
       render: (r) => (
         <div>
-          <p className="font-medium text-[#0F172A]">{r.manager}</p>
-          <p className="text-[11px] text-[#64748B]">{r.staffCount} personel operasional</p>
+          <p className="font-medium text-[#0F172A]">{r.managerName || "—"}</p>
+          <p className="text-[11px] text-[#64748B]">{formatNumber(r.staffCount)} personel operasional</p>
         </div>
       ),
     },
@@ -141,8 +224,11 @@ export function WarehousesView() {
         return (
           <div className="w-40">
             <div className="mb-1 flex justify-between text-[11px] font-semibold">
-              <span>{formatNumber(r.occupiedUnits)}</span>
-              <span>{pct}%</span>
+              <span>
+                {formatNumber(r.occupiedUnits)}
+                {r.capacityUnits > 0 ? ` / ${formatNumber(r.capacityUnits)}` : ""}
+              </span>
+              <span>{r.capacityUnits > 0 ? `${pct}%` : "—"}</span>
             </div>
             <div className="h-2 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
               <div
@@ -169,6 +255,25 @@ export function WarehousesView() {
       csvValue: (r) => r.status,
       render: (r) => <EnterpriseStatusBadge status={r.status} />,
     },
+    {
+      key: "actions",
+      header: "Aksi",
+      align: "right",
+      render: (r) =>
+        canWrite ? (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              openEdit(r);
+            }}
+            className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#DCE3EE] bg-white px-2.5 text-[11.5px] font-semibold text-[#334155] hover:bg-[#F8FAFC]"
+          >
+            <Pencil className="h-3 w-3" />
+            <span>Edit</span>
+          </button>
+        ) : null,
+    },
   ];
 
   return (
@@ -178,24 +283,67 @@ export function WarehousesView() {
         title="Warehouse Management"
         description="Visibilitas penuh kapasitas penyimpanan, tim operasional, dan ketersediaan stok per pusat fulfillment, hub distribusi, maupun toko ritel."
         actions={
-          canWrite && (
-            <button
-              type="button"
-              onClick={() => setCreateOpen(true)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 text-[12.5px] font-semibold text-white hover:bg-[#0062CC]"
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/warehouse-locations"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white px-3.5 text-[12.5px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
             >
-              <Plus className="h-4 w-4" />
-              <span>Add Warehouse Node</span>
-            </button>
-          )
+              <MapPin className="h-4 w-4 text-[#007AFF]" />
+              <span>Kelola Lokasi Bin</span>
+            </Link>
+            {canWrite && (
+              <button
+                type="button"
+                onClick={openCreate}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 text-[12.5px] font-semibold text-white hover:bg-[#0062CC]"
+              >
+                <Plus className="h-4 w-4" />
+                <span>Add Warehouse Node</span>
+              </button>
+            )}
+          </div>
         }
       />
 
+      {toast && (
+        <div
+          className={`flex items-center justify-between rounded-xl border px-4 py-2.5 text-[13px] font-medium ${
+            toast.tone === "ok"
+              ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#166534]"
+              : "border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]"
+          }`}
+        >
+          <span>{toast.msg}</span>
+          <button type="button" onClick={() => setToast(null)} className="ml-3 text-xs underline">
+            Tutup
+          </button>
+        </div>
+      )}
+
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
-        <EnterpriseKpiCard label="Active Warehouses" value={formatNumber(rows.length)} icon={<Warehouse className="h-4 w-4" />} />
-        <EnterpriseKpiCard label="Total Capacity" value={formatNumber(rows.reduce((s, x) => s + x.capacityUnits, 0))} subtext="Unit kapasitas rak" icon={<Building2 className="h-4 w-4" />} />
-        <EnterpriseKpiCard label="Warehouse Staff" value={formatNumber(rows.reduce((s, x) => s + x.staffCount, 0))} subtext="Operator aktif" icon={<Users className="h-4 w-4" />} />
-        <EnterpriseKpiCard label="Network Available Stock" value={formatNumber(rows.reduce((s, x) => s + x.availableStock, 0))} tone="emerald" />
+        <EnterpriseKpiCard
+          label="Active Warehouses"
+          value={formatNumber(rows.filter((x) => x.status === "ACTIVE").length)}
+          subtext={`Total ${formatNumber(rows.length)} gudang`}
+          icon={<Warehouse className="h-4 w-4" />}
+        />
+        <EnterpriseKpiCard
+          label="Total Capacity"
+          value={formatNumber(rows.reduce((s, x) => s + x.capacityUnits, 0))}
+          subtext={`${formatNumber(rows.reduce((s, x) => s + x.binCount, 0))} lokasi bin terdaftar`}
+          icon={<Building2 className="h-4 w-4" />}
+        />
+        <EnterpriseKpiCard
+          label="Warehouse Staff"
+          value={formatNumber(rows.reduce((s, x) => s + x.staffCount, 0))}
+          subtext="Operator aktif"
+          icon={<Users className="h-4 w-4" />}
+        />
+        <EnterpriseKpiCard
+          label="Network Available Stock"
+          value={formatNumber(rows.reduce((s, x) => s + x.availableStock, 0))}
+          tone="emerald"
+        />
       </div>
 
       <EnterpriseDataTable
@@ -204,7 +352,10 @@ export function WarehousesView() {
         getRowId={(r) => r.id}
         isLoading={whQuery.isLoading}
         searchMatcher={(r, q) =>
-          r.code.toLowerCase().includes(q) || r.name.toLowerCase().includes(q) || r.city.toLowerCase().includes(q)
+          r.code.toLowerCase().includes(q) ||
+          r.name.toLowerCase().includes(q) ||
+          r.city.toLowerCase().includes(q) ||
+          r.managerName.toLowerCase().includes(q)
         }
         exportFilename="sentrix-warehouses.csv"
         onRowClick={(r) => setSelected(r)}
@@ -214,63 +365,99 @@ export function WarehousesView() {
         open={!!selected}
         onClose={() => setSelected(null)}
         title={selected ? `${selected.code} — ${selected.name}` : ""}
-        subtitle={selected?.address}
+        subtitle={selected?.address || selected?.city || "Detail gudang"}
         badge={selected && <EnterpriseStatusBadge status={selected.status} />}
       >
         {selected && (
-          <div className="space-y-3 rounded-xl border border-[#E6ECF5] bg-[#F8FAFC] p-4 text-[13px]">
-            <div className="flex justify-between">
-              <span className="text-[#64748B]">Warehouse Manager</span>
-              <strong>{selected.manager}</strong>
+          <div className="space-y-4">
+            <div className="space-y-3 rounded-xl border border-[#E6ECF5] bg-[#F8FAFC] p-4 text-[13px]">
+              <div className="flex justify-between gap-2">
+                <span className="text-[#64748B]">Warehouse Manager</span>
+                <strong>{selected.managerName || "—"}</strong>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-[#64748B]">Staff Operasional</span>
+                <strong>{formatNumber(selected.staffCount)} personel</strong>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-[#64748B]">Warehouse Type</span>
+                <strong>{selected.warehouseType}</strong>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-[#64748B]">Kota / Alamat</span>
+                <strong className="text-right">{[selected.city, selected.address].filter(Boolean).join(" · ") || "—"}</strong>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-[#64748B]">Lokasi Bin Terdaftar</span>
+                <strong>{formatNumber(selected.binCount)} bin</strong>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-[#64748B]">Available / Reserved</span>
+                <strong>
+                  {formatNumber(selected.availableStock)} / {formatNumber(selected.reservedStock)} unit
+                </strong>
+              </div>
             </div>
-            <div className="flex justify-between">
-              <span className="text-[#64748B]">Warehouse Type</span>
-              <strong>{selected.type}</strong>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-[#64748B]">Available / Reserved</span>
-              <strong>
-                {formatNumber(selected.availableStock)} / {formatNumber(selected.reservedStock)} unit
-              </strong>
+            <div className="flex gap-2">
+              {canWrite && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = selected;
+                    setSelected(null);
+                    openEdit(target);
+                  }}
+                  className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#007AFF] px-3 text-[12.5px] font-semibold text-white hover:bg-[#0062CC]"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                  <span>Edit Gudang</span>
+                </button>
+              )}
+              <Link
+                href="/warehouse-locations"
+                className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white px-3 text-[12.5px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+              >
+                <MapPin className="h-3.5 w-3.5 text-[#007AFF]" />
+                <span>Lokasi Bin</span>
+              </Link>
             </div>
           </div>
         )}
       </DetailDrawer>
 
-      <DetailDrawer open={createOpen} onClose={() => setCreateOpen(false)} title="Register New Warehouse">
+      <DetailDrawer
+        open={formOpen}
+        onClose={() => setFormOpen(false)}
+        title={editing ? `Edit Gudang ${editing.code}` : "Register New Warehouse"}
+      >
         <form
           onSubmit={async (e) => {
             e.preventDefault();
+            setToast(null);
             const normCode = code.trim().toUpperCase();
             const normName = name.trim();
             if (!normCode || !normName) return;
             try {
-              await createWhMutation.mutateAsync({ code: normCode, name: normName });
-            } catch {
-              setLocalWarehouses((prev) => [
-                ...prev,
-                {
-                  id: `wh-${Date.now()}`,
-                  code: normCode,
-                  name: normName,
-                  city: city.trim() || "—",
-                  address: address.trim() || "—",
-                  type,
-                  manager: "—",
-                  staffCount: 0,
-                  capacityUnits: capacity,
-                  occupiedUnits: 0,
-                  availableStock: 0,
-                  reservedStock: 0,
-                  status: "ACTIVE",
-                },
-              ]);
+              await saveWhMutation.mutateAsync({
+                id: editing?.id,
+                code: normCode,
+                name: normName,
+                warehouse_type: warehouseType,
+                city: city.trim(),
+                address: address.trim(),
+                manager_name: managerName.trim(),
+                staff_count: staffCount,
+                capacity_units: capacity,
+                status,
+              });
+              setFormOpen(false);
+              setToast({
+                tone: "ok",
+                msg: editing ? `Gudang ${normCode} berhasil diperbarui.` : `Gudang ${normCode} berhasil dibuat.`,
+              });
+            } catch (err) {
+              setToast({ tone: "err", msg: errorMessage(err) });
             }
-            setCreateOpen(false);
-            setCode("");
-            setName("");
-            setCity("");
-            setAddress("");
           }}
           className="space-y-4"
         >
@@ -279,24 +466,25 @@ export function WarehousesView() {
               <label className="mb-1 block text-[12px] font-semibold">Warehouse Code *</label>
               <input
                 required
+                disabled={Boolean(editing)}
                 value={code}
-                onChange={(e) => setCode(e.target.value)}
+                onChange={(e) => setCode(e.target.value.toUpperCase())}
                 placeholder="WH-01"
-                className="h-10 w-full rounded-xl border border-[#CBD5E1] px-3 font-mono text-[13px]"
+                className="h-10 w-full rounded-xl border border-[#CBD5E1] px-3 font-mono text-[13px] uppercase disabled:bg-[#F1F5F9]"
               />
             </div>
             <div>
               <label className="mb-1 block text-[12px] font-semibold">Warehouse Type</label>
               <select
-                value={type}
-                onChange={(e) => setType(e.target.value as EnterpriseWarehouseRecord["type"])}
+                value={warehouseType}
+                onChange={(e) => setWarehouseType(e.target.value)}
                 className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-[13px]"
               >
-                <option value="FULFILLMENT">Fulfillment Center</option>
-                <option value="DISTRIBUTION">Distribution Hub</option>
-                <option value="TRANSIT">Transit Cross-Dock</option>
-                <option value="RETAIL_STORE">Retail Storefront</option>
-                <option value="COLD_STORAGE">Cold Storage</option>
+                {WAREHOUSE_TYPES.map((t) => (
+                  <option key={t.value} value={t.value}>
+                    {t.label}
+                  </option>
+                ))}
               </select>
             </div>
           </div>
@@ -310,37 +498,74 @@ export function WarehousesView() {
               className="h-10 w-full rounded-xl border border-[#CBD5E1] px-3 text-[13px]"
             />
           </div>
-          <div>
-            <label className="mb-1 block text-[12px] font-semibold">Kota &amp; Provinsi</label>
-            <input
-              value={city}
-              onChange={(e) => setCity(e.target.value)}
-              className="h-10 w-full rounded-xl border border-[#CBD5E1] px-3 text-[13px]"
-            />
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block text-[12px] font-semibold">Kota &amp; Provinsi</label>
+              <input
+                value={city}
+                onChange={(e) => setCity(e.target.value)}
+                placeholder="Jakarta Barat, DKI Jakarta"
+                className="h-10 w-full rounded-xl border border-[#CBD5E1] px-3 text-[13px]"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[12px] font-semibold">Status</label>
+              <select
+                value={status}
+                onChange={(e) => setStatus(e.target.value as "ACTIVE" | "INACTIVE")}
+                className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-[13px]"
+              >
+                <option value="ACTIVE">ACTIVE</option>
+                <option value="INACTIVE">INACTIVE</option>
+              </select>
+            </div>
           </div>
           <div>
             <label className="mb-1 block text-[12px] font-semibold">Alamat Lengkap</label>
             <input
               value={address}
               onChange={(e) => setAddress(e.target.value)}
+              placeholder="Jl. Raya Gudang No. 12"
               className="h-10 w-full rounded-xl border border-[#CBD5E1] px-3 text-[13px]"
             />
           </div>
-          <div>
-            <label className="mb-1 block text-[12px] font-semibold">Storage Capacity (Units)</label>
-            <input
-              type="number"
-              min={0}
-              value={capacity}
-              onChange={(e) => setCapacity(Number(e.target.value))}
-              className="h-10 w-full rounded-xl border border-[#CBD5E1] px-3 text-[13px]"
-            />
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <label className="mb-1 block text-[12px] font-semibold">Warehouse Manager</label>
+              <input
+                value={managerName}
+                onChange={(e) => setManagerName(e.target.value)}
+                placeholder="Nama PIC"
+                className="h-10 w-full rounded-xl border border-[#CBD5E1] px-3 text-[13px]"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[12px] font-semibold">Jumlah Staff</label>
+              <input
+                type="number"
+                min={0}
+                value={staffCount}
+                onChange={(e) => setStaffCount(Math.max(0, Number(e.target.value)))}
+                className="h-10 w-full rounded-xl border border-[#CBD5E1] px-3 text-[13px]"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[12px] font-semibold">Capacity (Units)</label>
+              <input
+                type="number"
+                min={0}
+                value={capacity}
+                onChange={(e) => setCapacity(Math.max(0, Number(e.target.value)))}
+                className="h-10 w-full rounded-xl border border-[#CBD5E1] px-3 text-[13px]"
+              />
+            </div>
           </div>
           <button
             type="submit"
-            className="h-10 w-full rounded-xl bg-[#007AFF] font-semibold text-white hover:bg-[#0062CC]"
+            disabled={saveWhMutation.isPending}
+            className="h-10 w-full rounded-xl bg-[#007AFF] font-semibold text-white hover:bg-[#0062CC] disabled:opacity-60"
           >
-            Simpan Gudang
+            {saveWhMutation.isPending ? "Menyimpan..." : editing ? "Simpan Perubahan" : "Simpan Gudang"}
           </button>
         </form>
       </DetailDrawer>

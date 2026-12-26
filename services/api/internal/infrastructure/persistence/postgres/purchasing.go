@@ -987,20 +987,36 @@ func scanGRN(row pgx.Row) (purchasing.GoodsReceiving, error) {
 	return g, err
 }
 
+func (s *PurchasingStore) ensureGRNItemWarehouseCols(ctx context.Context) error {
+	if s == nil || s.pool == nil {
+		return nil
+	}
+	_, err := s.pool.Exec(ctx, `
+		ALTER TABLE goods_receiving_items
+			ADD COLUMN IF NOT EXISTS warehouse_id uuid,
+			ADD COLUMN IF NOT EXISTS location_id uuid`)
+	return err
+}
+
 func (s *PurchasingStore) grnLines(ctx context.Context, merchantID string, grnIDs []string) (map[string][]purchasing.GRNLine, error) {
 	out := make(map[string][]purchasing.GRNLine, len(grnIDs))
 	if len(grnIDs) == 0 {
 		return out, nil
 	}
+	_ = s.ensureGRNItemWarehouseCols(ctx)
 	rows, err := s.pool.Query(ctx, `
 		SELECT gi.grn_id::text, gi.id::text, gi.po_item_id::text, gi.variant_id::text, gi.sku, COALESCE(p.name, ''),
 		       COALESCE(NULLIF(v.variant_name, ''), v.attributes->>'variation', ''), COALESCE(gi.barcode, ''),
 		       gi.ordered_qty, gi.previously_received_qty, gi.current_received_qty, gi.damaged_qty, gi.rejected_qty,
-		       gi.accepted_qty, gi.outstanding_qty, poi.unit_cost::float8, COALESCE(gi.ledger_entry_id::text, '')
+		       gi.accepted_qty, gi.outstanding_qty, poi.unit_cost::float8, COALESCE(gi.ledger_entry_id::text, ''),
+		       COALESCE(gi.warehouse_id::text, ''), COALESCE(w.code, ''),
+		       COALESCE(gi.location_id::text, ''), COALESCE(wl.location_code, '')
 		FROM goods_receiving_items gi
 		JOIN purchase_order_items poi ON poi.id = gi.po_item_id AND poi.merchant_id = gi.merchant_id
 		JOIN product_variants v ON v.id = gi.variant_id AND v.merchant_id = gi.merchant_id
 		LEFT JOIN products p ON p.id = v.product_id AND p.merchant_id = v.merchant_id
+		LEFT JOIN warehouses w ON w.id = gi.warehouse_id AND w.merchant_id = gi.merchant_id
+		LEFT JOIN warehouse_locations wl ON wl.id = gi.location_id AND wl.merchant_id = gi.merchant_id
 		WHERE gi.merchant_id = $1 AND gi.grn_id::text = ANY($2)
 		ORDER BY gi.created_at, gi.sku`, merchantID, grnIDs)
 	if err != nil {
@@ -1012,7 +1028,8 @@ func (s *PurchasingStore) grnLines(ctx context.Context, merchantID string, grnID
 		var l purchasing.GRNLine
 		if err := rows.Scan(&grnID, &l.ID, &l.POItemID, &l.VariantID, &l.SKU, &l.ProductName, &l.VariantName, &l.Barcode,
 			&l.OrderedQty, &l.PreviouslyReceived, &l.CurrentReceived, &l.DamagedQty, &l.RejectedQty,
-			&l.AcceptedQty, &l.OutstandingQty, &l.UnitCost, &l.LedgerEntryID); err != nil {
+			&l.AcceptedQty, &l.OutstandingQty, &l.UnitCost, &l.LedgerEntryID,
+			&l.WarehouseID, &l.WarehouseCode, &l.LocationID, &l.BinLocation); err != nil {
 			return nil, fmt.Errorf("scan grn line: %w", err)
 		}
 		out[grnID] = append(out[grnID], l)
@@ -1088,10 +1105,14 @@ type grnPOItem struct {
 	id, variantID, sku, barcode                       string
 	ordered, accepted, damaged, rejected              int
 	curReceived, curDamaged, curRejected, curAccepted int
+	warehouseID, locationID                           string
 	include                                           bool
 }
 
 func (s *PurchasingStore) PostGoodsReceiving(ctx context.Context, merchantID, actorID string, in purchasing.GRNInput) (purchasing.GoodsReceiving, bool, error) {
+	if err := s.ensureGRNItemWarehouseCols(ctx); err != nil {
+		return purchasing.GoodsReceiving{}, false, fmt.Errorf("ensure grn item warehouse cols: %w", err)
+	}
 	replayed := false
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		// Lock the order first: it serialises receipts of one PO, including a
@@ -1171,6 +1192,36 @@ func (s *PurchasingStore) PostGoodsReceiving(ctx context.Context, merchantID, ac
 			}
 			it.include = true
 			it.curReceived, it.curDamaged, it.curRejected, it.curAccepted = l.CurrentReceived, l.DamagedQty, l.RejectedQty, acc
+			lineWH := strings.TrimSpace(l.WarehouseID)
+			if lineWH == "" {
+				lineWH = warehouseID
+			} else if lineWH != warehouseID {
+				var whCount int
+				if err := tx.QueryRow(ctx, `SELECT count(*) FROM warehouses WHERE merchant_id = $1 AND id = $2`,
+					merchantID, lineWH).Scan(&whCount); err != nil {
+					return err
+				}
+				if whCount == 0 {
+					return purchaseInvalid("gudang tujuan untuk SKU %s tidak ditemukan", it.sku)
+				}
+			}
+			lineLoc := strings.TrimSpace(l.LocationID)
+			if lineLoc == "" && lineWH == warehouseID {
+				lineLoc = in.LocationID
+			}
+			if lineLoc != "" {
+				var locCount int
+				if err := tx.QueryRow(ctx, `
+					SELECT count(*) FROM warehouse_locations
+					WHERE merchant_id = $1 AND id = $2 AND warehouse_id = $3`, merchantID, lineLoc, lineWH).Scan(&locCount); err != nil {
+					return err
+				}
+				if locCount == 0 {
+					return purchaseInvalid("lokasi bin untuk SKU %s bukan milik gudang tujuan tersebut", it.sku)
+				}
+			}
+			it.warehouseID = lineWH
+			it.locationID = lineLoc
 		}
 
 		grnNumber, err := nextDocNumber(ctx, tx, merchantID, "goods_receivings", "grn_number", "GRN", time.Now())
@@ -1214,18 +1265,22 @@ func (s *PurchasingStore) PostGoodsReceiving(ctx context.Context, merchantID, ac
 				continue
 			}
 			reason := fmt.Sprintf("%s dari %s", grnNumber, poNumber)
+			targetWH := it.warehouseID
+			if targetWH == "" {
+				targetWH = warehouseID
+			}
 			if q := it.curAccepted + it.curDamaged; q > 0 {
 				key := fmt.Sprintf("grn|%s|%s|receipt", in.ID, it.id)
 				receiptKey[key] = it.id
 				moves = append(moves, repositories.MovementInput{
-					WarehouseID: warehouseID, VariantID: it.variantID, Type: ledger.PurchaseReceipt, Quantity: q,
+					WarehouseID: targetWH, VariantID: it.variantID, Type: ledger.PurchaseReceipt, Quantity: q,
 					Deltas: ledger.Deltas{OnHand: q}, ReferenceType: "GOODS_RECEIVING", ReferenceID: grnNumber,
 					IdempotencyKey: key, ActorType: "USER", ActorID: actorID, Reason: reason, CorrelationID: in.ID,
 				})
 			}
 			if it.curDamaged > 0 {
 				moves = append(moves, repositories.MovementInput{
-					WarehouseID: warehouseID, VariantID: it.variantID, Type: ledger.StockDamage, Quantity: it.curDamaged,
+					WarehouseID: targetWH, VariantID: it.variantID, Type: ledger.StockDamage, Quantity: it.curDamaged,
 					Deltas: ledger.Deltas{OnHand: -it.curDamaged, Damaged: it.curDamaged}, ReferenceType: "GOODS_RECEIVING",
 					ReferenceID: grnNumber, IdempotencyKey: fmt.Sprintf("grn|%s|%s|damage", in.ID, it.id),
 					ActorType: "USER", ActorID: actorID, Reason: reason + " (rusak saat diterima)", CorrelationID: in.ID,
@@ -1257,11 +1312,12 @@ func (s *PurchasingStore) PostGoodsReceiving(ctx context.Context, merchantID, ac
 				if _, err := tx.Exec(ctx, `
 					INSERT INTO goods_receiving_items
 					    (id, merchant_id, grn_id, po_item_id, variant_id, sku, barcode, ordered_qty, previously_received_qty,
-					     current_received_qty, damaged_qty, rejected_qty, outstanding_qty, ledger_entry_id, landed_unit_cost)
-					VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, ''), $8, $9, $10, $11, $12, $13, $14, $15)`,
+					     current_received_qty, damaged_qty, rejected_qty, outstanding_qty, ledger_entry_id, landed_unit_cost,
+					     warehouse_id, location_id)
+					VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, ''), $8, $9, $10, $11, $12, $13, $14, $15, NULLIF($16, '')::uuid, NULLIF($17, '')::uuid)`,
 					lineID, merchantID, in.ID, it.id, it.variantID, it.sku, it.barcode, it.ordered, it.accepted,
 					it.curReceived, it.curDamaged, it.curRejected, max(0, it.ordered-newAccepted),
-					nullStr(ledgerByItem[it.id]), landed[it.id]); err != nil {
+					nullStr(ledgerByItem[it.id]), landed[it.id], it.warehouseID, it.locationID); err != nil {
 					return fmt.Errorf("insert grn line: %w", err)
 				}
 				if _, err := tx.Exec(ctx, `

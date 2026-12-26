@@ -1,9 +1,9 @@
 "use client";
 
-import { ArrowLeftRight, CheckCircle2, Plus, Truck } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeftRight, Plus } from "lucide-react";
 import { useState } from "react";
 import {
-  ConfirmDialog,
   DetailDrawer,
   EnterpriseDataTable,
   EnterpriseKpiCard,
@@ -11,34 +11,85 @@ import {
   EnterpriseStatusBadge,
   type TableColumn,
 } from "@/components/enterprise/enterprise-ui";
-import {
-  INITIAL_TRANSFERS,
-  type StockTransferRecord,
-} from "@/lib/enterprise/mock-data";
+import { useWarehouses } from "@/features/stock/queries";
+import { api, errorMessage } from "@/lib/api/client";
+import { useCan } from "@/lib/auth/session";
 import { usePurchaseStore } from "@/lib/enterprise/purchase-store";
 import { formatNumber } from "@/lib/utils/format";
 
+type ApiTransfer = {
+  id: string;
+  transfer_no: string;
+  sku: string;
+  product_name: string;
+  source_warehouse: string;
+  target_warehouse: string;
+  quantity: number;
+  reason: string;
+  status: string;
+  created_at: string;
+};
+
 export default function StockTransferPage() {
+  const qc = useQueryClient();
+  const canWrite = useCan("inventory:write");
   const { centralInventory } = usePurchaseStore();
-  const [rows, setRows] = useState<StockTransferRecord[]>(INITIAL_TRANSFERS);
-  const [approveTarget, setApproveTarget] = useState<StockTransferRecord | null>(null);
+  const warehousesQuery = useWarehouses();
+  const warehouses = warehousesQuery.data ?? [];
+
+  const transfersQuery = useQuery({
+    queryKey: ["stock-transfers"],
+    queryFn: () => api<{ items: ApiTransfer[] }>("/inventory/transfers"),
+  });
+
   const [createOpen, setCreateOpen] = useState(false);
   const [sku, setSku] = useState("");
-  const [src, setSrc] = useState("WH-01");
-  const [dst, setDst] = useState("WH-02");
+  const [fromWhId, setFromWhId] = useState("");
+  const [toWhId, setToWhId] = useState("");
   const [qty, setQty] = useState(1);
-  const [toast, setToast] = useState<string | null>(null);
+  const [reason, setReason] = useState("");
+  const [toast, setToast] = useState<{ tone: "ok" | "err"; msg: string } | null>(null);
 
-  const columns: TableColumn<StockTransferRecord>[] = [
+  const transferMutation = useMutation({
+    mutationFn: (body: {
+      from_warehouse_id: string;
+      to_warehouse_id: string;
+      sku: string;
+      quantity: number;
+      reference_id: string;
+      reason: string;
+      idempotency_key: string;
+    }) => api("/inventory/transfers", { method: "POST", body }),
+    onSuccess: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["stock-transfers"] }),
+        qc.invalidateQueries({ queryKey: ["warehouses"] }),
+        qc.invalidateQueries({ queryKey: ["inventory-balances"] }),
+      ]);
+    },
+  });
+
+  const rows = transfersQuery.data?.items ?? [];
+
+  function openCreateDrawer() {
+    setSku(centralInventory[0]?.sku ?? "");
+    setFromWhId(warehouses[0]?.id ?? "");
+    setToWhId(warehouses[1]?.id ?? warehouses[0]?.id ?? "");
+    setQty(1);
+    setReason("");
+    setCreateOpen(true);
+  }
+
+  const columns: TableColumn<ApiTransfer>[] = [
     {
-      key: "transferNo",
-      header: "Transfer Order",
-      sortValue: (r) => r.transferNo,
-      csvValue: (r) => r.transferNo,
+      key: "transfer_no",
+      header: "Transfer Ref",
+      sortValue: (r) => r.transfer_no,
+      csvValue: (r) => r.transfer_no,
       render: (r) => (
         <div>
-          <p className="font-mono text-[12.5px] font-bold text-[#0F172A]">{r.transferNo}</p>
-          <p className="text-[11px] text-[#64748B]">{r.createdAt}</p>
+          <p className="font-mono text-[12.5px] font-bold text-[#0F172A]">{r.transfer_no}</p>
+          <p className="text-[11px] text-[#64748B]">{new Date(r.created_at).toLocaleString("id-ID")}</p>
         </div>
       ),
     },
@@ -46,79 +97,44 @@ export default function StockTransferPage() {
       key: "sku",
       header: "SKU & Product",
       sortValue: (r) => r.sku,
-      csvValue: (r) => `${r.sku} - ${r.productName}`,
+      csvValue: (r) => `${r.sku} - ${r.product_name}`,
       render: (r) => (
         <div>
           <p className="font-mono text-[12.5px] font-semibold text-[#0F172A]">{r.sku}</p>
-          <p className="max-w-[200px] truncate text-[11.5px] text-[#64748B]">{r.productName}</p>
+          <p className="max-w-[220px] truncate text-[11.5px] text-[#64748B]">{r.product_name || "—"}</p>
         </div>
       ),
     },
     {
       key: "route",
       header: "Source → Destination",
-      csvValue: (r) => `${r.sourceWarehouse} -> ${r.targetWarehouse}`,
+      csvValue: (r) => `${r.source_warehouse} -> ${r.target_warehouse}`,
       render: (r) => (
         <span className="font-mono text-[12.5px] font-bold text-[#007AFF]">
-          {r.sourceWarehouse} → {r.targetWarehouse}
+          {r.source_warehouse} → {r.target_warehouse || "—"}
         </span>
       ),
     },
     {
-      key: "qty",
+      key: "quantity",
       header: "Qty",
       align: "right",
-      sortValue: (r) => r.qty,
-      csvValue: (r) => r.qty,
-      render: (r) => <span className="font-bold">{formatNumber(r.qty)} unit</span>,
+      sortValue: (r) => r.quantity,
+      csvValue: (r) => r.quantity,
+      render: (r) => <span className="font-bold">{formatNumber(r.quantity)} unit</span>,
     },
     {
-      key: "eta",
-      header: "ETA / Approval",
-      csvValue: (r) => r.eta,
-      render: (r) => (
-        <div>
-          <p className="font-medium text-[#0F172A]">{r.eta}</p>
-          <p className="text-[11px] text-[#64748B]">{r.approvedBy ? `App: ${r.approvedBy}` : `Req: ${r.requestedBy}`}</p>
-        </div>
-      ),
+      key: "reason",
+      header: "Catatan",
+      csvValue: (r) => r.reason || "-",
+      render: (r) => <span className="text-[12px] text-[#475569]">{r.reason || "—"}</span>,
     },
     {
       key: "status",
       header: "Status",
       sortValue: (r) => r.status,
       csvValue: (r) => r.status,
-      render: (r) => <EnterpriseStatusBadge status={r.status} />,
-    },
-    {
-      key: "action",
-      header: "Workflow",
-      align: "right",
-      render: (r) =>
-        r.status === "PENDING_APPROVAL" ? (
-          <button
-            type="button"
-            onClick={() => setApproveTarget(r)}
-            className="inline-flex items-center gap-1 rounded-lg bg-[#E6F2FF] px-2.5 py-1 text-[11.5px] font-semibold text-[#007AFF]"
-          >
-            <Truck className="h-3.5 w-3.5" />
-            <span>Approve & Ship</span>
-          </button>
-        ) : r.status === "IN_TRANSIT" ? (
-          <button
-            type="button"
-            onClick={() => {
-              setRows((prev) => prev.map((x) => (x.id === r.id ? { ...x, status: "RECEIVED", eta: "Selesai" } : x)));
-              setToast(`Transfer ${r.transferNo} diterima di ${r.targetWarehouse} (STOCK_TRANSFER_IN tercatat).`);
-            }}
-            className="inline-flex items-center gap-1 rounded-lg bg-[#DCFCE7] px-2.5 py-1 text-[11.5px] font-semibold text-[#15803D]"
-          >
-            <CheckCircle2 className="h-3.5 w-3.5" />
-            <span>Confirm Receipt</span>
-          </button>
-        ) : (
-          <span className="text-[11.5px] text-[#64748B]">Completed</span>
-        ),
+      render: (r) => <EnterpriseStatusBadge status={r.status} label="COMPLETED" />,
     },
   ];
 
@@ -127,22 +143,37 @@ export default function StockTransferPage() {
       <EnterprisePageHeader
         category="WAREHOUSE · INTER-WAREHOUSE LOGISTICS"
         title="Stock Transfer"
-        description="Rebalancing stok antar-gudang dengan alur persetujuan, pelacakan In-Transit Stock, dan penerimaan atomik."
+        description="Pindahkan stok antar-gudang secara atomik (STOCK_TRANSFER_OUT + STOCK_TRANSFER_IN) dan otomatis perbarui alokasi marketplace."
         actions={
-          <button
-            type="button"
-            onClick={() => setCreateOpen(true)}
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 text-[12.5px] font-semibold text-white hover:bg-[#0062CC]"
-          >
-            <Plus className="h-4 w-4" />
-            <span>Create Stock Transfer</span>
-          </button>
+          canWrite ? (
+            <button
+              type="button"
+              disabled={warehouses.length < 2}
+              onClick={openCreateDrawer}
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 text-[12.5px] font-semibold text-white hover:bg-[#0062CC] disabled:opacity-50"
+            >
+              <Plus className="h-4 w-4" />
+              <span>Create Stock Transfer</span>
+            </button>
+          ) : undefined
         }
       />
 
+      {warehouses.length < 2 && !warehousesQuery.isLoading && (
+        <div className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-4 py-2.5 text-[13px] text-[#92400E]">
+          Minimal dibutuhkan <strong>2 gudang aktif</strong> di Warehouse Management untuk melakukan transfer stok antar-gudang.
+        </div>
+      )}
+
       {toast && (
-        <div className="flex items-center justify-between rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] px-4 py-2.5 text-[13px] font-medium text-[#166534]">
-          <span>{toast}</span>
+        <div
+          className={`flex items-center justify-between rounded-xl border px-4 py-2.5 text-[13px] font-medium ${
+            toast.tone === "ok"
+              ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#166534]"
+              : "border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]"
+          }`}
+        >
+          <span>{toast.msg}</span>
           <button type="button" onClick={() => setToast(null)} className="text-xs underline">
             Tutup
           </button>
@@ -150,9 +181,13 @@ export default function StockTransferPage() {
       )}
 
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
-        <EnterpriseKpiCard label="Pending Approval" value={formatNumber(rows.filter((x) => x.status === "PENDING_APPROVAL").length)} tone="amber" />
-        <EnterpriseKpiCard label="In-Transit Units" value={formatNumber(rows.filter((x) => x.status === "IN_TRANSIT").reduce((s, x) => s + x.qty, 0))} icon={<ArrowLeftRight className="h-4 w-4" />} />
-        <EnterpriseKpiCard label="Received Transfers" value={formatNumber(rows.filter((x) => x.status === "RECEIVED").length)} tone="emerald" />
+        <EnterpriseKpiCard label="Total Transfers" value={formatNumber(rows.length)} icon={<ArrowLeftRight className="h-4 w-4" />} />
+        <EnterpriseKpiCard
+          label="Total Unit Dipindah"
+          value={formatNumber(rows.reduce((s, x) => s + x.quantity, 0))}
+          tone="emerald"
+        />
+        <EnterpriseKpiCard label="Gudang Terdaftar" value={formatNumber(warehouses.length)} />
         <EnterpriseKpiCard label="Dual-Ledger Posting" value="OUT + IN Atomic" />
       </div>
 
@@ -160,77 +195,128 @@ export default function StockTransferPage() {
         data={rows}
         columns={columns}
         getRowId={(r) => r.id}
-        searchMatcher={(r, q) => r.transferNo.toLowerCase().includes(q) || r.sku.toLowerCase().includes(q)}
+        isLoading={transfersQuery.isLoading}
+        searchMatcher={(r, q) =>
+          r.transfer_no.toLowerCase().includes(q) ||
+          r.sku.toLowerCase().includes(q) ||
+          r.source_warehouse.toLowerCase().includes(q) ||
+          r.target_warehouse.toLowerCase().includes(q)
+        }
         exportFilename="sentrix-stock-transfers.csv"
       />
 
-      <ConfirmDialog
-        open={!!approveTarget}
-        onClose={() => setApproveTarget(null)}
-        title={`Approve & Dispatch ${approveTarget?.transferNo ?? ""}`}
-        description={`Potong ${approveTarget?.qty} unit dari ${approveTarget?.sourceWarehouse} dan pindahkan ke status IN_TRANSIT menuju ${approveTarget?.targetWarehouse}?`}
-        confirmLabel="Approve & Dispatch"
-        requireNote
-        onConfirm={() => {
-          if (!approveTarget) return;
-          setRows((prev) =>
-            prev.map((x) =>
-              x.id === approveTarget.id ? { ...x, status: "IN_TRANSIT", approvedBy: "Warehouse Manager" } : x,
-            ),
-          );
-          setApproveTarget(null);
-          setToast("Transfer disetujui & STOCK_TRANSFER_OUT telah dicatat ke ledger.");
-        }}
-      />
-
-      <DetailDrawer open={createOpen} onClose={() => setCreateOpen(false)} title="Create Inter-Warehouse Transfer">
+      <DetailDrawer open={createOpen} onClose={() => setCreateOpen(false)} title="Create Stock Transfer">
         <form
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault();
-            const chosenSku = sku.trim().toUpperCase();
-            if (!chosenSku || src.trim() === dst.trim()) return;
-            const found = centralInventory.find((s) => s.sku === chosenSku);
-            setRows((prev) => [
-              {
-                id: `trf-${Date.now()}`,
-                transferNo: `TRF-${new Date().getFullYear()}${String(new Date().getMonth() + 1).padStart(2, "0")}-${String(prev.length + 1).padStart(4, "0")}`,
-                sku: found?.sku ?? chosenSku,
-                productName: found?.productName ?? chosenSku,
-                sourceWarehouse: src.trim().toUpperCase(),
-                targetWarehouse: dst.trim().toUpperCase(),
-                qty,
-                status: "PENDING_APPROVAL",
-                requestedBy: "User",
-                approvedBy: null,
-                eta: "—",
-                createdAt: new Date().toLocaleTimeString("id-ID"),
-              },
-              ...prev,
-            ]);
-            setCreateOpen(false);
+            setToast(null);
+            if (!sku.trim()) {
+              setToast({ tone: "err", msg: "Pilih atau masukkan SKU terlebih dahulu." });
+              return;
+            }
+            if (!fromWhId || !toWhId || fromWhId === toWhId) {
+              setToast({ tone: "err", msg: "Gudang asal dan gudang tujuan harus berbeda." });
+              return;
+            }
+            if (qty <= 0) {
+              setToast({ tone: "err", msg: "Jumlah transfer harus lebih dari 0." });
+              return;
+            }
+            const ref = `TRF-${Date.now().toString().slice(-6)}`;
+            try {
+              await transferMutation.mutateAsync({
+                from_warehouse_id: fromWhId,
+                to_warehouse_id: toWhId,
+                sku: sku.trim(),
+                quantity: qty,
+                reference_id: ref,
+                reason: reason.trim() || "Inter-warehouse rebalancing",
+                idempotency_key: crypto.randomUUID(),
+              });
+              setCreateOpen(false);
+              setToast({ tone: "ok", msg: `Transfer ${ref} (${sku.trim()} × ${qty}) berhasil diposting.` });
+            } catch (err) {
+              setToast({ tone: "err", msg: errorMessage(err) });
+            }
           }}
           className="space-y-4"
         >
           <div>
             <label className="mb-1 block text-[12px] font-semibold">SKU *</label>
-            <input required value={sku} onChange={(e) => setSku(e.target.value)} placeholder="Masukkan kode SKU..." className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 font-mono text-[13px]" />
+            <input
+              list="transfer-sku-options"
+              required
+              value={sku}
+              onChange={(e) => setSku(e.target.value)}
+              placeholder="Ketik atau pilih SKU..."
+              className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 font-mono text-[13px]"
+            />
+            <datalist id="transfer-sku-options">
+              {centralInventory.map((p) => (
+                <option key={p.id} value={p.sku}>
+                  {p.sku} — {p.productName} ({p.variant})
+                </option>
+              ))}
+            </datalist>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-[12px] font-semibold">Gudang Asal *</label>
-              <input required value={src} onChange={(e) => setSrc(e.target.value)} className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 font-mono text-[13px]" />
+              <label className="mb-1 block text-[12px] font-semibold">Dari Gudang *</label>
+              <select
+                required
+                value={fromWhId}
+                onChange={(e) => setFromWhId(e.target.value)}
+                className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-[13px]"
+              >
+                {warehouses.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.code} — {w.name}
+                  </option>
+                ))}
+              </select>
             </div>
             <div>
-              <label className="mb-1 block text-[12px] font-semibold">Gudang Tujuan *</label>
-              <input required value={dst} onChange={(e) => setDst(e.target.value)} className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 font-mono text-[13px]" />
+              <label className="mb-1 block text-[12px] font-semibold">Ke Gudang *</label>
+              <select
+                required
+                value={toWhId}
+                onChange={(e) => setToWhId(e.target.value)}
+                className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-[13px]"
+              >
+                {warehouses.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.code} — {w.name}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
           <div>
-            <label className="mb-1 block text-[12px] font-semibold">Quantity *</label>
-            <input type="number" min={1} value={qty} onChange={(e) => setQty(Number(e.target.value))} className="h-10 w-full rounded-xl border border-[#CBD5E1] px-3 text-[13px]" />
+            <label className="mb-1 block text-[12px] font-semibold">Jumlah Transfer (unit) *</label>
+            <input
+              type="number"
+              min={1}
+              required
+              value={qty}
+              onChange={(e) => setQty(Math.max(1, Math.floor(Number(e.target.value))))}
+              className="h-10 w-full rounded-xl border border-[#CBD5E1] px-3 text-[13px]"
+            />
           </div>
-          <button type="submit" className="h-10 w-full rounded-xl bg-[#007AFF] font-semibold text-white hover:bg-[#0062CC]">
-            Ajukan Transfer Antar-Gudang
+          <div>
+            <label className="mb-1 block text-[12px] font-semibold">Catatan (opsional)</label>
+            <input
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="Contoh: Rebalancing stok Gudang Utama ke Gudang Cabang"
+              className="h-10 w-full rounded-xl border border-[#CBD5E1] px-3 text-[13px]"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={transferMutation.isPending}
+            className="h-10 w-full rounded-xl bg-[#007AFF] font-semibold text-white hover:bg-[#0062CC] disabled:opacity-60"
+          >
+            {transferMutation.isPending ? "Memproses Transfer..." : "Posting Transfer Stok"}
           </button>
         </form>
       </DetailDrawer>

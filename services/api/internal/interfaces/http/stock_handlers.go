@@ -43,12 +43,36 @@ func createdOrReplayed(replayed bool) int {
 // ---- master data -----------------------------------------------------------
 
 type warehouseDTO struct {
-	Code string `json:"code"`
-	Name string `json:"name"`
+	Code          string `json:"code"`
+	Name          string `json:"name"`
+	WarehouseType string `json:"warehouse_type"`
+	City          string `json:"city"`
+	Address       string `json:"address"`
+	ManagerName   string `json:"manager_name"`
+	StaffCount    int    `json:"staff_count"`
+	CapacityUnits int    `json:"capacity_units"`
+	Status        string `json:"status"`
 }
 
 func warehouseJSON(w repositories.Warehouse) map[string]any {
-	return map[string]any{"id": w.ID, "code": w.Code, "name": w.Name, "status": w.Status, "created_at": w.CreatedAt}
+	return map[string]any{
+		"id":             w.ID,
+		"code":           w.Code,
+		"name":           w.Name,
+		"warehouse_type": w.WarehouseType,
+		"city":           w.City,
+		"address":        w.Address,
+		"manager_name":   w.ManagerName,
+		"staff_count":    w.StaffCount,
+		"capacity_units":  w.CapacityUnits,
+		"bin_count":       w.BinCount,
+		"bin_capacity":    w.BinCapacity,
+		"occupied_units":  w.OccupiedUnits,
+		"available_stock": w.AvailableStock,
+		"reserved_stock":  w.ReservedStock,
+		"status":          w.Status,
+		"created_at":     w.CreatedAt,
+	}
 }
 
 func (h *stockHandlers) createWarehouse(w http.ResponseWriter, r *http.Request) {
@@ -65,7 +89,47 @@ func (h *stockHandlers) createWarehouse(w http.ResponseWriter, r *http.Request) 
 		writeDomainError(w, err)
 		return
 	}
+	if req.WarehouseType != "" || req.City != "" || req.Address != "" || req.ManagerName != "" || req.StaffCount > 0 || req.CapacityUnits > 0 {
+		if updated, uErr := h.svc.UpdateWarehouse(r.Context(), p.MerchantID, wh.ID, repositories.WarehouseUpdateInput{
+			Name:          req.Name,
+			WarehouseType: req.WarehouseType,
+			City:          req.City,
+			Address:       req.Address,
+			ManagerName:   req.ManagerName,
+			StaffCount:    req.StaffCount,
+			CapacityUnits: req.CapacityUnits,
+			Status:        "ACTIVE",
+		}); uErr == nil {
+			wh = updated
+		}
+	}
 	writeJSON(w, http.StatusCreated, warehouseJSON(wh))
+}
+
+func (h *stockHandlers) updateWarehouse(w http.ResponseWriter, r *http.Request) {
+	p, ok := requirePrincipal(w, r)
+	if !ok {
+		return
+	}
+	var req warehouseDTO
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	wh, err := h.svc.UpdateWarehouse(r.Context(), p.MerchantID, r.PathValue("warehouseId"), repositories.WarehouseUpdateInput{
+		Name:          req.Name,
+		WarehouseType: req.WarehouseType,
+		City:          req.City,
+		Address:       req.Address,
+		ManagerName:   req.ManagerName,
+		StaffCount:    req.StaffCount,
+		CapacityUnits: req.CapacityUnits,
+		Status:        req.Status,
+	})
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, warehouseJSON(wh))
 }
 
 func (h *stockHandlers) listWarehouses(w http.ResponseWriter, r *http.Request) {
@@ -480,6 +544,19 @@ type transferDTO struct {
 	ReferenceID     string `json:"reference_id"`
 	Reason          string `json:"reason"`
 	IdempotencyKey  string `json:"idempotency_key"`
+}
+
+func (h *stockHandlers) listTransfers(w http.ResponseWriter, r *http.Request) {
+	p, ok := requirePrincipal(w, r)
+	if !ok {
+		return
+	}
+	items, err := h.svc.ListTransfers(r.Context(), p.MerchantID, 100)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
 func (h *stockHandlers) transfer(w http.ResponseWriter, r *http.Request) {

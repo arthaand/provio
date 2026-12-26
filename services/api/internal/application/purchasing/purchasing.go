@@ -240,6 +240,10 @@ type GRNLine struct {
 	OutstandingQty     int     `json:"outstandingQty"`
 	UnitCost           float64 `json:"unitCost"`
 	LedgerEntryID      string  `json:"ledgerEntryId"`
+	WarehouseID        string  `json:"warehouseId,omitempty"`
+	WarehouseCode      string  `json:"warehouseCode,omitempty"`
+	LocationID         string  `json:"locationId,omitempty"`
+	BinLocation        string  `json:"binLocation,omitempty"`
 }
 
 type GoodsReceiving struct {
@@ -271,6 +275,8 @@ type GRNLineInput struct {
 	CurrentReceived int    `json:"currentReceived"`
 	DamagedQty      int    `json:"damagedQty"`
 	RejectedQty     int    `json:"rejectedQty"`
+	WarehouseID     string `json:"warehouseId"`
+	LocationID      string `json:"locationId"`
 }
 
 // GRNInput posts one receipt against a purchase order. ID is chosen by the client

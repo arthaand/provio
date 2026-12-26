@@ -178,3 +178,53 @@ func (s *StockStore) DeleteWarehouseLocation(ctx context.Context, merchantID, lo
 	}
 	return nil
 }
+
+func (s *StockStore) ListTransfers(ctx context.Context, merchantID string, limit int) ([]repositories.StockTransferView, error) {
+	if limit <= 0 || limit > 200 {
+		limit = 100
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT out_l.id::text,
+		       COALESCE(NULLIF(out_l.reference_id, ''), 'TRF-' || upper(left(out_l.id::text, 8))),
+		       v.sku,
+		       COALESCE(p.name, ''),
+		       w_src.code,
+		       COALESCE(w_dst.code, ''),
+		       ABS(out_l.quantity),
+		       COALESCE(out_l.reason, ''),
+		       'RECEIVED',
+		       out_l.created_at
+		FROM inventory_ledger out_l
+		JOIN product_variants v ON v.id = out_l.variant_id AND v.merchant_id = out_l.merchant_id
+		LEFT JOIN products p ON p.id = v.product_id AND p.merchant_id = v.merchant_id
+		JOIN warehouses w_src ON w_src.id = out_l.warehouse_id AND w_src.merchant_id = out_l.merchant_id
+		LEFT JOIN inventory_ledger in_l
+		       ON in_l.merchant_id = out_l.merchant_id
+		      AND in_l.correlation_id = out_l.correlation_id
+		      AND in_l.movement_type = 'STOCK_TRANSFER_IN'
+		      AND in_l.variant_id = out_l.variant_id
+		LEFT JOIN warehouses w_dst ON w_dst.id = in_l.warehouse_id AND w_dst.merchant_id = in_l.merchant_id
+		WHERE out_l.merchant_id = $1
+		  AND out_l.movement_type = 'STOCK_TRANSFER_OUT'
+		ORDER BY out_l.created_at DESC
+		LIMIT $2`,
+		merchantID, limit,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("query transfers: %w", err)
+	}
+	defer rows.Close()
+	out := []repositories.StockTransferView{}
+	for rows.Next() {
+		var t repositories.StockTransferView
+		if err := rows.Scan(
+			&t.ID, &t.TransferNo, &t.SKU, &t.ProductName,
+			&t.SourceWarehouse, &t.TargetWarehouse, &t.Quantity,
+			&t.Reason, &t.Status, &t.CreatedAt,
+		); err != nil {
+			return nil, fmt.Errorf("scan transfer: %w", err)
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}

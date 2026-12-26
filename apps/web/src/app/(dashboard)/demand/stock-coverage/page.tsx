@@ -1,5 +1,10 @@
-import { StockCoverageView } from "@/features/demand/inventory-planning-views";
+import { Suspense } from "react";
+import { CoverageStockoutTabs } from "@/features/demand/coverage-stockout-tabs";
 
 export default function StockCoveragePage() {
-  return <StockCoverageView />;
+  return (
+    <Suspense>
+      <CoverageStockoutTabs />
+    </Suspense>
+  );
 }

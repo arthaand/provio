@@ -90,6 +90,28 @@ func (s *Service) ListWarehouses(ctx context.Context, merchantID string) ([]repo
 	return s.master.ListWarehouses(ctx, merchantID)
 }
 
+func (s *Service) UpdateWarehouse(ctx context.Context, merchantID, warehouseID string, in repositories.WarehouseUpdateInput) (repositories.Warehouse, error) {
+	in.Name = strings.TrimSpace(in.Name)
+	in.WarehouseType = strings.ToUpper(strings.TrimSpace(in.WarehouseType))
+	in.City = strings.TrimSpace(in.City)
+	in.Address = strings.TrimSpace(in.Address)
+	in.ManagerName = strings.TrimSpace(in.ManagerName)
+	in.Status = strings.ToUpper(strings.TrimSpace(in.Status))
+	if in.Name != "" && len(in.Name) > 200 {
+		return repositories.Warehouse{}, invalid("warehouse name must be 1-200 characters")
+	}
+	if in.WarehouseType == "" {
+		in.WarehouseType = "FULFILLMENT"
+	}
+	if in.Status != "" && in.Status != "ACTIVE" && in.Status != "INACTIVE" {
+		return repositories.Warehouse{}, invalid("status gudang harus ACTIVE atau INACTIVE")
+	}
+	if in.StaffCount < 0 || in.CapacityUnits < 0 {
+		return repositories.Warehouse{}, invalid("staff_count dan capacity_units tidak boleh negatif")
+	}
+	return s.master.UpdateWarehouse(ctx, merchantID, strings.TrimSpace(warehouseID), in)
+}
+
 func (s *Service) ListWarehouseLocations(ctx context.Context, merchantID, warehouseID string) ([]repositories.WarehouseLocation, error) {
 	return s.master.ListWarehouseLocations(ctx, merchantID, warehouseID)
 }
@@ -155,6 +177,10 @@ func (s *Service) UpdateWarehouseLocation(ctx context.Context, merchantID, locat
 
 func (s *Service) DeleteWarehouseLocation(ctx context.Context, merchantID, locationID string) error {
 	return s.master.DeleteWarehouseLocation(ctx, merchantID, strings.TrimSpace(locationID))
+}
+
+func (s *Service) ListTransfers(ctx context.Context, merchantID string, limit int) ([]repositories.StockTransferView, error) {
+	return s.master.ListTransfers(ctx, merchantID, limit)
 }
 
 func (s *Service) ListCategories(ctx context.Context) ([]repositories.CategoryNode, error) {

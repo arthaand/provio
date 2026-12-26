@@ -185,6 +185,10 @@ export type GoodsReceivingLine = {
   outstandingQty: number;
   unitCost: number;
   ledgerEntryId: string;
+  warehouseId?: string;
+  warehouseCode?: string;
+  locationId?: string;
+  binLocation?: string;
 };
 
 export type GoodsReceiving = {
@@ -218,7 +222,14 @@ export type GoodsReceivingInput = {
   locationId: string;
   photoNames: string[];
   notes: string;
-  lines: { poItemId: string; currentReceived: number; damagedQty: number; rejectedQty: number }[];
+  lines: {
+    poItemId: string;
+    currentReceived: number;
+    damagedQty: number;
+    rejectedQty: number;
+    warehouseId?: string;
+    locationId?: string;
+  }[];
 };
 
 export type WarehouseLocation = { id: string; warehouseId: string; locationCode: string; zone: string };

@@ -15,7 +15,7 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { escapeCsvCell } from "@/lib/utils/csv-sanitize";
 import { cn, formatNumber } from "@/lib/utils/format";
 
@@ -447,9 +447,17 @@ export function EnterpriseDataTable<T>({
     });
   }, [data, search, searchMatcher, activeFilters, filterMatcher]);
 
+  const onFilteredChangeRef = useRef(onFilteredChange);
+  onFilteredChangeRef.current = onFilteredChange;
+  const prevFilteredKeyRef = useRef<string | null>(null);
+
   useEffect(() => {
-    onFilteredChange?.(filtered);
-  }, [filtered, onFilteredChange]);
+    if (!onFilteredChangeRef.current) return;
+    const key = filtered.map((r) => getRowId(r)).join("\0");
+    if (prevFilteredKeyRef.current === key) return;
+    prevFilteredKeyRef.current = key;
+    onFilteredChangeRef.current(filtered);
+  }, [filtered, getRowId]);
 
   const sorted = useMemo(() => {
     if (!sortKey) return filtered;

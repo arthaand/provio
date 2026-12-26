@@ -60,10 +60,40 @@ func (s *StockStore) CreateWarehouse(ctx context.Context, merchantID, code, name
 	return w, nil
 }
 
+func (s *StockStore) ensureWarehouseDetailCols(ctx context.Context) error {
+	if s == nil || s.pool == nil {
+		return nil
+	}
+	_, err := s.pool.Exec(ctx, `
+		ALTER TABLE warehouses
+			ADD COLUMN IF NOT EXISTS warehouse_type varchar(30)  NOT NULL DEFAULT 'FULFILLMENT',
+			ADD COLUMN IF NOT EXISTS city           varchar(120) NOT NULL DEFAULT '',
+			ADD COLUMN IF NOT EXISTS address        varchar(500) NOT NULL DEFAULT '',
+			ADD COLUMN IF NOT EXISTS manager_name   varchar(120) NOT NULL DEFAULT '',
+			ADD COLUMN IF NOT EXISTS staff_count    integer      NOT NULL DEFAULT 0 CHECK (staff_count >= 0),
+			ADD COLUMN IF NOT EXISTS capacity_units integer      NOT NULL DEFAULT 0 CHECK (capacity_units >= 0)`)
+	return err
+}
+
 func (s *StockStore) ListWarehouses(ctx context.Context, merchantID string) ([]repositories.Warehouse, error) {
+	_ = s.ensureWarehouseDetailCols(ctx)
 	rows, err := s.pool.Query(ctx, `
-		SELECT id::text, code, name, status, created_at FROM warehouses
-		WHERE merchant_id = $1 ORDER BY code`, merchantID)
+		SELECT w.id::text, w.code, w.name,
+		       COALESCE(w.warehouse_type, 'FULFILLMENT'),
+		       COALESCE(w.city, ''),
+		       COALESCE(w.address, ''),
+		       COALESCE(w.manager_name, ''),
+		       COALESCE(w.staff_count, 0),
+		       COALESCE(w.capacity_units, 0),
+		       COALESCE((SELECT count(*)::int FROM warehouse_locations wl WHERE wl.warehouse_id = w.id AND wl.merchant_id = w.merchant_id), 0),
+		       COALESCE((SELECT SUM(wl.max_capacity)::int FROM warehouse_locations wl WHERE wl.warehouse_id = w.id AND wl.merchant_id = w.merchant_id AND wl.status IN ('ACTIVE', 'FULL')), 0),
+		       COALESCE((SELECT SUM(ib.on_hand)::int FROM inventory_balances ib WHERE ib.warehouse_id = w.id AND ib.merchant_id = w.merchant_id), 0),
+		       COALESCE((SELECT SUM(GREATEST(0, ib.on_hand - ib.reserved))::int FROM inventory_balances ib WHERE ib.warehouse_id = w.id AND ib.merchant_id = w.merchant_id), 0),
+		       COALESCE((SELECT SUM(ib.reserved)::int FROM inventory_balances ib WHERE ib.warehouse_id = w.id AND ib.merchant_id = w.merchant_id), 0),
+		       w.status, w.created_at
+		FROM warehouses w
+		WHERE w.merchant_id = $1
+		ORDER BY w.code`, merchantID)
 	if err != nil {
 		return nil, fmt.Errorf("query warehouses: %w", err)
 	}
@@ -71,12 +101,57 @@ func (s *StockStore) ListWarehouses(ctx context.Context, merchantID string) ([]r
 	out := []repositories.Warehouse{}
 	for rows.Next() {
 		var w repositories.Warehouse
-		if err := rows.Scan(&w.ID, &w.Code, &w.Name, &w.Status, &w.CreatedAt); err != nil {
+		if err := rows.Scan(
+			&w.ID, &w.Code, &w.Name, &w.WarehouseType, &w.City, &w.Address,
+			&w.ManagerName, &w.StaffCount, &w.CapacityUnits, &w.BinCount, &w.BinCapacity,
+			&w.OccupiedUnits, &w.AvailableStock, &w.ReservedStock,
+			&w.Status, &w.CreatedAt,
+		); err != nil {
 			return nil, fmt.Errorf("scan warehouse: %w", err)
 		}
 		out = append(out, w)
 	}
 	return out, rows.Err()
+}
+
+func (s *StockStore) UpdateWarehouse(ctx context.Context, merchantID, warehouseID string, in repositories.WarehouseUpdateInput) (repositories.Warehouse, error) {
+	if err := s.ensureWarehouseDetailCols(ctx); err != nil {
+		return repositories.Warehouse{}, err
+	}
+	var w repositories.Warehouse
+	err := s.pool.QueryRow(ctx, `
+		UPDATE warehouses
+		SET name           = COALESCE(NULLIF($3, ''), name),
+		    warehouse_type = COALESCE(NULLIF($4, ''), warehouse_type),
+		    city           = $5,
+		    address        = $6,
+		    manager_name   = $7,
+		    staff_count    = $8,
+		    capacity_units = $9,
+		    status         = COALESCE(NULLIF($10, ''), status),
+		    updated_at     = now()
+		WHERE id = $1::uuid AND merchant_id = $2::uuid
+		RETURNING id::text, code, name,
+		          COALESCE(warehouse_type, 'FULFILLMENT'),
+		          COALESCE(city, ''),
+		          COALESCE(address, ''),
+		          COALESCE(manager_name, ''),
+		          COALESCE(staff_count, 0),
+		          COALESCE(capacity_units, 0),
+		          status, created_at`,
+		warehouseID, merchantID, in.Name, in.WarehouseType, in.City, in.Address,
+		in.ManagerName, in.StaffCount, in.CapacityUnits, in.Status,
+	).Scan(
+		&w.ID, &w.Code, &w.Name, &w.WarehouseType, &w.City, &w.Address,
+		&w.ManagerName, &w.StaffCount, &w.CapacityUnits, &w.Status, &w.CreatedAt,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return repositories.Warehouse{}, repositories.ErrNotFound
+	}
+	if err != nil {
+		return repositories.Warehouse{}, mapError("warehouse", err)
+	}
+	return w, nil
 }
 
 func (s *StockStore) CreateProduct(ctx context.Context, merchantID string, in repositories.ProductInput) (repositories.ProductView, error) {

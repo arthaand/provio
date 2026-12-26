@@ -290,6 +290,7 @@ func NewRouter(d Deps) http.Handler {
 	if d.Stock != nil {
 		st := &stockHandlers{svc: d.Stock, channel: d.ChannelIntegration, syncHub: d.SyncHub}
 		mux.Handle("POST /api/v1/warehouses", protectedModule(dom.ModuleSentrix, dom.PermCatalogWrite, st.createWarehouse))
+		mux.Handle("PUT /api/v1/warehouses/{warehouseId}", protectedModule(dom.ModuleSentrix, dom.PermCatalogWrite, st.updateWarehouse))
 		mux.Handle("GET /api/v1/warehouses", protected(dom.PermCatalogRead, st.listWarehouses))
 		mux.Handle("GET /api/v1/warehouse-locations", protected(dom.PermCatalogRead, st.listWarehouseLocations))
 		mux.Handle("POST /api/v1/warehouse-locations", protectedModule(dom.ModuleSentrix, dom.PermCatalogWrite, st.createWarehouseLocation))
@@ -309,6 +310,7 @@ func NewRouter(d Deps) http.Handler {
 		mux.Handle("GET /api/v1/inventory/intelligence", protectedAnyModule([]string{dom.ModuleSentrix, dom.ModuleInsight}, dom.PermInventoryRead, st.inventoryIntelligence))
 		mux.Handle("PUT /api/v1/inventory/balances/safety-stock", protectedModule(dom.ModuleSentrix, dom.PermInventoryWrite, st.setSafetyStock))
 		mux.Handle("POST /api/v1/inventory/movements", protectedModule(dom.ModuleSentrix, dom.PermInventoryWrite, st.postMovement))
+		mux.Handle("GET /api/v1/inventory/transfers", protectedModule(dom.ModuleSentrix, dom.PermInventoryRead, st.listTransfers))
 		mux.Handle("POST /api/v1/inventory/transfers", protectedModule(dom.ModuleSentrix, dom.PermInventoryWrite, st.transfer))
 		mux.Handle("GET /api/v1/inventory/ledger", protectedModule(dom.ModuleSentrix, dom.PermInventoryRead, st.ledgerEntries))
 		mux.Handle("POST /api/v1/inventory/ledger/{entryId}/reverse", protectedModule(dom.ModuleSentrix, dom.PermInventoryWrite, st.reverse))

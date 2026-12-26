@@ -180,8 +180,7 @@ const SECTIONS: NavSection[] = [
       { href: "/warehouses", label: "Warehouse Management", icon: Warehouse, permission: "catalog:read" },
       { href: "/warehouse-locations", label: "Warehouse Locations", icon: MapPin, permission: "catalog:read" },
       { href: "/stock-transfer", label: "Stock Transfer", icon: ArrowLeftRight, permission: "inventory:read" },
-      { href: "/receiving-putaway", label: "Receiving & Putaway", icon: PackageCheck, permission: "inventory:read", badge: "Preview" },
-      { href: "/picking-packing", label: "Picking & Packing", icon: Store, permission: "inventory:read", badge: "Preview" },
+      { href: "/receiving-putaway", label: "Receiving, Putaway & Picking", icon: PackageCheck, permission: "inventory:read" },
       { href: "/fulfillment", label: "Fulfillment & Routing", icon: Truck, permission: "inventory:read", badge: "Preview" },
     ],
   },
@@ -262,15 +261,12 @@ const SECTIONS: NavSection[] = [
       { href: "/demand/organic-velocity", label: "Organic Sales Velocity", icon: TrendingUp, permission: "inventory:read" },
       { href: "/demand/paid-velocity", label: "Paid Ads Sales Velocity", icon: Megaphone, permission: "inventory:read" },
       { href: "/demand/forecast", label: "Total Demand Forecast", icon: Sparkles, permission: "inventory:read" },
-      { href: "/demand/stock-coverage", label: "Stock Coverage", icon: Hourglass, permission: "inventory:read" },
-      { href: "/demand/stockout-prediction", label: "Stockout Prediction", icon: AlertTriangle, permission: "inventory:read" },
+      { href: "/demand/stock-coverage", label: "Coverage & Stockout", icon: Hourglass, permission: "inventory:read" },
       { href: "/demand/reorder-point", label: "Reorder Point", icon: Repeat, permission: "inventory:read" },
       { href: "/demand/safety-stock", label: "Safety Stock", icon: ShieldCheck, permission: "inventory:read" },
       { href: "/demand/accuracy", label: "Forecast Accuracy", icon: Target, permission: "inventory:read" },
       { href: "/intelligence/dead-stock", label: "Dead Stock Analysis", icon: ArchiveX, permission: "inventory:read" },
-      { href: "/insight/riskguard/dead-stock", label: "Dead Stock Risk", icon: Hourglass, permission: "integrations:read" },
       { href: "/intelligence/valuation", label: "Inventory Valuation", icon: Calculator, permission: "inventory:read" },
-      { href: "/intelligence/profitability", label: "Inventory Profitability", icon: Coins, permission: "inventory:read" },
       { href: "/demand/settings", label: "Demand Settings", icon: SlidersHorizontal, permission: "inventory:read" },
     ],
   },
@@ -361,7 +357,7 @@ const WORKSPACES: Workspace[] = [
     subtitle: "Central Inventory & Warehouse",
     icon: Boxes,
     sections: ["inventory", "synchub", "demand-engine", "warehouse", "reports"],
-    prefixes: ["/insight/riskguard/dead-stock"],
+    prefixes: [],
   },
   {
     id: "procure",
@@ -563,7 +559,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 
   const renderSidebar = (isMobile: boolean) => {
     const compact = !isMobile && collapsed;
-  return (
+    return (
       <div className="flex h-full flex-col justify-between">
         <div>
           {/* Window controls (desktop only) */}
@@ -604,7 +600,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               const visible = sec.items.filter((item) => me.permissions.includes(item.permission));
               if (visible.length === 0) return null;
               const isOpen = openSections[sec.id] ?? true;
-  return (
+              return (
                 <div key={sec.id}>
                   {!compact && (
                     <button
@@ -627,7 +623,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                       {visible.map((item) => {
                         const Icon = item.icon;
                         const active = isActive(item.href);
-  return (
+                        return (
                           <Link
                             key={item.href}
                             href={item.href}
@@ -964,7 +960,7 @@ function WorkspaceSwitcher({
     }
     document.addEventListener("mousedown", onDoc);
     document.addEventListener("keydown", onKey);
-  return () => {
+    return () => {
       document.removeEventListener("mousedown", onDoc);
       document.removeEventListener("keydown", onKey);
     };
@@ -1004,7 +1000,7 @@ function WorkspaceSwitcher({
           {workspaces.map((ws) => {
             const Icon = ws.icon;
             const selected = ws.id === current.id;
-  return (
+            return (
               <button
                 key={ws.id}
                 type="button"
@@ -1046,7 +1042,7 @@ function UserMenu({ loggingOut, onLogout }: { loggingOut: boolean; onLogout: () 
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     }
     document.addEventListener("mousedown", onDoc);
-  return () => document.removeEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
   }, []);
 
   const canManage = me.permissions.includes("merchant:manage");
@@ -1143,14 +1139,14 @@ function TopBarStoreSwitcher() {
 
   if (visibleStores.length === 0) {
     if (!canViewAllStores) {
-  return (
+      return (
         <div className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-2.5 text-[12px] font-semibold text-[#B91C1C]">
           <Store className="h-3.5 w-3.5" />
           <span>Belum ada akses Store ditugaskan</span>
         </div>
       );
     }
-  return (
+    return (
       <div className="flex flex-wrap items-center gap-2">
         {canManageMerchant ? (
           <Link
@@ -1221,7 +1217,7 @@ function SidebarSellerCard() {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     }
     document.addEventListener("mousedown", onDoc);
-  return () => document.removeEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
   }, []);
 
   const sellerList =
@@ -1262,7 +1258,7 @@ function SidebarSellerCard() {
         <div className="absolute right-0 bottom-full left-0 z-30 mb-1.5 rounded-xl border border-black/[0.1] bg-white/85 shadow-xl backdrop-blur-xl p-1.5">
           {sellerList.map((s) => {
             const active = s.seller_id === currentSellerId;
-  return (
+            return (
               <button
                 key={s.seller_id}
                 type="button"
@@ -1358,7 +1354,7 @@ function MobileStoreSheetTrigger({
       if (e.key === "Escape") setOpen(false);
     }
     document.addEventListener("keydown", onKey);
-  return () => {
+    return () => {
       document.body.style.overflow = before;
       document.removeEventListener("keydown", onKey);
     };
@@ -1376,13 +1372,13 @@ function MobileStoreSheetTrigger({
 
   const filteredStores = query.trim()
     ? visibleStores.filter((st) => {
-        const q = query.trim().toLowerCase();
-  return (
-          st.storeName.toLowerCase().includes(q) ||
-          st.storeCode.toLowerCase().includes(q) ||
-          st.marketplaces.some((m) => m.channel.toLowerCase().includes(q))
-        );
-      })
+      const q = query.trim().toLowerCase();
+      return (
+        st.storeName.toLowerCase().includes(q) ||
+        st.storeCode.toLowerCase().includes(q) ||
+        st.marketplaces.some((m) => m.channel.toLowerCase().includes(q))
+      );
+    })
     : visibleStores;
 
   const avatarPalettes = [
@@ -1681,7 +1677,7 @@ function MobileStoreSheetTrigger({
                         const channels = Array.from(
                           new Set(st.marketplaces.map((m) => m.channel).filter(Boolean)),
                         ).slice(0, 3);
-  return (
+                        return (
                           <button
                             key={st.id}
                             type="button"
@@ -1813,135 +1809,135 @@ function MobileBottomDock({ pathname }: { pathname: string }) {
 
         <div className="relative mx-auto flex h-[58px] max-w-[500px] items-center px-1.5">
 
-        {/* =================================================================
+          {/* =================================================================
             LEFT WING: Hari Ini | 7H | 30H
         ================================================================= */}
-        <div className="relative z-20 flex min-w-0 flex-1 items-center gap-0.5 pr-1">
-          <button
-            type="button"
-            onClick={() => setDateRange("TODAY")}
-            className={cn(
-              "relative flex h-[46px] min-w-0 flex-[1.3] flex-col items-center justify-center gap-1 rounded-2xl px-1 transition active:scale-96",
-              isToday ? "bg-[#EBF4FF] text-[#007AFF]" : "text-[#64748B] hover:text-[#0F172A]",
-            )}
-          >
-            <PeriodDockGlyph kind="today" active={isToday} />
-            <span className="truncate text-[9.5px] leading-none font-semibold tracking-tight whitespace-nowrap">
-              Hari Ini
-            </span>
-          </button>
+          <div className="relative z-20 flex min-w-0 flex-1 items-center gap-0.5 pr-1">
+            <button
+              type="button"
+              onClick={() => setDateRange("TODAY")}
+              className={cn(
+                "relative flex h-[46px] min-w-0 flex-[1.3] flex-col items-center justify-center gap-1 rounded-2xl px-1 transition active:scale-96",
+                isToday ? "bg-[#EBF4FF] text-[#007AFF]" : "text-[#64748B] hover:text-[#0F172A]",
+              )}
+            >
+              <PeriodDockGlyph kind="today" active={isToday} />
+              <span className="truncate text-[9.5px] leading-none font-semibold tracking-tight whitespace-nowrap">
+                Hari Ini
+              </span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setDateRange("LAST_7_DAYS")}
-            className={cn(
-              "relative flex h-[46px] min-w-0 flex-[0.9] flex-col items-center justify-center gap-1 rounded-2xl px-1 transition active:scale-96",
-              is7d ? "bg-[#EBF4FF] text-[#007AFF]" : "text-[#64748B] hover:text-[#0F172A]",
-            )}
-          >
-            <PeriodDockGlyph kind="7d" active={is7d} />
-            <span className="truncate text-[9.5px] leading-none font-semibold tracking-tight whitespace-nowrap">
-              7H
-            </span>
-          </button>
+            <button
+              type="button"
+              onClick={() => setDateRange("LAST_7_DAYS")}
+              className={cn(
+                "relative flex h-[46px] min-w-0 flex-[0.9] flex-col items-center justify-center gap-1 rounded-2xl px-1 transition active:scale-96",
+                is7d ? "bg-[#EBF4FF] text-[#007AFF]" : "text-[#64748B] hover:text-[#0F172A]",
+              )}
+            >
+              <PeriodDockGlyph kind="7d" active={is7d} />
+              <span className="truncate text-[9.5px] leading-none font-semibold tracking-tight whitespace-nowrap">
+                7H
+              </span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setDateRange("LAST_30_DAYS")}
-            className={cn(
-              "relative flex h-[46px] min-w-0 flex-[0.95] flex-col items-center justify-center gap-1 rounded-2xl px-1 transition active:scale-96",
-              is30d ? "bg-[#EBF4FF] text-[#007AFF]" : "text-[#64748B] hover:text-[#0F172A]",
-            )}
-          >
-            <PeriodDockGlyph kind="30d" active={is30d} />
-            <span className="truncate text-[9.5px] leading-none font-semibold tracking-tight whitespace-nowrap">
-              30H
-            </span>
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={() => setDateRange("LAST_30_DAYS")}
+              className={cn(
+                "relative flex h-[46px] min-w-0 flex-[0.95] flex-col items-center justify-center gap-1 rounded-2xl px-1 transition active:scale-96",
+                is30d ? "bg-[#EBF4FF] text-[#007AFF]" : "text-[#64748B] hover:text-[#0F172A]",
+              )}
+            >
+              <PeriodDockGlyph kind="30d" active={is30d} />
+              <span className="truncate text-[9.5px] leading-none font-semibold tracking-tight whitespace-nowrap">
+                30H
+              </span>
+            </button>
+          </div>
 
-        {/* =================================================================
+          {/* =================================================================
             CENTER HUB: PROViO Emblem Merged & Protruding Half-Way Up
         ================================================================= */}
-        <div className="relative z-30 flex w-[60px] shrink-0 flex-col items-center justify-center">
-          <button
-            type="button"
-            aria-label="PROViO Executive Dashboard"
-            onClick={() => {
-              if (isDashboard) {
-                window.scrollTo({ top: 0, behavior: "smooth" });
-                triggerRefresh();
-              } else {
-                router.push("/dashboard");
-              }
-            }}
-            className="provio-dock-hub group relative -mt-[14px] flex h-[54px] w-[54px] items-center justify-center rounded-full border border-[#007AFF]/25 bg-gradient-to-b from-white via-[#F5FAFF] to-[#E6F1FF] shadow-[0_6px_16px_rgba(0,122,255,0.25),inset_0_1.5px_2px_rgba(255,255,255,1)] ring-2 ring-[#007AFF]/10 transition-all duration-200 active:scale-92"
-          >
-            <ProvioAppIcon
-              priority
-              className="h-[42px] w-[42px] drop-shadow-[0_2px_6px_rgba(0,122,255,0.22)] transition-transform duration-200 group-hover:scale-106"
-            />
-            <span
-              aria-hidden="true"
-              className="provio-dock-dot absolute top-0.5 right-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-white"
-            />
-          </button>
-        </div>
+          <div className="relative z-30 flex w-[60px] shrink-0 flex-col items-center justify-center">
+            <button
+              type="button"
+              aria-label="PROViO Executive Dashboard"
+              onClick={() => {
+                if (isDashboard) {
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                  triggerRefresh();
+                } else {
+                  router.push("/dashboard");
+                }
+              }}
+              className="provio-dock-hub group relative -mt-[14px] flex h-[54px] w-[54px] items-center justify-center rounded-full border border-[#007AFF]/25 bg-gradient-to-b from-white via-[#F5FAFF] to-[#E6F1FF] shadow-[0_6px_16px_rgba(0,122,255,0.25),inset_0_1.5px_2px_rgba(255,255,255,1)] ring-2 ring-[#007AFF]/10 transition-all duration-200 active:scale-92"
+            >
+              <ProvioAppIcon
+                priority
+                className="h-[42px] w-[42px] drop-shadow-[0_2px_6px_rgba(0,122,255,0.22)] transition-transform duration-200 group-hover:scale-106"
+              />
+              <span
+                aria-hidden="true"
+                className="provio-dock-dot absolute top-0.5 right-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-white"
+              />
+            </button>
+          </div>
 
-        {/* =================================================================
+          {/* =================================================================
             RIGHT WING: Bulan | Tanggal | Store
         ================================================================= */}
-        <div className="relative z-20 flex min-w-0 flex-1 items-center gap-0.5 pl-1">
-          <button
-            type="button"
-            onClick={() => setDateRange(currentMonthValue)}
-            className={cn(
-              "relative flex h-[46px] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl px-1 transition active:scale-96",
-              isMonth ? "bg-[#EBF4FF] text-[#007AFF]" : "text-[#64748B] hover:text-[#0F172A]",
-            )}
-          >
-            <PeriodDockGlyph kind="month" active={isMonth} />
-            <span className="truncate text-[9.5px] leading-none font-semibold tracking-tight whitespace-nowrap">
-              Bulan
-            </span>
-          </button>
+          <div className="relative z-20 flex min-w-0 flex-1 items-center gap-0.5 pl-1">
+            <button
+              type="button"
+              onClick={() => setDateRange(currentMonthValue)}
+              className={cn(
+                "relative flex h-[46px] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl px-1 transition active:scale-96",
+                isMonth ? "bg-[#EBF4FF] text-[#007AFF]" : "text-[#64748B] hover:text-[#0F172A]",
+              )}
+            >
+              <PeriodDockGlyph kind="month" active={isMonth} />
+              <span className="truncate text-[9.5px] leading-none font-semibold tracking-tight whitespace-nowrap">
+                Bulan
+              </span>
+            </button>
 
-          <DateRangeSelect
-            value={dateRange}
-            onChange={setDateRange}
-            months={months}
-            forceSheet
-            className="min-w-0 flex-1"
-            renderTrigger={({ open, toggle }) => {
-              const active = open || isCustomOrOther;
-  return (
-                <button
-                  type="button"
-                  aria-haspopup="dialog"
-                  aria-expanded={open}
-                  onClick={toggle}
-                  className={cn(
-                    "relative flex h-[46px] w-full min-w-0 flex-col items-center justify-center gap-1 rounded-2xl px-1 transition active:scale-96",
-                    active ? "bg-[#EBF4FF] text-[#007AFF]" : "text-[#64748B] hover:text-[#0F172A]",
-                  )}
-                >
-                  <CalendarDays
+            <DateRangeSelect
+              value={dateRange}
+              onChange={setDateRange}
+              months={months}
+              forceSheet
+              className="min-w-0 flex-1"
+              renderTrigger={({ open, toggle }) => {
+                const active = open || isCustomOrOther;
+                return (
+                  <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-expanded={open}
+                    onClick={toggle}
                     className={cn(
-                      "h-[18px] w-[18px] transition-colors",
-                      active ? "text-[#007AFF]" : "text-[#475569]",
+                      "relative flex h-[46px] w-full min-w-0 flex-col items-center justify-center gap-1 rounded-2xl px-1 transition active:scale-96",
+                      active ? "bg-[#EBF4FF] text-[#007AFF]" : "text-[#64748B] hover:text-[#0F172A]",
                     )}
-                    strokeWidth={2}
-                  />
-                  <span className="truncate text-[9.5px] leading-none font-semibold tracking-tight whitespace-nowrap">
-                    Tanggal
-                  </span>
-                </button>
-              );
-            }}
-          />
+                  >
+                    <CalendarDays
+                      className={cn(
+                        "h-[18px] w-[18px] transition-colors",
+                        active ? "text-[#007AFF]" : "text-[#475569]",
+                      )}
+                      strokeWidth={2}
+                    />
+                    <span className="truncate text-[9.5px] leading-none font-semibold tracking-tight whitespace-nowrap">
+                      Tanggal
+                    </span>
+                  </button>
+                );
+              }}
+            />
 
-          <MobileStoreSheetTrigger variant="dock" />
-        </div>
+            <MobileStoreSheetTrigger variant="dock" />
+          </div>
         </div>
       </div>
     </nav>

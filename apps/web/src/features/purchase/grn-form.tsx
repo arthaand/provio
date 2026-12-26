@@ -12,24 +12,19 @@ import {
   useWarehouseLocations,
   type PurchaseOrder,
 } from "@/features/purchase/api";
-import {
-  BackLink,
-  ErrorBanner,
-  Field,
-  FormSection,
-  inputCls,
-  LoadingCard,
-  primaryBtn,
-  secondaryBtn,
-  todayISO,
-} from "@/features/purchase/ui";
-import { useIdempotencyKey } from "@/features/stock/queries";
+import { ProductThumb, BackLink, ErrorBanner, Field, FormSection, inputCls, LoadingCard, primaryBtn, secondaryBtn, todayISO } from "@/features/purchase/ui";
+import { useIdempotencyKey, useWarehouses } from "@/features/stock/queries";
 import { errorMessage } from "@/lib/api/client";
 import { useCan } from "@/lib/auth/session";
+import { usePurchaseStore } from "@/lib/enterprise/purchase-store";
 import { cn, formatNumber } from "@/lib/utils/format";
 
 type ReceiveLine = {
   poItemId: string;
+  variantId: string;
+  parentSku: string;
+  parentImageUrl: string;
+  imageUrl: string;
   sku: string;
   productName: string;
   variantName: string;
@@ -40,12 +35,18 @@ type ReceiveLine = {
   currentReceived: number;
   damagedQty: number;
   rejectedQty: number;
+  warehouseId: string;
+  locationId: string;
 };
 
 function linesFor(po: PurchaseOrder | undefined): ReceiveLine[] {
   if (!po) return [];
   return po.items.map((it) => ({
     poItemId: it.id,
+    variantId: it.variantId,
+    parentSku: it.parentSku || "",
+    parentImageUrl: it.parentImageUrl || it.imageUrl || "",
+    imageUrl: it.imageUrl || it.parentImageUrl || "",
     sku: it.sku,
     productName: it.productName,
     variantName: it.variantName,
@@ -56,6 +57,8 @@ function linesFor(po: PurchaseOrder | undefined): ReceiveLine[] {
     currentReceived: it.outstandingQty,
     damagedQty: 0,
     rejectedQty: 0,
+    warehouseId: po.warehouseId,
+    locationId: "",
   }));
 }
 
@@ -71,7 +74,11 @@ export function GoodsReceivingFormView() {
   const searchParams = useSearchParams();
   const canWrite = useCan("inventory:write");
   const ordersQuery = usePurchaseOrders();
+  const warehousesQuery = useWarehouses();
   const locationsQuery = useWarehouseLocations();
+  const { centralInventory } = usePurchaseStore();
+  const warehouses = warehousesQuery.data ?? [];
+  const productById = useMemo(() => new Map(centralInventory.map((p) => [p.id, p])), [centralInventory]);
   const { postGoodsReceiving } = usePurchaseMutations();
   const idem = useIdempotencyKey();
 
@@ -83,6 +90,7 @@ export function GoodsReceivingFormView() {
   const po = receivable.find((p) => p.id === poId);
   const [lines, setLines] = useState<ReceiveLine[]>([]);
   const [receivingDate, setReceivingDate] = useState(todayISO());
+  const [binMode, setBinMode] = useState<"ALL" | "PER_LINE">("ALL");
   const [locationId, setLocationId] = useState("");
   const [scan, setScan] = useState("");
   const [photoNames, setPhotoNames] = useState<string[]>([]);
@@ -112,6 +120,38 @@ export function GoodsReceivingFormView() {
     { received: 0, damaged: 0, rejected: 0, accepted: 0 },
   );
   const problems = lines.map(lineProblem);
+
+  const lineGroups = useMemo(() => {
+    const map = new Map<
+      string,
+      { parentKey: string; productName: string; imageUrl: string; entries: { line: ReceiveLine; idx: number }[] }
+    >();
+    lines.forEach((line, idx) => {
+      const master = productById.get(line.variantId);
+      const parentKey = line.parentSku || master?.parentSku || line.productName || line.sku;
+      const img = line.parentImageUrl || line.imageUrl || master?.parentImageUrl || master?.imageUrl || "";
+      const existing = map.get(parentKey);
+      if (existing) {
+        if (!existing.imageUrl && img) existing.imageUrl = img;
+        existing.entries.push({ line, idx });
+      } else {
+        map.set(parentKey, {
+          parentKey,
+          productName: master?.productName || line.productName,
+          imageUrl: img,
+          entries: [{ line, idx }],
+        });
+      }
+    });
+    return Array.from(map.values());
+  }, [lines, productById]);
+
+  function applyGroupLocation(indices: number[], whId: string, locId: string) {
+    const idxSet = new Set(indices);
+    setLines((prev) =>
+      prev.map((l, i) => (idxSet.has(i) ? { ...l, warehouseId: whId, locationId: locId } : l)),
+    );
+  }
 
   function updateLine(idx: number, patch: Partial<ReceiveLine>) {
     setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, ...patch } : l)));
@@ -146,13 +186,29 @@ export function GoodsReceivingFormView() {
       setError("Masukkan minimal 1 unit barang diterima.");
       return;
     }
+    if (binMode === "ALL") {
+      if (locations.length > 0 && !locationId) {
+        setError("Pilih Lokasi Bin untuk semua SKU terlebih dahulu.");
+        return;
+      }
+    } else {
+      for (const l of lines) {
+        if (l.currentReceived <= 0) continue;
+        const targetWh = l.warehouseId || po.warehouseId;
+        const whBins = (locationsQuery.data ?? []).filter((loc) => loc.warehouseId === targetWh);
+        if (whBins.length > 0 && !l.locationId) {
+          setError(`${l.sku}: Lokasi Bin wajib diisi pada mode per masing-masing SKU.`);
+          return;
+        }
+      }
+    }
     setPosting(true);
     try {
       const res = await postGoodsReceiving({
         id: idem.key,
         poId: po.id,
         receivingDate,
-        locationId,
+        locationId: binMode === "ALL" ? locationId : "",
         photoNames,
         notes,
         lines: lines.map((l) => ({
@@ -160,6 +216,8 @@ export function GoodsReceivingFormView() {
           currentReceived: l.currentReceived,
           damagedQty: l.damagedQty,
           rejectedQty: l.rejectedQty,
+          warehouseId: binMode === "ALL" ? po.warehouseId : l.warehouseId || po.warehouseId,
+          locationId: binMode === "ALL" ? locationId : l.locationId,
         })),
       });
       idem.renew();
@@ -220,33 +278,67 @@ export function GoodsReceivingFormView() {
                   className={inputCls}
                 />
               </Field>
-              <Field
-                label="Lokasi Bin (opsional)"
-                hint={locations.length === 0 ? "Belum ada lokasi bin di gudang ini." : undefined}
-              >
-                <select
-                  value={locationId}
-                  onChange={(e) => setLocationId(e.target.value)}
-                  disabled={locations.length === 0}
-                  className={inputCls}
-                >
-                  <option value="">— Tanpa lokasi bin —</option>
-                  {locations.map((l) => (
-                    <option key={l.id} value={l.id}>
-                      {l.locationCode}
-                      {l.zone ? ` (${l.zone})` : ""}
-                    </option>
-                  ))}
-                </select>
+              <Field label="Penempatan Gudang & Lokasi Bin" required>
+                <div className="inline-flex h-10 w-full rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-0.5 text-[12px] font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => setBinMode("ALL")}
+                    className={cn(
+                      "flex-1 rounded-lg px-2 transition cursor-pointer",
+                      binMode === "ALL" ? "bg-[#007AFF] text-white shadow-2xs" : "text-[#475569] hover:text-[#0F172A]",
+                    )}
+                  >
+                    Semua SKU Sama
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBinMode("PER_LINE")}
+                    className={cn(
+                      "flex-1 rounded-lg px-2 transition cursor-pointer",
+                      binMode === "PER_LINE" ? "bg-[#007AFF] text-white shadow-2xs" : "text-[#475569] hover:text-[#0F172A]",
+                    )}
+                  >
+                    Per Masing-Masing SKU
+                  </button>
+                </div>
               </Field>
+              {binMode === "ALL" && (
+                <Field label={locations.length > 0 ? "Lokasi Bin (Semua SKU)" : "Lokasi Bin (opsional)"} required={locations.length > 0}>
+                  <select
+                    value={locationId}
+                    onChange={(e) => setLocationId(e.target.value)}
+                    disabled={locations.length === 0}
+                    className={inputCls}
+                  >
+                    <option value="">{locations.length === 0 ? "— Tanpa lokasi bin —" : "Pilih Lokasi Bin..."}</option>
+                    {locations.map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.locationCode}
+                        {l.zone ? ` (${l.zone})` : ""}
+                      </option>
+                    ))}
+                  </select>
+                  {locations.length === 0 && (
+                    <p className="mt-1 text-[11px] text-[#64748B]">
+                      Belum ada lokasi bin di gudang {po?.warehouseCode || "ini"}.{" "}
+                      <Link href="/warehouse-locations" className="font-semibold text-[#007AFF] hover:underline">
+                        Buat di Warehouse Locations
+                      </Link>
+                    </p>
+                  )}
+                </Field>
+              )}
               {po && (
-                <p className="text-[12px] text-[#475569] sm:col-span-2 lg:col-span-4">
-                  Gudang tujuan <strong className="font-mono text-[#0F172A]">{po.warehouseCode}</strong> · Estimasi tiba{" "}
-                  {po.expectedDeliveryDate} ·{" "}
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-[12px] text-[#475569] sm:col-span-2 lg:col-span-4">
+                  <span>
+                    Gudang tujuan:{" "}
+                    <strong className="font-mono text-[#0F172A]">{po.warehouseCode || "Belum diatur di PO"}</strong> ·
+                    Estimasi tiba <strong className="text-[#0F172A]">{po.expectedDeliveryDate}</strong>
+                  </span>
                   <Link href={`/purchase/orders/${po.id}`} className="font-semibold text-[#007AFF] hover:underline">
                     Lihat {po.poNumber}
                   </Link>
-                </p>
+                </div>
               )}
             </div>
           </FormSection>
@@ -272,66 +364,245 @@ export function GoodsReceivingFormView() {
             }
           >
             <div className="space-y-3">
-              {lines.map((l, idx) => {
-                const accepted = Math.max(0, l.currentReceived - l.damagedQty - l.rejectedQty);
-                const problem = problems[idx];
+              {lineGroups.map((grp) => {
+                const grpAccepted = grp.entries.reduce(
+                  (s, { line: l }) => s + Math.max(0, l.currentReceived - l.damagedQty - l.rejectedQty),
+                  0,
+                );
+                const firstWh = grp.entries[0]?.line.warehouseId || po?.warehouseId || "";
+                const firstLoc = grp.entries[0]?.line.locationId || "";
+                const grpBins = (locationsQuery.data ?? []).filter((loc) => loc.warehouseId === firstWh);
                 return (
-                  <div
-                    key={l.poItemId}
-                    className={cn(
-                      "rounded-xl border p-3.5 text-[12.5px]",
-                      problem ? "border-[#FECACA] bg-[#FEF2F2]/40" : "border-[#E6ECF5] bg-[#FAFBFD]",
-                    )}
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="font-mono font-bold text-[#007AFF]">{l.sku}</p>
-                        <p className="text-[#0F172A]">
-                          {l.productName}
-                          {l.variantName && <span className="text-[#64748B]"> · {l.variantName}</span>}
-                        </p>
-                        {l.barcode && <p className="font-mono text-[11px] text-[#94A3B8]">{l.barcode}</p>}
+                  <div key={grp.parentKey} className="overflow-hidden rounded-2xl border border-[#E6ECF5] bg-white">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EEF2F7] bg-[#F8FAFC] px-3.5 py-2.5">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <ProductThumb src={grp.imageUrl} alt={grp.productName} size={42} />
+                        <div className="min-w-0">
+                          <p className="truncate text-[13px] font-bold text-[#0F172A]">{grp.productName}</p>
+                          <p className="font-mono text-[11.5px] font-bold text-[#007AFF]">SKU Induk {grp.parentKey}</p>
+                          <p className="text-[11px] text-[#64748B]">
+                            {grp.entries.length} variasi · Diterima baik{" "}
+                            <strong className="text-[#059669]">+{formatNumber(grpAccepted)} unit</strong>
+                          </p>
+                        </div>
                       </div>
-                      <p className="text-[11.5px] text-[#64748B]">
-                        Dipesan <strong>{formatNumber(l.orderedQty)}</strong> · Sudah diterima{" "}
-                        <strong>{formatNumber(l.previouslyAccepted)}</strong> · Sisa{" "}
-                        <strong className="text-[#B45309]">{formatNumber(l.outstanding)}</strong>
-                      </p>
+                      {binMode === "PER_LINE" && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <select
+                            value={firstWh}
+                            onChange={(e) =>
+                              applyGroupLocation(
+                                grp.entries.map((e2) => e2.idx),
+                                e.target.value,
+                                "",
+                              )
+                            }
+                            aria-label={`Gudang untuk semua variasi ${grp.parentKey}`}
+                            className="h-8 rounded-lg border border-[#CBD5E1] bg-white px-2 text-[11.5px] font-medium text-[#0F172A]"
+                          >
+                            {warehouses.map((w) => (
+                              <option key={w.id} value={w.id}>
+                                {w.code} — {w.name}
+                              </option>
+                            ))}
+                          </select>
+                          <select
+                            value={firstLoc}
+                            disabled={grpBins.length === 0}
+                            onChange={(e) =>
+                              applyGroupLocation(
+                                grp.entries.map((e2) => e2.idx),
+                                firstWh,
+                                e.target.value,
+                              )
+                            }
+                            aria-label={`Bin untuk semua variasi ${grp.parentKey}`}
+                            className="h-8 rounded-lg border border-[#CBD5E1] bg-white px-2 text-[11.5px] font-medium text-[#0F172A] disabled:opacity-50"
+                          >
+                            <option value="">
+                              {grpBins.length === 0 ? "Tanpa bin" : "Set Bin semua variasi..."}
+                            </option>
+                            {grpBins.map((loc) => (
+                              <option key={loc.id} value={loc.id}>
+                                {loc.locationCode}
+                                {loc.zone ? ` (${loc.zone})` : ""}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
                     </div>
-                    <div className="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                      <Field label="Datang">
-                        <input
-                          type="number"
-                          min={0}
-                          value={l.currentReceived}
-                          onChange={(e) => updateLine(idx, { currentReceived: Math.max(0, Math.floor(Number(e.target.value))) })}
-                          className={cn(inputCls, "h-9 font-bold")}
-                        />
-                      </Field>
-                      <Field label="Rusak">
-                        <input
-                          type="number"
-                          min={0}
-                          value={l.damagedQty}
-                          onChange={(e) => updateLine(idx, { damagedQty: Math.max(0, Math.floor(Number(e.target.value))) })}
-                          className={cn(inputCls, "h-9 text-[#B45309]")}
-                        />
-                      </Field>
-                      <Field label="Ditolak">
-                        <input
-                          type="number"
-                          min={0}
-                          value={l.rejectedQty}
-                          onChange={(e) => updateLine(idx, { rejectedQty: Math.max(0, Math.floor(Number(e.target.value))) })}
-                          className={cn(inputCls, "h-9 text-[#DC2626]")}
-                        />
-                      </Field>
-                      <div className="flex flex-col justify-end">
-                        <p className="text-[11px] font-semibold text-[#64748B]">Diterima baik</p>
-                        <p className="text-[18px] font-extrabold text-[#059669]">+{formatNumber(accepted)}</p>
+
+                    <div className="space-y-1.5 p-2.5">
+                      <div
+                        className={cn(
+                          "hidden items-center gap-2 px-2 text-[10.5px] font-bold tracking-wide text-[#64748B] uppercase sm:grid",
+                          binMode === "PER_LINE" ? "grid-cols-12" : "grid-cols-12",
+                        )}
+                      >
+                        <span className={binMode === "PER_LINE" ? "col-span-4" : "col-span-6"}>Variasi / SKU</span>
+                        <span className="col-span-1 text-right">Datang</span>
+                        <span className="col-span-1 text-right">Rusak</span>
+                        <span className="col-span-1 text-right">Tolak</span>
+                        {binMode === "PER_LINE" && (
+                          <>
+                            <span className="col-span-2">Gudang</span>
+                            <span className="col-span-2">Lokasi Bin *</span>
+                          </>
+                        )}
+                        <span className={cn("text-right", binMode === "PER_LINE" ? "col-span-1" : "col-span-3")}>
+                          Baik
+                        </span>
                       </div>
+
+                      {grp.entries.map(({ line: l, idx }) => {
+                        const accepted = Math.max(0, l.currentReceived - l.damagedQty - l.rejectedQty);
+                        const problem = problems[idx];
+                        const lineLocations = (locationsQuery.data ?? []).filter(
+                          (loc) => loc.warehouseId === (l.warehouseId || po?.warehouseId),
+                        );
+                        return (
+                          <div
+                            key={l.poItemId}
+                            className={cn(
+                              "grid grid-cols-12 items-center gap-2 rounded-lg border px-2.5 py-2 text-[12px]",
+                              problem ? "border-[#FECACA] bg-[#FEF2F2]/40" : "border-[#EEF2F7] bg-[#FAFBFD]",
+                            )}
+                          >
+                            <div
+                              className={cn(
+                                "col-span-12 flex min-w-0 items-center gap-2",
+                                binMode === "PER_LINE" ? "sm:col-span-4" : "sm:col-span-6",
+                              )}
+                            >
+                              <ProductThumb
+                                src={l.imageUrl || productById.get(l.variantId)?.imageUrl || grp.imageUrl}
+                                alt={l.variantName || l.productName}
+                                size={32}
+                              />
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="font-mono text-[11.5px] font-bold text-[#007AFF]">{l.sku}</span>
+                                  <span className="truncate font-medium text-[#0F172A]">
+                                    {l.variantName || l.productName}
+                                  </span>
+                                </div>
+                                <p className="text-[10.5px] text-[#64748B]">
+                                  Order {formatNumber(l.orderedQty)} · Diterima {formatNumber(l.previouslyAccepted)} ·{" "}
+                                  <span className="font-semibold text-[#B45309]">Sisa {formatNumber(l.outstanding)}</span>
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="col-span-4 sm:col-span-1">
+                              <span className="mb-0.5 block text-[10px] font-semibold text-[#64748B] sm:hidden">Datang</span>
+                              <input
+                                type="number"
+                                min={0}
+                                value={l.currentReceived}
+                                onChange={(e) =>
+                                  updateLine(idx, { currentReceived: Math.max(0, Math.floor(Number(e.target.value))) })
+                                }
+                                aria-label={`Datang ${l.sku}`}
+                                className={cn(inputCls, "h-8 px-2 text-right text-[12px] font-bold")}
+                              />
+                            </div>
+
+                            <div className="col-span-4 sm:col-span-1">
+                              <span className="mb-0.5 block text-[10px] font-semibold text-[#64748B] sm:hidden">Rusak</span>
+                              <input
+                                type="number"
+                                min={0}
+                                value={l.damagedQty}
+                                onChange={(e) =>
+                                  updateLine(idx, { damagedQty: Math.max(0, Math.floor(Number(e.target.value))) })
+                                }
+                                aria-label={`Rusak ${l.sku}`}
+                                className={cn(inputCls, "h-8 px-2 text-right text-[12px] text-[#B45309]")}
+                              />
+                            </div>
+
+                            <div className="col-span-4 sm:col-span-1">
+                              <span className="mb-0.5 block text-[10px] font-semibold text-[#64748B] sm:hidden">Tolak</span>
+                              <input
+                                type="number"
+                                min={0}
+                                value={l.rejectedQty}
+                                onChange={(e) =>
+                                  updateLine(idx, { rejectedQty: Math.max(0, Math.floor(Number(e.target.value))) })
+                                }
+                                aria-label={`Ditolak ${l.sku}`}
+                                className={cn(inputCls, "h-8 px-2 text-right text-[12px] text-[#DC2626]")}
+                              />
+                            </div>
+
+                            {binMode === "PER_LINE" && (
+                              <>
+                                <div className="col-span-6 sm:col-span-2">
+                                  <span className="mb-0.5 block text-[10px] font-semibold text-[#64748B] sm:hidden">
+                                    Gudang
+                                  </span>
+                                  <select
+                                    value={l.warehouseId || po?.warehouseId || ""}
+                                    onChange={(e) => updateLine(idx, { warehouseId: e.target.value, locationId: "" })}
+                                    aria-label={`Gudang ${l.sku}`}
+                                    className={cn(inputCls, "h-8 px-2 text-[11.5px]")}
+                                  >
+                                    {warehouses.length === 0 && po?.warehouseId && (
+                                      <option value={po.warehouseId}>{po.warehouseCode || "Gudang PO"}</option>
+                                    )}
+                                    {warehouses.map((w) => (
+                                      <option key={w.id} value={w.id}>
+                                        {w.code} — {w.name}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                                <div className="col-span-6 sm:col-span-2">
+                                  <span className="mb-0.5 block text-[10px] font-semibold text-[#64748B] sm:hidden">
+                                    Lokasi Bin
+                                  </span>
+                                  <select
+                                    value={l.locationId}
+                                    onChange={(e) => updateLine(idx, { locationId: e.target.value })}
+                                    disabled={lineLocations.length === 0}
+                                    aria-label={`Lokasi Bin ${l.sku}`}
+                                    className={cn(
+                                      inputCls,
+                                      "h-8 px-2 text-[11.5px]",
+                                      lineLocations.length > 0 && l.currentReceived > 0 && !l.locationId && "border-[#F59E0B]",
+                                    )}
+                                  >
+                                    <option value="">
+                                      {lineLocations.length === 0 ? "— Tanpa bin —" : "Pilih bin..."}
+                                    </option>
+                                    {lineLocations.map((loc) => (
+                                      <option key={loc.id} value={loc.id}>
+                                        {loc.locationCode}
+                                        {loc.zone ? ` (${loc.zone})` : ""}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                              </>
+                            )}
+
+                            <div
+                              className={cn(
+                                "col-span-12 text-right font-extrabold text-[#059669]",
+                                binMode === "PER_LINE" ? "sm:col-span-1" : "sm:col-span-3",
+                              )}
+                            >
+                              +{formatNumber(accepted)}
+                            </div>
+
+                            {problem && (
+                              <p className="col-span-12 text-[11.5px] font-semibold text-[#B91C1C]">{problem}</p>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
-                    {problem && <p className="mt-2 text-[12px] font-semibold text-[#B91C1C]">{problem}</p>}
                   </div>
                 );
               })}

@@ -112,6 +112,7 @@ export function PurchaseOrderFormView({ poId }: { poId?: string }) {
   const [adderOpen, setAdderOpen] = useState(false);
   const [bulkQty, setBulkQty] = useState("");
   const [bulkPrice, setBulkPrice] = useState("");
+  const [parentPriceInputs, setParentPriceInputs] = useState<Record<string, string>>({});
 
   const suppliers = useMemo(() => suppliersQuery.data ?? [], [suppliersQuery.data]);
   const warehouses = useMemo(() => warehousesQuery.data ?? [], [warehousesQuery.data]);
@@ -120,19 +121,50 @@ export function PurchaseOrderFormView({ poId }: { poId?: string }) {
   const purchasable = useMemo(() => centralInventory.filter((p) => p.status !== "INACTIVE"), [centralInventory]);
   // Harga Satuan (harga beli) is the price paid to the supplier, taken from the latest PO line of each SKU.
   // HPP (product.costPrice) is the landed cost after receiving and is never used as a purchase price.
-  const lastPurchasePriceByVariant = useMemo(() => {
-    const map = new Map<string, number>();
+  const { lastPurchasePriceByVariant, lastPurchasePriceByParent } = useMemo(() => {
+    const byVariant = new Map<string, number>();
+    const byParent = new Map<string, number>();
     const orders = (ordersQuery.data ?? [])
       .filter((o) => o.status !== "DRAFT" && o.status !== "CANCELLED" && o.id !== poId)
       .sort((a, b) => (b.orderDate || b.createdAt).localeCompare(a.orderDate || a.createdAt));
     for (const po of orders) {
       for (const it of po.items ?? []) {
-        if (it.unitCost > 0 && !map.has(it.variantId)) map.set(it.variantId, it.unitCost);
+        if (it.unitCost <= 0) continue;
+        if (!byVariant.has(it.variantId)) byVariant.set(it.variantId, it.unitCost);
+        const prod = productById.get(it.variantId);
+        const pKey = prod?.parentSku || prod?.sku;
+        if (pKey && !byParent.has(pKey)) byParent.set(pKey, it.unitCost);
       }
     }
-    return map;
-  }, [ordersQuery.data, poId]);
-  const purchasePriceOf = (variantId: string) => lastPurchasePriceByVariant.get(variantId) ?? 0;
+    return { lastPurchasePriceByVariant: byVariant, lastPurchasePriceByParent: byParent };
+  }, [ordersQuery.data, poId, productById]);
+
+  const purchasePriceOf = (variantId: string) => {
+    const direct = lastPurchasePriceByVariant.get(variantId);
+    if (direct && direct > 0) return direct;
+    const prod = productById.get(variantId);
+    const pKey = prod?.parentSku || prod?.sku;
+    return pKey ? (lastPurchasePriceByParent.get(pKey) ?? 0) : 0;
+  };
+
+  // Backfill unitCost from historical POs if ordersQuery finishes loading after demand prefill.
+  useEffect(() => {
+    if (editing || lastPurchasePriceByVariant.size === 0) return;
+    setLines((prev) => {
+      let changed = false;
+      const next = prev.map((l) => {
+        if (!l.product || l.unitCost > 0) return l;
+        const hist = purchasePriceOf(l.product.id);
+        if (hist > 0) {
+          changed = true;
+          return { ...l, unitCost: hist };
+        }
+        return l;
+      });
+      return changed ? next : prev;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lastPurchasePriceByVariant, editing]);
 
   // Defaults for a new order: first active supplier, active/all store scope, and first warehouse.
   useEffect(() => {
@@ -349,6 +381,21 @@ export function PurchaseOrderFormView({ poId }: { poId?: string }) {
     setLines((prev) =>
       prev.map((l) => {
         const price = l.product ? purchasePriceOf(l.product.id) : 0;
+        return price > 0 ? { ...l, unitCost: price } : l;
+      }),
+    );
+  }
+
+  function applyPriceToParentGroup(groupKeys: Set<string>, price: number) {
+    const clean = Math.max(0, price);
+    setLines((prev) => prev.map((l) => (groupKeys.has(l.key) && l.product ? { ...l, unitCost: clean } : l)));
+  }
+
+  function applyHistoryToParentGroup(groupKeys: Set<string>) {
+    setLines((prev) =>
+      prev.map((l) => {
+        if (!groupKeys.has(l.key) || !l.product) return l;
+        const price = purchasePriceOf(l.product.id);
         return price > 0 ? { ...l, unitCost: price } : l;
       }),
     );
@@ -746,24 +793,71 @@ export function PurchaseOrderFormView({ poId }: { poId?: string }) {
             return (
               <div key={parentKey || "new"} className="rounded-2xl border border-[#E6ECF5] bg-white">
                 {parentKey && head ? (
-                  <div className="flex items-center gap-3 border-b border-[#EEF2F7] px-3 py-2.5">
-                    <ProductThumb src={head.parentImageUrl || head.imageUrl} alt={head.productName} size={48} />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[13px] font-bold text-[#0F172A]">{head.productName}</p>
-                      <p className="font-mono text-[11.5px] font-bold text-[#007AFF]">SKU Induk {parentKey}</p>
-                      <p className="text-[11px] text-[#64748B]">
-                        {groupLines.length} variasi · {formatNumber(groupUnits)} unit · {formatIDR(groupValue)}
-                      </p>
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EEF2F7] px-3 py-2.5">
+                    <div className="flex min-w-0 flex-1 items-center gap-3">
+                      <ProductThumb src={head.parentImageUrl || head.imageUrl} alt={head.productName} size={48} />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[13px] font-bold text-[#0F172A]">{head.productName}</p>
+                        <p className="font-mono text-[11.5px] font-bold text-[#007AFF]">SKU Induk {parentKey}</p>
+                        <p className="text-[11px] text-[#64748B]">
+                          {groupLines.length} variasi · {formatNumber(groupUnits)} unit · {formatIDR(groupValue)}
+                        </p>
+                      </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => removeLines(new Set(groupLines.map((l) => l.key)))}
-                      className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[11.5px] font-semibold text-[#DC2626] hover:bg-[#FEE2E2]"
-                      aria-label={`Hapus semua variasi ${parentKey}`}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      <span className="hidden sm:inline">Hapus</span>
-                    </button>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {(() => {
+                        const groupKeySet = new Set(groupLines.map((l) => l.key));
+                        const groupHasHist = groupLines.some((l) => l.product && purchasePriceOf(l.product.id) > 0);
+                        const rawParentPrice = parentPriceInputs[parentKey] ?? "";
+                        const parsedParentPrice = Number(rawParentPrice);
+                        return (
+                          <>
+                            {groupHasHist && (
+                              <button
+                                type="button"
+                                disabled={!canWrite}
+                                onClick={() => applyHistoryToParentGroup(groupKeySet)}
+                                title="Ambil harga beli historis terakhir untuk semua variasi SKU Induk ini"
+                                className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#DCE3EE] bg-[#F8FAFC] px-2.5 text-[11.5px] font-semibold text-[#334155] hover:bg-[#E2E8F0] disabled:opacity-50"
+                              >
+                                <Sparkles className="h-3 w-3 text-[#007AFF]" />
+                                <span>Historis</span>
+                              </button>
+                            )}
+                            <div className="inline-flex items-center overflow-hidden rounded-lg border border-[#CBD5E1] bg-white">
+                              <input
+                                type="number"
+                                min={0}
+                                value={rawParentPrice}
+                                onChange={(e) =>
+                                  setParentPriceInputs((prev) => ({ ...prev, [parentKey]: e.target.value }))
+                                }
+                                placeholder="Harga satuan..."
+                                aria-label={`Harga satuan untuk SKU Induk ${parentKey}`}
+                                className="h-8 w-28 px-2 text-right text-[12px] font-medium text-[#0F172A] focus:outline-none"
+                              />
+                              <button
+                                type="button"
+                                disabled={!canWrite || rawParentPrice.trim() === "" || Number.isNaN(parsedParentPrice)}
+                                onClick={() => applyPriceToParentGroup(groupKeySet, parsedParentPrice)}
+                                className="h-8 bg-[#007AFF] px-2.5 text-[11.5px] font-semibold text-white hover:bg-[#0062CC] disabled:opacity-40"
+                              >
+                                Apply All
+                              </button>
+                            </div>
+                          </>
+                        );
+                      })()}
+                      <button
+                        type="button"
+                        onClick={() => removeLines(new Set(groupLines.map((l) => l.key)))}
+                        className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[11.5px] font-semibold text-[#DC2626] hover:bg-[#FEE2E2]"
+                        aria-label={`Hapus semua variasi ${parentKey}`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span className="hidden sm:inline">Hapus</span>
+                      </button>
+                    </div>
                   </div>
                 ) : (
                   <p className="border-b border-[#EEF2F7] px-3 py-2 text-[11.5px] font-semibold text-[#64748B]">
@@ -811,9 +905,25 @@ export function PurchaseOrderFormView({ poId }: { poId?: string }) {
                           className={cn(inputCls, "w-full text-right")}
                         />
                         {line.product && (
-                          <p className="mt-0.5 truncate text-right text-[10.5px] text-[#64748B]">
-                            HPP {line.product.costPrice > 0 ? formatIDR(line.product.costPrice) : "belum diisi"}
-                          </p>
+                          <div className="mt-0.5 flex flex-col items-end gap-0.5 text-[10.5px]">
+                            <span className="truncate text-[#64748B]">
+                              HPP {line.product.costPrice > 0 ? formatIDR(line.product.costPrice) : "belum diisi"}
+                            </span>
+                            {(() => {
+                              const hist = purchasePriceOf(line.product.id);
+                              if (hist <= 0) return null;
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => updateLine(line.key, { unitCost: hist })}
+                                  className="font-semibold text-[#007AFF] hover:underline"
+                                  title="Klik untuk isi Harga Satuan dari PO historis sebelumnya"
+                                >
+                                  Historis: {formatIDR(hist)}
+                                </button>
+                              );
+                            })()}
+                          </div>
                         )}
                       </div>
                       <div className="col-span-4 flex h-10 items-center justify-end gap-1.5 sm:col-span-2">

@@ -63,6 +63,15 @@ export function GoodsReceivingDetailView({ grnId }: { grnId: string }) {
               </dd>
             </div>
             <div className="flex justify-between gap-3">
+              <dt className="text-[#64748B]">Gudang Tujuan</dt>
+              <dd className="text-right font-mono font-semibold text-[#0F172A]">
+                {Array.from(new Set(g.lines.map((l) => l.warehouseCode || g.warehouseCode).filter(Boolean))).join(", ") ||
+                  g.warehouseCode ||
+                  "—"}
+                {g.binLocation ? ` · Bin ${g.binLocation}` : ""}
+              </dd>
+            </div>
+            <div className="flex justify-between gap-3">
               <dt className="text-[#64748B]">Diposting</dt>
               <dd className="font-semibold">{g.postedAt ? new Date(g.postedAt).toLocaleString("id-ID") : "—"}</dd>
             </div>
@@ -109,6 +118,7 @@ export function GoodsReceivingDetailView({ grnId }: { grnId: string }) {
             <thead className="bg-[#F8FAFC] text-[11px] font-bold text-[#64748B] uppercase">
               <tr>
                 <th className="px-3 py-2">Produk</th>
+                <th className="px-3 py-2">Gudang / Bin</th>
                 <th className="px-3 py-2 text-right">Dipesan</th>
                 <th className="px-3 py-2 text-right">Sebelumnya</th>
                 <th className="px-3 py-2 text-right">Datang</th>
@@ -126,6 +136,14 @@ export function GoodsReceivingDetailView({ grnId }: { grnId: string }) {
                     <p className="font-mono font-bold text-[#007AFF]">{l.sku}</p>
                     <p className="text-[#0F172A]">{l.productName}</p>
                     {l.variantName && <p className="text-[11px] text-[#64748B]">Variasi: {l.variantName}</p>}
+                  </td>
+                  <td className="px-3 py-2">
+                    <span className="font-mono font-semibold text-[#0F172A]">
+                      {l.warehouseCode || g.warehouseCode || "—"}
+                    </span>
+                    {(l.binLocation || g.binLocation) && (
+                      <p className="font-mono text-[11px] text-[#64748B]">Bin: {l.binLocation || g.binLocation}</p>
+                    )}
                   </td>
                   <td className="px-3 py-2 text-right">{formatNumber(l.orderedQty)}</td>
                   <td className="px-3 py-2 text-right text-[#64748B]">{formatNumber(l.previouslyReceived)}</td>
