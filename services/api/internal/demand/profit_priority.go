@@ -202,7 +202,7 @@ func (m *Module) loadUnitEconomics(ctx context.Context, merchantID string, from,
 	const unitCostJoinsSQL = `
 		LEFT JOIN LATERAL (
 			SELECT v.id, v.product_id, v.sku, v.cost_price
-			FROM sentrix.product_variants v
+			FROM inventory.product_variants v
 			WHERE v.merchant_id = $1
 			  AND (v.id = oi.variant_id OR (oi.variant_id IS NULL AND v.sku = oi.internal_sku))
 			LIMIT 1
@@ -230,8 +230,8 @@ func (m *Module) loadUnitEconomics(ctx context.Context, merchantID string, from,
 		WITH lines AS MATERIALIZED (
 			SELECT o.id AS order_id, o.channel_account_id AS account, (o.order_date AT TIME ZONE 'Asia/Jakarta')::date AS day, oi.product_id AS product,
 			       SUM(oi.quantity * COALESCE(oi.deal_price, 0)) AS amount
-			FROM sentrix.orders o
-			JOIN sentrix.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
+			FROM inventory.orders o
+			JOIN inventory.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
 			WHERE o.merchant_id = $1 AND o.order_date >= $2 AND o.order_date < $3
 			  AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
 			  AND o.channel_account_id IS NOT NULL AND oi.product_id IS NOT NULL
@@ -242,7 +242,7 @@ func (m *Module) loadUnitEconomics(ctx context.Context, merchantID string, from,
 			FROM insight.shopee_ads_campaign_daily a
 			JOIN insight.shopee_ads_campaigns c ON c.merchant_id = a.merchant_id AND c.channel_account_id = a.channel_account_id AND c.campaign_id = a.campaign_id
 			JOIN LATERAL (
-				SELECT master_product_id FROM sentrix.channel_products
+				SELECT master_product_id FROM inventory.channel_products
 				WHERE merchant_id = a.merchant_id AND channel_account_id = a.channel_account_id AND external_product_id = c.item_ids[1]::text LIMIT 1
 			) cp ON cp.master_product_id IS NOT NULL
 			WHERE a.merchant_id = $1
@@ -264,8 +264,8 @@ func (m *Module) loadUnitEconomics(ctx context.Context, merchantID string, from,
 			       COALESCE(oi.seller_discount, 0)::float8 AS item_disc,
 			       (`+settlement.KeptUnitsSQL+` * unit_hpp.cost)::float8 AS cogs,
 			       unit_hpp.cost AS unit_cost
-			FROM sentrix.orders o
-			JOIN sentrix.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id`+unitCostJoinsSQL+`
+			FROM inventory.orders o
+			JOIN inventory.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id`+unitCostJoinsSQL+`
 			WHERE o.merchant_id = $1 AND o.order_date >= $2 AND o.order_date < $3
 			  AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
 			  AND (NOT $4::bool OR o.seller_store_id = NULLIF($5, '')::uuid)
@@ -284,7 +284,7 @@ func (m *Module) loadUnitEconomics(ctx context.Context, merchantID string, from,
 		       (s.status = 'TO_RETURN' AND COALESCE(mfd.refund_amount, 0) = 0) AS returning,
 		       COALESCE(pd.expense * s.amount / NULLIF(pd.sold, 0), 0)::float8 AS ads_raw
 		FROM shares s
-		LEFT JOIN sentrix.marketplace_fee_details mfd ON mfd.order_id = s.order_id AND mfd.merchant_id = $1
+		LEFT JOIN inventory.marketplace_fee_details mfd ON mfd.order_id = s.order_id AND mfd.merchant_id = $1
 		LEFT JOIN product_days pd ON pd.account = s.account AND pd.day = s.day AND pd.product = s.product`,
 		merchantID, fromWIB, toExclWIB, filterStore, storeUUID, fromDateStr, toDateStr)
 	if err != nil {
@@ -435,15 +435,15 @@ func (m *Module) loadUnitEconomics(ctx context.Context, merchantID string, from,
 	rows, err := m.pool.Query(ctx, `
 		WITH lines AS (
 			SELECT oi.order_id, oi.variant_id, oi.quantity, oi.quantity * oi.deal_price AS amount
-			FROM sentrix.order_items oi
-			JOIN sentrix.orders o ON o.id = oi.order_id AND o.merchant_id = oi.merchant_id
+			FROM inventory.order_items oi
+			JOIN inventory.orders o ON o.id = oi.order_id AND o.merchant_id = oi.merchant_id
 			WHERE oi.merchant_id = $1 AND o.order_status NOT IN ('CANCELLED', 'UNPAID') AND o.order_date >= now() - interval '90 days'
 		), price AS (
 			SELECT variant_id, SUM(amount) / NULLIF(SUM(quantity), 0) AS unit_price FROM lines WHERE variant_id IS NOT NULL GROUP BY variant_id
 		), fee AS (
 			SELECT COALESCE(SUM(f.commission_fee + f.service_fee + f.seller_transaction_fee + f.other_charges) / NULLIF(SUM(l.amount), 0), 0) AS rate
 			FROM (SELECT order_id, SUM(amount) AS amount FROM lines GROUP BY order_id) l
-			JOIN sentrix.marketplace_fee_details f ON f.order_id = l.order_id AND f.merchant_id = $1
+			JOIN inventory.marketplace_fee_details f ON f.order_id = l.order_id AND f.merchant_id = $1
 			WHERE f.verification_status = 'CONFIRMED' AND f.escrow_amount > 0
 		), po AS (
 			SELECT DISTINCT ON (variant_id) variant_id, unit_cost FROM procure.purchase_order_items
@@ -455,7 +455,7 @@ func (m *Module) loadUnitEconomics(ctx context.Context, merchantID string, from,
 		       COALESCE(NULLIF(price.unit_price, 0), v.selling_price, 0)::float8,
 		       COALESCE(NULLIF(v.cost_price, 0), po.unit_cost, known.cogs, 0)::float8,
 		       fee.rate::float8
-		FROM sentrix.product_variants v CROSS JOIN fee
+		FROM inventory.product_variants v CROSS JOIN fee
 		LEFT JOIN price ON price.variant_id = v.id
 		LEFT JOIN po ON po.variant_id = v.id
 		LEFT JOIN known ON known.variant_id = v.id

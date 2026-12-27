@@ -28,6 +28,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useState } from "react";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
+import { translateUI, useLocale } from "@/lib/i18n";
 import { cn } from "@/lib/utils/format";
 
 type GrowthTheme = "light" | "dark";
@@ -89,6 +90,7 @@ export function GrowthShell({
   hidePeriod?: boolean;
   children: React.ReactNode;
 }) {
+  const { locale, tr } = useLocale();
   const pathname = usePathname();
   const { selectedStoreScope, activeStore, visibleStores, canViewAllStores } = useSellerStores();
   const [theme, setTheme] = useState<GrowthTheme>("light");
@@ -125,12 +127,12 @@ export function GrowthShell({
         : "";
   const activeStoreLabel =
     selectedStoreScope === "NONE"
-      ? "Belum Ada Akses Store"
+      ? tr("growth.noStoreAccess")
       : storeQueryParam && activeStore
         ? `${activeStore.storeName} (${activeStore.storeCode})`
         : !canViewAllStores
-          ? `Semua Store Diizinkan (${visibleStores.length} Store)`
-          : "Semua Store";
+          ? tr("growth.allAllowedStores", { count: visibleStores.length })
+          : tr("growth.allStores");
 
   return (
     <GrowthUIContext.Provider
@@ -166,7 +168,7 @@ export function GrowthShell({
                 )}
               >
                 <Megaphone className="h-3 w-3" />
-                PROViO Growth · Ads Automation
+                {tr("growth.badgeGrowth")}
               </span>
               <span
                 className={cn(
@@ -188,14 +190,14 @@ export function GrowthShell({
                 )}
               >
                 <CheckCircle2 className="h-3 w-3" />
-                AI → Human Approval → Execution → Evaluation
+                {tr("growth.badgeWorkflow")}
               </span>
             </div>
             <h1 className={cn("text-[22px] font-bold tracking-[-0.02em] sm:text-[25px]", isDark ? "text-white" : "text-[#0F172A]")}>
-              {title}
+              {translateUI(title, locale)}
             </h1>
             <p className={cn("mt-0.5 max-w-3xl text-[13px]", isDark ? "text-slate-400" : "text-slate-500")}>
-              {subtitle}
+              {translateUI(subtitle, locale)}
             </p>
           </div>
 
@@ -222,7 +224,7 @@ export function GrowthShell({
                           : "text-slate-600 hover:text-slate-900",
                     )}
                   >
-                    {d}H
+                    {tr("growth.daySuffix", { days: d })}
                   </button>
                 ))}
               </div>
@@ -250,12 +252,14 @@ export function GrowthShell({
 
         {/* Horizontal Module Sub-Navigation */}
         <nav
-          aria-label="Menu Ads Automation"
+          aria-label={tr("growth.menuAriaLabel")}
           className="mt-3 flex items-center gap-1 overflow-x-auto pb-2"
         >
           {GROWTH_TABS.map((tab) => {
             const Icon = tab.icon;
             const active = tab.exact ? pathname === tab.href : pathname === tab.href || pathname.startsWith(tab.href + "/");
+            const navKey = `nav.${tab.href}`;
+            const navLabel = tr(navKey);
             return (
               <Link
                 key={tab.href}
@@ -270,7 +274,7 @@ export function GrowthShell({
                 )}
               >
                 <Icon className="h-3.5 w-3.5" />
-                <span>{tab.label}</span>
+                <span>{navLabel !== navKey ? navLabel : tab.label}</span>
               </Link>
             );
           })}

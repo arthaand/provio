@@ -150,7 +150,7 @@ func (m *Module) loadDemandDataBundle(ctx context.Context, merchantID string, f 
 	// 1. Load Filter Options (Stores, Warehouses, Categories, Marketplaces)
 	stRows, err := m.pool.Query(ctx, `
 		SELECT id::text, store_code, store_name
-		FROM sentrix.seller_stores
+		FROM inventory.seller_stores
 		WHERE seller_id = $1 AND status = 'ACTIVE'
 		ORDER BY store_name ASC`, merchantID)
 	if err == nil {
@@ -166,7 +166,7 @@ func (m *Module) loadDemandDataBundle(ctx context.Context, merchantID string, f 
 
 	whRows, err := m.pool.Query(ctx, `
 		SELECT id::text, code, name
-		FROM sentrix.warehouses
+		FROM inventory.warehouses
 		WHERE merchant_id = $1 AND status = 'ACTIVE'
 		ORDER BY name ASC`, merchantID)
 	if err == nil {
@@ -183,9 +183,9 @@ func (m *Module) loadDemandDataBundle(ctx context.Context, merchantID string, f 
 
 	// 2. Check Data Freshness across PROViO Insight, PROViO Growth (Ads), PROViO Sentrix & PROViO Procure
 	var lastOrderSync, lastAdsSync, lastInvUpd time.Time
-	_ = m.pool.QueryRow(ctx, `SELECT COALESCE(MAX(updated_at), TIMESTAMPTZ 'epoch') FROM sentrix.orders WHERE merchant_id = $1`, merchantID).Scan(&lastOrderSync)
+	_ = m.pool.QueryRow(ctx, `SELECT COALESCE(MAX(updated_at), TIMESTAMPTZ 'epoch') FROM inventory.orders WHERE merchant_id = $1`, merchantID).Scan(&lastOrderSync)
 	_ = m.pool.QueryRow(ctx, `SELECT COALESCE(MAX(last_synced_at), TIMESTAMPTZ 'epoch') FROM insight.shopee_ads_sync WHERE merchant_id = $1 AND NOT COALESCE(permission_denied, false)`, merchantID).Scan(&lastAdsSync)
-	_ = m.pool.QueryRow(ctx, `SELECT COALESCE(MAX(updated_at), TIMESTAMPTZ 'epoch') FROM sentrix.inventory_balances WHERE merchant_id = $1`, merchantID).Scan(&lastInvUpd)
+	_ = m.pool.QueryRow(ctx, `SELECT COALESCE(MAX(updated_at), TIMESTAMPTZ 'epoch') FROM inventory.inventory_balances WHERE merchant_id = $1`, merchantID).Scan(&lastInvUpd)
 
 	caRows, err := m.pool.Query(ctx, `
 		SELECT channel_account_id::text
@@ -215,7 +215,7 @@ func (m *Module) loadDemandDataBundle(ctx context.Context, merchantID string, f 
 			variant_id::text, COALESCE(warehouse_id::text, ''), safety_method,
 			service_level_pct::float8, fixed_safety_units, days_of_supply_safety,
 			lead_time_days, lead_time_std_days::float8, COALESCE(forecast_method, '')
-		FROM sentrix.demand_sku_configs
+		FROM inventory.demand_sku_configs
 		WHERE merchant_id = $1`, merchantID)
 	if err == nil {
 		for ovRows.Next() {
@@ -245,8 +245,8 @@ func (m *Module) loadDemandDataBundle(ctx context.Context, merchantID string, f 
 				COALESCE(SUM(COALESCE(ib.quarantined, 0) + COALESCE(ib.locked, 0)), 0)::int AS quarantined,
 				COALESCE(SUM(ib.safety_stock), 0)::int AS safety_stock,
 				COALESCE(SUM(GREATEST(0, ib.on_hand - ib.reserved - ib.damaged - COALESCE(ib.quarantined, 0) - COALESCE(ib.locked, 0))), 0)::int AS available
-			FROM sentrix.inventory_balances ib
-			LEFT JOIN sentrix.warehouses w ON w.id = ib.warehouse_id AND w.merchant_id = ib.merchant_id
+			FROM inventory.inventory_balances ib
+			LEFT JOIN inventory.warehouses w ON w.id = ib.warehouse_id AND w.merchant_id = ib.merchant_id
 			WHERE ib.merchant_id = $1
 			  AND ($2 = '' OR ib.warehouse_id = NULLIF($2, '')::uuid)
 			GROUP BY ib.variant_id
@@ -268,14 +268,14 @@ func (m *Module) loadDemandDataBundle(ctx context.Context, merchantID string, f 
 		-- or ordered through it. Stock stays the shared warehouse stock.
 		store_variants AS (
 			SELECT cv.master_variant_id AS variant_id
-			FROM sentrix.channel_product_variants cv
-			JOIN sentrix.channel_accounts ca ON ca.id = cv.channel_account_id AND ca.merchant_id = cv.merchant_id
+			FROM inventory.channel_product_variants cv
+			JOIN inventory.channel_accounts ca ON ca.id = cv.channel_account_id AND ca.merchant_id = cv.merchant_id
 			WHERE cv.merchant_id = $1 AND $5 <> '' AND cv.master_variant_id IS NOT NULL AND ca.seller_store_id = NULLIF($5, '')::uuid
 			UNION
 			SELECT oi.variant_id
-			FROM sentrix.order_items oi
-			JOIN sentrix.orders o ON o.id = oi.order_id AND o.merchant_id = oi.merchant_id
-			LEFT JOIN sentrix.channel_accounts ca ON ca.id = o.channel_account_id AND ca.merchant_id = o.merchant_id
+			FROM inventory.order_items oi
+			JOIN inventory.orders o ON o.id = oi.order_id AND o.merchant_id = oi.merchant_id
+			LEFT JOIN inventory.channel_accounts ca ON ca.id = o.channel_account_id AND ca.merchant_id = o.merchant_id
 			WHERE oi.merchant_id = $1 AND $5 <> '' AND oi.variant_id IS NOT NULL
 			  AND COALESCE(o.seller_store_id, ca.seller_store_id) = NULLIF($5, '')::uuid
 		),
@@ -315,8 +315,8 @@ func (m *Module) loadDemandDataBundle(ctx context.Context, merchantID string, f 
 			COALESCE(sup.supplier_name, ''),
 			COALESCE(sup.lead_time_days, 0),
 			COALESCE(NULLIF(pv.image_url, ''), p.image_url, '')
-		FROM sentrix.product_variants pv
-		JOIN sentrix.products p ON p.id = pv.product_id AND p.merchant_id = pv.merchant_id
+		FROM inventory.product_variants pv
+		JOIN inventory.products p ON p.id = pv.product_id AND p.merchant_id = pv.merchant_id
 		LEFT JOIN inv ON inv.variant_id = pv.id
 		LEFT JOIN open_po ON open_po.variant_id = pv.id
 		LEFT JOIN sup ON sup.variant_id = pv.id
@@ -364,7 +364,7 @@ func (m *Module) loadDemandDataBundle(ctx context.Context, merchantID string, f 
 	ordRows, err := m.pool.Query(ctx, `
 		WITH exact_sku_map AS (
 			SELECT id AS variant_id, sku
-			FROM sentrix.product_variants
+			FROM inventory.product_variants
 			WHERE merchant_id = $1
 		)
 		SELECT
@@ -376,10 +376,10 @@ func (m *Module) loadDemandDataBundle(ctx context.Context, merchantID string, f 
 			COUNT(DISTINCT o.id)::int AS orders_cnt,
 			SUM(oi.quantity)::int AS units_sold,
 			SUM(oi.quantity * oi.deal_price - COALESCE(oi.seller_discount, 0))::float8 AS line_rev
-		FROM sentrix.order_items oi
-		JOIN sentrix.orders o ON o.id = oi.order_id AND o.merchant_id = oi.merchant_id
-		JOIN sentrix.sales_channels sc ON sc.id = o.sales_channel_id
-		LEFT JOIN sentrix.channel_accounts ca ON ca.id = o.channel_account_id AND ca.merchant_id = o.merchant_id
+		FROM inventory.order_items oi
+		JOIN inventory.orders o ON o.id = oi.order_id AND o.merchant_id = oi.merchant_id
+		JOIN inventory.sales_channels sc ON sc.id = o.sales_channel_id
+		LEFT JOIN inventory.channel_accounts ca ON ca.id = o.channel_account_id AND ca.merchant_id = o.merchant_id
 		LEFT JOIN exact_sku_map esm ON oi.variant_id IS NULL AND esm.sku = COALESCE(NULLIF(oi.internal_sku, ''), oi.external_sku)
 		WHERE o.merchant_id = $1
 		  AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
@@ -449,7 +449,7 @@ func (m *Module) loadDemandDataBundle(ctx context.Context, merchantID string, f 
 				SUM(d.expense)::float8,
 				COUNT(DISTINCT d.campaign_id)::int
 			FROM insight.shopee_ads_campaign_daily d
-			JOIN sentrix.channel_accounts ca ON ca.id = d.channel_account_id AND ca.merchant_id = d.merchant_id
+			JOIN inventory.channel_accounts ca ON ca.id = d.channel_account_id AND ca.merchant_id = d.merchant_id
 			LEFT JOIN growth.ads_campaigns gc
 			  ON gc.merchant_id = d.merchant_id
 			 AND gc.channel_account_id = d.channel_account_id
@@ -511,13 +511,13 @@ func (m *Module) loadDemandDataBundle(ctx context.Context, merchantID string, f 
 				COALESCE(SUM(d.broad_gmv) FILTER (WHERE d.date >= $3::date), 0)::float8 AS cur_rev,
 				COALESCE(SUM(d.expense) FILTER (WHERE d.date >= $3::date), 0)::float8 AS cur_spend
 			FROM insight.shopee_ads_campaign_daily d
-			JOIN sentrix.channel_accounts ca ON ca.id = d.channel_account_id AND ca.merchant_id = d.merchant_id
-			LEFT JOIN sentrix.seller_stores ss ON ss.id = ca.seller_store_id AND ss.seller_id = ca.merchant_id
+			JOIN inventory.channel_accounts ca ON ca.id = d.channel_account_id AND ca.merchant_id = d.merchant_id
+			LEFT JOIN inventory.seller_stores ss ON ss.id = ca.seller_store_id AND ss.seller_id = ca.merchant_id
 			LEFT JOIN insight.shopee_ads_campaigns sac
 			  ON sac.merchant_id = d.merchant_id AND sac.channel_account_id = d.channel_account_id AND sac.campaign_id = d.campaign_id
 			LEFT JOIN growth.ads_campaigns gc
 			  ON gc.merchant_id = d.merchant_id AND gc.channel_account_id = d.channel_account_id AND gc.external_campaign_id = d.campaign_id
-			LEFT JOIN sentrix.products p ON p.id = gc.product_id AND p.merchant_id = d.merchant_id
+			LEFT JOIN inventory.products p ON p.id = gc.product_id AND p.merchant_id = d.merchant_id
 			WHERE d.merchant_id = $1
 			  AND d.date >= $2::date AND d.date <= $4::date
 			  AND ($5 = '' OR ca.seller_store_id = NULLIF($5, '')::uuid)

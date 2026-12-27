@@ -75,6 +75,7 @@ import { useCan, useSession } from "@/lib/auth/session";
 import { formatIDR } from "@/lib/enterprise/mock-data";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
 import { escapeCsvCell } from "@/lib/utils/csv-sanitize";
+import { useLocale } from "@/lib/i18n";
 import { cn, formatDateTime, formatNumber } from "@/lib/utils/format";
 
 const EXPLORE: { metric: string; title: string; text: string; row?: RowDim }[] = [
@@ -90,6 +91,7 @@ const EXPLORE: { metric: string; title: string; text: string; row?: RowDim }[] =
 ];
 
 export function HeatmapView({ initialConversion = false }: { initialConversion?: boolean }) {
+  const { tr } = useLocale();
   const me = useSession();
   const canInventory = useCan("inventory:read");
   const { activeStore, selectedStoreScope } = useSellerStores();
@@ -262,9 +264,9 @@ export function HeatmapView({ initialConversion = false }: { initialConversion?:
         <div className="flex items-center gap-3">
           <Flame className="h-11 w-11 shrink-0 fill-[#6D3BFF] text-[#4F2BEA]" strokeWidth={1.4} aria-hidden />
           <div>
-            <h1 className="text-[23px] leading-tight font-bold tracking-[-0.02em] sm:text-[26px]">Heat Map Analytics</h1>
+            <h1 className="text-[23px] leading-tight font-bold tracking-[-0.02em] sm:text-[26px]">{tr("insight.heatmapTitle")}</h1>
             <p className="mt-0.5 text-[13px] leading-relaxed text-[#44527A]">
-              Analisis pola bisnis secara visual: penjualan, konversi, produk, iklan, customer, operasional, dan supplier.
+              {tr("insight.heatmapDesc")}
             </p>
           </div>
         </div>

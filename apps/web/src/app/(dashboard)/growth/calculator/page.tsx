@@ -24,6 +24,7 @@ import { EnterprisePageHeader } from "@/components/enterprise/enterprise-ui";
 import { useAuth } from "@/features/insight/auth-context";
 import { formatIDR } from "@/lib/enterprise/mock-data";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
+import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
 
 type ProductCostRow = {
@@ -294,6 +295,7 @@ function CalcField({
 }
 
 export default function FinanceProfitCalculatorPage() {
+  const { tr } = useLocale();
   const { authFetch } = useAuth();
   const { activeStore, visibleStores, canViewAllStores, selectedStoreScope } = useSellerStores();
 
@@ -537,9 +539,9 @@ export default function FinanceProfitCalculatorPage() {
   return (
     <div className="space-y-5">
       <EnterprisePageHeader
-        category="PROVIO GROWTH · UNIT ECONOMICS & PRICING SIMULATOR"
-        title="Profit & Margin Calculator"
-        description="Simulasi struktur harga jual, HPP, potongan biaya marketplace, alokasi iklan, sensitivitas margin, dan titik harga ideal untuk Single SKU maupun Multi-Variasi."
+        category={tr("growth.calcCategory")}
+        title={tr("growth.calcTitle")}
+        description={tr("growth.calcDesc")}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-3 text-[12px] font-semibold text-[#065F46]">

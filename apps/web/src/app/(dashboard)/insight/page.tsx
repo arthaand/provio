@@ -4,6 +4,7 @@ import { useAuth } from '@/features/insight/auth-context';
 import { useRouter } from 'next/navigation';
 import html2canvas from 'html2canvas';
 import Topbar from '@/features/insight/components/Topbar';
+import { useLocale } from '@/lib/i18n';
 import {
   DateRangeSelect,
   dateRangeBounds,
@@ -100,6 +101,7 @@ export default function DashboardPage() {
       return 'ALL';
     }
   });
+  const { t } = useLocale();
   const [allKnownDates, setAllKnownDates] = useState<string[]>([]);
   const [refreshingRange, setRefreshingRange] = useState(false);
   const reqSeqRef = useRef(0);
@@ -462,7 +464,7 @@ export default function DashboardPage() {
     if (val >= 1_000_000) return `Rp ${(val / 1_000_000).toFixed(1)} jt`;
     return formatIDR(val);
   };
-  const periodCaption = dateRange === 'ALL' ? 'Total akumulasi data' : dateRangeLabel(dateRange);
+  const periodCaption = dateRange === 'ALL' ? t('Total akumulasi data', 'Total cumulative data') : dateRangeLabel(dateRange);
   const todayKey = toLocalDateKey(new Date());
 
   return (
@@ -495,12 +497,12 @@ export default function DashboardPage() {
       >
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px' }}>
           {[
-            { code: 'TODAY', label: 'Hari Ini' },
-            { code: 'YESTERDAY', label: 'Kemarin' },
-            { code: 'LAST_7_DAYS', label: '7 Hari' },
-            { code: 'LAST_30_DAYS', label: '30 Hari' },
-            { code: `MONTH:${currentMonthKey}`, label: 'Bulan Ini' },
-            { code: 'ALL', label: 'Semua Waktu' },
+            { code: 'TODAY', label: t('Hari Ini', 'Today') },
+            { code: 'YESTERDAY', label: t('Kemarin', 'Yesterday') },
+            { code: 'LAST_7_DAYS', label: t('7 Hari', '7 Days') },
+            { code: 'LAST_30_DAYS', label: t('30 Hari', '30 Days') },
+            { code: `MONTH:${currentMonthKey}`, label: t('Bulan Ini', 'This Month') },
+            { code: 'ALL', label: t('Semua Waktu', 'All Time') },
           ].map((preset) => {
             const active = dateRange === preset.code;
             return (
@@ -529,7 +531,7 @@ export default function DashboardPage() {
 
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 600, color: '#475569' }}>
-            <span>Dari</span>
+            <span>{t('Dari', 'From')}</span>
             <input
               type="date"
               value={customFrom}
@@ -552,7 +554,7 @@ export default function DashboardPage() {
             />
           </label>
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 600, color: '#475569' }}>
-            <span>Sampai</span>
+            <span>{t('Sampai', 'To')}</span>
             <input
               type="date"
               value={customTo}
@@ -595,7 +597,7 @@ export default function DashboardPage() {
             </button>
           )}
           {refreshingRange && (
-            <span style={{ fontSize: '11.5px', fontWeight: 600, color: '#007AFF' }}>Memperbarui…</span>
+            <span style={{ fontSize: '11.5px', fontWeight: 600, color: '#007AFF' }}>{t('Memperbarui…', 'Updating…')}</span>
           )}
         </div>
       </div>
@@ -606,7 +608,7 @@ export default function DashboardPage() {
           {/* Card 1 */}
           <div className="kpi-card">
             <div className="kpi-card-header">
-              <span className="kpi-card-label">Total Penjualan</span>
+              <span className="kpi-card-label">{t('Total Penjualan', 'Total Sales')}</span>
               <div className="kpi-card-icon" style={{ background: '#eff6ff', color: '#3b82f6' }}>
                 <IconDollar />
               </div>

@@ -23,7 +23,7 @@ DO $$
 BEGIN
     IF NOT EXISTS (
         SELECT 1 FROM information_schema.columns
-        WHERE table_schema = 'sentrix' AND table_name = 'stock_opname_items' AND column_name = 'variance_qty'
+        WHERE table_schema = 'inventory' AND table_name = 'stock_opname_items' AND column_name = 'variance_qty'
           AND generation_expression LIKE '%system_qty_at_count%') THEN
         ALTER TABLE sentrix.stock_opname_items DROP COLUMN IF EXISTS variance_qty;
         ALTER TABLE sentrix.stock_opname_items ADD COLUMN variance_qty integer

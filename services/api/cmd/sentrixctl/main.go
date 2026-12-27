@@ -375,7 +375,7 @@ func migrateEnterprise(ctx context.Context, args []string) error {
 
 func optimizeDBCLI(args []string) error {
 	fs := flag.NewFlagSet("optimize-db", flag.ExitOnError)
-	vacuumSyncItems := fs.Bool("vacuum-sync-items", true, "run VACUUM (FULL, ANALYZE) on sentrix.sync_job_items")
+	vacuumSyncItems := fs.Bool("vacuum-sync-items", true, "run VACUUM (FULL, ANALYZE) on inventory.sync_job_items")
 	_ = fs.Parse(args)
 
 	dsn := os.Getenv("SENTRIX_DATABASE_URL")
@@ -392,11 +392,11 @@ func optimizeDBCLI(args []string) error {
 	defer pool.Close()
 
 	var beforeSize string
-	_ = pool.QueryRow(ctx, `SELECT pg_size_pretty(pg_total_relation_size('sentrix.sync_job_items'))`).Scan(&beforeSize)
+	_ = pool.QueryRow(ctx, `SELECT pg_size_pretty(pg_total_relation_size('inventory.sync_job_items'))`).Scan(&beforeSize)
 
 	if *vacuumSyncItems {
-		if _, err := pool.Exec(ctx, `VACUUM (FULL, ANALYZE) sentrix.sync_job_items`); err != nil {
-			return fmt.Errorf("vacuum sentrix.sync_job_items: %w", err)
+		if _, err := pool.Exec(ctx, `VACUUM (FULL, ANALYZE) inventory.sync_job_items`); err != nil {
+			return fmt.Errorf("vacuum inventory.sync_job_items: %w", err)
 		}
 	}
 	if _, err := pool.Exec(ctx, `ANALYZE`); err != nil {
@@ -404,8 +404,8 @@ func optimizeDBCLI(args []string) error {
 	}
 
 	var afterSize string
-	_ = pool.QueryRow(ctx, `SELECT pg_size_pretty(pg_total_relation_size('sentrix.sync_job_items'))`).Scan(&afterSize)
-	fmt.Printf("sentrix.sync_job_items size: %s -> %s\n", beforeSize, afterSize)
+	_ = pool.QueryRow(ctx, `SELECT pg_size_pretty(pg_total_relation_size('inventory.sync_job_items'))`).Scan(&afterSize)
+	fmt.Printf("inventory.sync_job_items size: %s -> %s\n", beforeSize, afterSize)
 
 	rows, err := pool.Query(ctx, `
 		SELECT schemaname || '.' || relname AS tbl,
@@ -414,12 +414,12 @@ func optimizeDBCLI(args []string) error {
 		       n_dead_tup
 		FROM pg_stat_user_tables
 		WHERE (schemaname, relname) IN (
-			('sentrix', 'sync_job_items'),
-			('sentrix', 'product_variants'),
-			('sentrix', 'channel_product_mappings'),
-			('sentrix', 'channel_product_variants'),
-			('sentrix', 'inventory_balances'),
-			('sentrix', 'orders'),
+			('inventory', 'sync_job_items'),
+			('inventory', 'product_variants'),
+			('inventory', 'channel_product_mappings'),
+			('inventory', 'channel_product_variants'),
+			('inventory', 'inventory_balances'),
+			('inventory', 'orders'),
 			('procure', 'purchase_order_items'),
 			('insight', 'fact_order_lines'),
 			('growth', 'ads_approval_history')

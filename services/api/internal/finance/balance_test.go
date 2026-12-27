@@ -24,8 +24,8 @@ func TestBalanceOnPostgres(t *testing.T) {
 	t.Cleanup(pool.Close)
 	var merchant, account, store string
 	if err := pool.QueryRow(ctx, `
-		SELECT o.merchant_id::text, o.channel_account_id::text, o.seller_store_id::text FROM sentrix.orders o JOIN sentrix.marketplace_fee_details f ON f.order_id = o.id
-		JOIN sentrix.sales_channels sc ON sc.id = o.sales_channel_id AND sc.code = 'SHOPEE'
+		SELECT o.merchant_id::text, o.channel_account_id::text, o.seller_store_id::text FROM inventory.orders o JOIN inventory.marketplace_fee_details f ON f.order_id = o.id
+		JOIN inventory.sales_channels sc ON sc.id = o.sales_channel_id AND sc.code = 'SHOPEE'
 		WHERE o.order_status = 'COMPLETED' AND f.escrow_amount > 0 AND o.completed_at IS NOT NULL GROUP BY 1, 2, 3 HAVING COUNT(*) > 100 ORDER BY COUNT(*) DESC LIMIT 1`).Scan(&merchant, &account, &store); err != nil {
 		t.Skipf("no completed orders: %v", err)
 	}
@@ -36,7 +36,7 @@ func TestBalanceOnPostgres(t *testing.T) {
 		}
 	}
 	var first, last time.Time
-	if err := pool.QueryRow(ctx, `SELECT MIN(order_date), MAX(completed_at) FROM sentrix.orders WHERE channel_account_id = $1`, account).Scan(&first, &last); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT MIN(order_date), MAX(completed_at) FROM inventory.orders WHERE channel_account_id = $1`, account).Scan(&first, &last); err != nil {
 		t.Fatal(err)
 	}
 	m, sc := New(pool), Scope{MerchantID: merchant, StoreID: store}
@@ -61,7 +61,7 @@ func TestBalanceOnPostgres(t *testing.T) {
 	exec(`
 		WITH paid AS (
 			SELECT o.external_order_sn AS sn, o.completed_at AS at, f.escrow_amount AS e, ROW_NUMBER() OVER (ORDER BY o.completed_at, o.id) AS n
-			FROM sentrix.orders o JOIN sentrix.marketplace_fee_details f ON f.order_id = o.id
+			FROM inventory.orders o JOIN inventory.marketplace_fee_details f ON f.order_id = o.id
 			WHERE o.channel_account_id = $1::uuid AND o.order_status = 'COMPLETED' AND ABS(f.escrow_amount) > 1
 		), moves AS (
 			SELECT at, 'ORDER' AS c, 'ESCROW_VERIFIED_ADD' AS t, e - CASE WHEN n = 2 THEN 700 ELSE 0 END AS a, sn, true AS eff FROM paid WHERE n <> 1

@@ -291,9 +291,9 @@ func (m *Module) GetCashFlowOverview(ctx context.Context, sc Scope, fromStr, toS
 		SELECT ca.id::text, COALESCE(NULLIF(ca.store_name, ''), ss.store_name, 'Marketplace Wallet'),
 		       COALESCE(sc.name, 'Marketplace'), COALESCE(last.balance_after, 0)::float8,
 		       COALESCE(last.occurred_at, now())
-		FROM sentrix.channel_accounts ca
-		JOIN sentrix.sales_channels sc ON sc.id = ca.sales_channel_id
-		LEFT JOIN sentrix.seller_stores ss ON ss.id = ca.seller_store_id AND ss.seller_id = ca.merchant_id
+		FROM inventory.channel_accounts ca
+		JOIN inventory.sales_channels sc ON sc.id = ca.sales_channel_id
+		LEFT JOIN inventory.seller_stores ss ON ss.id = ca.seller_store_id AND ss.seller_id = ca.merchant_id
 		LEFT JOIN LATERAL (
 			SELECT w.balance_after, w.occurred_at
 			FROM finance.wallet_transactions w
@@ -385,8 +385,8 @@ func (m *Module) GetCashFlowOverview(ctx context.Context, sc Scope, fromStr, toS
 			SUM(w.amount)::float8 AS total_amt,
 			COUNT(*)::int AS cnt
 		FROM finance.wallet_transactions w
-		JOIN sentrix.channel_accounts ca ON ca.id = w.channel_account_id
-		LEFT JOIN sentrix.seller_stores ss ON ss.id = ca.seller_store_id AND ss.seller_id = ca.merchant_id
+		JOIN inventory.channel_accounts ca ON ca.id = w.channel_account_id
+		LEFT JOIN inventory.seller_stores ss ON ss.id = ca.seller_store_id AND ss.seller_id = ca.merchant_id
 		WHERE w.merchant_id = $1::uuid
 		  AND w.effective = true
 		  AND (w.occurred_at AT TIME ZONE 'Asia/Jakarta')::date >= $2::date

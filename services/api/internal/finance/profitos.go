@@ -397,9 +397,9 @@ func (m *Module) unallocatedAds(ctx context.Context, sc Scope, ov FinanceOvervie
 			COALESCE(SUM(a.broad_orders), 0)::bigint
 		FROM insight.shopee_ads_campaign_daily a
 		JOIN insight.shopee_ads_campaigns c ON c.merchant_id = a.merchant_id AND c.channel_account_id = a.channel_account_id AND c.campaign_id = a.campaign_id
-		JOIN sentrix.channel_accounts ca ON ca.id = a.channel_account_id AND ca.merchant_id = a.merchant_id
+		JOIN inventory.channel_accounts ca ON ca.id = a.channel_account_id AND ca.merchant_id = a.merchant_id
 		LEFT JOIN LATERAL (
-			SELECT master_product_id FROM sentrix.channel_products
+			SELECT master_product_id FROM inventory.channel_products
 			WHERE merchant_id = a.merchant_id AND channel_account_id = a.channel_account_id AND external_product_id = c.item_ids[1]::text LIMIT 1
 		) cp ON true
 		LEFT JOIN product_days pd ON pd.account = a.channel_account_id AND pd.day = a.date AND pd.product = cp.master_product_id
@@ -442,7 +442,7 @@ func (m *Module) unallocatedAds(ctx context.Context, sc Scope, ov FinanceOvervie
 				COALESCE(SUM(d.broad_gmv), 0)::float8 - COALESCE((
 					SELECT SUM(cd.broad_gmv)
 					FROM insight.shopee_ads_campaign_daily cd
-					JOIN sentrix.channel_accounts ca2 ON ca2.id = cd.channel_account_id AND ca2.merchant_id = cd.merchant_id
+					JOIN inventory.channel_accounts ca2 ON ca2.id = cd.channel_account_id AND ca2.merchant_id = cd.merchant_id
 					WHERE cd.merchant_id = $1
 					  AND cd.date >= ($2::timestamptz AT TIME ZONE 'Asia/Jakarta')::date
 					  AND cd.date < ($3::timestamptz AT TIME ZONE 'Asia/Jakarta')::date
@@ -451,14 +451,14 @@ func (m *Module) unallocatedAds(ctx context.Context, sc Scope, ov FinanceOvervie
 				COALESCE(SUM(d.broad_orders), 0)::bigint - COALESCE((
 					SELECT SUM(cd.broad_orders)
 					FROM insight.shopee_ads_campaign_daily cd
-					JOIN sentrix.channel_accounts ca2 ON ca2.id = cd.channel_account_id AND ca2.merchant_id = cd.merchant_id
+					JOIN inventory.channel_accounts ca2 ON ca2.id = cd.channel_account_id AND ca2.merchant_id = cd.merchant_id
 					WHERE cd.merchant_id = $1
 					  AND cd.date >= ($2::timestamptz AT TIME ZONE 'Asia/Jakarta')::date
 					  AND cd.date < ($3::timestamptz AT TIME ZONE 'Asia/Jakarta')::date
 					  AND (NOT $4::bool OR ca2.seller_store_id = ANY($5::uuid[]))
 				), 0)::bigint
 			FROM insight.shopee_ads_daily d
-			JOIN sentrix.channel_accounts ca ON ca.id = d.channel_account_id AND ca.merchant_id = d.merchant_id
+			JOIN inventory.channel_accounts ca ON ca.id = d.channel_account_id AND ca.merchant_id = d.merchant_id
 			WHERE d.merchant_id = $1
 			  AND d.date >= ($2::timestamptz AT TIME ZONE 'Asia/Jakarta')::date
 			  AND d.date < ($3::timestamptz AT TIME ZONE 'Asia/Jakarta')::date

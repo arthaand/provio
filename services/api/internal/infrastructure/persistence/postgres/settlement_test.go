@@ -29,8 +29,8 @@ func TestSettlementOnPostgres(t *testing.T) {
 		}
 	}
 	var merchant, account string
-	if err := pool.QueryRow(ctx, `SELECT o.merchant_id::text, o.channel_account_id::text FROM sentrix.orders o
-		JOIN sentrix.marketplace_fee_details f ON f.order_id = o.id AND f.processing_fee IS NULL AND f.source_endpoint = 'get_escrow_detail'
+	if err := pool.QueryRow(ctx, `SELECT o.merchant_id::text, o.channel_account_id::text FROM inventory.orders o
+		JOIN inventory.marketplace_fee_details f ON f.order_id = o.id AND f.processing_fee IS NULL AND f.source_endpoint = 'get_escrow_detail'
 		WHERE o.channel_account_id IS NOT NULL AND o.order_status = 'COMPLETED' GROUP BY 1, 2 ORDER BY COUNT(*) DESC LIMIT 1`).Scan(&merchant, &account); err != nil {
 		t.Skipf("no settled orders: %v", err)
 	}
@@ -45,11 +45,11 @@ func TestSettlementOnPostgres(t *testing.T) {
 	set := func(sn string, sold float64) {
 		t.Helper()
 		if _, err := pool.Exec(ctx, `
-			WITH o AS (SELECT id FROM sentrix.orders WHERE merchant_id = $1 AND external_order_sn = $2),
-			keep AS (SELECT MIN(i.id::text)::uuid AS id FROM sentrix.order_items i JOIN o ON o.id = i.order_id),
-			gone AS (DELETE FROM sentrix.order_items i USING o, keep WHERE i.order_id = o.id AND i.id <> keep.id),
-			fee AS (UPDATE sentrix.marketplace_fee_details f SET seller_discount = 0 FROM o WHERE f.order_id = o.id)
-			UPDATE sentrix.order_items i SET quantity = 1, original_price = $3, deal_price = $3, seller_discount = 0 FROM keep WHERE i.id = keep.id`, merchant, sn, sold); err != nil {
+			WITH o AS (SELECT id FROM inventory.orders WHERE merchant_id = $1 AND external_order_sn = $2),
+			keep AS (SELECT MIN(i.id::text)::uuid AS id FROM inventory.order_items i JOIN o ON o.id = i.order_id),
+			gone AS (DELETE FROM inventory.order_items i USING o, keep WHERE i.order_id = o.id AND i.id <> keep.id),
+			fee AS (UPDATE inventory.marketplace_fee_details f SET seller_discount = 0 FROM o WHERE f.order_id = o.id)
+			UPDATE inventory.order_items i SET quantity = 1, original_price = $3, deal_price = $3, seller_discount = 0 FROM keep WHERE i.id = keep.id`, merchant, sn, sold); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -62,8 +62,8 @@ func TestSettlementOnPostgres(t *testing.T) {
 			t.Fatalf("saved %d %v", n, err)
 		}
 		var gotOther, gotShipping float64
-		if err := pool.QueryRow(ctx, `SELECT mfd.other_charges::float8, `+settlement.SellerShippingSQL+`::float8 FROM sentrix.marketplace_fee_details mfd
-			JOIN sentrix.orders o ON o.id = mfd.order_id WHERE o.merchant_id = $1 AND o.external_order_sn = $2`, merchant, o.ExternalOrderSN).Scan(&gotOther, &gotShipping); err != nil {
+		if err := pool.QueryRow(ctx, `SELECT mfd.other_charges::float8, `+settlement.SellerShippingSQL+`::float8 FROM inventory.marketplace_fee_details mfd
+			JOIN inventory.orders o ON o.id = mfd.order_id WHERE o.merchant_id = $1 AND o.external_order_sn = $2`, merchant, o.ExternalOrderSN).Scan(&gotOther, &gotShipping); err != nil {
 			t.Fatal(err)
 		}
 		if gotOther != other || gotShipping != shipping {
@@ -100,14 +100,14 @@ func TestWalletOnPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	var merchant, account, sn string
-	if err := pool.QueryRow(ctx, `SELECT o.merchant_id::text, o.channel_account_id::text, o.external_order_sn FROM sentrix.orders o JOIN sentrix.marketplace_fee_details f ON f.order_id = o.id
+	if err := pool.QueryRow(ctx, `SELECT o.merchant_id::text, o.channel_account_id::text, o.external_order_sn FROM inventory.orders o JOIN inventory.marketplace_fee_details f ON f.order_id = o.id
 		WHERE o.channel_account_id IS NOT NULL AND o.order_status = 'COMPLETED' AND f.escrow_amount > 1000 LIMIT 1`).Scan(&merchant, &account, &sn); err != nil {
 		t.Skipf("no orders: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `DELETE FROM finance.wallet_transactions; DELETE FROM finance.wallet_sync;`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE sentrix.marketplace_fee_details f SET shipping_program_fee = 0, itemise_tried_at = NULL FROM sentrix.orders o WHERE o.id = f.order_id AND o.external_order_sn = $1`, sn); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE inventory.marketplace_fee_details f SET shipping_program_fee = 0, itemise_tried_at = NULL FROM inventory.orders o WHERE o.id = f.order_id AND o.external_order_sn = $1`, sn); err != nil {
 		t.Fatal(err)
 	}
 	s := &ShopeeIntegrationStore{pool: pool}
@@ -137,7 +137,7 @@ func TestWalletOnPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	var again bool
-	if err := pool.QueryRow(ctx, `SELECT f.shipping_program_fee IS NULL FROM sentrix.marketplace_fee_details f JOIN sentrix.orders o ON o.id = f.order_id WHERE o.external_order_sn = $1`, sn).Scan(&again); err != nil || !again {
+	if err := pool.QueryRow(ctx, `SELECT f.shipping_program_fee IS NULL FROM inventory.marketplace_fee_details f JOIN inventory.orders o ON o.id = f.order_id WHERE o.external_order_sn = $1`, sn).Scan(&again); err != nil || !again {
 		t.Errorf("not asked again: %v", err)
 	}
 }

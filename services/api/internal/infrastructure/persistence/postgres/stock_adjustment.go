@@ -16,22 +16,22 @@ import (
 )
 
 const stockAdjustmentSchemaSQL = `
-ALTER TABLE sentrix.stock_adjustments
+ALTER TABLE inventory.stock_adjustments
     ADD COLUMN IF NOT EXISTS decision_note varchar(500),
     ADD COLUMN IF NOT EXISTS updated_at    timestamptz NOT NULL DEFAULT now();
 
 DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'stock_adjustments_dual_control_chk') THEN
-        ALTER TABLE sentrix.stock_adjustments DROP CONSTRAINT stock_adjustments_dual_control_chk;
+        ALTER TABLE inventory.stock_adjustments DROP CONSTRAINT stock_adjustments_dual_control_chk;
     END IF;
 END $$;
 
 CREATE INDEX IF NOT EXISTS stock_adjustments_status_idx
-    ON sentrix.stock_adjustments (merchant_id, status, requested_at DESC);
+    ON inventory.stock_adjustments (merchant_id, status, requested_at DESC);
 `
 
-// EnsureStockAdjustmentSchema upgrades sentrix.stock_adjustments idempotently
+// EnsureStockAdjustmentSchema upgrades inventory.stock_adjustments idempotently
 // so dual-control is governed by Settings > Approval (identity.approval_settings).
 func EnsureStockAdjustmentSchema(ctx context.Context, pool *pgxpool.Pool) error {
 	_, err := pool.Exec(ctx, stockAdjustmentSchemaSQL)

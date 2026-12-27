@@ -7,6 +7,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { TrendingDown, TrendingUp, X } from "lucide-react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -39,6 +40,7 @@ type Notice = { id: number; delta: number; profit: number; title: string; messag
 
 export function ProfitWatcher() {
   const queryClient = useQueryClient();
+  const pathname = usePathname();
   const me = useSession();
   const hasFinance = useCanModule("FINANCE");
   const canRead = useCan("integrations:read");
@@ -72,7 +74,8 @@ export function ProfitWatcher() {
   }, []);
 
   useEffect(() => {
-    if (!canFinance || selectedStoreScope === "NONE") return;
+    // /dashboard already monitors live profit changes and triggers sound + toast directly.
+    if (!canFinance || selectedStoreScope === "NONE" || pathname === "/dashboard") return;
     let stopped = false;
     let timer = 0;
     const check = async () => {
@@ -83,6 +86,7 @@ export function ProfitWatcher() {
           query: {
             from: day,
             to: day,
+            slim: "1",
             ...(storeQueryParam ? { store_id: storeQueryParam } : {}),
           },
         });

@@ -60,7 +60,6 @@ type ApiChannelMapping = {
 };
 
 const CENTRAL_CATALOG_ROUTES = new Set([
-  "/dashboard",
   "/products",
   "/consolidated",
   "/stock-transfer",

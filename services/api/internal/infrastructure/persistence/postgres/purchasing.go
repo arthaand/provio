@@ -161,7 +161,7 @@ func checkParentSKUs(ctx context.Context, tx pgx.Tx, merchantID string, links []
 	var missing []string
 	if err := tx.QueryRow(ctx, `
 		SELECT COALESCE(array_agg(s), '{}') FROM unnest($2::text[]) s
-		WHERE NOT EXISTS (SELECT 1 FROM sentrix.products p WHERE p.merchant_id = $1 AND LOWER(p.internal_sku) = LOWER(s))`,
+		WHERE NOT EXISTS (SELECT 1 FROM inventory.products p WHERE p.merchant_id = $1 AND LOWER(p.internal_sku) = LOWER(s))`,
 		merchantID, skus).Scan(&missing); err != nil {
 		return err
 	}
@@ -188,7 +188,7 @@ func (s *PurchasingStore) withSupplierProductDetails(ctx context.Context, mercha
 	if len(skus) == 0 {
 		return
 	}
-	rows, err := s.pool.Query(ctx, `SELECT LOWER(internal_sku), name, COALESCE(image_url, '') FROM sentrix.products WHERE merchant_id = $1 AND LOWER(internal_sku) = ANY($2::text[])`,
+	rows, err := s.pool.Query(ctx, `SELECT LOWER(internal_sku), name, COALESCE(image_url, '') FROM inventory.products WHERE merchant_id = $1 AND LOWER(internal_sku) = ANY($2::text[])`,
 		merchantID, lowerAll(skus))
 	if err != nil {
 		return
@@ -228,7 +228,7 @@ func (s *PurchasingStore) SearchParentSKUs(ctx context.Context, merchantID, q st
 	}
 	rows, err := s.pool.Query(ctx, `
 		SELECT internal_sku, name, COALESCE(image_url, '')
-		FROM sentrix.products
+		FROM inventory.products
 		WHERE merchant_id = $1 AND COALESCE(internal_sku, '') <> ''
 		  AND ($2 = '' OR internal_sku ILIKE '%' || $2 || '%' OR name ILIKE '%' || $2 || '%')
 		ORDER BY (LOWER(internal_sku) = LOWER($2)) DESC, (internal_sku ILIKE $2 || '%') DESC, name
@@ -374,7 +374,7 @@ func (s *PurchasingStore) DeleteSupplier(ctx context.Context, merchantID, actorI
 // nullable seller_store_id and order_reference on purchase_orders.
 func EnsurePurchaseOrderStoreSchema(ctx context.Context, pool *pgxpool.Pool) error {
 	stmts := []string{
-		`ALTER TABLE procure.purchase_orders ADD COLUMN IF NOT EXISTS seller_store_id uuid REFERENCES sentrix.seller_stores (id) ON DELETE SET NULL`,
+		`ALTER TABLE procure.purchase_orders ADD COLUMN IF NOT EXISTS seller_store_id uuid REFERENCES inventory.seller_stores (id) ON DELETE SET NULL`,
 		`ALTER TABLE procure.purchase_orders ADD COLUMN IF NOT EXISTS order_reference varchar(200)`,
 		`CREATE INDEX IF NOT EXISTS purchase_orders_store_idx ON procure.purchase_orders (merchant_id, seller_store_id)`,
 	}

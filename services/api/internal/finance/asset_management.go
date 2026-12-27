@@ -324,7 +324,7 @@ func (m *Module) GetAssetOverview(ctx context.Context, sc Scope, from, to string
 				ib.variant_id,
 				SUM(GREATEST(0, ib.on_hand))::float8 AS on_hand,
 				SUM(GREATEST(0, ib.incoming))::float8 AS incoming
-			FROM sentrix.inventory_balances ib
+			FROM inventory.inventory_balances ib
 			WHERE ib.merchant_id = $1::uuid
 			  AND ($2 = '' OR ib.seller_store_id IS NULL OR ib.seller_store_id::text = $2)
 			GROUP BY ib.variant_id
@@ -333,7 +333,7 @@ func (m *Module) GetAssetOverview(ctx context.Context, sc Scope, from, to string
 			COALESCE(SUM(st.on_hand * unit_hpp.cost), 0),
 			COALESCE(SUM(st.incoming * unit_hpp.cost), 0)
 		FROM stock st
-		JOIN sentrix.product_variants pv ON pv.id = st.variant_id AND pv.merchant_id = $1::uuid
+		JOIN inventory.product_variants pv ON pv.id = st.variant_id AND pv.merchant_id = $1::uuid
 		LEFT JOIN LATERAL (
 			SELECT poi.unit_cost
 			FROM procure.purchase_order_items poi
@@ -355,16 +355,16 @@ func (m *Module) GetAssetOverview(ctx context.Context, sc Scope, from, to string
 		WHERE ($2 = ''
 			OR pv.id IN (
 				SELECT m.master_variant_id
-				FROM sentrix.channel_sku_mappings m
-				JOIN sentrix.channel_accounts ca ON ca.id = m.channel_account_id AND ca.merchant_id = m.merchant_id
+				FROM inventory.channel_sku_mappings m
+				JOIN inventory.channel_accounts ca ON ca.id = m.channel_account_id AND ca.merchant_id = m.merchant_id
 				WHERE m.merchant_id = $1::uuid
 				  AND m.master_variant_id IS NOT NULL
 				  AND ca.seller_store_id::text = $2
 				UNION ALL
 				SELECT pv2.id
-				FROM sentrix.channel_sku_mappings m
-				JOIN sentrix.channel_accounts ca ON ca.id = m.channel_account_id AND ca.merchant_id = m.merchant_id
-				JOIN sentrix.product_variants pv2 ON pv2.merchant_id = m.merchant_id AND pv2.product_id = m.master_product_id
+				FROM inventory.channel_sku_mappings m
+				JOIN inventory.channel_accounts ca ON ca.id = m.channel_account_id AND ca.merchant_id = m.merchant_id
+				JOIN inventory.product_variants pv2 ON pv2.merchant_id = m.merchant_id AND pv2.product_id = m.master_product_id
 				WHERE m.merchant_id = $1::uuid
 				  AND m.master_variant_id IS NULL
 				  AND m.master_product_id IS NOT NULL
@@ -388,7 +388,7 @@ func (m *Module) GetAssetOverview(ctx context.Context, sc Scope, from, to string
 	`, sc.MerchantID, storeUUID).Scan(&manualCashBal)
 	_ = m.pool.QueryRow(ctx, `
 		SELECT COALESCE(SUM(last.balance_after), 0)
-		FROM sentrix.channel_accounts ca
+		FROM inventory.channel_accounts ca
 		JOIN LATERAL (
 			SELECT w.balance_after FROM finance.wallet_transactions w
 			WHERE w.channel_account_id = ca.id AND w.effective

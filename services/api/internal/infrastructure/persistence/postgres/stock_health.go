@@ -24,7 +24,7 @@ func (s *CostStore) StockHealth(ctx context.Context, merchantID string, storeUUI
 	err := s.pool.QueryRow(ctx, `
 		WITH stock AS (
 		    SELECT b.variant_id, SUM(GREATEST(b.on_hand, 0))::bigint AS on_hand, SUM(GREATEST(b.on_hand - b.reserved, 0))::bigint AS available
-		    FROM sentrix.inventory_balances b
+		    FROM inventory.inventory_balances b
 		    WHERE b.merchant_id = $1 AND (b.seller_store_id IS NULL OR cardinality($2::uuid[]) = 0 OR b.seller_store_id = ANY($2::uuid[]))
 		    GROUP BY b.variant_id
 		), sold AS (
@@ -39,8 +39,8 @@ func (s *CostStore) StockHealth(ctx context.Context, merchantID string, storeUUI
 		       COUNT(*) FILTER (WHERE st.on_hand > 0),
 		       COUNT(*) FILTER (WHERE sold.per_day IS NOT NULL AND COALESCE(st.available, 0) = 0),
 		       COUNT(*) FILTER (WHERE st.available > 0 AND st.available / sold.per_day <= 14)
-		FROM sentrix.product_variants pv
-		JOIN sentrix.products p ON p.id = pv.product_id AND p.merchant_id = pv.merchant_id
+		FROM inventory.product_variants pv
+		JOIN inventory.products p ON p.id = pv.product_id AND p.merchant_id = pv.merchant_id
 		LEFT JOIN stock st ON st.variant_id = pv.id
 		LEFT JOIN sold ON sold.variant_id = pv.id
 		WHERE pv.merchant_id = $1 AND p.status <> 'ARCHIVED' AND pv.status <> 'ARCHIVED'

@@ -92,7 +92,7 @@ DO $$ BEGIN
     ALTER TABLE finance.costs
         ADD CONSTRAINT finance_costs_seller_store_fk
         FOREIGN KEY (seller_store_id, merchant_id)
-        REFERENCES sentrix.seller_stores (id, seller_id) ON DELETE CASCADE;
+        REFERENCES inventory.seller_stores (id, seller_id) ON DELETE CASCADE;
 EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;
 
@@ -152,7 +152,7 @@ DO $$ BEGIN
     ALTER TABLE finance.expense_entries
         ADD CONSTRAINT finance_expense_entries_store_fk
         FOREIGN KEY (seller_store_id, merchant_id)
-        REFERENCES sentrix.seller_stores (id, seller_id) ON DELETE CASCADE;
+        REFERENCES inventory.seller_stores (id, seller_id) ON DELETE CASCADE;
 EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;
 
@@ -672,3 +672,28 @@ CREATE TABLE IF NOT EXISTS finance.listing_price_updates (
 
 CREATE INDEX IF NOT EXISTS finance_listing_price_updates_account_idx
     ON finance.listing_price_updates (merchant_id, channel_account_id, created_at DESC);
+
+-- Dashboard & Finance HPP / Wallet performance indexes (0072)
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'insight' AND c.relname = 'product_cost' AND c.relkind = 'r'
+    ) THEN
+        EXECUTE 'CREATE INDEX IF NOT EXISTS insight_product_cost_merchant_variant_idx ON insight.product_cost (merchant_id, variant_id) WHERE variant_id IS NOT NULL AND cogs > 0';
+    END IF;
+    IF EXISTS (
+        SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'procure' AND c.relname = 'purchase_order_items' AND c.relkind = 'r'
+    ) THEN
+        EXECUTE 'CREATE INDEX IF NOT EXISTS purchase_order_items_latest_cost_idx ON procure.purchase_order_items (merchant_id, variant_id, created_at DESC) WHERE unit_cost > 0';
+    END IF;
+    IF EXISTS (
+        SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'finance' AND c.relname = 'wallet_transactions' AND c.relkind = 'r'
+    ) THEN
+        EXECUTE 'CREATE INDEX IF NOT EXISTS wallet_transactions_merchant_occurred_idx ON finance.wallet_transactions (merchant_id, occurred_at DESC) WHERE effective = true';
+    END IF;
+END $$;
+
+DROP INDEX IF EXISTS inventory.orders_merchant_order_date_idx;

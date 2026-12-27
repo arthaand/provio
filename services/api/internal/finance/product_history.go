@@ -181,9 +181,9 @@ func (m *Module) productAdsDaily(ctx context.Context, sc Scope, ov FinanceOvervi
 		       COALESCE(SUM(st.roas_target * a.expense) FILTER (WHERE st.roas_target > 0) / NULLIF(SUM(a.expense) FILTER (WHERE st.roas_target > 0), 0), 0)::float8
 		FROM insight.shopee_ads_campaign_daily a
 		JOIN insight.shopee_ads_campaigns c ON c.merchant_id = a.merchant_id AND c.channel_account_id = a.channel_account_id AND c.campaign_id = a.campaign_id
-		JOIN sentrix.channel_accounts ca ON ca.id = a.channel_account_id AND ca.merchant_id = a.merchant_id
+		JOIN inventory.channel_accounts ca ON ca.id = a.channel_account_id AND ca.merchant_id = a.merchant_id
 		JOIN LATERAL (
-			SELECT master_product_id FROM sentrix.channel_products
+			SELECT master_product_id FROM inventory.channel_products
 			WHERE merchant_id = a.merchant_id AND channel_account_id = a.channel_account_id AND external_product_id = c.item_ids[1]::text LIMIT 1
 		) cp ON cp.master_product_id = ANY($4::uuid[])
 		LEFT JOIN insight.shopee_ads_campaign_settings_daily st

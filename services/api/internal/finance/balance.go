@@ -123,9 +123,9 @@ const payoutsSQL = `
 	WITH sales AS MATERIALIZED (
 		SELECT o.id, o.external_order_sn AS sn, o.order_date, o.order_status, o.completed_at, o.channel_account_id, o.seller_store_id, f.escrow_amount AS expected,
 		       COALESCE(f.refund_amount, 0) AS refund, COALESCE(f.seller_discount, 0) AS discount
-		FROM sentrix.orders o
-		JOIN sentrix.sales_channels sc ON sc.id = o.sales_channel_id AND sc.code = 'SHOPEE'
-		LEFT JOIN sentrix.marketplace_fee_details f ON f.order_id = o.id AND f.merchant_id = o.merchant_id
+		FROM inventory.orders o
+		JOIN inventory.sales_channels sc ON sc.id = o.sales_channel_id AND sc.code = 'SHOPEE'
+		LEFT JOIN inventory.marketplace_fee_details f ON f.order_id = o.id AND f.merchant_id = o.merchant_id
 		WHERE o.merchant_id = $1 AND o.order_date >= $2 AND o.order_date < $3 AND o.order_status <> 'UNPAID'
 		  AND (NOT $4::bool OR o.seller_store_id = ANY($5::uuid[]))
 	), money AS MATERIALIZED (
@@ -137,7 +137,7 @@ const payoutsSQL = `
 		GROUP BY 1, 2
 	), items AS MATERIALIZED (
 		SELECT order_id, SUM(quantity * COALESCE(deal_price, 0)) AS amount, SUM(COALESCE(seller_discount, 0)) AS discount
-		FROM sentrix.order_items WHERE merchant_id = $1 AND order_id IN (SELECT id FROM sales) GROUP BY order_id
+		FROM inventory.order_items WHERE merchant_id = $1 AND order_id IN (SELECT id FROM sales) GROUP BY order_id
 	), payouts AS (
 		SELECT s.id, s.sn, s.order_date, s.order_status, s.completed_at, s.channel_account_id, s.seller_store_id,
 		       CASE WHEN s.order_status = 'CANCELLED' THEN 0 ELSE COALESCE(i.amount, 0) - GREATEST(0, s.discount - COALESCE(i.discount, 0)) - s.refund END AS sold,
@@ -176,9 +176,9 @@ func (m *Module) BalanceInfo(ctx context.Context, sc Scope, fromStr, toStr strin
 	rows, err := m.pool.Query(ctx, `
 		SELECT ca.id::text, COALESCE(NULLIF(ca.store_name, ''), ss.store_name, 'Shopee'), COALESCE(ss.store_code, ''), last.balance_after::float8, last.occurred_at,
 		       y.pending_income::float8, y.synced_from, y.synced_to, COALESCE(y.last_error, '')
-		FROM sentrix.channel_accounts ca
-		JOIN sentrix.sales_channels sc ON sc.id = ca.sales_channel_id AND sc.code = 'SHOPEE'
-		LEFT JOIN sentrix.seller_stores ss ON ss.id = ca.seller_store_id AND ss.seller_id = ca.merchant_id
+		FROM inventory.channel_accounts ca
+		JOIN inventory.sales_channels sc ON sc.id = ca.sales_channel_id AND sc.code = 'SHOPEE'
+		LEFT JOIN inventory.seller_stores ss ON ss.id = ca.seller_store_id AND ss.seller_id = ca.merchant_id
 		LEFT JOIN finance.wallet_sync y ON y.channel_account_id = ca.id
 		LEFT JOIN LATERAL (
 			SELECT w.balance_after, w.occurred_at FROM finance.wallet_transactions w WHERE w.channel_account_id = ca.id AND w.effective
@@ -227,7 +227,7 @@ func (m *Module) BalanceInfo(ctx context.Context, sc Scope, fromStr, toStr strin
 
 	rows, err = m.pool.Query(ctx, `
 		SELECT w.category, COUNT(*)::int, COALESCE(SUM(w.amount) FILTER (WHERE w.amount > 0), 0)::float8, COALESCE(SUM(w.amount) FILTER (WHERE w.amount < 0), 0)::float8
-		FROM finance.wallet_transactions w JOIN sentrix.channel_accounts ca ON ca.id = w.channel_account_id
+		FROM finance.wallet_transactions w JOIN inventory.channel_accounts ca ON ca.id = w.channel_account_id
 		WHERE w.merchant_id = $1 AND w.effective AND w.occurred_at >= $2 AND w.occurred_at < $3 AND (NOT $4::bool OR ca.seller_store_id = ANY($5::uuid[]))
 		GROUP BY 1 ORDER BY ARRAY_POSITION(ARRAY['ORDER', 'ADJUSTMENT', 'AFFILIATE', 'ADS', 'PAYMENT', 'OTHER', 'ADVANCE', 'LOAN', 'WITHDRAWAL'], w.category::text)`, sc.MerchantID, from, to, filter, stores)
 	if err != nil {
@@ -249,7 +249,7 @@ func (m *Module) BalanceInfo(ctx context.Context, sc Scope, fromStr, toStr strin
 	// of every shop reaches that far.
 	if err := m.pool.QueryRow(ctx, `
 		WITH shops AS (
-			SELECT y.channel_account_id AS id, y.synced_from FROM finance.wallet_sync y JOIN sentrix.channel_accounts ca ON ca.id = y.channel_account_id
+			SELECT y.channel_account_id AS id, y.synced_from FROM finance.wallet_sync y JOIN inventory.channel_accounts ca ON ca.id = y.channel_account_id
 			WHERE y.merchant_id = $1 AND y.synced_from IS NOT NULL AND ca.connection_status = 'CONNECTED' AND (NOT $4::bool OR ca.seller_store_id = ANY($5::uuid[]))
 		), edge AS (
 			SELECT s.id, s.synced_from <= $2 AS reaches,
@@ -279,8 +279,8 @@ func (m *Module) Payouts(ctx context.Context, sc Scope, fromStr, toStr, status, 
 		       CASE WHEN p.payout_status IN ('MATCHED', 'DIFFERENT', 'LATE') THEN p.received - COALESCE(p.expected, 0) ELSE 0 END::float8,
 		       p.received_at, p.completed_at, p.payout_status, COUNT(*) OVER ()::int
 		FROM payouts p
-		LEFT JOIN sentrix.seller_stores ss ON ss.id = p.seller_store_id
-		LEFT JOIN sentrix.channel_accounts ca ON ca.id = p.channel_account_id
+		LEFT JOIN inventory.seller_stores ss ON ss.id = p.seller_store_id
+		LEFT JOIN inventory.channel_accounts ca ON ca.id = p.channel_account_id
 		WHERE ($6 = '' OR p.payout_status = $6 OR $6 = 'CHECK' AND p.payout_status IN ('DIFFERENT', 'LATE')) AND ($7 = '' OR p.sn ILIKE '%' || $7 || '%')
 		ORDER BY ARRAY_POSITION(ARRAY['DIFFERENT', 'LATE', 'UNKNOWN', 'WAITING', 'MATCHED'], p.payout_status), p.order_date DESC LIMIT $8`,
 		sc.MerchantID, from, to, filter, stores, strings.ToUpper(strings.TrimSpace(status)), strings.TrimSpace(search), balanceRowLimit)
@@ -307,8 +307,8 @@ func (m *Module) BalanceMovements(ctx context.Context, sc Scope, fromStr, toStr,
 	}
 	rows, err := m.pool.Query(ctx, `
 		SELECT w.id::text, w.occurred_at, COALESCE(NULLIF(ca.store_name, ''), 'Shopee'), w.category, w.type, w.status, w.amount::float8, w.effective, w.balance_after::float8, w.order_sn,
-		       w.order_sn = '' OR EXISTS (SELECT 1 FROM sentrix.orders o WHERE o.merchant_id = w.merchant_id AND o.external_order_sn = w.order_sn), w.title, w.reason, COUNT(*) OVER ()::int
-		FROM finance.wallet_transactions w JOIN sentrix.channel_accounts ca ON ca.id = w.channel_account_id
+		       w.order_sn = '' OR EXISTS (SELECT 1 FROM inventory.orders o WHERE o.merchant_id = w.merchant_id AND o.external_order_sn = w.order_sn), w.title, w.reason, COUNT(*) OVER ()::int
+		FROM finance.wallet_transactions w JOIN inventory.channel_accounts ca ON ca.id = w.channel_account_id
 		WHERE w.merchant_id = $1 AND w.occurred_at >= $2 AND w.occurred_at < $3 AND (NOT $4::bool OR ca.seller_store_id = ANY($5::uuid[]))
 		  AND ($6 = '' OR w.category = $6) AND ($7 = '' OR w.order_sn ILIKE '%' || $7 || '%' OR w.title ILIKE '%' || $7 || '%' OR w.reason ILIKE '%' || $7 || '%')
 		ORDER BY w.occurred_at DESC, w.seq LIMIT $8`,

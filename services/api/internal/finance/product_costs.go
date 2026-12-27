@@ -120,9 +120,9 @@ func (m *Module) productCostsWith(ctx context.Context, sc Scope, ov FinanceOverv
 			       COALESCE(oi.seller_discount, 0)::float8 AS item_disc,
 			       (`+settlement.KeptUnitsSQL+` * unit_hpp.cost)::float8 AS cogs,
 			       unit_hpp.cost = 0 AS missing_hpp
-			FROM sentrix.orders o
-			JOIN sentrix.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id`+unitCostJoinsSQL+`
-			LEFT JOIN sentrix.products prod ON prod.id = COALESCE(oi.product_id, pv.product_id) AND prod.merchant_id = o.merchant_id
+			FROM inventory.orders o
+			JOIN inventory.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id`+unitCostJoinsSQL+`
+			LEFT JOIN inventory.products prod ON prod.id = COALESCE(oi.product_id, pv.product_id) AND prod.merchant_id = o.merchant_id
 			WHERE o.merchant_id = $1 AND o.order_date >= $2 AND o.order_date < $3
 			  AND o.order_status NOT IN ('CANCELLED', 'UNPAID') AND (NOT $6::bool OR o.order_status = 'COMPLETED')
 			  AND (NOT $4::bool OR o.seller_store_id = ANY($5::uuid[]))
@@ -144,7 +144,7 @@ func (m *Module) productCostsWith(ctx context.Context, sc Scope, ov FinanceOverv
 		       (s.status = 'TO_RETURN' AND COALESCE(mfd.refund_amount, 0) = 0),
 		       COALESCE(pd.expense * s.amount / NULLIF(pd.sold, 0), 0)::float8
 		FROM shares s
-		LEFT JOIN sentrix.marketplace_fee_details mfd ON mfd.order_id = s.order_id AND mfd.merchant_id = $1
+		LEFT JOIN inventory.marketplace_fee_details mfd ON mfd.order_id = s.order_id AND mfd.merchant_id = $1
 		LEFT JOIN product_days pd ON pd.account = s.account AND pd.day = s.day AND pd.product = s.product`,
 		sc.MerchantID, from, toExcl, filterStores, stores, completed)
 	if err != nil {
@@ -378,9 +378,9 @@ func (m *Module) productImages(ctx context.Context, merchantID string, byKey map
 		return nil
 	}
 	rows, err := m.pool.Query(ctx, `
-		SELECT p.id::text, COALESCE(NULLIF(p.image_url, ''), (SELECT image_url FROM sentrix.channel_products cp
+		SELECT p.id::text, COALESCE(NULLIF(p.image_url, ''), (SELECT image_url FROM inventory.channel_products cp
 		       WHERE cp.merchant_id = $1 AND cp.master_product_id = p.id AND NULLIF(cp.image_url, '') IS NOT NULL LIMIT 1), '')
-		FROM sentrix.products p WHERE p.merchant_id = $1 AND p.id = ANY($2::uuid[])`, merchantID, ids)
+		FROM inventory.products p WHERE p.merchant_id = $1 AND p.id = ANY($2::uuid[])`, merchantID, ids)
 	if err != nil {
 		return fmt.Errorf("product images: %w", err)
 	}

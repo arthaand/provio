@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { GrowthApprovalsView } from "@/features/growth/approvals-view";
 import { GrowthRecommendationsView } from "@/features/growth/recommendations-view";
+import { useLocale } from "@/lib/i18n";
 import { cn } from "@/lib/utils/format";
 
 type TabKey = "recommendations" | "approvals";
@@ -14,6 +15,7 @@ export function GrowthRecommendationsApprovalsView({
 }: {
   initialTab?: TabKey;
 }) {
+  const { tr } = useLocale();
   const searchParams = useSearchParams();
   const paramTab = searchParams.get("tab");
   const hasHighlight = Boolean(searchParams.get("highlight"));
@@ -48,7 +50,7 @@ export function GrowthRecommendationsApprovalsView({
           )}
         >
           <Sparkles className="h-3.5 w-3.5" />
-          <span>AI Recommendations</span>
+          <span>{tr("growth.tabAiRecs")}</span>
         </button>
         <button
           type="button"
@@ -61,7 +63,7 @@ export function GrowthRecommendationsApprovalsView({
           )}
         >
           <ClipboardCheck className="h-3.5 w-3.5" />
-          <span>Approval Center</span>
+          <span>{tr("growth.tabApprovals")}</span>
         </button>
       </div>
 

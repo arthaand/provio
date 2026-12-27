@@ -234,8 +234,8 @@ export function LiveProfitTransactions({
         },
       }),
     enabled: enabled && selectedStoreScope !== "NONE",
-    staleTime: 10_000,
-    refetchInterval: 15_000,
+    staleTime: 20_000,
+    refetchInterval: 45_000,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
     placeholderData: (prev, prevQuery) =>

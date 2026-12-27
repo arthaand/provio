@@ -73,9 +73,9 @@ func (m *Module) GetSmartCrossSelling(ctx context.Context, merchantID, storeID s
 				COUNT(DISTINCT COALESCE(oi.product_id, pv.product_id)) AS distinct_products,
 				SUM(oi.quantity)::float8 AS total_qty,
 				COALESCE(o.buyer_paid_amount, 0)::float8 AS amount
-			FROM sentrix.orders o
-			JOIN sentrix.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
-			LEFT JOIN sentrix.product_variants pv ON pv.merchant_id = o.merchant_id AND pv.id = oi.variant_id
+			FROM inventory.orders o
+			JOIN inventory.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
+			LEFT JOIN inventory.product_variants pv ON pv.merchant_id = o.merchant_id AND pv.id = oi.variant_id
 			WHERE o.merchant_id = $1
 			  AND o.order_date >= NOW() - make_interval(days => $2)
 			  AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
@@ -104,8 +104,8 @@ func (m *Module) GetSmartCrossSelling(ctx context.Context, merchantID, storeID s
 				pv.product_id::text AS product_id,
 				COALESCE(SUM(GREATEST(0, ib.on_hand - ib.reserved - ib.locked)), 0)::int AS avail_stock,
 				COALESCE(AVG(NULLIF(pv.cost_price, 0)), 0)::float8 AS avg_hpp
-			FROM sentrix.product_variants pv
-			LEFT JOIN sentrix.inventory_balances ib ON ib.variant_id = pv.id AND ib.merchant_id = pv.merchant_id
+			FROM inventory.product_variants pv
+			LEFT JOIN inventory.inventory_balances ib ON ib.variant_id = pv.id AND ib.merchant_id = pv.merchant_id
 			WHERE pv.merchant_id = $1
 			GROUP BY pv.product_id
 		),
@@ -114,9 +114,9 @@ func (m *Module) GetSmartCrossSelling(ctx context.Context, merchantID, storeID s
 				COALESCE(oi.product_id, pv.product_id)::text AS product_id,
 				COUNT(DISTINCT o.id)::int AS orders_cnt,
 				COALESCE(AVG(NULLIF(oi.deal_price, 0)), AVG(NULLIF(oi.original_price, 0)), 0)::float8 AS avg_price
-			FROM sentrix.orders o
-			JOIN sentrix.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
-			LEFT JOIN sentrix.product_variants pv ON pv.merchant_id = o.merchant_id AND pv.id = oi.variant_id
+			FROM inventory.orders o
+			JOIN inventory.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
+			LEFT JOIN inventory.product_variants pv ON pv.merchant_id = o.merchant_id AND pv.id = oi.variant_id
 			WHERE o.merchant_id = $1
 			  AND o.order_date >= NOW() - make_interval(days => $2)
 			  AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
@@ -133,7 +133,7 @@ func (m *Module) GetSmartCrossSelling(ctx context.Context, merchantID, storeID s
 			COALESCE(st.avg_hpp, 0)::float8,
 			COALESCE(st.avail_stock, 0)::int,
 			COALESCE(sp.orders_cnt, 0)::int
-		FROM sentrix.products p
+		FROM inventory.products p
 		LEFT JOIN stock_by_prod st ON st.product_id = p.id::text
 		LEFT JOIN sales_by_prod sp ON sp.product_id = p.id::text
 		WHERE p.merchant_id = $1
@@ -158,9 +158,9 @@ func (m *Module) GetSmartCrossSelling(ctx context.Context, merchantID, storeID s
 			SELECT DISTINCT
 				o.id AS order_id,
 				COALESCE(oi.product_id, pv.product_id)::text AS product_id
-			FROM sentrix.orders o
-			JOIN sentrix.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
-			LEFT JOIN sentrix.product_variants pv ON pv.merchant_id = o.merchant_id AND pv.id = oi.variant_id
+			FROM inventory.orders o
+			JOIN inventory.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
+			LEFT JOIN inventory.product_variants pv ON pv.merchant_id = o.merchant_id AND pv.id = oi.variant_id
 			WHERE o.merchant_id = $1
 			  AND o.order_date >= NOW() - make_interval(days => $2)
 			  AND o.order_status NOT IN ('CANCELLED', 'UNPAID')

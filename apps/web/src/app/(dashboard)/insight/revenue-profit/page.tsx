@@ -47,6 +47,7 @@ import { useSession } from "@/lib/auth/session";
 import { formatIDR, formatIDRCompact } from "@/lib/enterprise/mock-data";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
 import { escapeCsvCell } from "@/lib/utils/csv-sanitize";
+import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
 
 // ============================================================================
@@ -377,6 +378,7 @@ function daysAgoISO(days: number): string {
 }
 
 export default function RevenueProfitComparisonPage() {
+  const { tr } = useLocale();
   const me = useSession();
   const { activeStore, selectedStoreScope, visibleStores, canViewAllStores } = useSellerStores();
 
@@ -774,7 +776,7 @@ export default function RevenueProfitComparisonPage() {
             PROVIO INSIGHT · REVENUE, COST &amp; PROFITABILITY ANALYTICS
           </p>
           <h1 className="mt-1 text-[23px] leading-tight font-bold tracking-[-0.022em] sm:text-[26px]">
-            Revenue &amp; Profit Analytics
+            {tr("insight.revProfitTitle")}
           </h1>
           <p className={cn("mt-1 max-w-3xl text-[13px] leading-relaxed", mutedText)}>
             Ringkasan perbandingan performa bisnis lintas periode dari sumber resmi PROViO Commerce, Finance, Procure,

@@ -41,6 +41,7 @@ import { EnterprisePageHeader } from "@/components/enterprise/enterprise-ui";
 import { api } from "@/lib/api/client";
 import { formatIDR, formatIDRCompact } from "@/lib/enterprise/mock-data";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
+import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
 
 type OrderPerfReport = {
@@ -193,6 +194,7 @@ const SECTIONS: { key: SectionKey; label: string; icon: typeof Activity }[] = [
 ];
 
 export function OrderPerformanceView() {
+  const { tr } = useLocale();
   const { activeStore, selectedStoreScope } = useSellerStores();
   const [section, setSection] = useState<SectionKey>("overview");
   const [dateRange, setDateRange] = useState<DateRangeValue>("LAST_30_DAYS");
@@ -246,9 +248,9 @@ export function OrderPerformanceView() {
   return (
     <div className="space-y-5 pb-10">
       <EnterprisePageHeader
-        category="PROVIO INSIGHT · OMNICHANNEL OPERATIONAL HEALTH"
-        title="Order Health Performance"
-        description="Pusat pemantauan performa operasional pesanan: pembatalan (stok habis, terlambat kirim, permintaan pembeli), keterlambatan pengiriman, retur, SLA marketplace, dampak finansial, dan rekomendasi AI."
+        category={tr("insight.orderPerfCategory")}
+        title={tr("insight.orderPerfTitle")}
+        description={tr("insight.orderPerfDesc")}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <DateRangeSelect value={dateRange} onChange={setDateRange} months={months} />

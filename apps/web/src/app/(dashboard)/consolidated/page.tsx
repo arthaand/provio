@@ -43,10 +43,12 @@ import {
 import { useSalesOrders } from "@/lib/enterprise/sales-orders";
 import { usePurchaseStore } from "@/lib/enterprise/purchase-store";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
+import { useLocale } from "@/lib/i18n";
 import { formatNumber } from "@/lib/utils/format";
 
 
 export default function ConsolidatedAnalyticsPage() {
+  const { tr } = useLocale();
   const me = useSession();
   const canReadCatalog = useCan("catalog:read");
   const { visibleStores, selectedStoreScope, setSelectedStoreScope, canViewAllStores, matchesActiveStoreScope } =
@@ -198,9 +200,9 @@ export default function ConsolidatedAnalyticsPage() {
   return (
     <div className="space-y-5">
       <EnterprisePageHeader
-        category="EXECUTIVE CONTROL TOWER · CONSOLIDATED MULTI-STORE ANALYTICS"
-        title="Consolidated Seller Analytics"
-        description="Agregasi penjualan, pesanan, nilai inventori gudang bersama, pembelian PO, dan keuntungan bersih lintas Store — dilengkapi deduplikasi otomatis agar transaksi & stok fisik tidak pernah dihitung dua kali."
+        category={tr("insight.consCategory")}
+        title={tr("insight.consTitle")}
+        description={tr("insight.consDesc")}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <DateRangeSelect value={dateRange} onChange={syncCustomInputs} months={availableMonths} align="end" />

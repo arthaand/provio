@@ -591,7 +591,7 @@ func (m *Module) loadCampaignFunnel(ctx context.Context, merchantID, campaignID 
 			COALESCE(pv.selling_price, 0)::float8,
 			COALESCE(pv.cost_price, 0)::float8
 		FROM growth.ads_campaigns c
-		LEFT JOIN sentrix.product_variants pv ON pv.id = c.primary_variant_id AND pv.merchant_id = c.merchant_id
+		LEFT JOIN inventory.product_variants pv ON pv.id = c.primary_variant_id AND pv.merchant_id = c.merchant_id
 		WHERE c.merchant_id = $1 AND c.id = $2::uuid`,
 		merchantID, campaignID,
 	).Scan(&extCampID, &channelAccountID, &mappingStat, &productID, &variantID, &sellPrice, &hpp)
@@ -621,7 +621,7 @@ func (m *Module) loadCampaignFunnel(ctx context.Context, merchantID, campaignID 
 			SELECT
 				COALESCE(SUM(GREATEST(on_hand - reserved - damaged - locked, 0)), 0)::int,
 				COALESCE(SUM(reserved), 0)::int
-			FROM sentrix.inventory_balances
+			FROM inventory.inventory_balances
 			WHERE merchant_id = $1 AND variant_id = $2::uuid`,
 			merchantID, variantID).Scan(&availStock, &resStock)
 		_ = m.pool.QueryRow(ctx, `
@@ -634,8 +634,8 @@ func (m *Module) loadCampaignFunnel(ctx context.Context, merchantID, campaignID 
 		var units30d int
 		_ = m.pool.QueryRow(ctx, `
 			SELECT COALESCE(SUM(oi.quantity), 0)::int
-			FROM sentrix.order_items oi
-			JOIN sentrix.orders o ON o.id = oi.order_id AND o.merchant_id = oi.merchant_id
+			FROM inventory.order_items oi
+			JOIN inventory.orders o ON o.id = oi.order_id AND o.merchant_id = oi.merchant_id
 			WHERE oi.merchant_id = $1 AND oi.variant_id = $2::uuid
 			  AND o.created_at >= now() - interval '30 days'
 			  AND o.order_status NOT IN ('CANCELLED', 'UNPAID')`,
@@ -809,7 +809,7 @@ func (m *Module) ListReviewTasks(ctx context.Context, merchantID, storeFilter, s
 			COALESCE(SUM(d.broad_orders), 0)::int,
 			COALESCE(SUM(d.broad_items_sold), 0)::int
 		FROM insight.shopee_ads_campaign_daily d
-		JOIN sentrix.channel_accounts ca ON ca.id = d.channel_account_id AND ca.merchant_id = d.merchant_id
+		JOIN inventory.channel_accounts ca ON ca.id = d.channel_account_id AND ca.merchant_id = d.merchant_id
 		WHERE d.merchant_id = $1
 		  AND d.date >= $2::date AND d.date <= $3::date
 		  AND ($4 = '' OR ca.seller_store_id = NULLIF($4,'')::uuid)`,
@@ -821,7 +821,7 @@ func (m *Module) ListReviewTasks(ctx context.Context, merchantID, storeFilter, s
 			COALESCE(AVG(pv.selling_price) FILTER (WHERE pv.selling_price > 0), 145000)::float8,
 			COALESCE(AVG(pv.cost_price) FILTER (WHERE pv.cost_price > 0), 88000)::float8
 		FROM growth.ads_campaigns c
-		JOIN sentrix.product_variants pv ON pv.id = c.primary_variant_id AND pv.merchant_id = c.merchant_id
+		JOIN inventory.product_variants pv ON pv.id = c.primary_variant_id AND pv.merchant_id = c.merchant_id
 		WHERE c.merchant_id = $1
 		  AND ($2 = '' OR c.seller_store_id = NULLIF($2,'')::uuid)`,
 		merchantID, storeUUID).Scan(&avgPrice, &avgHPP)
@@ -830,7 +830,7 @@ func (m *Module) ListReviewTasks(ctx context.Context, merchantID, storeFilter, s
 		SELECT
 			COALESCE(SUM(GREATEST(on_hand - reserved - damaged - locked, 0)), 0)::int,
 			COALESCE(SUM(reserved), 0)::int
-		FROM sentrix.inventory_balances
+		FROM inventory.inventory_balances
 		WHERE merchant_id = $1`, merchantID).Scan(&aggAvail, &aggRes)
 
 	out.AggregateFunnel = buildFunnelDiagnostic(
@@ -883,8 +883,8 @@ func (m *Module) ListReviewTasks(ctx context.Context, merchantID, storeFilter, s
 		FROM growth.ads_campaign_review_tasks t
 		JOIN growth.ads_campaigns c ON c.id = t.campaign_id
 		LEFT JOIN growth.ads_recommendations r ON r.id = t.recommendation_id
-		LEFT JOIN sentrix.seller_stores ss ON ss.id = t.seller_store_id AND ss.seller_id = t.merchant_id
-		LEFT JOIN sentrix.products p ON p.id = COALESCE(t.product_id, c.product_id) AND p.merchant_id = t.merchant_id
+		LEFT JOIN inventory.seller_stores ss ON ss.id = t.seller_store_id AND ss.seller_id = t.merchant_id
+		LEFT JOIN inventory.products p ON p.id = COALESCE(t.product_id, c.product_id) AND p.merchant_id = t.merchant_id
 		LEFT JOIN identity.users au ON au.id = t.assigned_to
 		LEFT JOIN identity.users ru ON ru.id = t.resolved_by
 		WHERE t.merchant_id = $1

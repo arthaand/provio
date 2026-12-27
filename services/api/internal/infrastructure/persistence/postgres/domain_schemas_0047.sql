@@ -1,21 +1,113 @@
--- Embedded copy of 0047_domain_schemas_separation.up.sql applied idempotently at startup.
+-- Embedded copy of 0047_domain_schemas_separation + 0073_rename_sentrix_schema_to_inventory
+-- applied idempotently at startup.
+
+DO $$
+DECLARE
+    rec record;
+    rem_cnt integer;
+BEGIN
+    PERFORM pg_advisory_xact_lock(hashtextextended('schema:domain_schemas', 0));
+
+    IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'sentrix')
+       AND NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'inventory') THEN
+        ALTER SCHEMA sentrix RENAME TO inventory;
+    ELSIF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'sentrix')
+          AND EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'inventory') THEN
+        FOR rec IN
+            SELECT c.relname
+            FROM pg_class c
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'sentrix'
+              AND c.relkind IN ('r', 'p')
+              AND NOT c.relispartition
+        LOOP
+            IF to_regclass('inventory.' || quote_ident(rec.relname)) IS NULL THEN
+                EXECUTE format('ALTER TABLE sentrix.%I SET SCHEMA inventory', rec.relname);
+            END IF;
+        END LOOP;
+
+        FOR rec IN
+            SELECT c.relname
+            FROM pg_class c
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'sentrix'
+              AND c.relkind IN ('r', 'p')
+              AND c.relispartition
+        LOOP
+            IF to_regclass('inventory.' || quote_ident(rec.relname)) IS NULL THEN
+                EXECUTE format('ALTER TABLE sentrix.%I SET SCHEMA inventory', rec.relname);
+            END IF;
+        END LOOP;
+
+        FOR rec IN
+            SELECT c.relname, c.relkind
+            FROM pg_class c
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'sentrix'
+              AND c.relkind IN ('v', 'm')
+        LOOP
+            IF to_regclass('inventory.' || quote_ident(rec.relname)) IS NULL THEN
+                IF rec.relkind = 'm' THEN
+                    EXECUTE format('ALTER MATERIALIZED VIEW sentrix.%I SET SCHEMA inventory', rec.relname);
+                ELSE
+                    EXECUTE format('ALTER VIEW sentrix.%I SET SCHEMA inventory', rec.relname);
+                END IF;
+            END IF;
+        END LOOP;
+
+        FOR rec IN
+            SELECT c.relname
+            FROM pg_class c
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'sentrix'
+              AND c.relkind = 'S'
+        LOOP
+            IF to_regclass('inventory.' || quote_ident(rec.relname)) IS NULL THEN
+                EXECUTE format('ALTER SEQUENCE sentrix.%I SET SCHEMA inventory', rec.relname);
+            END IF;
+        END LOOP;
+
+        FOR rec IN
+            SELECT p.oid::regprocedure::text AS sig,
+                   p.proname,
+                   pg_get_function_identity_arguments(p.oid) AS args
+            FROM pg_proc p
+            JOIN pg_namespace n ON n.oid = p.pronamespace
+            WHERE n.nspname = 'sentrix'
+        LOOP
+            IF to_regprocedure(format('inventory.%I(%s)', rec.proname, rec.args)) IS NULL THEN
+                EXECUTE format('ALTER FUNCTION %s SET SCHEMA inventory', rec.sig);
+            END IF;
+        END LOOP;
+
+        SELECT (
+            (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'sentrix')
+            +
+            (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'sentrix')
+        ) INTO rem_cnt;
+
+        IF rem_cnt = 0 THEN
+            DROP SCHEMA sentrix;
+        END IF;
+    END IF;
+END $$;
 
 CREATE SCHEMA IF NOT EXISTS identity;
-CREATE SCHEMA IF NOT EXISTS sentrix;
+CREATE SCHEMA IF NOT EXISTS inventory;
 CREATE SCHEMA IF NOT EXISTS procure;
 CREATE SCHEMA IF NOT EXISTS insight;
 
 DO $$
 BEGIN
     EXECUTE format(
-        'ALTER DATABASE %I SET search_path TO sentrix, identity, procure, public',
+        'ALTER DATABASE %I SET search_path TO inventory, identity, procure, public',
         current_database()
     );
 EXCEPTION WHEN insufficient_privilege THEN
     RAISE NOTICE 'Skipping ALTER DATABASE search_path due to insufficient privilege';
 END $$;
 
-SET search_path TO sentrix, identity, procure, public;
+SET search_path TO inventory, identity, procure, public;
 
 DO $$
 DECLARE
@@ -54,7 +146,7 @@ DECLARE
         'variant_cost_history'
     ];
 
-    sentrix_tables text[] := ARRAY[
+    inventory_tables text[] := ARRAY[
         'seller_stores',
         'store_settings',
         'store_warehouses',
@@ -147,7 +239,7 @@ DECLARE
         'supplier_price_histories'
     ];
 
-    sentrix_views text[] := ARRAY[
+    inventory_views text[] := ARRAY[
         'stores',
         'sku_mappings',
         'channel_sync_logs',
@@ -156,7 +248,7 @@ DECLARE
         'warehouse_transfers'
     ];
 
-    sentrix_functions text[] := ARRAY[
+    inventory_functions text[] := ARRAY[
         'enforce_store_marketplace_limit',
         'inventory_ledger_append_only',
         'inventory_ledger_global_uniqueness',
@@ -178,8 +270,8 @@ BEGIN
     END LOOP;
 
     IF to_regclass('public.inventory_ledger') IS NOT NULL
-       AND to_regclass('sentrix.inventory_ledger') IS NULL THEN
-        ALTER TABLE public.inventory_ledger SET SCHEMA sentrix;
+       AND to_regclass('inventory.inventory_ledger') IS NULL THEN
+        ALTER TABLE public.inventory_ledger SET SCHEMA inventory;
     END IF;
 
     FOR rec IN
@@ -189,19 +281,19 @@ BEGIN
         JOIN pg_namespace pn ON pn.oid = parent.relnamespace
         JOIN pg_class child ON child.oid = i.inhrelid
         JOIN pg_namespace cn ON cn.oid = child.relnamespace
-        WHERE pn.nspname IN ('sentrix', 'public')
+        WHERE pn.nspname IN ('inventory', 'public')
           AND parent.relname = 'inventory_ledger'
           AND cn.nspname = 'public'
     LOOP
-        IF to_regclass('sentrix.' || quote_ident(rec.part_name)) IS NULL THEN
-            EXECUTE format('ALTER TABLE public.%I SET SCHEMA sentrix', rec.part_name);
+        IF to_regclass('inventory.' || quote_ident(rec.part_name)) IS NULL THEN
+            EXECUTE format('ALTER TABLE public.%I SET SCHEMA inventory', rec.part_name);
         END IF;
     END LOOP;
 
-    FOREACH tbl IN ARRAY sentrix_tables LOOP
+    FOREACH tbl IN ARRAY inventory_tables LOOP
         IF to_regclass('public.' || quote_ident(tbl)) IS NOT NULL
-           AND to_regclass('sentrix.' || quote_ident(tbl)) IS NULL THEN
-            EXECUTE format('ALTER TABLE public.%I SET SCHEMA sentrix', tbl);
+           AND to_regclass('inventory.' || quote_ident(tbl)) IS NULL THEN
+            EXECUTE format('ALTER TABLE public.%I SET SCHEMA inventory', tbl);
         END IF;
     END LOOP;
 
@@ -219,8 +311,8 @@ BEGIN
                 AND d.deptype = 'e'
           )
     LOOP
-        IF to_regclass('sentrix.' || quote_ident(rec.relname)) IS NULL THEN
-            EXECUTE format('ALTER TABLE public.%I SET SCHEMA sentrix', rec.relname);
+        IF to_regclass('inventory.' || quote_ident(rec.relname)) IS NULL THEN
+            EXECUTE format('ALTER TABLE public.%I SET SCHEMA inventory', rec.relname);
         END IF;
     END LOOP;
 
@@ -248,15 +340,15 @@ BEGIN
         END IF;
     END LOOP;
 
-    FOREACH vw IN ARRAY sentrix_views LOOP
+    FOREACH vw IN ARRAY inventory_views LOOP
         IF EXISTS (
             SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
             WHERE n.nspname = 'public' AND c.relname = vw AND c.relkind = 'v'
         ) AND NOT EXISTS (
             SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-            WHERE n.nspname = 'sentrix' AND c.relname = vw
+            WHERE n.nspname = 'inventory' AND c.relname = vw
         ) THEN
-            EXECUTE format('ALTER VIEW public.%I SET SCHEMA sentrix', vw);
+            EXECUTE format('ALTER VIEW public.%I SET SCHEMA inventory', vw);
         END IF;
     END LOOP;
 
@@ -266,10 +358,10 @@ BEGIN
         END IF;
     END IF;
 
-    FOREACH fn IN ARRAY sentrix_functions LOOP
+    FOREACH fn IN ARRAY inventory_functions LOOP
         IF to_regprocedure('public.' || quote_ident(fn) || '()') IS NOT NULL THEN
-            IF to_regprocedure('sentrix.' || quote_ident(fn) || '()') IS NULL THEN
-                EXECUTE format('ALTER FUNCTION public.%I() SET SCHEMA sentrix', fn);
+            IF to_regprocedure('inventory.' || quote_ident(fn) || '()') IS NULL THEN
+                EXECUTE format('ALTER FUNCTION public.%I() SET SCHEMA inventory', fn);
             END IF;
         END IF;
     END LOOP;
@@ -285,12 +377,15 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION sentrix.inventory_ledger_append_only()
+CREATE OR REPLACE FUNCTION inventory.inventory_ledger_append_only()
 RETURNS trigger
 LANGUAGE plpgsql
 AS $$
 BEGIN
-    IF TG_OP = 'DELETE' AND current_setting('sentrix.allow_ledger_purge', true) = 'on' THEN
+    IF TG_OP = 'DELETE' AND (
+        current_setting('inventory.allow_ledger_purge', true) = 'on'
+        OR current_setting('sentrix.allow_ledger_purge', true) = 'on'
+    ) THEN
         RETURN OLD;
     END IF;
     RAISE EXCEPTION 'inventory_ledger is append-only: % is not allowed; post a reversal or adjustment instead', TG_OP
@@ -298,14 +393,14 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION sentrix.inventory_ledger_global_uniqueness()
+CREATE OR REPLACE FUNCTION inventory.inventory_ledger_global_uniqueness()
 RETURNS trigger
 LANGUAGE plpgsql
 AS $$
 BEGIN
     PERFORM pg_advisory_xact_lock(hashtextextended(NEW.merchant_id::text || '|idem|' || NEW.idempotency_key, 0));
     IF EXISTS (
-        SELECT 1 FROM sentrix.inventory_ledger
+        SELECT 1 FROM inventory.inventory_ledger
         WHERE merchant_id = NEW.merchant_id
           AND idempotency_key = NEW.idempotency_key
     ) THEN
@@ -315,11 +410,11 @@ BEGIN
 
     IF NEW.reverses_entry_id IS NOT NULL THEN
         PERFORM pg_advisory_xact_lock(hashtextextended(NEW.reverses_entry_id::text, 1));
-        IF NOT EXISTS (SELECT 1 FROM sentrix.inventory_ledger WHERE id = NEW.reverses_entry_id) THEN
+        IF NOT EXISTS (SELECT 1 FROM inventory.inventory_ledger WHERE id = NEW.reverses_entry_id) THEN
             RAISE EXCEPTION 'insert or update on table "inventory_ledger" violates foreign key constraint "inventory_ledger_reverses_entry_id_fkey"'
                 USING ERRCODE = 'foreign_key_violation', CONSTRAINT = 'inventory_ledger_reverses_entry_id_fkey';
         END IF;
-        IF EXISTS (SELECT 1 FROM sentrix.inventory_ledger WHERE reverses_entry_id = NEW.reverses_entry_id) THEN
+        IF EXISTS (SELECT 1 FROM inventory.inventory_ledger WHERE reverses_entry_id = NEW.reverses_entry_id) THEN
             RAISE EXCEPTION 'duplicate key value violates unique constraint "inventory_ledger_reversal_uq"'
                 USING ERRCODE = 'unique_violation', CONSTRAINT = 'inventory_ledger_reversal_uq';
         END IF;
@@ -331,7 +426,7 @@ BEGIN
             NEW.merchant_id::text || '|ord|' || NEW.reference_type || '|' || NEW.reference_id || '|' || NEW.variant_id::text || '|' || NEW.movement_type, 2
         ));
         IF EXISTS (
-            SELECT 1 FROM sentrix.inventory_ledger
+            SELECT 1 FROM inventory.inventory_ledger
             WHERE merchant_id = NEW.merchant_id
               AND reference_type = NEW.reference_type
               AND reference_id = NEW.reference_id
@@ -347,7 +442,7 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION sentrix.enforce_store_marketplace_limit()
+CREATE OR REPLACE FUNCTION inventory.enforce_store_marketplace_limit()
 RETURNS trigger
 LANGUAGE plpgsql
 AS $$
@@ -360,11 +455,11 @@ BEGIN
     END IF;
 
     SELECT max_marketplace_integrations INTO max_allowed
-    FROM sentrix.seller_stores
+    FROM inventory.seller_stores
     WHERE id = NEW.seller_store_id AND seller_id = NEW.merchant_id;
 
     SELECT count(*) INTO current_cnt
-    FROM sentrix.channel_accounts
+    FROM inventory.channel_accounts
     WHERE seller_store_id = NEW.seller_store_id
       AND id <> COALESCE(NEW.id, '00000000-0000-0000-0000-000000000000'::uuid);
 
@@ -376,7 +471,7 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION sentrix.sync_channel_connection_from_account()
+CREATE OR REPLACE FUNCTION inventory.sync_channel_connection_from_account()
 RETURNS trigger
 LANGUAGE plpgsql
 AS $$
@@ -384,10 +479,10 @@ DECLARE
     ch_code varchar(50);
     ext_id  varchar(120);
 BEGIN
-    SELECT code INTO ch_code FROM sentrix.sales_channels WHERE id = NEW.sales_channel_id;
+    SELECT code INTO ch_code FROM inventory.sales_channels WHERE id = NEW.sales_channel_id;
     ext_id := regexp_replace(NEW.account_identifier, '^(shop_id|store_id):', '');
 
-    INSERT INTO sentrix.channel_connections
+    INSERT INTO inventory.channel_connections
         (id, merchant_id, seller_store_id, channel_account_id, channel_code, external_store_id, store_name, connection_status, api_health, last_synced_at, updated_at)
     VALUES
         (public.uuid_generate_v7(), NEW.merchant_id, NEW.seller_store_id, NEW.id, COALESCE(ch_code, 'UNKNOWN'), ext_id, NEW.store_name, NEW.connection_status, NEW.api_status, NEW.last_synced_at, now())

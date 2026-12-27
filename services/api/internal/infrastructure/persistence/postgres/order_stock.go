@@ -77,7 +77,7 @@ var errNoBalance = errors.New("variant has no stock balance")
 // EnsureOrderStockSchema creates the baseline table (migration 0028; idempotent).
 func EnsureOrderStockSchema(ctx context.Context, pool *pgxpool.Pool) error {
 	_, err := pool.Exec(ctx, `
-		CREATE TABLE IF NOT EXISTS sentrix.order_stock_deduction_state (
+		CREATE TABLE IF NOT EXISTS inventory.order_stock_deduction_state (
 		    merchant_id   uuid        PRIMARY KEY REFERENCES identity.merchants (id) ON DELETE CASCADE,
 		    enabled_since timestamptz NOT NULL DEFAULT now()
 		)`)

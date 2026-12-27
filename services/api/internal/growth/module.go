@@ -273,7 +273,7 @@ func (m *Module) GetOverview(ctx context.Context, merchantID, storeFilter string
 			COALESCE(SUM(d.broad_gmv), 0)::float8,
 			COALESCE(SUM(d.broad_orders), 0)::int
 		FROM insight.shopee_ads_campaign_daily d
-		JOIN sentrix.channel_accounts ca ON ca.id = d.channel_account_id AND ca.merchant_id = d.merchant_id
+		JOIN inventory.channel_accounts ca ON ca.id = d.channel_account_id AND ca.merchant_id = d.merchant_id
 		WHERE d.merchant_id = $1
 		  AND d.date >= $2::date AND d.date <= $3::date
 		  AND ($4 = '' OR ca.seller_store_id = NULLIF($4,'')::uuid)
@@ -463,8 +463,8 @@ func (m *Module) queryRecommendations(
 		JOIN growth.ads_campaigns c ON c.id = r.campaign_id
 		JOIN growth.ads_intelligence_snapshots s ON s.id = r.intelligence_snapshot_id
 		LEFT JOIN growth.ads_approval_requests ar ON ar.recommendation_id = r.id
-		LEFT JOIN sentrix.seller_stores ss ON ss.id = r.seller_store_id AND ss.seller_id = r.merchant_id
-		LEFT JOIN sentrix.products p ON p.id = r.product_id AND p.merchant_id = r.merchant_id
+		LEFT JOIN inventory.seller_stores ss ON ss.id = r.seller_store_id AND ss.seller_id = r.merchant_id
+		LEFT JOIN inventory.products p ON p.id = r.product_id AND p.merchant_id = r.merchant_id
 		WHERE r.merchant_id = $1
 		  AND ($5 <> '' OR r.status <> 'SUPERSEDED')
 		  AND (NOT $6 OR (

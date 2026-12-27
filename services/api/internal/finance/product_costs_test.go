@@ -25,7 +25,7 @@ func TestProductCostsAddUpToFinanceOnPostgres(t *testing.T) {
 	t.Cleanup(pool.Close)
 	var merchant, from, to string
 	if err := pool.QueryRow(ctx, `SELECT merchant_id::text, to_char(MAX(order_date AT TIME ZONE 'Asia/Jakarta') - interval '20 days', 'YYYY-MM-DD'),
-		to_char(MAX(order_date AT TIME ZONE 'Asia/Jakarta'), 'YYYY-MM-DD') FROM sentrix.orders WHERE order_status = 'COMPLETED'
+		to_char(MAX(order_date AT TIME ZONE 'Asia/Jakarta'), 'YYYY-MM-DD') FROM inventory.orders WHERE order_status = 'COMPLETED'
 		GROUP BY 1 ORDER BY COUNT(*) DESC LIMIT 1`).Scan(&merchant, &from, &to); err != nil {
 		t.Skipf("no orders: %v", err)
 	}

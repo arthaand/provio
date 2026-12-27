@@ -179,18 +179,18 @@ func (m *Module) GenerateTargetProfitPlan(ctx context.Context, merchantID string
 				(oi.quantity * COALESCE(oi.deal_price, 0))::float8 AS amount,
 				COALESCE(oi.seller_discount, 0)::float8 AS item_disc,
 				COALESCE(NULLIF(pv.cost_price, 0), pc.cogs, 0)::float8 AS unit_hpp
-			FROM sentrix.orders o
-			JOIN sentrix.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
-			LEFT JOIN sentrix.channel_accounts ca ON ca.id = o.channel_account_id AND ca.merchant_id = o.merchant_id
-			LEFT JOIN sentrix.sales_channels sc ON sc.id = ca.sales_channel_id
+			FROM inventory.orders o
+			JOIN inventory.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
+			LEFT JOIN inventory.channel_accounts ca ON ca.id = o.channel_account_id AND ca.merchant_id = o.merchant_id
+			LEFT JOIN inventory.sales_channels sc ON sc.id = ca.sales_channel_id
 			LEFT JOIN LATERAL (
 				SELECT v.id, v.product_id, v.sku, v.variant_name, v.cost_price, v.image_url
-				FROM sentrix.product_variants v
+				FROM inventory.product_variants v
 				WHERE v.merchant_id = $1
 				  AND (v.id = oi.variant_id OR (oi.variant_id IS NULL AND LOWER(v.sku) = LOWER(oi.internal_sku)))
 				LIMIT 1
 			) pv ON true
-			LEFT JOIN sentrix.products p ON p.id = COALESCE(oi.product_id, pv.product_id) AND p.merchant_id = o.merchant_id
+			LEFT JOIN inventory.products p ON p.id = COALESCE(oi.product_id, pv.product_id) AND p.merchant_id = o.merchant_id
 			LEFT JOIN LATERAL (
 				SELECT pc_row.cogs
 				FROM insight.product_cost pc_row
@@ -230,11 +230,11 @@ func (m *Module) GenerateTargetProfitPlan(ctx context.Context, merchantID string
 				  COALESCE(mfd.shipping_program_fee, 0) + COALESCE(mfd.voucher_from_seller, 0))
 				  * CASE WHEN t.order_amount > 0 THEN t.amount / t.order_amount ELSE 0 END)::float8 AS mp_fees
 			FROM order_totals t
-			LEFT JOIN sentrix.marketplace_fee_details mfd ON mfd.order_id = t.order_id AND mfd.merchant_id = $1
+			LEFT JOIN inventory.marketplace_fee_details mfd ON mfd.order_id = t.order_id AND mfd.merchant_id = $1
 		),
 		stock_agg AS (
 			SELECT variant_id::text AS variant_id, COALESCE(SUM(GREATEST(0, on_hand - reserved - locked)), 0)::int AS available_stock
-			FROM sentrix.inventory_balances
+			FROM inventory.inventory_balances
 			WHERE merchant_id = $1
 			GROUP BY variant_id
 		)

@@ -3,6 +3,8 @@ import { commerceDict } from "./commerce";
 import { commonDict } from "./common";
 import { demandDict } from "./demand";
 import { domainDict } from "./domain";
+import { growthDict } from "./growth";
+import { insightDict } from "./insight";
 import { inventoryDict } from "./inventory";
 import { NAV_LABELS, SECTION_LABELS, SETTINGS_LABELS } from "./nav";
 import { omnichannelDict } from "./omnichannel";
@@ -16,6 +18,8 @@ const ALL_DICTS: Record<string, TranslationDict> = {
   commerce: commerceDict,
   demand: demandDict,
   domain: domainDict,
+  growth: growthDict,
+  insight: insightDict,
   inventory: inventoryDict,
   omnichannel: omnichannelDict,
   purchase: purchaseDict,

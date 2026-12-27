@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS procure.cost_settings (
 CREATE TABLE IF NOT EXISTS procure.variant_cost_history (
     id                 uuid          PRIMARY KEY,
     merchant_id        uuid          NOT NULL REFERENCES identity.merchants (id) ON DELETE CASCADE,
-    variant_id         uuid          NOT NULL REFERENCES sentrix.product_variants (id) ON DELETE CASCADE,
+    variant_id         uuid          NOT NULL REFERENCES inventory.product_variants (id) ON DELETE CASCADE,
     old_cost           numeric(15,2) NOT NULL,
     new_cost           numeric(15,2) NOT NULL,
     source             varchar(20)   NOT NULL
@@ -37,12 +37,12 @@ CREATE INDEX IF NOT EXISTS variant_cost_history_variant_idx ON procure.variant_c
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM information_schema.columns
-                   WHERE table_schema = 'sentrix' AND table_name = 'product_variants' AND column_name = 'cost_source') THEN
-        ALTER TABLE sentrix.product_variants ADD COLUMN cost_source varchar(20);
+                   WHERE table_schema = 'inventory' AND table_name = 'product_variants' AND column_name = 'cost_source') THEN
+        ALTER TABLE inventory.product_variants ADD COLUMN cost_source varchar(20);
     END IF;
     IF NOT EXISTS (SELECT 1 FROM information_schema.columns
-                   WHERE table_schema = 'sentrix' AND table_name = 'product_variants' AND column_name = 'cost_updated_at') THEN
-        ALTER TABLE sentrix.product_variants ADD COLUMN cost_updated_at timestamptz;
+                   WHERE table_schema = 'inventory' AND table_name = 'product_variants' AND column_name = 'cost_updated_at') THEN
+        ALTER TABLE inventory.product_variants ADD COLUMN cost_updated_at timestamptz;
     END IF;
     -- Landed unit cost of each receipt line (unit price ± allocated PO
     -- discount, tax and shipping): the "last purchase cost" of a SKU.

@@ -158,8 +158,12 @@ func (h *financeHandlers) financialOverview(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	q := r.URL.Query()
-	forceRefresh := q.Get("refresh") == "1" || strings.EqualFold(q.Get("refresh"), "true")
-	res, err := h.m.GetFinancialOverview(r.Context(), h.scopeFrom(r, p), q.Get("from"), q.Get("to"), forceRefresh)
+	opts := finance.FinancialOverviewOpts{
+		ForceRefresh:      q.Get("refresh") == "1" || strings.EqualFold(q.Get("refresh"), "true"),
+		Lite:              q.Get("lite") == "1" || strings.EqualFold(q.Get("lite"), "true"),
+		IncludeDashExtras: q.Get("include_dash_extras") == "1" || strings.EqualFold(q.Get("include_dash_extras"), "true"),
+	}
+	res, err := h.m.GetFinancialOverviewOpts(r.Context(), h.scopeFrom(r, p), q.Get("from"), q.Get("to"), opts)
 	if err != nil {
 		h.writeErr(w, "financial-overview", err)
 		return
@@ -173,7 +177,15 @@ func (h *financeHandlers) overview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	ov, err := h.m.GetOverview(r.Context(), h.scopeFrom(r, p), q.Get("from"), q.Get("to"))
+	var (
+		ov  finance.FinanceOverview
+		err error
+	)
+	if q.Get("slim") == "1" || strings.EqualFold(q.Get("slim"), "true") {
+		ov, err = h.m.GetOverviewSlim(r.Context(), h.scopeFrom(r, p), q.Get("from"), q.Get("to"))
+	} else {
+		ov, err = h.m.GetOverview(r.Context(), h.scopeFrom(r, p), q.Get("from"), q.Get("to"))
+	}
 	if err != nil {
 		h.writeErr(w, "overview", err)
 		return

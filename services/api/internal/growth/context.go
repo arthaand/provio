@@ -84,7 +84,7 @@ func (a *ShopeeAdsAdapter) SyncLiveCampaignSettings(ctx context.Context, merchan
 
 // SyncRegistry synchronizes growth.ads_accounts, growth.ads_stores, and
 // growth.ads_campaigns from connected Shopee channel accounts, insight.shopee_ads_*,
-// and exact product mappings (sentrix.channel_products & channel_product_mappings).
+// and exact product mappings (inventory.channel_products & channel_product_mappings).
 // Product matching NEVER uses product names — only exact external_product_id!
 func (a *ShopeeAdsAdapter) SyncRegistry(ctx context.Context, merchantID string) error {
 	_, _ = a.pool.Exec(ctx, `
@@ -101,11 +101,11 @@ func (a *ShopeeAdsAdapter) SyncRegistry(ctx context.Context, merchantID string) 
 	}
 	return withAdapterRetry(ctx, func(qCtx context.Context) error {
 		return pgx.BeginFunc(qCtx, a.pool, func(tx pgx.Tx) error {
-			// 1. Upsert growth.ads_stores from sentrix.seller_stores
+			// 1. Upsert growth.ads_stores from inventory.seller_stores
 			if _, err := tx.Exec(qCtx, `
 				INSERT INTO growth.ads_stores (merchant_id, seller_store_id, store_code, store_name)
 				SELECT ss.seller_id, ss.id, ss.store_code, ss.store_name
-				FROM sentrix.seller_stores ss
+				FROM inventory.seller_stores ss
 				WHERE ss.seller_id = $1 AND ss.status = 'ACTIVE'
 				ON CONFLICT (merchant_id, seller_store_id) DO UPDATE SET
 					store_code = EXCLUDED.store_code,
@@ -136,8 +136,8 @@ func (a *ShopeeAdsAdapter) SyncRegistry(ctx context.Context, merchantID string) 
 					COALESCE(sas.last_synced_at, ca.last_synced_at),
 					sas.last_error,
 					now()
-				FROM sentrix.channel_accounts ca
-				JOIN sentrix.sales_channels sc ON sc.id = ca.sales_channel_id
+				FROM inventory.channel_accounts ca
+				JOIN inventory.sales_channels sc ON sc.id = ca.sales_channel_id
 				LEFT JOIN insight.shopee_ads_sync sas
 				  ON sas.merchant_id = ca.merchant_id AND sas.channel_account_id = ca.id
 				WHERE ca.merchant_id = $1 AND UPPER(sc.code) = 'SHOPEE'
@@ -177,8 +177,8 @@ func (a *ShopeeAdsAdapter) SyncRegistry(ctx context.Context, merchantID string) 
 						pv.product_id,
 						cpm.variant_id,
 						COALESCE(NULLIF(pv.sku, ''), cpm.internal_sku) AS sku
-					FROM sentrix.channel_product_mappings cpm
-					JOIN sentrix.product_variants pv ON pv.id = cpm.variant_id AND pv.merchant_id = cpm.merchant_id
+					FROM inventory.channel_product_mappings cpm
+					JOIN inventory.product_variants pv ON pv.id = cpm.variant_id AND pv.merchant_id = cpm.merchant_id
 					WHERE cpm.merchant_id = $1
 					  AND cpm.external_product_id IS NOT NULL
 					  AND cpm.external_product_id <> ''
@@ -218,7 +218,7 @@ func (a *ShopeeAdsAdapter) SyncRegistry(ctx context.Context, merchantID string) 
 					COALESCE(c.updated_at, now()),
 					now()
 				FROM insight.shopee_ads_campaigns c
-				JOIN sentrix.channel_accounts ca ON ca.id = c.channel_account_id AND ca.merchant_id = c.merchant_id
+				JOIN inventory.channel_accounts ca ON ca.id = c.channel_account_id AND ca.merchant_id = c.merchant_id
 				LEFT JOIN growth.ads_accounts aa ON aa.channel_account_id = c.channel_account_id AND aa.merchant_id = c.merchant_id
 				LEFT JOIN camp_spend cs
 				  ON cs.merchant_id = c.merchant_id
@@ -227,11 +227,11 @@ func (a *ShopeeAdsAdapter) SyncRegistry(ctx context.Context, merchantID string) 
 				LEFT JOIN exact_map em
 				  ON em.channel_account_id = c.channel_account_id
 				 AND em.external_product_id = (c.item_ids[1])::text
-				LEFT JOIN sentrix.channel_products cp
+				LEFT JOIN inventory.channel_products cp
 				  ON cp.merchant_id = c.merchant_id
 				 AND cp.channel_account_id = c.channel_account_id
 				 AND cp.external_product_id = (c.item_ids[1])::text
-				LEFT JOIN sentrix.products p
+				LEFT JOIN inventory.products p
 				  ON p.id = COALESCE(em.product_id, cp.master_product_id) AND p.merchant_id = c.merchant_id
 				WHERE c.merchant_id = $1
 				ON CONFLICT (merchant_id, channel_account_id, external_campaign_id) DO UPDATE SET
@@ -326,15 +326,15 @@ func (m *Module) BuildUnifiedContexts(ctx context.Context, merchantID, storeFilt
 			c.mapping_status,
 			COALESCE(
 				NULLIF(pv.selling_price, 0),
-				(SELECT MAX(pv2.selling_price) FROM sentrix.product_variants pv2 WHERE pv2.merchant_id = c.merchant_id AND pv2.product_id = c.product_id),
+				(SELECT MAX(pv2.selling_price) FROM inventory.product_variants pv2 WHERE pv2.merchant_id = c.merchant_id AND pv2.product_id = c.product_id),
 				0
 			)::float8 AS catalog_price,
 			COALESCE(p.name, '') AS master_product_name
 		FROM growth.ads_campaigns c
-		LEFT JOIN sentrix.seller_stores ss ON ss.id = c.seller_store_id AND ss.seller_id = c.merchant_id
+		LEFT JOIN inventory.seller_stores ss ON ss.id = c.seller_store_id AND ss.seller_id = c.merchant_id
 		LEFT JOIN growth.ads_accounts aa ON aa.id = c.ads_account_id
-		LEFT JOIN sentrix.products p ON p.id = c.product_id AND p.merchant_id = c.merchant_id
-		LEFT JOIN sentrix.product_variants pv ON pv.id = c.primary_variant_id AND pv.merchant_id = c.merchant_id
+		LEFT JOIN inventory.products p ON p.id = c.product_id AND p.merchant_id = c.merchant_id
+		LEFT JOIN inventory.product_variants pv ON pv.id = c.primary_variant_id AND pv.merchant_id = c.merchant_id
 		WHERE c.merchant_id = $1
 		  AND ($2 = '' OR c.seller_store_id = NULLIF($2, '')::uuid)
 		ORDER BY c.status = 'ongoing' DESC, c.daily_budget DESC, c.external_campaign_id ASC`,
@@ -645,7 +645,7 @@ func (m *Module) resolveStoreUUID(ctx context.Context, merchantID, storeRef stri
 	var id string
 	err := m.pool.QueryRow(ctx, `
 		SELECT id::text
-		FROM sentrix.seller_stores
+		FROM inventory.seller_stores
 		WHERE seller_id = $1
 		  AND (id::text = $2 OR lower(store_code) = lower($2))
 		LIMIT 1`, merchantID, ref).Scan(&id)

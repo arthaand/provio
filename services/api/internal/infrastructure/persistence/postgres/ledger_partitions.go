@@ -9,11 +9,11 @@ import (
 )
 
 const partitionInventoryLedgerSQL = `
-CREATE OR REPLACE FUNCTION sentrix.inventory_ledger_global_uniqueness() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION inventory.inventory_ledger_global_uniqueness() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     PERFORM pg_advisory_xact_lock(hashtextextended(NEW.merchant_id::text || '|idem|' || NEW.idempotency_key, 0));
     IF EXISTS (
-        SELECT 1 FROM sentrix.inventory_ledger
+        SELECT 1 FROM inventory.inventory_ledger
         WHERE merchant_id = NEW.merchant_id
           AND idempotency_key = NEW.idempotency_key
     ) THEN
@@ -23,11 +23,11 @@ BEGIN
 
     IF NEW.reverses_entry_id IS NOT NULL THEN
         PERFORM pg_advisory_xact_lock(hashtextextended(NEW.reverses_entry_id::text, 1));
-        IF NOT EXISTS (SELECT 1 FROM sentrix.inventory_ledger WHERE id = NEW.reverses_entry_id) THEN
+        IF NOT EXISTS (SELECT 1 FROM inventory.inventory_ledger WHERE id = NEW.reverses_entry_id) THEN
             RAISE EXCEPTION 'insert or update on table "inventory_ledger" violates foreign key constraint "inventory_ledger_reverses_entry_id_fkey"'
                 USING ERRCODE = 'foreign_key_violation', CONSTRAINT = 'inventory_ledger_reverses_entry_id_fkey';
         END IF;
-        IF EXISTS (SELECT 1 FROM sentrix.inventory_ledger WHERE reverses_entry_id = NEW.reverses_entry_id) THEN
+        IF EXISTS (SELECT 1 FROM inventory.inventory_ledger WHERE reverses_entry_id = NEW.reverses_entry_id) THEN
             RAISE EXCEPTION 'duplicate key value violates unique constraint "inventory_ledger_reversal_uq"'
                 USING ERRCODE = 'unique_violation', CONSTRAINT = 'inventory_ledger_reversal_uq';
         END IF;
@@ -39,7 +39,7 @@ BEGIN
             NEW.merchant_id::text || '|ord|' || NEW.reference_type || '|' || NEW.reference_id || '|' || NEW.variant_id::text || '|' || NEW.movement_type, 2
         ));
         IF EXISTS (
-            SELECT 1 FROM sentrix.inventory_ledger
+            SELECT 1 FROM inventory.inventory_ledger
             WHERE merchant_id = NEW.merchant_id
               AND reference_type = NEW.reference_type
               AND reference_id = NEW.reference_id
@@ -69,36 +69,36 @@ BEGIN
         FROM pg_partitioned_table pt
         JOIN pg_class c ON c.oid = pt.partrelid
         JOIN pg_namespace n ON n.oid = c.relnamespace
-        WHERE n.nspname = 'sentrix' AND c.relname = 'inventory_ledger'
+        WHERE n.nspname = 'inventory' AND c.relname = 'inventory_ledger'
     ) INTO is_partitioned;
 
     IF NOT is_partitioned THEN
-        ALTER TABLE sentrix.inventory_ledger ADD COLUMN IF NOT EXISTS seller_store_id uuid;
+        ALTER TABLE inventory.inventory_ledger ADD COLUMN IF NOT EXISTS seller_store_id uuid;
 
         FOR fk_rec IN
             SELECT conrelid::regclass::text AS tbl_name, conname
             FROM pg_constraint
-            WHERE confrelid = to_regclass('sentrix.inventory_ledger') AND contype = 'f'
+            WHERE confrelid = to_regclass('inventory.inventory_ledger') AND contype = 'f'
         LOOP
             EXECUTE format('ALTER TABLE %s DROP CONSTRAINT IF EXISTS %I', fk_rec.tbl_name, fk_rec.conname);
         END LOOP;
 
-        DROP TRIGGER IF EXISTS inventory_ledger_no_update_delete ON sentrix.inventory_ledger;
-        DROP TRIGGER IF EXISTS inventory_ledger_no_truncate ON sentrix.inventory_ledger;
-        DROP TRIGGER IF EXISTS inventory_ledger_global_uniqueness_trg ON sentrix.inventory_ledger;
+        DROP TRIGGER IF EXISTS inventory_ledger_no_update_delete ON inventory.inventory_ledger;
+        DROP TRIGGER IF EXISTS inventory_ledger_no_truncate ON inventory.inventory_ledger;
+        DROP TRIGGER IF EXISTS inventory_ledger_global_uniqueness_trg ON inventory.inventory_ledger;
 
-        ALTER TABLE sentrix.inventory_ledger RENAME TO inventory_ledger_legacy;
-        ALTER TABLE sentrix.inventory_ledger_legacy RENAME CONSTRAINT inventory_ledger_pkey TO inventory_ledger_legacy_pkey;
-        ALTER TABLE sentrix.inventory_ledger_legacy DROP CONSTRAINT IF EXISTS inventory_ledger_idempotency_uq;
-        ALTER TABLE sentrix.inventory_ledger_legacy DROP CONSTRAINT IF EXISTS inventory_ledger_warehouse_fk;
-        ALTER TABLE sentrix.inventory_ledger_legacy DROP CONSTRAINT IF EXISTS inventory_ledger_variant_fk;
-        DROP INDEX IF EXISTS sentrix.inventory_ledger_variant_idx;
-        DROP INDEX IF EXISTS sentrix.inventory_ledger_reference_idx;
-        DROP INDEX IF EXISTS sentrix.inventory_ledger_merchant_time_idx;
-        DROP INDEX IF EXISTS sentrix.inventory_ledger_reversal_uq;
-        DROP INDEX IF EXISTS sentrix.inventory_ledger_order_deduct_uq;
+        ALTER TABLE inventory.inventory_ledger RENAME TO inventory_ledger_legacy;
+        ALTER TABLE inventory.inventory_ledger_legacy RENAME CONSTRAINT inventory_ledger_pkey TO inventory_ledger_legacy_pkey;
+        ALTER TABLE inventory.inventory_ledger_legacy DROP CONSTRAINT IF EXISTS inventory_ledger_idempotency_uq;
+        ALTER TABLE inventory.inventory_ledger_legacy DROP CONSTRAINT IF EXISTS inventory_ledger_warehouse_fk;
+        ALTER TABLE inventory.inventory_ledger_legacy DROP CONSTRAINT IF EXISTS inventory_ledger_variant_fk;
+        DROP INDEX IF EXISTS inventory.inventory_ledger_variant_idx;
+        DROP INDEX IF EXISTS inventory.inventory_ledger_reference_idx;
+        DROP INDEX IF EXISTS inventory.inventory_ledger_merchant_time_idx;
+        DROP INDEX IF EXISTS inventory.inventory_ledger_reversal_uq;
+        DROP INDEX IF EXISTS inventory.inventory_ledger_order_deduct_uq;
 
-        CREATE TABLE sentrix.inventory_ledger (
+        CREATE TABLE inventory.inventory_ledger (
             id                 uuid         NOT NULL,
             merchant_id        uuid         NOT NULL,
             warehouse_id       uuid         NOT NULL,
@@ -128,9 +128,9 @@ BEGIN
             seller_store_id    uuid,
             PRIMARY KEY (id, created_at),
             CONSTRAINT inventory_ledger_warehouse_fk
-                FOREIGN KEY (warehouse_id, merchant_id) REFERENCES sentrix.warehouses (id, merchant_id) ON DELETE CASCADE,
+                FOREIGN KEY (warehouse_id, merchant_id) REFERENCES inventory.warehouses (id, merchant_id) ON DELETE CASCADE,
             CONSTRAINT inventory_ledger_variant_fk
-                FOREIGN KEY (variant_id, merchant_id) REFERENCES sentrix.product_variants (id, merchant_id) ON DELETE CASCADE
+                FOREIGN KEY (variant_id, merchant_id) REFERENCES inventory.product_variants (id, merchant_id) ON DELETE CASCADE
         ) PARTITION BY RANGE (created_at);
 
         FOR i IN -12..6 LOOP
@@ -138,14 +138,14 @@ BEGIN
             m_end   := m_start + interval '1 month';
             part_name := 'inventory_ledger_' || to_char(m_start AT TIME ZONE 'UTC', 'YYYY_MM');
             EXECUTE format(
-                'CREATE TABLE IF NOT EXISTS sentrix.%I PARTITION OF sentrix.inventory_ledger FOR VALUES FROM (%L) TO (%L)',
+                'CREATE TABLE IF NOT EXISTS inventory.%I PARTITION OF inventory.inventory_ledger FOR VALUES FROM (%L) TO (%L)',
                 part_name, m_start, m_end
             );
         END LOOP;
 
-        CREATE TABLE IF NOT EXISTS sentrix.inventory_ledger_default PARTITION OF sentrix.inventory_ledger DEFAULT;
+        CREATE TABLE IF NOT EXISTS inventory.inventory_ledger_default PARTITION OF inventory.inventory_ledger DEFAULT;
 
-        INSERT INTO sentrix.inventory_ledger (
+        INSERT INTO inventory.inventory_ledger (
             id, merchant_id, warehouse_id, variant_id, movement_type, quantity,
             on_hand_delta, reserved_delta, damaged_delta, incoming_delta,
             on_hand_after, reserved_after, damaged_after,
@@ -158,38 +158,38 @@ BEGIN
             on_hand_after, reserved_after, damaged_after,
             reference_type, reference_id, idempotency_key, actor_type, actor_id, reason,
             reverses_entry_id, correlation_id, created_at, seller_store_id
-        FROM sentrix.inventory_ledger_legacy
+        FROM inventory.inventory_ledger_legacy
         ORDER BY created_at ASC, id ASC;
 
-        DROP TABLE sentrix.inventory_ledger_legacy;
+        DROP TABLE inventory.inventory_ledger_legacy;
     END IF;
 END
 $$;
 
-CREATE INDEX IF NOT EXISTS inventory_ledger_id_idx ON sentrix.inventory_ledger (id);
-CREATE INDEX IF NOT EXISTS inventory_ledger_idem_lookup_idx ON sentrix.inventory_ledger (merchant_id, idempotency_key);
-CREATE INDEX IF NOT EXISTS inventory_ledger_reversal_lookup_idx ON sentrix.inventory_ledger (reverses_entry_id) WHERE reverses_entry_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS inventory_ledger_id_idx ON inventory.inventory_ledger (id);
+CREATE INDEX IF NOT EXISTS inventory_ledger_idem_lookup_idx ON inventory.inventory_ledger (merchant_id, idempotency_key);
+CREATE INDEX IF NOT EXISTS inventory_ledger_reversal_lookup_idx ON inventory.inventory_ledger (reverses_entry_id) WHERE reverses_entry_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS inventory_ledger_order_deduct_lookup_idx
-    ON sentrix.inventory_ledger (merchant_id, reference_type, reference_id, variant_id, movement_type)
+    ON inventory.inventory_ledger (merchant_id, reference_type, reference_id, variant_id, movement_type)
     WHERE movement_type IN ('SALES_RESERVATION', 'SALES_COMMIT');
-CREATE INDEX IF NOT EXISTS inventory_ledger_variant_idx ON sentrix.inventory_ledger (merchant_id, variant_id, created_at DESC);
-CREATE INDEX IF NOT EXISTS inventory_ledger_reference_idx ON sentrix.inventory_ledger (merchant_id, reference_type, reference_id);
-CREATE INDEX IF NOT EXISTS inventory_ledger_merchant_time_idx ON sentrix.inventory_ledger (merchant_id, created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS inventory_ledger_variant_idx ON inventory.inventory_ledger (merchant_id, variant_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS inventory_ledger_reference_idx ON inventory.inventory_ledger (merchant_id, reference_type, reference_id);
+CREATE INDEX IF NOT EXISTS inventory_ledger_merchant_time_idx ON inventory.inventory_ledger (merchant_id, created_at DESC, id DESC);
 
-DROP TRIGGER IF EXISTS inventory_ledger_global_uniqueness_trg ON sentrix.inventory_ledger;
+DROP TRIGGER IF EXISTS inventory_ledger_global_uniqueness_trg ON inventory.inventory_ledger;
 CREATE TRIGGER inventory_ledger_global_uniqueness_trg
-    BEFORE INSERT ON sentrix.inventory_ledger
-    FOR EACH ROW EXECUTE FUNCTION sentrix.inventory_ledger_global_uniqueness();
+    BEFORE INSERT ON inventory.inventory_ledger
+    FOR EACH ROW EXECUTE FUNCTION inventory.inventory_ledger_global_uniqueness();
 
-DROP TRIGGER IF EXISTS inventory_ledger_no_update_delete ON sentrix.inventory_ledger;
+DROP TRIGGER IF EXISTS inventory_ledger_no_update_delete ON inventory.inventory_ledger;
 CREATE TRIGGER inventory_ledger_no_update_delete
-    BEFORE UPDATE OR DELETE ON sentrix.inventory_ledger
-    FOR EACH ROW EXECUTE FUNCTION sentrix.inventory_ledger_append_only();
+    BEFORE UPDATE OR DELETE ON inventory.inventory_ledger
+    FOR EACH ROW EXECUTE FUNCTION inventory.inventory_ledger_append_only();
 
-DROP TRIGGER IF EXISTS inventory_ledger_no_truncate ON sentrix.inventory_ledger;
+DROP TRIGGER IF EXISTS inventory_ledger_no_truncate ON inventory.inventory_ledger;
 CREATE TRIGGER inventory_ledger_no_truncate
-    BEFORE TRUNCATE ON sentrix.inventory_ledger
-    FOR EACH STATEMENT EXECUTE FUNCTION sentrix.inventory_ledger_append_only();
+    BEFORE TRUNCATE ON inventory.inventory_ledger
+    FOR EACH STATEMENT EXECUTE FUNCTION inventory.inventory_ledger_append_only();
 `
 
 // EnsureInventoryLedgerPartitions ensures inventory_ledger is monthly RANGE-partitioned
@@ -208,20 +208,20 @@ func EnsureInventoryLedgerPartitions(ctx context.Context, pool *pgxpool.Pool) (i
 		// Check if child table already exists before CREATE TABLE ... PARTITION OF
 		// (avoids error if default partition happens to contain rows for a historical month).
 		var exists bool
-		_ = pool.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, "sentrix."+partName).Scan(&exists)
+		_ = pool.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, "inventory."+partName).Scan(&exists)
 		if exists {
 			continue
 		}
 		var defaultConflict bool
 		_ = pool.QueryRow(ctx,
-			`SELECT EXISTS (SELECT 1 FROM sentrix.inventory_ledger_default WHERE created_at >= $1 AND created_at < $2 LIMIT 1)`,
+			`SELECT EXISTS (SELECT 1 FROM inventory.inventory_ledger_default WHERE created_at >= $1 AND created_at < $2 LIMIT 1)`,
 			mStart, mEnd,
 		).Scan(&defaultConflict)
 		if defaultConflict {
 			continue
 		}
 		stmt := fmt.Sprintf(
-			`CREATE TABLE IF NOT EXISTS sentrix.%s PARTITION OF sentrix.inventory_ledger FOR VALUES FROM ('%s') TO ('%s')`,
+			`CREATE TABLE IF NOT EXISTS inventory.%s PARTITION OF inventory.inventory_ledger FOR VALUES FROM ('%s') TO ('%s')`,
 			partName, mStart.Format(time.RFC3339), mEnd.Format(time.RFC3339),
 		)
 		if _, err := pool.Exec(ctx, stmt); err != nil {
@@ -235,6 +235,6 @@ func EnsureInventoryLedgerPartitions(ctx context.Context, pool *pgxpool.Pool) (i
 		FROM pg_inherits i
 		JOIN pg_class parent ON parent.oid = i.inhparent
 		JOIN pg_namespace pn ON pn.oid = parent.relnamespace
-		WHERE pn.nspname = 'sentrix' AND parent.relname = 'inventory_ledger'`).Scan(&partCount)
+		WHERE pn.nspname = 'inventory' AND parent.relname = 'inventory_ledger'`).Scan(&partCount)
 	return partCount, nil
 }

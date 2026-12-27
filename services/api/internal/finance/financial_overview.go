@@ -12,9 +12,16 @@ import (
 )
 
 const (
-	financialOverviewSoftTTL  = 2 * time.Minute
-	financialOverviewCacheTTL = 60 * time.Minute
+	financialOverviewSoftTTL      = 2 * time.Minute
+	financialOverviewTodaySoftTTL = 20 * time.Second
+	financialOverviewCacheTTL     = 60 * time.Minute
 )
+
+type FinancialOverviewOpts struct {
+	ForceRefresh      bool
+	Lite              bool // Skips 6-month cash trend & 50 recent activities unused by /dashboard
+	IncludeDashExtras bool // Attaches YesterdayNetProfit & Trailing7dPerformance in one response
+}
 
 var execOverviewRevalidating sync.Map
 
@@ -160,6 +167,10 @@ type FinancialOverviewResponse struct {
 	RecentActivities []RecentFinancialActivity `json:"recent_activities"`
 	SummaryBreakdown *SummaryBreakdown         `json:"summary_breakdown,omitempty"`
 
+	// Optional combined fields for Executive Dashboard (/dashboard) to eliminate 2 extra round-trips
+	YesterdayNetProfit    *float64            `json:"yesterday_net_profit,omitempty"`
+	Trailing7dPerformance []DailyFinancePoint `json:"trailing_7d_performance,omitempty"`
+
 	CacheHit bool   `json:"cache_hit"`
 	CachedAt string `json:"cached_at,omitempty"`
 }
@@ -226,6 +237,10 @@ func makeTrend(curr, prev float64, higherIsBetter bool) MetricWithTrend {
 }
 
 func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, toStr string, forceRefresh bool) (*FinancialOverviewResponse, error) {
+	return m.GetFinancialOverviewOpts(ctx, sc, fromStr, toStr, FinancialOverviewOpts{ForceRefresh: forceRefresh})
+}
+
+func (m *Module) GetFinancialOverviewOpts(ctx context.Context, sc Scope, fromStr, toStr string, opts FinancialOverviewOpts) (*FinancialOverviewResponse, error) {
 	if sc.MerchantID == "" {
 		return nil, fmt.Errorf("%w: merchant_id diperlukan", ErrInvalidInput)
 	}
@@ -238,10 +253,20 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 	prevFromStr := prevFrom.Format("2006-01-02")
 	prevToStr := prevTo.Format("2006-01-02")
 
+	wib := time.FixedZone("WIB", 7*3600)
+	nowWIB := time.Now().In(wib)
+	todayWIBStr := nowWIB.Format("2006-01-02")
+	yesterdayWIBStr := nowWIB.AddDate(0, 0, -1).Format("2006-01-02")
+	from7WIBStr := nowWIB.AddDate(0, 0, -6).Format("2006-01-02")
+
 	filterStores, storeUUIDs := effectiveStoreUUIDs(ctx, m, sc)
 	storeUUID := ""
 	if sc.StoreID != "" {
 		storeUUID = m.ResolveStoreUUID(ctx, sc.MerchantID, sc.StoreID)
+	}
+	var storeUUIDParam *string
+	if storeUUID != "" {
+		storeUUIDParam = &storeUUID
 	}
 	stKey := storeUUID
 	if stKey == "" {
@@ -257,14 +282,24 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 			stKey = "ALL"
 		}
 	}
-	cacheKey := fmt.Sprintf("provio:finance:exec-overview:v3:%s:%s:%s:%s", sc.MerchantID, stKey, from, to)
-	if !forceRefresh && m.cache != nil {
+	cacheSegment := "v4"
+	if opts.Lite && opts.IncludeDashExtras {
+		cacheSegment = "v4-dash"
+	} else if opts.Lite {
+		cacheSegment = "v4-lite"
+	}
+	cacheKey := fmt.Sprintf("provio:finance:exec-overview:%s:%s:%s:%s:%s", cacheSegment, sc.MerchantID, stKey, from, to)
+	softTTL := financialOverviewSoftTTL
+	if to >= todayWIBStr {
+		softTTL = financialOverviewTodaySoftTTL
+	}
+	if !opts.ForceRefresh && m.cache != nil {
 		if raw, ok, err := m.cache.Get(ctx, cacheKey); err == nil && ok && len(raw) > 0 {
 			var cached FinancialOverviewResponse
 			if err := json.Unmarshal(raw, &cached); err == nil {
 				cached.CacheHit = true
-				if cachedAt, err := time.Parse(time.RFC3339, cached.CachedAt); err != nil || time.Since(cachedAt) >= financialOverviewSoftTTL {
-					m.revalidateFinancialOverviewAsync(cacheKey, sc, from, to)
+				if cachedAt, err := time.Parse(time.RFC3339, cached.CachedAt); err != nil || time.Since(cachedAt) >= softTTL {
+					m.revalidateFinancialOverviewAsync(cacheKey, sc, from, to, opts)
 				}
 				return &cached, nil
 			}
@@ -279,6 +314,9 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 		currErr error
 		prevPL  FinanceOverview
 
+		extraYesterdayProfit *float64
+		extraTrailing7d      []DailyFinancePoint
+
 		// Assets lightweight aggregates
 		manualCurAssets, fixedAssets, intangibleAssets, invValue float64
 
@@ -288,9 +326,9 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 
 		// Cash Flow lightweight aggregates
 		totalCashBank, reservedCash, manualBal, walletBal float64
-		cashInflow, cashOutflow, opCF, invCF, finCF                float64
-		cashMonthlyTrend                                           []CashFlowTrendPoint
-		recentActivities                                           []RecentFinancialActivity
+		cashInflow, cashOutflow, opCF, invCF, finCF       float64
+		cashMonthlyTrend                                  []CashFlowTrendPoint
+		recentActivities                                  []RecentFinancialActivity
 
 		// Retained earnings
 		retainedEarnings float64
@@ -316,7 +354,29 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 		prevPL, _ = m.getOverviewSlim(ctx, sc, prevFromStr, prevToStr)
 	}()
 
-	// 3. Assets + Inventory Valuation (lightweight SQL aggregates only)
+	// 2b. Optional Dashboard extras (trailing 7-day trend on Today view, or Yesterday P&L on non-Today view)
+	if opts.IncludeDashExtras {
+		if from == todayWIBStr && to == todayWIBStr {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				if t7, err := m.getOverviewSlim(ctx, sc, from7WIBStr, todayWIBStr); err == nil {
+					extraTrailing7d = t7.DailyTrend
+				}
+			}()
+		} else if !(from == yesterdayWIBStr && to == yesterdayWIBStr) && !(prevFromStr == yesterdayWIBStr && prevToStr == yesterdayWIBStr) {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				if yPL, err := m.getOverviewSlim(ctx, sc, yesterdayWIBStr, yesterdayWIBStr); err == nil {
+					v := yPL.NetOperatingProfit
+					extraYesterdayProfit = &v
+				}
+			}()
+		}
+	}
+
+	// 3. Assets + Inventory Valuation (pre-aggregated Hash Join, ~128x faster than 10k LATERAL loops)
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
@@ -328,41 +388,57 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 			FROM finance.assets
 			WHERE merchant_id = $1::uuid
 			  AND status <> 'DISPOSED'
-			  AND ($2 = '' OR seller_store_id::text = $2)
-		`, sc.MerchantID, storeUUID).Scan(&manualCurAssets, &fixedAssets, &intangibleAssets)
+			  AND ($2::uuid IS NULL OR seller_store_id = $2::uuid)
+		`, sc.MerchantID, storeUUIDParam).Scan(&manualCurAssets, &fixedAssets, &intangibleAssets)
 
 		_ = m.pool.QueryRow(ctx, `
 			WITH stock AS (
 				SELECT ib.variant_id, SUM(GREATEST(0, ib.on_hand) + GREATEST(0, ib.incoming))::float8 AS qty
-				FROM sentrix.inventory_balances ib
+				FROM inventory.inventory_balances ib
 				WHERE ib.merchant_id = $1::uuid
-				  AND ($2 = '' OR ib.seller_store_id IS NULL OR ib.seller_store_id::text = $2)
+				  AND (ib.on_hand > 0 OR ib.incoming > 0)
+				  AND ($2::uuid IS NULL OR ib.seller_store_id IS NULL OR ib.seller_store_id = $2::uuid)
 				GROUP BY ib.variant_id
+				HAVING SUM(GREATEST(0, ib.on_hand) + GREATEST(0, ib.incoming)) > 0
+			),
+			allowed_variants AS (
+				SELECT m.master_variant_id AS vid
+				FROM inventory.channel_sku_mappings m
+				JOIN inventory.channel_accounts ca ON ca.id = m.channel_account_id AND ca.merchant_id = m.merchant_id
+				WHERE $2::uuid IS NOT NULL AND m.merchant_id = $1::uuid AND m.master_variant_id IS NOT NULL AND ca.seller_store_id = $2::uuid
+				UNION
+				SELECT pv2.id AS vid
+				FROM inventory.channel_sku_mappings m
+				JOIN inventory.channel_accounts ca ON ca.id = m.channel_account_id AND ca.merchant_id = m.merchant_id
+				JOIN inventory.product_variants pv2 ON pv2.merchant_id = m.merchant_id AND pv2.product_id = m.master_product_id
+				WHERE $2::uuid IS NOT NULL AND m.merchant_id = $1::uuid AND m.master_variant_id IS NULL AND m.master_product_id IS NOT NULL AND ca.seller_store_id = $2::uuid
+			),
+			po_latest AS (
+				SELECT DISTINCT ON (variant_id) variant_id, unit_cost
+				FROM procure.purchase_order_items
+				WHERE merchant_id = $1::uuid AND unit_cost > 0
+				ORDER BY variant_id, created_at DESC
+			),
+			pc_by_var AS (
+				SELECT DISTINCT ON (variant_id) variant_id, cogs
+				FROM insight.product_cost
+				WHERE merchant_id = $1::uuid AND variant_id IS NOT NULL AND cogs > 0
+				ORDER BY variant_id
+			),
+			pc_by_sku AS (
+				SELECT DISTINCT ON (variation_sku) variation_sku, cogs
+				FROM insight.product_cost
+				WHERE merchant_id = $1::uuid AND variation_sku <> '' AND cogs > 0
+				ORDER BY variation_sku
 			)
-			SELECT COALESCE(SUM(st.qty * COALESCE(NULLIF(pv.cost_price, 0), po_cost.unit_cost, pc.cogs, 0)), 0)
+			SELECT COALESCE(SUM(st.qty * COALESCE(NULLIF(pv.cost_price, 0), po.unit_cost, pcv.cogs, pcs.cogs, 0)), 0)
 			FROM stock st
-			JOIN sentrix.product_variants pv ON pv.id = st.variant_id AND pv.merchant_id = $1::uuid
-			LEFT JOIN LATERAL (
-				SELECT poi.unit_cost FROM procure.purchase_order_items poi
-				WHERE poi.merchant_id = $1::uuid AND poi.variant_id = pv.id AND poi.unit_cost > 0
-				ORDER BY poi.created_at DESC LIMIT 1
-			) po_cost ON COALESCE(pv.cost_price, 0) = 0
-			LEFT JOIN LATERAL (
-				SELECT pc_row.cogs FROM insight.product_cost pc_row
-				WHERE pc_row.merchant_id = $1::uuid AND (pc_row.variant_id = pv.id OR pc_row.variation_sku = pv.sku) AND pc_row.cogs > 0
-				LIMIT 1
-			) pc ON COALESCE(pv.cost_price, 0) = 0 AND po_cost.unit_cost IS NULL
-			WHERE ($2 = '' OR pv.id IN (
-				SELECT m.master_variant_id FROM sentrix.channel_sku_mappings m
-				JOIN sentrix.channel_accounts ca ON ca.id = m.channel_account_id AND ca.merchant_id = m.merchant_id
-				WHERE m.merchant_id = $1::uuid AND m.master_variant_id IS NOT NULL AND ca.seller_store_id::text = $2
-				UNION ALL
-				SELECT pv2.id FROM sentrix.channel_sku_mappings m
-				JOIN sentrix.channel_accounts ca ON ca.id = m.channel_account_id AND ca.merchant_id = m.merchant_id
-				JOIN sentrix.product_variants pv2 ON pv2.merchant_id = m.merchant_id AND pv2.product_id = m.master_product_id
-				WHERE m.merchant_id = $1::uuid AND m.master_variant_id IS NULL AND m.master_product_id IS NOT NULL AND ca.seller_store_id::text = $2
-			))
-		`, sc.MerchantID, storeUUID).Scan(&invValue)
+			JOIN inventory.product_variants pv ON pv.id = st.variant_id AND pv.merchant_id = $1::uuid
+			LEFT JOIN po_latest po ON COALESCE(pv.cost_price, 0) = 0 AND po.variant_id = pv.id
+			LEFT JOIN pc_by_var pcv ON COALESCE(pv.cost_price, 0) = 0 AND po.unit_cost IS NULL AND pcv.variant_id = pv.id
+			LEFT JOIN pc_by_sku pcs ON COALESCE(pv.cost_price, 0) = 0 AND po.unit_cost IS NULL AND pcv.cogs IS NULL AND pcs.variation_sku = pv.sku
+			WHERE ($2::uuid IS NULL OR pv.id IN (SELECT vid FROM allowed_variants))
+		`, sc.MerchantID, storeUUIDParam).Scan(&invValue)
 	}()
 
 	// 4. Liabilities Summary + Ongoing Purchase Orders (anti-duplication by po_number)
@@ -378,8 +454,8 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 			FROM finance.liabilities
 			WHERE merchant_id = $1::uuid
 			  AND status NOT IN ('PAID', 'CANCELLED')
-			  AND ($2 = '' OR seller_store_id::text = $2)
-		`, sc.MerchantID, storeUUID).Scan(&curLiab, &nonCurLiab, &overdueLiab, &overdueCnt)
+			  AND ($2::uuid IS NULL OR seller_store_id = $2::uuid)
+		`, sc.MerchantID, storeUUIDParam).Scan(&curLiab, &nonCurLiab, &overdueLiab, &overdueCnt)
 
 		var poOverdue float64
 		var poOverdueCnt int
@@ -416,11 +492,11 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 			FROM finance.profit_allocation_ledger
 			WHERE merchant_id = $1::uuid
 			  AND category_code = 'RETAINED_EARNINGS'
-			  AND ($2 = '' OR seller_store_id::text = $2)
-		`, sc.MerchantID, storeUUID).Scan(&retainedEarnings)
+			  AND ($2::uuid IS NULL OR seller_store_id = $2::uuid)
+		`, sc.MerchantID, storeUUIDParam).Scan(&retainedEarnings)
 	}()
 
-	// 6. Cash Position, 6-Month Cash Trend & Recent 40 Activities (lightweight SQL, no GetOverview re-call)
+	// 6. Cash Position (always needed for Health Score) + 6-Month Cash Trend (skipped in Lite mode)
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
@@ -428,46 +504,51 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 			SELECT COALESCE(SUM(current_balance), 0), COALESCE(SUM(reserved_balance), 0)
 			FROM finance.cash_accounts
 			WHERE merchant_id = $1::uuid AND is_active = true
-			  AND ($2 = '' OR seller_store_id::text = $2)
-		`, sc.MerchantID, storeUUID).Scan(&manualBal, &reservedCash)
+			  AND ($2::uuid IS NULL OR seller_store_id = $2::uuid)
+		`, sc.MerchantID, storeUUIDParam).Scan(&manualBal, &reservedCash)
 
 		_ = m.pool.QueryRow(ctx, `
 			SELECT COALESCE(SUM(last.balance_after), 0)
-			FROM sentrix.channel_accounts ca
+			FROM inventory.channel_accounts ca
 			JOIN LATERAL (
 				SELECT w.balance_after FROM finance.wallet_transactions w
 				WHERE w.channel_account_id = ca.id AND w.effective
 				ORDER BY w.occurred_at DESC, w.seq DESC LIMIT 1
 			) last ON true
 			WHERE ca.merchant_id = $1::uuid AND ca.connection_status = 'CONNECTED'
-			  AND ($2 = '' OR ca.seller_store_id::text = $2)
-		`, sc.MerchantID, storeUUID).Scan(&walletBal)
+			  AND ($2::uuid IS NULL OR ca.seller_store_id = $2::uuid)
+		`, sc.MerchantID, storeUUIDParam).Scan(&walletBal)
 		totalCashBank = math.Round(manualBal + walletBal)
 
+		if opts.Lite {
+			cashMonthlyTrend = []CashFlowTrendPoint{}
+			return
+		}
+
 		// 6-month trend + period cash flow from wallet_transactions & cash_transactions
-		now := time.Now()
-		sixMoAgo := now.AddDate(0, -5, 0).Format("2006-01") + "-01"
+		sixMoFirst := time.Date(nowWIB.Year(), nowWIB.Month(), 1, 0, 0, 0, 0, wib).AddDate(0, -5, 0)
+		sixMoAgo := sixMoFirst.Format("2006-01-02")
 		mMap := map[string]*CashFlowTrendPoint{}
 		for i := 5; i >= 0; i-- {
-			ym := now.AddDate(0, -i, 0).Format("2006-01")
+			ym := nowWIB.AddDate(0, -i, 0).Format("2006-01")
 			mMap[ym] = &CashFlowTrendPoint{Period: ym}
 		}
 
-		// Wallet inflows/outflows (excluding withdrawals)
+		// Wallet inflows/outflows (excluding withdrawals) — sargable timestamptz & native UUID
 		if wRows, err := m.pool.Query(ctx, `
 			SELECT
 				TO_CHAR((w.occurred_at AT TIME ZONE 'Asia/Jakarta')::date, 'YYYY-MM') AS ym,
 				COALESCE(SUM(w.amount) FILTER (WHERE w.amount > 0), 0)::float8 AS inf,
 				COALESCE(SUM(ABS(w.amount)) FILTER (WHERE w.amount < 0), 0)::float8 AS outf,
-				COALESCE(SUM(w.amount) FILTER (WHERE w.amount > 0 AND (w.occurred_at AT TIME ZONE 'Asia/Jakarta')::date BETWEEN $3::date AND $4::date), 0)::float8 AS p_inf,
-				COALESCE(SUM(ABS(w.amount)) FILTER (WHERE w.amount < 0 AND (w.occurred_at AT TIME ZONE 'Asia/Jakarta')::date BETWEEN $3::date AND $4::date), 0)::float8 AS p_outf
+				COALESCE(SUM(w.amount) FILTER (WHERE w.amount > 0 AND w.occurred_at >= $3 AND w.occurred_at < $4), 0)::float8 AS p_inf,
+				COALESCE(SUM(ABS(w.amount)) FILTER (WHERE w.amount < 0 AND w.occurred_at >= $3 AND w.occurred_at < $4), 0)::float8 AS p_outf
 			FROM finance.wallet_transactions w
-			JOIN sentrix.channel_accounts ca ON ca.id = w.channel_account_id
+			JOIN inventory.channel_accounts ca ON ca.id = w.channel_account_id
 			WHERE w.merchant_id = $1::uuid AND w.effective = true AND w.category <> 'WITHDRAWAL'
-			  AND (w.occurred_at AT TIME ZONE 'Asia/Jakarta')::date >= $2::date
-			  AND ($5 = '' OR ca.seller_store_id::text = $5)
+			  AND w.occurred_at >= $2
+			  AND ($5::uuid IS NULL OR ca.seller_store_id = $5::uuid)
 			GROUP BY 1
-		`, sc.MerchantID, sixMoAgo, from, to, storeUUID); err == nil {
+		`, sc.MerchantID, sixMoFirst, fromWIB, toExclWIB, storeUUIDParam); err == nil {
 			defer wRows.Close()
 			for wRows.Next() {
 				var ym string
@@ -495,9 +576,9 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 			WHERE merchant_id = $1::uuid AND status = 'POSTED'
 			  AND direction <> 'TRANSFER' AND activity_type <> 'INTERNAL_TRANSFER'
 			  AND tx_date >= $2::date
-			  AND ($5 = '' OR seller_store_id::text = $5)
+			  AND ($5::uuid IS NULL OR seller_store_id = $5::uuid)
 			GROUP BY 1, 2, 3
-		`, sc.MerchantID, sixMoAgo, from, to, storeUUID); err == nil {
+		`, sc.MerchantID, sixMoAgo, from, to, storeUUIDParam); err == nil {
 			defer cRows.Close()
 			for cRows.Next() {
 				var ym, dir, act string
@@ -530,9 +611,9 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 			FROM finance.expense_entries
 			WHERE merchant_id = $1::uuid AND status = 'POSTED'
 			  AND entry_date >= $2::date
-			  AND ($5 = '' OR seller_store_id::text = $5)
+			  AND ($5::uuid IS NULL OR seller_store_id = $5::uuid)
 			GROUP BY 1
-		`, sc.MerchantID, sixMoAgo, from, to, storeUUID); err == nil {
+		`, sc.MerchantID, sixMoAgo, from, to, storeUUIDParam); err == nil {
 			defer eRows.Close()
 			for eRows.Next() {
 				var ym string
@@ -561,9 +642,9 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 			JOIN finance.liabilities l ON l.id = p.liability_id
 			WHERE p.merchant_id = $1::uuid AND p.status = 'PAID'
 			  AND p.payment_date >= $2::date
-			  AND ($5 = '' OR l.seller_store_id::text = $5)
+			  AND ($5::uuid IS NULL OR l.seller_store_id = $5::uuid)
 			GROUP BY 1, 2
-		`, sc.MerchantID, sixMoAgo, from, to, storeUUID); err == nil {
+		`, sc.MerchantID, sixMoAgo, from, to, storeUUIDParam); err == nil {
 			defer lpRows.Close()
 			for lpRows.Next() {
 				var ym, lType string
@@ -589,9 +670,9 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 			       COALESCE(SUM(acquisition_cost) FILTER (WHERE acquisition_date BETWEEN $3::date AND $4::date), 0)::float8
 			FROM finance.assets
 			WHERE merchant_id = $1::uuid AND asset_class IN ('FIXED', 'INTANGIBLE') AND acquisition_cost > 0
-			  AND acquisition_date >= $2::date AND ($5 = '' OR seller_store_id::text = $5)
+			  AND acquisition_date >= $2::date AND ($5::uuid IS NULL OR seller_store_id = $5::uuid)
 			GROUP BY 1
-		`, sc.MerchantID, sixMoAgo, from, to, storeUUID); err == nil {
+		`, sc.MerchantID, sixMoAgo, from, to, storeUUIDParam); err == nil {
 			defer aRows.Close()
 			for aRows.Next() {
 				var ym string
@@ -611,9 +692,9 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 			FROM finance.asset_disposals d
 			JOIN finance.assets a ON a.id = d.asset_id
 			WHERE d.merchant_id = $1::uuid AND d.disposal_value > 0
-			  AND d.disposal_date >= $2::date AND ($5 = '' OR a.seller_store_id::text = $5)
+			  AND d.disposal_date >= $2::date AND ($5::uuid IS NULL OR a.seller_store_id = $5::uuid)
 			GROUP BY 1
-		`, sc.MerchantID, sixMoAgo, from, to, storeUUID); err == nil {
+		`, sc.MerchantID, sixMoAgo, from, to, storeUUIDParam); err == nil {
 			defer dRows.Close()
 			for dRows.Next() {
 				var ym string
@@ -682,7 +763,7 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 		runningPos := totalCashBank
 		cashMonthlyTrend = make([]CashFlowTrendPoint, 0, 6)
 		for i := 5; i >= 0; i-- {
-			ym := now.AddDate(0, -i, 0).Format("2006-01")
+			ym := nowWIB.AddDate(0, -i, 0).Format("2006-01")
 			pt := mMap[ym]
 			pt.Inflow = math.Round(pt.Inflow)
 			pt.Outflow = math.Round(pt.Outflow)
@@ -695,11 +776,13 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 		}
 	}()
 
-	// 7. Recent 50 activities (parallelized & bounded per source table)
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		if rRows, err := m.pool.Query(ctx, `
+	// 7. Recent 50 activities (parallelized & bounded per source table; skipped in Lite mode)
+	if !opts.Lite {
+		thirtyDaysAgoWIB := time.Date(nowWIB.Year(), nowWIB.Month(), nowWIB.Day(), 0, 0, 0, 0, wib).AddDate(0, 0, -30)
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if rRows, err := m.pool.Query(ctx, `
 			SELECT id, dt, descr, cat, typ, amt, acct, st FROM (
 				(SELECT tx_code AS id, TO_CHAR(tx_date, 'YYYY-MM-DD') AS dt,
 				        COALESCE(NULLIF(description, ''), NULLIF(counterparty, ''), category) AS descr,
@@ -707,7 +790,7 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 				        CASE WHEN direction = 'INFLOW' THEN 'INCOME' WHEN direction = 'TRANSFER' THEN 'TRANSFER' ELSE 'EXPENSE' END AS typ,
 				        amount::float8 AS amt, 'Cash Flow' AS acct, status AS st
 				 FROM finance.cash_transactions
-				 WHERE merchant_id = $1::uuid AND ($2 = '' OR seller_store_id::text = $2)
+				 WHERE merchant_id = $1::uuid AND ($2::uuid IS NULL OR seller_store_id = $2::uuid)
 				 ORDER BY tx_date DESC LIMIT 50)
 				UNION ALL
 				(SELECT e.entry_code AS id, TO_CHAR(e.entry_date, 'YYYY-MM-DD') AS dt,
@@ -715,7 +798,7 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 				        'EXPENSE' AS typ, e.amount::float8 AS amt, 'Expense Ledger' AS acct, e.status AS st
 				 FROM finance.expense_entries e
 				 LEFT JOIN finance.cost_categories cc ON cc.id = e.category_id
-				 WHERE e.merchant_id = $1::uuid AND e.status = 'POSTED' AND ($2 = '' OR e.seller_store_id::text = $2)
+				 WHERE e.merchant_id = $1::uuid AND e.status = 'POSTED' AND ($2::uuid IS NULL OR e.seller_store_id = $2::uuid)
 				 ORDER BY e.entry_date DESC LIMIT 50)
 				UNION ALL
 				(SELECT 'WLT-' || TO_CHAR((w.occurred_at AT TIME ZONE 'Asia/Jakarta')::date, 'YYYYMMDD') AS id,
@@ -725,10 +808,10 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 				        CASE WHEN w.category = 'WITHDRAWAL' THEN 'TRANSFER' WHEN SUM(w.amount) >= 0 THEN 'INCOME' ELSE 'EXPENSE' END AS typ,
 				        ABS(SUM(w.amount))::float8 AS amt, COALESCE(NULLIF(ca.store_name, ''), 'Shopee') || ' Wallet' AS acct, 'POSTED' AS st
 				 FROM finance.wallet_transactions w
-				 JOIN sentrix.channel_accounts ca ON ca.id = w.channel_account_id
+				 JOIN inventory.channel_accounts ca ON ca.id = w.channel_account_id
 				 WHERE w.merchant_id = $1::uuid AND w.effective = true
-				   AND (w.occurred_at AT TIME ZONE 'Asia/Jakarta')::date >= CURRENT_DATE - 30
-				   AND ($2 = '' OR ca.seller_store_id::text = $2)
+				   AND w.occurred_at >= $3
+				   AND ($2::uuid IS NULL OR ca.seller_store_id = $2::uuid)
 				 GROUP BY (w.occurred_at AT TIME ZONE 'Asia/Jakarta')::date, w.category, ca.store_name
 				 ORDER BY dt DESC LIMIT 50)
 				UNION ALL
@@ -737,14 +820,14 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 				        p.total_paid::float8 AS amt, COALESCE(NULLIF(p.bank_account, ''), 'Liability') AS acct, p.status AS st
 				 FROM finance.liability_payments p
 				 JOIN finance.liabilities l ON l.id = p.liability_id
-				 WHERE p.merchant_id = $1::uuid AND p.status = 'PAID' AND ($2 = '' OR l.seller_store_id::text = $2)
+				 WHERE p.merchant_id = $1::uuid AND p.status = 'PAID' AND ($2::uuid IS NULL OR l.seller_store_id = $2::uuid)
 				 ORDER BY p.payment_date DESC LIMIT 50)
 				UNION ALL
 				(SELECT asset_code AS id, TO_CHAR(acquisition_date, 'YYYY-MM-DD') AS dt,
 				        'Perolehan Aset: ' || name AS descr, category AS cat, 'ASSET' AS typ,
 				        acquisition_cost::float8 AS amt, 'Asset Management' AS acct, status AS st
 				 FROM finance.assets
-				 WHERE merchant_id = $1::uuid AND asset_class IN ('FIXED', 'INTANGIBLE') AND acquisition_cost > 0 AND ($2 = '' OR seller_store_id::text = $2)
+				 WHERE merchant_id = $1::uuid AND asset_class IN ('FIXED', 'INTANGIBLE') AND acquisition_cost > 0 AND ($2::uuid IS NULL OR seller_store_id = $2::uuid)
 				 ORDER BY acquisition_date DESC LIMIT 50)
 				UNION ALL
 				(SELECT 'DIV-' || TO_CHAR(COALESCE(paid_at, updated_at), 'YYYYMMDD') AS id,
@@ -770,17 +853,18 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 			) u
 			ORDER BY dt DESC
 			LIMIT 50
-		`, sc.MerchantID, storeUUID); err == nil {
-			defer rRows.Close()
-			for rRows.Next() {
-				var a RecentFinancialActivity
-				if err := rRows.Scan(&a.ID, &a.Date, &a.Description, &a.Category, &a.Type, &a.Amount, &a.Account, &a.Status); err == nil {
-					a.Amount = math.Round(a.Amount)
-					recentActivities = append(recentActivities, a)
+		`, sc.MerchantID, storeUUIDParam, thirtyDaysAgoWIB); err == nil {
+				defer rRows.Close()
+				for rRows.Next() {
+					var a RecentFinancialActivity
+					if err := rRows.Scan(&a.ID, &a.Date, &a.Description, &a.Category, &a.Type, &a.Amount, &a.Account, &a.Status); err == nil {
+						a.Amount = math.Round(a.Amount)
+						recentActivities = append(recentActivities, a)
+					}
 				}
 			}
-		}
-	}()
+		}()
+	}
 
 	if !filterStores || len(storeUUIDs) > 0 {
 		wg.Add(1)
@@ -791,7 +875,7 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 					COUNT(*) FILTER (WHERE o.order_status = 'CANCELLED')::int,
 					COUNT(*) FILTER (WHERE o.order_status = 'CANCELLED' AND (COALESCE(o.raw_payload->>'cod', '') = 'true' OR COALESCE(NULLIF(o.raw_payload->>'pay_time', ''), '0') <> '0'))::int,
 					COUNT(*) FILTER (WHERE o.order_status = 'UNPAID')::int
-				FROM sentrix.orders o
+				FROM inventory.orders o
 				WHERE o.merchant_id = $1::uuid
 				  AND o.order_status IN ('CANCELLED', 'UNPAID')
 				  AND o.order_date >= $2 AND o.order_date < $3
@@ -829,6 +913,20 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 	}
 	if resp.RecentActivities == nil {
 		resp.RecentActivities = []RecentFinancialActivity{}
+	}
+	if opts.IncludeDashExtras {
+		if from == yesterdayWIBStr && to == yesterdayWIBStr {
+			y := currPL.NetOperatingProfit
+			resp.YesterdayNetProfit = &y
+		} else if prevFromStr == yesterdayWIBStr && prevToStr == yesterdayWIBStr {
+			y := prevPL.NetOperatingProfit
+			resp.YesterdayNetProfit = &y
+		} else if extraYesterdayProfit != nil {
+			resp.YesterdayNetProfit = extraYesterdayProfit
+		}
+		if len(extraTrailing7d) > 0 {
+			resp.Trailing7dPerformance = extraTrailing7d
+		}
 	}
 
 	// Expense Breakdown
@@ -1056,7 +1154,7 @@ func (m *Module) GetFinancialOverview(ctx context.Context, sc Scope, fromStr, to
 
 // revalidateFinancialOverviewAsync refreshes a soft-stale cache entry in the background
 // without blocking the caller, deduplicating concurrent refreshes for the same cacheKey.
-func (m *Module) revalidateFinancialOverviewAsync(cacheKey string, sc Scope, from, to string) {
+func (m *Module) revalidateFinancialOverviewAsync(cacheKey string, sc Scope, from, to string, opts FinancialOverviewOpts) {
 	if _, loaded := execOverviewRevalidating.LoadOrStore(cacheKey, struct{}{}); loaded {
 		return
 	}
@@ -1064,13 +1162,15 @@ func (m *Module) revalidateFinancialOverviewAsync(cacheKey string, sc Scope, fro
 		defer execOverviewRevalidating.Delete(cacheKey)
 		bgCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		_, _ = m.GetFinancialOverview(bgCtx, sc, from, to, true)
+		refreshOpts := opts
+		refreshOpts.ForceRefresh = true
+		_, _ = m.GetFinancialOverviewOpts(bgCtx, sc, from, to, refreshOpts)
 	}()
 }
 
 // WarmFinancialOverviewAsync pre-populates Redis/memory cache in the background for
-// active merchants on default date presets (LAST_30_DAYS & LAST_7_DAYS) so initial
-// /finance page loads hit warm cache immediately.
+// active merchants on default date presets (TODAY, LAST_30_DAYS & LAST_7_DAYS) so initial
+// /dashboard and /finance page loads hit warm cache immediately (<1ms).
 func (m *Module) WarmFinancialOverviewAsync() {
 	if m == nil || m.pool == nil {
 		return
@@ -1081,7 +1181,7 @@ func (m *Module) WarmFinancialOverviewAsync() {
 
 		rows, err := m.pool.Query(bgCtx, `
 			SELECT DISTINCT merchant_id::text
-			FROM sentrix.orders
+			FROM inventory.orders
 			LIMIT 10
 		`)
 		if err != nil {
@@ -1102,11 +1202,13 @@ func (m *Module) WarmFinancialOverviewAsync() {
 		from30 := nowWIB.AddDate(0, 0, -29).Format("2006-01-02")
 		from7 := nowWIB.AddDate(0, 0, -6).Format("2006-01-02")
 
+		dashOpts := FinancialOverviewOpts{Lite: true, IncludeDashExtras: true}
 		for _, mid := range merchants {
 			sc := Scope{MerchantID: mid}
-			_, _ = m.GetFinancialOverview(bgCtx, sc, today, today, false)
+			_, _ = m.GetFinancialOverviewOpts(bgCtx, sc, today, today, dashOpts)
+			_, _ = m.GetFinancialOverviewOpts(bgCtx, sc, from7, today, dashOpts)
+			_, _ = m.GetFinancialOverviewOpts(bgCtx, sc, from30, today, dashOpts)
 			_, _ = m.GetFinancialOverview(bgCtx, sc, from30, today, false)
-			_, _ = m.GetFinancialOverview(bgCtx, sc, from7, today, false)
 		}
 	}()
 }

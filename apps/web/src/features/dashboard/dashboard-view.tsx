@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowDownRight,
   ArrowRight,
@@ -108,6 +108,17 @@ type ExecFinanceOverview = {
   }>;
   health_score: number;
   summary_breakdown?: ExecFinanceSummaryBreakdown;
+  yesterday_net_profit?: number;
+  trailing_7d_performance?: Array<{
+    date: string;
+    orders: number;
+    net_sales: number;
+    cogs: number;
+    marketplace_fees: number;
+    ad_spend: number;
+    operating_costs: number;
+    net_profit: number;
+  }>;
   cache_hit?: boolean;
 };
 
@@ -497,6 +508,7 @@ function LightTrendPill({ m }: { m?: MetricWithTrend }) {
 }
 
 export function DashboardView() {
+  const queryClient = useQueryClient();
   const me = useSession();
   const canFinance = useCanModule("FINANCE");
   const canCommerce = useCanModule("COMMERCE");
@@ -539,7 +551,6 @@ export function DashboardView() {
   } | null>(null);
   const lastProfitRef = useRef<{ key: string; profit: number; snapshot: ProfitSnapshot } | null>(null);
   const consumedFinRefreshRef = useRef(refreshTick);
-  const consumedTrendRefreshRef = useRef(refreshTick);
 
   useEffect(() => {
     setSoundOn(profitSoundEnabled());
@@ -555,7 +566,6 @@ export function DashboardView() {
   const bounds = useMemo(() => dateRangeBounds(dateRange), [dateRange]);
   const isTodayView = dateRange === "TODAY";
   const last7Bounds = useMemo(() => dateRangeBounds("LAST_7_DAYS"), []);
-  const yesterdayBounds = useMemo(() => dateRangeBounds("YESTERDAY"), []);
   const storeQueryParam =
     selectedStoreScope === "ALL"
       ? "ALL"
@@ -563,43 +573,34 @@ export function DashboardView() {
         ? activeStore?.id || selectedStoreScope
         : undefined;
 
-  // 4-stage sequential top-to-bottom loading cascade:
-  // Stage 1: Header + Top KPIs (or split-store cards)
-  // Stage 2: Trend Chart & Yesterday comparison
-  // Stage 3: Live Profit Transactions
-  // Stage 4: Top Profit & Loss Products
+  // Parallel loading across KPIs/Trend, Live Profit Transactions, and Top/Loss Products
   const loadScopeKey = `${selectedStoreScope}:${bounds.from}:${bounds.to}:${refreshTick}:${isSplitStoreView ? "SPLIT" : "SINGLE"}`;
-  const [cascade, setCascade] = useState<{ key: string; stage: 1 | 2 | 3 | 4 }>({
-    key: loadScopeKey,
-    stage: 1,
-  });
   const [splitDoneKey, setSplitDoneKey] = useState("");
   const [txDoneKey, setTxDoneKey] = useState("");
   const [rankDoneKey, setRankDoneKey] = useState("");
-  const activeStage: 1 | 2 | 3 | 4 = cascade.key === loadScopeKey ? cascade.stage : 1;
 
-  // Single ultra-fast Redis-SWR cached endpoint (<10ms) with 15s live real-time polling
-  // On "Hari Ini", pass refresh=1 only on manual refresh or subsequent 15s live polls of the SAME store & period.
+  // Single lightweight SWR-cached endpoint (lite=1 & include_dash_extras=1) combining KPIs,
+  // Health Score, Yesterday Net Profit, and Trailing 7-Day Trend in 1 HTTP request.
+  // refresh=1 is sent ONLY on manual user Refresh clicks, never on background auto-polls.
   const finQuery = useQuery({
     queryKey: ["exec-dash-finance", selectedStoreScope, bounds.from, bounds.to, refreshTick],
     queryFn: () => {
       const manualRefresh = refreshTick > consumedFinRefreshRef.current;
       consumedFinRefreshRef.current = refreshTick;
-      const expectedScopeKey = `${me.user_id}:${selectedStoreScope}:${bounds.from}:${bounds.to}`;
-      const isSameStoreLivePoll =
-        isTodayView && lastProfitRef.current?.key === expectedScopeKey;
       return api<ExecFinanceOverview>("/finance/financial-overview", {
         query: {
           from: bounds.from,
           to: bounds.to,
+          lite: "1",
+          include_dash_extras: "1",
           ...(storeQueryParam ? { store_id: storeQueryParam } : {}),
-          ...(manualRefresh || isSameStoreLivePoll ? { refresh: "1" } : {}),
+          ...(manualRefresh ? { refresh: "1" } : {}),
         },
       });
     },
-    enabled: canFinance && selectedStoreScope !== "NONE" && (!isSplitStoreView || activeStage >= 2),
-    staleTime: 10_000,
-    refetchInterval: 15_000,
+    enabled: canFinance && selectedStoreScope !== "NONE",
+    staleTime: 15_000,
+    refetchInterval: 30_000,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
     placeholderData: (prev, prevQuery) =>
@@ -611,95 +612,26 @@ export function DashboardView() {
         : undefined,
   });
 
-  // When viewing "Hari Ini", fetch 7-day trailing series for the Trend Chart (Stage 2)
-  const trend7dQuery = useQuery({
-    queryKey: ["exec-dash-finance-trend-7d", selectedStoreScope, last7Bounds.from, last7Bounds.to, refreshTick],
-    queryFn: () => {
-      const manualRefresh = refreshTick > consumedTrendRefreshRef.current;
-      consumedTrendRefreshRef.current = refreshTick;
-      const expectedScopeKey = `${me.user_id}:${selectedStoreScope}:${bounds.from}:${bounds.to}`;
-      const isSameStoreLivePoll =
-        isTodayView && lastProfitRef.current?.key === expectedScopeKey;
-      return api<ExecFinanceOverview>("/finance/financial-overview", {
-        query: {
-          from: last7Bounds.from,
-          to: last7Bounds.to,
-          ...(storeQueryParam ? { store_id: storeQueryParam } : {}),
-          ...(manualRefresh || isSameStoreLivePoll ? { refresh: "1" } : {}),
-        },
-      });
-    },
-    enabled: canFinance && isTodayView && selectedStoreScope !== "NONE" && activeStage >= 2,
-    staleTime: 10_000,
-    refetchInterval: 15_000,
-    refetchIntervalInBackground: false,
-    refetchOnWindowFocus: true,
-    placeholderData: (prev, prevQuery) =>
-      prevQuery?.queryKey?.[1] === selectedStoreScope &&
-      prevQuery?.queryKey?.[2] === last7Bounds.from &&
-      prevQuery?.queryKey?.[3] === last7Bounds.to &&
-      prevQuery?.queryKey?.[4] === refreshTick
-        ? prev
-        : undefined,
-  });
-
-  // When not on "Hari Ini" (where fin.net_profit.previous is already yesterday), fetch yesterday's net profit (Stage 2)
-  const yesterdayQuery = useQuery({
-    queryKey: ["exec-dash-finance-yesterday", selectedStoreScope, yesterdayBounds.from, refreshTick],
-    queryFn: () =>
-      api<ExecFinanceOverview>("/finance/financial-overview", {
-        query: {
-          from: yesterdayBounds.from,
-          to: yesterdayBounds.to,
-          ...(storeQueryParam ? { store_id: storeQueryParam } : {}),
-        },
-      }),
-    enabled: canFinance && !isTodayView && selectedStoreScope !== "NONE" && activeStage >= 2,
-    staleTime: 5 * 60_000,
-    placeholderData: (prev, prevQuery) =>
-      prevQuery?.queryKey?.[1] === selectedStoreScope &&
-      prevQuery?.queryKey?.[2] === yesterdayBounds.from &&
-      prevQuery?.queryKey?.[3] === refreshTick
-        ? prev
-        : undefined,
-  });
-
   const stage1Ready = !canFinance || selectedStoreScope === "NONE"
     ? true
     : isSplitStoreView
       ? splitDoneKey === loadScopeKey
       : !finQuery.isPending;
-  const stage2Ready =
-    activeStage >= 2 &&
-    (!isSplitStoreView || !finQuery.isPending) &&
-    (!isTodayView || !trend7dQuery.isPending);
-  const stage3Ready = activeStage >= 3 && txDoneKey === loadScopeKey;
+  const stage2Ready = !finQuery.isPending;
+  const stage3Ready = txDoneKey === loadScopeKey;
+  const stage4Ready = rankDoneKey === loadScopeKey;
+  const loadedCount =
+    (stage1Ready ? 1 : 0) + (stage2Ready ? 1 : 0) + (stage3Ready ? 1 : 0) + (stage4Ready ? 1 : 0);
+  const activeStage: 1 | 2 | 3 | 4 =
+    loadedCount <= 1 ? 1 : loadedCount === 2 ? 2 : loadedCount === 3 ? 3 : 4;
   const allStagesLoaded =
     !canFinance ||
     selectedStoreScope === "NONE" ||
-    (activeStage >= 4 && rankDoneKey === loadScopeKey);
-
-  useEffect(() => {
-    if (!canFinance || selectedStoreScope === "NONE") return;
-    if (activeStage === 1 && stage1Ready) {
-      const t = window.setTimeout(() => setCascade({ key: loadScopeKey, stage: 2 }), 120);
-      return () => window.clearTimeout(t);
-    }
-    if (activeStage === 2 && stage2Ready) {
-      const t = window.setTimeout(() => setCascade({ key: loadScopeKey, stage: 3 }), 120);
-      return () => window.clearTimeout(t);
-    }
-    if (activeStage === 3 && stage3Ready) {
-      const t = window.setTimeout(() => setCascade({ key: loadScopeKey, stage: 4 }), 120);
-      return () => window.clearTimeout(t);
-    }
-  }, [canFinance, selectedStoreScope, activeStage, stage1Ready, stage2Ready, stage3Ready, loadScopeKey]);
+    (stage1Ready && stage2Ready && stage3Ready && stage4Ready);
 
   const fin = finQuery.data;
-  const yesterdayNetProfit = isTodayView
-    ? fin?.net_profit.previous
-    : yesterdayQuery.data?.net_profit.current;
-  const trendFin = isTodayView ? (trend7dQuery.data ?? fin) : fin;
+  const yesterdayNetProfit =
+    fin?.yesterday_net_profit ?? (isTodayView ? fin?.net_profit.previous : undefined);
   const sb = fin?.summary_breakdown;
 
   const storeScopeLabel = activeStore
@@ -742,6 +674,8 @@ export function DashboardView() {
 
     let cancelled = false;
     const delta = profit - prev.profit;
+    void queryClient.invalidateQueries({ queryKey: ["exec-dash-profit-transactions"] });
+    void queryClient.invalidateQueries({ queryKey: ["exec-dash-product-ranking"] });
     const run = async () => {
       if (!claimProfitAnnouncement(announceKey, profit)) {
         return;
@@ -815,7 +749,7 @@ export function DashboardView() {
     return () => {
       cancelled = true;
     };
-  }, [fin, finQuery.isPlaceholderData, isTodayView, me.user_id, selectedStoreScope, storeQueryParam, storeScopeLabel, bounds.from, bounds.to]);
+  }, [fin, finQuery.isPlaceholderData, isTodayView, me.user_id, queryClient, selectedStoreScope, storeQueryParam, storeScopeLabel, bounds.from, bounds.to]);
 
   useEffect(() => {
     if (!profitNotice) return;
@@ -839,7 +773,9 @@ export function DashboardView() {
       return y && m && day ? dayFmt.format(new Date(y, m - 1, day)) : dateStr.slice(5);
     };
 
-    const raw = trendFin?.daily_performance ?? [];
+    const raw = isTodayView
+      ? (fin?.trailing_7d_performance ?? fin?.daily_performance ?? [])
+      : (fin?.daily_performance ?? []);
     if (!isTodayView) {
       return raw.map((d) => ({
         date: d.date,
@@ -879,7 +815,7 @@ export function DashboardView() {
       });
     }
     return points;
-  }, [trendFin, isTodayView]);
+  }, [fin, isTodayView]);
 
   const rawEmailFirst = me.email ? me.email.split("@")[0]?.split(".")[0] ?? "" : "";
   const emailFirstSegment = rawEmailFirst
@@ -1315,7 +1251,7 @@ export function DashboardView() {
                   </div>
                   <p className="truncate text-[11px] text-[#64748B] sm:text-[11.5px]">
                     {isTodayView
-                      ? `7 hari terakhir (${trendFin?.period_from ?? last7Bounds.from} s/d ${trendFin?.period_to ?? last7Bounds.to})`
+                      ? `7 hari terakhir (${last7Bounds.from} s/d ${last7Bounds.to})`
                       : `${fin?.period_from ?? bounds.from} s/d ${fin?.period_to ?? bounds.to}`}
                   </p>
                 </div>
@@ -1332,7 +1268,7 @@ export function DashboardView() {
             <FinanceTrendApexChart
               data={stage2Ready ? dailyChart : []}
               isLoading={!stage2Ready}
-              statusText={activeStage < 2 ? "Menunggu ringkasan KPI…" : "Memuat grafik tren keuangan…"}
+              statusText="Memuat grafik tren keuangan…"
             />
 
             <div className="mt-3 -mx-1 flex flex-nowrap gap-1.5 overflow-x-auto border-t border-[#EEF2F7] px-1 pt-2.5 text-[11px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:flex-wrap sm:gap-2 sm:overflow-visible sm:px-0 sm:pt-3 sm:text-[11.5px]">
@@ -1364,8 +1300,8 @@ export function DashboardView() {
               from={bounds.from}
               to={bounds.to}
               refreshTick={refreshTick}
-              enabled={canFinance && activeStage >= 3}
-              isQueued={activeStage < 3}
+              enabled={canFinance}
+              isQueued={false}
               scopeKey={loadScopeKey}
               onStageLoaded={setTxDoneKey}
               summaryBreakdown={sb}
@@ -1383,8 +1319,8 @@ export function DashboardView() {
             from={bounds.from}
             to={bounds.to}
             refreshTick={refreshTick}
-            enabled={canFinance && activeStage >= 4}
-            isQueued={activeStage < 4}
+            enabled={canFinance}
+            isQueued={false}
             scopeKey={loadScopeKey}
             onStageLoaded={setRankDoneKey}
           />

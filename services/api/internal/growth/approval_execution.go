@@ -149,14 +149,14 @@ func (m *Module) checkLiveDrift(ctx context.Context, merchantID, recID string) (
 	if prodID != "" {
 		_ = m.pool.QueryRow(ctx, `
 			SELECT COALESCE(SUM(GREATEST(0, ib.on_hand - ib.damaged - COALESCE(ib.quarantined,0) - COALESCE(ib.locked,0) - ib.reserved - ib.safety_stock)), 0)::int
-			FROM sentrix.inventory_balances ib
-			JOIN sentrix.product_variants pv ON pv.id = ib.variant_id AND pv.merchant_id = ib.merchant_id
+			FROM inventory.inventory_balances ib
+			JOIN inventory.product_variants pv ON pv.id = ib.variant_id AND pv.merchant_id = ib.merchant_id
 			WHERE ib.merchant_id = $1 AND pv.product_id = $2::uuid`, merchantID, prodID).Scan(&liveAvail)
 	}
 	if varID != "" {
 		_ = m.pool.QueryRow(ctx, `
 			SELECT COALESCE(cost_price, 0)::float8
-			FROM sentrix.product_variants
+			FROM inventory.product_variants
 			WHERE merchant_id = $1 AND id = $2::uuid`, merchantID, varID).Scan(&liveHPP)
 	}
 
@@ -208,8 +208,8 @@ func (m *Module) RevalidateApproval(ctx context.Context, merchantID, approvalID,
 	if item.Recommendation.ProductID != "" {
 		_ = m.pool.QueryRow(ctx, `
 			SELECT COALESCE(SUM(GREATEST(0, ib.on_hand - ib.damaged - COALESCE(ib.quarantined,0) - COALESCE(ib.locked,0) - ib.reserved - ib.safety_stock)), 0)::int
-			FROM sentrix.inventory_balances ib
-			JOIN sentrix.product_variants pv ON pv.id = ib.variant_id AND pv.merchant_id = ib.merchant_id
+			FROM inventory.inventory_balances ib
+			JOIN inventory.product_variants pv ON pv.id = ib.variant_id AND pv.merchant_id = ib.merchant_id
 			WHERE ib.merchant_id = $1 AND pv.product_id = $2::uuid`, merchantID, item.Recommendation.ProductID).Scan(&liveAvail)
 	}
 
@@ -765,7 +765,7 @@ func (m *Module) ExecuteApprovedRequest(ctx context.Context, merchantID, approva
 			return err
 		}
 
-		// Publish event to sentrix.outbox_events for event-driven consumers & PROViO Insight feedback
+		// Publish event to inventory.outbox_events for event-driven consumers & PROViO Insight feedback
 		evtPayload, _ := json.Marshal(map[string]any{
 			"execution_job_id":    jobID,
 			"recommendation_id":   rec.ID,
@@ -778,7 +778,7 @@ func (m *Module) ExecuteApprovedRequest(ctx context.Context, merchantID, approva
 			"proposed_budget":     rec.ProposedDailyBudget,
 		})
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO sentrix.outbox_events (
+			INSERT INTO inventory.outbox_events (
 				id, merchant_id, aggregate_type, aggregate_id, event_type, event_version,
 				correlation_id, payload, occurred_at, status, published_at
 			) VALUES (
@@ -975,7 +975,7 @@ func (m *Module) ListExecutions(ctx context.Context, merchantID, storeFilter str
 		FROM growth.ads_execution_jobs j
 		JOIN growth.ads_recommendations r ON r.id = j.recommendation_id
 		JOIN growth.ads_campaigns c ON c.id = j.campaign_id
-		LEFT JOIN sentrix.seller_stores ss ON ss.id = j.seller_store_id AND ss.seller_id = j.merchant_id
+		LEFT JOIN inventory.seller_stores ss ON ss.id = j.seller_store_id AND ss.seller_id = j.merchant_id
 		LEFT JOIN identity.users u ON u.id = j.executed_by
 		WHERE j.merchant_id = $1
 		  AND ($2 = '' OR j.seller_store_id = NULLIF($2,'')::uuid)
@@ -1139,9 +1139,9 @@ func (m *Module) ListRules(ctx context.Context, merchantID string) ([]Automation
 			r.min_data_confidence_pct::float8, r.recommendation_expiration_hours,
 			r.approval_mode, r.is_active, r.updated_at
 		FROM growth.ads_automation_rules r
-		LEFT JOIN sentrix.seller_stores ss ON r.scope_type = 'STORE' AND ss.id = r.scope_id
+		LEFT JOIN inventory.seller_stores ss ON r.scope_type = 'STORE' AND ss.id = r.scope_id
 		LEFT JOIN growth.ads_campaigns c ON r.scope_type = 'CAMPAIGN' AND c.id = r.scope_id
-		LEFT JOIN sentrix.products p ON r.scope_type = 'PRODUCT' AND p.id = r.scope_id
+		LEFT JOIN inventory.products p ON r.scope_type = 'PRODUCT' AND p.id = r.scope_id
 		WHERE r.merchant_id = $1
 		ORDER BY CASE r.scope_type WHEN 'SELLER' THEN 1 WHEN 'STORE' THEN 2 WHEN 'PRODUCT' THEN 3 ELSE 4 END, r.created_at ASC`,
 		merchantID)
@@ -1388,7 +1388,7 @@ func (m *Module) ListAdsAccounts(ctx context.Context, merchantID, storeFilter st
 			aa.last_synced_at,
 			COALESCE(aa.last_error, '')
 		FROM growth.ads_accounts aa
-		LEFT JOIN sentrix.seller_stores ss ON ss.id = aa.seller_store_id AND ss.seller_id = aa.merchant_id
+		LEFT JOIN inventory.seller_stores ss ON ss.id = aa.seller_store_id AND ss.seller_id = aa.merchant_id
 		WHERE aa.merchant_id = $1
 		  AND ($2 = '' OR aa.seller_store_id = NULLIF($2,'')::uuid)
 		ORDER BY ss.store_name NULLS LAST, aa.shop_name ASC`, merchantID, storeUUID)

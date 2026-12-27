@@ -65,7 +65,7 @@ func TestPromotionsOnPostgres(t *testing.T) {
 	}
 	var merchant, account string
 	if err := pool.QueryRow(ctx, `
-		SELECT merchant_id::text, channel_account_id::text FROM sentrix.channel_products WHERE channel_code = 'SHOPEE' AND status = 'ACTIVE'
+		SELECT merchant_id::text, channel_account_id::text FROM inventory.channel_products WHERE channel_code = 'SHOPEE' AND status = 'ACTIVE'
 		GROUP BY 1, 2 HAVING COUNT(*) > 20 ORDER BY COUNT(*) DESC LIMIT 1`).Scan(&merchant, &account); err != nil {
 		t.Skipf("no Shopee shop: %v", err)
 	}

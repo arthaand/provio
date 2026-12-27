@@ -16,6 +16,7 @@ import { useCan, useSession } from "@/lib/auth/session";
 import { formatIDRCompact } from "@/lib/enterprise/mock-data";
 import { useSalesOrders } from "@/lib/enterprise/sales-orders";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
+import { useLocale } from "@/lib/i18n";
 import { formatNumber } from "@/lib/utils/format";
 
 type ChannelPerfRow = {
@@ -30,6 +31,7 @@ type ChannelPerfRow = {
 };
 
 export default function ChannelPerformancePage() {
+  const { tr } = useLocale();
   const me = useSession();
   const canSyncRead = useCan("sync:read");
   const { selectedStoreScope, activeStore, matchesActiveStoreScope } = useSellerStores();
@@ -172,9 +174,9 @@ export default function ChannelPerformancePage() {
   return (
     <div className="space-y-5">
       <EnterprisePageHeader
-        category="REPORTS · OMNICHANNEL ANALYTICS"
-        title="Channel Performance Report"
-        description="Evaluasi penjualan bersih 30 hari, volume unit terjual, pemetaan SKU, dan kesehatan API di setiap kanal milik Seller aktif."
+        category={tr("insight.channelsCategory")}
+        title={tr("insight.channelsTitle")}
+        description={tr("insight.channelsDesc")}
       />
 
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">

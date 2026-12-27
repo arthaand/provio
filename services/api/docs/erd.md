@@ -8,14 +8,14 @@ Seluruh tabel aplikasi, partisi, view, dan trigger function di `provio-db` dipis
 
 Default `search_path` database dan connection pool (`pgxpool`):
 ```sql
-SET search_path TO sentrix, identity, procure, public;
+SET search_path TO inventory, identity, procure, public;
 ```
 *(Objek analitik pada schema `insight` selalu dipanggil secara eksplisit dengan prefiks `insight.<objek>`.)*
 
 | Schema PostgreSQL | Modul / Area Fungsional | Cakupan Utama |
 |---|---|---|
 | **`identity`** | **Authentication, Authorization & Governance** | Akun user, OAuth SSO, OTP perangkat baru, sesi login, organisasi tenant (`merchants`), RBAC role & permission, akses per-Store & per-Modul (`SENTRIX`, `PROCURE`, `INSIGHT`), undangan member via email, kebijakan *dual-control approval*, review akses berkala, serta `audit_logs` *append-only*. |
-| **`sentrix`** | **PROViO Sentrix (Omnichannel Core)** | Multi-Store, koneksi marketplace (Shopee, TikTok Shop, Tokopedia, Loopa), vault kredensial terenkripsi AEAD, master katalog & pemetaan SKU, multi-gudang, *Inventory Engine* & `inventory_ledger` terpartisi bulanan, *Stock Opname*, pesanan terpadu (*Unified Orders*), retur, *Fulfillment*, *SyncHub*, rekonsiliasi 3-arah, dan *Outbox/Inbox Event Bus*. |
+| **`inventory`** | **PROViO Inventory (Omnichannel Core)** | Multi-Store, koneksi marketplace (Shopee, TikTok Shop, Tokopedia, Loopa), vault kredensial terenkripsi AEAD, master katalog & pemetaan SKU, multi-gudang, *Inventory Engine* & `inventory_ledger` terpartisi bulanan, *Stock Opname*, pesanan terpadu (*Unified Orders*), retur, *Fulfillment*, *SyncHub*, rekonsiliasi 3-arah, dan *Outbox/Inbox Event Bus*. |
 | **`procure`** | **PROViO Procure (Purchasing & Costing)** | Master pemasok (`suppliers`), *Purchase Order* (`purchase_orders`, `purchase_order_items`), biaya tambahan *landed cost* (`purchase_order_costs`), penerimaan barang / GRN (`goods_receivings`, `goods_receiving_items`), pengaturan metode HPP (`cost_settings`), dan histori perubahan HPP varian (`variant_cost_history`). |
 | **`insight`** | **PROViO Insight (Analytics & ProfitOS)** | Data warehouse analitik (`fact_order_lines`, `dim_products`, `product_cost`), biaya operasional & potongan platform (`costs`, `cost_categories`, `calculation_types`, `cost_source_types`), sinkronisasi iklan (`shopee_ads_*`, `ads_performance`), view analitik pesanan (`orders_detail`, `orders_detail_active`), *watermark* ETL (`batch_runs`, `batch_watermarks`), dan skor kelengkapan data (`data_quality`). |
 | **`growth`** | **PROViO Growth (Marketing & AI Ads Automation)** | Multi-source AI Ads Automation, Unified Intelligence Snapshots, 7 tipe rekomendasi AI + bukti lintas-modul, *Profit Optimization Intelligence*, *Human-in-the-Loop Approval Center*, *Automation Rules & Guardrail Policies*, *12-Step Execution Service*, *Performance Evaluation*, dan `ads_audit_logs` *append-only*. |
@@ -33,7 +33,7 @@ SET search_path TO sentrix, identity, procure, public;
 - **Canonical Views (5)**: `sellers`, `seller_users`, `roles`, `permissions`, `store_users`
 - **Trigger Function**: `identity.prevent_audit_logs_mutation()` (menjamin `audit_logs` *append-only* sesuai ISO/IEC 27001 A.8.15).
 
-### 2. Schema `sentrix` (PROViO Sentrix — Omnichannel, Catalog, Inventory & Orders)
+### 2. Schema `inventory` (PROViO Inventory — Omnichannel, Catalog, Inventory & Orders)
 - **Tabel Utama & Partisi**:
   - **Store & Integrasi Kanal**: `seller_stores`, `store_settings`, `store_warehouses`, `sales_channels`, `channel_accounts`, `channel_connections`, `integrations`, `integration_providers`, `integration_capabilities`, `integration_stores`, `integration_credentials`, `shopee_partner_configs`, `loopa_partner_configs`
   - **Katalog & Pemetaan SKU**: `product_categories`, `products`, `product_variants`, `product_images`, `product_attributes`, `product_bundles`, `channel_products`, `channel_product_variants`, `channel_product_mappings`, `channel_sku_mappings`, `external_product_mappings`, `external_variant_mappings`, `external_sku_mappings`
@@ -41,7 +41,7 @@ SET search_path TO sentrix, identity, procure, public;
   - **Pesanan Terpadu, Retur & Fulfillment**: `orders`, `order_items`, `order_payments`, `order_status_histories`, `order_returns`, `order_stock_deduction_state`, `channel_order_events`, `marketplace_fee_details`, `fulfillment_orders`, `shipments`, `shipment_items`
   - **SyncHub, Rekonsiliasi & Async Event Bus**: `sync_settings`, `sync_field_mappings`, `sync_jobs`, `sync_job_items`, `sync_attempts`, `sync_logs`, `sync_conflicts`, `sync_quarantine`, `sync_dead_letter_queue`, `inventory_sync_states`, `reconciliation_jobs`, `reconciliation_items`, `reconciliation_actions`, `report_jobs`, `report_snapshots`, `outbox_events`, `inbox_events`, `dead_letter_events`
 - **Canonical Views (6)**: `stores`, `sku_mappings`, `channel_sync_logs`, `stock_sync_jobs`, `stock_sync_logs`, `warehouse_transfers`
-- **Trigger Functions (4)**: `sentrix.enforce_store_marketplace_limit()`, `sentrix.inventory_ledger_append_only()`, `sentrix.inventory_ledger_global_uniqueness()`, `sentrix.sync_channel_connection_from_account()`
+- **Trigger Functions (4)**: `inventory.enforce_store_marketplace_limit()`, `inventory.inventory_ledger_append_only()`, `inventory.inventory_ledger_global_uniqueness()`, `inventory.sync_channel_connection_from_account()`
 
 ### 3. Schema `procure` (PROViO Procure — Purchasing, GRN & HPP)
 - **Tabel Utama (8)**: `suppliers`, `purchase_orders`, `purchase_order_items`, `purchase_order_costs`, `goods_receivings`, `goods_receiving_items`, `cost_settings`, `variant_cost_history`
@@ -59,11 +59,11 @@ SET search_path TO sentrix, identity, procure, public;
 
 ## Prinsip Utama Hierarki Bisnis & Invarian Stok
 
-**One Seller (`identity.merchants`) → Multiple Stores (`sentrix.seller_stores`) → Multiple Channels (`sentrix.channel_accounts`) → Multiple Shared Warehouses (`sentrix.warehouses`)**
+**One Seller (`identity.merchants`) → Multiple Stores (`inventory.seller_stores`) → Multiple Channels (`inventory.channel_accounts`) → Multiple Shared Warehouses (`inventory.warehouses`)**
 
 $$\text{Sellable Stock} = \text{on\_hand} - \text{damaged} - \text{quarantined} - \text{locked}$$
 
 $$\text{Available Stock} = \max\bigl(0,\ \text{Sellable Stock} - \text{reserved} - \text{safety\_stock}\bigr)$$
 
-- **Allocated Stock** (`sentrix.stock_allocations`) adalah jatah distribusi dari *Available Stock* ke masing-masing kanal dan **tidak mengurangi saldo fisik dua kali**.
-- **Ledger Immutable** (`sentrix.inventory_ledger`) dilindungi trigger `BEFORE UPDATE OR DELETE OR TRUNCATE`; koreksi wajib melalui jurnal pembalikan (`reverses_entry_id`) atau penyesuaian berpersetujuan ganda (`identity.approval_settings`).
+- **Allocated Stock** (`inventory.stock_allocations`) adalah jatah distribusi dari *Available Stock* ke masing-masing kanal dan **tidak mengurangi saldo fisik dua kali**.
+- **Ledger Immutable** (`inventory.inventory_ledger`) dilindungi trigger `BEFORE UPDATE OR DELETE OR TRUNCATE`; koreksi wajib melalui jurnal pembalikan (`reverses_entry_id`) atau penyesuaian berpersetujuan ganda (`identity.approval_settings`).

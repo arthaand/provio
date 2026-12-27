@@ -33,7 +33,7 @@ func TestFinanceMatchesInsight(t *testing.T) {
 
 	rows, err := pool.Query(ctx, `
 		SELECT merchant_id::text, date_trunc('month', order_date AT TIME ZONE 'Asia/Jakarta')::date
-		FROM sentrix.orders
+		FROM inventory.orders
 		WHERE order_status NOT IN ('CANCELLED', 'UNPAID')
 		GROUP BY 1, 2 ORDER BY COUNT(*) DESC LIMIT 4`)
 	if err != nil {
@@ -95,7 +95,7 @@ func TestFinanceMatchesInsight(t *testing.T) {
 		var a, b []string
 		if err := pool.QueryRow(ctx, `
 			SELECT COALESCE(array_agg(id) FILTER (WHERE n % 2 = 0), '{}'), COALESCE(array_agg(id) FILTER (WHERE n % 2 = 1), '{}')
-			FROM (SELECT id::text, row_number() OVER (ORDER BY id) AS n FROM sentrix.products WHERE merchant_id = $1) p`, m.merchant).Scan(&a, &b); err != nil {
+			FROM (SELECT id::text, row_number() OVER (ORDER BY id) AS n FROM inventory.products WHERE merchant_id = $1) p`, m.merchant).Scan(&a, &b); err != nil {
 			t.Fatal(err)
 		}
 		if len(a) == 0 || len(b) == 0 {
@@ -105,7 +105,7 @@ func TestFinanceMatchesInsight(t *testing.T) {
 		fb, _ := compare("half B", b)
 		var noProduct float64
 		if err := pool.QueryRow(ctx, `
-			SELECT COALESCE(SUM(oi.quantity * GREATEST(oi.original_price, oi.deal_price)), 0)::float8 FROM sentrix.order_items oi JOIN sentrix.orders o ON o.id = oi.order_id
+			SELECT COALESCE(SUM(oi.quantity * GREATEST(oi.original_price, oi.deal_price)), 0)::float8 FROM inventory.order_items oi JOIN inventory.orders o ON o.id = oi.order_id
 			WHERE o.merchant_id = $1 AND oi.product_id IS NULL AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
 			  AND o.order_date >= $2::date::timestamp AT TIME ZONE 'Asia/Jakarta' AND o.order_date < ($3::date + 1)::timestamp AT TIME ZONE 'Asia/Jakarta'`, m.merchant, from, to).Scan(&noProduct); err != nil {
 			t.Fatal(err)

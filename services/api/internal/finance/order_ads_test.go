@@ -27,8 +27,8 @@ func TestAdsPerOrderOnPostgres(t *testing.T) {
 	var campaign int64
 	if err := pool.QueryRow(ctx, `
 		SELECT o.merchant_id::text, o.seller_store_id::text, o.channel_account_id::text, i.product_id::text, (o.order_date AT TIME ZONE 'Asia/Jakarta')::date::text, a.campaign_id
-		FROM sentrix.orders o JOIN sentrix.order_items i ON i.order_id = o.id
-		JOIN sentrix.channel_products cp ON cp.master_product_id = i.product_id AND cp.channel_account_id = o.channel_account_id
+		FROM inventory.orders o JOIN inventory.order_items i ON i.order_id = o.id
+		JOIN inventory.channel_products cp ON cp.master_product_id = i.product_id AND cp.channel_account_id = o.channel_account_id
 		JOIN insight.shopee_ads_campaigns c ON c.channel_account_id = o.channel_account_id AND c.item_ids[1]::text = cp.external_product_id
 		JOIN insight.shopee_ads_campaign_daily a ON a.channel_account_id = c.channel_account_id AND a.campaign_id = c.campaign_id AND a.date = (o.order_date AT TIME ZONE 'Asia/Jakarta')::date AND a.expense > 0
 		WHERE o.order_status NOT IN ('CANCELLED', 'UNPAID') GROUP BY 1, 2, 3, 4, 5, 6 HAVING COUNT(DISTINCT o.id) >= 3 ORDER BY 5 DESC LIMIT 1`).
@@ -40,7 +40,7 @@ func TestAdsPerOrderOnPostgres(t *testing.T) {
 	}
 	var spent float64
 	if err := pool.QueryRow(ctx, `SELECT SUM(a.expense)::float8 FROM insight.shopee_ads_campaign_daily a JOIN insight.shopee_ads_campaigns c USING (channel_account_id, campaign_id)
-		JOIN sentrix.channel_products cp ON cp.channel_account_id = a.channel_account_id AND cp.external_product_id = c.item_ids[1]::text
+		JOIN inventory.channel_products cp ON cp.channel_account_id = a.channel_account_id AND cp.external_product_id = c.item_ids[1]::text
 		WHERE a.channel_account_id = $1 AND a.date = $2::text::date AND cp.master_product_id = $3`, account, day, product).Scan(&spent); err != nil {
 		t.Fatal(err)
 	}
@@ -50,9 +50,9 @@ func TestAdsPerOrderOnPostgres(t *testing.T) {
 	if err != nil || page.Total > 200 {
 		t.Skipf("%d orders, %v", page.Total, err)
 	}
-	rows, err := pool.Query(ctx, `SELECT DISTINCT o.id::text FROM sentrix.orders o JOIN sentrix.order_items i ON i.order_id = o.id WHERE o.channel_account_id = $1 AND i.product_id = $2
+	rows, err := pool.Query(ctx, `SELECT DISTINCT o.id::text FROM inventory.orders o JOIN inventory.order_items i ON i.order_id = o.id WHERE o.channel_account_id = $1 AND i.product_id = $2
 		AND (o.order_date AT TIME ZONE 'Asia/Jakarta')::date = $3::text::date AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
-		AND NOT EXISTS (SELECT 1 FROM sentrix.order_items x WHERE x.order_id = o.id AND x.product_id IS DISTINCT FROM i.product_id)`, account, product, day)
+		AND NOT EXISTS (SELECT 1 FROM inventory.order_items x WHERE x.order_id = o.id AND x.product_id IS DISTINCT FROM i.product_id)`, account, product, day)
 	if err != nil {
 		t.Fatal(err)
 	}

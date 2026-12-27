@@ -38,7 +38,7 @@ func EnsureSchema(ctx context.Context, pool *pgxpool.Pool) error {
 
 func (m *Module) ensureDefaults(ctx context.Context, merchantID string) error {
 	_, err := m.pool.Exec(ctx, `
-		INSERT INTO sentrix.demand_settings (merchant_id)
+		INSERT INTO inventory.demand_settings (merchant_id)
 		VALUES ($1)
 		ON CONFLICT (merchant_id) DO NOTHING`, merchantID)
 	return err
@@ -63,7 +63,7 @@ func (m *Module) GetReport(ctx context.Context, merchantID string, f DemandFilte
 	var recentlyRefreshed bool
 	_ = m.pool.QueryRow(ctx, `
 		SELECT EXISTS (
-			SELECT 1 FROM sentrix.demand_forecast_snapshots
+			SELECT 1 FROM inventory.demand_forecast_snapshots
 			WHERE merchant_id = $1 AND snapshot_date = CURRENT_DATE AND generated_at > now() - interval '5 minutes'
 		)`, merchantID).Scan(&recentlyRefreshed)
 	if !recentlyRefreshed {
@@ -76,7 +76,7 @@ func (m *Module) GetReport(ctx context.Context, merchantID string, f DemandFilte
 }
 
 // RunForecastSnapshotJob explicitly recalculates and persists multi-horizon forecast snapshots
-// across active SKUs and logs the execution in sentrix.demand_audit_logs.
+// across active SKUs and logs the execution in inventory.demand_audit_logs.
 func (m *Module) RunForecastSnapshotJob(ctx context.Context, merchantID, actorID string, periodDays int) (int, error) {
 	if periodDays <= 0 {
 		periodDays = 30
@@ -91,7 +91,7 @@ func (m *Module) RunForecastSnapshotJob(ctx context.Context, merchantID, actorID
 		limit := min(150, len(rep.SKUs))
 		var batch pgx.Batch
 		const snapUpsertSQL = `
-			INSERT INTO sentrix.demand_forecast_snapshots (
+			INSERT INTO inventory.demand_forecast_snapshots (
 				merchant_id, snapshot_date, product_id, variant_id, sku,
 				seller_store_id, warehouse_id, marketplace_code,
 				historical_days, horizon_days, forecast_method,
@@ -147,7 +147,7 @@ func (m *Module) syncAlertsAndSnapshots(ctx context.Context, merchantID string, 
 	limit := min(80, len(rep.SKUs))
 	var batch pgx.Batch
 	const snapSQL = `
-		INSERT INTO sentrix.demand_forecast_snapshots (
+		INSERT INTO inventory.demand_forecast_snapshots (
 			merchant_id, snapshot_date, product_id, variant_id, sku,
 			seller_store_id, warehouse_id, marketplace_code,
 			historical_days, horizon_days, forecast_method,
@@ -163,7 +163,7 @@ func (m *Module) syncAlertsAndSnapshots(ctx context.Context, merchantID string, 
 		ON CONFLICT (merchant_id, snapshot_date, variant_id, seller_store_id, warehouse_id, marketplace_code, horizon_days)
 		DO NOTHING`
 	const alertSQL = `
-		INSERT INTO sentrix.demand_alerts (
+		INSERT INTO inventory.demand_alerts (
 			alert_code, merchant_id, product_id, variant_id, sku,
 			seller_store_id, warehouse_id, alert_type, severity, status,
 			summary, recommended_action, metadata
@@ -178,7 +178,7 @@ func (m *Module) syncAlertsAndSnapshots(ctx context.Context, merchantID string, 
 			recommended_action = EXCLUDED.recommended_action,
 			metadata           = EXCLUDED.metadata,
 			updated_at         = now()
-		WHERE sentrix.demand_alerts.status NOT IN ('RESOLVED', 'DISMISSED')`
+		WHERE inventory.demand_alerts.status NOT IN ('RESOLVED', 'DISMISSED')`
 
 	for i := 0; i < limit; i++ {
 		s := rep.SKUs[i]
@@ -284,7 +284,7 @@ func (m *Module) syncAlertsAndSnapshots(ctx context.Context, merchantID string, 
 
 	// Also check delayed incoming POs (expected_delivery_date < CURRENT_DATE and still open!)
 	_, _ = m.pool.Exec(ctx, `
-		INSERT INTO sentrix.demand_alerts (
+		INSERT INTO inventory.demand_alerts (
 			alert_code, merchant_id, product_id, variant_id, sku,
 			warehouse_id, alert_type, severity, status, summary, recommended_action
 		)
@@ -302,7 +302,7 @@ func (m *Module) syncAlertsAndSnapshots(ctx context.Context, merchantID string, 
 			'Koordinasikan status pengiriman supplier di PROViO Procure dan amankan Safety Stock.'
 		FROM procure.purchase_order_items poi
 		JOIN procure.purchase_orders po ON po.id = poi.po_id AND po.merchant_id = poi.merchant_id
-		JOIN sentrix.product_variants pv ON pv.id = poi.variant_id AND pv.merchant_id = poi.merchant_id
+		JOIN inventory.product_variants pv ON pv.id = poi.variant_id AND pv.merchant_id = poi.merchant_id
 		WHERE po.merchant_id = $1
 		  AND po.status IN ('APPROVED', 'ORDERED', 'PARTIALLY_RECEIVED')
 		  AND po.expected_delivery_date < CURRENT_DATE
@@ -344,10 +344,10 @@ func (m *Module) ListAlerts(ctx context.Context, merchantID, storeFilter, whFilt
 			a.triggered_at,
 			a.updated_at,
 			a.resolved_at
-		FROM sentrix.demand_alerts a
-		LEFT JOIN sentrix.products p ON p.id = a.product_id AND p.merchant_id = a.merchant_id
-		LEFT JOIN sentrix.seller_stores ss ON ss.id = a.seller_store_id AND ss.seller_id = a.merchant_id
-		LEFT JOIN sentrix.warehouses w ON w.id = a.warehouse_id AND w.merchant_id = a.merchant_id
+		FROM inventory.demand_alerts a
+		LEFT JOIN inventory.products p ON p.id = a.product_id AND p.merchant_id = a.merchant_id
+		LEFT JOIN inventory.seller_stores ss ON ss.id = a.seller_store_id AND ss.seller_id = a.merchant_id
+		LEFT JOIN inventory.warehouses w ON w.id = a.warehouse_id AND w.merchant_id = a.merchant_id
 		LEFT JOIN identity.users u ON u.id = a.assigned_to
 		WHERE a.merchant_id = $1
 		  AND ($2 = '' OR a.seller_store_id = NULLIF($2,'')::uuid)
@@ -400,7 +400,7 @@ func (m *Module) UpdateAlertStatus(ctx context.Context, merchantID, alertID, sta
 	}
 	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `
-			UPDATE sentrix.demand_alerts
+			UPDATE inventory.demand_alerts
 			SET status = $3,
 			    resolution_note = CASE WHEN $4 <> '' THEN $4 ELSE resolution_note END,
 			    assigned_to = COALESCE(assigned_to, NULLIF($5,'')::uuid),
@@ -430,7 +430,7 @@ func (m *Module) UpdateAlertStatus(ctx context.Context, merchantID, alertID, sta
 
 // SendReplenishmentToProcure sends replenishment recommendations to PROViO Procure
 // SendReplenishmentToProcure hands off structured Replenishment Recommendations to PROViO Procure
-// (`procure.replenishment_recommendations` + `sentrix.outbox_events`), NEVER auto-creating POs!
+// (`procure.replenishment_recommendations` + `inventory.outbox_events`), NEVER auto-creating POs!
 func (m *Module) SendReplenishmentToProcure(
 	ctx context.Context,
 	merchantID, actorID string,
@@ -555,7 +555,7 @@ func (m *Module) SendReplenishmentToProcure(
 				"supplier_lead_time":     s.SupplierLeadTimeDays,
 			})
 			_, _ = tx.Exec(ctx, `
-				INSERT INTO sentrix.outbox_events (
+				INSERT INTO inventory.outbox_events (
 					id, merchant_id, aggregate_type, aggregate_id, event_type, event_version,
 					correlation_id, payload, occurred_at, status, published_at
 				) VALUES (
@@ -761,10 +761,10 @@ func (m *Module) ListReplenishmentRequests(
 			r.updated_at,
 			r.profit_priority
 		FROM procure.replenishment_recommendations r
-		JOIN sentrix.products p ON p.id = r.product_id AND p.merchant_id = r.merchant_id
-		LEFT JOIN sentrix.product_variants pv ON pv.id = r.variant_id AND pv.merchant_id = r.merchant_id
-		LEFT JOIN sentrix.seller_stores ss ON ss.id = r.seller_store_id AND ss.seller_id = r.merchant_id
-		LEFT JOIN sentrix.warehouses w ON w.id = r.warehouse_id AND w.merchant_id = r.merchant_id
+		JOIN inventory.products p ON p.id = r.product_id AND p.merchant_id = r.merchant_id
+		LEFT JOIN inventory.product_variants pv ON pv.id = r.variant_id AND pv.merchant_id = r.merchant_id
+		LEFT JOIN inventory.seller_stores ss ON ss.id = r.seller_store_id AND ss.seller_id = r.merchant_id
+		LEFT JOIN inventory.warehouses w ON w.id = r.warehouse_id AND w.merchant_id = r.merchant_id
 		LEFT JOIN procure.suppliers sup ON sup.id = r.supplier_id AND sup.merchant_id = r.merchant_id
 		LEFT JOIN identity.users u ON u.id = r.created_by
 		WHERE r.merchant_id = $1
@@ -892,7 +892,7 @@ func (m *Module) GetSettings(ctx context.Context, merchantID string) (DemandSett
 			fixed_safety_units, days_of_supply_safety,
 			default_forecast_method, attribution_window_days,
 			exclude_stockout_days, stale_data_warning_hours, updated_at
-		FROM sentrix.demand_settings
+		FROM inventory.demand_settings
 		WHERE merchant_id = $1`, merchantID).Scan(
 		&s.MerchantID,
 		&s.CriticalCoverageDays, &s.LowCoverageDays, &s.HealthyCoverageDays, &s.ExcessCoverageDays,
@@ -946,7 +946,7 @@ func (m *Module) SaveSettings(ctx context.Context, merchantID, actorID string, i
 
 	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `
-			INSERT INTO sentrix.demand_settings (
+			INSERT INTO inventory.demand_settings (
 				merchant_id, critical_coverage_days, low_coverage_days, healthy_coverage_days, excess_coverage_days,
 				stockout_critical_days, stockout_high_days, stockout_medium_days,
 				default_lead_time_days, force_global_lead_time, lead_time_std_days, default_safety_method, default_service_level_pct,
@@ -1009,7 +1009,7 @@ func (m *Module) ApplyBulkLeadTime(ctx context.Context, merchantID, actorID stri
 	var clearedOverrides int
 	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `
-			UPDATE sentrix.demand_settings
+			UPDATE inventory.demand_settings
 			SET default_lead_time_days = $2,
 			    force_global_lead_time = $3,
 			    updated_by             = NULLIF($4, '')::uuid,
@@ -1022,7 +1022,7 @@ func (m *Module) ApplyBulkLeadTime(ctx context.Context, merchantID, actorID stri
 		}
 		if overrideAll {
 			tag, err := tx.Exec(ctx, `
-				UPDATE sentrix.demand_sku_configs
+				UPDATE inventory.demand_sku_configs
 				SET lead_time_days = NULL,
 				    updated_by     = NULLIF($2, '')::uuid,
 				    updated_at     = now()
@@ -1059,7 +1059,7 @@ func (m *Module) SaveSKUOverride(ctx context.Context, merchantID, actorID string
 	}
 	return pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `
-			INSERT INTO sentrix.demand_sku_configs (
+			INSERT INTO inventory.demand_sku_configs (
 				merchant_id, variant_id, warehouse_id, safety_method, service_level_pct,
 				fixed_safety_units, days_of_supply_safety, lead_time_days, lead_time_std_days,
 				forecast_method, updated_by, updated_at
@@ -1099,7 +1099,7 @@ func (m *Module) resolveStoreFilterUUID(ctx context.Context, merchantID, raw str
 	}
 	var id string
 	_ = m.pool.QueryRow(ctx, `
-		SELECT id::text FROM sentrix.seller_stores
+		SELECT id::text FROM inventory.seller_stores
 		WHERE seller_id = $1 AND (id::text = $2 OR UPPER(store_code) = UPPER($2))
 		LIMIT 1`, merchantID, s).Scan(&id)
 	return id
@@ -1112,7 +1112,7 @@ func (m *Module) resolveWarehouseFilterUUID(ctx context.Context, merchantID, raw
 	}
 	var id string
 	_ = m.pool.QueryRow(ctx, `
-		SELECT id::text FROM sentrix.warehouses
+		SELECT id::text FROM inventory.warehouses
 		WHERE merchant_id = $1 AND (id::text = $2 OR UPPER(code) = UPPER($2))
 		LIMIT 1`, merchantID, s).Scan(&id)
 	return id
@@ -1121,7 +1121,7 @@ func (m *Module) resolveWarehouseFilterUUID(ctx context.Context, merchantID, raw
 func (m *Module) recordAuditTx(ctx context.Context, tx pgx.Tx, merchantID, actorID, action, entityType, entityID string, payload any) error {
 	b, _ := json.Marshal(payload)
 	_, err := tx.Exec(ctx, `
-		INSERT INTO sentrix.demand_audit_logs (merchant_id, actor_user_id, action, entity_type, entity_id, payload)
+		INSERT INTO inventory.demand_audit_logs (merchant_id, actor_user_id, action, entity_type, entity_id, payload)
 		VALUES ($1, NULLIF($2,'')::uuid, $3, $4, $5, $6)`,
 		merchantID, actorID, action, entityType, entityID, b)
 	return err
@@ -1157,9 +1157,9 @@ func (m *Module) ListSKUTransactions(ctx context.Context, merchantID, variantID,
 			oi.quantity::int,
 			COALESCE(oi.deal_price, oi.original_price, 0)::float8 AS unit_price,
 			(oi.quantity * COALESCE(oi.deal_price, oi.original_price, 0))::float8 AS line_total
-		FROM sentrix.orders o
-		JOIN sentrix.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
-		LEFT JOIN sentrix.seller_stores ss ON ss.id = o.seller_store_id AND ss.seller_id = o.merchant_id
+		FROM inventory.orders o
+		JOIN inventory.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
+		LEFT JOIN inventory.seller_stores ss ON ss.id = o.seller_store_id AND ss.seller_id = o.merchant_id
 		WHERE o.merchant_id = $1
 		  AND o.order_date >= NOW() - make_interval(days => $2)
 		  AND o.order_status NOT IN ('CANCELLED', 'UNPAID')

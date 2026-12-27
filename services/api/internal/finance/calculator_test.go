@@ -40,7 +40,7 @@ func TestCalculatorMatchesFinanceOnPostgres(t *testing.T) {
 	}
 	t.Cleanup(pool.Close)
 	var merchant string
-	if err := pool.QueryRow(ctx, `SELECT merchant_id::text FROM sentrix.orders GROUP BY 1 ORDER BY COUNT(*) DESC LIMIT 1`).Scan(&merchant); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT merchant_id::text FROM inventory.orders GROUP BY 1 ORDER BY COUNT(*) DESC LIMIT 1`).Scan(&merchant); err != nil {
 		t.Skip(err)
 	}
 	m, sc := New(pool), Scope{MerchantID: merchant}

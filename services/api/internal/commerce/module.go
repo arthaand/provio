@@ -735,7 +735,7 @@ func (m *Module) ListPosCatalog(ctx context.Context, sc Scope, warehouseID, sear
 
 	whRows, err := m.pool.Query(ctx, `
 		SELECT id::text, code, name
-		FROM sentrix.warehouses
+		FROM inventory.warehouses
 		WHERE merchant_id = $1 AND status = 'ACTIVE'
 		ORDER BY created_at ASC, code ASC`, sc.MerchantID)
 	if err != nil {
@@ -810,7 +810,7 @@ func (m *Module) ListPosCatalog(ctx context.Context, sc Scope, warehouseID, sear
 	if whFilter != "" {
 		var resolvedWH string
 		_ = m.pool.QueryRow(ctx, `
-			SELECT id::text FROM sentrix.warehouses
+			SELECT id::text FROM inventory.warehouses
 			WHERE merchant_id = $1 AND (id::text = $2 OR UPPER(code) = UPPER($2))
 			LIMIT 1`, sc.MerchantID, whFilter).Scan(&resolvedWH)
 		whFilter = resolvedWH
@@ -838,13 +838,13 @@ func (m *Module) ListPosCatalog(ctx context.Context, sc Scope, warehouseID, sear
 			COALESCE(NULLIF(pv.cost_price, 0), pc.cogs, 0)::float8 AS cost_price,
 			COALESCE(bal.on_hand_qty, 0)::int AS on_hand_qty,
 			COALESCE(bal.avail_qty, 0)::int AS avail_qty
-		FROM sentrix.product_variants pv
-		JOIN sentrix.products p ON p.id = pv.product_id AND p.merchant_id = pv.merchant_id
+		FROM inventory.product_variants pv
+		JOIN inventory.products p ON p.id = pv.product_id AND p.merchant_id = pv.merchant_id
 		LEFT JOIN LATERAL (
 			SELECT
 				SUM(b.on_hand)::int AS on_hand_qty,
 				SUM(GREATEST(0, b.on_hand - b.damaged - COALESCE(b.quarantined, 0) - COALESCE(b.locked, 0) - b.reserved))::int AS avail_qty
-			FROM sentrix.inventory_balances b
+			FROM inventory.inventory_balances b
 			WHERE b.merchant_id = pv.merchant_id
 			  AND b.variant_id = pv.id
 			  AND b.seller_store_id IS NULL
@@ -1010,7 +1010,7 @@ func asString(v any) string {
 
 func ensureOfflineSalesChannelTx(ctx context.Context, tx pgx.Tx) (string, error) {
 	var id string
-	err := tx.QueryRow(ctx, `SELECT id::text FROM sentrix.sales_channels WHERE code = 'OFFLINE_POS' LIMIT 1`).Scan(&id)
+	err := tx.QueryRow(ctx, `SELECT id::text FROM inventory.sales_channels WHERE code = 'OFFLINE_POS' LIMIT 1`).Scan(&id)
 	if err == nil && id != "" {
 		return id, nil
 	}
@@ -1018,7 +1018,7 @@ func ensureOfflineSalesChannelTx(ctx context.Context, tx pgx.Tx) (string, error)
 		return "", err
 	}
 	if err := tx.QueryRow(ctx, `
-		INSERT INTO sentrix.sales_channels (id, code, name, category, rate_limit_per_min)
+		INSERT INTO inventory.sales_channels (id, code, name, category, rate_limit_per_min)
 		VALUES ($1::uuid, 'OFFLINE_POS', 'Offline POS', 'POS', 1200)
 		ON CONFLICT (code) DO UPDATE SET status = 'ACTIVE'
 		RETURNING id::text`, offlineSalesChannelSeedID).Scan(&id); err != nil {
@@ -1091,7 +1091,7 @@ func (m *Module) ListOfflineOrders(
 		JOIN commerce.sales_channels sc ON sc.id = o.sales_channel_id
 		LEFT JOIN commerce.offline_transactions ot ON ot.order_id = o.id AND ot.merchant_id = o.merchant_id
 		LEFT JOIN commerce.seller_stores ss ON ss.id = o.seller_store_id AND ss.seller_id = o.merchant_id
-		LEFT JOIN sentrix.warehouses w ON w.id = o.warehouse_id AND w.merchant_id = o.merchant_id
+		LEFT JOIN inventory.warehouses w ON w.id = o.warehouse_id AND w.merchant_id = o.merchant_id
 		LEFT JOIN commerce.marketplace_fee_details mfd ON mfd.order_id = o.id AND mfd.merchant_id = o.merchant_id
 		WHERE o.merchant_id = $1
 		  AND (sc.code = 'OFFLINE_POS' OR sc.category = 'POS' OR ot.id IS NOT NULL)
@@ -1205,7 +1205,7 @@ func (m *Module) ListOfflineOrders(
 		FROM commerce.order_items oi
 		LEFT JOIN LATERAL (
 			SELECT v.cost_price
-			FROM sentrix.product_variants v
+			FROM inventory.product_variants v
 			WHERE v.merchant_id = $1
 			  AND (v.id = oi.variant_id OR (oi.variant_id IS NULL AND v.sku = oi.internal_sku))
 			LIMIT 1
@@ -1344,13 +1344,13 @@ func (m *Module) CreateOfflineOrder(
 		var baseline time.Time
 		_ = tx.QueryRow(ctx, `
 			WITH ins AS (
-				INSERT INTO sentrix.order_stock_deduction_state (merchant_id) VALUES ($1)
+				INSERT INTO inventory.order_stock_deduction_state (merchant_id) VALUES ($1)
 				ON CONFLICT (merchant_id) DO NOTHING
 				RETURNING enabled_since
 			)
 			SELECT enabled_since FROM ins
 			UNION ALL
-			SELECT enabled_since FROM sentrix.order_stock_deduction_state WHERE merchant_id = $1
+			SELECT enabled_since FROM inventory.order_stock_deduction_state WHERE merchant_id = $1
 			LIMIT 1`, sc.MerchantID).Scan(&baseline)
 
 		type resolvedLine struct {
@@ -1392,8 +1392,8 @@ func (m *Module) CreateOfflineOrder(
 						COALESCE(p.name, pv.sku),
 						COALESCE(NULLIF(pv.variant_name, ''), pv.attributes->>'variation', ''),
 						COALESCE(NULLIF(pv.selling_price, 0), 0)::float8
-					FROM sentrix.product_variants pv
-					JOIN sentrix.products p ON p.id = pv.product_id AND p.merchant_id = pv.merchant_id
+					FROM inventory.product_variants pv
+					JOIN inventory.products p ON p.id = pv.product_id AND p.merchant_id = pv.merchant_id
 					WHERE pv.merchant_id = $1
 					  AND (($2 <> '' AND pv.id::text = $2) OR ($3 <> '' AND UPPER(pv.sku) = UPPER($3)))
 					LIMIT 1`, sc.MerchantID, lookupVar, lookupSKU).
@@ -1521,7 +1521,7 @@ func (m *Module) CreateOfflineOrder(
 
 		idemKey := "commerce_pos|" + strings.ToLower(invoiceNo)
 		err = tx.QueryRow(ctx, `
-			INSERT INTO sentrix.orders (
+			INSERT INTO inventory.orders (
 				id, merchant_id, seller_store_id, sales_channel_id, channel_account_id, warehouse_id,
 				external_order_sn, order_status, external_status, refund_status, currency,
 				buyer_paid_amount, order_date, completed_at, status_updated_at,
@@ -1551,7 +1551,7 @@ func (m *Module) CreateOfflineOrder(
 
 		for _, ln := range lines {
 			if _, err := tx.Exec(ctx, `
-				INSERT INTO sentrix.order_items (
+				INSERT INTO inventory.order_items (
 					id, merchant_id, order_id, product_id, variant_id,
 					external_sku, internal_sku, product_name, variation_name,
 					quantity, original_price, deal_price, seller_discount
@@ -1569,7 +1569,7 @@ func (m *Module) CreateOfflineOrder(
 		}
 
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO sentrix.marketplace_fee_details (
+			INSERT INTO inventory.marketplace_fee_details (
 				id, merchant_id, order_id, sales_channel_id, source_endpoint,
 				commission_fee, service_fee, seller_transaction_fee, seller_discount,
 				shipping_fee, shipping_rebate, other_charges, refund_amount,
@@ -1736,7 +1736,7 @@ func resolveWarehouseTx(ctx context.Context, tx pgx.Tx, merchantID, storeID, raw
 	if cand != "" {
 		err := tx.QueryRow(ctx, `
 			SELECT id::text
-			FROM sentrix.warehouses
+			FROM inventory.warehouses
 			WHERE merchant_id = $1 AND status = 'ACTIVE'
 			  AND (id::text = $2 OR UPPER(code) = UPPER($2))
 			LIMIT 1`, merchantID, cand).Scan(&whID)
@@ -1757,7 +1757,7 @@ func resolveWarehouseTx(ctx context.Context, tx pgx.Tx, merchantID, storeID, raw
 	}
 	_ = tx.QueryRow(ctx, `
 		SELECT id::text
-		FROM sentrix.warehouses
+		FROM inventory.warehouses
 		WHERE merchant_id = $1 AND status = 'ACTIVE'
 		ORDER BY created_at ASC
 		LIMIT 1`, merchantID).Scan(&whID)
@@ -1899,9 +1899,9 @@ func (m *Module) MarkOfflineOrderPaid(
 				COALESCE(mfd.seller_transaction_fee, 0)::float8,
 				COALESCE(mfd.shipping_fee, 0)::float8,
 				COALESCE(mfd.shipping_rebate, 0)::float8
-			FROM sentrix.orders o
-			JOIN sentrix.sales_channels sc ON sc.id = o.sales_channel_id
-			LEFT JOIN sentrix.marketplace_fee_details mfd ON mfd.order_id = o.id AND mfd.merchant_id = o.merchant_id
+			FROM inventory.orders o
+			JOIN inventory.sales_channels sc ON sc.id = o.sales_channel_id
+			LEFT JOIN inventory.marketplace_fee_details mfd ON mfd.order_id = o.id AND mfd.merchant_id = o.merchant_id
 			WHERE o.id = $1::uuid AND o.merchant_id = $2
 			  AND (sc.code = 'OFFLINE_POS' OR sc.category = 'POS')
 			  AND (NOT $3::bool OR o.seller_store_id = ANY($4::uuid[]))
@@ -1937,7 +1937,7 @@ func (m *Module) MarkOfflineOrderPaid(
 		newPayload, _ := json.Marshal(payload)
 
 		if _, err := tx.Exec(ctx, `
-			UPDATE sentrix.orders
+			UPDATE inventory.orders
 			SET order_status = 'COMPLETED',
 			    external_status = 'OFFLINE_PAID',
 			    payment_method = $3,
@@ -1952,7 +1952,7 @@ func (m *Module) MarkOfflineOrderPaid(
 
 		netPayout := math.Max(0, math.Round(buyerPaid-txnFee-math.Max(0, shipFee-shipReb)))
 		if _, err := tx.Exec(ctx, `
-			UPDATE sentrix.marketplace_fee_details
+			UPDATE inventory.marketplace_fee_details
 			SET verification_status = 'CONFIRMED',
 			    escrow_amount = $3,
 			    actual_payout_amount = $3,
@@ -2007,8 +2007,8 @@ func (m *Module) CancelOfflineOrder(
 				COALESCE(o.seller_store_id::text, ''),
 				o.order_status,
 				COALESCE(o.raw_payload, '{}'::jsonb)
-			FROM sentrix.orders o
-			JOIN sentrix.sales_channels sc ON sc.id = o.sales_channel_id
+			FROM inventory.orders o
+			JOIN inventory.sales_channels sc ON sc.id = o.sales_channel_id
 			WHERE o.id = $1::uuid AND o.merchant_id = $2
 			  AND (sc.code = 'OFFLINE_POS' OR sc.category = 'POS')
 			  AND (NOT $3::bool OR o.seller_store_id = ANY($4::uuid[]))
@@ -2034,7 +2034,7 @@ func (m *Module) CancelOfflineOrder(
 		newPayload, _ := json.Marshal(payload)
 
 		if _, err := tx.Exec(ctx, `
-			UPDATE sentrix.orders
+			UPDATE inventory.orders
 			SET order_status = 'CANCELLED',
 			    external_status = 'OFFLINE_VOID',
 			    shipped_at = NULL,

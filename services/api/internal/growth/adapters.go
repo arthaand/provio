@@ -170,7 +170,7 @@ func (a *ProvioInsightAdapter) LoadMerchantBundle(ctx context.Context, merchantI
 				COALESCE(SUM(d.expense) FILTER (WHERE d.date >= $5 AND d.date < $4), 0)::float8 AS spend_prev7d,
 				COALESCE(SUM(d.broad_gmv) FILTER (WHERE d.date >= $5 AND d.date < $4), 0)::float8 AS rev_prev7d
 			FROM insight.shopee_ads_campaign_daily d
-			JOIN sentrix.channel_accounts ca ON ca.id = d.channel_account_id AND ca.merchant_id = d.merchant_id
+			JOIN inventory.channel_accounts ca ON ca.id = d.channel_account_id AND ca.merchant_id = d.merchant_id
 			WHERE d.merchant_id = $1
 			  AND d.date >= $2::date AND d.date <= $3::date
 			  AND ($6 = '' OR ca.seller_store_id = NULLIF($6, '')::uuid)
@@ -242,7 +242,7 @@ func (a *ProvioInsightAdapter) LoadMerchantBundle(ctx context.Context, merchantI
 				COALESCE(SUM(fl.line_gross), 0)::float8 AS gross_sales,
 				COALESCE(SUM(fl.line_net) FILTER (WHERE fl.order_status NOT IN ('CANCELLED')), 0)::float8 AS net_sales,
 				COALESCE(SUM(COALESCE(fl.order_escrow, 0) * COALESCE(fl.line_share, 0)) FILTER (WHERE fl.escrow_confirmed), 0)::float8 AS settled_escrow,
-				COALESCE(SUM((COALESCE(fl.order_commission_fee,0) + COALESCE(fl.order_service_fee,0) + COALESCE(fl.order_transaction_fee,0) + COALESCE((SELECT mfd.other_charges FROM sentrix.marketplace_fee_details mfd WHERE mfd.order_id = fl.order_id), 0)) * COALESCE(fl.line_share, 0)) FILTER (WHERE fl.order_status NOT IN ('CANCELLED')), 0)::float8 AS fees_total,
+				COALESCE(SUM((COALESCE(fl.order_commission_fee,0) + COALESCE(fl.order_service_fee,0) + COALESCE(fl.order_transaction_fee,0) + COALESCE((SELECT mfd.other_charges FROM inventory.marketplace_fee_details mfd WHERE mfd.order_id = fl.order_id), 0)) * COALESCE(fl.line_share, 0)) FILTER (WHERE fl.order_status NOT IN ('CANCELLED')), 0)::float8 AS fees_total,
 				COUNT(DISTINCT fl.order_id)::int AS total_orders,
 				COUNT(DISTINCT fl.order_id) FILTER (WHERE fl.order_status IN ('COMPLETED', 'SHIPPED', 'PROCESSED', 'READY_TO_SHIP'))::int AS confirmed_orders,
 				COUNT(DISTINCT fl.order_id) FILTER (WHERE fl.order_status = 'CANCELLED')::int AS cancelled_orders,
@@ -252,7 +252,7 @@ func (a *ProvioInsightAdapter) LoadMerchantBundle(ctx context.Context, merchantI
 				COALESCE(SUM(fl.line_net) FILTER (WHERE fl.order_status NOT IN ('CANCELLED') AND fl.created_at_wib < $4), 0)::float8 AS first_half,
 				COALESCE(SUM(fl.line_net) FILTER (WHERE fl.order_status NOT IN ('CANCELLED') AND fl.created_at_wib >= $4), 0)::float8 AS second_half
 			FROM insight.fact_order_lines fl
-			LEFT JOIN sentrix.orders o ON o.id = fl.order_id
+			LEFT JOIN inventory.orders o ON o.id = fl.order_id
 			WHERE fl.merchant_id = $1
 			  AND fl.created_at_wib >= $2::timestamp
 			  AND fl.created_at_wib < ($3::date + 1)::timestamp
@@ -410,7 +410,7 @@ func (a *ProvioProcureAdapter) LoadMerchantBundle(ctx context.Context, merchantI
 				COALESCE(lp.supplier_name, ''),
 				COALESCE(lp.lead_time_days, 0)::int,
 				COALESCE(lg.receipt_cnt, 0)::int
-			FROM sentrix.product_variants pv
+			FROM inventory.product_variants pv
 			LEFT JOIN latest_hist lh ON lh.variant_id = pv.id
 			LEFT JOIN latest_po lp ON lp.variant_id = pv.id
 			LEFT JOIN latest_grn lg ON lg.variant_id = pv.id
@@ -511,7 +511,7 @@ func (a *ProvioSentrixAdapter) LoadMerchantBundle(ctx context.Context, merchantI
 					COALESCE(SUM(ib.safety_stock), 0)::int AS safety_stock,
 					COALESCE(SUM(GREATEST(0, ib.on_hand - ib.damaged - COALESCE(ib.quarantined,0) - COALESCE(ib.locked,0) - ib.reserved - ib.safety_stock)), 0)::int AS available,
 					MAX(ib.updated_at) AS last_upd
-				FROM sentrix.inventory_balances ib
+				FROM inventory.inventory_balances ib
 				WHERE ib.merchant_id = $1
 				GROUP BY ib.variant_id
 			),
@@ -520,7 +520,7 @@ func (a *ProvioSentrixAdapter) LoadMerchantBundle(ctx context.Context, merchantI
 					il.variant_id,
 					COALESCE(SUM(il.quantity) FILTER (WHERE il.movement_type = 'SALES_COMMIT'), 0)::int AS committed_30d,
 					COUNT(*) FILTER (WHERE il.movement_type IN ('STOCK_ADJUSTMENT', 'STOCK_COUNT_ADJUSTMENT', 'STOCK_DAMAGE', 'STOCK_LOSS'))::int AS adj_30d
-				FROM sentrix.inventory_ledger il
+				FROM inventory.inventory_ledger il
 				WHERE il.merchant_id = $1
 				  AND il.created_at >= now() - ($2::int * interval '1 day')
 				GROUP BY il.variant_id
@@ -543,8 +543,8 @@ func (a *ProvioSentrixAdapter) LoadMerchantBundle(ctx context.Context, merchantI
 				COALESCE(pv.reorder_point, bal.safety_stock, 0)::int,
 				COALESCE(mv.adj_30d, 0),
 				COALESCE(bal.last_upd, pv.updated_at)
-			FROM sentrix.product_variants pv
-			JOIN sentrix.products p ON p.id = pv.product_id AND p.merchant_id = pv.merchant_id
+			FROM inventory.product_variants pv
+			JOIN inventory.products p ON p.id = pv.product_id AND p.merchant_id = pv.merchant_id
 			LEFT JOIN bal ON bal.variant_id = pv.id
 			LEFT JOIN mv ON mv.variant_id = pv.id
 			WHERE pv.merchant_id = $1`, merchantID, periodDays)

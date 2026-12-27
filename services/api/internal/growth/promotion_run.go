@@ -140,7 +140,7 @@ func (m *Module) loadPromoFacts(ctx context.Context, merchantID string, shop Boo
 
 	rows, err := m.pool.Query(ctx, `
 		WITH stock AS MATERIALIZED (
-			SELECT variant_id, SUM(GREATEST(on_hand - reserved, 0))::int AS available FROM sentrix.inventory_balances WHERE merchant_id = $1 GROUP BY variant_id
+			SELECT variant_id, SUM(GREATEST(on_hand - reserved, 0))::int AS available FROM inventory.inventory_balances WHERE merchant_id = $1 GROUP BY variant_id
 		), bought AS MATERIALIZED (
 			SELECT DISTINCT ON (variant_id) variant_id, unit_cost FROM procure.purchase_order_items WHERE merchant_id = $1 AND unit_cost > 0 ORDER BY variant_id, created_at DESC
 		), known AS MATERIALIZED (
@@ -152,7 +152,7 @@ func (m *Module) loadPromoFacts(ctx context.Context, merchantID string, shop Boo
 			GROUP BY 1
 		), cost AS MATERIALIZED (
 			SELECT v.id, LOWER(TRIM(v.sku)) AS sku_key, COALESCE(NULLIF(v.cost_price, 0), bought.unit_cost, known.cogs)::float8 AS cost, COALESCE(stock.available, 0) AS stock
-			FROM sentrix.product_variants v LEFT JOIN stock ON stock.variant_id = v.id LEFT JOIN bought ON bought.variant_id = v.id LEFT JOIN known ON known.variant_id = v.id
+			FROM inventory.product_variants v LEFT JOIN stock ON stock.variant_id = v.id LEFT JOIN bought ON bought.variant_id = v.id LEFT JOIN known ON known.variant_id = v.id
 			WHERE v.merchant_id = $1
 		), sales AS MATERIALIZED (
 			SELECT oi.variant_id,
@@ -162,7 +162,7 @@ func (m *Module) loadPromoFacts(ctx context.Context, merchantID string, shop Boo
 			         / NULLIF(SUM(oi.quantity) FILTER (WHERE o.order_date >= now() - interval '30 days'), 0) AS price,
 			       COALESCE(bool_or(oi.original_price > oi.deal_price * 1.01) FILTER (WHERE o.order_date >= now() - interval '30 days'), false) AS on_sale,
 			       MAX(o.order_date) AS last_sold_at
-			FROM sentrix.order_items oi JOIN sentrix.orders o ON o.id = oi.order_id AND o.merchant_id = oi.merchant_id
+			FROM inventory.order_items oi JOIN inventory.orders o ON o.id = oi.order_id AND o.merchant_id = oi.merchant_id
 			WHERE o.merchant_id = $1 AND o.channel_account_id = $2 AND o.order_status NOT IN ('CANCELLED', 'UNPAID') AND oi.variant_id IS NOT NULL
 			GROUP BY oi.variant_id
 		), sales_sku AS MATERIALIZED (
@@ -170,14 +170,14 @@ func (m *Module) loadPromoFacts(ctx context.Context, merchantID string, shop Boo
 			       (SUM(oi.quantity) FILTER (WHERE o.order_date >= now() - interval '30 days'))::int AS units_30d,
 			       (SUM(oi.quantity) FILTER (WHERE o.order_date >= now() - interval '90 days'))::int AS units_90d,
 			       MAX(o.order_date) AS last_sold_at
-			FROM sentrix.order_items oi JOIN sentrix.orders o ON o.id = oi.order_id AND o.merchant_id = oi.merchant_id
+			FROM inventory.order_items oi JOIN inventory.orders o ON o.id = oi.order_id AND o.merchant_id = oi.merchant_id
 			WHERE o.merchant_id = $1 AND o.channel_account_id = $2 AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
 			  AND oi.variant_id IS NULL AND NULLIF(TRIM(oi.external_sku), '') IS NOT NULL
 			GROUP BY 1
 		), baskets AS MATERIALIZED (
 			SELECT x.product_id, COUNT(*)::int AS orders, (COUNT(*) FILTER (WHERE x.units = 1))::int AS singles FROM (
 				SELECT oi.order_id, oi.product_id, SUM(oi.quantity) AS units
-				FROM sentrix.order_items oi JOIN sentrix.orders o ON o.id = oi.order_id AND o.merchant_id = oi.merchant_id
+				FROM inventory.order_items oi JOIN inventory.orders o ON o.id = oi.order_id AND o.merchant_id = oi.merchant_id
 				WHERE o.merchant_id = $1 AND o.channel_account_id = $2 AND o.order_status NOT IN ('CANCELLED', 'UNPAID') AND o.order_date >= now() - interval '30 days' AND oi.product_id IS NOT NULL
 				GROUP BY 1, 2) x GROUP BY x.product_id
 		)
@@ -194,9 +194,9 @@ func (m *Module) loadPromoFacts(ctx context.Context, merchantID string, shop Boo
 		           ELSE NULL
 		       END,
 		       COALESCE(s.on_sale, false)
-		FROM sentrix.channel_products cp
-		JOIN sentrix.channel_product_variants cv ON cv.channel_product_id = cp.id AND cv.status = 'ACTIVE'
-		LEFT JOIN sentrix.products p ON p.id = cp.master_product_id AND p.merchant_id = cp.merchant_id
+		FROM inventory.channel_products cp
+		JOIN inventory.channel_product_variants cv ON cv.channel_product_id = cp.id AND cv.status = 'ACTIVE'
+		LEFT JOIN inventory.products p ON p.id = cp.master_product_id AND p.merchant_id = cp.merchant_id
 		LEFT JOIN cost ON cost.id = cv.master_variant_id
 		LEFT JOIN known_sku ks ON ks.sku_key = COALESCE(NULLIF(LOWER(TRIM(cv.external_sku)), ''), cost.sku_key)
 		LEFT JOIN sales s ON s.variant_id = cv.master_variant_id
@@ -255,12 +255,12 @@ func (m *Module) loadPromoFacts(ctx context.Context, merchantID string, shop Boo
 		rows, err := m.pool.Query(ctx, `
 			WITH settled AS MATERIALIZED (
 				SELECT o.id, (f.escrow_amount + COALESCE(f.ads_topup_fee, 0))::float8 AS payout
-				FROM sentrix.orders o JOIN sentrix.marketplace_fee_details f ON f.order_id = o.id AND f.merchant_id = o.merchant_id
-				JOIN sentrix.sales_channels sc ON sc.id = o.sales_channel_id AND sc.code = 'SHOPEE'
+				FROM inventory.orders o JOIN inventory.marketplace_fee_details f ON f.order_id = o.id AND f.merchant_id = o.merchant_id
+				JOIN inventory.sales_channels sc ON sc.id = o.sales_channel_id AND sc.code = 'SHOPEE'
 				WHERE o.merchant_id = $1 AND ($2 = '' OR o.channel_account_id::text = $2) AND o.order_status = 'COMPLETED' AND f.verification_status = 'CONFIRMED'
 				  AND f.escrow_amount > 0 AND o.order_date >= now() - interval '90 days'
 			), sales AS MATERIALIZED (
-				SELECT order_id, SUM(quantity * deal_price)::float8 AS amount FROM sentrix.order_items WHERE merchant_id = $1 GROUP BY order_id
+				SELECT order_id, SUM(quantity * deal_price)::float8 AS amount FROM inventory.order_items WHERE merchant_id = $1 GROUP BY order_id
 			)
 			SELECT sales.amount, settled.payout FROM settled JOIN sales ON sales.order_id = settled.id WHERE sales.amount > 0`, merchantID, scope)
 		if err != nil {
@@ -285,7 +285,7 @@ func (m *Module) loadPromoFacts(ctx context.Context, merchantID string, shop Boo
 
 	rows, err = m.pool.Query(ctx, `
 		SELECT SUM(oi.quantity * oi.deal_price)::float8, COUNT(DISTINCT COALESCE(oi.product_id::text, oi.product_name))::int
-		FROM sentrix.order_items oi JOIN sentrix.orders o ON o.id = oi.order_id AND o.merchant_id = oi.merchant_id
+		FROM inventory.order_items oi JOIN inventory.orders o ON o.id = oi.order_id AND o.merchant_id = oi.merchant_id
 		WHERE o.merchant_id = $1 AND o.channel_account_id = $2 AND o.order_status NOT IN ('CANCELLED', 'UNPAID') AND o.order_date >= now() - interval '30 days'
 		GROUP BY o.id`, merchantID, account)
 	if err != nil {
@@ -303,8 +303,8 @@ func (m *Module) loadPromoFacts(ctx context.Context, merchantID string, shop Boo
 
 	rows, err = m.pool.Query(ctx, `
 		WITH lines AS MATERIALIZED (
-			SELECT DISTINCT oi.order_id, cp.id FROM sentrix.order_items oi JOIN sentrix.orders o ON o.id = oi.order_id AND o.merchant_id = oi.merchant_id
-			JOIN sentrix.channel_products cp ON cp.master_product_id = oi.product_id AND cp.channel_account_id = o.channel_account_id AND cp.status = 'ACTIVE'
+			SELECT DISTINCT oi.order_id, cp.id FROM inventory.order_items oi JOIN inventory.orders o ON o.id = oi.order_id AND o.merchant_id = oi.merchant_id
+			JOIN inventory.channel_products cp ON cp.master_product_id = oi.product_id AND cp.channel_account_id = o.channel_account_id AND cp.status = 'ACTIVE'
 			WHERE o.merchant_id = $1 AND o.channel_account_id = $2 AND o.order_status NOT IN ('CANCELLED', 'UNPAID') AND o.order_date >= now() - interval '90 days'
 		)
 		SELECT a.id::text, b.id::text, COUNT(*)::int FROM lines a JOIN lines b ON b.order_id = a.order_id AND b.id > a.id
@@ -317,7 +317,7 @@ func (m *Module) loadPromoFacts(ctx context.Context, merchantID string, shop Boo
 	}
 	err = m.pool.QueryRow(ctx, `
 		SELECT COUNT(*)::int, (COUNT(*) FILTER (WHERE n > 1))::int FROM (
-			SELECT f.buyer_username, COUNT(DISTINCT f.order_id) AS n FROM insight.fact_order_lines f JOIN sentrix.orders o ON o.id = f.order_id
+			SELECT f.buyer_username, COUNT(DISTINCT f.order_id) AS n FROM insight.fact_order_lines f JOIN inventory.orders o ON o.id = f.order_id
 			WHERE f.merchant_id = $1 AND o.channel_account_id = $2 AND f.order_status NOT IN ('CANCELLED', 'UNPAID') AND o.order_date >= now() - interval '90 days' AND NULLIF(f.buyer_username, '') IS NOT NULL
 			GROUP BY 1) x`, merchantID, account).Scan(&f.Buyers, &f.Returning)
 	if err != nil {
@@ -359,7 +359,7 @@ func (m *Module) PromoOverview(ctx context.Context, merchantID, accountID string
 			return out, fmt.Errorf("promotion median order: %w", err)
 		}
 	}
-	if err := m.pool.QueryRow(ctx, `SELECT MAX(order_date) FROM sentrix.orders WHERE merchant_id = $1 AND channel_account_id = $2`, merchantID, accountID).Scan(&out.LastOrderAt); err != nil {
+	if err := m.pool.QueryRow(ctx, `SELECT MAX(order_date) FROM inventory.orders WHERE merchant_id = $1 AND channel_account_id = $2`, merchantID, accountID).Scan(&out.LastOrderAt); err != nil {
 		return out, fmt.Errorf("promotion last order: %w", err)
 	}
 	if out.Promotions, err = m.listPromotions(ctx, merchantID, accountID, "", now); err != nil {
@@ -435,15 +435,15 @@ func (m *Module) measurePromo(ctx context.Context, merchantID, accountID string,
 				(COUNT(DISTINCT o.id) FILTER (WHERE COALESCE(v.cost_price, 0) > 0))::int,
 				COALESCE(SUM(oi.quantity * oi.deal_price) FILTER (WHERE COALESCE(v.cost_price, 0) > 0), 0)::float8,
 				COALESCE(SUM(oi.quantity * COALESCE(v.cost_price, 0)), 0)::float8
-			FROM sentrix.orders o
-			JOIN sentrix.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
-			LEFT JOIN sentrix.product_variants v ON v.id = oi.variant_id AND v.merchant_id = o.merchant_id
+			FROM inventory.orders o
+			JOIN inventory.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
+			LEFT JOIN inventory.product_variants v ON v.id = oi.variant_id AND v.merchant_id = o.merchant_id
 			WHERE o.merchant_id = $1 AND o.channel_account_id = $2 AND o.order_status NOT IN ('CANCELLED', 'UNPAID') AND o.order_date >= $3 AND o.order_date < $4
 			  AND (
 			       cardinality($5::text[]) = 0
-			    OR oi.product_id IN (SELECT master_product_id FROM sentrix.channel_products WHERE channel_account_id = $2 AND id::text = ANY($5) AND master_product_id IS NOT NULL)
+			    OR oi.product_id IN (SELECT master_product_id FROM inventory.channel_products WHERE channel_account_id = $2 AND id::text = ANY($5) AND master_product_id IS NOT NULL)
 			    OR (COALESCE(oi.external_sku, '') <> '' AND LOWER(oi.external_sku) IN (
-			          SELECT LOWER(cv.external_sku) FROM sentrix.channel_product_variants cv
+			          SELECT LOWER(cv.external_sku) FROM inventory.channel_product_variants cv
 			          WHERE cv.channel_account_id = $2 AND cv.channel_product_id::text = ANY($5) AND COALESCE(cv.external_sku, '') <> ''
 			       ))
 			  )`,
@@ -489,7 +489,7 @@ func (m *Module) PromoImpactDetail(ctx context.Context, merchantID, accountID, p
 	}
 	p := promos[0]
 	var lastOrderAt *time.Time
-	_ = m.pool.QueryRow(ctx, `SELECT MAX(order_date) FROM sentrix.orders WHERE merchant_id = $1 AND channel_account_id = $2`, merchantID, accountID).Scan(&lastOrderAt)
+	_ = m.pool.QueryRow(ctx, `SELECT MAX(order_date) FROM inventory.orders WHERE merchant_id = $1 AND channel_account_id = $2`, merchantID, accountID).Scan(&lastOrderAt)
 	until := now
 	if lastOrderAt != nil && lastOrderAt.Before(now) {
 		until = *lastOrderAt
@@ -537,12 +537,12 @@ func (m *Module) PromoImpactDetail(ctx context.Context, merchantID, accountID, p
 				COALESCE(SUM(oi.quantity * oi.deal_price) FILTER (WHERE o.order_date >= $6 AND COALESCE(v.cost_price, 0) > 0), 0)::float8,
 				(COUNT(DISTINCT o.id) FILTER (WHERE o.order_date < $6 AND COALESCE(v.cost_price, 0) > 0))::int,
 				(COUNT(DISTINCT o.id) FILTER (WHERE o.order_date >= $6 AND COALESCE(v.cost_price, 0) > 0))::int
-			FROM sentrix.orders o
-			JOIN sentrix.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
-			LEFT JOIN sentrix.product_variants v ON v.id = oi.variant_id AND v.merchant_id = o.merchant_id
-			LEFT JOIN sentrix.products p ON p.id = oi.product_id AND p.merchant_id = o.merchant_id
+			FROM inventory.orders o
+			JOIN inventory.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
+			LEFT JOIN inventory.product_variants v ON v.id = oi.variant_id AND v.merchant_id = o.merchant_id
+			LEFT JOIN inventory.products p ON p.id = oi.product_id AND p.merchant_id = o.merchant_id
 			LEFT JOIN LATERAL (
-				SELECT cp2.id, cp2.image_url FROM sentrix.channel_products cp2
+				SELECT cp2.id, cp2.image_url FROM inventory.channel_products cp2
 				WHERE cp2.channel_account_id = $2 AND cp2.merchant_id = $1 AND cp2.master_product_id = oi.product_id
 				LIMIT 1
 			) cp ON true
@@ -550,9 +550,9 @@ func (m *Module) PromoImpactDetail(ctx context.Context, merchantID, accountID, p
 			  AND o.order_date >= $3 AND o.order_date < $4
 			  AND (
 			       cardinality($5::text[]) = 0
-			    OR oi.product_id IN (SELECT master_product_id FROM sentrix.channel_products WHERE channel_account_id = $2 AND id::text = ANY($5) AND master_product_id IS NOT NULL)
+			    OR oi.product_id IN (SELECT master_product_id FROM inventory.channel_products WHERE channel_account_id = $2 AND id::text = ANY($5) AND master_product_id IS NOT NULL)
 			    OR (COALESCE(oi.external_sku, '') <> '' AND LOWER(oi.external_sku) IN (
-			          SELECT LOWER(cv.external_sku) FROM sentrix.channel_product_variants cv
+			          SELECT LOWER(cv.external_sku) FROM inventory.channel_product_variants cv
 			          WHERE cv.channel_account_id = $2 AND cv.channel_product_id::text = ANY($5) AND COALESCE(cv.external_sku, '') <> ''
 			       ))
 			  )
@@ -604,16 +604,16 @@ func (m *Module) PromoImpactDetail(ctx context.Context, merchantID, accountID, p
 				COALESCE(SUM(oi.quantity * COALESCE(v.cost_price, 0)), 0)::float8,
 				BOOL_OR(COALESCE(v.cost_price, 0) > 0),
 				COALESCE(array_agg(DISTINCT COALESCE(NULLIF(BTRIM(oi.product_name), ''), 'Produk')), ARRAY[]::text[])
-			FROM sentrix.orders o
-			JOIN sentrix.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
-			LEFT JOIN sentrix.product_variants v ON v.id = oi.variant_id AND v.merchant_id = o.merchant_id
+			FROM inventory.orders o
+			JOIN inventory.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
+			LEFT JOIN inventory.product_variants v ON v.id = oi.variant_id AND v.merchant_id = o.merchant_id
 			WHERE o.merchant_id = $1 AND o.channel_account_id = $2 AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
 			  AND o.order_date >= $3 AND o.order_date < $4
 			  AND (
 			       cardinality($5::text[]) = 0
-			    OR oi.product_id IN (SELECT master_product_id FROM sentrix.channel_products WHERE channel_account_id = $2 AND id::text = ANY($5) AND master_product_id IS NOT NULL)
+			    OR oi.product_id IN (SELECT master_product_id FROM inventory.channel_products WHERE channel_account_id = $2 AND id::text = ANY($5) AND master_product_id IS NOT NULL)
 			    OR (COALESCE(oi.external_sku, '') <> '' AND LOWER(oi.external_sku) IN (
-			          SELECT LOWER(cv.external_sku) FROM sentrix.channel_product_variants cv
+			          SELECT LOWER(cv.external_sku) FROM inventory.channel_product_variants cv
 			          WHERE cv.channel_account_id = $2 AND cv.channel_product_id::text = ANY($5) AND COALESCE(cv.external_sku, '') <> ''
 			       ))
 			  )

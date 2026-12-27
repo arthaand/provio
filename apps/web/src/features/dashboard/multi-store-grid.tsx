@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowDownRight,
@@ -69,20 +69,25 @@ function StoreMetricCard({
   onSettled: (idx: number) => void;
   onFocusStore: (storeCode: string) => void;
 }) {
+  const consumedRefreshRef = useRef(refreshTick);
   const q = useQuery({
     queryKey: ["exec-dash-split-store", store.id, from, to, refreshTick],
-    queryFn: () =>
-      api<StoreFinanceOverview>("/finance/financial-overview", {
+    queryFn: () => {
+      const manualRefresh = refreshTick > consumedRefreshRef.current;
+      consumedRefreshRef.current = refreshTick;
+      return api<StoreFinanceOverview>("/finance/financial-overview", {
         query: {
           from,
           to,
           store_id: store.id,
-          ...(refreshTick > 0 ? { refresh: "1" } : {}),
+          lite: "1",
+          ...(manualRefresh ? { refresh: "1" } : {}),
         },
-      }),
+      });
+    },
     enabled,
-    staleTime: 10_000,
-    refetchInterval: 15_000,
+    staleTime: 15_000,
+    refetchInterval: 30_000,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
     placeholderData: (prev, prevQuery) =>
@@ -339,29 +344,29 @@ export function MultiStoreDashboardGrid({
   onSwitchCombined: () => void;
 }) {
   const effectiveKey = scopeKey || `${from}:${to}:${refreshTick}:${stores.map((s) => s.id).join(",")}`;
-  const [progress, setProgress] = useState<{ key: string; index: number }>({
+  const [settledState, setSettledState] = useState<{ key: string; ids: Record<number, true> }>({
     key: effectiveKey,
-    index: 0,
+    ids: {},
   });
-  const activeIndex = progress.key === effectiveKey ? progress.index : 0;
+  const settledMap = settledState.key === effectiveKey ? settledState.ids : {};
+  const settledCount = Object.keys(settledMap).length;
 
   useEffect(() => {
-    if (stores.length === 0 && scopeKey) {
+    if ((stores.length === 0 || settledCount >= stores.length) && scopeKey) {
       onAllLoaded?.(scopeKey);
     }
-  }, [stores.length, scopeKey, onAllLoaded]);
+  }, [stores.length, settledCount, scopeKey, onAllLoaded]);
 
-  const handleSettled = (idx: number) => {
-    if (idx < stores.length - 1) {
-      setProgress((prev) =>
-        prev.key === effectiveKey && prev.index >= idx + 1
-          ? prev
-          : { key: effectiveKey, index: idx + 1 },
-      );
-    } else if (scopeKey) {
-      onAllLoaded?.(scopeKey);
-    }
-  };
+  const handleSettled = useCallback(
+    (idx: number) => {
+      setSettledState((prev) => {
+        const base = prev.key === effectiveKey ? prev.ids : {};
+        if (base[idx]) return prev.key === effectiveKey ? prev : { key: effectiveKey, ids: base };
+        return { key: effectiveKey, ids: { ...base, [idx]: true } };
+      });
+    },
+    [effectiveKey],
+  );
 
   return (
     <section className="space-y-3">
@@ -375,10 +380,10 @@ export function MultiStoreDashboardGrid({
               <p className="truncate text-[13px] font-bold text-[#0F172A]">
                 Perbandingan Per Store ({stores.length} Toko)
               </p>
-              {activeIndex < stores.length && (
+              {settledCount < stores.length && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-semibold text-violet-700">
                   <Loader2 className="h-2.5 w-2.5 animate-spin" />
-                  <span>Memuat {Math.min(activeIndex + 1, stores.length)}/{stores.length}</span>
+                  <span>Memuat {Math.min(settledCount + 1, stores.length)}/{stores.length}</span>
                 </span>
               )}
             </div>
@@ -406,8 +411,8 @@ export function MultiStoreDashboardGrid({
             from={from}
             to={to}
             refreshTick={refreshTick}
-            enabled={idx <= activeIndex}
-            isQueued={idx > activeIndex}
+            enabled={true}
+            isQueued={false}
             onSettled={handleSettled}
             onFocusStore={onFocusStore}
           />

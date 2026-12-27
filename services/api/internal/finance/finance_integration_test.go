@@ -37,7 +37,7 @@ func TestFinanceLiveSmoke(t *testing.T) {
 	var merchantID string
 	err = pool.QueryRow(ctx, `
 		SELECT o.merchant_id::text
-		FROM sentrix.orders o
+		FROM inventory.orders o
 		WHERE o.order_status NOT IN ('CANCELLED', 'UNPAID')
 		GROUP BY o.merchant_id
 		ORDER BY COUNT(*) DESC

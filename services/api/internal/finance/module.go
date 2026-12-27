@@ -11,7 +11,9 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -36,15 +38,24 @@ type Cache interface {
 	DelPattern(ctx context.Context, pattern string) error
 }
 
+type slimFlightCall struct {
+	done chan struct{}
+	res  FinanceOverview
+	err  error
+}
+
 type Module struct {
-	pool  *pgxpool.Pool
-	cache Cache
+	pool          *pgxpool.Pool
+	cache         Cache
+	slimFlightsMu sync.Mutex
+	slimFlights   map[string]*slimFlightCall
 }
 
 func New(pool *pgxpool.Pool) *Module {
 	return &Module{
-		pool:  pool,
-		cache: newTieredCache(nil),
+		pool:        pool,
+		cache:       newTieredCache(nil),
+		slimFlights: make(map[string]*slimFlightCall),
 	}
 }
 
@@ -81,7 +92,7 @@ func (m *Module) ResolveStoreUUID(ctx context.Context, merchantID, raw string) s
 	}
 	var id string
 	err := m.pool.QueryRow(ctx, `
-		SELECT id::text FROM sentrix.seller_stores
+		SELECT id::text FROM inventory.seller_stores
 		WHERE seller_id = $1 AND (id::text = $2 OR UPPER(store_code) = UPPER($2))
 		LIMIT 1`, merchantID, s).Scan(&id)
 	if err != nil || id == "" {
@@ -359,7 +370,7 @@ func (m *Module) loadOrderSpanAndMonths(
 				          ORDER BY to_char((o.order_date AT TIME ZONE 'Asia/Jakarta')::date, 'YYYY-MM') DESC),
 				'{}'
 			)
-		FROM sentrix.orders o
+		FROM inventory.orders o
 		WHERE o.merchant_id = $1
 		  AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
 		  AND (NOT $2::bool OR o.seller_store_id = ANY($3::uuid[]))`,
@@ -386,28 +397,40 @@ const shippingCostSQL = `(` + settlement.SellerShippingSQL + ` + COALESCE(mfd.re
 // unit_hpp.cost: the product master's cost price, else the latest purchase
 // order price, else the cost recorded in Insight. 0 means none is known.
 const unitCostJoinsSQL = `
-			LEFT JOIN LATERAL (
-				SELECT v.id, v.product_id, v.sku, v.variant_name, v.attributes, v.cost_price
-				FROM sentrix.product_variants v
-				WHERE v.merchant_id = $1
-				  AND (v.id = oi.variant_id OR (oi.variant_id IS NULL AND v.sku = oi.internal_sku))
-				LIMIT 1
-			) pv ON true
+			LEFT JOIN inventory.product_variants pv_by_id
+			  ON oi.variant_id IS NOT NULL AND pv_by_id.id = oi.variant_id AND pv_by_id.merchant_id = $1
+			LEFT JOIN inventory.product_variants pv_by_sku
+			  ON oi.variant_id IS NULL AND oi.internal_sku IS NOT NULL AND oi.internal_sku <> ''
+			 AND pv_by_sku.merchant_id = $1 AND pv_by_sku.sku = oi.internal_sku
+			CROSS JOIN LATERAL (
+				SELECT
+					COALESCE(pv_by_id.id, pv_by_sku.id) AS id,
+					COALESCE(pv_by_id.product_id, pv_by_sku.product_id) AS product_id,
+					COALESCE(pv_by_id.sku, pv_by_sku.sku) AS sku,
+					COALESCE(pv_by_id.variant_name, pv_by_sku.variant_name) AS variant_name,
+					COALESCE(pv_by_id.attributes, pv_by_sku.attributes) AS attributes,
+					COALESCE(pv_by_id.cost_price, pv_by_sku.cost_price) AS cost_price
+			) pv
 			LEFT JOIN LATERAL (
 				SELECT poi.unit_cost
 				FROM procure.purchase_order_items poi
-				WHERE poi.merchant_id = $1 AND poi.variant_id = pv.id AND poi.unit_cost > 0
+				WHERE COALESCE(pv.cost_price, 0) = 0
+				  AND pv.id IS NOT NULL
+				  AND poi.merchant_id = $1 AND poi.variant_id = pv.id AND poi.unit_cost > 0
 				ORDER BY poi.created_at DESC
 				LIMIT 1
-			) po_cost ON COALESCE(pv.cost_price, 0) = 0
+			) po_cost ON true
 			LEFT JOIN LATERAL (
-				SELECT pc_row.cogs
-				FROM insight.product_cost pc_row
-				WHERE pc_row.merchant_id = $1
-				  AND (pc_row.variant_id = pv.id OR pc_row.variation_sku = oi.internal_sku)
-				  AND pc_row.cogs > 0
-				LIMIT 1
-			) pc ON COALESCE(pv.cost_price, 0) = 0 AND po_cost.unit_cost IS NULL
+				SELECT COALESCE(
+					(SELECT pc_row.cogs FROM insight.product_cost pc_row
+					 WHERE pv.id IS NOT NULL AND pc_row.merchant_id = $1 AND pc_row.variant_id = pv.id AND pc_row.cogs > 0
+					 LIMIT 1),
+					(SELECT pc_row.cogs FROM insight.product_cost pc_row
+					 WHERE oi.internal_sku IS NOT NULL AND oi.internal_sku <> '' AND pc_row.merchant_id = $1 AND pc_row.variation_sku = oi.internal_sku AND pc_row.cogs > 0
+					 LIMIT 1)
+				) AS cogs
+				WHERE COALESCE(pv.cost_price, 0) = 0 AND po_cost.unit_cost IS NULL
+			) pc ON true
 			CROSS JOIN LATERAL (
 				SELECT COALESCE(NULLIF(pv.cost_price, 0), po_cost.unit_cost, pc.cogs, 0)::float8 AS cost
 			) unit_hpp`
@@ -416,8 +439,64 @@ func (m *Module) GetOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 	return m.getOverview(ctx, sc, fromStr, toStr, false)
 }
 
+func (m *Module) GetOverviewSlim(ctx context.Context, sc Scope, fromStr, toStr string) (FinanceOverview, error) {
+	return m.getOverviewSlim(ctx, sc, fromStr, toStr)
+}
+
+// getOverviewSlim coalesces concurrent identical P&L requests arriving simultaneously
+// (e.g. /dashboard firing financial-overview + settlements + product-costs in parallel)
+// so PostgreSQL executes the period P&L scan once instead of 3+ times concurrently.
 func (m *Module) getOverviewSlim(ctx context.Context, sc Scope, fromStr, toStr string) (FinanceOverview, error) {
-	return m.getOverview(ctx, sc, fromStr, toStr, true)
+	filterStores, storeUUIDs := effectiveStoreUUIDs(ctx, m, sc)
+	if filterStores && len(storeUUIDs) == 0 {
+		return m.getOverview(ctx, sc, fromStr, toStr, true)
+	}
+	sortedStores := append([]string(nil), storeUUIDs...)
+	sort.Strings(sortedStores)
+	sortedProds := append([]string(nil), sc.ProductIDs...)
+	sort.Strings(sortedProds)
+	flightKey := fmt.Sprintf("%s|%t|%s|%s|%s|%s",
+		sc.MerchantID,
+		filterStores,
+		strings.Join(sortedStores, ","),
+		strings.Join(sortedProds, ","),
+		strings.TrimSpace(fromStr),
+		strings.TrimSpace(toStr),
+	)
+
+	m.slimFlightsMu.Lock()
+	if m.slimFlights == nil {
+		m.slimFlights = make(map[string]*slimFlightCall)
+	}
+	if existing, ok := m.slimFlights[flightKey]; ok {
+		m.slimFlightsMu.Unlock()
+		select {
+		case <-existing.done:
+			return existing.res, existing.err
+		case <-ctx.Done():
+			return FinanceOverview{}, ctx.Err()
+		}
+	}
+	call := &slimFlightCall{done: make(chan struct{})}
+	m.slimFlights[flightKey] = call
+	m.slimFlightsMu.Unlock()
+
+	execCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
+	res, err := m.getOverview(execCtx, sc, fromStr, toStr, true)
+
+	call.res = res
+	call.err = err
+	close(call.done)
+
+	m.slimFlightsMu.Lock()
+	delete(m.slimFlights, flightKey)
+	m.slimFlightsMu.Unlock()
+
+	if ctx.Err() != nil && err != nil {
+		return FinanceOverview{}, ctx.Err()
+	}
+	return res, err
 }
 
 func (m *Module) getOverview(ctx context.Context, sc Scope, fromStr, toStr string, slim bool) (FinanceOverview, error) {
@@ -504,9 +583,9 @@ func (m *Module) getOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 				(o.order_status = 'TO_RETURN' AND COALESCE(mfd.refund_amount, 0) = 0) AS returning,
 				mfd.escrow_amount::float8 AS escrow_amt,
 				COALESCE(mfd.verification_status, 'ESTIMATED') AS ver_status
-			FROM sentrix.orders o
-			JOIN sentrix.sales_channels sc ON sc.id = o.sales_channel_id
-			LEFT JOIN sentrix.marketplace_fee_details mfd
+			FROM inventory.orders o
+			JOIN inventory.sales_channels sc ON sc.id = o.sales_channel_id
+			LEFT JOIN inventory.marketplace_fee_details mfd
 			  ON mfd.order_id = o.id AND mfd.merchant_id = o.merchant_id
 			WHERE o.merchant_id = $1
 			  AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
@@ -524,7 +603,7 @@ func (m *Module) getOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 				oi.original_price,
 				oi.deal_price,
 				oi.seller_discount
-			FROM sentrix.order_items oi
+			FROM inventory.order_items oi
 			JOIN whole_orders wo ON wo.id = oi.order_id
 			WHERE oi.merchant_id = $1
 		),
@@ -539,28 +618,37 @@ func (m *Module) getOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 				pv.product_id AS pv_product_id,
 				COALESCE(NULLIF(pv.cost_price, 0), po_cost.unit_cost, pc.cogs, 0)::float8 AS cost
 			FROM distinct_keys dk
-			LEFT JOIN LATERAL (
-				SELECT v.id, v.product_id, v.cost_price
-				FROM sentrix.product_variants v
-				WHERE v.merchant_id = $1
-				  AND (v.id = dk.variant_id OR (dk.variant_id IS NULL AND v.sku = dk.internal_sku))
-				LIMIT 1
-			) pv ON true
+			LEFT JOIN inventory.product_variants pv_by_id
+			  ON dk.variant_id IS NOT NULL AND pv_by_id.id = dk.variant_id AND pv_by_id.merchant_id = $1
+			LEFT JOIN inventory.product_variants pv_by_sku
+			  ON dk.variant_id IS NULL AND dk.internal_sku IS NOT NULL AND dk.internal_sku <> ''
+			 AND pv_by_sku.merchant_id = $1 AND pv_by_sku.sku = dk.internal_sku
+			CROSS JOIN LATERAL (
+				SELECT
+					COALESCE(pv_by_id.id, pv_by_sku.id) AS id,
+					COALESCE(pv_by_id.product_id, pv_by_sku.product_id) AS product_id,
+					COALESCE(pv_by_id.cost_price, pv_by_sku.cost_price) AS cost_price
+			) pv
 			LEFT JOIN LATERAL (
 				SELECT poi.unit_cost
 				FROM procure.purchase_order_items poi
-				WHERE poi.merchant_id = $1 AND poi.variant_id = pv.id AND poi.unit_cost > 0
+				WHERE COALESCE(pv.cost_price, 0) = 0
+				  AND pv.id IS NOT NULL
+				  AND poi.merchant_id = $1 AND poi.variant_id = pv.id AND poi.unit_cost > 0
 				ORDER BY poi.created_at DESC
 				LIMIT 1
-			) po_cost ON COALESCE(pv.cost_price, 0) = 0
+			) po_cost ON true
 			LEFT JOIN LATERAL (
-				SELECT pc_row.cogs
-				FROM insight.product_cost pc_row
-				WHERE pc_row.merchant_id = $1
-				  AND (pc_row.variant_id = pv.id OR pc_row.variation_sku = dk.internal_sku)
-				  AND pc_row.cogs > 0
-				LIMIT 1
-			) pc ON COALESCE(pv.cost_price, 0) = 0 AND po_cost.unit_cost IS NULL
+				SELECT COALESCE(
+					(SELECT pc_row.cogs FROM insight.product_cost pc_row
+					 WHERE pv.id IS NOT NULL AND pc_row.merchant_id = $1 AND pc_row.variant_id = pv.id AND pc_row.cogs > 0
+					 LIMIT 1),
+					(SELECT pc_row.cogs FROM insight.product_cost pc_row
+					 WHERE dk.internal_sku IS NOT NULL AND dk.internal_sku <> '' AND pc_row.merchant_id = $1 AND pc_row.variation_sku = dk.internal_sku AND pc_row.cogs > 0
+					 LIMIT 1)
+				) AS cogs
+				WHERE COALESCE(pv.cost_price, 0) = 0 AND po_cost.unit_cost IS NULL
+			) pc ON true
 		),
 		order_value AS (
 			SELECT oi.order_id, SUM(oi.quantity * COALESCE(oi.deal_price, 0))::float8 AS deal_sales,
@@ -739,7 +827,7 @@ func (m *Module) getOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 			to_char(d.date, 'YYYY-MM-DD') AS dt,
 			COALESCE(SUM(d.expense), 0)::float8
 		FROM insight.shopee_ads_daily d
-		JOIN sentrix.channel_accounts ca ON ca.id = d.channel_account_id AND ca.merchant_id = d.merchant_id
+		JOIN inventory.channel_accounts ca ON ca.id = d.channel_account_id AND ca.merchant_id = d.merchant_id
 		WHERE d.merchant_id = $1
 		  AND d.date >= $2::date AND d.date <= $3::date
 		  AND (NOT $4::bool OR ca.seller_store_id = ANY($5::uuid[]))
@@ -990,7 +1078,7 @@ func (m *Module) getOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 	missingRows, err := m.pool.Query(ctx, `
 		WITH filtered_orders AS (
 			SELECT o.id
-			FROM sentrix.orders o
+			FROM inventory.orders o
 			WHERE o.merchant_id = $1
 			  AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
 			  AND o.order_date >= $2 AND o.order_date < $3
@@ -1015,9 +1103,9 @@ func (m *Module) getOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 					NULLIF(TRIM(oi.variation_name), ''),
 					''
 				) AS var_name
-			FROM sentrix.order_items oi
+			FROM inventory.order_items oi
 			JOIN filtered_orders fo ON fo.id = oi.order_id`+unitCostJoinsSQL+`
-			LEFT JOIN sentrix.products p
+			LEFT JOIN inventory.products p
 			  ON p.id = COALESCE(pv.product_id, oi.product_id) AND p.merchant_id = $1
 			WHERE oi.merchant_id = $1
 			  AND oi.quantity > 0
@@ -1110,8 +1198,8 @@ func (m *Module) getOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 	if out.MissingHPPSKUsCount > 0 {
 		_ = m.pool.QueryRow(ctx, `
 			SELECT COUNT(DISTINCT oi.order_id)::int
-			FROM sentrix.order_items oi
-			JOIN sentrix.orders o ON o.id = oi.order_id AND o.merchant_id = oi.merchant_id`+unitCostJoinsSQL+`
+			FROM inventory.order_items oi
+			JOIN inventory.orders o ON o.id = oi.order_id AND o.merchant_id = oi.merchant_id`+unitCostJoinsSQL+`
 			WHERE o.merchant_id = $1
 			  AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
 			  AND o.order_date >= $2 AND o.order_date < $3
@@ -1217,8 +1305,8 @@ func (m *Module) listSettlements(
 			COALESCE(SUM(CASE WHEN COALESCE(mfd.verification_status, 'ESTIMATED') <> 'CONFIRMED' OR mfd.escrow_amount IS NULL
 				THEN GREATEST(0, COALESCE(o.buyer_paid_amount,0) - COALESCE(mfd.commission_fee,0) - COALESCE(mfd.service_fee,0) - COALESCE(mfd.seller_transaction_fee,0) - `+shippingCostSQL+` - COALESCE(mfd.other_charges,0) - COALESCE(mfd.refund_amount,0))
 				ELSE 0 END), 0)::float8
-		FROM sentrix.orders o
-		LEFT JOIN sentrix.marketplace_fee_details mfd ON mfd.order_id = o.id AND mfd.merchant_id = o.merchant_id
+		FROM inventory.orders o
+		LEFT JOIN inventory.marketplace_fee_details mfd ON mfd.order_id = o.id AND mfd.merchant_id = o.merchant_id
 		WHERE o.merchant_id = $1
 		  AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
 		  AND o.order_date >= $2 AND o.order_date < $3
@@ -1257,7 +1345,7 @@ func (m *Module) listSettlements(
 						COALESCE(NULLIF(BTRIM(oi.product_name), ''), 'Produk tanpa nama'),
 						NULLIF(BTRIM(oi.variation_name), '')
 					) AS product_label
-					FROM sentrix.order_items oi
+					FROM inventory.order_items oi
 					WHERE oi.order_id = o.id AND oi.merchant_id = o.merchant_id
 				) order_products
 			), ARRAY[]::text[]),
@@ -1283,18 +1371,18 @@ func (m *Module) listSettlements(
 			COALESCE(mfd.affiliate_fee, 0)::float8,
 			COALESCE(mfd.shipping_program_fee, 0)::float8,
 			CASE WHEN mfd.processing_fee IS NULL THEN 0 ELSE COALESCE(mfd.voucher_from_seller, 0) END::float8
-		FROM sentrix.orders o
-		JOIN sentrix.sales_channels sc ON sc.id = o.sales_channel_id
-		LEFT JOIN sentrix.seller_stores ss ON ss.id = o.seller_store_id AND ss.seller_id = o.merchant_id
-		LEFT JOIN sentrix.channel_accounts ca ON ca.id = o.channel_account_id AND ca.merchant_id = o.merchant_id
-		LEFT JOIN sentrix.marketplace_fee_details mfd ON mfd.order_id = o.id AND mfd.merchant_id = o.merchant_id
+		FROM inventory.orders o
+		JOIN inventory.sales_channels sc ON sc.id = o.sales_channel_id
+		LEFT JOIN inventory.seller_stores ss ON ss.id = o.seller_store_id AND ss.seller_id = o.merchant_id
+		LEFT JOIN inventory.channel_accounts ca ON ca.id = o.channel_account_id AND ca.merchant_id = o.merchant_id
+		LEFT JOIN inventory.marketplace_fee_details mfd ON mfd.order_id = o.id AND mfd.merchant_id = o.merchant_id
 		LEFT JOIN LATERAL (
 			SELECT
 				COALESCE(SUM(oi.quantity * COALESCE(NULLIF(oi.original_price, 0), oi.deal_price, 0)), 0)::float8 AS gross_sales,
 				COALESCE(SUM(COALESCE(oi.seller_discount, 0)), 0)::float8 AS item_discount,
 				COALESCE(SUM(`+settlement.KeptUnitsSQL+` * unit_hpp.cost), 0)::float8 AS cogs,
 				BOOL_OR(unit_hpp.cost = 0) AS missing_hpp
-			FROM sentrix.order_items oi`+unitCostJoinsSQL+`
+			FROM inventory.order_items oi`+unitCostJoinsSQL+`
 			WHERE oi.merchant_id = $1 AND oi.order_id = o.id
 		) order_profit ON true
 		WHERE o.merchant_id = $1
@@ -1417,7 +1505,7 @@ func (m *Module) ListExpenses(
 			e.updated_at
 		FROM finance.expense_entries e
 		JOIN finance.cost_categories cat ON cat.id = e.category_id
-		LEFT JOIN sentrix.seller_stores ss ON ss.id = e.seller_store_id AND ss.seller_id = e.merchant_id
+		LEFT JOIN inventory.seller_stores ss ON ss.id = e.seller_store_id AND ss.seller_id = e.merchant_id
 		LEFT JOIN identity.users u ON u.id = e.created_by
 		WHERE e.merchant_id = $1
 		  AND ($2 = '' OR e.entry_date >= $2::date)
@@ -1639,16 +1727,16 @@ func (m *Module) scopedParentSKUSales(
 				o.id AS order_id,
 				to_char((o.order_date AT TIME ZONE 'Asia/Jakarta')::date, 'YYYY-MM-DD') AS day,
 				GREATEST(0, (oi.quantity * COALESCE(NULLIF(oi.original_price, 0), oi.deal_price, 0)) - COALESCE(oi.seller_discount, 0))::float8 AS line_net
-			FROM sentrix.orders o
-			JOIN sentrix.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
+			FROM inventory.orders o
+			JOIN inventory.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
 			LEFT JOIN LATERAL (
 				SELECT v.product_id
-				FROM sentrix.product_variants v
+				FROM inventory.product_variants v
 				WHERE v.merchant_id = $1
 				  AND (v.id = oi.variant_id OR (oi.variant_id IS NULL AND v.sku = oi.internal_sku))
 				LIMIT 1
 			) pv ON oi.product_id IS NULL
-			JOIN sentrix.products p ON p.id = COALESCE(oi.product_id, pv.product_id) AND p.merchant_id = o.merchant_id
+			JOIN inventory.products p ON p.id = COALESCE(oi.product_id, pv.product_id) AND p.merchant_id = o.merchant_id
 			WHERE o.merchant_id = $1
 			  AND o.order_date >= $2 AND o.order_date < $3
 			  AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
@@ -1698,8 +1786,8 @@ func (m *Module) SearchParentSKUs(ctx context.Context, merchantID, q string, lim
 			COALESCE(p.name, '') AS name,
 			COALESCE(p.image_url, '') AS image_url,
 			COUNT(v.id)::int AS variant_count
-		FROM sentrix.products p
-		LEFT JOIN sentrix.product_variants v ON v.product_id = p.id AND v.merchant_id = p.merchant_id
+		FROM inventory.products p
+		LEFT JOIN inventory.product_variants v ON v.product_id = p.id AND v.merchant_id = p.merchant_id
 		WHERE p.merchant_id = $1
 		  AND TRIM(COALESCE(p.internal_sku, '')) <> ''
 		  AND ($2 = '%%' OR p.internal_sku ILIKE $2 OR p.name ILIKE $2)

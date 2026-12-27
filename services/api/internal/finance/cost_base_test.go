@@ -57,11 +57,11 @@ func TestStoresAddUpOnPostgres(t *testing.T) {
 	t.Cleanup(pool.Close)
 	var merchant string
 	var last time.Time
-	if err := pool.QueryRow(ctx, `SELECT merchant_id::text, MAX(order_date) FROM sentrix.orders WHERE seller_store_id IS NOT NULL GROUP BY 1 HAVING COUNT(DISTINCT seller_store_id) > 1
+	if err := pool.QueryRow(ctx, `SELECT merchant_id::text, MAX(order_date) FROM inventory.orders WHERE seller_store_id IS NOT NULL GROUP BY 1 HAVING COUNT(DISTINCT seller_store_id) > 1
 		ORDER BY COUNT(*) DESC LIMIT 1`).Scan(&merchant, &last); err != nil {
 		t.Skipf("no merchant with several stores: %v", err)
 	}
-	rows, err := pool.Query(ctx, `SELECT id::text FROM sentrix.seller_stores WHERE seller_id = $1`, merchant)
+	rows, err := pool.Query(ctx, `SELECT id::text FROM inventory.seller_stores WHERE seller_id = $1`, merchant)
 	if err != nil {
 		t.Fatal(err)
 	}

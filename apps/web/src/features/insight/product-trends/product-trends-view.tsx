@@ -34,6 +34,7 @@ import { api, errorMessage } from "@/lib/api/client";
 import { useSession } from "@/lib/auth/session";
 import { formatIDR } from "@/lib/enterprise/mock-data";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
+import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
 import { ActionBadge, ClassBadge, ConfidencePill, DetailPanel, RecommendationPanel, RecoveryBadge, ScoreRing, SourceList } from "./detail-panel";
 import {
@@ -113,6 +114,7 @@ function Delta({ v, unit = "%" }: { v: number | null; unit?: string }) {
 }
 
 export function ProductTrendsView() {
+  const { tr } = useLocale();
   const me = useSession();
   const { activeStore, selectedStoreScope } = useSellerStores();
   const [period, setPeriod] = useState(30);
@@ -180,9 +182,9 @@ export function ProductTrendsView() {
             <Radar className="h-6 w-6" />
           </span>
           <div>
-            <h1 className="text-[23px] leading-tight font-bold tracking-[-0.02em] sm:text-[26px]">Product Trend Intelligence</h1>
+            <h1 className="text-[23px] leading-tight font-bold tracking-[-0.02em] sm:text-[26px]">{tr("insight.trendsTitle")}</h1>
             <p className="mt-0.5 text-[13px] leading-relaxed text-[#44527A]">
-              Apakah produk masih punya pasar: pertumbuhan permintaan, profit, persaingan, dan risiko stok, dari data aktual semua toko dan marketplace.
+              {tr("insight.trendsDesc")}
             </p>
           </div>
         </div>
