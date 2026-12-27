@@ -16,6 +16,8 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { translateUI } from "@/lib/i18n/auto-translate";
+import { useLocale } from "@/lib/i18n/locale-context";
 import { escapeCsvCell } from "@/lib/utils/csv-sanitize";
 import { cn, formatNumber } from "@/lib/utils/format";
 
@@ -35,6 +37,7 @@ export function EnterprisePageHeader({
   /** Leaves the category and description out on phones, so the figures come first. */
   shortOnPhone?: boolean;
 }) {
+  const { locale } = useLocale();
   return (
     <div className="mb-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
       <div>
@@ -44,9 +47,11 @@ export function EnterprisePageHeader({
           </p>
         )}
         <h1 className={cn("leading-tight font-bold tracking-[-0.022em] text-[#1D1D1F] sm:text-[26px]", shortOnPhone ? "text-[20px]" : "text-[24px]")}>
-          {title}
+          {translateUI(title, locale)}
         </h1>
-        <p className={cn("mt-1 max-w-3xl text-[13px] leading-relaxed text-[#6E6E73]", shortOnPhone && "hidden sm:block")}>{description}</p>
+        <p className={cn("mt-1 max-w-3xl text-[13px] leading-relaxed text-[#6E6E73]", shortOnPhone && "hidden sm:block")}>
+          {translateUI(description, locale)}
+        </p>
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2.5">{actions}</div>}
     </div>
@@ -72,6 +77,7 @@ export function EnterpriseKpiCard({
   icon?: React.ReactNode;
   tone?: "default" | "blue" | "amber" | "red" | "emerald";
 }) {
+  const { locale } = useLocale();
   // Solid system-colour tiles, as in macOS System Settings.
   const iconBg =
     tone === "red"
@@ -85,7 +91,7 @@ export function EnterpriseKpiCard({
   return (
     <div className="flex items-start justify-between gap-3 rounded-2xl border border-black/[0.06] bg-white p-4 shadow-xs">
       <div className="min-w-0">
-        <p className="truncate text-[12px] font-medium text-[#6E6E73]">{label}</p>
+        <p className="truncate text-[12px] font-medium text-[#6E6E73]">{translateUI(label, locale)}</p>
         <p className="mt-1 text-[22px] leading-tight font-semibold tracking-[-0.02em] text-[#1D1D1F] tabular-nums">
           {value}
         </p>
@@ -101,7 +107,7 @@ export function EnterpriseKpiCard({
                 {trend}
               </span>
             )}
-            {subtext && <span className="truncate text-[#64748B]">{subtext}</span>}
+            {subtext && <span className="truncate text-[#64748B]">{translateUI(subtext, locale)}</span>}
           </div>
         )}
       </div>
@@ -424,6 +430,7 @@ export function EnterpriseDataTable<T>({
   defaultPageSize?: number;
   onFilteredChange?: (rows: T[]) => void;
 }) {
+  const { locale, t } = useLocale();
   const [mounted, setMounted] = useState(false);
   useEffect(() => {
     setMounted(true);
@@ -539,7 +546,7 @@ export function EnterpriseDataTable<T>({
                   setSearch(e.target.value);
                   setPage(1);
                 }}
-                placeholder={searchPlaceholder}
+                placeholder={translateUI(searchPlaceholder, locale)}
                 className="h-8 w-full rounded-lg border border-transparent bg-black/[0.05] pr-3 pl-8 text-[13px] text-[#1D1D1F] placeholder:text-black/40 focus:bg-white"
               />
             </div>
@@ -556,7 +563,9 @@ export function EnterpriseDataTable<T>({
               }}
               className="h-8 rounded-md border border-black/[0.1] bg-white px-2.5 text-[12.5px] text-[#1D1D1F] shadow-xs"
             >
-              <option value="ALL">{f.label}: Semua</option>
+              <option value="ALL">
+                {f.label}: {t("Semua", "All")}
+              </option>
               {f.options.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}
@@ -599,7 +608,7 @@ export function EnterpriseDataTable<T>({
       {bulkActions.length > 0 && selectedRows.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#CCE4FF] bg-[#E6F2FF] px-4 py-2.5">
           <span className="text-[12.5px] font-semibold text-[#004A99]">
-            {formatNumber(selectedRows.length)} item dipilih
+            {formatNumber(selectedRows.length)} {t("item dipilih", "items selected")}
           </span>
           <div className="flex flex-wrap items-center gap-2">
             {bulkActions.map((ba) => (
@@ -614,7 +623,7 @@ export function EnterpriseDataTable<T>({
                     : "bg-[#007AFF] text-white hover:bg-[#0062CC]",
                 )}
               >
-                {ba.label}
+                {translateUI(ba.label, locale)}
               </button>
             ))}
             <button
@@ -622,7 +631,7 @@ export function EnterpriseDataTable<T>({
               onClick={() => setSelectedIds(new Set())}
               className="h-8 rounded-lg px-2.5 text-[12px] font-medium text-[#475569] hover:bg-white/70"
             >
-              Batalkan
+              {t("Batalkan", "Cancel")}
             </button>
           </div>
         </div>
@@ -632,14 +641,16 @@ export function EnterpriseDataTable<T>({
       {effectiveLoading ? (
         <div className="flex flex-col items-center justify-center gap-2 py-16 text-[#64748B]">
           <LoaderCircle className="h-6 w-6 animate-spin text-[#007AFF]" />
-          <p className="text-[13px] font-medium">Memuat data...</p>
+          <p className="text-[13px] font-medium">{t("Memuat data...", "Loading data...")}</p>
         </div>
       ) : error ? (
         <div className="flex flex-col items-center justify-center gap-3 py-14 text-center">
           <TriangleAlert className="h-7 w-7 text-[#DC2626]" />
           <div>
-            <p className="text-[14px] font-bold text-[#0F172A]">Gagal memuat data</p>
-            <p className="mt-0.5 text-[12.5px] text-[#64748B]">Periksa koneksi layanan API lalu coba kembali.</p>
+            <p className="text-[14px] font-bold text-[#0F172A]">{t("Gagal memuat data", "Failed to load data")}</p>
+            <p className="mt-0.5 text-[12.5px] text-[#64748B]">
+              {t("Periksa koneksi layanan API lalu coba kembali.", "Check the API connection and try again.")}
+            </p>
           </div>
           {onRetry && (
             <button
@@ -647,7 +658,7 @@ export function EnterpriseDataTable<T>({
               onClick={onRetry}
               className="h-9 rounded-xl bg-[#007AFF] px-4 text-[12.5px] font-semibold text-white hover:bg-[#0062CC]"
             >
-              Coba Lagi
+              {t("Coba Lagi", "Try Again")}
             </button>
           )}
         </div>
@@ -656,8 +667,8 @@ export function EnterpriseDataTable<T>({
           <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#F1F5F9] text-[#64748B]">
             <Inbox className="h-5 w-5" />
           </span>
-          <p className="mt-1 text-[14px] font-bold text-[#0F172A]">{emptyTitle}</p>
-          <p className="max-w-sm text-[12.5px] text-[#64748B]">{emptyDescription}</p>
+          <p className="mt-1 text-[14px] font-bold text-[#0F172A]">{translateUI(emptyTitle, locale)}</p>
+          <p className="max-w-sm text-[12.5px] text-[#64748B]">{translateUI(emptyDescription, locale)}</p>
         </div>
       ) : (
         <>
@@ -696,7 +707,7 @@ export function EnterpriseDataTable<T>({
                               active ? "text-[#1D1D1F]" : "text-[#6E6E73]",
                             )}
                           >
-                            <span>{col.header}</span>
+                            <span>{translateUI(col.header, locale)}</span>
                             {active ? (
                               sortDir === "asc" ? (
                                 <ArrowUp className="h-3.5 w-3.5" />
@@ -708,7 +719,7 @@ export function EnterpriseDataTable<T>({
                             )}
                           </button>
                         ) : (
-                          col.header
+                          translateUI(col.header, locale)
                         )}
                       </th>
                     );
@@ -767,15 +778,16 @@ export function EnterpriseDataTable<T>({
           <div className="flex flex-col items-center justify-between gap-3 border-t border-black/[0.06] px-4 py-2.5 text-[12px] text-[#6E6E73] sm:flex-row">
             <div className="flex items-center gap-2">
               <span>
-                Menampilkan{" "}
+                {t("Menampilkan", "Showing")}{" "}
                 <strong className="font-semibold text-[#0F172A]">
                   {formatNumber((safePage - 1) * pageSize + 1)}–
                   {formatNumber(Math.min(safePage * pageSize, sorted.length))}
                 </strong>{" "}
-                dari <strong className="font-semibold text-[#0F172A]">{formatNumber(sorted.length)}</strong> baris
+                {t("dari", "of")} <strong className="font-semibold text-[#0F172A]">{formatNumber(sorted.length)}</strong>{" "}
+                {t("baris", "rows")}
               </span>
               <select
-                aria-label="Jumlah baris per halaman"
+                aria-label={t("Jumlah baris per halaman", "Rows per page")}
                 value={pageSize}
                 onChange={(e) => {
                   setPageSize(Number(e.target.value));
@@ -783,9 +795,9 @@ export function EnterpriseDataTable<T>({
                 }}
                 className="ml-2 h-7 rounded-md border border-black/[0.1] bg-white px-2 text-[12px] text-[#1D1D1F] shadow-xs"
               >
-                <option value={10}>10 / hal</option>
-                <option value={25}>25 / hal</option>
-                <option value={50}>50 / hal</option>
+                <option value={10}>10 / {t("hal", "page")}</option>
+                <option value={25}>25 / {t("hal", "page")}</option>
+                <option value={50}>50 / {t("hal", "page")}</option>
               </select>
             </div>
 

@@ -21,6 +21,7 @@ import {
 import { api } from "@/lib/api/client";
 import { useCan, useSession } from "@/lib/auth/session";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
+import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
 
 type ApiOrderForPicking = {
@@ -67,6 +68,7 @@ type PickingRow = {
 const PICKING_STORAGE_KEY = "provio-warehouse-picking-stages";
 
 function WarehouseOpsContent() {
+  const { tr } = useLocale();
   const me = useSession();
   const searchParams = useSearchParams();
   const canReadOrders = useCan("inventory:read");
@@ -378,9 +380,9 @@ function WarehouseOpsContent() {
   return (
     <div className="space-y-5">
       <EnterprisePageHeader
-        category="WAREHOUSE · INBOUND & OUTBOUND OPERATIONS"
-        title="Receiving, Putaway & Picking"
-        description="Pantau PO siap terima & riwayat putaway gudang, serta kelola antrean picking & packing pesanan dari semua channel."
+        category={tr("inventory.rpCategory")}
+        title={tr("inventory.rpTitle")}
+        description={tr("inventory.rpDesc")}
         actions={
           <div className="flex flex-wrap gap-2">
             <Link
@@ -446,26 +448,26 @@ function WarehouseOpsContent() {
         <>
           <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
             <EnterpriseKpiCard
-              label="PO Siap Diterima"
+              label={tr("inventory.rpKpiPoReady")}
               value={formatNumber(pendingPoCount)}
               subtext="Status ORDERED / PARTIAL"
               icon={<PackageCheck className="h-4 w-4" />}
               tone={pendingPoCount > 0 ? "amber" : "default"}
             />
             <EnterpriseKpiCard
-              label="GRN Diposting"
+              label={tr("inventory.rpKpiGrnPosted")}
               value={formatNumber(postedGrnCount)}
               subtext="Penerimaan tercatat"
             />
             <EnterpriseKpiCard
-              label="Total Diterima Baik"
+              label={tr("inventory.rpKpiAccepted")}
               value={formatNumber(
                 inboundRows.filter((r) => r.kind === "GRN_POSTED").reduce((s, x) => s + x.goodQty, 0),
               )}
               tone="emerald"
             />
             <EnterpriseKpiCard
-              label="Total Sisa PO"
+              label={tr("inventory.rpKpiRemaining")}
               value={formatNumber(
                 inboundRows.filter((r) => r.kind === "PO_PENDING").reduce((s, x) => s + x.expectedQty, 0),
               )}
@@ -490,21 +492,21 @@ function WarehouseOpsContent() {
         <>
           <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
             <EnterpriseKpiCard
-              label="Antrean Order"
+              label={tr("inventory.rpKpiOrderQueue")}
               value={formatNumber(pickingRows.length)}
               icon={<Package className="h-4 w-4" />}
             />
             <EnterpriseKpiCard
-              label="Tahap Picking"
+              label={tr("inventory.rpKpiPicking")}
               value={formatNumber(pickingRows.filter((x) => x.stage === "PICKING").length)}
             />
             <EnterpriseKpiCard
-              label="Tahap Packing"
+              label={tr("inventory.rpKpiPacking")}
               value={formatNumber(pickingRows.filter((x) => x.stage === "PACKING").length)}
               tone="amber"
             />
             <EnterpriseKpiCard
-              label="Siap Kirim"
+              label={tr("inventory.rpKpiReadyShip")}
               value={formatNumber(pickingRows.filter((x) => x.stage === "COMPLETED").length)}
               tone="emerald"
             />

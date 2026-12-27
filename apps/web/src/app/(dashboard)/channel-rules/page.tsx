@@ -11,6 +11,7 @@ import {
   type TableColumn,
 } from "@/components/enterprise/enterprise-ui";
 import { ChannelBadge } from "@/components/ui/marketplace-icons";
+import { useLocale } from "@/lib/i18n";
 
 type PolicyRule = {
   id: string;
@@ -27,6 +28,7 @@ type PolicyRule = {
 const INITIAL_POLICIES: PolicyRule[] = [];
 
 export default function ChannelAllocationRulesPage() {
+  const { tr } = useLocale();
   const [rules, setRules] = useState<PolicyRule[]>(INITIAL_POLICIES);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
@@ -37,7 +39,7 @@ export default function ChannelAllocationRulesPage() {
   const columns: TableColumn<PolicyRule>[] = [
     {
       key: "ruleName",
-      header: "Policy Name & Scope",
+      header: tr("omnichannel.colPolicyName"),
       sortValue: (r) => r.ruleName,
       csvValue: (r) => `${r.ruleName} (${r.scope})`,
       render: (r) => (
@@ -49,7 +51,7 @@ export default function ChannelAllocationRulesPage() {
     },
     {
       key: "channel",
-      header: "Target Channel",
+      header: tr("omnichannel.colTargetChannel"),
       sortValue: (r) => r.channel,
       csvValue: (r) => r.channel,
       render: (r) => (
@@ -61,13 +63,13 @@ export default function ChannelAllocationRulesPage() {
     },
     {
       key: "strategy",
-      header: "Allocation Strategy",
+      header: tr("omnichannel.colStrategy"),
       csvValue: (r) => r.strategy,
       render: (r) => <span className="font-medium text-[#334155]">{r.strategy}</span>,
     },
     {
       key: "priority",
-      header: "Priority",
+      header: tr("omnichannel.colPriority"),
       align: "center",
       sortValue: (r) => r.priority,
       csvValue: (r) => r.priority,
@@ -75,13 +77,13 @@ export default function ChannelAllocationRulesPage() {
     },
     {
       key: "safetyBuffer",
-      header: "Safety & Buffer",
+      header: tr("omnichannel.colSafetyBuffer"),
       csvValue: (r) => r.safetyBuffer,
       render: (r) => <span className="text-[12.5px] text-[#475569]">{r.safetyBuffer}</span>,
     },
     {
       key: "status",
-      header: "Status",
+      header: tr("omnichannel.colRuleStatus"),
       sortValue: (r) => r.status,
       csvValue: (r) => r.status,
       render: (r) => <EnterpriseStatusBadge status={r.status} />,
@@ -91,9 +93,9 @@ export default function ChannelAllocationRulesPage() {
   return (
     <div className="space-y-5">
       <EnterprisePageHeader
-        category="CHANNEL MANAGEMENT · POLICY ENGINE"
-        title="Channel Allocation Rules"
-        description=" Kebijakan alokasi otomatis tingkat Kategori, Gudang, dan Channel untuk mencegah overselling saat lonjakan trafik kampanye."
+        category={tr("omnichannel.rulesCategory")}
+        title={tr("omnichannel.rulesTitle")}
+        description={tr("omnichannel.rulesDesc")}
         actions={
           <button
             type="button"
@@ -101,16 +103,16 @@ export default function ChannelAllocationRulesPage() {
             className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 text-[12.5px] font-semibold text-white hover:bg-[#0062CC]"
           >
             <Plus className="h-4 w-4" />
-            <span>Create Policy Rule</span>
+            <span>{tr("omnichannel.createPolicyBtn")}</span>
           </button>
         }
       />
 
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
-        <EnterpriseKpiCard label="Active Rule Policies" value={String(rules.length)} icon={<ShieldCheck className="h-4 w-4" />} />
-        <EnterpriseKpiCard label="Auto-Reallocation" value="Active (Real-time)" tone="emerald" />
-        <EnterpriseKpiCard label="Low-Stock Cutoff Guard" value="< 10 Units" subtext="Fokus ke Priority 1 channel" />
-        <EnterpriseKpiCard label="Paused Policies" value={String(rules.filter((r) => r.status === "PAUSED").length)} />
+        <EnterpriseKpiCard label={tr("omnichannel.kpiActivePolicies")} value={String(rules.length)} icon={<ShieldCheck className="h-4 w-4" />} />
+        <EnterpriseKpiCard label={tr("omnichannel.kpiAutoRealloc")} value={tr("omnichannel.kpiAutoReallocValue")} tone="emerald" />
+        <EnterpriseKpiCard label={tr("omnichannel.kpiCutoffGuard")} value="< 10 Units" subtext={tr("omnichannel.kpiCutoffGuardSub")} />
+        <EnterpriseKpiCard label={tr("omnichannel.kpiPausedPolicies")} value={String(rules.filter((r) => r.status === "PAUSED").length)} />
       </div>
 
       <EnterpriseDataTable
@@ -121,7 +123,7 @@ export default function ChannelAllocationRulesPage() {
         exportFilename="sentrix-channel-rules.csv"
       />
 
-      <DetailDrawer open={open} onClose={() => setOpen(false)} title="Create Channel Allocation Policy">
+      <DetailDrawer open={open} onClose={() => setOpen(false)} title={tr("omnichannel.drawerCreateRuleTitle")}>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -146,7 +148,7 @@ export default function ChannelAllocationRulesPage() {
           className="space-y-4"
         >
           <div>
-            <label className="mb-1 block text-[12px] font-semibold">Nama Kebijakan *</label>
+            <label className="mb-1 block text-[12px] font-semibold">{tr("omnichannel.ruleNameLabel")}</label>
             <input
               required
               value={name}
@@ -156,7 +158,7 @@ export default function ChannelAllocationRulesPage() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-[12px] font-semibold">Scope (Kategori / Gudang)</label>
+            <label className="mb-1 block text-[12px] font-semibold">{tr("omnichannel.ruleScopeLabel")}</label>
             <input
               value={scope}
               onChange={(e) => setScope(e.target.value)}
@@ -164,7 +166,7 @@ export default function ChannelAllocationRulesPage() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-[12px] font-semibold">Channel</label>
+            <label className="mb-1 block text-[12px] font-semibold">{tr("omnichannel.ruleChannelLabel")}</label>
             <select
               value={channel}
               onChange={(e) => setChannel(e.target.value)}
@@ -179,7 +181,7 @@ export default function ChannelAllocationRulesPage() {
             </select>
           </div>
           <div>
-            <label className="mb-1 block text-[12px] font-semibold">Strategi Alokasi</label>
+            <label className="mb-1 block text-[12px] font-semibold">{tr("omnichannel.ruleStrategyLabel")}</label>
             <input
               value={strategy}
               onChange={(e) => setStrategy(e.target.value)}
@@ -190,7 +192,7 @@ export default function ChannelAllocationRulesPage() {
             type="submit"
             className="h-10 w-full rounded-xl bg-[#007AFF] font-semibold text-white hover:bg-[#0062CC]"
           >
-            Aktifkan Kebijakan
+            {tr("omnichannel.activatePolicyBtn")}
           </button>
         </form>
       </DetailDrawer>

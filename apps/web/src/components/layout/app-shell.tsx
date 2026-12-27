@@ -92,7 +92,7 @@ import { api } from "@/lib/api/client";
 import type { Permission, ProvioModuleCode } from "@/lib/api/types";
 import { useCan, useSession } from "@/lib/auth/session";
 import { ProvioAIChat } from "@/components/ai/provio-ai-chat";
-import { LanguageSwitcher } from "@/lib/i18n/locale-context";
+import { LanguageSwitcher, NAV_LABELS, SECTION_LABELS, SETTINGS_LABELS, useLocale } from "@/lib/i18n";
 import { PurchaseProvider } from "@/lib/enterprise/purchase-store";
 import { SellerStoreProvider, useSellerStores } from "@/lib/enterprise/seller-store-context";
 import { cn } from "@/lib/utils/format";
@@ -430,6 +430,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 }
 
 function AppShellInner({ children }: { children: React.ReactNode }) {
+  const { locale } = useLocale();
   const me = useSession();
   const isFetching = useIsFetching();
   const pathname = usePathname();
@@ -545,16 +546,16 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     .sort((a, b) => b.href.length - a.href.length)[0];
   const pageTitle =
     pathname === "/dashboard"
-      ? "Executive Dashboard"
-      : currentItem?.label ??
+      ? SETTINGS_LABELS.dashboard[locale]
+      : (currentItem ? (NAV_LABELS[currentItem.href]?.[locale] ?? currentItem.label) : null) ??
       (pathname === "/settings/members" || pathname.startsWith("/settings/members/")
-        ? "Manajemen Member & Hak Akses"
+        ? SETTINGS_LABELS["/settings/members_full"][locale]
         : pathname === "/settings/reports"
-          ? "Business Performance Summary"
+          ? SETTINGS_LABELS["/settings/reports"][locale]
           : isActive("/settings")
-            ? "RBAC & Approval Settings"
+            ? SETTINGS_LABELS["/settings"][locale]
             : isActive("/profile")
-              ? "Profil & Ubah Password"
+              ? SETTINGS_LABELS["/profile"][locale]
               : workspace.name);
 
   const renderSidebar = (isMobile: boolean) => {
@@ -608,7 +609,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                       onClick={() => toggleSection(sec.id)}
                       className="group mb-0.5 flex w-full items-center justify-between rounded-md px-2 py-0.5 text-[11px] font-semibold text-black/40 hover:text-black/60"
                     >
-                      <span>{titleCase(sec.title)}</span>
+                      <span>{SECTION_LABELS[sec.id]?.[locale] ?? titleCase(sec.title)}</span>
                       <ChevronDown
                         className={cn(
                           "h-3 w-3 opacity-0 transition group-hover:opacity-100",
@@ -623,11 +624,12 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                       {visible.map((item) => {
                         const Icon = item.icon;
                         const active = isActive(item.href);
+                        const itemLabel = NAV_LABELS[item.href]?.[locale] ?? item.label;
                         return (
                           <Link
                             key={item.href}
                             href={item.href}
-                            title={compact ? item.label : undefined}
+                            title={compact ? itemLabel : undefined}
                             onClick={() => setMobileOpen(false)}
                             aria-current={active ? "page" : undefined}
                             className={cn(
@@ -641,7 +643,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                             <Icon className="h-[15px] w-[15px] shrink-0 text-[#007AFF]" strokeWidth={1.9} />
                             {!compact && (
                               <>
-                                <span className="flex-1 truncate">{item.label}</span>
+                                <span className="flex-1 truncate">{itemLabel}</span>
                                 {item.badge && (
                                   <span className="shrink-0 rounded bg-[#FEF3C7] px-1.5 py-px text-[9.5px] font-bold uppercase tracking-wide text-[#92400E]">
                                     {item.badge}
@@ -667,7 +669,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               <Link
                 href="/settings"
                 onClick={() => setMobileOpen(false)}
-                title={compact ? "RBAC & Approval Settings" : undefined}
+                title={compact ? (locale === "en" ? "RBAC & Approval Settings" : "Pengaturan RBAC & Persetujuan") : undefined}
                 className={cn(
                   "flex items-center rounded-md text-[13px] transition-colors",
                   compact ? "h-8 justify-center" : "h-7 gap-2 px-2",
@@ -677,12 +679,12 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                 )}
               >
                 <Settings className="h-[15px] w-[15px] shrink-0 text-[#8E8E93]" strokeWidth={1.9} />
-                {!compact && <span>RBAC & Approval Settings</span>}
+                {!compact && <span>{locale === "en" ? "RBAC & Approval Settings" : "Pengaturan RBAC & Persetujuan"}</span>}
               </Link>
               <Link
                 href="/settings/members"
                 onClick={() => setMobileOpen(false)}
-                title={compact ? "Manajemen Member" : undefined}
+                title={compact ? (locale === "en" ? "Member Management" : "Manajemen Member") : undefined}
                 className={cn(
                   "flex items-center rounded-md text-[13px] transition-colors",
                   compact ? "h-8 justify-center" : "h-7 gap-2 px-2",
@@ -692,12 +694,12 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                 )}
               >
                 <Users className="h-[15px] w-[15px] shrink-0 text-[#007AFF]" strokeWidth={1.9} />
-                {!compact && <span>Manajemen Member</span>}
+                {!compact && <span>{locale === "en" ? "Member Management" : "Manajemen Member"}</span>}
               </Link>
               <Link
                 href="/settings/reports"
                 onClick={() => setMobileOpen(false)}
-                title={compact ? "Laporan Email" : undefined}
+                title={compact ? (locale === "en" ? "Email Reports" : "Laporan Email") : undefined}
                 className={cn(
                   "flex items-center rounded-md text-[13px] transition-colors",
                   compact ? "h-8 justify-center" : "h-7 gap-2 px-2",
@@ -707,12 +709,12 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                 )}
               >
                 <Mail className="h-[15px] w-[15px] shrink-0 text-[#007AFF]" strokeWidth={1.9} />
-                {!compact && <span>Laporan Email</span>}
+                {!compact && <span>{locale === "en" ? "Email Reports" : "Laporan Email"}</span>}
               </Link>
               <Link
                 href="/profile"
                 onClick={() => setMobileOpen(false)}
-                title={compact ? "Profil & Ubah Password" : undefined}
+                title={compact ? (locale === "en" ? "Profile & Change Password" : "Profil & Ubah Password") : undefined}
                 className={cn(
                   "flex items-center rounded-md text-[13px] transition-colors",
                   compact ? "h-8 justify-center" : "h-7 gap-2 px-2",
@@ -722,14 +724,14 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                 )}
               >
                 <UserCircle className="h-[15px] w-[15px] shrink-0 text-[#8E8E93]" strokeWidth={1.9} />
-                {!compact && <span>Profil & Ubah Password</span>}
+                {!compact && <span>{locale === "en" ? "Profile & Change Password" : "Profil & Ubah Password"}</span>}
               </Link>
             </>
           ) : (
             <Link
               href="/profile"
               onClick={() => setMobileOpen(false)}
-              title={compact ? "Profil & Ubah Password" : undefined}
+              title={compact ? (locale === "en" ? "Profile & Change Password" : "Profil & Ubah Password") : undefined}
               className={cn(
                 "flex items-center rounded-md text-[13px] transition-colors",
                 compact ? "h-8 justify-center" : "h-7 gap-2 px-2",
@@ -739,7 +741,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               )}
             >
               <KeyRound className="h-[15px] w-[15px] shrink-0 text-[#007AFF]" strokeWidth={1.9} />
-              {!compact && <span>Profil & Ubah Password</span>}
+              {!compact && <span>{locale === "en" ? "Profile & Change Password" : "Profil & Ubah Password"}</span>}
             </Link>
           )}
 
@@ -1033,6 +1035,7 @@ function WorkspaceSwitcher({
 }
 
 function UserMenu({ loggingOut, onLogout }: { loggingOut: boolean; onLogout: () => void }) {
+  const { t } = useLocale();
   const me = useSession();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -1082,7 +1085,7 @@ function UserMenu({ loggingOut, onLogout }: { loggingOut: boolean; onLogout: () 
                 className="mt-1 flex items-center gap-2 rounded-lg px-3 py-2 text-[12.5px] text-[#334155] hover:bg-[#F8FAFC]"
               >
                 <Settings className="h-4 w-4 text-[#64748B]" />
-                <span>RBAC & Approval Settings</span>
+                <span>{t("Pengaturan RBAC & Persetujuan", "RBAC & Approval Settings")}</span>
               </Link>
               <Link
                 href="/settings/members"
@@ -1090,7 +1093,7 @@ function UserMenu({ loggingOut, onLogout }: { loggingOut: boolean; onLogout: () 
                 className="flex items-center gap-2 rounded-lg px-3 py-2 text-[12.5px] text-[#334155] hover:bg-[#F8FAFC]"
               >
                 <Users className="h-4 w-4 text-[#007AFF]" />
-                <span>Manajemen Member</span>
+                <span>{t("Manajemen Member", "Member Management")}</span>
               </Link>
               <Link
                 href="/profile"
@@ -1098,7 +1101,7 @@ function UserMenu({ loggingOut, onLogout }: { loggingOut: boolean; onLogout: () 
                 className="flex items-center gap-2 rounded-lg px-3 py-2 text-[12.5px] text-[#334155] hover:bg-[#F8FAFC]"
               >
                 <KeyRound className="h-4 w-4 text-[#64748B]" />
-                <span>Profil & Ubah Password</span>
+                <span>{t("Profil & Ubah Password", "Profile & Change Password")}</span>
               </Link>
             </>
           ) : (
@@ -1108,7 +1111,7 @@ function UserMenu({ loggingOut, onLogout }: { loggingOut: boolean; onLogout: () 
               className="mt-1 flex items-center gap-2 rounded-lg px-3 py-2 text-[12.5px] font-medium text-[#334155] hover:bg-[#F8FAFC]"
             >
               <KeyRound className="h-4 w-4 text-[#007AFF]" />
-              <span>Profil & Ubah Password</span>
+              <span>{t("Profil & Ubah Password", "Profile & Change Password")}</span>
             </Link>
           )}
           <InstallAppItem />

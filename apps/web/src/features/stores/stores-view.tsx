@@ -24,6 +24,7 @@ import {
   type SellerStoreEntity,
   type StoreInventorySetting,
 } from "@/lib/enterprise/seller-store-context";
+import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
 
 type EnrichedStoreRow = SellerStoreEntity & {
@@ -32,6 +33,7 @@ type EnrichedStoreRow = SellerStoreEntity & {
 };
 
 export function StoresView() {
+  const { tr } = useLocale();
   const {
     visibleStores,
     sellerInventoryMode,
@@ -224,7 +226,7 @@ export function StoresView() {
   const columns: TableColumn<EnrichedStoreRow>[] = [
     {
       key: "storeCode",
-      header: "Store Identity & Unique Code",
+      header: tr("omnichannel.colStoreIdentity"),
       sortValue: (r) => r.storeCode,
       csvValue: (r) => `${r.storeCode} | ${r.storeName} | ${r.id}`,
       render: (r) => (
@@ -241,7 +243,7 @@ export function StoresView() {
     },
     {
       key: "marketplaces",
-      header: "Connected Marketplaces & Quota",
+      header: tr("omnichannel.colConnectedMp"),
       sortValue: (r) => r.marketplaces.length,
       csvValue: (r) => `${r.marketplaces.length}/${r.maxMarketplaceConnections}`,
       render: (r) => (
@@ -254,14 +256,14 @@ export function StoresView() {
             ))}
           </div>
           <p className="mt-1 text-[11px] font-medium text-[#64748B]">
-            {r.marketplaces.length} / {r.maxMarketplaceConnections} akun terhubung
+            {tr("omnichannel.accountsConnected", { count: r.marketplaces.length, max: r.maxMarketplaceConnections })}
           </p>
         </div>
       ),
     },
     {
       key: "inventoryMode",
-      header: "Inventory Config",
+      header: tr("omnichannel.colInvConfig"),
       csvValue: (r) => r.inventoryMode,
       render: (r) => {
         const effective =
@@ -287,7 +289,7 @@ export function StoresView() {
     },
     {
       key: "netSales",
-      header: "Store Net Sales",
+      header: tr("omnichannel.colStoreNetSales"),
       align: "right",
       sortValue: (r) => r.netSales,
       csvValue: (r) => r.netSales,
@@ -295,7 +297,7 @@ export function StoresView() {
     },
     {
       key: "actions",
-      header: "Store Actions",
+      header: tr("omnichannel.colStoreActions"),
       align: "right",
       render: (r) => (
         <div className="inline-flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
@@ -340,9 +342,9 @@ export function StoresView() {
   return (
     <div className="space-y-5">
       <EnterprisePageHeader
-        category="SELLER · MULTI-STORE & MARKETPLACE GOVERNANCE"
-        title="Seller Stores Management"
-        description="Satu Seller dapat mengelola banyak Store dengan ID, nama, dan kode unik. Setiap Store dapat menautkan banyak marketplace, memiliki laporan penjualan sendiri, serta mendukung inventori Terpusat atau Per Store & Warehouse."
+        category={tr("omnichannel.storesCategory")}
+        title={tr("omnichannel.storesTitle")}
+        description={tr("omnichannel.storesDesc")}
         actions={
           <>
             <div className="inline-flex rounded-xl border border-[#DCE3EE] bg-white p-1">
@@ -355,7 +357,7 @@ export function StoresView() {
                     : "px-3 py-1 text-[12px] font-semibold text-[#475569]"
                 }
               >
-                Default: Terpusat
+                {tr("omnichannel.defaultCentralized")}
               </button>
               <button
                 type="button"
@@ -366,7 +368,7 @@ export function StoresView() {
                     : "px-3 py-1 text-[12px] font-semibold text-[#475569]"
                 }
               >
-                Per Store & WH
+                {tr("omnichannel.perStoreWh")}
               </button>
             </div>
             {canWriteIntegrations && (
@@ -377,7 +379,7 @@ export function StoresView() {
                 className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#EE4D2D] px-3.5 text-[12.5px] font-semibold text-white hover:bg-[#D73211] disabled:opacity-60"
               >
                 <RefreshCw className={cn("h-3.5 w-3.5", syncingAll && "animate-spin")} />
-                <span>{syncingAll ? "Menyinkronkan..." : "Sync Data Shopee"}</span>
+                <span>{syncingAll ? tr("omnichannel.syncing") : tr("omnichannel.syncShopeeData")}</span>
               </button>
             )}
             <button
@@ -386,7 +388,7 @@ export function StoresView() {
               className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 text-[12.5px] font-semibold text-white hover:bg-[#0062CC]"
             >
               <Plus className="h-4 w-4" />
-              <span>Create Store</span>
+              <span>{tr("omnichannel.createStore")}</span>
             </button>
           </>
         }
@@ -403,32 +405,32 @@ export function StoresView() {
         >
           <span>{toast.msg}</span>
           <button type="button" onClick={() => setToast(null)} className="ml-3 text-xs underline">
-            Tutup
+            {tr("omnichannel.close")}
           </button>
         </div>
       )}
 
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
         <EnterpriseKpiCard
-          label="Total Stores (Seller)"
+          label={tr("omnichannel.kpiTotalStores")}
           value={formatNumber(enriched.length)}
-          subtext="Kode & identitas unik"
+          subtext={tr("omnichannel.kpiTotalStoresSub")}
           icon={<Store className="h-4 w-4" />}
         />
         <EnterpriseKpiCard
-          label="Connected Marketplaces"
+          label={tr("omnichannel.kpiConnectedMp")}
           value={formatNumber(enriched.reduce((s, r) => s + r.marketplaces.length, 0))}
-          subtext="Kepemilikan tunggal terverifikasi"
+          subtext={tr("omnichannel.kpiConnectedMpSub")}
           icon={<ShieldCheck className="h-4 w-4" />}
           tone="emerald"
         />
         <EnterpriseKpiCard
-          label="Consolidated Seller Sales"
+          label={tr("omnichannel.kpiConsolidatedSales")}
           value={formatIDR(enriched.reduce((s, r) => s + r.netSales, 0))}
-          subtext="Gabungan seluruh Store"
+          subtext={tr("omnichannel.kpiConsolidatedSalesSub")}
         />
         <EnterpriseKpiCard
-          label="Consolidated Seller Orders"
+          label={tr("omnichannel.kpiConsolidatedOrders")}
           value={formatNumber(enriched.reduce((s, r) => s + r.ordersCount, 0))}
           subtext={`Mode: ${sellerInventoryMode === "CENTRALIZED" ? "Terpusat" : "Store + WH"}`}
           icon={<Layers className="h-4 w-4" />}
@@ -440,7 +442,7 @@ export function StoresView() {
         data={enriched}
         columns={columns}
         getRowId={(r) => r.id}
-        searchPlaceholder="Cari kode Store (STR-...), nama Store, atau ID..."
+        searchPlaceholder={tr("omnichannel.storesSearchPlaceholder")}
         searchMatcher={(r, q) =>
           r.storeCode.toLowerCase().includes(q) ||
           r.storeName.toLowerCase().includes(q) ||
@@ -616,7 +618,7 @@ export function StoresView() {
             type="submit"
             className="h-10 w-full rounded-xl bg-[#007AFF] font-semibold text-white hover:bg-[#0062CC]"
           >
-            {editingStoreId ? "Simpan Perubahan Store" : "Buat Store Baru"}
+            {editingStoreId ? tr("omnichannel.saveStoreChanges") : tr("omnichannel.createNewStoreBtn")}
           </button>
         </form>
       </DetailDrawer>
@@ -701,6 +703,7 @@ export function StoresView() {
 }
 
 export function StoreDetailView({ storeId }: { storeId: string }) {
+  const { tr } = useLocale();
   return (
     <div className="space-y-4">
       <EnterprisePageHeader
@@ -712,7 +715,7 @@ export function StoreDetailView({ storeId }: { storeId: string }) {
             href="/stores"
             className="inline-flex h-9 items-center rounded-xl bg-[#007AFF] px-4 text-[12.5px] font-semibold text-white"
           >
-            ← Kembali ke Seller Stores
+            {tr("omnichannel.backToStores")}
           </Link>
         }
       />

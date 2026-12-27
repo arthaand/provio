@@ -12,6 +12,7 @@ import {
 import { api } from "@/lib/api/client";
 import type { LedgerEntry, Page } from "@/lib/api/types";
 import { useCan, useSession } from "@/lib/auth/session";
+import { useLocale } from "@/lib/i18n";
 import { formatNumber } from "@/lib/utils/format";
 
 type FlowSummary = {
@@ -26,6 +27,7 @@ type FlowSummary = {
 };
 
 export default function StockMovementReportsPage() {
+  const { tr } = useLocale();
   const me = useSession();
   const canInventory = useCan("inventory:read");
 
@@ -96,27 +98,27 @@ export default function StockMovementReportsPage() {
   return (
     <div className="space-y-5">
       <EnterprisePageHeader
-        category="REPORTS · FLOW VELOCITY"
-        title="Stock Movement Reports"
-        description="Rekapitulasi pergerakan buku besar inventori (inbound, pengeluaran penjualan, dan koreksi opname) per gudang milik Seller aktif."
+        category={tr("sync.repMovCategory")}
+        title={tr("sync.repMovTitle")}
+        description={tr("sync.repMovDesc")}
       />
 
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
         <EnterpriseKpiCard
-          label="Total Inbound"
+          label={tr("sync.repMovKpiInbound")}
           value={`+${formatNumber(flowData.reduce((s, x) => s + x.inboundQty, 0))} unit`}
           tone="emerald"
         />
         <EnterpriseKpiCard
-          label="Total Outbound"
+          label={tr("sync.repMovKpiOutbound")}
           value={`${formatNumber(flowData.reduce((s, x) => s + x.outboundQty, 0))} unit`}
         />
         <EnterpriseKpiCard
-          label="Ledger Entries"
+          label={tr("sync.repMovKpiEntries")}
           value={formatNumber(flowData.reduce((s, x) => s + x.entriesCount, 0))}
           tone="emerald"
         />
-        <EnterpriseKpiCard label="Warehouses Reported" value={formatNumber(chartByWarehouse.length)} />
+        <EnterpriseKpiCard label={tr("sync.repMovKpiWarehouses")} value={formatNumber(chartByWarehouse.length)} />
       </div>
 
       <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5">

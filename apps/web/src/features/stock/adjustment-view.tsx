@@ -18,6 +18,7 @@ import { useWarehouses } from "@/features/stock/queries";
 import { api, errorMessage } from "@/lib/api/client";
 import { useCan, useSession } from "@/lib/auth/session";
 import { formatIDR } from "@/lib/enterprise/mock-data";
+import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
 
 type AdjustmentType =
@@ -94,6 +95,7 @@ function formatDateTime(iso: string | null | undefined): string {
 }
 
 export function StockAdjustmentView() {
+  const { tr } = useLocale();
   const qc = useQueryClient();
   const me = useSession();
   const canRead = useCan("inventory:read");
@@ -432,9 +434,9 @@ export function StockAdjustmentView() {
   return (
     <div className="space-y-5">
       <EnterprisePageHeader
-        category="INVENTORY · LEDGER-BACKED ADJUSTMENT WORKFLOW"
-        title="Stock Adjustment & Write-Off"
-        description="Penyesuaian selisih stok fisik, kerusakan gudang, dan penghapusan buku (write-off) tercatat permanen di PostgreSQL Immutable Ledger serta otomatis memicu sinkronisasi stok ke Loopa."
+        category={tr("inventory.adjCategory")}
+        title={tr("inventory.adjTitle")}
+        description={tr("inventory.adjDesc")}
         actions={
           <div className="flex items-center gap-2">
             <button
@@ -484,22 +486,22 @@ export function StockAdjustmentView() {
 
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
         <EnterpriseKpiCard
-          label="Pending Approval"
+          label={tr("inventory.adjKpiPending")}
           value={formatNumber(rows.filter((x) => x.status === "PENDING_APPROVAL").length)}
           tone="amber"
         />
         <EnterpriseKpiCard
-          label="Applied Adjustments"
+          label={tr("inventory.adjKpiApplied")}
           value={formatNumber(rows.filter((x) => x.status === "APPLIED").length)}
           tone="emerald"
           icon={<ShieldCheck className="h-4 w-4" />}
         />
         <EnterpriseKpiCard
-          label="Rejected Requests"
+          label={tr("inventory.adjKpiRejected")}
           value={formatNumber(rows.filter((x) => x.status === "REJECTED").length)}
         />
         <EnterpriseKpiCard
-          label="Approval Policy"
+          label={tr("inventory.adjKpiPolicy")}
           value={policyLabel}
           subtext={policySubtext}
         />

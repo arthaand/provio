@@ -15,6 +15,7 @@ import {
 import { api, errorMessage } from "@/lib/api/client";
 import type { Page } from "@/lib/api/types";
 import { useCan } from "@/lib/auth/session";
+import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
 
 type ApiWarehouseFull = {
@@ -62,6 +63,7 @@ const WAREHOUSE_TYPES = [
 ] as const;
 
 export function WarehousesView() {
+  const { tr } = useLocale();
   const qc = useQueryClient();
   const canRead = useCan("catalog:read");
   const canWrite = useCan("catalog:write");
@@ -279,9 +281,9 @@ export function WarehousesView() {
   return (
     <div className="space-y-5">
       <EnterprisePageHeader
-        category="WAREHOUSE · MULTI-NODE NETWORK"
-        title="Warehouse Management"
-        description="Visibilitas penuh kapasitas penyimpanan, tim operasional, dan ketersediaan stok per pusat fulfillment, hub distribusi, maupun toko ritel."
+        category={tr("inventory.whCategory")}
+        title={tr("inventory.whTitle")}
+        description={tr("inventory.whDesc")}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Link
@@ -322,25 +324,25 @@ export function WarehousesView() {
 
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
         <EnterpriseKpiCard
-          label="Active Warehouses"
+          label={tr("inventory.whKpiActive")}
           value={formatNumber(rows.filter((x) => x.status === "ACTIVE").length)}
           subtext={`Total ${formatNumber(rows.length)} gudang`}
           icon={<Warehouse className="h-4 w-4" />}
         />
         <EnterpriseKpiCard
-          label="Total Capacity"
+          label={tr("inventory.whKpiCapacity")}
           value={formatNumber(rows.reduce((s, x) => s + x.capacityUnits, 0))}
           subtext={`${formatNumber(rows.reduce((s, x) => s + x.binCount, 0))} lokasi bin terdaftar`}
           icon={<Building2 className="h-4 w-4" />}
         />
         <EnterpriseKpiCard
-          label="Warehouse Staff"
+          label={tr("inventory.whKpiStaff")}
           value={formatNumber(rows.reduce((s, x) => s + x.staffCount, 0))}
           subtext="Operator aktif"
           icon={<Users className="h-4 w-4" />}
         />
         <EnterpriseKpiCard
-          label="Network Available Stock"
+          label={tr("inventory.whKpiStock")}
           value={formatNumber(rows.reduce((s, x) => s + x.availableStock, 0))}
           tone="emerald"
         />

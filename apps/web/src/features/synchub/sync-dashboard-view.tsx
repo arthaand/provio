@@ -34,9 +34,11 @@ import {
 } from "@/features/synchub/types";
 import { api } from "@/lib/api/client";
 import { useCan } from "@/lib/auth/session";
+import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
 
 export function SyncDashboardView() {
+  const { tr } = useLocale();
   const canRead = useCan("sync:read");
 
   const dashboardQuery = useQuery({
@@ -139,9 +141,9 @@ export function SyncDashboardView() {
   return (
     <div className="space-y-5">
       <EnterprisePageHeader
-        category="CENTRAL PRODUCT & INVENTORY MANAGEMENT HUB"
-        title="Product & Inventory Sync Dashboard"
-        description="Sentrix menjadi pusat otoritas tunggal untuk seluruh alur sinkronisasi katalog, pemetaan SKU, rekonsiliasi stok, dan resolusi konflik lintas channel (Shopee ↔ Sentrix ↔ Loopa)."
+        category={tr("sync.dashCategory")}
+        title={tr("sync.dashTitle")}
+        description={tr("sync.dashDesc")}
         actions={
           <button
             type="button"
@@ -187,42 +189,42 @@ export function SyncDashboardView() {
       {/* 6 Mandatory Summary KPI Cards */}
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-6">
         <EnterpriseKpiCard
-          label="Total Master Products"
+          label={tr("sync.dashKpiMaster")}
           value={formatNumber(data?.total_master_products ?? 0)}
           subtext={`${formatNumber(data?.total_master_skus ?? 0)} Master SKU`}
           icon={<Package className="h-4 w-4" />}
           tone="blue"
         />
         <EnterpriseKpiCard
-          label="Total Connected Products"
+          label={tr("sync.dashKpiConnected")}
           value={formatNumber(data?.total_connected_products ?? 0)}
           subtext="Terpetakan ke Channel"
           icon={<GitMerge className="h-4 w-4" />}
           tone="emerald"
         />
         <EnterpriseKpiCard
-          label="Products Not Synced"
+          label={tr("sync.dashKpiNotSynced")}
           value={formatNumber(data?.products_not_synced ?? 0)}
           subtext="Belum terbit di channel"
           icon={<Layers className="h-4 w-4" />}
           tone={(data?.products_not_synced ?? 0) > 0 ? "amber" : "default"}
         />
         <EnterpriseKpiCard
-          label="Sync Failed"
+          label={tr("sync.dashKpiFailed")}
           value={formatNumber(data?.sync_failed_count ?? 0)}
           subtext={`DLQ: ${formatNumber(data?.open_dlq_count ?? 0)} item`}
           icon={<XCircle className="h-4 w-4" />}
           tone={(data?.sync_failed_count ?? 0) > 0 ? "red" : "emerald"}
         />
         <EnterpriseKpiCard
-          label="Inventory Mismatches"
+          label={tr("sync.dashKpiMismatch")}
           value={formatNumber(data?.inventory_mismatches ?? 0)}
           subtext={`Konflik: ${formatNumber(data?.open_conflicts ?? 0)}`}
           icon={<AlertTriangle className="h-4 w-4" />}
           tone={(data?.inventory_mismatches ?? 0) > 0 ? "amber" : "emerald"}
         />
         <EnterpriseKpiCard
-          label="Last Synchronization"
+          label={tr("sync.dashKpiLastSync")}
           value={
             data?.last_synchronization
               ? new Date(data.last_synchronization).toLocaleTimeString("id-ID", {

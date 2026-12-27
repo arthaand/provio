@@ -4,9 +4,11 @@ import { AlertTriangle, Hourglass } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { StockCoverageView, StockoutPredictionView } from "@/features/demand/inventory-planning-views";
+import { useLocale } from "@/lib/i18n";
 import { cn } from "@/lib/utils/format";
 
 export function CoverageStockoutTabs() {
+  const { tr } = useLocale();
   const searchParams = useSearchParams();
   const [tab, setTab] = useState<"coverage" | "stockout">(
     searchParams.get("tab") === "stockout" ? "stockout" : "coverage",
@@ -36,7 +38,7 @@ export function CoverageStockoutTabs() {
           )}
         >
           <Hourglass className="h-4 w-4" />
-          <span>Stock Coverage</span>
+          <span>{tr("demand.tabCoverage")}</span>
         </button>
         <button
           type="button"
@@ -49,7 +51,7 @@ export function CoverageStockoutTabs() {
           )}
         >
           <AlertTriangle className="h-4 w-4" />
-          <span>Stockout Prediction</span>
+          <span>{tr("demand.tabStockout")}</span>
         </button>
       </div>
 

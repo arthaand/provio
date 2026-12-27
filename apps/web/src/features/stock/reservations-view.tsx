@@ -16,6 +16,7 @@ import { ChannelBadge } from "@/components/ui/marketplace-icons";
 import { api, errorMessage } from "@/lib/api/client";
 import type { Warehouse } from "@/lib/api/types";
 import { useCan } from "@/lib/auth/session";
+import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
 
 // Reservations come from the reservation engine (stock_reservations):
@@ -71,6 +72,7 @@ function formatDate(iso: string | null): string {
 }
 
 export function ReservationsView() {
+  const { tr } = useLocale();
   const queryClient = useQueryClient();
   const canWrite = useCan("inventory:write");
   const query = useQuery({
@@ -247,9 +249,9 @@ export function ReservationsView() {
   return (
     <div className="space-y-5">
       <EnterprisePageHeader
-        category="INVENTORY · RESERVATION ENGINE"
-        title="Stock Reservation"
-        description="Stok yang ditahan untuk pesanan yang belum dikirim. Pesanan marketplace ditahan dan dilepas otomatis mengikuti status pesanan; reservasi manual bisa dibuat untuk pesanan di luar marketplace."
+        category={tr("inventory.resCategory")}
+        title={tr("inventory.resTitle")}
+        description={tr("inventory.resDesc")}
         actions={
           <div className="flex items-center gap-2">
             <button
@@ -296,20 +298,20 @@ export function ReservationsView() {
 
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
         <EnterpriseKpiCard
-          label="Reservasi aktif"
+          label={tr("inventory.resKpiActive")}
           value={formatNumber(pending.length)}
           subtext={`${formatNumber(pending.filter((r) => r.source === "MARKETPLACE_ORDER").length)} dari pesanan marketplace`}
           icon={<Lock className="h-4 w-4" />}
         />
-        <EnterpriseKpiCard label="Unit ditahan" value={formatNumber(pending.reduce((s, r) => s + r.quantity, 0))} />
+        <EnterpriseKpiCard label={tr("inventory.resKpiHeld")} value={formatNumber(pending.reduce((s, r) => s + r.quantity, 0))} />
         <EnterpriseKpiCard
-          label="Committed (dikirim)"
+          label={tr("inventory.resKpiCommitted")}
           value={formatNumber(rows.filter((r) => r.status === "COMMITTED").length)}
           tone="emerald"
           icon={<ShieldCheck className="h-4 w-4" />}
         />
         <EnterpriseKpiCard
-          label="Dilepas / kedaluwarsa"
+          label={tr("inventory.resKpiReleased")}
           value={formatNumber(rows.filter((r) => r.status === "RELEASED" || r.status === "EXPIRED").length)}
         />
       </div>

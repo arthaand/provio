@@ -4,23 +4,26 @@ import { usePathname } from 'next/navigation';
 import html2canvas from 'html2canvas';
 import { insightPageMeta } from '@/features/insight/page-meta';
 import { useSellerStores } from '@/lib/enterprise/seller-store-context';
+import { translateUI } from '@/lib/i18n/auto-translate';
+import { useLocale } from '@/lib/i18n/locale-context';
 
 /** Store scope of the Insight analytics; the same switch as the SENTRIX toolbar. */
 function InsightStorePicker() {
+  const { t } = useLocale();
   const { visibleStores, selectedStoreScope, setSelectedStoreScope, canViewAllStores } = useSellerStores();
   const stores = visibleStores.filter((st) => /^[0-9a-f-]{36}$/i.test(st.id));
   if (stores.length === 0) return null;
   return (
-    <label className="pv-topbar-store" title="Batasi analitik ke satu Seller Store">
+    <label className="pv-topbar-store" title={t("Batasi analitik ke satu Seller Store", "Limit analytics to one Seller Store")}>
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M3 9l1.5-5h15L21 9" /><path d="M4 9v11h16V9" /><path d="M9 20v-6h6v6" />
       </svg>
       <select
-        aria-label="Pilih store untuk analitik Insight"
+        aria-label={t("Pilih store untuk analitik Insight", "Select store for Insight analytics")}
         value={selectedStoreScope}
         onChange={(e) => setSelectedStoreScope(e.target.value)}
       >
-        {canViewAllStores && <option value="ALL">Semua Store</option>}
+        {canViewAllStores && <option value="ALL">{t("Semua Store", "All Stores")}</option>}
         {stores.map((st) => (
           <option key={st.id} value={st.storeCode}>{st.storeCode} · {st.storeName}</option>
         ))}
@@ -45,6 +48,7 @@ export type TopbarProps = {
 };
 
 export default function Topbar({ title, subtitle, children, hideDownload = false }: TopbarProps) {
+  const { locale } = useLocale();
   const meta = insightPageMeta(usePathname(), title, subtitle);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const [showDownloadDropdown, setShowDownloadDropdown] = useState(false);
@@ -328,8 +332,8 @@ export default function Topbar({ title, subtitle, children, hideDownload = false
             <span className="pv-topbar-dot" style={{ background: meta.module.color }} aria-hidden="true" />
             {meta.module.name}
           </p>
-          <h1>{meta.title}</h1>
-          {meta.subtitle && <p className="pv-topbar-subtitle">{meta.subtitle}</p>}
+          <h1>{translateUI(meta.title, locale)}</h1>
+          {meta.subtitle && <p className="pv-topbar-subtitle">{translateUI(meta.subtitle, locale)}</p>}
         </div>
         <div className="pv-topbar-actions">
           <InsightStorePicker />

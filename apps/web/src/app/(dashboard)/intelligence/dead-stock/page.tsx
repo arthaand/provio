@@ -16,6 +16,7 @@ import {
   ServerSearchBar,
   useServerInventoryPage,
 } from "@/lib/enterprise/use-server-inventory";
+import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
 
 type AgingFilter = "all" | "60_90" | "91_150" | "gt_150";
@@ -25,6 +26,7 @@ type QtyFilter = "all" | "1_10" | "11_50" | "51_100" | "gt_100";
 type SortOption = "tied_desc" | "aging_desc" | "qty_desc" | "sku_asc";
 
 export default function DeadStockAnalysisPage() {
+  const { tr } = useLocale();
   const warehousesQuery = useWarehouses();
   const warehouses = warehousesQuery.data ?? [];
 
@@ -191,9 +193,9 @@ export default function DeadStockAnalysisPage() {
   return (
     <div className="space-y-5">
       <EnterprisePageHeader
-        category="DEMAND ENGINE · INVENTORY INTELLIGENCE"
-        title="Dead Stock Analysis"
-        description="Identifikasi persediaan tidak bergerak (≥60 hari) yang mengikat modal kerja dengan filter lengkap per gudang, aging, kategori, brand, stok, dan modal tertahan."
+        category={tr("demand.deadCategory")}
+        title={tr("demand.deadTitle")}
+        description={tr("demand.deadDesc")}
       />
 
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
@@ -210,11 +212,11 @@ export default function DeadStockAnalysisPage() {
           tone="amber"
         />
         <EnterpriseKpiCard
-          label="Avg Aging"
+          label={tr("demand.deadKpiAging")}
           value={`${filteredAvgAging} Hari`}
         />
         <EnterpriseKpiCard
-          label="Est. Holding Cost / Bln"
+          label={tr("demand.deadKpiHoldingCost")}
           value={formatIDRCompact(Math.round((hasActiveFilter ? filteredCapital : summary.dead_stock_capital) * 0.025))}
         />
       </div>

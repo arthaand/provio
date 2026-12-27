@@ -27,6 +27,7 @@ import { errorMessage } from "@/lib/api/client";
 import { useCan } from "@/lib/auth/session";
 import { formatIDR, formatIDRCompact } from "@/lib/enterprise/mock-data";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
+import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
 
 const STATUS_OPTIONS = [
@@ -43,6 +44,7 @@ const linkBtn =
   "inline-flex items-center gap-1 rounded-lg border border-[#DCE3EE] bg-white px-2 py-1 text-[11.5px] font-semibold text-[#334155] hover:bg-[#F8FAFC]";
 
 export function PurchaseOrderListView() {
+  const { t, tr } = useLocale();
   const router = useRouter();
   const searchParams = useSearchParams();
   const canWrite = useCan("inventory:write");
@@ -348,7 +350,7 @@ export function PurchaseOrderListView() {
               className="inline-flex items-center gap-1 rounded-lg bg-[#007AFF] px-2 py-1 text-[11.5px] font-semibold text-white hover:bg-[#0062CC]"
             >
               <Truck className="h-3 w-3" />
-              <span>Terima</span>
+              <span>{t("Terima", "Receive")}</span>
             </Link>
           )}
         </div>
@@ -359,9 +361,9 @@ export function PurchaseOrderListView() {
   return (
     <div className="space-y-5">
       <EnterprisePageHeader
-        category="PURCHASE MANAGEMENT · PURCHASE ORDERS"
-        title="Purchase Orders"
-        description="Buat PO multi-produk, ajukan approval (disetujui user lain), kirim ke supplier, lalu terima barang. PO yang sudah dikirim dicatat sebagai incoming stock; stok fisik bertambah saat barang diterima."
+        category={tr("purchase.poCategory")}
+        title={tr("purchase.poTitle")}
+        description={tr("purchase.poDesc")}
         actions={
           canWrite && (
             <a
@@ -369,7 +371,7 @@ export function PurchaseOrderListView() {
               className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 text-[12.5px] font-semibold text-white hover:bg-[#0062CC]"
             >
               <Plus className="h-4 w-4" />
-              <span>Buat Purchase Order</span>
+              <span>{tr("purchase.createPoBtn")}</span>
             </a>
           )
         }
@@ -381,19 +383,19 @@ export function PurchaseOrderListView() {
         <div className="flex items-center justify-between rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] px-4 py-2.5 text-[13px] font-medium text-[#166534]">
           <span>{notice}</span>
           <button type="button" onClick={() => setNotice(null)} className="text-xs underline">
-            Tutup
+            {tr("common.close")}
           </button>
         </div>
       )}
       <ErrorBanner message={ordersQuery.isError ? errorMessage(ordersQuery.error) : pdfError} />
 
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-5">
-        <EnterpriseKpiCard label="Total PO" value={formatNumber(orders.length)} />
-        <EnterpriseKpiCard label="Menunggu Approval" value={formatNumber(count("PENDING_APPROVAL"))} tone="amber" />
-        <EnterpriseKpiCard label="Dikirim (Incoming)" value={formatNumber(count("ORDERED"))} />
-        <EnterpriseKpiCard label="Diterima Sebagian" value={formatNumber(count("PARTIALLY_RECEIVED"))} tone="amber" />
+        <EnterpriseKpiCard label={t("Total PO", "Total POs")} value={formatNumber(orders.length)} />
+        <EnterpriseKpiCard label={t("Menunggu Approval", "Pending Approval")} value={formatNumber(count("PENDING_APPROVAL"))} tone="amber" />
+        <EnterpriseKpiCard label={t("Dikirim (Incoming)", "Ordered (Incoming)")} value={formatNumber(count("ORDERED"))} />
+        <EnterpriseKpiCard label={t("Diterima Sebagian", "Partially Received")} value={formatNumber(count("PARTIALLY_RECEIVED"))} tone="amber" />
         <EnterpriseKpiCard
-          label={statusTab === "ALL" ? "Nilai PO Aktif" : `Nilai PO (${selectedStatusLabel})`}
+          label={statusTab === "ALL" ? t("Nilai PO Aktif", "Active PO Value") : `${t("Nilai PO", "PO Value")} (${selectedStatusLabel})`}
           value={formatIDRCompact(activeValue)}
           subtext={`${formatIDR(activeValue)} · ${formatNumber(valueRows.length)} PO`}
           tone={statusTab === "CANCELLED" ? "red" : "emerald"}
@@ -405,10 +407,11 @@ export function PurchaseOrderListView() {
         <div className="rounded-2xl border border-[#E6ECF5] bg-white px-4 py-3 shadow-2xs">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <span className="text-[11.5px] font-bold uppercase tracking-wider text-[#64748B]">
-              Nilai PO per Status
+              {t("Nilai PO per Status", "PO Value by Status")}
             </span>
             <span className="text-[12px] font-semibold text-[#0F172A]">
-              Total Aktif (Non-Batal): <strong className="text-[#059669]">{formatIDR(orders.filter((p) => p.status !== "CANCELLED").reduce((s, p) => s + p.totalAmount, 0))}</strong>
+              {t("Total Aktif (Non-Batal):", "Total Active (Non-Cancelled):")}{" "}
+              <strong className="text-[#059669]">{formatIDR(orders.filter((p) => p.status !== "CANCELLED").reduce((s, p) => s + p.totalAmount, 0))}</strong>
             </span>
           </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">

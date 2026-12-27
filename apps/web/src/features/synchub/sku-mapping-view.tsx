@@ -30,9 +30,11 @@ import { api, errorMessage } from "@/lib/api/client";
 import { useCan } from "@/lib/auth/session";
 import { useSellerStores, type ApiChannelAccount } from "@/lib/enterprise/seller-store-context";
 import { formatIDR } from "@/lib/enterprise/mock-data";
+import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
 
 export function SkuMappingView() {
+  const { tr } = useLocale();
   const queryClient = useQueryClient();
   const canRead = useCan("mappings:read");
   const canWrite = useCan("mappings:write");
@@ -368,9 +370,9 @@ export function SkuMappingView() {
   return (
     <div className="space-y-5">
       <EnterprisePageHeader
-        category="PRODUCT & INVENTORY SYNC · CROSS-CHANNEL SKU REGISTRY"
-        title="Cross-Channel SKU Mapping"
-        description="Satu Master SKU Sentrix dapat memetakan banyak External SKU (mis. Shopee SP-TIE-BLK-001 & Loopa LP-TIE-BLK-001). Pencocokan otomatis hanya menggunakan kode SKU tervalidasi, tidak pernah menggabungkan berdasarkan nama produk."
+        category={tr("sync.mapCategory")}
+        title={tr("sync.mapTitle")}
+        description={tr("sync.mapDesc")}
         actions={
           canWrite ? (
             <>
@@ -425,21 +427,21 @@ export function SkuMappingView() {
 
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
         <EnterpriseKpiCard
-          label="Validated SKU Mappings"
+          label={tr("sync.mapKpiValidated")}
           value={formatNumber(mappedItems.length)}
           subtext="1 Master SKU → Multi External SKU"
           icon={<CheckCircle2 className="h-4 w-4" />}
           tone="emerald"
         />
         <EnterpriseKpiCard
-          label="Unmapped Channel SKUs"
+          label={tr("sync.mapKpiUnmapped")}
           value={formatNumber(unmappedItems.length)}
           subtext="Perlu dipetakan ke Master SKU"
           icon={<GitMerge className="h-4 w-4" />}
           tone={unmappedItems.length > 0 ? "amber" : "default"}
         />
         <EnterpriseKpiCard
-          label="Duplicate External SKUs"
+          label={tr("sync.mapKpiDuplicate")}
           value={formatNumber(duplicateItems.length)}
           subtext="Dicegah oleh Unique Constraint"
           icon={<AlertTriangle className="h-4 w-4" />}

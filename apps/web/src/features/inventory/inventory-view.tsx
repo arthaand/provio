@@ -25,6 +25,7 @@ import {
   useServerInventoryPage,
 } from "@/lib/enterprise/use-server-inventory";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
+import { useLocale } from "@/lib/i18n";
 import { formatNumber } from "@/lib/utils/format";
 
 type StockOpType = "STOCK_IN" | "STOCK_OUT" | "LOCK" | "RELEASE";
@@ -59,6 +60,7 @@ type MovementRequest = {
 };
 
 export function InventoryView() {
+  const { tr } = useLocale();
   const canRead = useCan("inventory:read");
   const [warehouseFilter, setWarehouseFilter] = useState("");
   const {
@@ -425,12 +427,12 @@ export function InventoryView() {
       )}
 
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-5">
-        <EnterpriseKpiCard label="Physical Stock" value={formatNumber(totalPhysical)} subtext="Total on-hand gudang" />
-        <EnterpriseKpiCard label="Available Stock" value={formatNumber(totalAvailable)} subtext="Siap dialokasikan" tone="emerald" />
-        <EnterpriseKpiCard label="Reserved Stock" value={formatNumber(totalReserved)} subtext="Order belum dikirim" />
-        <EnterpriseKpiCard label="Allocated Quota" value={formatNumber(totalAllocated)} subtext="Terdistribusi ke channel" />
+        <EnterpriseKpiCard label={tr("inventory.invKpiPhysical")} value={formatNumber(totalPhysical)} subtext="Total on-hand gudang" />
+        <EnterpriseKpiCard label={tr("inventory.invKpiAvailable")} value={formatNumber(totalAvailable)} subtext="Siap dialokasikan" tone="emerald" />
+        <EnterpriseKpiCard label={tr("inventory.invKpiReserved")} value={formatNumber(totalReserved)} subtext="Order belum dikirim" />
+        <EnterpriseKpiCard label={tr("inventory.invKpiAllocated")} value={formatNumber(totalAllocated)} subtext="Terdistribusi ke channel" />
         <EnterpriseKpiCard
-          label="Damaged & Quarantined"
+          label={tr("inventory.invKpiDamaged")}
           value={formatNumber(totalNonSellable)}
           subtext="Dikecualikan dari stok jual"
           icon={<ShieldAlert className="h-4 w-4" />}

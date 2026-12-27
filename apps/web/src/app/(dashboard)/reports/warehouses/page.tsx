@@ -12,6 +12,7 @@ import {
 import { api } from "@/lib/api/client";
 import type { Balance, Page, Warehouse as ApiWarehouse } from "@/lib/api/types";
 import { useCan, useSession } from "@/lib/auth/session";
+import { useLocale } from "@/lib/i18n";
 import { formatNumber } from "@/lib/utils/format";
 
 type WarehousePerfRow = {
@@ -27,6 +28,7 @@ type WarehousePerfRow = {
 };
 
 export default function WarehousePerformancePage() {
+  const { tr } = useLocale();
   const me = useSession();
   const canCatalog = useCan("catalog:read");
   const canInventory = useCan("inventory:read");
@@ -134,16 +136,16 @@ export default function WarehousePerformancePage() {
   return (
     <div className="space-y-5">
       <EnterprisePageHeader
-        category="REPORTS · WAREHOUSE SLA & PRODUCTIVITY"
-        title="Warehouse Performance Report"
-        description="Metrik saldo fisik, ketersediaan siap jual, dan reservasi pesanan per gudang milik Seller aktif."
+        category={tr("sync.repWhCategory")}
+        title={tr("sync.repWhTitle")}
+        description={tr("sync.repWhDesc")}
       />
 
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
-        <EnterpriseKpiCard label="Active Warehouses" value={formatNumber(rows.length)} />
-        <EnterpriseKpiCard label="Total Physical Units" value={formatNumber(totalOccupied)} />
-        <EnterpriseKpiCard label="Available to Sell" value={formatNumber(totalAvailable)} tone="emerald" />
-        <EnterpriseKpiCard label="Reserved by Orders" value={formatNumber(totalReserved)} />
+        <EnterpriseKpiCard label={tr("sync.repWhKpiActive")} value={formatNumber(rows.length)} />
+        <EnterpriseKpiCard label={tr("sync.repWhKpiPhysical")} value={formatNumber(totalOccupied)} />
+        <EnterpriseKpiCard label={tr("sync.repWhKpiAvailable")} value={formatNumber(totalAvailable)} tone="emerald" />
+        <EnterpriseKpiCard label={tr("sync.repWhKpiReserved")} value={formatNumber(totalReserved)} />
       </div>
 
       <EnterpriseDataTable

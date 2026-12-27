@@ -36,11 +36,13 @@ import { api, errorMessage } from "@/lib/api/client";
 import { useCan, useSession } from "@/lib/auth/session";
 import { formatIDR } from "@/lib/enterprise/mock-data";
 import { type ApiChannelAccount, useSellerStores } from "@/lib/enterprise/seller-store-context";
+import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
 
 const STORE_KEY = "provio_sync_store";
 
 export function ProductSyncView() {
+  const { tr } = useLocale();
   const me = useSession();
   const queryClient = useQueryClient();
   const canRead = useCan("catalog:read");
@@ -436,9 +438,9 @@ export function ProductSyncView() {
   return (
     <div className="space-y-5">
       <EnterprisePageHeader
-        category="PRODUCT & INVENTORY SYNC · CENTRAL CATALOG ENGINE"
-        title="Product Synchronization"
-        description="Kelola sinkronisasi informasi produk, deskripsi, gambar, atribut, varian, dan SKU secara terpusat melalui Sentrix. Pilih arah Source & Destination secara eksplisit dan tinjau perubahan sebelum dijalankan."
+        category={tr("sync.prodCategory")}
+        title={tr("sync.prodTitle")}
+        description={tr("sync.prodDesc")}
         actions={
           <>
             <button

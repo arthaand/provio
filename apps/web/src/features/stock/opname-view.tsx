@@ -16,6 +16,7 @@ import { SkuAutocomplete, type SkuOption } from "@/components/enterprise/sku-aut
 import { api, errorMessage } from "@/lib/api/client";
 import type { Warehouse } from "@/lib/api/types";
 import { useCan } from "@/lib/auth/session";
+import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
 import {
   formatDateTime,
@@ -37,6 +38,7 @@ const TYPES: { value: OpnameType; title: string; desc: string }[] = [
 ];
 
 export function StockOpnameView() {
+  const { tr } = useLocale();
   const router = useRouter();
   const canWrite = useCan("inventory:write");
   const query = useQuery({
@@ -195,9 +197,9 @@ export function StockOpnameView() {
   return (
     <div className="space-y-5">
       <EnterprisePageHeader
-        category="INVENTORY · CYCLE COUNTING & AUDIT"
-        title="Stock Opname"
-        description="Hitung fisik stok per gudang tanpa menghentikan operasional. Selisih dihitung terhadap stok saat SKU dihitung, lalu diposting ke ledger setelah disetujui."
+        category={tr("inventory.opnameCategory")}
+        title={tr("inventory.opnameTitle")}
+        description={tr("inventory.opnameDesc")}
         actions={
           <div className="flex items-center gap-2">
             <button
@@ -225,26 +227,26 @@ export function StockOpnameView() {
 
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
         <EnterpriseKpiCard
-          label="Sedang dihitung"
+          label={tr("inventory.opnameKpiCounting")}
           value={formatNumber(active.length)}
           subtext={`${formatNumber(active.reduce((s, r) => s + r.total_items - r.counted_items, 0))} SKU belum dihitung`}
           icon={<ClipboardList className="h-4 w-4" />}
         />
         <EnterpriseKpiCard
-          label="Menunggu persetujuan"
+          label={tr("inventory.opnameKpiPending")}
           value={formatNumber(pending.length)}
           subtext={`${formatNumber(pending.reduce((s, r) => s + r.variance_items, 0))} SKU berselisih`}
           tone="amber"
         />
         <EnterpriseKpiCard
-          label="Selesai"
+          label={tr("inventory.opnameKpiDone")}
           value={formatNumber(completed.length)}
           subtext={`${formatNumber(completed.reduce((s, r) => s + r.counted_items, 0))} SKU dihitung`}
           tone="emerald"
           icon={<ClipboardCheck className="h-4 w-4" />}
         />
         <EnterpriseKpiCard
-          label="Nilai selisih diposting"
+          label={tr("inventory.opnameKpiVarianceValue")}
           value={formatRupiah(postedValue)}
           subtext="Dari sesi yang disetujui (HPP)"
           tone={postedValue < 0 ? "red" : "default"}

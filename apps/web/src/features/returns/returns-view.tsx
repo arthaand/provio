@@ -13,6 +13,7 @@ import {
 } from "@/components/enterprise/enterprise-ui";
 import { ChannelBadge } from "@/components/ui/marketplace-icons";
 import { api, errorMessage } from "@/lib/api/client";
+import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
 
 type OrderReturn = {
@@ -87,6 +88,7 @@ function wibDaysAgoKey(days: number): string {
 }
 
 export function ReturnsView() {
+  const { tr } = useLocale();
   const queryClient = useQueryClient();
   const returnsQuery = useQuery({
     queryKey: ["returns"],
@@ -212,7 +214,7 @@ export function ReturnsView() {
   const columns: TableColumn<OrderReturn>[] = [
     {
       key: "order",
-      header: "Pesanan",
+      header: tr("commerce.returnsColOrder"),
       sortValue: (r) => r.order_sn,
       csvValue: (r) => `${r.channel_code} ${r.order_sn}`,
       render: (r) => (
@@ -221,16 +223,16 @@ export function ReturnsView() {
           <div>
             <p className="font-mono text-[12.5px] font-bold text-[#0F172A]">{r.order_sn}</p>
             <p className="text-[11px] text-[#64748B]">
-              {r.source === "RETURN" ? "Retur pembeli" : "Gagal kirim"}
+              {r.source === "RETURN" ? tr("commerce.returnsSourceBuyer") : tr("commerce.returnsSourceFailed")}
             </p>
-            {!r.adds_stock && <p className="text-[11px] font-semibold text-[#B45309]">Hanya koreksi HPP</p>}
+            {!r.adds_stock && <p className="text-[11px] font-semibold text-[#B45309]">{tr("commerce.returnsCogsOnly")}</p>}
           </div>
         </div>
       ),
     },
     {
       key: "date",
-      header: "Tanggal",
+      header: tr("commerce.returnsColDate"),
       sortValue: (r) => (dateField === "order_date" ? r.order_date : r.created_at),
       csvValue: (r) => `Retur: ${formatDate(r.created_at)} | Pembelian: ${formatDate(r.order_date)}`,
       render: (r) => (
@@ -242,7 +244,7 @@ export function ReturnsView() {
     },
     {
       key: "product",
-      header: "Produk",
+      header: tr("commerce.returnsColProduct"),
       sortValue: (r) => r.sku,
       csvValue: (r) => `${r.sku} ${r.product_name}`,
       render: (r) => (
@@ -257,7 +259,7 @@ export function ReturnsView() {
     },
     {
       key: "qty",
-      header: "Qty",
+      header: tr("commerce.returnsColQty"),
       align: "right",
       sortValue: (r) => r.qty_expected,
       csvValue: (r) => `${r.qty_expected}/${r.qty_sellable}/${r.qty_damaged}`,
@@ -276,7 +278,7 @@ export function ReturnsView() {
     },
     {
       key: "store",
-      header: "Store",
+      header: tr("commerce.returnsColStore"),
       sortValue: (r) => r.store_name || "Tanpa Store",
       csvValue: (r) => r.store_name || r.store_code || "Tanpa Store",
       render: (r) => (
@@ -288,20 +290,20 @@ export function ReturnsView() {
     },
     {
       key: "warehouse",
-      header: "Gudang",
+      header: tr("commerce.returnsColWarehouse"),
       csvValue: (r) => r.warehouse_code,
       render: (r) => <span className="text-[12px] text-[#475569]">{r.warehouse_code || "—"}</span>,
     },
     {
       key: "status",
-      header: "Status",
+      header: tr("commerce.returnsColStatus"),
       sortValue: (r) => r.status,
       csvValue: (r) => r.status,
       render: (r) => <StatusPill status={r.status} />,
     },
     {
       key: "action",
-      header: "Aksi",
+      header: tr("commerce.returnsColAction"),
       align: "right",
       render: (r) =>
         r.status === "AWAITING" ? (
@@ -315,7 +317,7 @@ export function ReturnsView() {
               className="inline-flex items-center gap-1 rounded-lg bg-[#E6F2FF] px-2.5 py-1 text-[11.5px] font-semibold text-[#007AFF] hover:bg-[#CCE4FF]"
             >
               <PackageCheck className="h-3.5 w-3.5" />
-              Terima
+              {tr("commerce.returnsReceiveBtn")}
             </button>
             <button
               type="button"
@@ -326,7 +328,7 @@ export function ReturnsView() {
               className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] px-2.5 py-1 text-[11.5px] font-semibold text-[#475569] hover:bg-[#F8FAFC]"
             >
               <PackageX className="h-3.5 w-3.5" />
-              Tutup
+              {tr("commerce.returnsCloseBtn")}
             </button>
           </div>
         ) : (
@@ -338,15 +340,15 @@ export function ReturnsView() {
   return (
     <div className="space-y-5">
       <EnterprisePageHeader
-        category="WAREHOUSE · ORDER RETURNS"
-        title="Order Returns"
-        description="Barang dari retur pembeli atau pengiriman gagal. Stok baru bertambah setelah barang diterima dan diinspeksi: unit layak jual kembali ke stok dan HPP-nya dikurangi dari laba rugi, unit rusak dicatat terpisah dan tidak dijual. Pesanan yang uangnya dikembalikan penuh otomatis masuk ke sini."
+        category={tr("commerce.returnsCategory")}
+        title={tr("commerce.returnsTitle")}
+        description={tr("commerce.returnsDesc")}
         actions={
           <button
             type="button"
             onClick={() => void returnsQuery.refetch()}
-            title="Muat ulang"
-            aria-label="Muat ulang"
+            title={tr("commerce.returnsReload")}
+            aria-label={tr("commerce.returnsReload")}
             className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F8FAFC]"
           >
             <RefreshCw className={cn("h-4 w-4", returnsQuery.isFetching && "animate-spin")} />
@@ -365,7 +367,7 @@ export function ReturnsView() {
         >
           <span>{toast.msg}</span>
           <button type="button" onClick={() => setToast(null)} className="text-xs underline">
-            Tutup
+            {tr("commerce.returnsCloseBtn")}
           </button>
         </div>
       )}
@@ -373,15 +375,15 @@ export function ReturnsView() {
       <div className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-[#E6ECF5] bg-white px-3.5 py-2.5">
         <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#64748B]">
           <Calendar className="h-3.5 w-3.5 text-[#007AFF]" />
-          Tanggal:
+          {tr("commerce.returnsDateLabel")}
         </span>
         <select
           value={dateField}
           onChange={(e) => setDateField(e.target.value as "created_at" | "order_date")}
           className="h-8 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2 text-[12px] font-medium text-[#334155]"
         >
-          <option value="created_at">Tgl Retur</option>
-          <option value="order_date">Tgl Pembelian</option>
+          <option value="created_at">{tr("commerce.returnsDateCreated")}</option>
+          <option value="order_date">{tr("commerce.returnsDateOrder")}</option>
         </select>
         <input
           type="date"
@@ -400,12 +402,12 @@ export function ReturnsView() {
         />
         <div className="flex flex-wrap items-center gap-1.5">
           {[
-            { label: "Semua", from: "", to: "" },
-            { label: "Hari Ini", from: wibDaysAgoKey(0), to: wibDaysAgoKey(0) },
-            { label: "7 Hari", from: wibDaysAgoKey(6), to: wibDaysAgoKey(0) },
-            { label: "30 Hari", from: wibDaysAgoKey(29), to: wibDaysAgoKey(0) },
+            { label: tr("commerce.returnsPresetAll"), from: "", to: "" },
+            { label: tr("commerce.returnsPresetToday"), from: wibDaysAgoKey(0), to: wibDaysAgoKey(0) },
+            { label: tr("commerce.returnsPreset7d"), from: wibDaysAgoKey(6), to: wibDaysAgoKey(0) },
+            { label: tr("commerce.returnsPreset30d"), from: wibDaysAgoKey(29), to: wibDaysAgoKey(0) },
             {
-              label: "Bulan Ini",
+              label: tr("commerce.returnsPresetMonth"),
               from: `${wibDaysAgoKey(0).slice(0, 7)}-01`,
               to: wibDaysAgoKey(0),
             },
@@ -437,7 +439,7 @@ export function ReturnsView() {
         <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#E6ECF5] bg-white px-3.5 py-2.5">
           <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#64748B]">
             <Store className="h-3.5 w-3.5 text-[#007AFF]" />
-            Filter Store:
+            {tr("commerce.returnsFilterStore")}
           </span>
           <button
             type="button"
@@ -449,9 +451,9 @@ export function ReturnsView() {
                 : "border-[#E2E8F0] bg-[#F8FAFC] text-[#334155] hover:bg-[#EFF6FF]",
             )}
           >
-            <span>Semua Store</span>
+            <span>{tr("commerce.returnsAllStores")}</span>
             <span className={cn("rounded-full px-1.5 py-0.2 text-[10.5px]", selectedStore === "ALL" ? "bg-white/20 text-white" : "bg-[#FFF7ED] text-[#B45309]")}>
-              {formatNumber(dateFilteredRows.filter((r) => r.status === "AWAITING").length)} menunggu
+              {tr("commerce.returnsWaitingCount", { count: formatNumber(dateFilteredRows.filter((r) => r.status === "AWAITING").length) })}
             </span>
           </button>
           {storeGroups.map((sg) => {
@@ -480,34 +482,34 @@ export function ReturnsView() {
 
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
         <EnterpriseKpiCard
-          label="Menunggu diterima"
+          label={tr("commerce.returnsKpiAwaiting")}
           value={formatNumber(awaiting.length)}
           subtext={`${formatNumber(awaiting.reduce((s, r) => s + r.qty_expected, 0))} unit`}
           tone="amber"
           icon={<Undo2 className="h-4 w-4" />}
         />
         <EnterpriseKpiCard
-          label="Kembali ke stok"
+          label={tr("commerce.returnsKpiBackToStock")}
           value={formatNumber(received.reduce((s, r) => s + (r.adds_stock ? r.qty_sellable : 0), 0))}
-          subtext="unit layak jual"
+          subtext={tr("commerce.returnsKpiSellableSub")}
           tone="emerald"
         />
         <EnterpriseKpiCard
-          label="Rusak"
+          label={tr("commerce.returnsKpiDamaged")}
           value={formatNumber(received.reduce((s, r) => s + r.qty_damaged, 0))}
-          subtext="unit, tidak dijual"
+          subtext={tr("commerce.returnsKpiDamagedSub")}
           tone="red"
         />
         <EnterpriseKpiCard
-          label="Ditutup"
+          label={tr("commerce.returnsKpiClosed")}
           value={formatNumber(activeRows.filter((r) => r.status === "CLOSED").length)}
-          subtext="barang tidak kembali"
+          subtext={tr("commerce.returnsKpiClosedSub")}
         />
       </div>
 
       {returnsQuery.isError ? (
         <p className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-[13px] text-[#991B1B]">
-          Gagal memuat retur: {errorMessage(returnsQuery.error)}
+          {tr("commerce.returnsLoadErr")} {errorMessage(returnsQuery.error)}
         </p>
       ) : (
         <EnterpriseDataTable
@@ -527,9 +529,9 @@ export function ReturnsView() {
               key: "status",
               label: "Status",
               options: [
-                { value: "AWAITING", label: "Menunggu diterima" },
-                { value: "RECEIVED", label: "Diterima" },
-                { value: "CLOSED", label: "Ditutup" },
+                { value: "AWAITING", label: tr("commerce.returnsStatusAwaiting") },
+                { value: "RECEIVED", label: tr("commerce.returnsStatusReceived") },
+                { value: "CLOSED", label: tr("commerce.returnsStatusClosed") },
               ],
             },
           ]}

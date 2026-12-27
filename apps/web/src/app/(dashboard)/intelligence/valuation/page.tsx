@@ -14,6 +14,7 @@ import {
   ServerSearchBar,
   useServerInventoryPage,
 } from "@/lib/enterprise/use-server-inventory";
+import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
 
 type StockFilter = "all" | "in_stock" | "zero_stock" | "no_cost";
@@ -22,6 +23,7 @@ type TurnoverFilter = "all" | "high" | "medium" | "low";
 type SortOption = "asset_desc" | "qty_desc" | "cost_desc" | "turnover_desc" | "sku_asc";
 
 export default function InventoryValuationPage() {
+  const { tr } = useLocale();
   const warehousesQuery = useWarehouses();
   const warehouses = warehousesQuery.data ?? [];
 
@@ -181,9 +183,9 @@ export default function InventoryValuationPage() {
   return (
     <div className="space-y-5">
       <EnterprisePageHeader
-        category="DEMAND ENGINE · INVENTORY INTELLIGENCE"
-        title="Inventory Valuation"
-        description="Perhitungan nilai buku persediaan berdasarkan metode Weighted Average Cost (WAC) maupun First-In First-Out (FIFO) dengan filter lengkap."
+        category={tr("demand.valCategory")}
+        title={tr("demand.valTitle")}
+        description={tr("demand.valDesc")}
         actions={
           <div className="inline-flex rounded-xl border border-[#DCE3EE] bg-white p-1">
             {(["WAC", "FIFO"] as const).map((m) => (
@@ -216,7 +218,7 @@ export default function InventoryValuationPage() {
           tone="emerald"
         />
         <EnterpriseKpiCard
-          label="Damaged / Write-Off Reserve"
+          label={tr("demand.valKpiDamaged")}
           value={formatIDRCompact(hasActiveFilter ? filteredDamagedValue : summary.total_damaged_value)}
           tone="amber"
         />

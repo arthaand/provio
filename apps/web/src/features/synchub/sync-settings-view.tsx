@@ -15,6 +15,7 @@ import type {
 } from "@/features/synchub/types";
 import { api, errorMessage } from "@/lib/api/client";
 import { useCan } from "@/lib/auth/session";
+import { useLocale } from "@/lib/i18n";
 import { cn } from "@/lib/utils/format";
 
 const CHANNELS = ["GLOBAL", "SHOPEE", "LOOPA", "TIKTOK", "TOKOPEDIA"] as const;
@@ -171,6 +172,7 @@ function SwitchToggle({
 }
 
 export function SyncSettingsView() {
+  const { tr } = useLocale();
   const queryClient = useQueryClient();
   const canRead = useCan("sync:read");
   const canRun = useCan("sync:run");
@@ -333,8 +335,8 @@ export function SyncSettingsView() {
   return (
     <div className="mx-auto max-w-4xl space-y-5">
       <EnterprisePageHeader
-        title="Sync Settings"
-        description="Atur cara sinkronisasi produk dan stok antara Sentrix, Shopee, Loopa, TikTok Shop, dan Tokopedia."
+        title={tr("sync.setTitle")}
+        description={tr("sync.setDesc")}
         actions={
           canRun && hasAnyIntegration ? (
             <div className="flex items-center gap-2.5">

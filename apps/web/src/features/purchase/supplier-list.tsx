@@ -23,9 +23,11 @@ import { ErrorBanner } from "@/features/purchase/ui";
 import { errorMessage } from "@/lib/api/client";
 import { useCan } from "@/lib/auth/session";
 import { formatIDR, formatIDRCompact } from "@/lib/enterprise/mock-data";
+import { useLocale } from "@/lib/i18n";
 import { formatNumber } from "@/lib/utils/format";
 
 export function SupplierListView() {
+  const { t } = useLocale();
   const searchParams = useSearchParams();
   const canWrite = useCan("catalog:write");
   const suppliersQuery = useSuppliers();
@@ -54,7 +56,7 @@ export function SupplierListView() {
     setError(null);
     try {
       await deleteSupplier(s.id);
-      setNotice(`Supplier ${s.name} dihapus.`);
+      setNotice(t(`Supplier ${s.name} dihapus.`, `Supplier ${s.name} deleted.`));
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -107,7 +109,7 @@ export function SupplierListView() {
     },
     {
       key: "product",
-      header: "Produk",
+      header: t("Produk", "Product"),
       sortValue: (r) => r.productCategory || r.productName,
       csvValue: (r) => [r.productName, r.productCategory, ...(r.productLinks ?? [])].filter(Boolean).join(" | "),
       render: (r) =>
@@ -117,8 +119,8 @@ export function SupplierListView() {
               {r.productName || "—"}
             </p>
             <p className="truncate text-[11.5px] text-[#64748B]">
-              {r.productCategory || "Tanpa kategori"}
-              {r.productLinks?.length ? ` · ${r.productLinks.length} link` : ""}
+              {r.productCategory || t("Tanpa kategori", "Uncategorized")}
+              {r.productLinks?.length ? ` · ${r.productLinks.length} ${t("link", "links")}` : ""}
             </p>
           </div>
         ) : (
@@ -147,7 +149,7 @@ export function SupplierListView() {
     },
     {
       key: "email",
-      header: "Email & Alamat",
+      header: t("Email & Alamat", "Email & Address"),
       csvValue: (r) => [r.email, r.website, r.address].filter(Boolean).join(" | "),
       render: (r) =>
         r.email || r.website || r.address ? (
@@ -179,7 +181,7 @@ export function SupplierListView() {
     },
     {
       key: "actions",
-      header: "Aksi",
+      header: t("Aksi", "Actions"),
       align: "right",
       render: (r) =>
         canWrite ? (
@@ -210,9 +212,12 @@ export function SupplierListView() {
   return (
     <div className="space-y-5">
       <EnterprisePageHeader
-        category="PURCHASE MANAGEMENT · SUPPLIER"
-        title="Supplier"
-        description="Data master pemasok: termin pembayaran, kontak PIC, dan riwayat pembelian per supplier."
+        category={t("MANAJEMEN PEMBELIAN · SUPPLIER", "PURCHASE MANAGEMENT · SUPPLIERS")}
+        title={t("Supplier", "Suppliers")}
+        description={t(
+          "Data master pemasok: termin pembayaran, kontak PIC, dan riwayat pembelian per supplier.",
+          "Supplier master data: payment terms, contact person, and purchase history per supplier.",
+        )}
         actions={
           canWrite && (
             <Link
@@ -220,7 +225,7 @@ export function SupplierListView() {
               className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 text-[12.5px] font-semibold text-white hover:bg-[#0062CC]"
             >
               <Plus className="h-4 w-4" />
-              <span>Tambah Supplier</span>
+              <span>{t("Tambah Supplier", "Add Supplier")}</span>
             </Link>
           )
         }
@@ -230,25 +235,35 @@ export function SupplierListView() {
         <div className="flex items-center justify-between rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] px-4 py-2.5 text-[13px] font-medium text-[#166534]">
           <span>{notice}</span>
           <button type="button" onClick={() => setNotice(null)} className="text-xs underline">
-            Tutup
+            {t("Tutup", "Close")}
           </button>
         </div>
       )}
       <ErrorBanner message={error ?? (suppliersQuery.isError ? errorMessage(suppliersQuery.error) : null)} />
 
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
-        <EnterpriseKpiCard label="Total Supplier" value={formatNumber(suppliers.length)} icon={<Users className="h-4 w-4" />} />
         <EnterpriseKpiCard
-          label="Supplier Aktif"
+          label={t("Total Supplier", "Total Suppliers")}
+          value={formatNumber(suppliers.length)}
+          icon={<Users className="h-4 w-4" />}
+        />
+        <EnterpriseKpiCard
+          label={t("Supplier Aktif", "Active Suppliers")}
           value={formatNumber(suppliers.filter((s) => s.status === "ACTIVE").length)}
           tone="emerald"
         />
         <EnterpriseKpiCard
-          label="Kategori Produk"
+          label={t("Kategori Produk", "Product Categories")}
           value={formatNumber(categories.length)}
-          subtext={`${formatNumber(suppliers.filter((s) => (s.productLinks?.length ?? 0) > 0).length)} supplier punya link produk`}
+          subtext={`${formatNumber(suppliers.filter((s) => (s.productLinks?.length ?? 0) > 0).length)} ${t(
+            "supplier punya link produk",
+            "suppliers have product links",
+          )}`}
         />
-        <EnterpriseKpiCard label="Total Pembelian (non-batal)" value={formatIDRCompact(spend)} />
+        <EnterpriseKpiCard
+          label={t("Total Pembelian (non-batal)", "Total Spend (non-cancelled)")}
+          value={formatIDRCompact(spend)}
+        />
       </div>
 
       <EnterpriseDataTable
@@ -256,7 +271,10 @@ export function SupplierListView() {
         columns={columns}
         getRowId={(r) => r.id}
         isLoading={suppliersQuery.isLoading}
-        searchPlaceholder="Cari supplier, kode, PIC, email, produk, atau kategori..."
+        searchPlaceholder={t(
+          "Cari supplier, kode, PIC, email, produk, atau kategori...",
+          "Search supplier, code, contact, email, product, or category...",
+        )}
         searchMatcher={(r, q) =>
           r.name.toLowerCase().includes(q) ||
           r.code.toLowerCase().includes(q) ||
@@ -277,7 +295,7 @@ export function SupplierListView() {
           },
           {
             key: "category",
-            label: "Kategori",
+            label: t("Kategori", "Category"),
             options: categories.map((c) => ({ value: c, label: c })),
           },
         ]}
@@ -384,12 +402,12 @@ export function SupplierListView() {
                 )}
               </div>
               <div className="py-2.5">
-                <p className="text-[#64748B]">Alamat</p>
+                <p className="text-[#64748B]">{t("Alamat", "Address")}</p>
                 <p className="mt-0.5 font-medium text-[#0F172A]">{detailTarget.address || "—"}</p>
               </div>
               {detailTarget.notes && (
                 <div className="py-2.5">
-                  <p className="text-[#64748B]">Catatan</p>
+                  <p className="text-[#64748B]">{t("Catatan", "Notes")}</p>
                   <p className="mt-0.5 text-[#334155]">{detailTarget.notes}</p>
                 </div>
               )}
@@ -397,11 +415,11 @@ export function SupplierListView() {
 
             <div>
               <p className="mb-2 text-[12px] font-bold tracking-wide text-[#475569] uppercase">
-                Riwayat Pembelian ({supplierHistory.length} PO)
+                {t("Riwayat Pembelian", "Purchase History")} ({supplierHistory.length} PO)
               </p>
               {supplierHistory.length === 0 ? (
                 <p className="rounded-xl border border-dashed border-[#CBD5E1] p-4 text-center text-[12.5px] text-[#64748B]">
-                  Belum ada Purchase Order untuk supplier ini.
+                  {t("Belum ada Purchase Order untuk supplier ini.", "No Purchase Orders for this supplier yet.")}
                 </p>
               ) : (
                 <div className="space-y-2">

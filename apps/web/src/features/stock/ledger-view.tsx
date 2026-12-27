@@ -14,6 +14,7 @@ import {
 import { api } from "@/lib/api/client";
 import type { LedgerEntry, Page } from "@/lib/api/types";
 import { useCan } from "@/lib/auth/session";
+import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
 
 type LedgerMovementRow = {
@@ -34,6 +35,7 @@ type LedgerMovementRow = {
 };
 
 export function LedgerView() {
+  const { tr } = useLocale();
   const canRead = useCan("inventory:read");
   const [selected, setSelected] = useState<LedgerMovementRow | null>(null);
 
@@ -164,16 +166,16 @@ export function LedgerView() {
   return (
     <div className="space-y-5">
       <EnterprisePageHeader
-        category="INVENTORY · IMMUTABLE STOCK LEDGER"
-        title="Stock Movement (Append-Only Ledger)"
-        description="Jurnal mutasi inventori abadi yang dilindungi trigger database anti-edit/hapus. Setiap perubahan saldo wajib memiliki referensi dokumen dan aktor yang teraudit."
+        category={tr("inventory.ledgerCategory")}
+        title={tr("inventory.ledgerTitle")}
+        description={tr("inventory.ledgerDesc")}
       />
 
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
-        <EnterpriseKpiCard label="Ledger Integrity" value="Append-Only" subtext="Database trigger aktif" icon={<Lock className="h-4 w-4" />} tone="emerald" />
-        <EnterpriseKpiCard label="Total Entries" value={formatNumber(rows.length)} subtext="Data aktual PostgreSQL" icon={<History className="h-4 w-4" />} />
-        <EnterpriseKpiCard label="Inbound Units" value={`+${formatNumber(inboundTotal)}`} tone="emerald" />
-        <EnterpriseKpiCard label="Outbound Units" value={formatNumber(outboundTotal)} />
+        <EnterpriseKpiCard label={tr("inventory.ledgerKpiIntegrity")} value="Append-Only" subtext="Database trigger aktif" icon={<Lock className="h-4 w-4" />} tone="emerald" />
+        <EnterpriseKpiCard label={tr("inventory.ledgerKpiEntries")} value={formatNumber(rows.length)} subtext="Data aktual PostgreSQL" icon={<History className="h-4 w-4" />} />
+        <EnterpriseKpiCard label={tr("inventory.ledgerKpiInbound")} value={`+${formatNumber(inboundTotal)}`} tone="emerald" />
+        <EnterpriseKpiCard label={tr("inventory.ledgerKpiOutbound")} value={formatNumber(outboundTotal)} />
       </div>
 
       <EnterpriseDataTable

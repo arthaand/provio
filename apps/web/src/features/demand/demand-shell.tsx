@@ -40,6 +40,7 @@ import {
 } from "@/features/demand/types";
 import { api, errorMessage } from "@/lib/api/client";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
+import { translateUI, useLocale } from "@/lib/i18n";
 import { cn } from "@/lib/utils/format";
 
 type DemandUIContextValue = {
@@ -108,6 +109,7 @@ export function DemandShell({
   actions?: React.ReactNode;
   children: React.ReactNode;
 }) {
+  const { locale, t, tr } = useLocale();
   const pathname = usePathname();
   const queryClient = useQueryClient();
   const { selectedStoreScope, activeStore } = useSellerStores();
@@ -263,13 +265,13 @@ export function DemandShell({
               <span>/</span>
               <span>Demand Engine</span>
               <span>/</span>
-              <span>{breadcrumb}</span>
+              <span>{translateUI(breadcrumb, locale)}</span>
             </div>
             <h1 className={cn("mt-1 text-xl font-bold sm:text-2xl", isDark ? "text-white" : "text-slate-900")}>
-              {title}
+              {translateUI(title, locale)}
             </h1>
             <p className={cn("mt-0.5 text-[13px]", isDark ? "text-slate-400" : "text-slate-500")}>
-              {description}
+              {translateUI(description, locale)}
             </p>
           </div>
 
@@ -282,7 +284,7 @@ export function DemandShell({
               className="inline-flex items-center gap-1.5 rounded-xl bg-[#007AFF] px-3.5 py-2 text-[12.5px] font-semibold text-white shadow-xs hover:bg-[#0066D6] disabled:opacity-60"
             >
               {snapshotMut.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-              Hitung Ulang Forecast
+              {t("Hitung Ulang Forecast", "Recalculate Forecast")}
             </button>
             <button
               type="button"
@@ -322,7 +324,7 @@ export function DemandShell({
                 )}
               >
                 <Icon className="h-3.5 w-3.5" />
-                {item.label}
+                {tr(`nav.${item.href}`) !== `nav.${item.href}` ? tr(`nav.${item.href}`) : item.label}
               </Link>
             );
           })}

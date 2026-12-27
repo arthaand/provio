@@ -7,6 +7,7 @@ import { ConfirmDialog, DetailDrawer, EnterpriseKpiCard, EnterprisePageHeader } 
 import { api, errorMessage } from "@/lib/api/client";
 import { useCan } from "@/lib/auth/session";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
+import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
 import { HppHistory } from "./hpp-history";
 import { HppImport } from "./hpp-import";
@@ -60,6 +61,7 @@ function useDebounced<T>(value: T, ms: number): T {
 }
 
 export function HppView() {
+  const { tr, t } = useLocale();
   const queryClient = useQueryClient();
   const canWrite = useCan("catalog:write");
   const { activeStore, selectedStoreScope, visibleStores, canViewAllStores } = useSellerStores();
@@ -299,20 +301,20 @@ export function HppView() {
   const tabs = useMemo(
     () =>
       [
-        { v: "LIST", label: "Cost List" },
-        { v: "IMPORT", label: "Import" },
-        { v: "HISTORY", label: "History" },
-        { v: "METHOD", label: "Costing Method" },
+        { v: "LIST", label: t("Daftar HPP", "Cost List") },
+        { v: "IMPORT", label: t("Impor", "Import") },
+        { v: "HISTORY", label: t("Riwayat", "History") },
+        { v: "METHOD", label: t("Metode HPP", "Costing Method") },
       ] as { v: Tab; label: string }[],
-    [],
+    [t],
   );
 
   return (
     <div className="space-y-5">
       <EnterprisePageHeader
-        category="PROVIO PROCURE · COST OF GOODS"
-        title="Cost of Goods (HPP)"
-        description="Tentukan HPP setiap SKU: otomatis dari penerimaan barang (GRN) atau manual dan impor. HPP dipakai untuk nilai persediaan, laba di PROViO Insight, dan nilai selisih stock opname."
+        category={tr("purchase.hppCategory")}
+        title={tr("purchase.hppTitle")}
+        description={tr("purchase.hppDesc")}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] px-3 text-[12px] font-semibold text-[#1D4ED8]">
@@ -322,8 +324,8 @@ export function HppView() {
             <button
               type="button"
               onClick={() => void refresh()}
-              title="Muat ulang"
-              aria-label="Muat ulang"
+              title={t("Muat ulang", "Refresh")}
+              aria-label={t("Muat ulang", "Refresh")}
               className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F8FAFC]"
             >
               <RefreshCw className={cn("h-4 w-4", query.isFetching && "animate-spin")} />
@@ -334,28 +336,54 @@ export function HppView() {
 
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
         <EnterpriseKpiCard
-          label="SKU tanpa HPP"
+          label={t("SKU tanpa HPP", "SKUs missing COGS")}
           value={summary ? formatNumber(summary.missing_cost) : "—"}
-          subtext={summary ? `${formatNumber(summary.missing_with_stock)} di antaranya masih ada stok` : ""}
+          subtext={
+            summary
+              ? t(
+                  `${formatNumber(summary.missing_with_stock)} di antaranya masih ada stok`,
+                  `${formatNumber(summary.missing_with_stock)} still have stock`,
+                )
+              : ""
+          }
           tone={summary && summary.missing_with_stock > 0 ? "red" : "emerald"}
           icon={<AlertTriangle className="h-4 w-4" />}
         />
         <EnterpriseKpiCard
-          label="Cakupan HPP"
+          label={t("Cakupan HPP", "COGS Coverage")}
           value={`${coverage}%`}
-          subtext={summary ? `${formatNumber(summary.with_cost)} dari ${formatNumber(summary.total_skus)} SKU` : ""}
+          subtext={
+            summary
+              ? `${formatNumber(summary.with_cost)} ${tr("common.of")} ${formatNumber(summary.total_skus)} SKU`
+              : ""
+          }
           tone="blue"
         />
         <EnterpriseKpiCard
-          label="Nilai persediaan"
+          label={t("Nilai persediaan", "Inventory Value")}
           value={summary ? rupiah(summary.inventory_value) : "—"}
-          subtext="Stok × HPP (SKU tanpa HPP bernilai 0)"
+          subtext={t("Stok × HPP (SKU tanpa HPP bernilai 0)", "Stock × COGS (missing COGS = 0)")}
           icon={<Calculator className="h-4 w-4" />}
         />
         <EnterpriseKpiCard
-          label="Metode aktif"
-          value={method === "AVERAGE" ? "Rata-rata" : method === "LAST_PURCHASE" ? "Beli terakhir" : method === "MANUAL" ? "Manual" : "—"}
-          subtext={summary ? `${formatNumber(summary.changed_last_30d)} SKU berubah 30 hari terakhir` : ""}
+          label={t("Metode aktif", "Active Method")}
+          value={
+            method === "AVERAGE"
+              ? t("Rata-rata", "Average")
+              : method === "LAST_PURCHASE"
+                ? t("Beli terakhir", "Last Purchase")
+                : method === "MANUAL"
+                  ? "Manual"
+                  : "—"
+          }
+          subtext={
+            summary
+              ? t(
+                  `${formatNumber(summary.changed_last_30d)} SKU berubah 30 hari terakhir`,
+                  `${formatNumber(summary.changed_last_30d)} SKUs changed in last 30 days`,
+                )
+              : ""
+          }
         />
       </div>
 
@@ -414,7 +442,7 @@ export function HppView() {
                   setSearch(e.target.value);
                   setPage(1);
                 }}
-                placeholder="Cari SKU, SKU induk, atau nama produk…"
+                placeholder={t("Cari SKU, SKU induk, atau nama produk…", "Search SKU, parent SKU, or product name…")}
                 className="h-9 w-full rounded-xl border border-[#DCE3EE] pr-3 pl-9 text-[12.5px]"
               />
             </div>

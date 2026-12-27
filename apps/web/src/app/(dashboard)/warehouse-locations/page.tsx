@@ -13,6 +13,7 @@ import {
 } from "@/components/enterprise/enterprise-ui";
 import { api, errorMessage } from "@/lib/api/client";
 import { useCan } from "@/lib/auth/session";
+import { useLocale } from "@/lib/i18n";
 import { formatNumber } from "@/lib/utils/format";
 
 type ApiWarehouse = {
@@ -42,6 +43,7 @@ const LOCATION_TYPES = ["PICKING", "BULK_STORAGE", "RECEIVING", "PACKING", "QUAR
 const LOCATION_STATUSES = ["ACTIVE", "FULL", "MAINTENANCE", "INACTIVE"] as const;
 
 export default function WarehouseLocationsPage() {
+  const { tr } = useLocale();
   const queryClient = useQueryClient();
   const canWrite = useCan("catalog:write");
 
@@ -262,9 +264,9 @@ export default function WarehouseLocationsPage() {
   return (
     <div className="space-y-5">
       <EnterprisePageHeader
-        category="WAREHOUSE · RACK & BIN TOPOLOGY"
-        title="Warehouse Locations (Zone / Rack / Bin)"
-        description="Pemetaan lokasi penyimpanan presisi untuk mempercepat alur Putaway dan meminimalkan jarak jalan staf saat Wave Picking."
+        category={tr("inventory.locCategory")}
+        title={tr("inventory.locTitle")}
+        description={tr("inventory.locDesc")}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <select
@@ -311,19 +313,19 @@ export default function WarehouseLocationsPage() {
       )}
 
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
-        <EnterpriseKpiCard label="Registered Bins" value={formatNumber(locations.length)} icon={<MapPin className="h-4 w-4" />} />
+        <EnterpriseKpiCard label={tr("inventory.locKpiRegistered")} value={formatNumber(locations.length)} icon={<MapPin className="h-4 w-4" />} />
         <EnterpriseKpiCard
-          label="Picking Face Bins"
+          label={tr("inventory.locKpiPicking")}
           value={formatNumber(locations.filter((b) => b.location_type === "PICKING").length)}
           tone="emerald"
         />
         <EnterpriseKpiCard
-          label="Quarantine Bins"
+          label={tr("inventory.locKpiQuarantine")}
           value={formatNumber(locations.filter((b) => b.location_type === "QUARANTINE").length)}
           tone="amber"
         />
         <EnterpriseKpiCard
-          label="Full Capacity Bins"
+          label={tr("inventory.locKpiFull")}
           value={formatNumber(locations.filter((b) => b.status === "FULL").length)}
         />
       </div>

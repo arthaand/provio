@@ -10,6 +10,7 @@ import {
   type TableColumn,
 } from "@/components/enterprise/enterprise-ui";
 import { formatIDR, formatIDRCompact } from "@/lib/enterprise/mock-data";
+import { useLocale } from "@/lib/i18n";
 import { exportToExcelXML, usePurchaseStore } from "@/lib/enterprise/purchase-store";
 import { cn, formatNumber } from "@/lib/utils/format";
 
@@ -20,15 +21,6 @@ type ReportTab =
   | "BY_WAREHOUSE"
   | "COST_HISTORY"
   | "OUTSTANDING";
-
-const REPORT_TABS: { id: ReportTab; label: string }[] = [
-  { id: "SUMMARY", label: "Purchase Summary" },
-  { id: "BY_SUPPLIER", label: "By Supplier" },
-  { id: "BY_PRODUCT", label: "By Product" },
-  { id: "BY_WAREHOUSE", label: "By Warehouse" },
-  { id: "COST_HISTORY", label: "Cost History" },
-  { id: "OUTSTANDING", label: "Outstanding POs" },
-];
 
 type GenericReportRow = {
   id: string;
@@ -41,7 +33,17 @@ type GenericReportRow = {
 };
 
 export default function PurchaseReportsPage() {
+  const { tr, t } = useLocale();
   const { suppliers, purchaseOrders } = usePurchaseStore();
+
+  const REPORT_TABS: { id: ReportTab; label: string }[] = [
+    { id: "SUMMARY", label: tr("purchase.tabSummary") },
+    { id: "BY_SUPPLIER", label: tr("purchase.tabBySupplier") },
+    { id: "BY_PRODUCT", label: tr("purchase.tabByProduct") },
+    { id: "BY_WAREHOUSE", label: tr("purchase.tabByWarehouse") },
+    { id: "COST_HISTORY", label: tr("purchase.tabCostHistory") },
+    { id: "OUTSTANDING", label: tr("purchase.tabOutstanding") },
+  ];
 
   const [tab, setTab] = useState<ReportTab>("SUMMARY");
   const [dateFrom, setDateFrom] = useState("2026-11-01");
@@ -197,9 +199,9 @@ export default function PurchaseReportsPage() {
   return (
     <div className="space-y-5">
       <EnterprisePageHeader
-        category="PURCHASE MANAGEMENT · ANALYTICS & EXPORT"
-        title="Purchase Reports"
-        description="Laporan ringkasan pembelian, performa supplier, histori harga pokok (cost history), distribusi gudang, dan outstanding PO."
+        category={tr("purchase.reportsCategory")}
+        title={tr("purchase.reportsTitle")}
+        description={tr("purchase.reportsDesc")}
         actions={
           <button
             type="button"
@@ -207,24 +209,24 @@ export default function PurchaseReportsPage() {
             className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#059669] px-4 text-[12.5px] font-semibold text-white hover:bg-[#047857]"
           >
             <FileSpreadsheet className="h-4 w-4" />
-            <span>Export Excel (.xls)</span>
+            <span>{tr("purchase.exportExcel")}</span>
           </button>
         }
       />
 
       {/* 6 Report Tabs */}
       <div className="flex flex-wrap gap-1.5 rounded-2xl border border-[#E6ECF5] bg-white p-2">
-        {REPORT_TABS.map((t) => (
+        {REPORT_TABS.map((rt) => (
           <button
-            key={t.id}
+            key={rt.id}
             type="button"
-            onClick={() => setTab(t.id)}
+            onClick={() => setTab(rt.id)}
             className={cn(
               "rounded-xl px-3.5 py-2 text-[12.5px] font-semibold transition",
-              tab === t.id ? "bg-[#007AFF] text-white shadow-xs" : "text-[#475569] hover:bg-[#F1F5F9]",
+              tab === rt.id ? "bg-[#007AFF] text-white shadow-xs" : "text-[#475569] hover:bg-[#F1F5F9]",
             )}
           >
-            {t.label}
+            {rt.label}
           </button>
         ))}
       </div>
@@ -232,14 +234,14 @@ export default function PurchaseReportsPage() {
       {/* Filters: Date, Supplier, Warehouse, Status */}
       <div className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-[#E6ECF5] bg-white p-3.5">
         <div className="flex items-center gap-1.5 text-[12px]">
-          <span className="font-semibold text-[#64748B]">Dari:</span>
+          <span className="font-semibold text-[#64748B]">{t("Dari:", "From:")}</span>
           <input
             type="date"
             value={dateFrom}
             onChange={(e) => setDateFrom(e.target.value)}
             className="h-9 rounded-xl border border-[#DCE3EE] px-2.5 text-[12.5px]"
           />
-          <span className="font-semibold text-[#64748B]">s/d</span>
+          <span className="font-semibold text-[#64748B]">{t("s/d", "to")}</span>
           <input
             type="date"
             value={dateTo}
@@ -253,7 +255,7 @@ export default function PurchaseReportsPage() {
           onChange={(e) => setSupplierFilter(e.target.value)}
           className="h-9 rounded-xl border border-[#DCE3EE] bg-white px-3 text-[12.5px] font-medium"
         >
-          <option value="ALL">Supplier: Semua</option>
+          <option value="ALL">{tr("purchase.allSuppliersOpt")}</option>
           {suppliers.map((s) => (
             <option key={s.id} value={s.id}>
               {s.name}
@@ -266,7 +268,7 @@ export default function PurchaseReportsPage() {
           onChange={(e) => setWarehouseFilter(e.target.value)}
           className="h-9 rounded-xl border border-[#DCE3EE] bg-white px-3 text-[12.5px] font-medium"
         >
-          <option value="ALL">Warehouse: Semua</option>
+          <option value="ALL">{tr("purchase.allWarehousesOpt")}</option>
           {[...new Set(purchaseOrders.map((p) => p.warehouseCode))].sort().map((code) => (
             <option key={code} value={code}>
               {code}
@@ -279,7 +281,7 @@ export default function PurchaseReportsPage() {
           onChange={(e) => setStatusFilter(e.target.value)}
           className="h-9 rounded-xl border border-[#DCE3EE] bg-white px-3 text-[12.5px] font-medium"
         >
-          <option value="ALL">Status: Semua</option>
+          <option value="ALL">{tr("purchase.allStatusesOpt")}</option>
           <option value="DRAFT">Draft</option>
           <option value="PENDING_APPROVAL">Pending Approval</option>
           <option value="APPROVED">Approved</option>
@@ -306,18 +308,18 @@ export default function PurchaseReportsPage() {
 
       {/* Filtered Summary KPIs */}
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
-        <EnterpriseKpiCard label="Matched POs" value={formatNumber(filteredPos.length)} />
+        <EnterpriseKpiCard label={tr("purchase.totalFilteredPo")} value={formatNumber(filteredPos.length)} />
         <EnterpriseKpiCard
-          label="Filtered Spend"
+          label={tr("purchase.totalFilteredSpend")}
           value={formatIDRCompact(filteredPos.reduce((s, p) => s + p.totalAmount, 0))}
           tone="emerald"
         />
         <EnterpriseKpiCard
-          label="Total Ordered Units"
+          label={tr("purchase.totalOrderedUnits")}
           value={formatNumber(filteredPos.reduce((s, p) => s + p.items.reduce((x, i) => x + i.orderedQty, 0), 0))}
         />
         <EnterpriseKpiCard
-          label="Outstanding Units"
+          label={t("Unit Belum Diterima", "Outstanding Units")}
           value={formatNumber(
             filteredPos.reduce(
               (s, p) => s + p.items.reduce((x, i) => x + Math.max(0, i.orderedQty - i.acceptedQty), 0),

@@ -24,6 +24,7 @@ import {
 import { ChannelBadge } from "@/components/ui/marketplace-icons";
 import { formatIDR } from "@/lib/enterprise/mock-data";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
+import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
 
 type FulfillmentStage = "ASSIGNED" | "PICKING" | "PACKING" | "SHIPPED" | "DELIVERED";
@@ -70,6 +71,7 @@ const NEXT_STAGE: Record<FulfillmentStage, FulfillmentStage | null> = {
 };
 
 export default function FulfillmentPage() {
+  const { tr } = useLocale();
   const { activeStore, matchesActiveStoreScope } = useSellerStores();
   const [rows, setRows] = useState<FulfillmentRecord[]>(INITIAL_FULFILLMENTS);
   const [selected, setSelected] = useState<FulfillmentRecord | null>(null);
@@ -260,9 +262,9 @@ export default function FulfillmentPage() {
   return (
     <div className="space-y-5">
       <EnterprisePageHeader
-        category="FULFILLMENT ENGINE · INTELLIGENT SHARED-WAREHOUSE ROUTING"
-        title="Fulfillment & Warehouse Routing"
-        description="Penugasan gudang otomatis berdasarkan Stock Availability, Store Priority, Fulfillment Cost, dan Shipping Destination — mendukung Partial / Split Fulfillment lintas gudang bersama."
+        category={tr("inventory.fulCategory")}
+        title={tr("inventory.fulTitle")}
+        description={tr("inventory.fulDesc")}
       />
 
       <EnterprisePreviewBanner
@@ -281,26 +283,26 @@ export default function FulfillmentPage() {
 
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
         <EnterpriseKpiCard
-          label="Active Fulfillment Orders"
+          label={tr("inventory.fulKpiActive")}
           value={formatNumber(scopedRows.length)}
           subtext="Terhubung ke Shared Warehouses"
           icon={<Boxes className="h-4 w-4" />}
         />
         <EnterpriseKpiCard
-          label="Picking & Packing"
+          label={tr("inventory.fulKpiPickPack")}
           value={formatNumber(scopedRows.filter((r) => r.stage === "PICKING" || r.stage === "PACKING").length)}
           subtext="Urutan rak/bin optimal"
           icon={<PackageCheck className="h-4 w-4" />}
         />
         <EnterpriseKpiCard
-          label="Shipped / Delivered"
+          label={tr("inventory.fulKpiShipped")}
           value={formatNumber(scopedRows.filter((r) => r.stage === "SHIPPED" || r.stage === "DELIVERED").length)}
           subtext="AWB & tracking aktif"
           icon={<Truck className="h-4 w-4" />}
           tone="emerald"
         />
         <EnterpriseKpiCard
-          label="Split Shipments"
+          label={tr("inventory.fulKpiSplit")}
           value={formatNumber(scopedRows.filter((r) => r.isPartial).length)}
           subtext="Multi-warehouse fulfillment"
           icon={<GitFork className="h-4 w-4" />}

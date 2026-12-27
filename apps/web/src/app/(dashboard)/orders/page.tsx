@@ -26,6 +26,7 @@ import { api } from "@/lib/api/client";
 import { useCan, useSession } from "@/lib/auth/session";
 import { formatIDR } from "@/lib/enterprise/mock-data";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
+import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
 
 type CanonicalOrderStatus =
@@ -85,6 +86,7 @@ function formatOrderDateTime(raw: string): { date: string; time: string } {
 }
 
 export default function UnifiedOrdersPage() {
+  const { tr } = useLocale();
   const me = useSession();
   const canRead = useCan("integrations:read");
   const { activeStore, selectedStoreScope, matchesActiveStoreScope } = useSellerStores();
@@ -170,14 +172,14 @@ export default function UnifiedOrdersPage() {
     setSelected(null);
     setBanner({
       tone: "warn",
-      msg: "Pesanan dibatalkan & stok reservasi otomatis dilepas kembali ke Available Stock (RESERVATION_RELEASE).",
+      msg: tr("commerce.cancelBannerMsg"),
     });
   }
 
   const columns: TableColumn<UnifiedOrderRecord>[] = [
     {
       key: "externalOrderSn",
-      header: "Order SN & Idempotency",
+      header: tr("commerce.colOrderSn"),
       sortValue: (r) => r.externalOrderSn,
       csvValue: (r) => `${r.externalOrderSn} (${r.idempotencyKey})`,
       render: (r) => (
@@ -189,7 +191,7 @@ export default function UnifiedOrdersPage() {
     },
     {
       key: "orderDate",
-      header: "Tanggal & Waktu Order",
+      header: tr("commerce.colOrderDate"),
       sortValue: (r) => (r.orderDate ? new Date(r.orderDate).getTime() || 0 : 0),
       csvValue: (r) => {
         const dt = formatOrderDateTime(r.orderDate);
@@ -207,7 +209,7 @@ export default function UnifiedOrdersPage() {
     },
     {
       key: "storeChannel",
-      header: "Store & Channel Account",
+      header: tr("commerce.colStoreChannel"),
       sortValue: (r) => r.sellerStoreCode,
       csvValue: (r) => `${r.sellerStoreCode} - ${r.channel} (${r.channelAccountName})`,
       render: (r) => (
@@ -227,7 +229,7 @@ export default function UnifiedOrdersPage() {
     },
     {
       key: "sku",
-      header: "Internal SKU & Qty",
+      header: tr("commerce.colInternalSku"),
       sortValue: (r) => r.sku,
       csvValue: (r) => `${r.sku} x${r.quantity}`,
       render: (r) => (
@@ -241,7 +243,7 @@ export default function UnifiedOrdersPage() {
     },
     {
       key: "statusMap",
-      header: "External → Canonical Status",
+      header: tr("commerce.colStatusMap"),
       sortValue: (r) => r.canonicalStatus,
       csvValue: (r) => `${r.externalStatus} -> ${r.canonicalStatus}`,
       render: (r) => (
@@ -253,7 +255,7 @@ export default function UnifiedOrdersPage() {
     },
     {
       key: "reservation",
-      header: "Stock Reservation & WH",
+      header: tr("commerce.colReservation"),
       sortValue: (r) => r.warehouseCode,
       csvValue: (r) => `${r.reservationStatus} @ ${r.warehouseCode}`,
       render: (r) => (
@@ -267,7 +269,7 @@ export default function UnifiedOrdersPage() {
     },
     {
       key: "amount",
-      header: "Estimasi Penghasilan",
+      header: tr("commerce.colEstIncome"),
       align: "right",
       sortValue: (r) => r.estimatedIncome ?? -1,
       csvValue: (r) => r.estimatedIncome ?? "",
@@ -287,11 +289,11 @@ export default function UnifiedOrdersPage() {
       <EnterprisePageHeader
         category={
           activeStore
-            ? `UNIFIED ORDER ENGINE · STORE ${activeStore.storeCode}`
-            : "UNIFIED ORDER ENGINE · ALL ACCESSIBLE STORES"
+            ? tr("commerce.ordersCategoryStore", { code: activeStore.storeCode })
+            : tr("commerce.ordersCategoryAll")
         }
-        title="Unified Order Management"
-        description="Alur terpadu Marketplace → Channel Connector → Order Normalization & Deduplication → Atomic Stock Reservation → Fulfillment."
+        title={tr("commerce.ordersTitle")}
+        description={tr("commerce.ordersDesc")}
         actions={
           <>
             <DateRangeSelect value={dateRange} onChange={setDateRange} months={availableMonths} />
@@ -299,8 +301,8 @@ export default function UnifiedOrdersPage() {
               type="button"
               onClick={() => void ordersQuery.refetch()}
               disabled={ordersQuery.isFetching}
-              aria-label="Muat ulang pesanan"
-              title={lastUpdatedText ? `Muat ulang · terakhir dimuat ${lastUpdatedText}` : "Muat ulang"}
+              aria-label={tr("commerce.reloadOrders")}
+              title={lastUpdatedText ? `${tr("commerce.reloadOrders")} · ${lastUpdatedText}` : tr("commerce.reloadOrders")}
               className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#DCE3EE] bg-white text-[#475569] transition hover:bg-[#F8FAFC] hover:text-[#0F172A] disabled:opacity-60"
             >
               <RefreshCw className={cn("h-4 w-4", ordersQuery.isFetching && "animate-spin")} />
@@ -320,46 +322,46 @@ export default function UnifiedOrdersPage() {
         >
           <span>{banner.msg}</span>
           <button type="button" onClick={() => setBanner(null)} className="ml-3 text-xs underline">
-            Tutup
+            {tr("commerce.close")}
           </button>
         </div>
       )}
 
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-5">
         <EnterpriseKpiCard
-          label="Normalized Orders"
+          label={tr("commerce.kpiNormalized")}
           value={formatNumber(scopedOrders.length)}
-          subtext="Bebas duplikasi Order SN"
+          subtext={tr("commerce.kpiNormalizedSub")}
           icon={<ClipboardList className="h-4 w-4" />}
         />
         <EnterpriseKpiCard
-          label="Ready to Ship"
+          label={tr("commerce.kpiReadyToShip")}
           value={formatNumber(scopedOrders.filter((o) => o.canonicalStatus === "READY_TO_SHIP").length)}
-          subtext="Siap diarahkan ke gudang"
+          subtext={tr("commerce.kpiReadyToShipSub")}
           icon={<RefreshCw className="h-4 w-4" />}
         />
         <EnterpriseKpiCard
-          label="Active Reservations"
+          label={tr("commerce.kpiActiveRes")}
           value={formatNumber(scopedOrders.filter((o) => o.reservationStatus === "RESERVED").length)}
-          subtext="Terkunci di inventory_ledger"
+          subtext={tr("commerce.kpiActiveResSub")}
           icon={<Lock className="h-4 w-4" />}
           tone="emerald"
         />
         <EnterpriseKpiCard
-          label="Completed / Shipped"
+          label={tr("commerce.kpiCompletedShipped")}
           value={formatNumber(
             scopedOrders.filter((o) => o.canonicalStatus === "COMPLETED" || o.canonicalStatus === "SHIPPED").length,
           )}
-          subtext="On-hand telah terpotong"
+          subtext={tr("commerce.kpiCompletedShippedSub")}
           icon={<CheckCircle2 className="h-4 w-4" />}
           tone="emerald"
         />
         <EnterpriseKpiCard
-          label="Returns / Cancelled"
+          label={tr("commerce.kpiReturnsCancelled")}
           value={formatNumber(
             scopedOrders.filter((o) => o.canonicalStatus === "TO_RETURN" || o.canonicalStatus === "CANCELLED").length,
           )}
-          subtext="Terkendali QC & Release"
+          subtext={tr("commerce.kpiReturnsCancelledSub")}
           icon={<ShieldAlert className="h-4 w-4" />}
           tone="amber"
         />
@@ -369,7 +371,7 @@ export default function UnifiedOrdersPage() {
         data={scopedOrders}
         columns={columns}
         getRowId={(r) => r.id}
-        searchPlaceholder="Cari Order SN, SKU, Store Code (STR-...), atau Channel..."
+        searchPlaceholder={tr("commerce.ordersSearchPlaceholder")}
         searchMatcher={(r, q) =>
           r.externalOrderSn.toLowerCase().includes(q) ||
           r.sku.toLowerCase().includes(q) ||
@@ -421,12 +423,12 @@ export default function UnifiedOrdersPage() {
           <div className="space-y-4">
             <div className="grid grid-cols-3 gap-2.5 rounded-xl bg-[#F8FAFC] p-3.5 text-center text-[12px]">
               <div>
-                <p className="text-[#64748B]">Estimasi Penghasilan</p>
+                <p className="text-[#64748B]">{tr("commerce.colEstIncome")}</p>
                 <p className="mt-0.5 text-[15px] font-extrabold text-[#0F172A]">
                   {selected.estimatedIncome == null ? "—" : formatIDR(selected.estimatedIncome)}
                 </p>
                 <p className="mt-0.5 text-[10.5px] text-[#64748B]">
-                  Dibayar pembeli {formatIDR(selected.buyerPaidAmount)}
+                  {tr("commerce.buyerPaid")} {formatIDR(selected.buyerPaidAmount)}
                 </p>
               </div>
               <div>
@@ -444,7 +446,7 @@ export default function UnifiedOrdersPage() {
             {selected.canonicalStatus === "READY_TO_SHIP" && (
               <div className="flex items-center justify-between gap-2 rounded-xl border border-[#FEE2E2] bg-[#FEF2F2] p-3 text-[12px]">
                 <span className="text-[#991B1B]">
-                  Batalkan pesanan sebelum dikirim? Sistem otomatis melepas reservasi stok.
+                  {tr("commerce.cancelReleaseConfirm")}
                 </span>
                 <button
                   type="button"
@@ -452,7 +454,7 @@ export default function UnifiedOrdersPage() {
                   className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#DC2626] px-3 py-1.5 font-semibold text-white hover:bg-[#B91C1C]"
                 >
                   <XCircle className="h-3.5 w-3.5" />
-                  <span>Cancel &amp; Release</span>
+                  <span>{tr("commerce.cancelReleaseBtn")}</span>
                 </button>
               </div>
             )}
@@ -460,7 +462,7 @@ export default function UnifiedOrdersPage() {
             <div>
               <p className="mb-2 flex items-center gap-1.5 text-[12px] font-bold text-[#475569] uppercase">
                 <RotateCcw className="h-3.5 w-3.5 text-[#007AFF]" />
-                <span>Order Status History (Audit Trail)</span>
+                <span>{tr("commerce.orderHistoryTitle")}</span>
               </p>
               <ol className="space-y-2 border-l-2 border-[#CCE4FF] pl-3.5 text-[12px]">
                 {selected.history.map((h, idx) => (
@@ -480,7 +482,7 @@ export default function UnifiedOrdersPage() {
             <div>
               <p className="mb-1.5 flex items-center gap-1.5 text-[12px] font-bold text-[#475569] uppercase">
                 <Code2 className="h-3.5 w-3.5 text-[#007AFF]" />
-                <span>Immutable Raw Marketplace Payload (orders.raw_payload)</span>
+                <span>{tr("commerce.rawPayloadTitle")}</span>
               </p>
               <pre className="overflow-x-auto rounded-xl bg-[#0F172A] p-3.5 font-mono text-[11.5px] text-[#E2E8F0]">
                 {JSON.stringify(selected.rawPayload, null, 2)}

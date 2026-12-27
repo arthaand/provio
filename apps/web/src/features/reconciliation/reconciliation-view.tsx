@@ -19,6 +19,7 @@ import { api, errorMessage } from "@/lib/api/client";
 import { useCan } from "@/lib/auth/session";
 import type { ThreeWayReconRecord } from "@/lib/enterprise/mock-data";
 import { ServerPaginationBar, ServerSearchBar } from "@/lib/enterprise/use-server-inventory";
+import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
 
 function routeForChannel(channel: string): string {
@@ -31,6 +32,7 @@ function routeForChannel(channel: string): string {
 const PAGE_SIZE = 50;
 
 export function ReconciliationView() {
+  const { tr } = useLocale();
   const queryClient = useQueryClient();
   const canRead = useCan("inventory:read");
   const [resolvedIds, setResolvedIds] = useState<Set<string>>(new Set());
@@ -292,9 +294,9 @@ export function ReconciliationView() {
   return (
     <div className="space-y-5">
       <EnterprisePageHeader
-        category="INVENTORY · 3-WAY RECONCILIATION"
-        title="Stock Reconciliation"
-        description="Bandingkan Internal Inventory, Marketplace Inventory, dan Physical Warehouse Stock. Koreksi selisih wajib melalui investigasi dan persetujuan."
+        category={tr("inventory.reconCategory")}
+        title={tr("inventory.reconTitle")}
+        description={tr("inventory.reconDesc")}
         actions={
           <button
             type="button"
@@ -329,10 +331,10 @@ export function ReconciliationView() {
       </div>
 
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
-        <EnterpriseKpiCard label="Total Mapped Variants" value={formatNumber(totalVariants)} tone="emerald" icon={<Scale className="h-4 w-4" />} />
-        <EnterpriseKpiCard label="Page Discrepancies" value={formatNumber(rows.filter((r) => r.status === "DISCREPANCY").length)} tone="red" />
-        <EnterpriseKpiCard label="Page Matched" value={formatNumber(rows.filter((r) => r.status === "MATCHED" || r.status === "RESOLVED").length)} icon={<SearchCheck className="h-4 w-4" />} />
-        <EnterpriseKpiCard label="Auto-Overwrite" value="Disabled" subtext="Wajib approval manual" />
+        <EnterpriseKpiCard label={tr("inventory.reconKpiTotal")} value={formatNumber(totalVariants)} tone="emerald" icon={<Scale className="h-4 w-4" />} />
+        <EnterpriseKpiCard label={tr("inventory.reconKpiDiscrepancies")} value={formatNumber(rows.filter((r) => r.status === "DISCREPANCY").length)} tone="red" />
+        <EnterpriseKpiCard label={tr("inventory.reconKpiMatched")} value={formatNumber(rows.filter((r) => r.status === "MATCHED" || r.status === "RESOLVED").length)} icon={<SearchCheck className="h-4 w-4" />} />
+        <EnterpriseKpiCard label={tr("inventory.reconKpiAutoOverwrite")} value="Disabled" subtext="Wajib approval manual" />
       </div>
 
       <ServerSearchBar

@@ -12,9 +12,11 @@ import { useMemo } from "react";
 import { formatIDR, formatIDRCompact, type MasterSkuRecord } from "@/lib/enterprise/mock-data";
 import { usePurchaseStore } from "@/lib/enterprise/purchase-store";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
+import { useLocale } from "@/lib/i18n";
 import { formatNumber } from "@/lib/utils/format";
 
 export default function InventoryReportsPage() {
+  const { tr } = useLocale();
   const { centralInventory } = usePurchaseStore();
   const { activeStore, visibleStores, canViewAllStores, resolveStoreForAccountName } = useSellerStores();
 
@@ -49,16 +51,16 @@ export default function InventoryReportsPage() {
   return (
     <div className="space-y-5">
       <EnterprisePageHeader
-        category="REPORTS · EXECUTIVE INVENTORY SNAPSHOT"
-        title="Inventory Valuation & Stock Position Reports"
-        description="Laporan posisi saldo fisik, stok siap jual, reservasi, dan nilai buku persediaan untuk penutupan buku bulanan."
+        category={tr("sync.repInvCategory")}
+        title={tr("sync.repInvTitle")}
+        description={tr("sync.repInvDesc")}
       />
 
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
-        <EnterpriseKpiCard label="Total SKUs Reported" value={formatNumber(scopedInventory.length)} icon={<FileSpreadsheet className="h-4 w-4" />} />
-        <EnterpriseKpiCard label="Total Physical Units" value={formatNumber(scopedInventory.reduce((s, x) => s + x.physicalStock, 0))} />
-        <EnterpriseKpiCard label="Total Available Units" value={formatNumber(scopedInventory.reduce((s, x) => s + x.availableStock, 0))} tone="emerald" />
-        <EnterpriseKpiCard label="Total Book Value" value={formatIDRCompact(scopedInventory.reduce((s, x) => s + x.physicalStock * x.costPrice, 0))} />
+        <EnterpriseKpiCard label={tr("sync.repInvKpiSkus")} value={formatNumber(scopedInventory.length)} icon={<FileSpreadsheet className="h-4 w-4" />} />
+        <EnterpriseKpiCard label={tr("sync.repInvKpiPhysical")} value={formatNumber(scopedInventory.reduce((s, x) => s + x.physicalStock, 0))} />
+        <EnterpriseKpiCard label={tr("sync.repInvKpiAvailable")} value={formatNumber(scopedInventory.reduce((s, x) => s + x.availableStock, 0))} tone="emerald" />
+        <EnterpriseKpiCard label={tr("sync.repInvKpiBookValue")} value={formatIDRCompact(scopedInventory.reduce((s, x) => s + x.physicalStock * x.costPrice, 0))} />
       </div>
 
       <EnterpriseDataTable

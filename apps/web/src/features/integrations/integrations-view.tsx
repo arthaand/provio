@@ -33,6 +33,7 @@ import {
   useSellerStores,
   type ApiChannelAccount,
 } from "@/lib/enterprise/seller-store-context";
+import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
 
 type ShopeeAppConfigStatus = {
@@ -235,6 +236,7 @@ function TikTokCallbackBanner() {
 }
 
 export function IntegrationsView() {
+  const { tr } = useLocale();
   const me = useSession();
   const queryClient = useQueryClient();
   const canRead = useCan("integrations:read");
@@ -816,7 +818,7 @@ export function IntegrationsView() {
   const columns: TableColumn<ApiChannelAccount>[] = [
     {
       key: "shop_name",
-      header: "Channel Account & External Shop Identity",
+      header: tr("omnichannel.accountsSectionTitle"),
       sortValue: (r) => r.shop_name,
       csvValue: (r) => `${r.channel_name} - ${r.shop_name} (${r.account_identifier})`,
       render: (r) => (
@@ -855,28 +857,28 @@ export function IntegrationsView() {
     },
     {
       key: "connection_status",
-      header: "Connection",
+      header: tr("omnichannel.colConnection"),
       sortValue: (r) => r.connection_status,
       csvValue: (r) => r.connection_status,
       render: (r) => <EnterpriseStatusBadge status={r.connection_status} />,
     },
     {
       key: "authorization_status",
-      header: "OAuth Status",
+      header: tr("omnichannel.colOauthStatus"),
       sortValue: (r) => r.authorization_status,
       csvValue: (r) => r.authorization_status,
       render: (r) => <EnterpriseStatusBadge status={r.authorization_status} />,
     },
     {
       key: "api_status",
-      header: "API Health",
+      header: tr("omnichannel.colApiHealth"),
       sortValue: (r) => r.api_status,
       csvValue: (r) => r.api_status,
       render: (r) => <EnterpriseStatusBadge status={r.api_status} />,
     },
     {
       key: "token_expiry",
-      header: "Token Expiry (Encrypted Vault)",
+      header: tr("omnichannel.colTokenExpiry"),
       csvValue: (r) => r.access_expires_at ?? "-",
       render: (r) => (
         <div>
@@ -893,7 +895,7 @@ export function IntegrationsView() {
     },
     {
       key: "actions",
-      header: "Actions",
+      header: tr("omnichannel.colActions"),
       align: "right",
       render: (r) => (
         <div className="inline-flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
@@ -911,7 +913,7 @@ export function IntegrationsView() {
                   className="inline-flex items-center gap-1 rounded-lg bg-[#E6F2FF] px-2.5 py-1 text-[11.5px] font-semibold text-[#007AFF] hover:bg-[#CCE4FF] disabled:opacity-50"
                 >
                   <RefreshCw className={cn("h-3 w-3", busyAccountId === r.id && "animate-spin")} />
-                  <span>Sync Data</span>
+                  <span>{tr("omnichannel.syncDataBtn")}</span>
                 </button>
                 {(r.channel_code === "SHOPEE" ||
                   r.channel_code === "TIKTOK_SHOP" ||
@@ -922,7 +924,7 @@ export function IntegrationsView() {
                     onClick={() => void handleRefreshToken(r)}
                     className="inline-flex items-center gap-1 rounded-lg border border-[#DCE3EE] bg-white px-2.5 py-1 text-[11.5px] font-semibold text-[#334155] hover:bg-[#F8FAFC] disabled:opacity-50"
                   >
-                    <span>Refresh Token</span>
+                    <span>{tr("omnichannel.refreshTokenBtn")}</span>
                   </button>
                 )}
               </>
@@ -933,7 +935,7 @@ export function IntegrationsView() {
             className="inline-flex items-center gap-1 rounded-lg border border-[#DCE3EE] bg-white px-2.5 py-1 text-[11.5px] font-semibold text-[#1E293B] hover:bg-[#F8FAFC]"
           >
             <KeyRound className="h-3.5 w-3.5 text-[#007AFF]" />
-            <span>Detail</span>
+            <span>{tr("omnichannel.detailBtn")}</span>
           </button>
         </div>
       ),
@@ -945,9 +947,9 @@ export function IntegrationsView() {
   return (
     <div className="space-y-5">
       <EnterprisePageHeader
-        category="CHANNEL INTEGRATION SERVICE · SHOPEE & LOOPA OMNICHANNEL HUB"
-        title="Channel Integration"
-        description="Hubungkan akun toko Shopee (Open Platform v2) dan Loopa (sentrix-providers -> catalog-service) ke masing-masing Seller Store dengan kredensial terenkripsi AES-256-GCM."
+        category={tr("omnichannel.intCategory")}
+        title={tr("omnichannel.intTitle")}
+        description={tr("omnichannel.intDesc")}
         actions={
           canWrite ? (
             <div className="flex flex-wrap items-center gap-2">
@@ -957,7 +959,7 @@ export function IntegrationsView() {
                 className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#7C3AED] px-4 text-[12.5px] font-semibold text-white hover:bg-[#6D28D9]"
               >
                 <Plug className="h-4 w-4" />
-                <span>Connect Loopa</span>
+                <span>{tr("omnichannel.connectLoopa")}</span>
               </button>
               <button
                 type="button"
@@ -973,7 +975,7 @@ export function IntegrationsView() {
                 className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#EE4D2D] px-4 text-[12.5px] font-semibold text-white hover:bg-[#D73211]"
               >
                 <Plus className="h-4 w-4" />
-                <span>Connect Shopee</span>
+                <span>{tr("omnichannel.connectShopee")}</span>
               </button>
             </div>
           ) : undefined
@@ -996,34 +998,34 @@ export function IntegrationsView() {
         >
           <span>{toast.msg}</span>
           <button type="button" onClick={() => setToast(null)} className="ml-3 text-xs underline">
-            Tutup
+            {tr("omnichannel.close")}
           </button>
         </div>
       )}
 
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
         <EnterpriseKpiCard
-          label="Seller Stores"
+          label={tr("omnichannel.kpiSellerStores")}
           value={formatNumber(visibleStores.length)}
-          subtext="One Seller → Multiple Stores"
+          subtext={tr("omnichannel.kpiSellerStoresSub")}
           icon={<Store className="h-4 w-4" />}
         />
         <EnterpriseKpiCard
-          label="Connected Channel Accounts"
+          label={tr("omnichannel.kpiConnectedAccounts")}
           value={formatNumber(connectedCount)}
-          subtext="Shopee, Loopa & TikTok Shop"
+          subtext={tr("omnichannel.kpiConnectedAccountsSub")}
           icon={<Plug className="h-4 w-4" />}
           tone="emerald"
         />
         <EnterpriseKpiCard
-          label="Shopee Environment"
+          label={tr("omnichannel.kpiShopeeEnv")}
           value={shopeeConfig?.environment ?? "STAGING"}
           subtext={`App Status: ${shopeeConfig?.application_status ?? "IN_DEVELOPMENT"}`}
         />
         <EnterpriseKpiCard
-          label="Token Security"
+          label={tr("omnichannel.kpiTokenSecurity")}
           value="AES-256-GCM"
-          subtext="Partner Key khusus Server Env"
+          subtext={tr("omnichannel.kpiTokenSecuritySub")}
           icon={<ShieldCheck className="h-4 w-4" />}
           tone="emerald"
         />
@@ -1091,7 +1093,7 @@ export function IntegrationsView() {
                     tab.configured ? "bg-[#22C55E]" : "bg-[#F59E0B]",
                   )}
                 />
-                {tab.count > 0 ? `${tab.count} toko` : tab.configured ? "Siap" : "Setup"}
+                {tab.count > 0 ? tr("omnichannel.tabStoresCount", { count: tab.count }) : tab.configured ? tr("omnichannel.tabReady") : tr("omnichannel.tabSetup")}
               </span>
             </button>
           );
@@ -1164,7 +1166,7 @@ export function IntegrationsView() {
                 className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white px-3.5 text-[12.5px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
               >
                 <Settings2 className="h-3.5 w-3.5 text-[#007AFF]" />
-                <span>Input Partner ID & Key</span>
+                <span>{tr("omnichannel.inputPartnerKey")}</span>
               </button>
             )}
             <button
@@ -1174,7 +1176,7 @@ export function IntegrationsView() {
               className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white px-3.5 text-[12.5px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC] disabled:opacity-60"
             >
               <RefreshCw className={cn("h-3.5 w-3.5 text-[#007AFF]", verifying && "animate-spin")} />
-              <span>{verifying ? "Memverifikasi..." : "Cek Koneksi Shopee"}</span>
+              <span>{verifying ? tr("omnichannel.verifying") : tr("omnichannel.checkShopeeConn")}</span>
             </button>
             {canWrite && (
               <button
@@ -1331,7 +1333,7 @@ export function IntegrationsView() {
                 className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white px-3.5 text-[12.5px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
               >
                 <Settings2 className="h-3.5 w-3.5 text-[#007AFF]" />
-                <span>Konfigurasi Partner Loopa</span>
+                <span>{tr("omnichannel.configureLoopa")}</span>
               </button>
             )}
             <button
@@ -1341,7 +1343,7 @@ export function IntegrationsView() {
               className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white px-3.5 text-[12.5px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC] disabled:opacity-60"
             >
               <RefreshCw className={cn("h-3.5 w-3.5 text-[#007AFF]", verifyingLoopa && "animate-spin")} />
-              <span>{verifyingLoopa ? "Memverifikasi..." : "Cek Koneksi Loopa"}</span>
+              <span>{verifyingLoopa ? tr("omnichannel.verifying") : tr("omnichannel.checkLoopaConn")}</span>
             </button>
             {canWrite && (
               <button
@@ -1471,7 +1473,7 @@ export function IntegrationsView() {
                 className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white px-3.5 text-[12.5px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
               >
                 <Settings2 className="h-3.5 w-3.5 text-[#007AFF]" />
-                <span>Konfigurasi App TikTok</span>
+                <span>{tr("omnichannel.configureTiktok")}</span>
               </button>
             )}
             {canWrite && (
@@ -1531,9 +1533,9 @@ export function IntegrationsView() {
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E6ECF5] bg-white px-4 py-3 shadow-xs">
           <div>
-            <h2 className="text-[14px] font-bold text-[#0F172A]">Channel Account &amp; External Shop Identity</h2>
+            <h2 className="text-[14px] font-bold text-[#0F172A]">{tr("omnichannel.accountsSectionTitle")}</h2>
             <p className="text-[12px] text-[#64748B]">
-              Akun marketplace yang berada dalam toko (Seller Store) yang sama otomatis dikelompokkan.
+              {tr("omnichannel.accountsSectionDesc")}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -1542,7 +1544,7 @@ export function IntegrationsView() {
                 type="search"
                 value={accountSearch}
                 onChange={(e) => setAccountSearch(e.target.value)}
-                placeholder="Cari toko / shop_id / kode Store..."
+                placeholder={tr("omnichannel.accountsSearchPlaceholder")}
                 className="h-9 w-56 rounded-xl border border-[#CBD5E1] bg-white px-3 text-[12.5px] placeholder:text-[#94A3B8]"
               />
             )}
@@ -1555,7 +1557,7 @@ export function IntegrationsView() {
                   accountViewMode === "GROUPED" ? "bg-[#007AFF] text-white shadow-2xs" : "text-[#475569] hover:text-[#0F172A]",
                 )}
               >
-                Grup Toko
+                {tr("omnichannel.viewGrouped")}
               </button>
               <button
                 type="button"
@@ -1565,7 +1567,7 @@ export function IntegrationsView() {
                   accountViewMode === "TABLE" ? "bg-[#007AFF] text-white shadow-2xs" : "text-[#475569] hover:text-[#0F172A]",
                 )}
               >
-                Tabel
+                {tr("omnichannel.viewTable")}
               </button>
             </div>
           </div>
@@ -1608,7 +1610,7 @@ export function IntegrationsView() {
             if (groupList.length === 0) {
               return (
                 <div className="rounded-2xl border border-[#E6ECF5] bg-white p-8 text-center text-[13px] text-[#64748B]">
-                  Belum ada akun channel yang cocok dengan pencarian.
+                  {tr("omnichannel.noMatchingAccounts")}
                 </div>
               );
             }
@@ -1626,7 +1628,7 @@ export function IntegrationsView() {
                         </span>
                       </div>
                       <span className="rounded-full bg-white px-2.5 py-0.5 text-[11.5px] font-semibold text-[#475569] ring-1 ring-[#E2E8F0]">
-                        {grp.items.length} channel terhubung
+                        {tr("omnichannel.channelsConnectedBadge", { count: grp.items.length })}
                       </span>
                     </div>
                     <div className="divide-y divide-[#EEF2F7]">

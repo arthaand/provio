@@ -32,6 +32,7 @@ import { api, errorMessage } from "@/lib/api/client";
 import { useSession } from "@/lib/auth/session";
 import { formatIDR, formatIDRCompact } from "@/lib/enterprise/mock-data";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
+import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
 
 type OfflineOrderItemView = {
@@ -135,6 +136,7 @@ const SUB_LABEL: Record<string, string> = {
 };
 
 export default function OfflineOrdersManagementPage() {
+  const { tr } = useLocale();
   const me = useSession();
   const qc = useQueryClient();
   const { activeStore, selectedStoreScope, visibleStores, canViewAllStores } = useSellerStores();
@@ -424,19 +426,19 @@ export default function OfflineOrdersManagementPage() {
   const page = ordersQuery.data;
   const storeScopeLabel =
     selectedStoreScope === "NONE"
-      ? "Belum Ada Akses Store"
+      ? tr("commerce.noStoreAccess")
       : activeStore
         ? `${activeStore.storeCode} · ${activeStore.storeName}`
         : !canViewAllStores
-          ? `Semua Store Diizinkan (${visibleStores.length} Store)`
-          : `Semua Store Seller (${visibleStores.length} Store)`;
+          ? tr("commerce.allAllowedStores", { count: visibleStores.length })
+          : tr("commerce.allSellerStores", { count: visibleStores.length });
 
   return (
     <div className="space-y-5">
       <EnterprisePageHeader
-        category="PROVIO COMMERCE · PESANAN MANUAL, OFFLINE & IMPORT PENJUALAN"
-        title="Pesanan Manual, Offline & Import CSV/Excel"
-        description="Kelola seluruh transaksi di luar marketplace (WhatsApp, B2B/Grosir, Toko Fisik, Event/Bazaar), pelunasan piutang tempo, serta upload rekap penjualan offline via CSV/Excel."
+        category={tr("commerce.offlineCategory")}
+        title={tr("commerce.offlineTitle")}
+        description={tr("commerce.offlineDesc")}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#FED7AA] bg-[#FFF7ED] px-3 text-[12px] font-semibold text-[#C2410C]">
@@ -448,7 +450,7 @@ export default function OfflineOrdersManagementPage() {
               className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white px-3.5 text-[12.5px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
             >
               <Calculator className="h-4 w-4 text-[#EA580C]" />
-              <span>Mode Kasir Cepat (POS)</span>
+              <span>{tr("commerce.offlinePosBtn")}</span>
             </Link>
             <button
               type="button"
@@ -456,7 +458,7 @@ export default function OfflineOrdersManagementPage() {
               className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#EA580C] px-3.5 text-[12.5px] font-semibold text-white hover:bg-[#C2410C]"
             >
               <Plus className="h-4 w-4" />
-              <span>Buat Pesanan Manual</span>
+              <span>{tr("commerce.offlineCreateBtn")}</span>
             </button>
           </div>
         }
@@ -472,7 +474,7 @@ export default function OfflineOrdersManagementPage() {
             tab === "list" ? "bg-[#0F172A] text-white" : "text-[#475569] hover:text-[#0F172A]",
           )}
         >
-          Daftar Transaksi &amp; Piutang Tempo
+          {tr("commerce.offlineTabList")}
         </button>
         <button
           type="button"
@@ -483,7 +485,7 @@ export default function OfflineOrdersManagementPage() {
           )}
         >
           <Upload className="h-3.5 w-3.5" />
-          <span>Import CSV / Excel</span>
+          <span>{tr("commerce.offlineTabImport")}</span>
         </button>
       </div>
 
@@ -491,27 +493,27 @@ export default function OfflineOrdersManagementPage() {
         <>
           <section className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
             <EnterpriseKpiCard
-              label="Penjualan Offline Bersih"
+              label={tr("commerce.offlineKpiNetSales")}
               value={formatIDRCompact(page?.net_sales ?? 0)}
               subtext={`${formatNumber(page?.total_orders ?? 0)} nota · ${formatNumber(page?.total_units ?? 0)} unit`}
               icon={<TrendingUp className="h-4 w-4" />}
             />
             <EnterpriseKpiCard
-              label="Dana Lunas Diterima"
+              label={tr("commerce.offlineKpiCash")}
               value={formatIDRCompact(page?.confirmed_cash ?? 0)}
-              subtext="Langsung masuk Dana Cair Finance"
+              subtext={tr("commerce.offlineKpiCashSub")}
               icon={<CheckCircle2 className="h-4 w-4" />}
               tone="emerald"
             />
             <EnterpriseKpiCard
-              label="Piutang Tempo / B2B"
+              label={tr("commerce.offlineKpiReceivable")}
               value={formatIDRCompact(page?.pending_receivable ?? 0)}
-              subtext="Menunggu pelunasan invoice"
+              subtext={tr("commerce.offlineKpiReceivableSub")}
               icon={<Clock className="h-4 w-4" />}
               tone="amber"
             />
             <EnterpriseKpiCard
-              label="Laba Kotor Offline"
+              label={tr("commerce.offlineKpiProfit")}
               value={formatIDRCompact(page?.gross_profit ?? 0)}
               subtext={`HPP ${formatIDRCompact(page?.total_cogs ?? 0)} · MDR ${formatIDRCompact(page?.payment_fees ?? 0)}`}
               icon={<Wallet className="h-4 w-4" />}
@@ -528,7 +530,7 @@ export default function OfflineOrdersManagementPage() {
                 onChange={(e) => setSubChannel(e.target.value)}
                 className="h-9 rounded-xl border border-[#DCE3EE] bg-white px-3 text-[12.5px] font-semibold text-[#0F172A]"
               >
-                <option value="ALL">Semua Kanal Offline</option>
+                <option value="ALL">{tr("commerce.offlineAllChannels")}</option>
                 <option value="WALK_IN">Toko Fisik (POS)</option>
                 <option value="WHATSAPP">WhatsApp / Chat</option>
                 <option value="B2B">B2B / Grosir</option>
@@ -539,7 +541,7 @@ export default function OfflineOrdersManagementPage() {
                 onChange={(e) => setPayStatus(e.target.value)}
                 className="h-9 rounded-xl border border-[#DCE3EE] bg-white px-3 text-[12.5px] font-semibold text-[#0F172A]"
               >
-                <option value="ALL">Semua Status Bayar</option>
+                <option value="ALL">{tr("commerce.offlineAllPayStatus")}</option>
                 <option value="PAID">Lunas (PAID)</option>
                 <option value="TEMPO">Piutang Tempo</option>
                 <option value="VOID">Dibatalkan (VOID)</option>
@@ -551,7 +553,7 @@ export default function OfflineOrdersManagementPage() {
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Cari No. Nota / Pelanggan..."
+                placeholder={tr("commerce.offlineSearchPlaceholder")}
                 className="h-9 w-full rounded-xl border border-[#DCE3EE] bg-[#F8FAFC] pr-3 pl-9 text-[12.5px]"
               />
             </div>
@@ -563,21 +565,21 @@ export default function OfflineOrdersManagementPage() {
               <table className="w-full text-left text-[12.5px]">
                 <thead>
                   <tr className="border-b border-[#EEF2F6] bg-[#FAFBFD] text-[11px] font-bold tracking-wider text-[#64748B] uppercase">
-                    <th className="px-4 py-3">No. Nota &amp; Waktu</th>
-                    <th className="px-3 py-3">Kanal &amp; Store</th>
-                    <th className="px-3 py-3">Pelanggan</th>
-                    <th className="px-3 py-3">Rincian SKU</th>
-                    <th className="px-3 py-3 text-right">Nilai Tagihan</th>
-                    <th className="px-3 py-3 text-right">Laba Kotor</th>
-                    <th className="px-3 py-3 text-center">Status Bayar</th>
-                    <th className="px-4 py-3 text-right">Aksi</th>
+                    <th className="px-4 py-3">{tr("commerce.offlineColInvoice")}</th>
+                    <th className="px-3 py-3">{tr("commerce.offlineColChannelStore")}</th>
+                    <th className="px-3 py-3">{tr("commerce.offlineColCustomer")}</th>
+                    <th className="px-3 py-3">{tr("commerce.offlineColSkuDetails")}</th>
+                    <th className="px-3 py-3 text-right">{tr("commerce.offlineColAmount")}</th>
+                    <th className="px-3 py-3 text-right">{tr("commerce.offlineColProfit")}</th>
+                    <th className="px-3 py-3 text-center">{tr("commerce.offlineColPayStatus")}</th>
+                    <th className="px-4 py-3 text-right">{tr("commerce.offlineColActions")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#F1F5F9]">
                   {ordersQuery.isLoading ? (
                     <tr>
                       <td colSpan={8} className="py-12 text-center text-[#64748B]">
-                        Memuat data penjualan offline...
+                        {tr("commerce.offlineLoading")}
                       </td>
                     </tr>
                   ) : (page?.items ?? []).length === 0 ? (
@@ -651,10 +653,10 @@ export default function OfflineOrdersManagementPage() {
                             )}
                           >
                             {ord.payment_status === "PAID"
-                              ? "LUNAS"
+                              ? tr("commerce.offlinePaidLabel")
                               : ord.payment_status === "VOID"
                                 ? "VOID"
-                                : "PIUTANG TEMPO"}
+                                : tr("commerce.offlineTempoLabel")}
                           </span>
                         </td>
                         <td className="px-4 py-3 text-right">
@@ -666,7 +668,7 @@ export default function OfflineOrdersManagementPage() {
                                 onClick={() => markPaidMutation.mutate(ord.id)}
                                 className="rounded-lg bg-[#059669] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#047857]"
                               >
-                                Tandai Lunas
+                                {tr("commerce.offlineMarkPaid")}
                               </button>
                             )}
                             {ord.payment_status !== "VOID" && (
@@ -693,7 +695,7 @@ export default function OfflineOrdersManagementPage() {
         <div className="space-y-4 rounded-2xl border border-[#E6ECF5] bg-white p-5 shadow-xs">
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#F1F5F9] pb-4">
             <div>
-              <h2 className="text-[15.5px] font-bold text-[#0F172A]">Import Massal Penjualan Offline (CSV / Excel .xlsx)</h2>
+              <h2 className="text-[15.5px] font-bold text-[#0F172A]">{tr("commerce.offlineImportTitle")}</h2>
               <p className="mt-0.5 text-[12.5px] text-[#64748B]">
                 Baris dengan <code>no_nota</code> yang sama otomatis digabung menjadi 1 pesanan multi-SKU di{" "}
                 <code>schema commerce</code> dan langsung masuk ke laporan PROViO Finance.
@@ -705,7 +707,7 @@ export default function OfflineOrdersManagementPage() {
               className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white px-3.5 text-[12.5px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
             >
               <Download className="h-4 w-4 text-[#EA580C]" />
-              <span>Download Template CSV</span>
+              <span>{tr("commerce.offlineDownloadTemplate")}</span>
             </button>
           </div>
 
@@ -805,7 +807,7 @@ export default function OfflineOrdersManagementPage() {
                   className="inline-flex h-9 items-center gap-2 rounded-xl bg-[#EA580C] px-4 text-[12.5px] font-bold text-white hover:bg-[#C2410C] disabled:opacity-50"
                 >
                   <Upload className="h-4 w-4" />
-                  <span>{importMutation.isPending ? "Mengimpor..." : "Proses Import Sekarang"}</span>
+                  <span>{importMutation.isPending ? tr("commerce.offlineImporting") : tr("commerce.offlineProcessImport")}</span>
                 </button>
               </div>
               <div className="max-h-[300px] overflow-auto rounded-xl border border-[#EEF2F6]">
@@ -847,7 +849,7 @@ export default function OfflineOrdersManagementPage() {
       <DetailDrawer
         open={createOpen}
         onClose={() => setCreateOpen(false)}
-        title="Buat Pesanan Manual / Offline (WhatsApp, B2B, Event)"
+        title={tr("commerce.offlineCreateDrawerTitle")}
         subtitle="Tercatat ke schema commerce, potong stok gudang otomatis & masuk P&L PROViO Finance"
       >
         <div className="space-y-3.5 text-[12.5px]">
@@ -1113,7 +1115,7 @@ export default function OfflineOrdersManagementPage() {
             onClick={() => createMutation.mutate()}
             className="h-10 w-full rounded-xl bg-[#EA580C] font-bold text-white hover:bg-[#C2410C] disabled:opacity-50"
           >
-            {createMutation.isPending ? "Menyimpan..." : "Simpan Pesanan Offline"}
+            {createMutation.isPending ? tr("commerce.posSavingBtn") : tr("commerce.offlineSaveOrderBtn")}
           </button>
         </div>
       </DetailDrawer>
@@ -1178,13 +1180,13 @@ export default function OfflineOrdersManagementPage() {
 
       <ConfirmDialog
         open={!!voidTarget}
-        title="Batalkan (Void) Transaksi Offline?"
+        title={tr("commerce.offlineVoidTitle")}
         description={
           voidTarget
             ? `Nota ${voidTarget.invoice_no} senilai ${formatIDR(voidTarget.buyer_paid_amount)} akan dibatalkan dan stok produk yang sebelumnya terpotong akan otomatis dikembalikan ke Gudang ${voidTarget.warehouse_code}.`
             : ""
         }
-        confirmLabel="Ya, Void & Kembalikan Stok"
+        confirmLabel={tr("commerce.offlineVoidConfirm")}
         tone="danger"
         onClose={() => setVoidTarget(null)}
         onConfirm={() => {

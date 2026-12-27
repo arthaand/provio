@@ -32,6 +32,7 @@ import { api, errorMessage } from "@/lib/api/client";
 import type { Page, Warehouse } from "@/lib/api/types";
 import { useCan, useSession } from "@/lib/auth/session";
 import { type ApiChannelAccount, useSellerStores } from "@/lib/enterprise/seller-store-context";
+import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
 
 type SyncMode = "FULL" | "SELECTIVE" | "SINGLE" | "BULK";
@@ -56,6 +57,7 @@ const ROUTE_CHANNELS: Record<InventorySyncRoutePattern, { source: string; dest: 
 };
 
 export function InventorySyncView() {
+  const { tr } = useLocale();
   const me = useSession();
   const queryClient = useQueryClient();
   const canRead = useCan("inventory:read");
@@ -321,9 +323,9 @@ export function InventorySyncView() {
   return (
     <div className="space-y-5">
       <EnterprisePageHeader
-        category="PRODUCT & INVENTORY SYNC · CENTRAL STOCK AUTHORITY"
-        title="Inventory Synchronization"
-        description="Sentrix adalah satu-satunya pusat otoritas stok. Stok fisik gudang dihitung menggunakan rumus baku Sentrix sebelum dialokasikan ke Shopee, Loopa, atau seluruh channel."
+        category={tr("sync.invCategory")}
+        title={tr("sync.invTitle")}
+        description={tr("sync.invDesc")}
       />
 
       {toast && (

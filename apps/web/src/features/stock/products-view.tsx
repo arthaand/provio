@@ -30,9 +30,11 @@ import {
   SKU_SUFFIX_MIN,
 } from "@/lib/sku/loopa-sku";
 import { parseSpreadsheetOnServer } from "@/lib/utils/csv-sanitize";
+import { useLocale } from "@/lib/i18n";
 import { formatNumber } from "@/lib/utils/format";
 
 export function ProductsView() {
+  const { tr } = useLocale();
   const qc = useQueryClient();
   const canWrite = useCan("catalog:write");
   const { centralInventory } = usePurchaseStore();
@@ -637,9 +639,9 @@ export function ProductsView() {
   return (
     <div className="space-y-5">
       <EnterprisePageHeader
-        category="INVENTORY · MASTER CATALOG"
-        title="Master SKU Management"
-        description="Pusat katalog satu pintu (Single SKU Identity) dengan dukungan varian, bundle BOM, barcode, harga pokok, dan pemetaan 1-ke-banyak listing marketplace."
+        category={tr("inventory.productsCategory")}
+        title={tr("inventory.productsTitle")}
+        description={tr("inventory.productsDesc")}
         actions={
           canWrite && (
             <>
@@ -686,25 +688,25 @@ export function ProductsView() {
       {/* Summary KPIs */}
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
         <EnterpriseKpiCard
-          label="Master SKUs Terdaftar"
+          label={tr("inventory.productsKpiTotal")}
           value={formatNumber(mergedSkus.length)}
           subtext="Siap skala hingga 500.000 SKU"
           icon={<Layers className="h-4 w-4" />}
         />
         <EnterpriseKpiCard
-          label="Bundle / Kit SKUs"
+          label={tr("inventory.productsKpiBundle")}
           value={formatNumber(mergedSkus.filter((x) => x.isBundle).length)}
           subtext="Auto-deduct komponen BOM"
           icon={<Boxes className="h-4 w-4" />}
         />
         <EnterpriseKpiCard
-          label="Total Listing Terpetakan"
+          label={tr("inventory.productsKpiMapped")}
           value={formatNumber(mergedSkus.reduce((s, x) => s + x.mappings.length, 0))}
           subtext="1 Internal SKU → Multi-Channel"
           tone="emerald"
         />
         <EnterpriseKpiCard
-          label="SKU di Bawah Reorder Point"
+          label={tr("inventory.productsKpiLowStock")}
           value={formatNumber(mergedSkus.filter((x) => x.availableStock <= x.reorderPoint).length)}
           subtext="Rekomendasi PO otomatis aktif"
           tone="amber"

@@ -34,9 +34,11 @@ import {
 import { api, errorMessage } from "@/lib/api/client";
 import { useCan } from "@/lib/auth/session";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
+import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
 
 function SyncHistoryContent() {
+  const { tr } = useLocale();
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
   const canRead = useCan("sync:read");
@@ -290,9 +292,9 @@ function SyncHistoryContent() {
   return (
     <div className="space-y-5">
       <EnterprisePageHeader
-        category="PRODUCT & INVENTORY SYNC · AUDIT TRAIL & CONFLICT GOVERNANCE"
-        title="Sync History & Conflict Resolution"
-        description="Pantau seluruh eksekusi sinkronisasi asinkron, inspeksi data sebelum & sesudah sinkronisasi, ulangi item yang gagal secara idempoten, dan putuskan resolusi konflik otoritas data."
+        category={tr("sync.histCategory")}
+        title={tr("sync.histTitle")}
+        description={tr("sync.histDesc")}
         actions={
           <button
             type="button"

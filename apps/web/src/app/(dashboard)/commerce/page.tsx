@@ -38,6 +38,7 @@ import { api, errorMessage } from "@/lib/api/client";
 import { useSession } from "@/lib/auth/session";
 import { formatIDR, formatIDRCompact } from "@/lib/enterprise/mock-data";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
+import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
 
 type ChannelPerformanceRow = {
@@ -101,6 +102,7 @@ type CommerceOverview = {
 };
 
 export default function CommerceOverviewPage() {
+  const { tr } = useLocale();
   const me = useSession();
   const { activeStore, selectedStoreScope, visibleStores, canViewAllStores } = useSellerStores();
   const [dateRange, setDateRange] = useState<DateRangeValue>("LAST_30_DAYS");
@@ -129,12 +131,12 @@ export default function CommerceOverviewPage() {
   const ov = query.data;
   const storeScopeLabel =
     selectedStoreScope === "NONE"
-      ? "Belum Ada Akses Store"
+      ? tr("commerce.noStoreAccess")
       : activeStore
         ? `${activeStore.storeCode} · ${activeStore.storeName}`
         : !canViewAllStores
-          ? `Semua Store Diizinkan (${visibleStores.length} Store)`
-          : `Semua Store Seller (${visibleStores.length} Store)`;
+          ? tr("commerce.allAllowedStores", { count: visibleStores.length })
+          : tr("commerce.allSellerStores", { count: visibleStores.length });
 
   const mpSharePct =
     (ov?.net_sales ?? 0) > 0 ? (((ov?.marketplace_net_sales ?? 0) / (ov?.net_sales ?? 1)) * 100).toFixed(1) : "0.0";
@@ -144,9 +146,9 @@ export default function CommerceOverviewPage() {
   return (
     <div className="space-y-5">
       <EnterprisePageHeader
-        category="PROVIO COMMERCE · OMNICHANNEL SALES & POS (SCHEMA COMMERCE)"
-        title="Commerce Overview & Kanal Penjualan"
-        description="Pusat kendali seluruh kanal penjualan omnichannel: pesanan Marketplace (Shopee, Loopa, TikTok Shop, Tokopedia), Mode Kasir Cepat (Mini POS), serta Pesanan Manual / Offline (WhatsApp, B2B, Event)."
+        category={tr("commerce.overviewCategory")}
+        title={tr("commerce.overviewTitle")}
+        description={tr("commerce.overviewDesc")}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#FED7AA] bg-[#FFF7ED] px-3 text-[12px] font-semibold text-[#C2410C]">
@@ -159,7 +161,7 @@ export default function CommerceOverviewPage() {
               className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#EA580C] px-3.5 text-[12.5px] font-semibold text-white hover:bg-[#C2410C]"
             >
               <Calculator className="h-4 w-4" />
-              <span>Buka Mini POS</span>
+              <span>{tr("commerce.openPosBtn")}</span>
             </Link>
           </div>
         }
@@ -167,7 +169,7 @@ export default function CommerceOverviewPage() {
 
       {query.isError && (
         <div className="rounded-2xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-[13px] font-medium text-[#B91C1C]">
-          Gagal memuat PROViO Commerce: {errorMessage(query.error)}
+          {tr("commerce.loadError")} {errorMessage(query.error)}
         </div>
       )}
 
@@ -176,7 +178,7 @@ export default function CommerceOverviewPage() {
         <div className="flex flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-xs">
           <div>
             <div className="flex items-center justify-between gap-3">
-              <p className="text-[12.5px] font-semibold text-[#475569]">Total Penjualan Bersih</p>
+              <p className="text-[12.5px] font-semibold text-[#475569]">{tr("commerce.totalNetSales")}</p>
               <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#FED7AA] bg-[#FFF7ED] text-[#EA580C]">
                 <TrendingUp className="h-4 w-4" />
               </span>
@@ -189,16 +191,16 @@ export default function CommerceOverviewPage() {
             </div>
           </div>
           <div className="mt-3 flex items-center gap-2 border-t border-[#F1F5F9] pt-2.5 text-[12px] text-[#64748B]">
-            <strong className="font-semibold text-[#334155] tabular-nums">{formatNumber(ov?.total_orders ?? 0)} pesanan</strong>
+            <strong className="font-semibold text-[#334155] tabular-nums">{tr("commerce.ordersCountLabel", { count: formatNumber(ov?.total_orders ?? 0) })}</strong>
             <span className="text-[#CBD5E1]">•</span>
-            <span className="tabular-nums">{formatNumber(ov?.total_units ?? 0)} unit terjual</span>
+            <span className="tabular-nums">{tr("commerce.unitsSoldLabel", { count: formatNumber(ov?.total_units ?? 0) })}</span>
           </div>
         </div>
 
         <div className="flex flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-xs">
           <div>
             <div className="flex items-center justify-between gap-3">
-              <p className="text-[12.5px] font-semibold text-[#475569]">Penjualan Marketplace Online</p>
+              <p className="text-[12.5px] font-semibold text-[#475569]">{tr("commerce.mpOnlineSales")}</p>
               <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#BAE6FD] bg-[#F0F9FF] text-[#0284C7]">
                 <ShoppingBag className="h-4 w-4" />
               </span>
@@ -208,12 +210,12 @@ export default function CommerceOverviewPage() {
                 {formatIDRCompact(ov?.marketplace_net_sales ?? 0)}
               </p>
               <span className="rounded-md border border-[#BAE6FD] bg-[#F0F9FF] px-2 py-0.5 font-mono text-[11px] font-bold text-[#0369A1]">
-                {mpSharePct}% porsi
+                {tr("commerce.sharePctLabel", { pct: mpSharePct })}
               </span>
             </div>
           </div>
           <div className="mt-3 flex items-center justify-between border-t border-[#F1F5F9] pt-2.5 text-[12px] text-[#64748B]">
-            <span>{formatNumber(ov?.marketplace_orders ?? 0)} pesanan marketplace</span>
+            <span>{tr("commerce.mpOrdersCount", { count: formatNumber(ov?.marketplace_orders ?? 0) })}</span>
             <span className="font-mono text-[11px] text-[#94A3B8]">{formatNumber(ov?.marketplace_units ?? 0)} unit</span>
           </div>
         </div>
@@ -221,7 +223,7 @@ export default function CommerceOverviewPage() {
         <div className="flex flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-xs">
           <div>
             <div className="flex items-center justify-between gap-3">
-              <p className="text-[12.5px] font-semibold text-[#475569]">Penjualan Offline &amp; Mini POS</p>
+              <p className="text-[12.5px] font-semibold text-[#475569]">{tr("commerce.offlinePosSales")}</p>
               <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] text-[#059669]">
                 <Calculator className="h-4 w-4" />
               </span>
@@ -231,12 +233,12 @@ export default function CommerceOverviewPage() {
                 {formatIDRCompact(ov?.offline_net_sales ?? 0)}
               </p>
               <span className="rounded-md border border-[#A7F3D0] bg-[#ECFDF5] px-2 py-0.5 font-mono text-[11px] font-bold text-[#065F46]">
-                {offSharePct}% porsi
+                {tr("commerce.sharePctLabel", { pct: offSharePct })}
               </span>
             </div>
           </div>
           <div className="mt-3 flex items-center justify-between border-t border-[#F1F5F9] pt-2.5 text-[12px] text-[#64748B]">
-            <span>{formatNumber(ov?.offline_orders ?? 0)} nota POS / WA / B2B</span>
+            <span>{tr("commerce.offlineNotesCount", { count: formatNumber(ov?.offline_orders ?? 0) })}</span>
             <span className="font-mono text-[11px] text-[#94A3B8]">{formatNumber(ov?.offline_units ?? 0)} unit</span>
           </div>
         </div>
@@ -244,7 +246,7 @@ export default function CommerceOverviewPage() {
         <div className="flex flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-xs">
           <div>
             <div className="flex items-center justify-between gap-3">
-              <p className="text-[12.5px] font-semibold text-[#475569]">Rata-Rata Nilai Pesanan (AOV)</p>
+              <p className="text-[12.5px] font-semibold text-[#475569]">{tr("commerce.aovTitle")}</p>
               <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#DDD6FE] bg-[#F5F3FF] text-[#6D28D9]">
                 <ClipboardList className="h-4 w-4" />
               </span>
@@ -254,7 +256,7 @@ export default function CommerceOverviewPage() {
             </p>
           </div>
           <div className="mt-3 flex items-center justify-between border-t border-[#F1F5F9] pt-2.5 text-[12px] text-[#64748B]">
-            <span>Gross Sales periode ini</span>
+            <span>{tr("commerce.grossSalesPeriod")}</span>
             <span className="font-mono text-[11px] font-semibold text-[#334155]">{formatIDRCompact(ov?.gross_sales ?? 0)}</span>
           </div>
         </div>
@@ -262,7 +264,7 @@ export default function CommerceOverviewPage() {
         <div className="flex flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-xs">
           <div>
             <div className="flex items-center justify-between gap-3">
-              <p className="text-[12.5px] font-semibold text-[#475569]">Piutang Tempo Offline / B2B</p>
+              <p className="text-[12.5px] font-semibold text-[#475569]">{tr("commerce.tempoReceivables")}</p>
               <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#FDE68A] bg-[#FFFBEB] text-[#D97706]">
                 <Clock className="h-4 w-4" />
               </span>
@@ -272,9 +274,9 @@ export default function CommerceOverviewPage() {
             </p>
           </div>
           <div className="mt-3 flex items-center justify-between border-t border-[#F1F5F9] pt-2.5 text-[12px] text-[#64748B]">
-            <span>{formatNumber(ov?.pending_tempo_orders ?? 0)} invoice menunggu pelunasan</span>
+            <span>{tr("commerce.invoicesPending", { count: formatNumber(ov?.pending_tempo_orders ?? 0) })}</span>
             <Link href="/commerce/offline-orders?status=TEMPO" className="font-semibold text-[#EA580C] hover:underline">
-              Kelola →
+              {tr("commerce.manageLink")}
             </Link>
           </div>
         </div>
@@ -282,19 +284,19 @@ export default function CommerceOverviewPage() {
         <div className="flex flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-xs">
           <div>
             <div className="flex items-center justify-between gap-3">
-              <p className="text-[12.5px] font-semibold text-[#475569]">Kanal &amp; Pelanggan Terdaftar</p>
+              <p className="text-[12.5px] font-semibold text-[#475569]">{tr("commerce.channelsCustomersTitle")}</p>
               <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-[#334155]">
                 <Users className="h-4 w-4" />
               </span>
             </div>
             <p className="mt-2 font-mono text-[24px] font-extrabold tracking-[-0.02em] text-[#0F172A] tabular-nums">
-              {formatNumber(ov?.connected_channels_count ?? 0)} Akun Kanal
+              {tr("commerce.channelAccountsCount", { count: formatNumber(ov?.connected_channels_count ?? 0) })}
             </p>
           </div>
           <div className="mt-3 flex items-center gap-2 border-t border-[#F1F5F9] pt-2.5 text-[12px] text-[#64748B]">
-            <span>{formatNumber(ov?.active_stores_count ?? 0)} Store aktif</span>
+            <span>{tr("commerce.activeStoresCount", { count: formatNumber(ov?.active_stores_count ?? 0) })}</span>
             <span className="text-[#CBD5E1]">•</span>
-            <span>{formatNumber(ov?.customers_count ?? 0)} pelanggan offline/B2B</span>
+            <span>{tr("commerce.offlineCustomersCount", { count: formatNumber(ov?.customers_count ?? 0) })}</span>
           </div>
         </div>
       </section>
@@ -304,26 +306,26 @@ export default function CommerceOverviewPage() {
         {[
           {
             href: "/commerce/pos",
-            title: "Mode Kasir Cepat (Mini POS)",
-            desc: "Transaksi kasir toko fisik / walk-in instan: pilih SKU, potong stok gudang otomatis & masuk Finance.",
+            title: tr("commerce.quickPosTitle"),
+            desc: tr("commerce.quickPosDesc"),
             icon: Calculator,
           },
           {
             href: "/commerce/offline-orders",
-            title: "Pesanan Manual & Offline",
-            desc: "Catat order WhatsApp, invoice B2B/Tempo, Event, serta Import CSV/Excel penjualan offline.",
+            title: tr("commerce.quickOfflineTitle"),
+            desc: tr("commerce.quickOfflineDesc"),
             icon: FileSpreadsheet,
           },
           {
             href: "/orders",
-            title: "Marketplace & Unified Orders",
-            desc: "Daftar pesanan terpadu lintas Shopee, Loopa, dan Offline POS beserta status reservasi stok.",
+            title: tr("commerce.quickOrdersTitle"),
+            desc: tr("commerce.quickOrdersDesc"),
             icon: ClipboardList,
           },
           {
             href: "/integrations",
-            title: "Marketplace Integration",
-            desc: "Hubungkan & kelola sinkronisasi real-time toko Shopee, Loopa, TikTok Shop, dan Tokopedia.",
+            title: tr("commerce.quickIntegrationsTitle"),
+            desc: tr("commerce.quickIntegrationsDesc"),
             icon: Plug,
           },
         ].map((card) => {
@@ -352,9 +354,13 @@ export default function CommerceOverviewPage() {
         <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5 xl:col-span-7">
           <div className="mb-4 flex items-center justify-between">
             <div>
-              <h2 className="text-[15px] font-bold text-[#0F172A]">Tren Penjualan Harian: Marketplace vs Offline &amp; POS</h2>
+              <h2 className="text-[15px] font-bold text-[#0F172A]">{tr("commerce.dailyTrendTitle")}</h2>
               <p className="text-[12px] text-[#64748B]">
-                Periode {ov?.from ?? bounds.from} s/d {ov?.to ?? bounds.to} ({ov?.days ?? 30} hari)
+                {tr("commerce.periodRange", {
+                  from: ov?.from ?? bounds.from,
+                  to: ov?.to ?? bounds.to,
+                  days: ov?.days ?? 30,
+                })}
               </p>
             </div>
           </div>
@@ -389,13 +395,13 @@ export default function CommerceOverviewPage() {
 
         <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5 xl:col-span-5">
           <div className="mb-3">
-            <h2 className="text-[15px] font-bold text-[#0F172A]">Kontribusi per Kanal Penjualan</h2>
-            <p className="text-[12px] text-[#64748B]">Teragregasi dari commerce.unified_sales_ledger</p>
+            <h2 className="text-[15px] font-bold text-[#0F172A]">{tr("commerce.channelContribTitle")}</h2>
+            <p className="text-[12px] text-[#64748B]">{tr("commerce.channelContribDesc")}</p>
           </div>
 
           {(ov?.channel_breakdown?.length ?? 0) === 0 ? (
             <div className="py-12 text-center text-[13px] text-[#64748B]">
-              Belum ada transaksi pada periode yang dipilih.
+              {tr("commerce.noTransactionsPeriod")}
             </div>
           ) : (
             <div className="space-y-3">
@@ -443,31 +449,31 @@ export default function CommerceOverviewPage() {
       <section className="rounded-2xl border border-[#E6ECF5] bg-white p-5">
         <div className="mb-3 flex items-center justify-between">
           <div>
-            <h2 className="text-[15px] font-bold text-[#0F172A]">Transaksi Terbaru Lintas Kanal (Online &amp; Offline)</h2>
-            <p className="text-[12px] text-[#64748B]">12 pesanan terakhir dari Marketplace, Mini POS, WhatsApp, dan B2B</p>
+            <h2 className="text-[15px] font-bold text-[#0F172A]">{tr("commerce.recentTxTitle")}</h2>
+            <p className="text-[12px] text-[#64748B]">{tr("commerce.recentTxDesc")}</p>
           </div>
           <Link href="/orders" className="text-[12.5px] font-semibold text-[#EA580C] hover:underline">
-            Lihat Semua Pesanan →
+            {tr("commerce.viewAllOrders")}
           </Link>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-[12.5px]">
             <thead>
               <tr className="border-b border-[#EEF2F6] text-[11px] font-bold tracking-wider text-[#64748B] uppercase">
-                <th className="py-2.5 pr-3">No. Pesanan / Nota</th>
-                <th className="px-3 py-2.5">Waktu</th>
-                <th className="px-3 py-2.5">Kanal</th>
-                <th className="px-3 py-2.5">Store</th>
-                <th className="px-3 py-2.5">Pelanggan &amp; Pembayaran</th>
-                <th className="px-3 py-2.5 text-right">Nilai Bayar</th>
-                <th className="py-2.5 pl-3 text-center">Status</th>
+                <th className="py-2.5 pr-3">{tr("commerce.colOrderNo")}</th>
+                <th className="px-3 py-2.5">{tr("commerce.colTime")}</th>
+                <th className="px-3 py-2.5">{tr("commerce.colChannel")}</th>
+                <th className="px-3 py-2.5">{tr("commerce.colStore")}</th>
+                <th className="px-3 py-2.5">{tr("commerce.colCustomerPayment")}</th>
+                <th className="px-3 py-2.5 text-right">{tr("commerce.colPaidAmount")}</th>
+                <th className="py-2.5 pl-3 text-center">{tr("commerce.colStatus")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#F1F5F9]">
               {(ov?.recent_orders ?? []).length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-8 text-center text-[#64748B]">
-                    Belum ada transaksi tercatat.
+                    {tr("commerce.noTransactionsYet")}
                   </td>
                 </tr>
               ) : (

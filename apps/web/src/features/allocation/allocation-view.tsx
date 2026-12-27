@@ -9,6 +9,7 @@ import {
 } from "@/components/enterprise/enterprise-ui";
 import { ChannelBadge } from "@/components/ui/marketplace-icons";
 import { SkuAutocomplete, type SkuOption } from "@/components/enterprise/sku-autocomplete";
+import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
 
 type AllocationRuleRow = {
@@ -24,6 +25,7 @@ type AllocationRuleRow = {
 const DEFAULT_RULES: AllocationRuleRow[] = [];
 
 export function AllocationView() {
+  const { tr } = useLocale();
   const [selectedSku, setSelectedSku] = useState("");
   const [picked, setPicked] = useState<SkuOption | null>(null);
   const [totalStock, setTotalStock] = useState(0);
@@ -59,9 +61,9 @@ export function AllocationView() {
   return (
     <div className="space-y-5">
       <EnterprisePageHeader
-        category="INVENTORY · SMART ALLOCATION ENGINE"
-        title="Smart Stock Allocation"
-        description="Bagi stok tersedia antar-channel secara presisi dengan aturan Manual, Persentase, Kuantitas Tetap, Dinamis, Prioritas Kanal, Buffer, dan Realokasi Otomatis."
+        category={tr("inventory.allocCategory")}
+        title={tr("inventory.allocTitle")}
+        description={tr("inventory.allocDesc")}
         actions={
           <button
             type="button"
@@ -90,31 +92,31 @@ export function AllocationView() {
       {/* Top Simulator Summary KPIs (matches Master Prompt Example: 1.000 -> 400/250/200/100 + Safety 50) */}
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-5">
         <EnterpriseKpiCard
-          label="Total Sellable Stock"
+          label={tr("inventory.allocKpiSellable")}
           value={formatNumber(totalStock)}
           subtext={`SKU: ${selectedSku || "—"}`}
           icon={<SlidersHorizontal className="h-4 w-4" />}
         />
         <EnterpriseKpiCard
-          label="Safety + Buffer Stock"
+          label={tr("inventory.allocKpiSafety")}
           value={formatNumber(safetyStock + bufferStock)}
           subtext={`Safety ${safetyStock} · Buffer ${bufferStock}`}
           icon={<ShieldCheck className="h-4 w-4" />}
           tone="amber"
         />
         <EnterpriseKpiCard
-          label="Allocatable Pool"
+          label={tr("inventory.allocKpiPool")}
           value={formatNumber(allocatablePool)}
           subtext="Siap dibagi ke channel"
           tone="emerald"
         />
         <EnterpriseKpiCard
-          label="Allocated to Channels"
+          label={tr("inventory.allocKpiAllocated")}
           value={formatNumber(computed.totalAllocated)}
           subtext="Dijamin ≤ Allocatable"
         />
         <EnterpriseKpiCard
-          label="Unallocated Reserve"
+          label={tr("inventory.allocKpiUnallocated")}
           value={formatNumber(computed.unallocated)}
           subtext="Cadangan realokasi dinamis"
           icon={<RefreshCw className="h-4 w-4" />}

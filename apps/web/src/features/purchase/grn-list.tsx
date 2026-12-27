@@ -21,12 +21,14 @@ import { useMemo } from "react";
 import { errorMessage } from "@/lib/api/client";
 import { useCan } from "@/lib/auth/session";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
+import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
 
 const sum = (g: GoodsReceiving, f: (l: GoodsReceiving["lines"][number]) => number) =>
   g.lines.reduce((s, l) => s + f(l), 0);
 
 export function GoodsReceivingListView() {
+  const { tr } = useLocale();
   const router = useRouter();
   const canWrite = useCan("inventory:write");
   const { activeStore, visibleStores, canViewAllStores, selectedStoreScope } = useSellerStores();
@@ -64,7 +66,7 @@ export function GoodsReceivingListView() {
   const columns: TableColumn<GoodsReceiving>[] = [
     {
       key: "grnNumber",
-      header: "No. GRN & PO",
+      header: tr("purchase.grnNoPo"),
       sortValue: (r) => r.createdAt,
       csvValue: (r) => `${r.grnNumber} / ${r.poNumber}`,
       render: (r) => (
@@ -76,7 +78,7 @@ export function GoodsReceivingListView() {
     },
     {
       key: "supplierName",
-      header: "Supplier & Lokasi",
+      header: tr("purchase.grnSupplierLoc"),
       sortValue: (r) => r.supplierName,
       csvValue: (r) => `${r.supplierName} (${r.warehouseCode} ${r.binLocation})`,
       render: (r) => (
@@ -91,7 +93,7 @@ export function GoodsReceivingListView() {
     },
     {
       key: "received",
-      header: "Datang",
+      header: tr("purchase.grnReceived"),
       align: "right",
       sortValue: (r) => sum(r, (l) => l.currentReceived),
       csvValue: (r) => sum(r, (l) => l.currentReceived),
@@ -99,7 +101,7 @@ export function GoodsReceivingListView() {
     },
     {
       key: "damagedRejected",
-      header: "Rusak / Ditolak",
+      header: tr("purchase.grnDamagedRejected"),
       align: "right",
       csvValue: (r) => `${sum(r, (l) => l.damagedQty)} / ${sum(r, (l) => l.rejectedQty)}`,
       render: (r) => {
@@ -114,7 +116,7 @@ export function GoodsReceivingListView() {
     },
     {
       key: "accepted",
-      header: "Diterima Baik",
+      header: tr("purchase.grnAccepted"),
       align: "right",
       sortValue: (r) => sum(r, (l) => l.acceptedQty),
       csvValue: (r) => sum(r, (l) => l.acceptedQty),
@@ -124,7 +126,7 @@ export function GoodsReceivingListView() {
     },
     {
       key: "outstanding",
-      header: "Sisa PO",
+      header: tr("purchase.grnOutstanding"),
       align: "right",
       csvValue: (r) => sum(r, (l) => l.outstandingQty),
       render: (r) => (
@@ -133,7 +135,7 @@ export function GoodsReceivingListView() {
     },
     {
       key: "status",
-      header: "Stok & Sinkronisasi",
+      header: tr("purchase.grnStockSync"),
       render: (r) => (
         <div>
           <EnterpriseStatusBadge status={r.status} />
@@ -146,9 +148,9 @@ export function GoodsReceivingListView() {
   return (
     <div className="space-y-5">
       <EnterprisePageHeader
-        category="PURCHASE MANAGEMENT · GOODS RECEIVING (GRN)"
-        title="Goods Receiving"
-        description="Penerimaan barang dari Purchase Order. Barang layak jual masuk ke stok lewat ledger dan otomatis dikirim ke marketplace; barang rusak dan ditolak dipisahkan dari stok jual."
+        category={tr("purchase.grnCategory")}
+        title={tr("purchase.grnTitle")}
+        description={tr("purchase.grnDesc")}
         actions={
           canWrite && (
             <Link
@@ -160,7 +162,7 @@ export function GoodsReceivingListView() {
               )}
             >
               <Plus className="h-4 w-4" />
-              <span>Terima Barang (GRN)</span>
+              <span>{tr("purchase.receiveGoodsBtn")}</span>
             </Link>
           )
         }
@@ -170,28 +172,28 @@ export function GoodsReceivingListView() {
 
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
         <EnterpriseKpiCard
-          label="PO Siap Diterima"
+          label={tr("purchase.grnPoReady")}
           value={formatNumber(receivable.length)}
           icon={<Truck className="h-4 w-4" />}
           tone="amber"
         />
         <EnterpriseKpiCard
-          label="Unit Diterima Baik"
+          label={tr("purchase.grnAcceptedUnits")}
           value={formatNumber(receivings.reduce((s, g) => s + sum(g, (l) => l.acceptedQty), 0))}
-          subtext="Masuk ke stok jual"
+          subtext={tr("purchase.grnIntoSellable")}
           tone="emerald"
           icon={<ShieldCheck className="h-4 w-4" />}
         />
         <EnterpriseKpiCard
-          label="Rusak / Ditolak"
+          label={tr("purchase.grnDamagedRejected")}
           value={formatNumber(receivings.reduce((s, g) => s + sum(g, (l) => l.damagedQty + l.rejectedQty), 0))}
-          subtext="Tidak masuk stok jual"
+          subtext={tr("purchase.grnNotSellable")}
           tone="red"
         />
         <EnterpriseKpiCard
-          label="GRN dengan Sinkronisasi"
+          label={tr("purchase.grnWithSync")}
           value={`${formatNumber(receivings.filter((g) => g.syncTriggered).length)} / ${formatNumber(receivings.length)}`}
-          subtext="Memicu update stok marketplace"
+          subtext={tr("purchase.grnTriggersSync")}
         />
       </div>
 
@@ -200,7 +202,7 @@ export function GoodsReceivingListView() {
         columns={columns}
         getRowId={(r) => r.id}
         isLoading={receivingsQuery.isLoading}
-        searchPlaceholder="Cari nomor GRN, nomor PO, supplier, atau SKU..."
+        searchPlaceholder={tr("purchase.grnSearchPlaceholder")}
         searchMatcher={(r, q) =>
           r.grnNumber.toLowerCase().includes(q) ||
           r.poNumber.toLowerCase().includes(q) ||

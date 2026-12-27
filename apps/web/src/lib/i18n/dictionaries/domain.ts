@@ -1,0 +1,46 @@
+import type { TranslationDict } from "../types";
+
+export const domainDict: TranslationDict = {
+  // Warehouse & Stock
+  warehouse: { id: "Gudang", en: "Warehouse" },
+  binLocation: { id: "Lokasi Bin", en: "Bin Location" },
+  destinationWarehouse: { id: "Gudang Tujuan", en: "Destination Warehouse" },
+  inboundGoods: { id: "Barang Masuk", en: "Inbound Goods" },
+  poReady: { id: "PO Siap Diterima", en: "POs Ready to Receive" },
+  postedGrns: { id: "GRN Diposting", en: "Posted GRNs" },
+  totalAccepted: { id: "Total Diterima Baik", en: "Total Accepted Units" },
+  totalRemainingPo: { id: "Total Sisa PO", en: "Total Remaining PO" },
+  orderQueue: { id: "Antrean Order", en: "Order Queue" },
+  pickingStage: { id: "Tahap Picking", en: "Picking Stage" },
+  packingStage: { id: "Tahap Packing", en: "Packing Stage" },
+  readyToShip: { id: "Siap Kirim", en: "Ready to Ship" },
+  receiveGoodsGrn: { id: "Terima Barang (GRN)", en: "Receive Goods (GRN)" },
+  totalTransfers: { id: "Total Transfers", en: "Total Transfers" },
+  totalMovedUnits: { id: "Total Unit Dipindah", en: "Total Units Transferred" },
+  registeredWarehouses: { id: "Gudang Terdaftar", en: "Registered Warehouses" },
+  activeWarehouses: { id: "Gudang Aktif", en: "Active Warehouses" },
+  totalCapacity: { id: "Total Kapasitas", en: "Total Capacity" },
+  warehouseStaff: { id: "Staf Gudang", en: "Warehouse Staff" },
+  networkAvailableStock: { id: "Stok Tersedia Jaringan", en: "Network Available Stock" },
+  registeredBins: { id: "Bin Terdaftar", en: "Registered Bins" },
+  pickingFaceBins: { id: "Bin Picking", en: "Picking Face Bins" },
+  quarantineBins: { id: "Bin Karantina", en: "Quarantine Bins" },
+  fullCapacityBins: { id: "Bin Penuh", en: "Full Capacity Bins" },
+  dualLedgerPosting: { id: "Posting Dual-Ledger", en: "Dual-Ledger Posting" },
+  // Intelligence & Demand
+  deadStockSkus: { id: "SKU Dead Stock", en: "Dead Stock SKUs" },
+  tiedUpCapital: { id: "Modal Tertahan", en: "Tied-Up Capital" },
+  valuedSkus: { id: "SKU Ternilai", en: "Valued SKUs" },
+  retailPotentialValue: { id: "Potensi Nilai Jual", en: "Retail Potential Value" },
+  damagedReserve: { id: "Cadangan Rusak / Hapus Buku", en: "Damaged / Write-Off Reserve" },
+  // Integrations
+  connectedAccounts: { id: "Akun Channel Terhubung", en: "Connected Channel Accounts" },
+  tokenSecurity: { id: "Keamanan Token", en: "Token Security" },
+  connection: { id: "Koneksi", en: "Connection" },
+  apiHealth: { id: "Kesehatan API", en: "API Health" },
+  oauthStatus: { id: "Status OAuth", en: "OAuth Status" },
+  // Insight Extra
+  slaAlerts: { id: "Peringatan SLA", en: "SLA Alerts" },
+  whLocFull: { id: "Lokasi Gudang & Bin (Zona / Rak / Bin)", en: "Warehouse Locations (Zone / Rack / Bin)" },
+  cogsLabel: { id: "Harga Pokok (HPP)", en: "Cost of Goods (HPP)" },
+};

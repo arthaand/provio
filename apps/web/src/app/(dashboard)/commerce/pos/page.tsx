@@ -22,6 +22,7 @@ import { api, errorMessage } from "@/lib/api/client";
 import { useSession } from "@/lib/auth/session";
 import { formatIDR } from "@/lib/enterprise/mock-data";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
+import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
 
 type StoreOption = {
@@ -95,6 +96,7 @@ const PAYMENT_METHODS = [
 ] as const;
 
 export default function MiniPosPage() {
+  const { tr } = useLocale();
   const me = useSession();
   const qc = useQueryClient();
   const { activeStore, selectedStoreScope } = useSellerStores();
@@ -279,9 +281,9 @@ export default function MiniPosPage() {
   return (
     <div className="space-y-4">
       <EnterprisePageHeader
-        category="PROVIO COMMERCE · MODE KASIR CEPAT (MINI POS)"
-        title="Mode Kasir Cepat (Mini POS)"
-        description="Transaksi penjualan langsung di toko fisik, WhatsApp, bazaar, maupun grosir: stok gudang terpotong otomatis, tersinkron ke marketplace, dan langsung tercatat di PROViO Finance."
+        category={tr("commerce.posCategory")}
+        title={tr("commerce.posTitle")}
+        description={tr("commerce.posDesc")}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Link
@@ -289,7 +291,7 @@ export default function MiniPosPage() {
               className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white px-3.5 text-[12.5px] font-semibold text-[#1E293B] hover:bg-[#F8FAFC]"
             >
               <Receipt className="h-4 w-4 text-[#EA580C]" />
-              <span>Riwayat &amp; Import CSV/Excel</span>
+              <span>{tr("commerce.posHistoryBtn")}</span>
             </Link>
           </div>
         }
@@ -304,14 +306,14 @@ export default function MiniPosPage() {
             </span>
           </div>
           <Link href="/commerce/offline-orders" className="text-[12px] font-bold underline">
-            Lihat Daftar Nota →
+            {tr("commerce.posViewReceipts")}
           </Link>
         </div>
       )}
 
       {checkoutMutation.isError && (
         <div className="rounded-2xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-[13px] font-medium text-[#B91C1C]">
-          Gagal menyimpan transaksi: {errorMessage(checkoutMutation.error)}
+          {tr("commerce.posSaveError")} {errorMessage(checkoutMutation.error)}
         </div>
       )}
 
@@ -323,7 +325,7 @@ export default function MiniPosPage() {
               <div>
                 <label className="mb-1 flex items-center gap-1.5 text-[11.5px] font-bold text-[#475569]">
                   <Store className="h-3.5 w-3.5 text-[#EA580C]" />
-                  <span>Store Penjualan</span>
+                  <span>{tr("commerce.posSalesStore")}</span>
                 </label>
                 <select
                   value={storeId}
@@ -340,7 +342,7 @@ export default function MiniPosPage() {
               <div>
                 <label className="mb-1 flex items-center gap-1.5 text-[11.5px] font-bold text-[#475569]">
                   <Warehouse className="h-3.5 w-3.5 text-[#0284C7]" />
-                  <span>Gudang Pengeluaran Stok</span>
+                  <span>{tr("commerce.posWarehouse")}</span>
                 </label>
                 <select
                   value={warehouseId}
@@ -363,7 +365,7 @@ export default function MiniPosPage() {
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Cari SKU, nama produk, atau variasi..."
+                  placeholder={tr("commerce.posSearchPlaceholder")}
                   className="h-9 w-full rounded-xl border border-[#DCE3EE] bg-[#F8FAFC] pr-3 pl-9 text-[12.5px] text-[#0F172A] focus:border-[#EA580C] focus:bg-white focus:outline-none"
                 />
               </div>
@@ -382,7 +384,7 @@ export default function MiniPosPage() {
                       : "bg-[#F1F5F9] text-[#475569] hover:bg-[#E2E8F0]",
                   )}
                 >
-                  {cat === "ALL" ? "Semua Kategori" : cat}
+                  {cat === "ALL" ? tr("commerce.allCategories") : cat}
                 </button>
               ))}
             </div>
@@ -392,9 +394,9 @@ export default function MiniPosPage() {
           <div className="rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-xs">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-[14px] font-bold text-[#0F172A]">
-                Katalog Produk ({formatNumber(filteredItems.length)} SKU)
+                {tr("commerce.posCatalogTitle", { count: formatNumber(filteredItems.length) })}
               </h2>
-              <span className="text-[11.5px] text-[#64748B]">Klik item untuk masuk keranjang</span>
+              <span className="text-[11.5px] text-[#64748B]">{tr("commerce.posClickToAdd")}</span>
             </div>
 
             <div className="grid max-h-[500px] grid-cols-1 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-2">
@@ -421,7 +423,7 @@ export default function MiniPosPage() {
                               : "bg-[#FEF2F2] text-[#DC2626]",
                           )}
                         >
-                          Stok: {formatNumber(it.available_qty)}
+                          {tr("commerce.posStock")}: {formatNumber(it.available_qty)}
                         </span>
                       </div>
                       <p className="mt-1 line-clamp-2 text-[12.5px] font-bold text-[#0F172A]">{it.product_name}</p>
@@ -432,13 +434,13 @@ export default function MiniPosPage() {
                     <div className="mt-2.5 flex items-center justify-between border-t border-[#EEF2F6] pt-2">
                       <div>
                         <p className="font-mono text-[13px] font-extrabold text-[#0F172A] tabular-nums">
-                          {it.selling_price > 0 ? formatIDR(it.selling_price) : "Set harga di nota"}
+                          {it.selling_price > 0 ? formatIDR(it.selling_price) : tr("commerce.posSetPrice")}
                         </p>
                         <p className="font-mono text-[10.5px] text-[#94A3B8]">HPP {formatIDR(it.cost_price)}</p>
                       </div>
                       <span className="inline-flex h-7 items-center gap-1 rounded-lg bg-[#EA580C] px-2 text-[11px] font-bold text-white">
                         <Plus className="h-3.5 w-3.5" />
-                        {inCart ? `${inCart.quantity}x` : "Tambah"}
+                        {inCart ? `${inCart.quantity}x` : tr("commerce.posAdd")}
                       </span>
                     </div>
                   </button>
@@ -450,21 +452,21 @@ export default function MiniPosPage() {
             <div className="mt-3 border-t border-[#F1F5F9] pt-3">
               <p className="mb-1.5 flex items-center gap-1.5 text-[11.5px] font-bold text-[#475569]">
                 <PackagePlus className="h-3.5 w-3.5 text-[#EA580C]" />
-                <span>Tambah Item Non-Katalog / Jasa Custom</span>
+                <span>{tr("commerce.posCustomItemTitle")}</span>
               </p>
               <div className="flex flex-wrap gap-2">
                 <input
                   type="text"
                   value={customName}
                   onChange={(e) => setCustomName(e.target.value)}
-                  placeholder="Nama barang / jasa..."
+                  placeholder={tr("commerce.posCustomNamePlaceholder")}
                   className="h-8 flex-1 rounded-lg border border-[#DCE3EE] px-2.5 text-[12px]"
                 />
                 <input
                   type="number"
                   value={customPrice}
                   onChange={(e) => setCustomPrice(e.target.value)}
-                  placeholder="Harga (Rp)"
+                  placeholder={tr("commerce.posCustomPricePlaceholder")}
                   className="h-8 w-36 rounded-lg border border-[#DCE3EE] px-2.5 font-mono text-[12px]"
                 />
                 <button
@@ -472,7 +474,7 @@ export default function MiniPosPage() {
                   onClick={addCustomItem}
                   className="h-8 rounded-lg border border-[#EA580C] px-3 text-[12px] font-bold text-[#EA580C] hover:bg-[#FFF7ED]"
                 >
-                  + Item Custom
+                  {tr("commerce.posAddCustomBtn")}
                 </button>
               </div>
             </div>
@@ -485,7 +487,7 @@ export default function MiniPosPage() {
             <div className="flex items-center justify-between border-b border-[#F1F5F9] pb-3">
               <div className="flex items-center gap-2">
                 <ShoppingCart className="h-4 w-4 text-[#EA580C]" />
-                <h2 className="text-[14.5px] font-bold text-[#0F172A]">Nota Kasir ({totals.units} unit)</h2>
+                <h2 className="text-[14.5px] font-bold text-[#0F172A]">{tr("commerce.posCartTitle", { count: totals.units })}</h2>
               </div>
               {cart.length > 0 && (
                 <button
@@ -493,7 +495,7 @@ export default function MiniPosPage() {
                   onClick={() => setCart([])}
                   className="text-[11.5px] font-semibold text-[#DC2626] hover:underline"
                 >
-                  Kosongkan
+                  {tr("commerce.posClearCart")}
                 </button>
               )}
             </div>
@@ -501,7 +503,7 @@ export default function MiniPosPage() {
             {/* Sub-Channel Pills */}
             <div>
               <label className="mb-1 block text-[11px] font-bold tracking-wide text-[#64748B] uppercase">
-                Kanal Transaksi Offline
+                {tr("commerce.posSubChannelLabel")}
               </label>
               <div className="grid grid-cols-2 gap-1.5">
                 {SUB_CHANNELS.map((sc) => (
@@ -530,7 +532,7 @@ export default function MiniPosPage() {
                   type="text"
                   value={customerName}
                   onChange={(e) => setCustomerName(e.target.value)}
-                  placeholder="Pelanggan (opsional)"
+                  placeholder={tr("commerce.posCustomerOptional")}
                   className="h-8 w-full rounded-lg border border-[#DCE3EE] pr-2 pl-7 text-[12px]"
                 />
               </div>
@@ -538,14 +540,14 @@ export default function MiniPosPage() {
                 type="text"
                 value={customerPhone}
                 onChange={(e) => setCustomerPhone(e.target.value)}
-                placeholder="No. WA / Telp"
+                placeholder={tr("commerce.posPhonePlaceholder")}
                 className="h-8 rounded-lg border border-[#DCE3EE] px-2.5 text-[12px]"
               />
               <input
                 type="text"
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
-                placeholder="Kota"
+                placeholder={tr("commerce.posCityPlaceholder")}
                 className="h-8 rounded-lg border border-[#DCE3EE] px-2.5 text-[12px]"
               />
             </div>
@@ -554,7 +556,7 @@ export default function MiniPosPage() {
             <div className="max-h-[260px] space-y-2 overflow-y-auto pr-1">
               {cart.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-[#CBD5E1] py-8 text-center text-[12.5px] text-[#64748B]">
-                  Belum ada produk di keranjang kasir.
+                  {tr("commerce.posEmptyCart")}
                 </div>
               ) : (
                 cart.map((ln, idx) => (
@@ -626,7 +628,7 @@ export default function MiniPosPage() {
             {/* Payment Method */}
             <div className="border-t border-[#F1F5F9] pt-3">
               <label className="mb-1.5 block text-[11px] font-bold tracking-wide text-[#64748B] uppercase">
-                Metode Pembayaran
+                {tr("commerce.posPaymentMethodLabel")}
               </label>
               <div className="flex flex-wrap gap-1.5">
                 {PAYMENT_METHODS.map((pm) => (
@@ -651,7 +653,7 @@ export default function MiniPosPage() {
 
               {paymentMethod === "TEMPO" && (
                 <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-[12px]">
-                  <span className="font-semibold text-[#92400E]">Jatuh Tempo Pelunasan:</span>
+                  <span className="font-semibold text-[#92400E]">{tr("commerce.posDueDateLabel")}</span>
                   <input
                     type="date"
                     value={dueDate}
@@ -665,7 +667,7 @@ export default function MiniPosPage() {
             {/* Discount, MDR & Stock Toggle */}
             <div className="grid grid-cols-2 gap-2 text-[12px]">
               <div>
-                <label className="mb-0.5 block text-[11px] font-semibold text-[#64748B]">Diskon Nota (Rp)</label>
+                <label className="mb-0.5 block text-[11px] font-semibold text-[#64748B]">{tr("commerce.posOrderDiscount")}</label>
                 <input
                   type="number"
                   min={0}
@@ -677,7 +679,7 @@ export default function MiniPosPage() {
               </div>
               <div>
                 <div className="mb-0.5 flex items-center justify-between">
-                  <label className="text-[11px] font-semibold text-[#64748B]">Biaya MDR / Admin</label>
+                  <label className="text-[11px] font-semibold text-[#64748B]">{tr("commerce.posMdrFee")}</label>
                   <button
                     type="button"
                     onClick={() => setAutoMdr((v) => !v)}
@@ -699,7 +701,7 @@ export default function MiniPosPage() {
             </div>
 
             <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#EEF2F6] bg-[#F8FAFC] px-3 py-2 text-[12px]">
-              <span className="font-semibold text-[#334155]">Potong Stok Gudang &amp; Push ke Marketplace</span>
+              <span className="font-semibold text-[#334155]">{tr("commerce.posDeductStockToggle")}</span>
               <input
                 type="checkbox"
                 checked={deductStock}
@@ -712,36 +714,36 @@ export default function MiniPosPage() {
               type="text"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Catatan transaksi / nomor referensi..."
+              placeholder={tr("commerce.posNotesPlaceholder")}
               className="h-8 w-full rounded-lg border border-[#DCE3EE] px-2.5 text-[12px]"
             />
 
             {/* Receipt Summary */}
             <div className="space-y-1.5 rounded-xl bg-[#0F172A] p-3.5 text-white">
               <div className="flex justify-between text-[12px] text-[#94A3B8]">
-                <span>Subtotal ({totals.units} unit)</span>
+                <span>{tr("commerce.posSubtotal", { count: totals.units })}</span>
                 <span className="font-mono tabular-nums">{formatIDR(totals.gross)}</span>
               </div>
               {totals.totalDisc > 0 && (
                 <div className="flex justify-between text-[12px] text-[#FCA5A5]">
-                  <span>Total Diskon</span>
+                  <span>{tr("commerce.posTotalDiscount")}</span>
                   <span className="font-mono tabular-nums">-{formatIDR(totals.totalDisc)}</span>
                 </div>
               )}
               {totals.effFee > 0 && (
                 <div className="flex justify-between text-[12px] text-[#FCD34D]">
-                  <span>Biaya MDR / Transaksi</span>
+                  <span>{tr("commerce.posMdrLine")}</span>
                   <span className="font-mono tabular-nums">-{formatIDR(totals.effFee)}</span>
                 </div>
               )}
               <div className="flex items-baseline justify-between border-t border-white/15 pt-2">
-                <span className="text-[13px] font-bold">Total Tagihan</span>
+                <span className="text-[13px] font-bold">{tr("commerce.posTotalDue")}</span>
                 <span className="font-mono text-[20px] font-extrabold text-[#34D399] tabular-nums">
                   {formatIDR(totals.buyerPaid)}
                 </span>
               </div>
               <div className="flex justify-between text-[11px] text-[#94A3B8]">
-                <span>Estimasi Laba Kotor (setelah HPP &amp; MDR)</span>
+                <span>{tr("commerce.posEstGrossProfit")}</span>
                 <span className="font-mono font-semibold text-white tabular-nums">
                   {formatIDR(totals.netProfitEst)}
                 </span>
@@ -757,10 +759,10 @@ export default function MiniPosPage() {
               <Calculator className="h-4 w-4" />
               <span>
                 {checkoutMutation.isPending
-                  ? "Menyimpan Transaksi..."
+                  ? tr("commerce.posSavingBtn")
                   : paymentMethod === "TEMPO"
-                    ? "Simpan Invoice Tempo (Piutang)"
-                    : "Selesaikan Pembayaran & Simpan Nota"}
+                    ? tr("commerce.posSaveTempoBtn")
+                    : tr("commerce.posCheckoutBtn")}
               </span>
             </button>
           </div>

@@ -21,9 +21,10 @@ import {
 import { ReplenishmentRequestsPanel } from "@/features/purchase/replenishment-requests-panel";
 import { formatIDR, formatIDRCompact } from "@/lib/enterprise/mock-data";
 import { usePurchaseStore } from "@/lib/enterprise/purchase-store";
+import { useLocale } from "@/lib/i18n";
 import { formatNumber } from "@/lib/utils/format";
 
-const WORKFLOW_STEPS = [
+const WORKFLOW_STEPS_ID = [
   "1. Buat PO",
   "2. Kirim PO (Incoming Stock)",
   "3. Supplier Kirim",
@@ -35,7 +36,21 @@ const WORKFLOW_STEPS = [
   "9. Auto-Sync Marketplace",
 ];
 
+const WORKFLOW_STEPS_EN = [
+  "1. Create PO",
+  "2. Send PO (Incoming Stock)",
+  "3. Supplier Ships",
+  "4. Record GRN",
+  "5. QC Validation",
+  "6. Confirm GRN",
+  "7. Post Ledger",
+  "8. Central Inventory Balance",
+  "9. Auto-Sync Marketplaces",
+];
+
 export default function PurchaseOverviewPage() {
+  const { locale, t } = useLocale();
+  const WORKFLOW_STEPS = locale === "en" ? WORKFLOW_STEPS_EN : WORKFLOW_STEPS_ID;
   const { suppliers, purchaseOrders, goodsReceivings } = usePurchaseStore();
 
   const activeOrders = purchaseOrders.filter((p) => p.status !== "CANCELLED");
@@ -81,9 +96,12 @@ export default function PurchaseOverviewPage() {
   return (
     <div className="space-y-5">
       <EnterprisePageHeader
-        category="PURCHASE MANAGEMENT · PROCUREMENT HUB"
-        title="Purchase Overview"
-        description="Kendali pengadaan barang dari supplier hingga penerimaan gudang (GRN) yang terintegrasi otomatis ke Central Inventory dan seluruh marketplace."
+        category={t("MANAJEMEN PEMBELIAN · PUSAT PENGADAAN", "PURCHASE MANAGEMENT · PROCUREMENT HUB")}
+        title={t("Ringkasan Pembelian", "Purchase Overview")}
+        description={t(
+          "Kendali pengadaan barang dari supplier hingga penerimaan gudang (GRN) yang terintegrasi otomatis ke Central Inventory dan seluruh marketplace.",
+          "Manage procurement from suppliers through goods receiving (GRN), automatically synced with Central Inventory and all marketplaces.",
+        )}
         actions={
           <>
             <Link
@@ -91,14 +109,14 @@ export default function PurchaseOverviewPage() {
               className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white px-3.5 text-[12.5px] font-semibold text-[#1E293B] hover:bg-[#F8FAFC]"
             >
               <Truck className="h-4 w-4 text-[#007AFF]" />
-              <span>Receive Goods (GRN)</span>
+              <span>{t("Terima Barang (GRN)", "Receive Goods (GRN)")}</span>
             </Link>
             <Link
               href="/purchase/orders"
               className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 text-[12.5px] font-semibold text-white hover:bg-[#0062CC]"
             >
               <PackagePlus className="h-4 w-4" />
-              <span>Create Purchase Order</span>
+              <span>{t("Buat Purchase Order", "Create Purchase Order")}</span>
             </Link>
           </>
         }
@@ -107,40 +125,40 @@ export default function PurchaseOverviewPage() {
       {/* ==================== 6 PURCHASE KPI CARDS ==================== */}
       <section className="grid grid-cols-2 gap-3.5 md:grid-cols-3 xl:grid-cols-6">
         <EnterpriseKpiCard
-          label="Total Purchase This Month"
+          label={t("Total Pembelian Bulan Ini", "Total Purchase This Month")}
           value={`${formatNumber(activeOrders.length)} PO`}
           icon={<ShoppingBag className="h-4 w-4" />}
         />
         <EnterpriseKpiCard
-          label="Total Purchase Value"
+          label={t("Total Nilai Pembelian", "Total Purchase Value")}
           value={formatIDRCompact(totalPurchaseValue)}
-          subtext="Termasuk pajak & ongkir"
+          subtext={t("Termasuk pajak & ongkir", "Including tax & shipping")}
           icon={<Coins className="h-4 w-4" />}
         />
         <EnterpriseKpiCard
-          label="Open Purchase Orders"
+          label={t("Purchase Order Terbuka", "Open Purchase Orders")}
           value={formatNumber(openPos.length)}
-          subtext="Draft s/d Partial"
+          subtext={t("Draft s/d Partial", "Draft to Partial")}
           icon={<ClipboardList className="h-4 w-4" />}
         />
         <EnterpriseKpiCard
-          label="Pending Receiving"
+          label={t("Menunggu Penerimaan", "Pending Receiving")}
           value={formatNumber(pendingReceiving.length)}
-          subtext="Tercatat sbg Incoming"
+          subtext={t("Tercatat sbg Incoming", "Recorded as Incoming")}
           icon={<Truck className="h-4 w-4" />}
           tone="amber"
         />
         <EnterpriseKpiCard
-          label="Completed POs"
+          label={t("PO Selesai", "Completed POs")}
           value={formatNumber(completedPos.length)}
-          subtext="100% masuk inventori"
+          subtext={t("100% masuk inventori", "100% in inventory")}
           icon={<CheckCircle2 className="h-4 w-4" />}
           tone="emerald"
         />
         <EnterpriseKpiCard
-          label="Total Suppliers"
+          label={t("Total Supplier", "Total Suppliers")}
           value={formatNumber(suppliers.length)}
-          subtext={`${suppliers.filter((s) => s.status === "ACTIVE").length} supplier aktif`}
+          subtext={`${suppliers.filter((s) => s.status === "ACTIVE").length} ${t("supplier aktif", "active suppliers")}`}
           icon={<Users className="h-4 w-4" />}
         />
       </section>
@@ -148,7 +166,10 @@ export default function PurchaseOverviewPage() {
       {/* End-to-End Integration Pipeline Banner */}
       <div className="rounded-2xl border border-[#CCE4FF] bg-[#F8FAFF] px-4 py-3">
         <p className="mb-2 text-[11px] font-bold tracking-wider text-[#004A99] uppercase">
-          End-to-End Central Inventory Integration Workflow
+          {t(
+            "Alur Integrasi Central Inventory End-to-End",
+            "End-to-End Central Inventory Integration Workflow",
+          )}
         </p>
         <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] font-semibold text-[#003D80]">
           {WORKFLOW_STEPS.map((step, i) => (
@@ -168,11 +189,18 @@ export default function PurchaseOverviewPage() {
         <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5 xl:col-span-7">
           <div className="mb-3 flex items-center justify-between">
             <div>
-              <h2 className="text-[15.5px] font-bold text-[#0B132B]">Purchase Value Trend</h2>
-              <p className="text-[12px] text-[#64748B]">Nilai pembelian bulanan ke seluruh supplier (Juta Rupiah)</p>
+              <h2 className="text-[15.5px] font-bold text-[#0B132B]">
+                {t("Tren Nilai Pembelian", "Purchase Value Trend")}
+              </h2>
+              <p className="text-[12px] text-[#64748B]">
+                {t(
+                  "Nilai pembelian bulanan ke seluruh supplier (Juta Rupiah)",
+                  "Monthly purchase value across all suppliers (Million IDR)",
+                )}
+              </p>
             </div>
             <Link href="/purchase/reports" className="text-[12px] font-semibold text-[#007AFF] hover:underline">
-              Laporan Lengkap →
+              {t("Laporan Lengkap →", "Full Report →")}
             </Link>
           </div>
           <div className="h-[220px] w-full">
@@ -192,7 +220,7 @@ export default function PurchaseOverviewPage() {
                   tick={{ fontSize: 12, fill: "#64748B" }}
                   tickFormatter={(v) => `Rp ${v}Jt`}
                 />
-                <Tooltip formatter={(v: number) => [`Rp ${v} Juta`, "Nilai Pembelian"]} />
+                <Tooltip formatter={(v: number) => [`Rp ${v} ${t("Juta", "M")}`, t("Nilai Pembelian", "Purchase Value")]} />
                 <Area
                   type="monotone"
                   dataKey="spendJt"
@@ -211,11 +239,15 @@ export default function PurchaseOverviewPage() {
           <div>
             <div className="mb-3 flex items-center justify-between">
               <div>
-                <h2 className="text-[15.5px] font-bold text-[#0B132B]">Top Suppliers</h2>
-                <p className="text-[12px] text-[#64748B]">Berdasarkan total nilai Purchase Order aktif</p>
+                <h2 className="text-[15.5px] font-bold text-[#0B132B]">
+                  {t("Supplier Teratas", "Top Suppliers")}
+                </h2>
+                <p className="text-[12px] text-[#64748B]">
+                  {t("Berdasarkan total nilai Purchase Order aktif", "Ranked by active Purchase Order value")}
+                </p>
               </div>
               <Link href="/purchase/suppliers" className="text-[12px] font-semibold text-[#007AFF] hover:underline">
-                Semua Supplier →
+                {t("Semua Supplier →", "All Suppliers →")}
               </Link>
             </div>
             <ul className="divide-y divide-[#F1F5F9] text-[13px]">
@@ -242,9 +274,11 @@ export default function PurchaseOverviewPage() {
         {/* Recent Purchase Orders */}
         <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5 xl:col-span-4">
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-[15px] font-bold text-[#0B132B]">Recent Purchase Orders</h2>
+            <h2 className="text-[15px] font-bold text-[#0B132B]">
+              {t("Purchase Order Terbaru", "Recent Purchase Orders")}
+            </h2>
             <Link href="/purchase/orders" className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#007AFF]">
-              <span>Kelola PO</span>
+              <span>{t("Kelola PO", "Manage POs")}</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>
@@ -269,9 +303,11 @@ export default function PurchaseOverviewPage() {
         {/* Recent Goods Receiving */}
         <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5 xl:col-span-4">
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-[15px] font-bold text-[#0B132B]">Recent Goods Receiving</h2>
+            <h2 className="text-[15px] font-bold text-[#0B132B]">
+              {t("Penerimaan Barang Terbaru", "Recent Goods Receiving")}
+            </h2>
             <Link href="/purchase/receiving" className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#007AFF]">
-              <span>Buka GRN</span>
+              <span>{t("Buka GRN", "Open GRNs")}</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>
@@ -288,9 +324,12 @@ export default function PurchaseOverviewPage() {
                     </p>
                   </div>
                   <div className="shrink-0 text-right">
-                    <p className="font-bold text-[#059669]">+{formatNumber(accepted)} layak jual</p>
+                    <p className="font-bold text-[#059669]">
+                      +{formatNumber(accepted)} {t("layak jual", "sellable")}
+                    </p>
                     <p className="text-[11px] text-[#64748B]">
-                      {damaged > 0 ? `${damaged} rusak/ditolak · ` : ""}Sync aktif
+                      {damaged > 0 ? `${damaged} ${t("rusak/ditolak", "damaged/rejected")} · ` : ""}
+                      {t("Sync aktif", "Sync active")}
                     </p>
                   </div>
                 </div>
@@ -302,7 +341,9 @@ export default function PurchaseOverviewPage() {
         {/* Outstanding Purchase Orders */}
         <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5 xl:col-span-4">
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-[15px] font-bold text-[#0B132B]">Outstanding Purchase Orders</h2>
+            <h2 className="text-[15px] font-bold text-[#0B132B]">
+              {t("PO Belum Diterima Penuh", "Outstanding Purchase Orders")}
+            </h2>
             <span className="rounded-md bg-[#CCE4FF] px-2 py-0.5 text-[11px] font-semibold text-[#0062CC]">
               Incoming Stock
             </span>
@@ -317,12 +358,14 @@ export default function PurchaseOverviewPage() {
                   </p>
                 </div>
                 <div className="shrink-0 text-right">
-                  <p className="font-extrabold text-[#B45309]">Sisa {formatNumber(po.outstandingUnits)} unit</p>
+                  <p className="font-extrabold text-[#B45309]">
+                    {t("Sisa", "Remaining")} {formatNumber(po.outstandingUnits)} {t("unit", "units")}
+                  </p>
                   <Link
                     href={`/purchase/receiving/new?po=${po.id}`}
                     className="text-[11.5px] font-semibold text-[#007AFF] hover:underline"
                   >
-                    Terima Barang →
+                    {t("Terima Barang →", "Receive Goods →")}
                   </Link>
                 </div>
               </div>

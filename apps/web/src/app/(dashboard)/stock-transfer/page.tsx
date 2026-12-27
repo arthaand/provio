@@ -15,6 +15,7 @@ import { useWarehouses } from "@/features/stock/queries";
 import { api, errorMessage } from "@/lib/api/client";
 import { useCan } from "@/lib/auth/session";
 import { usePurchaseStore } from "@/lib/enterprise/purchase-store";
+import { useLocale } from "@/lib/i18n";
 import { formatNumber } from "@/lib/utils/format";
 
 type ApiTransfer = {
@@ -31,6 +32,7 @@ type ApiTransfer = {
 };
 
 export default function StockTransferPage() {
+  const { tr } = useLocale();
   const qc = useQueryClient();
   const canWrite = useCan("inventory:write");
   const { centralInventory } = usePurchaseStore();
@@ -141,9 +143,9 @@ export default function StockTransferPage() {
   return (
     <div className="space-y-5">
       <EnterprisePageHeader
-        category="WAREHOUSE · INTER-WAREHOUSE LOGISTICS"
-        title="Stock Transfer"
-        description="Pindahkan stok antar-gudang secara atomik (STOCK_TRANSFER_OUT + STOCK_TRANSFER_IN) dan otomatis perbarui alokasi marketplace."
+        category={tr("inventory.trfCategory")}
+        title={tr("inventory.trfTitle")}
+        description={tr("inventory.trfDesc")}
         actions={
           canWrite ? (
             <button
@@ -181,14 +183,14 @@ export default function StockTransferPage() {
       )}
 
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
-        <EnterpriseKpiCard label="Total Transfers" value={formatNumber(rows.length)} icon={<ArrowLeftRight className="h-4 w-4" />} />
+        <EnterpriseKpiCard label={tr("inventory.trfKpiTotal")} value={formatNumber(rows.length)} icon={<ArrowLeftRight className="h-4 w-4" />} />
         <EnterpriseKpiCard
-          label="Total Unit Dipindah"
+          label={tr("inventory.trfKpiUnits")}
           value={formatNumber(rows.reduce((s, x) => s + x.quantity, 0))}
           tone="emerald"
         />
-        <EnterpriseKpiCard label="Gudang Terdaftar" value={formatNumber(warehouses.length)} />
-        <EnterpriseKpiCard label="Dual-Ledger Posting" value="OUT + IN Atomic" />
+        <EnterpriseKpiCard label={tr("inventory.trfKpiWarehouses")} value={formatNumber(warehouses.length)} />
+        <EnterpriseKpiCard label={tr("inventory.trfKpiDualLedger")} value="OUT + IN Atomic" />
       </div>
 
       <EnterpriseDataTable

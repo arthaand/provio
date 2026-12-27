@@ -13,6 +13,7 @@ import {
 } from "@/components/enterprise/enterprise-ui";
 import { api } from "@/lib/api/client";
 import { useCan } from "@/lib/auth/session";
+import { useLocale } from "@/lib/i18n";
 import { formatNumber } from "@/lib/utils/format";
 
 type ApiAuditLogRow = {
@@ -64,6 +65,7 @@ function formatWib(iso: string): string {
 }
 
 export function LogsView() {
+  const { tr } = useLocale();
   const canRead = useCan("logs:read");
   const [selected, setSelected] = useState<AuditLogRecord | null>(null);
 
@@ -175,9 +177,9 @@ export function LogsView() {
   return (
     <div className="space-y-5">
       <EnterprisePageHeader
-        category="REPORTS · COMPLIANCE & SECURITY TRAIL"
-        title="Complete Inventory Audit Logs"
-        description="Jejak audit real-time dari database untuk setiap perubahan stok, harga/HPP, persetujuan rekonsiliasi, pengaturan sinkronisasi, dan koneksi marketplace (tanpa menyimpan token/secret)."
+        category={tr("sync.logsCategory")}
+        title={tr("sync.logsTitle")}
+        description={tr("sync.logsDesc")}
         actions={
           <button
             type="button"
@@ -192,16 +194,16 @@ export function LogsView() {
 
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
         <EnterpriseKpiCard
-          label="Total Recorded Events"
+          label={tr("sync.logsKpiTotal")}
           value={formatNumber(totalCount)}
           subtext={`Menampilkan ${formatNumber(rows.length)} terbaru`}
           tone="emerald"
           icon={<ShieldCheck className="h-4 w-4" />}
         />
-        <EnterpriseKpiCard label="User Actions" value={formatNumber(userEvents)} subtext="Mutasi pengguna terautentikasi" />
-        <EnterpriseKpiCard label="System & Provider" value={formatNumber(systemEvents)} subtext="Otomasi & sinkronisasi kanal" />
+        <EnterpriseKpiCard label={tr("sync.logsKpiUser")} value={formatNumber(userEvents)} subtext="Mutasi pengguna terautentikasi" />
+        <EnterpriseKpiCard label={tr("sync.logsKpiSystem")} value={formatNumber(systemEvents)} subtext="Otomasi & sinkronisasi kanal" />
         <EnterpriseKpiCard
-          label="Denied / Error Events"
+          label={tr("sync.logsKpiErrors")}
           value={formatNumber(deniedOrFailed)}
           tone={deniedOrFailed > 0 ? "amber" : "emerald"}
           subtext="Percobaan ditolak / HTTP ≥ 400"
