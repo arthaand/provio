@@ -453,6 +453,7 @@ func NewRouter(d Deps) http.Handler {
 		mux.Handle("POST /api/v1/seller-stores", protectedAnyModule(salesMods, dom.PermIntegrationsWrite, ci.createSellerStore))
 		mux.Handle("GET /api/v1/integrations/channel-accounts", protectedAnyModule(salesMods, dom.PermIntegrationsRead, ci.listChannelAccounts))
 		mux.Handle("PUT /api/v1/integrations/channel-accounts/{accountId}", protectedAnyModule(salesMods, dom.PermIntegrationsWrite, ci.renameChannelAccount))
+		mux.Handle("POST /api/v1/integrations/channel-accounts/{accountId}/disconnect", protectedAnyModule(salesMods, dom.PermIntegrationsWrite, ci.disconnectShopeeAccount))
 		mux.Handle("GET /api/v1/integrations/shopee/config", protectedAnyModule(salesMods, dom.PermIntegrationsRead, ci.shopeeConfig))
 		mux.Handle("PUT /api/v1/integrations/shopee/config", protectedAnyModule(salesMods, dom.PermIntegrationsWrite, ci.saveShopeeConfig))
 		mux.Handle("POST /api/v1/integrations/shopee/verify", protectedAnyModule(salesMods, dom.PermIntegrationsRead, ci.verifyShopeeEnvironments))

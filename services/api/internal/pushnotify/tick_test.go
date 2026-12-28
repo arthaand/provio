@@ -38,7 +38,7 @@ func TestProfitTickOnPostgres(t *testing.T) {
 		t.Skip(err)
 	}
 	var storeA, storeB, nameA, nameB string
-	if err := pool.QueryRow(ctx, `SELECT a.id::text, b.id::text, a.store_name, b.store_name FROM sentrix.seller_stores a JOIN sentrix.seller_stores b
+	if err := pool.QueryRow(ctx, `SELECT a.id::text, b.id::text, a.store_name, b.store_name FROM commerce.seller_stores a JOIN commerce.seller_stores b
 		ON b.seller_id = a.seller_id AND b.id > a.id WHERE a.seller_id = $1 LIMIT 1`, merchant).Scan(&storeA, &storeB, &nameA, &nameB); err != nil {
 		t.Skip("needs two stores")
 	}

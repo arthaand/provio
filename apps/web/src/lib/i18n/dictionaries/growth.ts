@@ -204,8 +204,8 @@ export const growthDict: TranslationDict = {
     en: "Daily Trend: Ad Revenue, Ad Spend & Advertising Profit",
   },
   ovChartDesc: {
-    id: "Sumber: PROViO Insight (shopee_ads_campaign_daily) + Margin Kontribusi HPP Procure",
-    en: "Source: PROViO Insight (shopee_ads_campaign_daily) + Procure COGS Contribution Margin",
+    id: "Sumber: PROViO Insight (ads_campaign_daily) + Margin Kontribusi HPP Procure",
+    en: "Source: PROViO Insight (ads_campaign_daily) + Procure COGS Contribution Margin",
   },
   ovChartEmpty: {
     id: "Belum ada data harian iklan pada rentang ini.",

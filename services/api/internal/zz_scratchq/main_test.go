@@ -12,6 +12,9 @@ import (
 )
 
 func TestQ(t *testing.T) {
+	if os.Getenv("SENTRIX_DATABASE_URL") == "" {
+		t.Skip("SENTRIX_DATABASE_URL not set; skipping scratch DB query test")
+	}
 	ctx := context.Background()
 	pool, err := pgxpool.New(ctx, os.Getenv("SENTRIX_DATABASE_URL"))
 	if err != nil { t.Fatal(err) }

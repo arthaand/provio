@@ -14,14 +14,44 @@ import (
 	"sentrix/api/internal/insight/repository"
 )
 
-// Ad Cost: Shopee Ads (Iklan Shopee) spend and performance pulled from the
-// Shopee Open API (v2.ads) into the insight schema, per shop and per product
-// campaign, by day.
+// Ad Cost: Omnichannel Marketplace Ads spend and performance pulled into the
+// insight schema (insight.ads_*), per shop/channel_account_id and per product
+// campaign, by day and hour.
 
 const adsCostSchema = `
-CREATE TABLE IF NOT EXISTS insight.shopee_ads_daily (
+DO $$
+DECLARE
+    pair text[];
+    pairs text[][] := ARRAY[
+        ARRAY['shopee_ads_daily', 'ads_daily'],
+        ARRAY['shopee_ads_campaigns', 'ads_campaigns'],
+        ARRAY['shopee_ads_campaign_daily', 'ads_campaign_daily'],
+        ARRAY['shopee_ads_campaign_settings_daily', 'ads_campaign_settings_daily'],
+        ARRAY['shopee_ads_hourly', 'ads_hourly'],
+        ARRAY['shopee_ads_campaign_hourly', 'ads_campaign_hourly'],
+        ARRAY['shopee_ads_hourly_days', 'ads_hourly_days'],
+        ARRAY['shopee_ads_sync', 'ads_sync']
+    ];
+BEGIN
+    PERFORM pg_advisory_xact_lock(hashtextextended('schema:insight_ads', 0));
+
+    FOREACH pair SLICE 1 IN ARRAY pairs LOOP
+        IF to_regclass('insight.' || pair[1]) IS NOT NULL
+           AND to_regclass('insight.' || pair[2]) IS NULL THEN
+            EXECUTE format('ALTER TABLE insight.%I RENAME TO %I', pair[1], pair[2]);
+        END IF;
+    END LOOP;
+
+    IF to_regclass('insight.shopee_ads_campaign_daily_date_idx') IS NOT NULL
+       AND to_regclass('insight.ads_campaign_daily_date_idx') IS NULL THEN
+        ALTER INDEX insight.shopee_ads_campaign_daily_date_idx RENAME TO ads_campaign_daily_date_idx;
+    END IF;
+END $$;
+
+CREATE TABLE IF NOT EXISTS insight.ads_daily (
     merchant_id        uuid          NOT NULL,
     channel_account_id uuid          NOT NULL,
+    channel_code       varchar(40)   NOT NULL DEFAULT 'SHOPEE',
     date               date          NOT NULL,
     impressions        bigint        NOT NULL DEFAULT 0,
     clicks             bigint        NOT NULL DEFAULT 0,
@@ -35,9 +65,10 @@ CREATE TABLE IF NOT EXISTS insight.shopee_ads_daily (
     synced_at          timestamptz   NOT NULL DEFAULT now(),
     PRIMARY KEY (merchant_id, channel_account_id, date)
 );
-CREATE TABLE IF NOT EXISTS insight.shopee_ads_campaigns (
+CREATE TABLE IF NOT EXISTS insight.ads_campaigns (
     merchant_id        uuid          NOT NULL,
     channel_account_id uuid          NOT NULL,
+    channel_code       varchar(40)   NOT NULL DEFAULT 'SHOPEE',
     campaign_id        bigint        NOT NULL,
     ad_type            text,
     name               text,
@@ -50,13 +81,14 @@ CREATE TABLE IF NOT EXISTS insight.shopee_ads_campaigns (
     updated_at         timestamptz   NOT NULL DEFAULT now(),
     PRIMARY KEY (merchant_id, channel_account_id, campaign_id)
 );
-ALTER TABLE insight.shopee_ads_campaigns ADD COLUMN IF NOT EXISTS daily_budget numeric(16,2) NOT NULL DEFAULT 0;
-ALTER TABLE insight.shopee_ads_campaigns ADD COLUMN IF NOT EXISTS roas_target numeric(10,2) NOT NULL DEFAULT 0;
+ALTER TABLE insight.ads_campaigns ADD COLUMN IF NOT EXISTS daily_budget numeric(16,2) NOT NULL DEFAULT 0;
+ALTER TABLE insight.ads_campaigns ADD COLUMN IF NOT EXISTS roas_target numeric(10,2) NOT NULL DEFAULT 0;
 -- The ROAS target and budget each campaign had on a WIB day, kept from the day this
 -- table exists so Profit Optimization can tell which target gave the best profit.
-CREATE TABLE IF NOT EXISTS insight.shopee_ads_campaign_settings_daily (
+CREATE TABLE IF NOT EXISTS insight.ads_campaign_settings_daily (
     merchant_id        uuid          NOT NULL,
     channel_account_id uuid          NOT NULL,
+    channel_code       varchar(40)   NOT NULL DEFAULT 'SHOPEE',
     campaign_id        bigint        NOT NULL,
     date               date          NOT NULL,
     roas_target        numeric(10,2) NOT NULL DEFAULT 0,
@@ -64,14 +96,15 @@ CREATE TABLE IF NOT EXISTS insight.shopee_ads_campaign_settings_daily (
     PRIMARY KEY (merchant_id, channel_account_id, campaign_id, date)
 );
 -- Today's settings of the campaigns already known.
-INSERT INTO insight.shopee_ads_campaign_settings_daily (merchant_id, channel_account_id, campaign_id, date, roas_target, daily_budget)
+INSERT INTO insight.ads_campaign_settings_daily (merchant_id, channel_account_id, campaign_id, date, roas_target, daily_budget)
 SELECT merchant_id, channel_account_id, campaign_id, (now() AT TIME ZONE 'Asia/Jakarta')::date, roas_target, daily_budget
-FROM insight.shopee_ads_campaigns WHERE settings_synced
+FROM insight.ads_campaigns WHERE settings_synced
 ON CONFLICT DO NOTHING;
-ALTER TABLE insight.shopee_ads_campaigns ADD COLUMN IF NOT EXISTS settings_synced boolean NOT NULL DEFAULT false;
-CREATE TABLE IF NOT EXISTS insight.shopee_ads_campaign_daily (
+ALTER TABLE insight.ads_campaigns ADD COLUMN IF NOT EXISTS settings_synced boolean NOT NULL DEFAULT false;
+CREATE TABLE IF NOT EXISTS insight.ads_campaign_daily (
     merchant_id        uuid          NOT NULL,
     channel_account_id uuid          NOT NULL,
+    channel_code       varchar(40)   NOT NULL DEFAULT 'SHOPEE',
     campaign_id        bigint        NOT NULL,
     date               date          NOT NULL,
     impressions        bigint        NOT NULL DEFAULT 0,
@@ -82,12 +115,13 @@ CREATE TABLE IF NOT EXISTS insight.shopee_ads_campaign_daily (
     broad_gmv          numeric(16,2) NOT NULL DEFAULT 0,
     PRIMARY KEY (merchant_id, channel_account_id, campaign_id, date)
 );
-CREATE INDEX IF NOT EXISTS shopee_ads_campaign_daily_date_idx ON insight.shopee_ads_campaign_daily (merchant_id, date);
+CREATE INDEX IF NOT EXISTS ads_campaign_daily_date_idx ON insight.ads_campaign_daily (merchant_id, date);
 -- Performance per hour of the day (WIB), for conversion by hour. A day is listed
--- in shopee_ads_hourly_days once pulled, also when it had no clicks.
-CREATE TABLE IF NOT EXISTS insight.shopee_ads_hourly (
+-- in ads_hourly_days once pulled, also when it had no clicks.
+CREATE TABLE IF NOT EXISTS insight.ads_hourly (
     merchant_id        uuid          NOT NULL,
     channel_account_id uuid          NOT NULL,
+    channel_code       varchar(40)   NOT NULL DEFAULT 'SHOPEE',
     date               date          NOT NULL,
     hour               smallint      NOT NULL CHECK (hour BETWEEN 0 AND 23),
     impressions        bigint        NOT NULL DEFAULT 0,
@@ -97,9 +131,10 @@ CREATE TABLE IF NOT EXISTS insight.shopee_ads_hourly (
     broad_gmv          numeric(16,2) NOT NULL DEFAULT 0,
     PRIMARY KEY (merchant_id, channel_account_id, date, hour)
 );
-CREATE TABLE IF NOT EXISTS insight.shopee_ads_campaign_hourly (
+CREATE TABLE IF NOT EXISTS insight.ads_campaign_hourly (
     merchant_id        uuid          NOT NULL,
     channel_account_id uuid          NOT NULL,
+    channel_code       varchar(40)   NOT NULL DEFAULT 'SHOPEE',
     campaign_id        bigint        NOT NULL,
     date               date          NOT NULL,
     hour               smallint      NOT NULL CHECK (hour BETWEEN 0 AND 23),
@@ -110,16 +145,18 @@ CREATE TABLE IF NOT EXISTS insight.shopee_ads_campaign_hourly (
     broad_gmv          numeric(16,2) NOT NULL DEFAULT 0,
     PRIMARY KEY (merchant_id, channel_account_id, date, campaign_id, hour)
 );
-CREATE TABLE IF NOT EXISTS insight.shopee_ads_hourly_days (
+CREATE TABLE IF NOT EXISTS insight.ads_hourly_days (
     merchant_id        uuid        NOT NULL,
     channel_account_id uuid        NOT NULL,
+    channel_code       varchar(40) NOT NULL DEFAULT 'SHOPEE',
     date               date        NOT NULL,
     synced_at          timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (merchant_id, channel_account_id, date)
 );
-CREATE TABLE IF NOT EXISTS insight.shopee_ads_sync (
+CREATE TABLE IF NOT EXISTS insight.ads_sync (
     merchant_id        uuid        NOT NULL,
     channel_account_id uuid        NOT NULL,
+    channel_code       varchar(40) NOT NULL DEFAULT 'SHOPEE',
     shop_name          text        NOT NULL DEFAULT '',
     balance            numeric(16,2),
     period_from        date,
@@ -130,7 +167,30 @@ CREATE TABLE IF NOT EXISTS insight.shopee_ads_sync (
     PRIMARY KEY (merchant_id, channel_account_id)
 );
 
--- The uploaded Shopee Ads CSV report (insight.ads_performance) is replaced by
+DO $$
+DECLARE
+    tbl text;
+BEGIN
+    FOREACH tbl IN ARRAY ARRAY[
+        'ads_daily',
+        'ads_campaigns',
+        'ads_campaign_daily',
+        'ads_campaign_settings_daily',
+        'ads_hourly',
+        'ads_campaign_hourly',
+        'ads_hourly_days',
+        'ads_sync'
+    ] LOOP
+        IF NOT EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'insight' AND table_name = tbl AND column_name = 'channel_code'
+        ) THEN
+            EXECUTE format('ALTER TABLE insight.%I ADD COLUMN channel_code varchar(40) NOT NULL DEFAULT ''SHOPEE''', tbl);
+        END IF;
+    END LOOP;
+END $$;
+
+-- The uploaded Ads CSV report (insight.ads_performance) is replaced by
 -- the same columns over the Open API campaign data, so ProfitOS, RiskGuard,
 -- SalesPro and the dashboard read the synced ads. One row per product campaign.
 -- insight.ads_performance_between(from, to) sums the given days (ProfitOS
@@ -143,70 +203,66 @@ BEGIN
                WHERE table_schema = 'insight' AND table_name = 'ads_performance' AND table_type = 'BASE TABLE') THEN
         DROP TABLE insight.ads_performance;
     END IF;
-    IF NOT EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-                   WHERE n.nspname = 'insight' AND p.proname = 'ads_performance_between') THEN
-        DROP VIEW IF EXISTS insight.ads_performance;
-        CREATE FUNCTION insight.ads_performance_between(p_from date, p_to date)
-        RETURNS TABLE (
-            id bigint, merchant_id uuid, urutan int4, nama_iklan text, status varchar, kode_produk varchar,
-            mode_bidding text, penempatan_iklan text, tanggal_mulai timestamp, tanggal_selesai varchar,
-            dilihat bigint, jumlah_klik bigint, persentase_klik numeric, konversi int4, konversi_langsung int4,
-            tingkat_konversi numeric, tingkat_konversi_langsung numeric, biaya_per_konversi numeric,
-            biaya_per_konversi_langsung numeric, produk_terjual int4, terjual_langsung int4,
-            omzet_penjualan numeric, penjualan_langsung numeric, biaya numeric, efektivitas_iklan numeric,
-            efektivitas_langsung numeric, acos numeric, acos_langsung numeric, voucher_amount numeric,
-            vouchered_sales numeric, created_at timestamp)
-        LANGUAGE sql STABLE AS $f$
-        WITH agg AS (
-            SELECT d.merchant_id, d.channel_account_id, d.campaign_id,
-                   MIN(d.date) AS first_date, MAX(d.date) AS last_date,
-                   SUM(d.impressions)::bigint AS views, SUM(d.clicks)::bigint AS clicks,
-                   SUM(d.broad_orders)::int AS orders, SUM(d.broad_items_sold)::int AS items,
-                   SUM(d.broad_gmv)::numeric(20,2) AS gmv, SUM(d.expense)::numeric(20,2) AS spend
-            FROM insight.shopee_ads_campaign_daily d
-            WHERE d.date >= p_from AND d.date <= p_to
-            GROUP BY d.merchant_id, d.channel_account_id, d.campaign_id
-            HAVING SUM(d.expense) > 0 OR SUM(d.broad_gmv) > 0
-        )
-        SELECT a.campaign_id,
-               a.merchant_id,
-               (ROW_NUMBER() OVER (PARTITION BY a.merchant_id ORDER BY a.spend DESC))::int4,
-               COALESCE(NULLIF(c.name, ''), 'Kampanye ' || a.campaign_id),
-               c.status::varchar,
-               (c.item_ids[1])::text::varchar,
-               c.ad_type,
-               c.placement,
-               a.first_date::timestamp,
-               a.last_date::text::varchar,
-               a.views,
-               a.clicks,
-               ROUND(a.clicks * 100.0 / NULLIF(a.views, 0), 4),
-               a.orders,
-               a.orders,
-               ROUND(a.orders * 100.0 / NULLIF(a.clicks, 0), 4),
-               ROUND(a.orders * 100.0 / NULLIF(a.clicks, 0), 4),
-               ROUND(a.spend / NULLIF(a.orders, 0), 4),
-               ROUND(a.spend / NULLIF(a.orders, 0), 4),
-               a.items,
-               a.items,
-               a.gmv,
-               a.gmv,
-               a.spend,
-               ROUND(a.gmv / NULLIF(a.spend, 0), 4),
-               ROUND(a.gmv / NULLIF(a.spend, 0), 4),
-               ROUND(a.spend * 100.0 / NULLIF(a.gmv, 0), 4),
-               ROUND(a.spend * 100.0 / NULLIF(a.gmv, 0), 4),
-               NULL::numeric,
-               NULL::numeric,
-               c.updated_at::timestamp
-        FROM agg a
-        LEFT JOIN insight.shopee_ads_campaigns c
-               ON c.merchant_id = a.merchant_id AND c.channel_account_id = a.channel_account_id
-              AND c.campaign_id = a.campaign_id
-        $f$;
-        CREATE VIEW insight.ads_performance AS
-        SELECT * FROM insight.ads_performance_between('-infinity'::date, 'infinity'::date);
-    END IF;
+    CREATE OR REPLACE FUNCTION insight.ads_performance_between(p_from date, p_to date)
+    RETURNS TABLE (
+        id bigint, merchant_id uuid, urutan int4, nama_iklan text, status varchar, kode_produk varchar,
+        mode_bidding text, penempatan_iklan text, tanggal_mulai timestamp, tanggal_selesai varchar,
+        dilihat bigint, jumlah_klik bigint, persentase_klik numeric, konversi int4, konversi_langsung int4,
+        tingkat_konversi numeric, tingkat_konversi_langsung numeric, biaya_per_konversi numeric,
+        biaya_per_konversi_langsung numeric, produk_terjual int4, terjual_langsung int4,
+        omzet_penjualan numeric, penjualan_langsung numeric, biaya numeric, efektivitas_iklan numeric,
+        efektivitas_langsung numeric, acos numeric, acos_langsung numeric, voucher_amount numeric,
+        vouchered_sales numeric, created_at timestamp)
+    LANGUAGE sql STABLE AS $f$
+    WITH agg AS (
+        SELECT d.merchant_id, d.channel_account_id, d.campaign_id,
+               MIN(d.date) AS first_date, MAX(d.date) AS last_date,
+               SUM(d.impressions)::bigint AS views, SUM(d.clicks)::bigint AS clicks,
+               SUM(d.broad_orders)::int AS orders, SUM(d.broad_items_sold)::int AS items,
+               SUM(d.broad_gmv)::numeric(20,2) AS gmv, SUM(d.expense)::numeric(20,2) AS spend
+        FROM insight.ads_campaign_daily d
+        WHERE d.date >= p_from AND d.date <= p_to
+        GROUP BY d.merchant_id, d.channel_account_id, d.campaign_id
+        HAVING SUM(d.expense) > 0 OR SUM(d.broad_gmv) > 0
+    )
+    SELECT a.campaign_id,
+           a.merchant_id,
+           (ROW_NUMBER() OVER (PARTITION BY a.merchant_id ORDER BY a.spend DESC))::int4,
+           COALESCE(NULLIF(c.name, ''), 'Kampanye ' || a.campaign_id),
+           c.status::varchar,
+           (c.item_ids[1])::text::varchar,
+           c.ad_type,
+           c.placement,
+           a.first_date::timestamp,
+           a.last_date::text::varchar,
+           a.views,
+           a.clicks,
+           ROUND(a.clicks * 100.0 / NULLIF(a.views, 0), 4),
+           a.orders,
+           a.orders,
+           ROUND(a.orders * 100.0 / NULLIF(a.clicks, 0), 4),
+           ROUND(a.orders * 100.0 / NULLIF(a.clicks, 0), 4),
+           ROUND(a.spend / NULLIF(a.orders, 0), 4),
+           ROUND(a.spend / NULLIF(a.orders, 0), 4),
+           a.items,
+           a.items,
+           a.gmv,
+           a.gmv,
+           a.spend,
+           ROUND(a.gmv / NULLIF(a.spend, 0), 4),
+           ROUND(a.gmv / NULLIF(a.spend, 0), 4),
+           ROUND(a.spend * 100.0 / NULLIF(a.gmv, 0), 4),
+           ROUND(a.spend * 100.0 / NULLIF(a.gmv, 0), 4),
+           NULL::numeric,
+           NULL::numeric,
+           c.updated_at::timestamp
+    FROM agg a
+    LEFT JOIN insight.ads_campaigns c
+           ON c.merchant_id = a.merchant_id AND c.channel_account_id = a.channel_account_id
+          AND c.campaign_id = a.campaign_id
+    $f$;
+    CREATE OR REPLACE VIEW insight.ads_performance AS
+    SELECT * FROM insight.ads_performance_between('-infinity'::date, 'infinity'::date);
 END $$;`
 
 // EnsureAdsCostSchema creates the Ad Cost tables (idempotent, no ALTER).
@@ -261,7 +317,7 @@ func (m *Module) SyncShopeeAds(ctx context.Context, merchantID string, days int)
 			if sh.Error == "" || strings.HasPrefix(sh.Error, "campaign detail:") {
 				for _, d := range sh.Daily {
 					if _, err := tx.Exec(ctx, `
-						INSERT INTO insight.shopee_ads_daily
+						INSERT INTO insight.ads_daily
 						    (merchant_id, channel_account_id, date, impressions, clicks, expense, broad_orders, direct_orders,
 						     broad_items_sold, direct_items_sold, broad_gmv, direct_gmv, synced_at)
 						VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, now())
@@ -282,25 +338,25 @@ func (m *Module) SyncShopeeAds(ctx context.Context, merchantID string, days int)
 						items = []int64{}
 					}
 					if _, err := tx.Exec(ctx, `
-						INSERT INTO insight.shopee_ads_campaigns
+						INSERT INTO insight.ads_campaigns
 						    (merchant_id, channel_account_id, campaign_id, ad_type, name, status, placement, daily_budget, roas_target, settings_synced, item_ids, updated_at)
 						VALUES ($1, $2, $3, NULLIF($4, ''), NULLIF($5, ''), NULLIF($6, ''), NULLIF($7, ''), $8, $9, true, $10, now())
 						ON CONFLICT (merchant_id, channel_account_id, campaign_id) DO UPDATE SET
-						    ad_type = COALESCE(EXCLUDED.ad_type, insight.shopee_ads_campaigns.ad_type),
-						    name = COALESCE(EXCLUDED.name, insight.shopee_ads_campaigns.name),
-						    status = COALESCE(EXCLUDED.status, insight.shopee_ads_campaigns.status),
-						    placement = COALESCE(EXCLUDED.placement, insight.shopee_ads_campaigns.placement),
+						    ad_type = COALESCE(EXCLUDED.ad_type, insight.ads_campaigns.ad_type),
+						    name = COALESCE(EXCLUDED.name, insight.ads_campaigns.name),
+						    status = COALESCE(EXCLUDED.status, insight.ads_campaigns.status),
+						    placement = COALESCE(EXCLUDED.placement, insight.ads_campaigns.placement),
 						    daily_budget = EXCLUDED.daily_budget,
 						    roas_target = EXCLUDED.roas_target,
 						    settings_synced = true,
 						    item_ids = CASE WHEN cardinality(EXCLUDED.item_ids) > 0 THEN EXCLUDED.item_ids
-						                    ELSE insight.shopee_ads_campaigns.item_ids END,
+						                    ELSE insight.ads_campaigns.item_ids END,
 						    updated_at = now()`,
 						merchantID, sh.ChannelAccountID, c.CampaignID, c.AdType, c.Name, c.Status, c.Placement, c.DailyBudget, c.RoasTarget, items); err != nil {
 						return fmt.Errorf("save campaign: %w", err)
 					}
 					if _, err := tx.Exec(ctx, `
-						INSERT INTO insight.shopee_ads_campaign_settings_daily (merchant_id, channel_account_id, campaign_id, date, roas_target, daily_budget)
+						INSERT INTO insight.ads_campaign_settings_daily (merchant_id, channel_account_id, campaign_id, date, roas_target, daily_budget)
 						VALUES ($1, $2, $3, (now() AT TIME ZONE 'Asia/Jakarta')::date, $4, $5)
 						ON CONFLICT (merchant_id, channel_account_id, campaign_id, date) DO UPDATE SET
 						    roas_target = EXCLUDED.roas_target, daily_budget = EXCLUDED.daily_budget`,
@@ -309,7 +365,7 @@ func (m *Module) SyncShopeeAds(ctx context.Context, merchantID string, days int)
 					}
 					for _, d := range c.Daily {
 						if _, err := tx.Exec(ctx, `
-							INSERT INTO insight.shopee_ads_campaign_daily
+							INSERT INTO insight.ads_campaign_daily
 							    (merchant_id, channel_account_id, campaign_id, date, impressions, clicks, expense,
 							     broad_orders, broad_items_sold, broad_gmv)
 							VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
@@ -326,11 +382,11 @@ func (m *Module) SyncShopeeAds(ctx context.Context, merchantID string, days int)
 				res.Campaigns += len(sh.Campaigns)
 			}
 			if _, err := tx.Exec(ctx, `
-				INSERT INTO insight.shopee_ads_sync
+				INSERT INTO insight.ads_sync
 				    (merchant_id, channel_account_id, shop_name, balance, period_from, period_to, last_synced_at, last_error, permission_denied)
 				VALUES ($1, $2, $3, $4, $5, $6, now(), NULLIF($7, ''), $8)
 				ON CONFLICT (merchant_id, channel_account_id) DO UPDATE SET
-				    shop_name = EXCLUDED.shop_name, balance = COALESCE(EXCLUDED.balance, insight.shopee_ads_sync.balance),
+				    shop_name = EXCLUDED.shop_name, balance = COALESCE(EXCLUDED.balance, insight.ads_sync.balance),
 				    period_from = EXCLUDED.period_from, period_to = EXCLUDED.period_to, last_synced_at = now(),
 				    last_error = EXCLUDED.last_error, permission_denied = EXCLUDED.permission_denied`,
 				merchantID, sh.ChannelAccountID, sh.ShopName, sh.Balance, from, to, sh.Error, sh.PermissionDenied); err != nil {
@@ -366,8 +422,8 @@ func (m *Module) RunAdsSyncAll(ctx context.Context, logger *slog.Logger) {
 		// items sold being read (orders without items) and need a re-pull.
 		var backfill bool
 		_ = m.pool.QueryRow(ctx, `
-			SELECT NOT EXISTS (SELECT 1 FROM insight.shopee_ads_daily WHERE merchant_id = $1)
-			    OR EXISTS (SELECT 1 FROM insight.shopee_ads_campaign_daily
+			SELECT NOT EXISTS (SELECT 1 FROM insight.ads_daily WHERE merchant_id = $1)
+			    OR EXISTS (SELECT 1 FROM insight.ads_campaign_daily
 			               WHERE merchant_id = $1 AND broad_orders > 0 AND broad_items_sold = 0)`, id).Scan(&backfill)
 		if backfill {
 			days = 90
@@ -472,7 +528,7 @@ func (m *Module) adsTotals(ctx context.Context, merchantID string, from, to time
 		SELECT COALESCE(SUM(expense), 0)::float8, COALESCE(SUM(broad_gmv), 0)::float8, COALESCE(SUM(direct_gmv), 0)::float8,
 		       COALESCE(SUM(broad_orders), 0)::bigint, COALESCE(SUM(broad_items_sold), 0)::bigint,
 		       COALESCE(SUM(impressions), 0)::bigint, COALESCE(SUM(clicks), 0)::bigint
-		FROM insight.shopee_ads_daily
+		FROM insight.ads_daily
 		WHERE merchant_id = $1 AND date BETWEEN $2 AND $3`+repository.StoreAccountsFilter(ctx, "channel_account_id")+``, merchantID, from, to).
 		Scan(&t.Spend, &t.GMV, &t.DirectGMV, &t.Orders, &t.ItemsSold, &t.Impressions, &t.Clicks)
 	if err != nil {
@@ -513,7 +569,7 @@ func (m *Module) AdCost(ctx context.Context, merchantID string, from, to time.Ti
 		SELECT d::date::text, COALESCE(SUM(a.expense), 0)::float8, COALESCE(SUM(a.broad_gmv), 0)::float8,
 		       COALESCE(SUM(a.broad_orders), 0)::bigint, COALESCE(SUM(a.clicks), 0)::bigint, COALESCE(SUM(a.impressions), 0)::bigint
 		FROM generate_series($2::date, $3::date, interval '1 day') d
-		LEFT JOIN insight.shopee_ads_daily a ON a.merchant_id = $1 AND a.date = d::date`+repository.StoreAccountsFilter(ctx, "a.channel_account_id")+`
+		LEFT JOIN insight.ads_daily a ON a.merchant_id = $1 AND a.date = d::date`+repository.StoreAccountsFilter(ctx, "a.channel_account_id")+`
 		GROUP BY d ORDER BY d`, merchantID, from, to)
 	if err != nil {
 		return rep, fmt.Errorf("ad cost daily: %w", err)
@@ -531,10 +587,10 @@ func (m *Module) AdCost(ctx context.Context, merchantID string, from, to time.Ti
 		SELECT cd.campaign_id, COALESCE(c.name, ''), COALESCE(c.ad_type, ''), COALESCE(c.placement, ''), COALESCE(c.status, ''),
 		       SUM(cd.expense)::float8, SUM(cd.broad_gmv)::float8, SUM(cd.broad_orders)::bigint,
 		       SUM(cd.clicks)::bigint, SUM(cd.impressions)::bigint, COALESCE(s.shop_name, '')
-		FROM insight.shopee_ads_campaign_daily cd
-		LEFT JOIN insight.shopee_ads_campaigns c
+		FROM insight.ads_campaign_daily cd
+		LEFT JOIN insight.ads_campaigns c
 		       ON c.merchant_id = cd.merchant_id AND c.channel_account_id = cd.channel_account_id AND c.campaign_id = cd.campaign_id
-		LEFT JOIN insight.shopee_ads_sync s ON s.merchant_id = cd.merchant_id AND s.channel_account_id = cd.channel_account_id
+		LEFT JOIN insight.ads_sync s ON s.merchant_id = cd.merchant_id AND s.channel_account_id = cd.channel_account_id
 		WHERE cd.merchant_id = $1 AND cd.date BETWEEN $2 AND $3`+repository.StoreAccountsFilter(ctx, "cd.channel_account_id")+`
 		GROUP BY cd.campaign_id, c.name, c.ad_type, c.placement, c.status, s.shop_name
 		HAVING SUM(cd.expense) > 0 OR SUM(cd.broad_gmv) > 0
@@ -555,7 +611,7 @@ func (m *Module) AdCost(ctx context.Context, merchantID string, from, to time.Ti
 	}
 
 	if err := m.pool.QueryRow(ctx, `
-		SELECT COALESCE(SUM(expense), 0)::float8 FROM insight.shopee_ads_campaign_daily
+		SELECT COALESCE(SUM(expense), 0)::float8 FROM insight.ads_campaign_daily
 		WHERE merchant_id = $1 AND date BETWEEN $2 AND $3`+repository.StoreAccountsFilter(ctx, "channel_account_id")+``, merchantID, from, to).Scan(&rep.CampaignSpend); err != nil {
 		return rep, err
 	}
@@ -563,7 +619,7 @@ func (m *Module) AdCost(ctx context.Context, merchantID string, from, to time.Ti
 
 	rows, err = m.pool.Query(ctx, `
 		SELECT channel_account_id::text, shop_name, balance::float8, last_synced_at, COALESCE(last_error, ''), permission_denied
-		FROM insight.shopee_ads_sync WHERE merchant_id = $1`+repository.StoreAccountsFilter(ctx, "channel_account_id")+` ORDER BY shop_name`, merchantID)
+		FROM insight.ads_sync WHERE merchant_id = $1`+repository.StoreAccountsFilter(ctx, "channel_account_id")+` ORDER BY shop_name`, merchantID)
 	if err != nil {
 		return rep, err
 	}

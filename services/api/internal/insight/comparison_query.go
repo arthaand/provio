@@ -270,7 +270,7 @@ func (m *Module) queryOnePeriod(
 	} else if hasSubFilter {
 		_ = m.pool.QueryRow(ctx, `
 			SELECT COALESCE(SUM(o.buyer_paid_amount), 0)::float8
-			FROM sentrix.orders o
+			FROM commerce.orders o
 			WHERE o.merchant_id = $1
 			  AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
 			  AND o.order_date >= $2 AND o.order_date < $3
@@ -297,9 +297,9 @@ func (m *Module) queryOnePeriod(
 				(o.order_status = 'TO_RETURN' AND COALESCE(mfd.refund_amount, 0) = 0) AS returning,
 				(o.order_status = 'COMPLETED' OR COALESCE(mfd.verification_status, '') = 'CONFIRMED') AS is_recognized,
 				(COALESCE(mfd.verification_status, '') = 'CONFIRMED') AS fee_confirmed
-			FROM sentrix.orders o
-			JOIN sentrix.sales_channels sc ON sc.id = o.sales_channel_id
-			LEFT JOIN sentrix.marketplace_fee_details mfd ON mfd.order_id = o.id AND mfd.merchant_id = o.merchant_id
+			FROM commerce.orders o
+			JOIN commerce.sales_channels sc ON sc.id = o.sales_channel_id
+			LEFT JOIN commerce.marketplace_fee_details mfd ON mfd.order_id = o.id AND mfd.merchant_id = o.merchant_id
 			WHERE o.merchant_id = $1
 			  AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
 			  AND o.order_date >= $2 AND o.order_date < $3
@@ -323,16 +323,16 @@ func (m *Module) queryOnePeriod(
 					WHEN COALESCE(NULLIF(pv.cost_price, 0), NULLIF(po_cost.unit_cost, 0), 0) > 0 THEN 0
 					ELSE COALESCE(pc.cogs, 0)::float8
 				END AS est_unit_cogs
-			FROM sentrix.order_items oi
+			FROM commerce.order_items oi
 			JOIN base_orders bo ON bo.id = oi.order_id
 			LEFT JOIN LATERAL (
 				SELECT v.id, v.product_id, v.cost_price
-				FROM sentrix.product_variants v
+				FROM inventory.product_variants v
 				WHERE v.merchant_id = $1
 				  AND (v.id = oi.variant_id OR (oi.variant_id IS NULL AND v.sku = oi.internal_sku))
 				LIMIT 1
 			) pv ON true
-			LEFT JOIN sentrix.products p ON p.id = COALESCE(oi.product_id, pv.product_id) AND p.merchant_id = $1
+			LEFT JOIN inventory.products p ON p.id = COALESCE(oi.product_id, pv.product_id) AND p.merchant_id = $1
 			LEFT JOIN LATERAL (
 				SELECT poi.unit_cost::float8 AS unit_cost
 				FROM procure.purchase_order_items poi
@@ -568,8 +568,8 @@ func (m *Module) queryOnePeriod(
 			SELECT
 				to_char(d.date, 'YYYY-MM-DD') AS dt,
 				COALESCE(SUM(d.expense), 0)::float8
-			FROM insight.shopee_ads_daily d
-			JOIN sentrix.channel_accounts ca ON ca.id = d.channel_account_id AND ca.merchant_id = d.merchant_id
+			FROM insight.ads_daily d
+			JOIN commerce.channel_accounts ca ON ca.id = d.channel_account_id AND ca.merchant_id = d.merchant_id
 			WHERE d.merchant_id = $1
 			  AND d.date >= $2::date AND d.date <= $3::date
 			  AND (NOT $4::bool OR ca.seller_store_id = ANY($5::uuid[]))
@@ -722,13 +722,13 @@ func (m *Module) queryOnePeriod(
 // ProductAdsSQL is the FROM and WHERE of the ad campaigns (a) of master products:
 // $1 merchant, $2 from, $3 to (inclusive), $4 filter stores, $5 stores, $6 products.
 // A Shopee campaign promotes one product; shop-level ads belong to none.
-const ProductAdsSQL = `insight.shopee_ads_campaign_daily a
-	JOIN insight.shopee_ads_campaigns c
+const ProductAdsSQL = `insight.ads_campaign_daily a
+	JOIN insight.ads_campaigns c
 	  ON c.merchant_id = a.merchant_id AND c.channel_account_id = a.channel_account_id AND c.campaign_id = a.campaign_id
-	JOIN sentrix.channel_accounts ca ON ca.id = a.channel_account_id AND ca.merchant_id = a.merchant_id
+	JOIN commerce.channel_accounts ca ON ca.id = a.channel_account_id AND ca.merchant_id = a.merchant_id
 	WHERE a.merchant_id = $1 AND a.date BETWEEN $2::date AND $3::date
 	  AND (NOT $4::bool OR ca.seller_store_id = ANY($5::uuid[]))
-	  AND (SELECT cp.master_product_id FROM sentrix.channel_products cp
+	  AND (SELECT cp.master_product_id FROM inventory.channel_products cp
 	       WHERE cp.merchant_id = a.merchant_id AND cp.channel_account_id = a.channel_account_id AND cp.external_product_id = c.item_ids[1]::text
 	       LIMIT 1) = ANY($6::uuid[])`
 
@@ -985,11 +985,11 @@ func (m *Module) loadDataCompleteness(
 
 	var lastOrd, lastAds, lastBatch *time.Time
 	_ = m.pool.QueryRow(ctx, `
-		SELECT MAX(updated_at) FROM sentrix.orders
+		SELECT MAX(updated_at) FROM commerce.orders
 		WHERE merchant_id = $1 AND (NOT $2::bool OR seller_store_id = ANY($3::uuid[]))`,
 		merchantID, filterStores, storeUUIDs).Scan(&lastOrd)
 	_ = m.pool.QueryRow(ctx, `
-		SELECT MAX(updated_at) FROM insight.shopee_ads_daily WHERE merchant_id = $1`,
+		SELECT MAX(updated_at) FROM insight.ads_daily WHERE merchant_id = $1`,
 		merchantID).Scan(&lastAds)
 	_ = m.pool.QueryRow(ctx, `
 		SELECT MAX(finished_at) FROM insight.batch_runs WHERE merchant_id = $1`,
@@ -1054,8 +1054,8 @@ func (m *Module) loadFilterOptions(ctx context.Context, merchantID string, filte
 	}
 	chRows, err := m.pool.Query(ctx, `
 		SELECT DISTINCT sc.code, sc.name
-		FROM sentrix.orders o
-		JOIN sentrix.sales_channels sc ON sc.id = o.sales_channel_id
+		FROM commerce.orders o
+		JOIN commerce.sales_channels sc ON sc.id = o.sales_channel_id
 		WHERE o.merchant_id = $1
 		  AND (NOT $2::bool OR o.seller_store_id = ANY($3::uuid[]))
 		ORDER BY sc.name ASC`, merchantID, filterStores, storeUUIDs)
@@ -1071,7 +1071,7 @@ func (m *Module) loadFilterOptions(ctx context.Context, merchantID string, filte
 
 	catRows, err := m.pool.Query(ctx, `
 		SELECT DISTINCT COALESCE(NULLIF(TRIM(category), ''), 'General')
-		FROM sentrix.products
+		FROM inventory.products
 		WHERE merchant_id = $1 AND status <> 'ARCHIVED'
 		ORDER BY 1 ASC
 		LIMIT 50`, merchantID)
@@ -1142,11 +1142,11 @@ func (m *Module) ComparisonDrilldown(
 				MAX(COALESCE(NULLIF(pv.cost_price, 0), 0))::float8 AS unit_hpp,
 				SUM(`+settlement.KeptUnitsSQL+` * COALESCE(NULLIF(pv.cost_price, 0), 0))::float8 AS tot_cogs,
 				SUM(oi.quantity * COALESCE(oi.deal_price, 0))::float8 AS tot_rev
-			FROM sentrix.order_items oi
-			JOIN sentrix.orders o ON o.id = oi.order_id AND o.merchant_id = oi.merchant_id
-			JOIN sentrix.sales_channels sc ON sc.id = o.sales_channel_id
+			FROM commerce.order_items oi
+			JOIN commerce.orders o ON o.id = oi.order_id AND o.merchant_id = oi.merchant_id
+			JOIN commerce.sales_channels sc ON sc.id = o.sales_channel_id
 			LEFT JOIN LATERAL (
-				SELECT v.cost_price FROM sentrix.product_variants v
+				SELECT v.cost_price FROM inventory.product_variants v
 				WHERE v.merchant_id = $1 AND (v.id = oi.variant_id OR (oi.variant_id IS NULL AND v.sku = oi.internal_sku))
 				LIMIT 1
 			) pv ON true
@@ -1201,9 +1201,9 @@ func (m *Module) ComparisonDrilldown(
 				COALESCE(d.expense, 0)::float8,
 				COALESCE(d.broad_gmv, 0)::float8,
 				COALESCE(d.clicks, 0)::int
-			FROM insight.shopee_ads_daily d
-			JOIN sentrix.channel_accounts ca ON ca.id = d.channel_account_id AND ca.merchant_id = d.merchant_id
-			LEFT JOIN sentrix.seller_stores ss ON ss.id = ca.seller_store_id AND ss.seller_id = d.merchant_id
+			FROM insight.ads_daily d
+			JOIN commerce.channel_accounts ca ON ca.id = d.channel_account_id AND ca.merchant_id = d.merchant_id
+			LEFT JOIN commerce.seller_stores ss ON ss.id = ca.seller_store_id AND ss.seller_id = d.merchant_id
 			WHERE d.merchant_id = $1
 			  AND d.date >= $2::date AND d.date <= $3::date
 			  AND d.expense > 0
@@ -1372,10 +1372,10 @@ func (m *Module) ComparisonDrilldown(
 				COALESCE(mfd.verification_status, 'ESTIMATED'),
 				(%s)::float8 AS fee_amt,
 				COALESCE(o.buyer_paid_amount, 0)::float8
-			FROM sentrix.orders o
-			JOIN sentrix.sales_channels sc ON sc.id = o.sales_channel_id
-			LEFT JOIN sentrix.seller_stores ss ON ss.id = o.seller_store_id AND ss.seller_id = o.merchant_id
-			LEFT JOIN sentrix.marketplace_fee_details mfd ON mfd.order_id = o.id AND mfd.merchant_id = o.merchant_id
+			FROM commerce.orders o
+			JOIN commerce.sales_channels sc ON sc.id = o.sales_channel_id
+			LEFT JOIN commerce.seller_stores ss ON ss.id = o.seller_store_id AND ss.seller_id = o.merchant_id
+			LEFT JOIN commerce.marketplace_fee_details mfd ON mfd.order_id = o.id AND mfd.merchant_id = o.merchant_id
 			WHERE o.merchant_id = $1
 			  AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
 			  AND o.order_date >= $2 AND o.order_date < $3
@@ -1431,10 +1431,10 @@ func (m *Module) ComparisonDrilldown(
 				COALESCE(mfd.verification_status, 'ESTIMATED'),
 				COALESCE(o.buyer_paid_amount, 0)::float8,
 				COALESCE(mfd.escrow_amount, o.buyer_paid_amount)::float8
-			FROM sentrix.orders o
-			JOIN sentrix.sales_channels sc ON sc.id = o.sales_channel_id
-			LEFT JOIN sentrix.seller_stores ss ON ss.id = o.seller_store_id AND ss.seller_id = o.merchant_id
-			LEFT JOIN sentrix.marketplace_fee_details mfd ON mfd.order_id = o.id AND mfd.merchant_id = o.merchant_id
+			FROM commerce.orders o
+			JOIN commerce.sales_channels sc ON sc.id = o.sales_channel_id
+			LEFT JOIN commerce.seller_stores ss ON ss.id = o.seller_store_id AND ss.seller_id = o.merchant_id
+			LEFT JOIN commerce.marketplace_fee_details mfd ON mfd.order_id = o.id AND mfd.merchant_id = o.merchant_id
 			WHERE o.merchant_id = $1
 			  AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
 			  AND o.order_date >= $2 AND o.order_date < $3

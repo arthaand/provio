@@ -404,12 +404,12 @@ func (m *Module) GetFinancialOverviewOpts(ctx context.Context, sc Scope, fromStr
 			allowed_variants AS (
 				SELECT m.master_variant_id AS vid
 				FROM inventory.channel_sku_mappings m
-				JOIN inventory.channel_accounts ca ON ca.id = m.channel_account_id AND ca.merchant_id = m.merchant_id
+				JOIN commerce.channel_accounts ca ON ca.id = m.channel_account_id AND ca.merchant_id = m.merchant_id
 				WHERE $2::uuid IS NOT NULL AND m.merchant_id = $1::uuid AND m.master_variant_id IS NOT NULL AND ca.seller_store_id = $2::uuid
 				UNION
 				SELECT pv2.id AS vid
 				FROM inventory.channel_sku_mappings m
-				JOIN inventory.channel_accounts ca ON ca.id = m.channel_account_id AND ca.merchant_id = m.merchant_id
+				JOIN commerce.channel_accounts ca ON ca.id = m.channel_account_id AND ca.merchant_id = m.merchant_id
 				JOIN inventory.product_variants pv2 ON pv2.merchant_id = m.merchant_id AND pv2.product_id = m.master_product_id
 				WHERE $2::uuid IS NOT NULL AND m.merchant_id = $1::uuid AND m.master_variant_id IS NULL AND m.master_product_id IS NOT NULL AND ca.seller_store_id = $2::uuid
 			),
@@ -509,7 +509,7 @@ func (m *Module) GetFinancialOverviewOpts(ctx context.Context, sc Scope, fromStr
 
 		_ = m.pool.QueryRow(ctx, `
 			SELECT COALESCE(SUM(last.balance_after), 0)
-			FROM inventory.channel_accounts ca
+			FROM commerce.channel_accounts ca
 			JOIN LATERAL (
 				SELECT w.balance_after FROM finance.wallet_transactions w
 				WHERE w.channel_account_id = ca.id AND w.effective
@@ -543,7 +543,7 @@ func (m *Module) GetFinancialOverviewOpts(ctx context.Context, sc Scope, fromStr
 				COALESCE(SUM(w.amount) FILTER (WHERE w.amount > 0 AND w.occurred_at >= $3 AND w.occurred_at < $4), 0)::float8 AS p_inf,
 				COALESCE(SUM(ABS(w.amount)) FILTER (WHERE w.amount < 0 AND w.occurred_at >= $3 AND w.occurred_at < $4), 0)::float8 AS p_outf
 			FROM finance.wallet_transactions w
-			JOIN inventory.channel_accounts ca ON ca.id = w.channel_account_id
+			JOIN commerce.channel_accounts ca ON ca.id = w.channel_account_id
 			WHERE w.merchant_id = $1::uuid AND w.effective = true AND w.category <> 'WITHDRAWAL'
 			  AND w.occurred_at >= $2
 			  AND ($5::uuid IS NULL OR ca.seller_store_id = $5::uuid)
@@ -808,7 +808,7 @@ func (m *Module) GetFinancialOverviewOpts(ctx context.Context, sc Scope, fromStr
 				        CASE WHEN w.category = 'WITHDRAWAL' THEN 'TRANSFER' WHEN SUM(w.amount) >= 0 THEN 'INCOME' ELSE 'EXPENSE' END AS typ,
 				        ABS(SUM(w.amount))::float8 AS amt, COALESCE(NULLIF(ca.store_name, ''), 'Shopee') || ' Wallet' AS acct, 'POSTED' AS st
 				 FROM finance.wallet_transactions w
-				 JOIN inventory.channel_accounts ca ON ca.id = w.channel_account_id
+				 JOIN commerce.channel_accounts ca ON ca.id = w.channel_account_id
 				 WHERE w.merchant_id = $1::uuid AND w.effective = true
 				   AND w.occurred_at >= $3
 				   AND ($2::uuid IS NULL OR ca.seller_store_id = $2::uuid)
@@ -875,7 +875,7 @@ func (m *Module) GetFinancialOverviewOpts(ctx context.Context, sc Scope, fromStr
 					COUNT(*) FILTER (WHERE o.order_status = 'CANCELLED')::int,
 					COUNT(*) FILTER (WHERE o.order_status = 'CANCELLED' AND (COALESCE(o.raw_payload->>'cod', '') = 'true' OR COALESCE(NULLIF(o.raw_payload->>'pay_time', ''), '0') <> '0'))::int,
 					COUNT(*) FILTER (WHERE o.order_status = 'UNPAID')::int
-				FROM inventory.orders o
+				FROM commerce.orders o
 				WHERE o.merchant_id = $1::uuid
 				  AND o.order_status IN ('CANCELLED', 'UNPAID')
 				  AND o.order_date >= $2 AND o.order_date < $3
@@ -1181,7 +1181,7 @@ func (m *Module) WarmFinancialOverviewAsync() {
 
 		rows, err := m.pool.Query(bgCtx, `
 			SELECT DISTINCT merchant_id::text
-			FROM inventory.orders
+			FROM commerce.orders
 			LIMIT 10
 		`)
 		if err != nil {

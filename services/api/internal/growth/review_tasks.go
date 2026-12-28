@@ -605,7 +605,7 @@ func (m *Module) loadCampaignFunnel(ctx context.Context, merchantID, campaignID 
 				COALESCE(SUM(broad_gmv), 0)::float8,
 				COALESCE(SUM(broad_orders), 0)::int,
 				COALESCE(SUM(broad_items_sold), 0)::int
-			FROM insight.shopee_ads_campaign_daily
+			FROM insight.ads_campaign_daily
 			WHERE merchant_id = $1
 			  AND channel_account_id = $2::uuid
 			  AND campaign_id = $3
@@ -634,8 +634,8 @@ func (m *Module) loadCampaignFunnel(ctx context.Context, merchantID, campaignID 
 		var units30d int
 		_ = m.pool.QueryRow(ctx, `
 			SELECT COALESCE(SUM(oi.quantity), 0)::int
-			FROM inventory.order_items oi
-			JOIN inventory.orders o ON o.id = oi.order_id AND o.merchant_id = oi.merchant_id
+			FROM commerce.order_items oi
+			JOIN commerce.orders o ON o.id = oi.order_id AND o.merchant_id = oi.merchant_id
 			WHERE oi.merchant_id = $1 AND oi.variant_id = $2::uuid
 			  AND o.created_at >= now() - interval '30 days'
 			  AND o.order_status NOT IN ('CANCELLED', 'UNPAID')`,
@@ -808,8 +808,8 @@ func (m *Module) ListReviewTasks(ctx context.Context, merchantID, storeFilter, s
 			COALESCE(SUM(d.broad_gmv), 0)::float8,
 			COALESCE(SUM(d.broad_orders), 0)::int,
 			COALESCE(SUM(d.broad_items_sold), 0)::int
-		FROM insight.shopee_ads_campaign_daily d
-		JOIN inventory.channel_accounts ca ON ca.id = d.channel_account_id AND ca.merchant_id = d.merchant_id
+		FROM insight.ads_campaign_daily d
+		JOIN commerce.channel_accounts ca ON ca.id = d.channel_account_id AND ca.merchant_id = d.merchant_id
 		WHERE d.merchant_id = $1
 		  AND d.date >= $2::date AND d.date <= $3::date
 		  AND ($4 = '' OR ca.seller_store_id = NULLIF($4,'')::uuid)`,
@@ -883,7 +883,7 @@ func (m *Module) ListReviewTasks(ctx context.Context, merchantID, storeFilter, s
 		FROM growth.ads_campaign_review_tasks t
 		JOIN growth.ads_campaigns c ON c.id = t.campaign_id
 		LEFT JOIN growth.ads_recommendations r ON r.id = t.recommendation_id
-		LEFT JOIN inventory.seller_stores ss ON ss.id = t.seller_store_id AND ss.seller_id = t.merchant_id
+		LEFT JOIN commerce.seller_stores ss ON ss.id = t.seller_store_id AND ss.seller_id = t.merchant_id
 		LEFT JOIN inventory.products p ON p.id = COALESCE(t.product_id, c.product_id) AND p.merchant_id = t.merchant_id
 		LEFT JOIN identity.users au ON au.id = t.assigned_to
 		LEFT JOIN identity.users ru ON ru.id = t.resolved_by
@@ -1144,7 +1144,7 @@ func (m *Module) RelaunchFromReviewTask(
 			return err
 		}
 		_, _ = tx.Exec(ctx, `
-			UPDATE insight.shopee_ads_campaigns
+			UPDATE insight.ads_campaigns
 			SET status = $4,
 			    daily_budget = $5,
 			    roas_target = $6,

@@ -15,7 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Chunk is a searchable knowledge document stored in sentrix.ai_knowledge_chunks.
+// Chunk is a searchable knowledge document stored in inventory.ai_knowledge_chunks.
 type Chunk struct {
 	ID         string         `json:"id"`
 	MerchantID *string        `json:"merchant_id,omitempty"`
@@ -65,7 +65,7 @@ func (s *Service) EnsureGlobalSeeds(ctx context.Context) error {
 	var seedErr error
 	s.seedOnce.Do(func() {
 		_, _ = s.pool.Exec(ctx, `
-			CREATE TABLE IF NOT EXISTS sentrix.ai_knowledge_chunks (
+			CREATE TABLE IF NOT EXISTS inventory.ai_knowledge_chunks (
 				id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
 				merchant_id uuid REFERENCES merchants (id) ON DELETE CASCADE,
 				source_type text NOT NULL,
@@ -80,11 +80,11 @@ func (s *Service) EnsureGlobalSeeds(ctx context.Context) error {
 				updated_at  timestamptz NOT NULL DEFAULT now()
 			);
 			CREATE UNIQUE INDEX IF NOT EXISTS ai_knowledge_global_uq
-				ON sentrix.ai_knowledge_chunks (source_type, source_id) WHERE merchant_id IS NULL;
+				ON inventory.ai_knowledge_chunks (source_type, source_id) WHERE merchant_id IS NULL;
 			CREATE UNIQUE INDEX IF NOT EXISTS ai_knowledge_merchant_uq
-				ON sentrix.ai_knowledge_chunks (merchant_id, source_type, source_id) WHERE merchant_id IS NOT NULL;
+				ON inventory.ai_knowledge_chunks (merchant_id, source_type, source_id) WHERE merchant_id IS NOT NULL;
 			CREATE INDEX IF NOT EXISTS ai_knowledge_tsv_idx
-				ON sentrix.ai_knowledge_chunks USING gin (tsv);
+				ON inventory.ai_knowledge_chunks USING gin (tsv);
 		`)
 		seeds := []UpsertInput{
 			{
@@ -147,28 +147,28 @@ func (s *Service) UpsertChunk(ctx context.Context, in UpsertInput) (Chunk, error
 	var metaRaw []byte
 	if in.MerchantID == nil || strings.TrimSpace(*in.MerchantID) == "" {
 		err = s.pool.QueryRow(ctx, `
-			INSERT INTO sentrix.ai_knowledge_chunks (merchant_id, source_type, source_id, title, content, metadata, embedding, updated_at)
+			INSERT INTO inventory.ai_knowledge_chunks (merchant_id, source_type, source_id, title, content, metadata, embedding, updated_at)
 			VALUES (NULL, $1, $2, $3, $4, $5::jsonb, $6::vector, now())
 			ON CONFLICT (source_type, source_id) WHERE merchant_id IS NULL
 			DO UPDATE SET
 				title = EXCLUDED.title,
 				content = EXCLUDED.content,
 				metadata = EXCLUDED.metadata,
-				embedding = COALESCE(EXCLUDED.embedding, sentrix.ai_knowledge_chunks.embedding),
+				embedding = COALESCE(EXCLUDED.embedding, inventory.ai_knowledge_chunks.embedding),
 				updated_at = now()
 			RETURNING id::text, merchant_id::text, source_type, source_id, title, content, metadata, updated_at`,
 			in.SourceType, in.SourceID, in.Title, in.Content, string(metaBytes), vecLiteral,
 		).Scan(&out.ID, &out.MerchantID, &out.SourceType, &out.SourceID, &out.Title, &out.Content, &metaRaw, &out.UpdatedAt)
 	} else {
 		err = s.pool.QueryRow(ctx, `
-			INSERT INTO sentrix.ai_knowledge_chunks (merchant_id, source_type, source_id, title, content, metadata, embedding, updated_at)
+			INSERT INTO inventory.ai_knowledge_chunks (merchant_id, source_type, source_id, title, content, metadata, embedding, updated_at)
 			VALUES ($1::uuid, $2, $3, $4, $5, $6::jsonb, $7::vector, now())
 			ON CONFLICT (merchant_id, source_type, source_id) WHERE merchant_id IS NOT NULL
 			DO UPDATE SET
 				title = EXCLUDED.title,
 				content = EXCLUDED.content,
 				metadata = EXCLUDED.metadata,
-				embedding = COALESCE(EXCLUDED.embedding, sentrix.ai_knowledge_chunks.embedding),
+				embedding = COALESCE(EXCLUDED.embedding, inventory.ai_knowledge_chunks.embedding),
 				updated_at = now()
 			RETURNING id::text, merchant_id::text, source_type, source_id, title, content, metadata, updated_at`,
 			*in.MerchantID, in.SourceType, in.SourceID, in.Title, in.Content, string(metaBytes), vecLiteral,
@@ -198,7 +198,7 @@ func (s *Service) SyncProductCatalog(ctx context.Context, merchantID string) (in
 			COALESCE(SUM(GREATEST(ib.on_hand - ib.reserved - ib.quarantined - ib.locked, 0)), 0)::bigint AS avail_stock
 		FROM products p
 		LEFT JOIN product_variants pv ON pv.product_id = p.id AND pv.merchant_id = p.merchant_id
-		LEFT JOIN sentrix.inventory_balances ib ON ib.variant_id = pv.id AND ib.merchant_id = p.merchant_id
+		LEFT JOIN inventory.inventory_balances ib ON ib.variant_id = pv.id AND ib.merchant_id = p.merchant_id
 		WHERE p.merchant_id = $1::uuid
 		  AND p.status <> 'INACTIVE'
 		GROUP BY p.id, p.internal_sku, p.name, p.category`, merchantID)
@@ -291,7 +291,7 @@ func (s *Service) Search(ctx context.Context, merchantID, query, sourceType stri
 				END
 			)::float8 AS score,
 			updated_at
-		FROM sentrix.ai_knowledge_chunks
+		FROM inventory.ai_knowledge_chunks
 		WHERE (merchant_id IS NULL OR merchant_id = NULLIF($1, '')::uuid)
 		  AND ($3 = '' OR source_type = $3)
 		  AND (

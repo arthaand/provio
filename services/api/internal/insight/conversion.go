@@ -114,10 +114,10 @@ func (m *Module) ConversionReport(ctx context.Context, merchantID, fromS, toS, c
 	// Without a category the shop totals count, which include shop ads.
 	shopWhere := ` a WHERE a.merchant_id = $1 AND a.date >= $2::date AND a.date < $3::date AND $6 = ''
 		AND (NOT $4::bool OR cardinality($5::uuid[]) > 0)` + repository.StoreAccountsFilter(ctx, "a.channel_account_id")
-	dailyFrom, hourlyFrom := `insight.shopee_ads_daily`+shopWhere, `insight.shopee_ads_hourly`+shopWhere
+	dailyFrom, hourlyFrom := `insight.ads_daily`+shopWhere, `insight.ads_hourly`+shopWhere
 	if category != "" {
 		dailyFrom = ads.from + adsWhere
-		hourlyFrom = strings.Replace(ads.from, "insight.shopee_ads_campaign_daily a", "insight.shopee_ads_campaign_hourly a", 1) + adsWhere
+		hourlyFrom = strings.Replace(ads.from, "insight.ads_campaign_daily a", "insight.ads_campaign_hourly a", 1) + adsWhere
 	}
 
 	var (

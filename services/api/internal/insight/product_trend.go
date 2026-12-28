@@ -487,7 +487,7 @@ func (m *Module) productTrendData(ctx context.Context, merchantID string, period
 	end := to.AddDate(0, 0, 1)
 
 	var first *time.Time
-	if err := m.pool.QueryRow(ctx, `SELECT MIN(order_date) FROM sentrix.orders WHERE merchant_id = $1 AND order_status NOT IN ('CANCELLED', 'UNPAID')
+	if err := m.pool.QueryRow(ctx, `SELECT MIN(order_date) FROM commerce.orders WHERE merchant_id = $1 AND order_status NOT IN ('CANCELLED', 'UNPAID')
 		AND (NOT $2::bool OR seller_store_id = ANY($3::uuid[]))`, merchantID, filterStores, stores).Scan(&first); err != nil {
 		return rep, nil, fmt.Errorf("trend history: %w", err)
 	}
@@ -528,12 +528,12 @@ func (m *Module) productTrendData(ctx context.Context, merchantID string, period
 			       COALESCE(ss.store_name, 'Tanpa toko') AS store, sc.code AS channel,
 			       (COALESCE(f.commission_fee, 0) + COALESCE(f.service_fee, 0) + COALESCE(f.seller_transaction_fee, 0) + COALESCE(f.other_charges, 0))::float8 AS order_fees,
 			       SUM(oi.quantity * COALESCE(oi.deal_price, 0)) OVER (PARTITION BY o.id)::float8 AS order_amount
-			FROM sentrix.orders o
-			JOIN sentrix.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
-			JOIN sentrix.sales_channels sc ON sc.id = o.sales_channel_id
-			LEFT JOIN sentrix.seller_stores ss ON ss.id = o.seller_store_id
-			LEFT JOIN sentrix.marketplace_fee_details f ON f.order_id = o.id AND f.merchant_id = o.merchant_id
-			LEFT JOIN LATERAL (SELECT v.id, v.product_id, v.cost_price FROM sentrix.product_variants v WHERE v.merchant_id = $1
+			FROM commerce.orders o
+			JOIN commerce.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
+			JOIN commerce.sales_channels sc ON sc.id = o.sales_channel_id
+			LEFT JOIN commerce.seller_stores ss ON ss.id = o.seller_store_id
+			LEFT JOIN commerce.marketplace_fee_details f ON f.order_id = o.id AND f.merchant_id = o.merchant_id
+			LEFT JOIN LATERAL (SELECT v.id, v.product_id, v.cost_price FROM inventory.product_variants v WHERE v.merchant_id = $1
 			           AND (v.id = oi.variant_id OR (oi.variant_id IS NULL AND v.sku = oi.internal_sku)) LIMIT 1) pv ON true
 			LEFT JOIN LATERAL (SELECT unit_cost FROM procure.purchase_order_items WHERE merchant_id = $1 AND variant_id = pv.id AND unit_cost > 0
 			           ORDER BY created_at DESC LIMIT 1) po ON COALESCE(pv.cost_price, 0) = 0
@@ -581,9 +581,9 @@ func (m *Module) productTrendData(ctx context.Context, merchantID string, period
 	rows, err = m.pool.Query(ctx, `
 		SELECT cp.master_product_id::text, to_char(a.date, 'YYYY-MM-DD'),
 		       SUM(a.expense)::float8, SUM(a.clicks)::float8, SUM(a.impressions)::float8, SUM(a.broad_orders)::float8
-		FROM insight.shopee_ads_campaign_daily a
-		JOIN insight.shopee_ads_campaigns c ON c.merchant_id = a.merchant_id AND c.channel_account_id = a.channel_account_id AND c.campaign_id = a.campaign_id
-		JOIN LATERAL (SELECT master_product_id FROM sentrix.channel_products WHERE merchant_id = a.merchant_id AND channel_account_id = a.channel_account_id
+		FROM insight.ads_campaign_daily a
+		JOIN insight.ads_campaigns c ON c.merchant_id = a.merchant_id AND c.channel_account_id = a.channel_account_id AND c.campaign_id = a.campaign_id
+		JOIN LATERAL (SELECT master_product_id FROM inventory.channel_products WHERE merchant_id = a.merchant_id AND channel_account_id = a.channel_account_id
 		           AND external_product_id = c.item_ids[1]::text AND master_product_id IS NOT NULL LIMIT 1) cp ON true
 		WHERE a.merchant_id = $1 AND a.date >= $2::date AND a.date < $3::date AND ($4 = '' OR cp.master_product_id::text = $4)`+
 		repository.StoreAccountsFilter(ctx, "a.channel_account_id")+`
@@ -612,19 +612,19 @@ func (m *Module) productTrendData(ctx context.Context, merchantID string, period
 	// 3. Products, their free stock and unit cost. Stock is shared by the stores: it counts whatever the filter.
 	rows, err = m.pool.Query(ctx, `
 		SELECT p.id::text, p.name, COALESCE(p.internal_sku, ''), COALESCE(NULLIF(p.category, ''), 'Tanpa kategori'),
-		       COALESCE(NULLIF(p.image_url, ''), (SELECT image_url FROM sentrix.channel_products WHERE merchant_id = $1 AND master_product_id = p.id
+		       COALESCE(NULLIF(p.image_url, ''), (SELECT image_url FROM inventory.channel_products WHERE merchant_id = $1 AND master_product_id = p.id
 		                                          AND NULLIF(image_url, '') IS NOT NULL LIMIT 1), ''),
-		       COALESCE((SELECT SUM(GREATEST(b.on_hand - b.reserved, 0)) FROM sentrix.inventory_balances b
-		                 JOIN sentrix.product_variants v ON v.id = b.variant_id WHERE v.product_id = p.id AND b.merchant_id = $1 AND b.seller_store_id IS NULL), 0)::int,
-		       COALESCE((SELECT AVG(NULLIF(v.cost_price, 0)) FROM sentrix.product_variants v WHERE v.product_id = p.id), 0)::float8,
-		       (SELECT MIN(o.order_date) FROM sentrix.order_items oi JOIN sentrix.orders o ON o.id = oi.order_id
+		       COALESCE((SELECT SUM(GREATEST(b.on_hand - b.reserved, 0)) FROM inventory.inventory_balances b
+		                 JOIN inventory.product_variants v ON v.id = b.variant_id WHERE v.product_id = p.id AND b.merchant_id = $1 AND b.seller_store_id IS NULL), 0)::int,
+		       COALESCE((SELECT AVG(NULLIF(v.cost_price, 0)) FROM inventory.product_variants v WHERE v.product_id = p.id), 0)::float8,
+		       (SELECT MIN(o.order_date) FROM commerce.order_items oi JOIN commerce.orders o ON o.id = oi.order_id
 		         WHERE oi.merchant_id = $1 AND oi.product_id = p.id AND o.order_status NOT IN ('CANCELLED', 'UNPAID')),
 		       p.status,
-		       (SELECT COUNT(*) FROM sentrix.channel_products cp WHERE cp.merchant_id = $1 AND cp.master_product_id = p.id AND cp.status = 'ACTIVE')::int,
-		       COALESCE((SELECT SUM(b.safety_stock) FROM sentrix.inventory_balances b JOIN sentrix.product_variants v ON v.id = b.variant_id
+		       (SELECT COUNT(*) FROM inventory.channel_products cp WHERE cp.merchant_id = $1 AND cp.master_product_id = p.id AND cp.status = 'ACTIVE')::int,
+		       COALESCE((SELECT SUM(b.safety_stock) FROM inventory.inventory_balances b JOIN inventory.product_variants v ON v.id = b.variant_id
 		                 WHERE v.product_id = p.id AND b.merchant_id = $1 AND b.seller_store_id IS NULL), 0)::int,
-		       EXISTS (SELECT 1 FROM sentrix.inventory_balances b JOIN sentrix.product_variants v ON v.id = b.variant_id WHERE v.product_id = p.id AND b.merchant_id = $1)
-		FROM sentrix.products p
+		       EXISTS (SELECT 1 FROM inventory.inventory_balances b JOIN inventory.product_variants v ON v.id = b.variant_id WHERE v.product_id = p.id AND b.merchant_id = $1)
+		FROM inventory.products p
 		WHERE p.merchant_id = $1 AND ($2 = '' OR p.id::text = $2)`, merchantID, only)
 	if err != nil {
 		return rep, nil, fmt.Errorf("trend products: %w", err)
@@ -667,9 +667,9 @@ func (m *Module) productTrendData(ctx context.Context, merchantID string, period
 	// 3b. Variants: their current free stock and daily sales, to see which ones ran out.
 	rows, err = m.pool.Query(ctx, `
 		SELECT v.product_id::text, v.id::text, COALESCE(v.sku, ''), COALESCE(NULLIF(v.variant_name, ''), v.attributes->>'variation', ''), v.status = 'ACTIVE',
-		       COALESCE((SELECT SUM(GREATEST(b.on_hand - b.reserved, 0)) FROM sentrix.inventory_balances b
+		       COALESCE((SELECT SUM(GREATEST(b.on_hand - b.reserved, 0)) FROM inventory.inventory_balances b
 		                 WHERE b.variant_id = v.id AND b.merchant_id = $1 AND b.seller_store_id IS NULL), 0)::int
-		FROM sentrix.product_variants v WHERE v.merchant_id = $1 AND ($2 = '' OR v.product_id::text = $2)`, merchantID, only)
+		FROM inventory.product_variants v WHERE v.merchant_id = $1 AND ($2 = '' OR v.product_id::text = $2)`, merchantID, only)
 	if err != nil {
 		return rep, nil, fmt.Errorf("trend variants: %w", err)
 	}
@@ -691,8 +691,8 @@ func (m *Module) productTrendData(ctx context.Context, merchantID string, period
 	rows, err = m.pool.Query(ctx, `
 		SELECT COALESCE(oi.product_id, v.product_id)::text, oi.variant_id::text,
 		       to_char((o.order_date AT TIME ZONE 'Asia/Jakarta')::date, 'YYYY-MM-DD'), SUM(oi.quantity)::float8
-		FROM sentrix.orders o JOIN sentrix.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
-		JOIN sentrix.product_variants v ON v.id = oi.variant_id
+		FROM commerce.orders o JOIN commerce.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
+		JOIN inventory.product_variants v ON v.id = oi.variant_id
 		WHERE o.merchant_id = $1 AND o.order_status NOT IN ('CANCELLED', 'UNPAID') AND o.order_date >= $2 AND o.order_date < $3
 		  AND (NOT $4::bool OR o.seller_store_id = ANY($5::uuid[])) AND ($6 = '' OR COALESCE(oi.product_id, v.product_id)::text = $6)
 		GROUP BY 1, 2, 3`, merchantID, start, end, filterStores, stores, only)
@@ -747,7 +747,7 @@ func (m *Module) productTrendData(ctx context.Context, merchantID string, period
 		SELECT v.product_id::text, l.variant_id::text || ':' || l.warehouse_id::text || ':' || COALESCE(l.seller_store_id::text, ''),
 		       to_char((l.created_at AT TIME ZONE 'Asia/Jakarta')::date, 'YYYY-MM-DD'),
 		       (array_agg(l.on_hand_after - l.reserved_after ORDER BY l.created_at DESC, l.id DESC))[1]::float8
-		FROM sentrix.inventory_ledger l JOIN sentrix.product_variants v ON v.id = l.variant_id
+		FROM inventory.inventory_ledger l JOIN inventory.product_variants v ON v.id = l.variant_id
 		WHERE l.merchant_id = $1 AND l.created_at < $2 AND ($3 = '' OR v.product_id::text = $3)
 		GROUP BY 1, 2, 3`, merchantID, end, only)
 	if err != nil {
@@ -779,7 +779,7 @@ func (m *Module) productTrendData(ctx context.Context, merchantID string, period
 	}
 	// The ledger's first day for the whole merchant, also when one product is asked for.
 	var ledgerStart *time.Time
-	if err := m.pool.QueryRow(ctx, `SELECT MIN(created_at) FROM sentrix.inventory_ledger WHERE merchant_id = $1`, merchantID).Scan(&ledgerStart); err != nil {
+	if err := m.pool.QueryRow(ctx, `SELECT MIN(created_at) FROM inventory.inventory_ledger WHERE merchant_id = $1`, merchantID).Scan(&ledgerStart); err != nil {
 		return rep, nil, fmt.Errorf("trend stock history: %w", err)
 	}
 	if ledgerStart != nil {
@@ -846,10 +846,10 @@ func (m *Module) productTrendSplit(ctx context.Context, merchantID, productID st
 	filterStores, stores := heatmapStores(ctx)
 	rows, err := m.pool.Query(ctx, `
 		SELECT COALESCE(ss.store_name, 'Tanpa toko'), sc.code, SUM(oi.quantity)::int, SUM(oi.quantity * COALESCE(oi.deal_price, 0))::float8
-		FROM sentrix.orders o JOIN sentrix.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
-		JOIN sentrix.sales_channels sc ON sc.id = o.sales_channel_id
-		LEFT JOIN sentrix.seller_stores ss ON ss.id = o.seller_store_id
-		LEFT JOIN sentrix.product_variants v ON v.id = oi.variant_id
+		FROM commerce.orders o JOIN commerce.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
+		JOIN commerce.sales_channels sc ON sc.id = o.sales_channel_id
+		LEFT JOIN commerce.seller_stores ss ON ss.id = o.seller_store_id
+		LEFT JOIN inventory.product_variants v ON v.id = oi.variant_id
 		WHERE o.merchant_id = $1 AND o.order_status NOT IN ('CANCELLED', 'UNPAID') AND o.order_date >= $2 AND o.order_date < $3
 		  AND COALESCE(oi.product_id, v.product_id)::text = $4 AND (NOT $5::bool OR o.seller_store_id = ANY($6::uuid[]))
 		GROUP BY 1, 2 ORDER BY 4 DESC`, merchantID, from, to.AddDate(0, 0, 1), productID, filterStores, stores)

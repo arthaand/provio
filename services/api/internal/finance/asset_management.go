@@ -356,14 +356,14 @@ func (m *Module) GetAssetOverview(ctx context.Context, sc Scope, from, to string
 			OR pv.id IN (
 				SELECT m.master_variant_id
 				FROM inventory.channel_sku_mappings m
-				JOIN inventory.channel_accounts ca ON ca.id = m.channel_account_id AND ca.merchant_id = m.merchant_id
+				JOIN commerce.channel_accounts ca ON ca.id = m.channel_account_id AND ca.merchant_id = m.merchant_id
 				WHERE m.merchant_id = $1::uuid
 				  AND m.master_variant_id IS NOT NULL
 				  AND ca.seller_store_id::text = $2
 				UNION ALL
 				SELECT pv2.id
 				FROM inventory.channel_sku_mappings m
-				JOIN inventory.channel_accounts ca ON ca.id = m.channel_account_id AND ca.merchant_id = m.merchant_id
+				JOIN commerce.channel_accounts ca ON ca.id = m.channel_account_id AND ca.merchant_id = m.merchant_id
 				JOIN inventory.product_variants pv2 ON pv2.merchant_id = m.merchant_id AND pv2.product_id = m.master_product_id
 				WHERE m.merchant_id = $1::uuid
 				  AND m.master_variant_id IS NULL
@@ -388,7 +388,7 @@ func (m *Module) GetAssetOverview(ctx context.Context, sc Scope, from, to string
 	`, sc.MerchantID, storeUUID).Scan(&manualCashBal)
 	_ = m.pool.QueryRow(ctx, `
 		SELECT COALESCE(SUM(last.balance_after), 0)
-		FROM inventory.channel_accounts ca
+		FROM commerce.channel_accounts ca
 		JOIN LATERAL (
 			SELECT w.balance_after FROM finance.wallet_transactions w
 			WHERE w.channel_account_id = ca.id AND w.effective

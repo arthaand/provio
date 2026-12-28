@@ -248,14 +248,14 @@ func (m *Module) GetOrderPerformance(ctx context.Context, merchantID string, q O
 		Alerts:              []OrderPerfAlert{},
 	}
 
-	// Stock health snapshot from sentrix.inventory_balances
+	// Stock health snapshot from inventory.inventory_balances
 	_ = m.pool.QueryRow(ctx, `
 		WITH sku_stock AS (
 			SELECT
 				variant_id,
 				SUM(on_hand - reserved - locked) AS avail,
 				MAX(safety_stock) AS safety
-			FROM sentrix.inventory_balances
+			FROM inventory.inventory_balances
 			WHERE merchant_id = $1
 			GROUP BY variant_id
 		)
@@ -289,20 +289,20 @@ func (m *Module) GetOrderPerformance(ctx context.Context, merchantID string, q O
 			COALESCE(item.sku, '') AS sku,
 			COALESCE(item.image_url, '') AS image_url,
 			COALESCE(item.avail_stock, 0)::int AS avail_stock
-		FROM sentrix.orders o
-		LEFT JOIN sentrix.sales_channels sc ON sc.id = o.sales_channel_id
-		LEFT JOIN sentrix.seller_stores ss ON ss.id = o.seller_store_id AND ss.seller_id = o.merchant_id
-		LEFT JOIN sentrix.warehouses w ON w.id = o.warehouse_id AND w.merchant_id = o.merchant_id
-		LEFT JOIN sentrix.marketplace_fee_details mfd ON mfd.order_id = o.id AND mfd.merchant_id = o.merchant_id
+		FROM commerce.orders o
+		LEFT JOIN commerce.sales_channels sc ON sc.id = o.sales_channel_id
+		LEFT JOIN commerce.seller_stores ss ON ss.id = o.seller_store_id AND ss.seller_id = o.merchant_id
+		LEFT JOIN inventory.warehouses w ON w.id = o.warehouse_id AND w.merchant_id = o.merchant_id
+		LEFT JOIN commerce.marketplace_fee_details mfd ON mfd.order_id = o.id AND mfd.merchant_id = o.merchant_id
 		LEFT JOIN LATERAL (
 			SELECT
 				COALESCE(NULLIF(p.name, ''), oi.product_name, '') AS product_name,
 				COALESCE(NULLIF(pv.sku, ''), NULLIF(oi.internal_sku, ''), oi.external_sku, '') AS sku,
 				COALESCE(NULLIF(pv.image_url, ''), p.image_url, '') AS image_url,
-				COALESCE((SELECT SUM(GREATEST(0, ib.on_hand - ib.reserved - ib.locked)) FROM sentrix.inventory_balances ib WHERE ib.merchant_id = o.merchant_id AND ib.variant_id = COALESCE(oi.variant_id, pv.id)), 0) AS avail_stock
-			FROM sentrix.order_items oi
-			LEFT JOIN sentrix.product_variants pv ON pv.merchant_id = o.merchant_id AND (pv.id = oi.variant_id OR (oi.variant_id IS NULL AND LOWER(pv.sku) = LOWER(oi.internal_sku)))
-			LEFT JOIN sentrix.products p ON p.id = COALESCE(oi.product_id, pv.product_id) AND p.merchant_id = o.merchant_id
+				COALESCE((SELECT SUM(GREATEST(0, ib.on_hand - ib.reserved - ib.locked)) FROM inventory.inventory_balances ib WHERE ib.merchant_id = o.merchant_id AND ib.variant_id = COALESCE(oi.variant_id, pv.id)), 0) AS avail_stock
+			FROM commerce.order_items oi
+			LEFT JOIN inventory.product_variants pv ON pv.merchant_id = o.merchant_id AND (pv.id = oi.variant_id OR (oi.variant_id IS NULL AND LOWER(pv.sku) = LOWER(oi.internal_sku)))
+			LEFT JOIN inventory.products p ON p.id = COALESCE(oi.product_id, pv.product_id) AND p.merchant_id = o.merchant_id
 			WHERE oi.order_id = o.id AND oi.merchant_id = o.merchant_id
 			LIMIT 1
 		) item ON true

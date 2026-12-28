@@ -24,8 +24,8 @@ func TestShopeeSalesOnPostgres(t *testing.T) {
 	var merchant, store, day string
 	if err := pool.QueryRow(ctx, `
 		SELECT o.merchant_id::text, o.seller_store_id::text, (o.order_date AT TIME ZONE 'Asia/Jakarta')::date::text
-		FROM inventory.orders o JOIN inventory.sales_channels sc ON sc.id = o.sales_channel_id AND sc.code = 'SHOPEE'
-		WHERE o.seller_store_id IS NOT NULL AND o.order_status = 'COMPLETED' AND EXISTS (SELECT 1 FROM inventory.order_items i WHERE i.order_id = o.id AND i.deal_price > 0)
+		FROM commerce.orders o JOIN commerce.sales_channels sc ON sc.id = o.sales_channel_id AND sc.code = 'SHOPEE'
+		WHERE o.seller_store_id IS NOT NULL AND o.order_status = 'COMPLETED' AND EXISTS (SELECT 1 FROM commerce.order_items i WHERE i.order_id = o.id AND i.deal_price > 0)
 		GROUP BY 1, 2, 3 HAVING COUNT(*) >= 10 ORDER BY 3 DESC LIMIT 1`).Scan(&merchant, &store, &day); err != nil {
 		t.Skipf("no shopee orders: %v", err)
 	}
@@ -53,8 +53,8 @@ func TestShopeeSalesOnPostgres(t *testing.T) {
 
 	// Cancel three orders: one paid, one cash on delivery, one never paid.
 	rows, err := pool.Query(ctx, `
-		SELECT o.id::text, (SELECT SUM(quantity * deal_price) FROM inventory.order_items WHERE order_id = o.id)::float8
-		FROM inventory.orders o JOIN inventory.sales_channels sc ON sc.id = o.sales_channel_id AND sc.code = 'SHOPEE'
+		SELECT o.id::text, (SELECT SUM(quantity * deal_price) FROM commerce.order_items WHERE order_id = o.id)::float8
+		FROM commerce.orders o JOIN commerce.sales_channels sc ON sc.id = o.sales_channel_id AND sc.code = 'SHOPEE'
 		WHERE o.seller_store_id = $1 AND o.order_status = 'COMPLETED' AND (o.order_date AT TIME ZONE 'Asia/Jakarta')::date = $2::text::date ORDER BY o.id LIMIT 3`, store, day)
 	if err != nil {
 		t.Fatal(err)
@@ -77,7 +77,7 @@ func TestShopeeSalesOnPostgres(t *testing.T) {
 		{"system", "Failed Delivery", `{"cod": true, "pay_time": 0}`},
 		{"system", "Unpaid Order", `{"cod": false, "pay_time": null}`},
 	} {
-		if _, err := pool.Exec(ctx, `UPDATE inventory.orders SET order_status = 'CANCELLED', cancelled_by = $2, cancel_reason = $3, raw_payload = $4::text::jsonb WHERE id = $1`, ids[i], c.by, c.reason, c.payload); err != nil {
+		if _, err := pool.Exec(ctx, `UPDATE commerce.orders SET order_status = 'CANCELLED', cancelled_by = $2, cancel_reason = $3, raw_payload = $4::text::jsonb WHERE id = $1`, ids[i], c.by, c.reason, c.payload); err != nil {
 			t.Fatal(err)
 		}
 	}

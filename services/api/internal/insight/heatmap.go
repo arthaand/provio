@@ -140,7 +140,7 @@ type heatmapSource struct {
 
 const heatmapLineProfit = `(f.line_net - f.quantity * cost.unit_cost - COALESCE(f.line_share, 0) *
 	(COALESCE(f.order_commission_fee, 0) + COALESCE(f.order_service_fee, 0) + COALESCE(f.order_transaction_fee, 0) +
-	COALESCE((SELECT mfd.other_charges FROM sentrix.marketplace_fee_details mfd WHERE mfd.order_id = f.order_id), 0)))`
+	COALESCE((SELECT mfd.other_charges FROM commerce.marketplace_fee_details mfd WHERE mfd.order_id = f.order_id), 0)))`
 
 const (
 	heatmapActive      = `f.order_status NOT IN ('CANCELLED', 'UNPAID')`
@@ -217,18 +217,18 @@ var heatmapSources = map[string]heatmapSource{
 			"campaign": {"a.channel_account_id::text || ':' || a.campaign_id", "COALESCE(NULLIF(c.name, ''), 'Kampanye ' || a.campaign_id)", "a.campaign_id::text"},
 			"store":    {"COALESCE(ss.store_name, 'Tanpa toko')", "COALESCE(ss.store_name, 'Tanpa toko')", "''"},
 		},
-		from: `insight.shopee_ads_campaign_daily a
-		LEFT JOIN insight.shopee_ads_campaigns c
+		from: `insight.ads_campaign_daily a
+		LEFT JOIN insight.ads_campaigns c
 		       ON c.merchant_id = a.merchant_id AND c.channel_account_id = a.channel_account_id AND c.campaign_id = a.campaign_id
 		LEFT JOIN LATERAL (
-			SELECT master_product_id FROM sentrix.channel_products
+			SELECT master_product_id FROM inventory.channel_products
 			WHERE merchant_id = a.merchant_id AND channel_account_id = a.channel_account_id
 			  AND external_product_id = c.item_ids[1]::text
 			LIMIT 1
 		) cp ON true
-		LEFT JOIN sentrix.products pr ON pr.id = cp.master_product_id AND pr.merchant_id = a.merchant_id
-		LEFT JOIN sentrix.channel_accounts ca ON ca.id = a.channel_account_id
-		LEFT JOIN sentrix.seller_stores ss ON ss.id = ca.seller_store_id
+		LEFT JOIN inventory.products pr ON pr.id = cp.master_product_id AND pr.merchant_id = a.merchant_id
+		LEFT JOIN commerce.channel_accounts ca ON ca.id = a.channel_account_id
+		LEFT JOIN commerce.seller_stores ss ON ss.id = ca.seller_store_id
 		WHERE a.merchant_id = $1 AND a.date >= $2::date AND a.date < $3::date
 		  AND (NOT $4::bool OR ca.seller_store_id = ANY($5::uuid[]))`,
 		ts: "a.date::timestamp",
@@ -253,9 +253,9 @@ var heatmapSources = map[string]heatmapSource{
 			"category": {"COALESCE(NULLIF(p.category, ''), 'Tanpa kategori')", "COALESCE(NULLIF(p.category, ''), 'Tanpa kategori')", "''"},
 		},
 		// Opening balances are the migration of existing stock, not a movement.
-		from: `sentrix.inventory_ledger l
-		JOIN sentrix.product_variants pv ON pv.id = l.variant_id AND pv.merchant_id = l.merchant_id
-		JOIN sentrix.products p ON p.id = pv.product_id AND p.merchant_id = l.merchant_id
+		from: `inventory.inventory_ledger l
+		JOIN inventory.product_variants pv ON pv.id = l.variant_id AND pv.merchant_id = l.merchant_id
+		JOIN inventory.products p ON p.id = pv.product_id AND p.merchant_id = l.merchant_id
 		WHERE l.merchant_id = $1 AND l.movement_type <> 'OPENING_BALANCE' AND l.on_hand_delta <> 0
 		  AND l.created_at >= ($2::date)::timestamp AT TIME ZONE 'Asia/Jakarta'
 		  AND l.created_at < ($3::date)::timestamp AT TIME ZONE 'Asia/Jakarta'
@@ -278,8 +278,8 @@ var heatmapSources = map[string]heatmapSource{
 		from: `procure.purchase_orders po
 		JOIN procure.purchase_order_items i ON i.po_id = po.id AND i.merchant_id = po.merchant_id
 		JOIN procure.suppliers s ON s.id = po.supplier_id AND s.merchant_id = po.merchant_id
-		LEFT JOIN sentrix.product_variants pv ON pv.id = i.variant_id AND pv.merchant_id = po.merchant_id
-		LEFT JOIN sentrix.products p ON p.id = pv.product_id AND p.merchant_id = po.merchant_id
+		LEFT JOIN inventory.product_variants pv ON pv.id = i.variant_id AND pv.merchant_id = po.merchant_id
+		LEFT JOIN inventory.products p ON p.id = pv.product_id AND p.merchant_id = po.merchant_id
 		WHERE po.merchant_id = $1 AND po.order_date >= $2::date AND po.order_date < $3::date
 		  AND po.status NOT IN ('DRAFT', 'CANCELLED') AND (NOT $4::bool OR po.seller_store_id = ANY($5::uuid[]))`,
 		ts: "po.order_date::timestamp",
@@ -544,14 +544,14 @@ func (m *Module) heatmapImages(ctx context.Context, merchantID string, list []He
 	}
 	rows, err := m.pool.Query(ctx, `
 		SELECT x.id, COALESCE(NULLIF(x.img, ''), (
-			SELECT image_url FROM sentrix.channel_products
+			SELECT image_url FROM inventory.channel_products
 			WHERE merchant_id = $1 AND master_product_id = x.product_id AND NULLIF(image_url, '') IS NOT NULL LIMIT 1), '')
 		FROM (
-			SELECT p.id::text AS id, p.id AS product_id, p.image_url AS img FROM sentrix.products p
+			SELECT p.id::text AS id, p.id AS product_id, p.image_url AS img FROM inventory.products p
 			WHERE p.merchant_id = $1 AND p.id::text = ANY($2)
 			UNION ALL
-			SELECT v.id::text, v.product_id, COALESCE(NULLIF(v.image_url, ''), p.image_url) FROM sentrix.product_variants v
-			JOIN sentrix.products p ON p.id = v.product_id AND p.merchant_id = v.merchant_id
+			SELECT v.id::text, v.product_id, COALESCE(NULLIF(v.image_url, ''), p.image_url) FROM inventory.product_variants v
+			JOIN inventory.products p ON p.id = v.product_id AND p.merchant_id = v.merchant_id
 			WHERE v.merchant_id = $1 AND v.id::text = ANY($2)
 		) x`, merchantID, keys)
 	if err != nil {
@@ -638,7 +638,7 @@ func (m *Module) heatmapPeriods(ctx context.Context, merchantID string, from, to
 	if lastOrder != nil {
 		out.LastOrderAt = lastOrder.Format("2006-01-02T15:04:05") + "+07:00"
 	}
-	if err := m.pool.QueryRow(ctx, `SELECT MIN(date)::timestamp FROM insight.shopee_ads_daily WHERE merchant_id = $1`+accounts,
+	if err := m.pool.QueryRow(ctx, `SELECT MIN(date)::timestamp FROM insight.ads_daily WHERE merchant_id = $1`+accounts,
 		merchantID).Scan(&firstAd); err != nil {
 		return out, fmt.Errorf("heatmap ads span: %w", err)
 	}
@@ -659,7 +659,7 @@ func (m *Module) heatmapPeriods(ctx context.Context, merchantID string, from, to
 			err = m.pool.QueryRow(ctx, `SELECT `+campaigns.measures+` FROM `+campaigns.from+` AND `+heatmapAdsCategory+` = $6`,
 				merchantID, f, t.AddDate(0, 0, 1), filterStores, stores, category).Scan(campaigns.scan(v)...)
 		} else {
-			err = m.pool.QueryRow(ctx, `SELECT `+campaigns.measures+` FROM insight.shopee_ads_daily a
+			err = m.pool.QueryRow(ctx, `SELECT `+campaigns.measures+` FROM insight.ads_daily a
 				WHERE a.merchant_id = $1 AND a.date BETWEEN $2 AND $3`+repository.StoreAccountsFilter(ctx, "a.channel_account_id"),
 				merchantID, f, t).Scan(campaigns.scan(v)...)
 		}
@@ -744,7 +744,7 @@ func (m *Module) HeatmapOverview(ctx context.Context, merchantID, fromS, toS str
 	var day time.Time
 	var conv float64
 	err = m.pool.QueryRow(ctx, `
-		SELECT date::timestamp, SUM(broad_orders)::float8 / SUM(clicks) * 100 FROM insight.shopee_ads_daily
+		SELECT date::timestamp, SUM(broad_orders)::float8 / SUM(clicks) * 100 FROM insight.ads_daily
 		WHERE merchant_id = $1 AND date BETWEEN $2 AND $3`+accounts+`
 		GROUP BY date HAVING SUM(clicks) >= $4 ORDER BY 2 DESC, 1 DESC LIMIT 1`,
 		merchantID, from, to, heatmapMinPeakClicks).Scan(&day, &conv)
@@ -813,8 +813,8 @@ func (m *Module) heatmapStockRisk(ctx context.Context, merchantID string, from, 
 			GROUP BY f.product_id HAVING SUM(f.quantity) >= 5
 		), stock AS (
 			SELECT v.product_id, SUM(GREATEST(b.on_hand - b.reserved, 0))::bigint AS available
-			FROM sentrix.inventory_balances b
-			JOIN sentrix.product_variants v ON v.id = b.variant_id AND v.merchant_id = b.merchant_id
+			FROM inventory.inventory_balances b
+			JOIN inventory.product_variants v ON v.id = b.variant_id AND v.merchant_id = b.merchant_id
 			WHERE b.merchant_id = $1 AND v.product_id IN (SELECT product_id FROM sold)
 			GROUP BY v.product_id
 		)

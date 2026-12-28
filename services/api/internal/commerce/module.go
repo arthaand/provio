@@ -1010,7 +1010,7 @@ func asString(v any) string {
 
 func ensureOfflineSalesChannelTx(ctx context.Context, tx pgx.Tx) (string, error) {
 	var id string
-	err := tx.QueryRow(ctx, `SELECT id::text FROM inventory.sales_channels WHERE code = 'OFFLINE_POS' LIMIT 1`).Scan(&id)
+	err := tx.QueryRow(ctx, `SELECT id::text FROM commerce.sales_channels WHERE code = 'OFFLINE_POS' LIMIT 1`).Scan(&id)
 	if err == nil && id != "" {
 		return id, nil
 	}
@@ -1018,7 +1018,7 @@ func ensureOfflineSalesChannelTx(ctx context.Context, tx pgx.Tx) (string, error)
 		return "", err
 	}
 	if err := tx.QueryRow(ctx, `
-		INSERT INTO inventory.sales_channels (id, code, name, category, rate_limit_per_min)
+		INSERT INTO commerce.sales_channels (id, code, name, category, rate_limit_per_min)
 		VALUES ($1::uuid, 'OFFLINE_POS', 'Offline POS', 'POS', 1200)
 		ON CONFLICT (code) DO UPDATE SET status = 'ACTIVE'
 		RETURNING id::text`, offlineSalesChannelSeedID).Scan(&id); err != nil {
@@ -1344,13 +1344,13 @@ func (m *Module) CreateOfflineOrder(
 		var baseline time.Time
 		_ = tx.QueryRow(ctx, `
 			WITH ins AS (
-				INSERT INTO inventory.order_stock_deduction_state (merchant_id) VALUES ($1)
+				INSERT INTO commerce.order_stock_deduction_state (merchant_id) VALUES ($1)
 				ON CONFLICT (merchant_id) DO NOTHING
 				RETURNING enabled_since
 			)
 			SELECT enabled_since FROM ins
 			UNION ALL
-			SELECT enabled_since FROM inventory.order_stock_deduction_state WHERE merchant_id = $1
+			SELECT enabled_since FROM commerce.order_stock_deduction_state WHERE merchant_id = $1
 			LIMIT 1`, sc.MerchantID).Scan(&baseline)
 
 		type resolvedLine struct {
@@ -1521,7 +1521,7 @@ func (m *Module) CreateOfflineOrder(
 
 		idemKey := "commerce_pos|" + strings.ToLower(invoiceNo)
 		err = tx.QueryRow(ctx, `
-			INSERT INTO inventory.orders (
+			INSERT INTO commerce.orders (
 				id, merchant_id, seller_store_id, sales_channel_id, channel_account_id, warehouse_id,
 				external_order_sn, order_status, external_status, refund_status, currency,
 				buyer_paid_amount, order_date, completed_at, status_updated_at,
@@ -1551,7 +1551,7 @@ func (m *Module) CreateOfflineOrder(
 
 		for _, ln := range lines {
 			if _, err := tx.Exec(ctx, `
-				INSERT INTO inventory.order_items (
+				INSERT INTO commerce.order_items (
 					id, merchant_id, order_id, product_id, variant_id,
 					external_sku, internal_sku, product_name, variation_name,
 					quantity, original_price, deal_price, seller_discount
@@ -1569,7 +1569,7 @@ func (m *Module) CreateOfflineOrder(
 		}
 
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO inventory.marketplace_fee_details (
+			INSERT INTO commerce.marketplace_fee_details (
 				id, merchant_id, order_id, sales_channel_id, source_endpoint,
 				commission_fee, service_fee, seller_transaction_fee, seller_discount,
 				shipping_fee, shipping_rebate, other_charges, refund_amount,
@@ -1899,9 +1899,9 @@ func (m *Module) MarkOfflineOrderPaid(
 				COALESCE(mfd.seller_transaction_fee, 0)::float8,
 				COALESCE(mfd.shipping_fee, 0)::float8,
 				COALESCE(mfd.shipping_rebate, 0)::float8
-			FROM inventory.orders o
-			JOIN inventory.sales_channels sc ON sc.id = o.sales_channel_id
-			LEFT JOIN inventory.marketplace_fee_details mfd ON mfd.order_id = o.id AND mfd.merchant_id = o.merchant_id
+			FROM commerce.orders o
+			JOIN commerce.sales_channels sc ON sc.id = o.sales_channel_id
+			LEFT JOIN commerce.marketplace_fee_details mfd ON mfd.order_id = o.id AND mfd.merchant_id = o.merchant_id
 			WHERE o.id = $1::uuid AND o.merchant_id = $2
 			  AND (sc.code = 'OFFLINE_POS' OR sc.category = 'POS')
 			  AND (NOT $3::bool OR o.seller_store_id = ANY($4::uuid[]))
@@ -1937,7 +1937,7 @@ func (m *Module) MarkOfflineOrderPaid(
 		newPayload, _ := json.Marshal(payload)
 
 		if _, err := tx.Exec(ctx, `
-			UPDATE inventory.orders
+			UPDATE commerce.orders
 			SET order_status = 'COMPLETED',
 			    external_status = 'OFFLINE_PAID',
 			    payment_method = $3,
@@ -1952,7 +1952,7 @@ func (m *Module) MarkOfflineOrderPaid(
 
 		netPayout := math.Max(0, math.Round(buyerPaid-txnFee-math.Max(0, shipFee-shipReb)))
 		if _, err := tx.Exec(ctx, `
-			UPDATE inventory.marketplace_fee_details
+			UPDATE commerce.marketplace_fee_details
 			SET verification_status = 'CONFIRMED',
 			    escrow_amount = $3,
 			    actual_payout_amount = $3,
@@ -2007,8 +2007,8 @@ func (m *Module) CancelOfflineOrder(
 				COALESCE(o.seller_store_id::text, ''),
 				o.order_status,
 				COALESCE(o.raw_payload, '{}'::jsonb)
-			FROM inventory.orders o
-			JOIN inventory.sales_channels sc ON sc.id = o.sales_channel_id
+			FROM commerce.orders o
+			JOIN commerce.sales_channels sc ON sc.id = o.sales_channel_id
 			WHERE o.id = $1::uuid AND o.merchant_id = $2
 			  AND (sc.code = 'OFFLINE_POS' OR sc.category = 'POS')
 			  AND (NOT $3::bool OR o.seller_store_id = ANY($4::uuid[]))
@@ -2034,7 +2034,7 @@ func (m *Module) CancelOfflineOrder(
 		newPayload, _ := json.Marshal(payload)
 
 		if _, err := tx.Exec(ctx, `
-			UPDATE inventory.orders
+			UPDATE commerce.orders
 			SET order_status = 'CANCELLED',
 			    external_status = 'OFFLINE_VOID',
 			    shipped_at = NULL,

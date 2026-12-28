@@ -419,7 +419,7 @@ func optimizeDBCLI(args []string) error {
 			('inventory', 'channel_product_mappings'),
 			('inventory', 'channel_product_variants'),
 			('inventory', 'inventory_balances'),
-			('inventory', 'orders'),
+			('commerce', 'orders'),
 			('procure', 'purchase_order_items'),
 			('insight', 'fact_order_lines'),
 			('growth', 'ads_approval_history')
@@ -1524,7 +1524,7 @@ func shopeeAdsCLI(args []string) error {
 	fs := flag.NewFlagSet("shopee-ads", flag.ExitOnError)
 	days := fs.Int("days", 7, "days back")
 	raw := fs.Bool("raw", false, "include a raw response sample")
-	save := fs.Bool("save", false, "persist pulled ads data into insight.shopee_ads_daily & campaigns")
+	save := fs.Bool("save", false, "persist pulled ads data into insight.ads_daily & campaigns")
 	_ = fs.Parse(args)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)

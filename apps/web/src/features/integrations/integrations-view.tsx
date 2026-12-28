@@ -263,6 +263,7 @@ export function IntegrationsView() {
   const [submitting, setSubmitting] = useState(false);
   const [busyAccountId, setBusyAccountId] = useState<string | null>(null);
   const [vaultTarget, setVaultTarget] = useState<ApiChannelAccount | null>(null);
+  const [disconnectTarget, setDisconnectTarget] = useState<ApiChannelAccount | null>(null);
   const [renameTarget, setRenameTarget] = useState<ApiChannelAccount | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [moveStoreId, setMoveStoreId] = useState("");
@@ -710,6 +711,30 @@ export function IntegrationsView() {
     }
   }
 
+  function handleReconnectPrompt(acc: ApiChannelAccount) {
+    const ch = acc.channel_code.toUpperCase();
+    if (ch === "LOOPA") {
+      if (acc.seller_store_id) setSelectedStoreId(acc.seller_store_id);
+      setLoopaConnectOpen(true);
+      return;
+    }
+    if (ch === "TIKTOK" || ch === "TIKTOK_SHOP") {
+      setTiktokConnectStoreId(acc.seller_store_id || activeStore?.id || visibleStores[0]?.id || "");
+      setTiktokRedirectUrl(
+        tiktokConfigQuery.data?.oauth_callback_url || `${window.location.origin}/api/v1/integrations/tiktok/callback`,
+      );
+      setTiktokManualCode("");
+      setTiktokConnectOpen(true);
+      return;
+    }
+    setSelectedChannel("SHOPEE");
+    setSelectedStoreId(acc.seller_store_id || "");
+    setConnectRedirectUrl(
+      shopeeConfig?.oauth_callback_url ?? "http://localhost:5000/api/v1/integrations/shopee/callback",
+    );
+    setConnectOpen(true);
+  }
+
   async function handleDisconnect(acc: ApiChannelAccount) {
     setBusyAccountId(acc.id);
     try {
@@ -718,10 +743,11 @@ export function IntegrationsView() {
         setToast({ tone: "err", msg: res.error ?? "Gagal memutus koneksi akun." });
         return;
       }
+      setDisconnectTarget(null);
       setVaultTarget(null);
       setToast({
         tone: "ok",
-        msg: `Akun ${acc.shop_name} (${acc.account_identifier}) berhasil diputus dari Store ${acc.seller_store_code}.`,
+        msg: `Akun ${acc.shop_name} (${acc.account_identifier}) berhasil di-disconnect dari Store ${acc.seller_store_code}.`,
       });
     } finally {
       setBusyAccountId(null);
@@ -937,6 +963,27 @@ export function IntegrationsView() {
             <KeyRound className="h-3.5 w-3.5 text-[#007AFF]" />
             <span>{tr("omnichannel.detailBtn")}</span>
           </button>
+          {canWrite && r.connection_status !== "DISCONNECTED" && (
+            <button
+              type="button"
+              disabled={busyAccountId === r.id}
+              onClick={() => setDisconnectTarget(r)}
+              className="inline-flex items-center gap-1 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-1 text-[11.5px] font-semibold text-[#B91C1C] hover:bg-[#FEE2E2] disabled:opacity-50"
+            >
+              <Unlink className="h-3 w-3" />
+              <span>{tr("omnichannel.disconnectBtn")}</span>
+            </button>
+          )}
+          {canWrite && r.connection_status === "DISCONNECTED" && (
+            <button
+              type="button"
+              onClick={() => handleReconnectPrompt(r)}
+              className="inline-flex items-center gap-1 rounded-lg border border-[#BFDBFE] bg-[#EFF6FF] px-2.5 py-1 text-[11.5px] font-semibold text-[#007AFF] hover:bg-[#DBEAFE]"
+            >
+              <Plug className="h-3 w-3" />
+              <span>{tr("omnichannel.reconnectBtn")}</span>
+            </button>
+          )}
         </div>
       ),
     },
@@ -1710,8 +1757,29 @@ export function IntegrationsView() {
                                 className="inline-flex items-center gap-1 rounded-lg border border-[#DCE3EE] bg-white px-2.5 py-1 text-[11.5px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
                               >
                                 <KeyRound className="h-3 w-3 text-[#64748B]" />
-                                <span>Vault</span>
+                                <span>{tr("omnichannel.vaultBtn")}</span>
                               </button>
+                              {canWrite && r.connection_status !== "DISCONNECTED" && (
+                                <button
+                                  type="button"
+                                  disabled={busyAccountId === r.id}
+                                  onClick={() => setDisconnectTarget(r)}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-1 text-[11.5px] font-semibold text-[#B91C1C] hover:bg-[#FEE2E2] disabled:opacity-50"
+                                >
+                                  <Unlink className="h-3 w-3" />
+                                  <span>{tr("omnichannel.disconnectBtn")}</span>
+                                </button>
+                              )}
+                              {canWrite && r.connection_status === "DISCONNECTED" && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleReconnectPrompt(r)}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-[#BFDBFE] bg-[#EFF6FF] px-2.5 py-1 text-[11.5px] font-semibold text-[#007AFF] hover:bg-[#DBEAFE]"
+                                >
+                                  <Plug className="h-3 w-3" />
+                                  <span>{tr("omnichannel.reconnectBtn")}</span>
+                                </button>
+                              )}
                             </div>
                           </div>
                         );
@@ -2314,9 +2382,11 @@ export function IntegrationsView() {
               </div>
             )}
 
-            {canWrite && vaultTarget.connection_status === "CONNECTED" && (
+            {canWrite && vaultTarget.connection_status !== "DISCONNECTED" && (
               <div className="flex gap-2 pt-2">
-                {vaultTarget.channel_code === "SHOPEE" && (
+                {(vaultTarget.channel_code === "SHOPEE" ||
+                  vaultTarget.channel_code === "TIKTOK" ||
+                  vaultTarget.channel_code === "TIKTOK_SHOP") && (
                   <button
                     type="button"
                     disabled={busyAccountId === vaultTarget.id}
@@ -2330,17 +2400,121 @@ export function IntegrationsView() {
                 <button
                   type="button"
                   disabled={busyAccountId === vaultTarget.id}
-                  onClick={() => void handleDisconnect(vaultTarget)}
-                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 text-[12.5px] font-semibold text-[#B91C1C] hover:bg-[#FEE2E2] disabled:opacity-60"
+                  onClick={() => setDisconnectTarget(vaultTarget)}
+                  className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 text-[12.5px] font-semibold text-[#B91C1C] hover:bg-[#FEE2E2] disabled:opacity-60"
                 >
                   <Unlink className="h-3.5 w-3.5" />
-                  <span>Disconnect</span>
+                  <span>{tr("omnichannel.disconnectBtn")}</span>
+                </button>
+              </div>
+            )}
+            {canWrite && vaultTarget.connection_status === "DISCONNECTED" && (
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = vaultTarget;
+                    setVaultTarget(null);
+                    handleReconnectPrompt(target);
+                  }}
+                  className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[#007AFF] text-[12.5px] font-semibold text-white hover:bg-[#0062CC]"
+                >
+                  <Plug className="h-4 w-4" />
+                  <span>{tr("omnichannel.reconnectBtn")}</span>
                 </button>
               </div>
             )}
           </div>
         )}
       </DetailDrawer>
+
+      {/* Disconnect Confirmation Modal */}
+      {disconnectTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[2px]"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="disconnect-modal-title"
+          onClick={() => {
+            if (busyAccountId !== disconnectTarget.id) setDisconnectTarget(null);
+          }}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FEF2F2] text-[#DC2626]">
+                <Unlink className="h-5 w-5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <h3 id="disconnect-modal-title" className="text-[15px] font-bold text-[#0F172A]">
+                  {tr("omnichannel.disconnectConfirmTitle")}
+                </h3>
+                <p className="mt-1 text-[12.5px] text-[#64748B]">
+                  {tr("omnichannel.disconnectConfirmDesc")}
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-4 flex items-center gap-3 rounded-xl border border-[#E6ECF5] bg-[#F8FAFC] p-3">
+              <ChannelBadge
+                channel={disconnectTarget.channel_name || disconnectTarget.channel_code}
+                className="h-9 w-9 shrink-0 rounded-lg"
+              />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[13.5px] font-bold text-[#0F172A]">
+                  {disconnectTarget.shop_name}
+                </p>
+                <p className="truncate text-[11.5px] text-[#64748B]">
+                  {disconnectTarget.channel_name} ·{" "}
+                  <span className="font-mono">{disconnectTarget.account_identifier}</span>
+                  {disconnectTarget.seller_store_code ? ` · ${disconnectTarget.seller_store_code}` : ""}
+                </p>
+              </div>
+            </div>
+
+            <ul className="mt-3.5 space-y-1.5 rounded-xl border border-[#FEE2E2] bg-[#FEF2F2]/60 p-3 text-[12px] text-[#7F1D1D]">
+              <li className="flex items-start gap-2">
+                <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[#DC2626]" />
+                <span>{tr("omnichannel.disconnectBullet1")}</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[#DC2626]" />
+                <span>{tr("omnichannel.disconnectBullet2")}</span>
+              </li>
+              <li className="flex items-start gap-2 text-[#334155]">
+                <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[#059669]" />
+                <span>{tr("omnichannel.disconnectBullet3")}</span>
+              </li>
+            </ul>
+
+            <div className="mt-5 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={busyAccountId === disconnectTarget.id}
+                onClick={() => setDisconnectTarget(null)}
+                className="h-9 rounded-xl border border-[#DCE3EE] bg-white px-4 text-[12.5px] font-semibold text-[#334155] hover:bg-[#F8FAFC] disabled:opacity-50"
+              >
+                {tr("omnichannel.disconnectCancelBtn")}
+              </button>
+              <button
+                type="button"
+                disabled={busyAccountId === disconnectTarget.id}
+                onClick={() => void handleDisconnect(disconnectTarget)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#DC2626] px-4 text-[12.5px] font-semibold text-white hover:bg-[#B91C1C] disabled:opacity-60"
+              >
+                <Unlink className="h-3.5 w-3.5" />
+                <span>
+                  {busyAccountId === disconnectTarget.id
+                    ? tr("omnichannel.disconnectingBtn")
+                    : tr("omnichannel.disconnectConfirmBtn")}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Rename Channel Account Drawer */}
       <DetailDrawer

@@ -1,7 +1,7 @@
--- Embedded idempotent schema for PROViO Commerce (migration 0055).
+-- Embedded idempotent schema for PROViO Commerce (migrations 0055 & 0074).
 CREATE SCHEMA IF NOT EXISTS commerce;
 
-INSERT INTO inventory.sales_channels (id, code, name, category, rate_limit_per_min)
+INSERT INTO commerce.sales_channels (id, code, name, category, rate_limit_per_min)
 VALUES ('01970000-0000-7000-8100-000000000008', 'OFFLINE_POS', 'Offline POS', 'POS', 1200)
 ON CONFLICT (code) DO NOTHING;
 
@@ -27,7 +27,7 @@ DO $$ BEGIN
     ALTER TABLE commerce.pos_registers
         ADD CONSTRAINT commerce_pos_registers_store_fk
         FOREIGN KEY (seller_store_id, merchant_id)
-        REFERENCES inventory.seller_stores (id, seller_id) ON DELETE CASCADE;
+        REFERENCES commerce.seller_stores (id, seller_id) ON DELETE CASCADE;
 EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;
 
@@ -66,7 +66,7 @@ DO $$ BEGIN
     ALTER TABLE commerce.customers
         ADD CONSTRAINT commerce_customers_store_fk
         FOREIGN KEY (seller_store_id, merchant_id)
-        REFERENCES inventory.seller_stores (id, seller_id) ON DELETE SET NULL;
+        REFERENCES commerce.seller_stores (id, seller_id) ON DELETE SET NULL;
 EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;
 
@@ -77,7 +77,7 @@ CREATE INDEX IF NOT EXISTS commerce_customers_phone_idx
 
 CREATE TABLE IF NOT EXISTS commerce.offline_transactions (
     id                   uuid          PRIMARY KEY DEFAULT public.uuid_generate_v7(),
-    order_id             uuid          NOT NULL UNIQUE REFERENCES inventory.orders (id) ON DELETE CASCADE,
+    order_id             uuid          NOT NULL UNIQUE REFERENCES commerce.orders (id) ON DELETE CASCADE,
     merchant_id          uuid          NOT NULL REFERENCES identity.merchants (id) ON DELETE CASCADE,
     seller_store_id      uuid          NULL,
     warehouse_id         uuid          NULL,
@@ -116,7 +116,7 @@ DO $$ BEGIN
     ALTER TABLE commerce.offline_transactions
         ADD CONSTRAINT commerce_offline_txn_store_fk
         FOREIGN KEY (seller_store_id, merchant_id)
-        REFERENCES inventory.seller_stores (id, seller_id) ON DELETE SET NULL;
+        REFERENCES commerce.seller_stores (id, seller_id) ON DELETE SET NULL;
 EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;
 
@@ -142,9 +142,46 @@ DO $$ BEGIN
     ALTER TABLE commerce.channel_policies
         ADD CONSTRAINT commerce_channel_policies_store_fk
         FOREIGN KEY (seller_store_id, merchant_id)
-        REFERENCES inventory.seller_stores (id, seller_id) ON DELETE CASCADE;
+        REFERENCES commerce.seller_stores (id, seller_id) ON DELETE CASCADE;
 EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;
+
+CREATE TABLE IF NOT EXISTS commerce.channel_allocation_rules (
+    id                 uuid          PRIMARY KEY DEFAULT public.uuid_generate_v7(),
+    merchant_id        uuid          NOT NULL REFERENCES identity.merchants (id) ON DELETE CASCADE,
+    seller_store_id    uuid          NULL,
+    rule_name          varchar(160)  NOT NULL,
+    scope_type         varchar(20)   NOT NULL DEFAULT 'GLOBAL'
+                       CHECK (scope_type IN ('GLOBAL', 'CATEGORY', 'WAREHOUSE', 'SKU')),
+    scope_value        varchar(200)  NOT NULL DEFAULT '',
+    channel_code       varchar(40)   NOT NULL
+                       CHECK (channel_code IN ('ALL', 'SHOPEE', 'TIKTOK_SHOP', 'TOKOPEDIA', 'LOOPA', 'LAZADA', 'SHOPIFY')),
+    strategy_mode      varchar(20)   NOT NULL DEFAULT 'PERCENT'
+                       CHECK (strategy_mode IN ('FULL_SHARED', 'PERCENT', 'FIXED_CAP')),
+    allocation_pct     integer       NOT NULL DEFAULT 100 CHECK (allocation_pct >= 0 AND allocation_pct <= 100),
+    max_units          integer       NULL CHECK (max_units IS NULL OR max_units >= 0),
+    safety_buffer      integer       NOT NULL DEFAULT 0 CHECK (safety_buffer >= 0),
+    low_stock_cutoff   integer       NOT NULL DEFAULT 0 CHECK (low_stock_cutoff >= 0),
+    priority           integer       NOT NULL DEFAULT 1 CHECK (priority >= 1 AND priority <= 10),
+    auto_reallocate    boolean       NOT NULL DEFAULT true,
+    status             varchar(20)   NOT NULL DEFAULT 'ACTIVE'
+                       CHECK (status IN ('ACTIVE', 'PAUSED')),
+    notes              varchar(400)  NOT NULL DEFAULT '',
+    created_by         uuid          NULL REFERENCES identity.users (id) ON DELETE SET NULL,
+    created_at         timestamptz   NOT NULL DEFAULT now(),
+    updated_at         timestamptz   NOT NULL DEFAULT now()
+);
+
+DO $$ BEGIN
+    ALTER TABLE commerce.channel_allocation_rules
+        ADD CONSTRAINT commerce_channel_alloc_rules_store_fk
+        FOREIGN KEY (seller_store_id, merchant_id)
+        REFERENCES commerce.seller_stores (id, seller_id) ON DELETE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+CREATE INDEX IF NOT EXISTS commerce_channel_alloc_rules_merchant_idx
+    ON commerce.channel_allocation_rules (merchant_id, status, priority ASC, updated_at DESC);
 
 CREATE TABLE IF NOT EXISTS commerce.audit_logs (
     id            uuid        PRIMARY KEY DEFAULT public.uuid_generate_v7(),
@@ -174,24 +211,6 @@ CREATE TRIGGER commerce_audit_logs_immutable_trg
     BEFORE UPDATE OR DELETE ON commerce.audit_logs
     FOR EACH ROW EXECUTE FUNCTION commerce.prevent_audit_logs_mutation();
 
-CREATE OR REPLACE VIEW commerce.sales_channels AS
-    SELECT * FROM inventory.sales_channels;
-
-CREATE OR REPLACE VIEW commerce.seller_stores AS
-    SELECT * FROM inventory.seller_stores;
-
-CREATE OR REPLACE VIEW commerce.channel_accounts AS
-    SELECT * FROM inventory.channel_accounts;
-
-CREATE OR REPLACE VIEW commerce.orders AS
-    SELECT * FROM inventory.orders;
-
-CREATE OR REPLACE VIEW commerce.order_items AS
-    SELECT * FROM inventory.order_items;
-
-CREATE OR REPLACE VIEW commerce.marketplace_fee_details AS
-    SELECT * FROM inventory.marketplace_fee_details;
-
 CREATE OR REPLACE VIEW commerce.unified_sales_ledger AS
 SELECT
     o.id AS order_id,
@@ -219,12 +238,12 @@ SELECT
     o.order_date,
     o.completed_at,
     o.created_at
-FROM inventory.orders o
-JOIN inventory.sales_channels sc ON sc.id = o.sales_channel_id
-LEFT JOIN inventory.seller_stores ss ON ss.id = o.seller_store_id AND ss.seller_id = o.merchant_id
+FROM commerce.orders o
+JOIN commerce.sales_channels sc ON sc.id = o.sales_channel_id
+LEFT JOIN commerce.seller_stores ss ON ss.id = o.seller_store_id AND ss.seller_id = o.merchant_id
 LEFT JOIN inventory.warehouses w ON w.id = o.warehouse_id AND w.merchant_id = o.merchant_id
-LEFT JOIN inventory.channel_accounts ca ON ca.id = o.channel_account_id AND ca.merchant_id = o.merchant_id
-LEFT JOIN inventory.marketplace_fee_details mfd ON mfd.order_id = o.id AND mfd.merchant_id = o.merchant_id
+LEFT JOIN commerce.channel_accounts ca ON ca.id = o.channel_account_id AND ca.merchant_id = o.merchant_id
+LEFT JOIN commerce.marketplace_fee_details mfd ON mfd.order_id = o.id AND mfd.merchant_id = o.merchant_id
 LEFT JOIN commerce.offline_transactions ot ON ot.order_id = o.id AND ot.merchant_id = o.merchant_id;
 
 ALTER TABLE identity.merchant_users

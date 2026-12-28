@@ -1,7 +1,7 @@
 -- Product Boost (Naikkan Produk): settings per Shopee shop, the manual order of
 -- its products and every boost sent. Idempotent.
 CREATE TABLE IF NOT EXISTS growth.boost_settings (
-    channel_account_id uuid        PRIMARY KEY REFERENCES inventory.channel_accounts (id) ON DELETE CASCADE,
+    channel_account_id uuid        PRIMARY KEY REFERENCES commerce.channel_accounts (id) ON DELETE CASCADE,
     merchant_id        uuid        NOT NULL REFERENCES identity.merchants (id) ON DELETE CASCADE,
     mode               varchar(20) NOT NULL DEFAULT 'SMART_ROTATION' CHECK (mode IN ('BEST_SELLER', 'SMART_ROTATION', 'MANUAL')),
     enabled            boolean     NOT NULL DEFAULT false,
@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS growth.boost_priorities (
 CREATE TABLE IF NOT EXISTS growth.boost_history (
     id                 uuid         PRIMARY KEY DEFAULT public.uuid_generate_v7(),
     merchant_id        uuid         NOT NULL REFERENCES identity.merchants (id) ON DELETE CASCADE,
-    channel_account_id uuid         NOT NULL REFERENCES inventory.channel_accounts (id) ON DELETE CASCADE,
+    channel_account_id uuid         NOT NULL REFERENCES commerce.channel_accounts (id) ON DELETE CASCADE,
     channel_product_id uuid         NULL REFERENCES inventory.channel_products (id) ON DELETE SET NULL,
     external_item_id   bigint       NOT NULL,
     product_name       varchar(300) NOT NULL,

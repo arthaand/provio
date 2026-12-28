@@ -218,7 +218,7 @@ func TestComparisonSummaryLiveDBSmoke(t *testing.T) {
 
 	var merchantID string
 	_ = pool.QueryRow(ctx, `
-		SELECT merchant_id::text FROM sentrix.orders
+		SELECT merchant_id::text FROM commerce.orders
 		WHERE order_status NOT IN ('CANCELLED', 'UNPAID')
 		GROUP BY merchant_id ORDER BY COUNT(*) DESC LIMIT 1`).Scan(&merchantID)
 	if merchantID == "" {

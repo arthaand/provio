@@ -92,7 +92,7 @@ DO $$ BEGIN
     ALTER TABLE finance.costs
         ADD CONSTRAINT finance_costs_seller_store_fk
         FOREIGN KEY (seller_store_id, merchant_id)
-        REFERENCES inventory.seller_stores (id, seller_id) ON DELETE CASCADE;
+        REFERENCES commerce.seller_stores (id, seller_id) ON DELETE CASCADE;
 EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;
 
@@ -152,7 +152,7 @@ DO $$ BEGIN
     ALTER TABLE finance.expense_entries
         ADD CONSTRAINT finance_expense_entries_store_fk
         FOREIGN KEY (seller_store_id, merchant_id)
-        REFERENCES inventory.seller_stores (id, seller_id) ON DELETE CASCADE;
+        REFERENCES commerce.seller_stores (id, seller_id) ON DELETE CASCADE;
 EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;
 
@@ -696,4 +696,4 @@ BEGIN
     END IF;
 END $$;
 
-DROP INDEX IF EXISTS inventory.orders_merchant_order_date_idx;
+DROP INDEX IF EXISTS commerce.orders_merchant_order_date_idx;

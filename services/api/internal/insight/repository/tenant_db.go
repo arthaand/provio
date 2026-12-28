@@ -165,14 +165,14 @@ func quoteValidatedUUIDList(uuids []string) string {
 // ctx is scoped to one store or a SELECTED_STORES allowlist, else "".
 func StoreOrdersFilter(ctx context.Context, orderIDExpr string) string {
 	if s := StoreFrom(ctx); s != "" {
-		return fmt.Sprintf(" AND %s IN (SELECT id FROM sentrix.orders WHERE seller_store_id = '%s')", orderIDExpr, s)
+		return fmt.Sprintf(" AND %s IN (SELECT id FROM commerce.orders WHERE seller_store_id = '%s')", orderIDExpr, s)
 	}
 	if allowed, restricted := AllowedStoresFrom(ctx); restricted {
 		inList := quoteValidatedUUIDList(allowed)
 		if inList == "" {
 			return " AND FALSE"
 		}
-		return fmt.Sprintf(" AND %s IN (SELECT id FROM sentrix.orders WHERE seller_store_id IN (%s))", orderIDExpr, inList)
+		return fmt.Sprintf(" AND %s IN (SELECT id FROM commerce.orders WHERE seller_store_id IN (%s))", orderIDExpr, inList)
 	}
 	return ""
 }
@@ -181,14 +181,14 @@ func StoreOrdersFilter(ctx context.Context, orderIDExpr string) string {
 // store(s))" when ctx is scoped to one store or a SELECTED_STORES allowlist, else "".
 func StoreAccountsFilter(ctx context.Context, accountExpr string) string {
 	if s := StoreFrom(ctx); s != "" {
-		return fmt.Sprintf(" AND %s IN (SELECT id FROM sentrix.channel_accounts WHERE seller_store_id = '%s')", accountExpr, s)
+		return fmt.Sprintf(" AND %s IN (SELECT id FROM commerce.channel_accounts WHERE seller_store_id = '%s')", accountExpr, s)
 	}
 	if allowed, restricted := AllowedStoresFrom(ctx); restricted {
 		inList := quoteValidatedUUIDList(allowed)
 		if inList == "" {
 			return " AND FALSE"
 		}
-		return fmt.Sprintf(" AND %s IN (SELECT id FROM sentrix.channel_accounts WHERE seller_store_id IN (%s))", accountExpr, inList)
+		return fmt.Sprintf(" AND %s IN (SELECT id FROM commerce.channel_accounts WHERE seller_store_id IN (%s))", accountExpr, inList)
 	}
 	return ""
 }
@@ -240,13 +240,13 @@ func rewriteSQL(ctx context.Context, sql string) (string, error) {
 		ordersView = "insight.orders_detail_src"
 	}
 	// Store scope: the order lines of the store's orders (order ownership is
-	// read live from sentrix.orders, so a moved channel account counts at once)
+	// read live from commerce.orders, so a moved channel account counts at once)
 	// and the ad campaigns of the store's channel accounts.
 	storeOrders, storeAds := "", ""
 	if storeID := StoreFrom(ctx); storeID != "" {
-		storeOrders = fmt.Sprintf(` AND order_id IN (SELECT o.id FROM sentrix.orders o
+		storeOrders = fmt.Sprintf(` AND order_id IN (SELECT o.id FROM commerce.orders o
 			WHERE o.merchant_id = '%s' AND o.seller_store_id = '%s')`, merchantID, storeID)
-		storeAds = fmt.Sprintf(` AND id IN (SELECT campaign_id FROM insight.shopee_ads_campaign_daily
+		storeAds = fmt.Sprintf(` AND id IN (SELECT campaign_id FROM insight.ads_campaign_daily
 			WHERE merchant_id = '%s'%s)`, merchantID, StoreAccountsFilter(ctx, "channel_account_id"))
 	} else if allowed, restricted := AllowedStoresFrom(ctx); restricted {
 		inList := quoteValidatedUUIDList(allowed)
@@ -254,9 +254,9 @@ func rewriteSQL(ctx context.Context, sql string) (string, error) {
 			storeOrders = " AND FALSE"
 			storeAds = " AND FALSE"
 		} else {
-			storeOrders = fmt.Sprintf(` AND order_id IN (SELECT o.id FROM sentrix.orders o
+			storeOrders = fmt.Sprintf(` AND order_id IN (SELECT o.id FROM commerce.orders o
 				WHERE o.merchant_id = '%s' AND o.seller_store_id IN (%s))`, merchantID, inList)
-			storeAds = fmt.Sprintf(` AND id IN (SELECT campaign_id FROM insight.shopee_ads_campaign_daily
+			storeAds = fmt.Sprintf(` AND id IN (SELECT campaign_id FROM insight.ads_campaign_daily
 				WHERE merchant_id = '%s'%s)`, merchantID, StoreAccountsFilter(ctx, "channel_account_id"))
 		}
 	}

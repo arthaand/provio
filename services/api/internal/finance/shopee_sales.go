@@ -42,7 +42,7 @@ func (m *Module) shopeeSales(ctx context.Context, merchantID string, from, to ti
 				WHEN o.cancelled_by = 'buyer' THEN 'BUYER'
 				WHEN o.cancel_reason ILIKE 'failed delivery%' OR o.cancel_reason ILIKE 'parcel lost%' THEN 'FAILED_DELIVERY'
 				ELSE 'OTHER' END AS reason
-			FROM inventory.orders o JOIN inventory.sales_channels sc ON sc.id = o.sales_channel_id
+			FROM commerce.orders o JOIN commerce.sales_channels sc ON sc.id = o.sales_channel_id
 			WHERE o.merchant_id = $1 AND o.order_date >= $2 AND o.order_date < $3 AND (NOT $4::bool OR o.seller_store_id = ANY($5::uuid[]))
 			  AND CASE o.order_status WHEN 'UNPAID' THEN false
 			      WHEN 'CANCELLED' THEN sc.code = 'SHOPEE' AND (COALESCE(o.raw_payload->>'cod', '') = 'true' OR COALESCE(o.raw_payload->>'pay_time', '0') <> '0')
@@ -50,7 +50,7 @@ func (m *Module) shopeeSales(ctx context.Context, merchantID string, from, to ti
 		)
 		SELECT p.shopee, p.reason, COUNT(*)::int, COALESCE(SUM(s.amount), 0)::float8
 		FROM picked p LEFT JOIN LATERAL (
-			SELECT SUM(quantity * COALESCE(deal_price, 0)) AS amount FROM inventory.order_items WHERE merchant_id = $1 AND order_id = p.id
+			SELECT SUM(quantity * COALESCE(deal_price, 0)) AS amount FROM commerce.order_items WHERE merchant_id = $1 AND order_id = p.id
 		) s ON true
 		GROUP BY 1, 2`, merchantID, from, to, filterStores, stores)
 	if err != nil {

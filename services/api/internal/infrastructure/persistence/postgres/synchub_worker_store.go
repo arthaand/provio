@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"sentrix/api/internal/application/synchub"
+	"sentrix/api/internal/commerce"
 )
 
 func (s *SyncHubStore) ListConnectedChannelAccountIDs(ctx context.Context, sellerID, channelCode string, scope synchub.AccountScope) ([]string, error) {
@@ -384,30 +385,37 @@ func (s *SyncHubStore) LoadInventoryPushTargets(
 	scope synchub.AccountScope,
 ) ([]synchub.InventoryPushTarget, error) {
 	channelCode = strings.ToUpper(strings.TrimSpace(channelCode))
-	var internalSKU string
+	var internalSKU, parentSKU, category, resolvedWhID, resolvedWhCode string
 	var phys, resv, safe int
 	if err := s.pool.QueryRow(ctx, `
 		SELECT pv.sku,
+		       COALESCE(p.internal_sku, ''),
+		       COALESCE(p.category, ''),
+		       COALESCE(MAX(w.id::text), ''),
+		       COALESCE(MAX(w.code), ''),
 		       COALESCE(SUM(GREATEST(0, ib.on_hand - ib.quarantined)), 0),
 		       COALESCE(SUM(ib.reserved), 0),
 		       COALESCE(MAX(GREATEST(ib.safety_stock, pv.safety_stock)), 0)
 		FROM product_variants pv
+		LEFT JOIN products p ON p.id = pv.product_id AND p.merchant_id = pv.merchant_id
 		LEFT JOIN inventory_balances ib ON ib.variant_id = pv.id AND ib.merchant_id = pv.merchant_id AND ib.seller_store_id IS NULL
 		LEFT JOIN warehouses w ON w.id = ib.warehouse_id AND w.merchant_id = pv.merchant_id
 		WHERE pv.id = $1 AND pv.merchant_id = $2
 		  AND ($3 = '' OR $3 = 'DEFAULT' OR w.code = $3)
-		GROUP BY pv.sku`, variantID, sellerID, warehouseCode,
-	).Scan(&internalSKU, &phys, &resv, &safe); err != nil {
+		GROUP BY pv.sku, p.internal_sku, p.category`, variantID, sellerID, warehouseCode,
+	).Scan(&internalSKU, &parentSKU, &category, &resolvedWhID, &resolvedWhCode, &phys, &resv, &safe); err != nil {
 		return nil, err
 	}
 	avail := synchub.ComputeAvailableStock(phys, resv, safe)
+	activeRules := loadActiveChannelRules(ctx, s.pool, sellerID)
 
 	// One listing per account: DISTINCT ON keeps a single mapping per channel
 	// account so a variant listed in two shops of the same channel (or in two
 	// stores) receives the stock in both.
 	rows, err := s.pool.Query(ctx, `
 		SELECT DISTINCT ON (m.channel_account_id)
-		       m.channel_account_id::text, m.external_product_id, m.external_variant_id, m.external_sku,
+		       m.channel_account_id::text, COALESCE(ca.seller_store_id::text, ''),
+		       m.external_product_id, m.external_variant_id, m.external_sku,
 		       cis.channel_reported_qty
 		FROM channel_sku_mappings m
 		JOIN channel_accounts ca ON ca.id = m.channel_account_id AND ca.merchant_id = m.merchant_id
@@ -431,8 +439,25 @@ func (s *SyncHubStore) LoadInventoryPushTargets(
 		return nil, err
 	}
 	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (synchub.InventoryPushTarget, error) {
+		var accStoreID string
 		t := synchub.InventoryPushTarget{ChannelCode: channelCode, InternalSKU: internalSKU, AvailableQty: avail}
-		err := r.Scan(&t.ChannelAccountID, &t.ExternalProductID, &t.ExternalVariantID, &t.ExternalSKU, &t.PreviousSyncedQty)
+		err := r.Scan(&t.ChannelAccountID, &accStoreID, &t.ExternalProductID, &t.ExternalVariantID, &t.ExternalSKU, &t.PreviousSyncedQty)
+		if err == nil && len(activeRules) > 0 {
+			whCode := resolvedWhCode
+			if whCode == "" {
+				whCode = warehouseCode
+			}
+			allocQty, _, _ := commerce.EvaluateChannelAllocation(avail, commerce.AllocationEvalContext{
+				SellerStoreID: accStoreID,
+				ChannelCode:   channelCode,
+				VariantSKU:    internalSKU,
+				ParentSKU:     parentSKU,
+				Category:      category,
+				WarehouseID:   resolvedWhID,
+				WarehouseCode: whCode,
+			}, activeRules)
+			t.AvailableQty = allocQty
+		}
 		return t, err
 	})
 	if err != nil {

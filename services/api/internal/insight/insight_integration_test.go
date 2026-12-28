@@ -39,7 +39,7 @@ func TestInsightQueriesRunOnPostgres(t *testing.T) {
 		}
 	}
 	t.Cleanup(func() {
-		for _, table := range []string{"shopee_ads_campaign_daily", "shopee_ads_campaigns", "shopee_ads_daily"} {
+		for _, table := range []string{"ads_campaign_daily", "ads_campaigns", "ads_daily"} {
 			if _, err := pool.Exec(context.Background(), "DELETE FROM insight."+table+" WHERE merchant_id = ANY($1::uuid[])", []string{merchantID, other}); err != nil {
 				t.Errorf("cleanup %s: %v", table, err)
 			}
@@ -222,15 +222,15 @@ func seed(t *testing.T, pool *pgxpool.Pool, merchantID string) {
 			120000 * (1 + g % 3), 100000 * (1 + g % 3), 1, 1 + g % 3, now()
 		FROM generate_series(1, 600) g, LATERAL (SELECT timestamp '2026-09-01' + (g % 90) * interval '1 day' + (g % 24) * interval '1 hour' AS ts) d`,
 		// Shopee Ads (Ad Cost): 7 product campaigns over 30 days; ads_performance is a view over them.
-		`INSERT INTO insight.shopee_ads_campaigns (merchant_id, channel_account_id, campaign_id, ad_type, name, status, placement, item_ids)
+		`INSERT INTO insight.ads_campaigns (merchant_id, channel_account_id, campaign_id, ad_type, name, status, placement, item_ids)
 		SELECT $1, '7f3e2a10-0000-4000-8000-0000000ad5c0', 9000 + g, 'manual', 'Produk ' || g, 'ongoing', 'all', ARRAY[100 + g]::bigint[]
 		FROM generate_series(1, 7) g`,
-		`INSERT INTO insight.shopee_ads_campaign_daily (merchant_id, channel_account_id, campaign_id, date, impressions, clicks, expense,
+		`INSERT INTO insight.ads_campaign_daily (merchant_id, channel_account_id, campaign_id, date, impressions, clicks, expense,
 			broad_orders, broad_items_sold, broad_gmv)
 		SELECT $1, '7f3e2a10-0000-4000-8000-0000000ad5c0', 9000 + g, date '2026-10-01' + d, 300 * g, 10 * g, 13000 * g,
 			g, g, 85000 * g
 		FROM generate_series(1, 7) g, generate_series(0, 29) d`,
-		`INSERT INTO insight.shopee_ads_daily (merchant_id, channel_account_id, date, impressions, clicks, expense, broad_orders,
+		`INSERT INTO insight.ads_daily (merchant_id, channel_account_id, date, impressions, clicks, expense, broad_orders,
 			broad_items_sold, broad_gmv)
 		SELECT $1, '7f3e2a10-0000-4000-8000-0000000ad5c0', date '2026-10-01' + d, 8400, 280, 400000, 28, 28, 2400000
 		FROM generate_series(0, 29) d`,

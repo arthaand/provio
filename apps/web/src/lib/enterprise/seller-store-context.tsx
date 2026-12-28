@@ -436,10 +436,15 @@ export function SellerStoreProvider({ children }: { children: React.ReactNode })
 
   async function disconnectChannelAccountAsync(accountId: string): Promise<{ ok: boolean; error?: string }> {
     try {
-      await api<{ status: string }>(`/integrations/shopee/accounts/${encodeURIComponent(accountId)}/disconnect`, {
+      await api<{ status: string }>(`/integrations/channel-accounts/${encodeURIComponent(accountId)}/disconnect`, {
         method: "POST",
       });
-      await refreshStores();
+      await Promise.all([
+        refreshStores(),
+        queryClient.invalidateQueries({ queryKey: ["channel-accounts"] }),
+        queryClient.invalidateQueries({ queryKey: ["loopa-available-stores"] }),
+        queryClient.invalidateQueries({ queryKey: ["sync-hub-dashboard"] }),
+      ]);
       return { ok: true };
     } catch (err) {
       return { ok: false, error: errorMessage(err) };

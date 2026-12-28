@@ -120,8 +120,8 @@ func (m *Module) productCostsWith(ctx context.Context, sc Scope, ov FinanceOverv
 			       COALESCE(oi.seller_discount, 0)::float8 AS item_disc,
 			       (`+settlement.KeptUnitsSQL+` * unit_hpp.cost)::float8 AS cogs,
 			       unit_hpp.cost = 0 AS missing_hpp
-			FROM inventory.orders o
-			JOIN inventory.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id`+unitCostJoinsSQL+`
+			FROM commerce.orders o
+			JOIN commerce.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id`+unitCostJoinsSQL+`
 			LEFT JOIN inventory.products prod ON prod.id = COALESCE(oi.product_id, pv.product_id) AND prod.merchant_id = o.merchant_id
 			WHERE o.merchant_id = $1 AND o.order_date >= $2 AND o.order_date < $3
 			  AND o.order_status NOT IN ('CANCELLED', 'UNPAID') AND (NOT $6::bool OR o.order_status = 'COMPLETED')
@@ -144,7 +144,7 @@ func (m *Module) productCostsWith(ctx context.Context, sc Scope, ov FinanceOverv
 		       (s.status = 'TO_RETURN' AND COALESCE(mfd.refund_amount, 0) = 0),
 		       COALESCE(pd.expense * s.amount / NULLIF(pd.sold, 0), 0)::float8
 		FROM shares s
-		LEFT JOIN inventory.marketplace_fee_details mfd ON mfd.order_id = s.order_id AND mfd.merchant_id = $1
+		LEFT JOIN commerce.marketplace_fee_details mfd ON mfd.order_id = s.order_id AND mfd.merchant_id = $1
 		LEFT JOIN product_days pd ON pd.account = s.account AND pd.day = s.day AND pd.product = s.product`,
 		sc.MerchantID, from, toExcl, filterStores, stores, completed)
 	if err != nil {

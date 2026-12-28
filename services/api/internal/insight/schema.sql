@@ -94,7 +94,7 @@ DO $$ BEGIN
     ALTER TABLE finance.costs
         ADD CONSTRAINT finance_costs_seller_store_fk
         FOREIGN KEY (seller_store_id, merchant_id)
-        REFERENCES sentrix.seller_stores (id, seller_id) ON DELETE CASCADE;
+        REFERENCES commerce.seller_stores (id, seller_id) ON DELETE CASCADE;
 EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;
 CREATE INDEX IF NOT EXISTS finance_costs_store_idx ON finance.costs (merchant_id, seller_store_id);
@@ -392,7 +392,7 @@ FROM insight.fact_order_lines f
 WHERE f.order_status IN ('COMPLETED', 'PROCESSED', 'READY_TO_SHIP', 'SHIPPED');
 
 -- Shopee Ads: insight.ads_performance is a view over the Shopee Ads Open API data
--- (Ad Cost), created by EnsureAdsCostSchema after the shopee_ads_* tables.
+-- (Ad Cost), created by EnsureAdsCostSchema after the ads_* tables.
 
 -- Product cost (HPP per variant, filled by the batch) ------------------------
 

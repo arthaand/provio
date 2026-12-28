@@ -163,7 +163,7 @@ func (m *Module) productNames(ctx context.Context, merchantID string, ids []stri
 	if len(ids) == 0 {
 		return names, nil
 	}
-	rows, err := m.pool.Query(ctx, `SELECT id::text, name FROM sentrix.products WHERE merchant_id = $1 AND id::text = ANY($2) AND status <> 'ARCHIVED'`, merchantID, ids)
+	rows, err := m.pool.Query(ctx, `SELECT id::text, name FROM inventory.products WHERE merchant_id = $1 AND id::text = ANY($2) AND status <> 'ARCHIVED'`, merchantID, ids)
 	if err != nil {
 		return nil, fmt.Errorf("report products: %w", err)
 	}
@@ -178,7 +178,7 @@ func (m *Module) productNames(ctx context.Context, merchantID string, ids []stri
 func (m *Module) checkScope(ctx context.Context, merchantID string, c Config) error {
 	if len(c.StoreIDs) > 0 {
 		var n int
-		if err := m.pool.QueryRow(ctx, `SELECT COUNT(*) FROM sentrix.seller_stores WHERE seller_id = $1 AND id::text = ANY($2)`, merchantID, c.StoreIDs).Scan(&n); err != nil {
+		if err := m.pool.QueryRow(ctx, `SELECT COUNT(*) FROM commerce.seller_stores WHERE seller_id = $1 AND id::text = ANY($2)`, merchantID, c.StoreIDs).Scan(&n); err != nil {
 			return fmt.Errorf("check report stores: %w", err)
 		}
 		if n != len(c.StoreIDs) {
@@ -263,7 +263,7 @@ func (m *Module) build(ctx context.Context, merchantID string, c Config, p Perio
 	}
 	stores := "Semua toko"
 	if len(c.StoreIDs) > 0 {
-		if err := m.pool.QueryRow(ctx, `SELECT COALESCE(string_agg(store_name, ', ' ORDER BY store_name), '') FROM sentrix.seller_stores WHERE seller_id = $1 AND id::text = ANY($2)`,
+		if err := m.pool.QueryRow(ctx, `SELECT COALESCE(string_agg(store_name, ', ' ORDER BY store_name), '') FROM commerce.seller_stores WHERE seller_id = $1 AND id::text = ANY($2)`,
 			merchantID, c.StoreIDs).Scan(&stores); err != nil {
 			return Message{}, fmt.Errorf("report stores: %w", err)
 		}

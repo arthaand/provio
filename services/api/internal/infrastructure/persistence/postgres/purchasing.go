@@ -374,7 +374,7 @@ func (s *PurchasingStore) DeleteSupplier(ctx context.Context, merchantID, actorI
 // nullable seller_store_id and order_reference on purchase_orders.
 func EnsurePurchaseOrderStoreSchema(ctx context.Context, pool *pgxpool.Pool) error {
 	stmts := []string{
-		`ALTER TABLE procure.purchase_orders ADD COLUMN IF NOT EXISTS seller_store_id uuid REFERENCES inventory.seller_stores (id) ON DELETE SET NULL`,
+		`ALTER TABLE procure.purchase_orders ADD COLUMN IF NOT EXISTS seller_store_id uuid REFERENCES commerce.seller_stores (id) ON DELETE SET NULL`,
 		`ALTER TABLE procure.purchase_orders ADD COLUMN IF NOT EXISTS order_reference varchar(200)`,
 		`CREATE INDEX IF NOT EXISTS purchase_orders_store_idx ON procure.purchase_orders (merchant_id, seller_store_id)`,
 	}

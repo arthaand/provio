@@ -346,7 +346,7 @@ func (m *Module) ListAlerts(ctx context.Context, merchantID, storeFilter, whFilt
 			a.resolved_at
 		FROM inventory.demand_alerts a
 		LEFT JOIN inventory.products p ON p.id = a.product_id AND p.merchant_id = a.merchant_id
-		LEFT JOIN inventory.seller_stores ss ON ss.id = a.seller_store_id AND ss.seller_id = a.merchant_id
+		LEFT JOIN commerce.seller_stores ss ON ss.id = a.seller_store_id AND ss.seller_id = a.merchant_id
 		LEFT JOIN inventory.warehouses w ON w.id = a.warehouse_id AND w.merchant_id = a.merchant_id
 		LEFT JOIN identity.users u ON u.id = a.assigned_to
 		WHERE a.merchant_id = $1
@@ -763,7 +763,7 @@ func (m *Module) ListReplenishmentRequests(
 		FROM procure.replenishment_recommendations r
 		JOIN inventory.products p ON p.id = r.product_id AND p.merchant_id = r.merchant_id
 		LEFT JOIN inventory.product_variants pv ON pv.id = r.variant_id AND pv.merchant_id = r.merchant_id
-		LEFT JOIN inventory.seller_stores ss ON ss.id = r.seller_store_id AND ss.seller_id = r.merchant_id
+		LEFT JOIN commerce.seller_stores ss ON ss.id = r.seller_store_id AND ss.seller_id = r.merchant_id
 		LEFT JOIN inventory.warehouses w ON w.id = r.warehouse_id AND w.merchant_id = r.merchant_id
 		LEFT JOIN procure.suppliers sup ON sup.id = r.supplier_id AND sup.merchant_id = r.merchant_id
 		LEFT JOIN identity.users u ON u.id = r.created_by
@@ -1099,7 +1099,7 @@ func (m *Module) resolveStoreFilterUUID(ctx context.Context, merchantID, raw str
 	}
 	var id string
 	_ = m.pool.QueryRow(ctx, `
-		SELECT id::text FROM inventory.seller_stores
+		SELECT id::text FROM commerce.seller_stores
 		WHERE seller_id = $1 AND (id::text = $2 OR UPPER(store_code) = UPPER($2))
 		LIMIT 1`, merchantID, s).Scan(&id)
 	return id
@@ -1157,9 +1157,9 @@ func (m *Module) ListSKUTransactions(ctx context.Context, merchantID, variantID,
 			oi.quantity::int,
 			COALESCE(oi.deal_price, oi.original_price, 0)::float8 AS unit_price,
 			(oi.quantity * COALESCE(oi.deal_price, oi.original_price, 0))::float8 AS line_total
-		FROM inventory.orders o
-		JOIN inventory.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
-		LEFT JOIN inventory.seller_stores ss ON ss.id = o.seller_store_id AND ss.seller_id = o.merchant_id
+		FROM commerce.orders o
+		JOIN commerce.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
+		LEFT JOIN commerce.seller_stores ss ON ss.id = o.seller_store_id AND ss.seller_id = o.merchant_id
 		WHERE o.merchant_id = $1
 		  AND o.order_date >= NOW() - make_interval(days => $2)
 		  AND o.order_status NOT IN ('CANCELLED', 'UNPAID')

@@ -397,7 +397,7 @@ func costAmount(c repository.InternalCost, revenue float64, orders, days int) (f
 func (m *Module) periodAdSpend(ctx context.Context, merchantID, from, to string) (float64, error) {
 	var spend float64
 	err := m.pool.QueryRow(ctx, `
-		SELECT COALESCE(SUM(expense), 0)::float8 FROM insight.shopee_ads_daily
+		SELECT COALESCE(SUM(expense), 0)::float8 FROM insight.ads_daily
 		WHERE merchant_id = $1
 		  AND ($2 = '' OR date >= $2::date) AND ($3 = '' OR date <= $3::date)`+repository.StoreAccountsFilter(ctx, "channel_account_id")+``, merchantID, from, to).Scan(&spend)
 	return spend, err

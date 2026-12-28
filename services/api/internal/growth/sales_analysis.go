@@ -343,7 +343,7 @@ func (m *Module) resolveAllowedStoreUUIDs(ctx context.Context, merchantID, store
 
 	rows, err := m.pool.Query(ctx, `
 		SELECT id::text, COALESCE(store_code, '')
-		FROM inventory.seller_stores
+		FROM commerce.seller_stores
 		WHERE seller_id = $1`, merchantID)
 	if err != nil {
 		return nil, false, false, err
@@ -476,7 +476,7 @@ func (m *Module) querySalesByStore(
 					WHEN (o.order_date AT TIME ZONE 'Asia/Jakarta')::date BETWEEN $4::date AND $5::date THEN 'B'
 					ELSE ''
 				END AS period_tag
-			FROM inventory.orders o
+			FROM commerce.orders o
 			WHERE o.merchant_id = $1
 			  AND (NOT $6::bool OR o.seller_store_id = ANY($7::uuid[]))
 			  AND (
@@ -488,7 +488,7 @@ func (m *Module) querySalesByStore(
 			SELECT
 				oi.order_id,
 				COALESCE(SUM(oi.quantity * COALESCE(NULLIF(oi.deal_price, 0), oi.original_price, 0) - COALESCE(oi.seller_discount, 0)), 0)::float8 AS item_sales
-			FROM inventory.order_items oi
+			FROM commerce.order_items oi
 			JOIN scoped_orders so ON so.id = oi.order_id
 			WHERE oi.merchant_id = $1
 			  AND so.order_status NOT IN ('CANCELLED', 'UNPAID')
@@ -507,9 +507,9 @@ func (m *Module) querySalesByStore(
 				COALESCE(SUM(COALESCE(mfd.refund_amount, 0)) FILTER (WHERE so.period_tag = 'A' AND so.order_status NOT IN ('CANCELLED', 'UNPAID')), 0)::float8 AS refunds_a,
 				COALESCE(SUM(COALESCE(mfd.refund_amount, 0)) FILTER (WHERE so.period_tag = 'B' AND so.order_status NOT IN ('CANCELLED', 'UNPAID')), 0)::float8 AS refunds_b
 			FROM scoped_orders so
-			LEFT JOIN inventory.sales_channels sc ON sc.id = so.sales_channel_id
+			LEFT JOIN commerce.sales_channels sc ON sc.id = so.sales_channel_id
 			LEFT JOIN item_sums isum ON isum.order_id = so.id
-			LEFT JOIN inventory.marketplace_fee_details mfd ON mfd.order_id = so.id AND mfd.merchant_id = $1
+			LEFT JOIN commerce.marketplace_fee_details mfd ON mfd.order_id = so.id AND mfd.merchant_id = $1
 			WHERE so.period_tag <> ''
 			GROUP BY so.seller_store_id
 		)
@@ -523,7 +523,7 @@ func (m *Module) querySalesByStore(
 			sa.item_sales_a, sa.item_sales_b,
 			sa.refunds_a, sa.refunds_b
 		FROM store_agg sa
-		LEFT JOIN inventory.seller_stores ss ON ss.id = sa.seller_store_id AND ss.seller_id = $1`,
+		LEFT JOIN commerce.seller_stores ss ON ss.id = sa.seller_store_id AND ss.seller_id = $1`,
 		merchantID, fA, tA, fB, tB, filterByUUIDs, allowedUUIDs)
 	if err != nil {
 		return nil, periodTotals{}, periodTotals{}, fmt.Errorf("sales by store: %w", err)
@@ -616,7 +616,7 @@ func (m *Module) queryDailySalesAndAds(
 					WHEN (o.order_date AT TIME ZONE 'Asia/Jakarta')::date BETWEEN $4::date AND $5::date THEN 'B'
 					ELSE ''
 				END AS period_tag
-			FROM inventory.orders o
+			FROM commerce.orders o
 			WHERE o.merchant_id = $1
 			  AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
 			  AND (NOT $6::bool OR o.seller_store_id = ANY($7::uuid[]))
@@ -629,7 +629,7 @@ func (m *Module) queryDailySalesAndAds(
 			SELECT
 				oi.order_id,
 				COALESCE(SUM(oi.quantity * COALESCE(NULLIF(oi.deal_price, 0), oi.original_price, 0) - COALESCE(oi.seller_discount, 0)), 0)::float8 AS item_sales
-			FROM inventory.order_items oi
+			FROM commerce.order_items oi
 			JOIN scoped_orders so ON so.id = oi.order_id
 			WHERE oi.merchant_id = $1
 			GROUP BY oi.order_id
@@ -641,7 +641,7 @@ func (m *Module) queryDailySalesAndAds(
 			COALESCE(SUM(COALESCE(isum.item_sales, 0) - COALESCE(mfd.refund_amount, 0)), 0)::float8
 		FROM scoped_orders so
 		LEFT JOIN item_sums isum ON isum.order_id = so.id
-		LEFT JOIN inventory.marketplace_fee_details mfd ON mfd.order_id = so.id AND mfd.merchant_id = $1
+		LEFT JOIN commerce.marketplace_fee_details mfd ON mfd.order_id = so.id AND mfd.merchant_id = $1
 		WHERE so.period_tag <> ''
 		GROUP BY so.period_tag, so.local_date`,
 		merchantID, fA, tA, fB, tB, filterByUUIDs, allowedUUIDs)
@@ -675,8 +675,8 @@ func (m *Module) queryDailySalesAndAds(
 			d.date::text,
 			COALESCE(SUM(d.expense), 0)::float8,
 			COALESCE(SUM(d.broad_gmv), 0)::float8
-		FROM insight.shopee_ads_daily d
-		JOIN inventory.channel_accounts ca ON ca.id = d.channel_account_id AND ca.merchant_id = d.merchant_id
+		FROM insight.ads_daily d
+		JOIN commerce.channel_accounts ca ON ca.id = d.channel_account_id AND ca.merchant_id = d.merchant_id
 		WHERE d.merchant_id = $1
 		  AND (NOT $6::bool OR ca.seller_store_id = ANY($7::uuid[]))
 		  AND (d.date BETWEEN $2::date AND $3::date OR d.date BETWEEN $4::date AND $5::date)
@@ -774,8 +774,8 @@ func (m *Module) querySKUComparison(
 					+ CASE WHEN mfd.processing_fee IS NULL THEN 0 ELSE COALESCE(mfd.voucher_from_seller, 0) END
 					+ COALESCE(mfd.refund_amount, 0)
 				)::float8 AS order_fees
-			FROM inventory.orders o
-			LEFT JOIN inventory.marketplace_fee_details mfd ON mfd.order_id = o.id AND mfd.merchant_id = o.merchant_id
+			FROM commerce.orders o
+			LEFT JOIN commerce.marketplace_fee_details mfd ON mfd.order_id = o.id AND mfd.merchant_id = o.merchant_id
 			WHERE o.merchant_id = $1
 			  AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
 			  AND (NOT $6::bool OR o.seller_store_id = ANY($7::uuid[]))
@@ -797,7 +797,7 @@ func (m *Module) querySKUComparison(
 				so.order_fees,
 				SUM(oi.quantity * COALESCE(NULLIF(oi.deal_price, 0), oi.original_price, 0) - COALESCE(oi.seller_discount, 0)) OVER (PARTITION BY so.id)::float8 AS ord_sales
 			FROM scoped_orders so
-			JOIN inventory.order_items oi ON oi.order_id = so.id AND oi.merchant_id = $1
+			JOIN commerce.order_items oi ON oi.order_id = so.id AND oi.merchant_id = $1
 			LEFT JOIN inventory.product_variants pv ON pv.merchant_id = $1 AND (pv.id = oi.variant_id OR (oi.variant_id IS NULL AND pv.sku = oi.internal_sku))
 			WHERE so.period_tag <> ''
 		),
@@ -823,7 +823,7 @@ func (m *Module) querySKUComparison(
 				cpm.channel_account_id,
 				c.campaign_id,
 				pv.product_id
-			FROM insight.shopee_ads_campaigns c
+			FROM insight.ads_campaigns c
 			JOIN inventory.channel_product_mappings cpm
 			  ON cpm.merchant_id = c.merchant_id
 			 AND cpm.channel_account_id = c.channel_account_id
@@ -847,8 +847,8 @@ func (m *Module) querySKUComparison(
 				COALESCE(SUM(d.clicks) FILTER (WHERE d.date BETWEEN $4::date AND $5::date), 0)::bigint AS clicks_b,
 				COALESCE(SUM(d.broad_orders) FILTER (WHERE d.date BETWEEN $2::date AND $3::date), 0)::bigint AS ord_a,
 				COALESCE(SUM(d.broad_orders) FILTER (WHERE d.date BETWEEN $4::date AND $5::date), 0)::bigint AS ord_b
-			FROM insight.shopee_ads_campaign_daily d
-			JOIN inventory.channel_accounts ca ON ca.id = d.channel_account_id AND ca.merchant_id = d.merchant_id
+			FROM insight.ads_campaign_daily d
+			JOIN commerce.channel_accounts ca ON ca.id = d.channel_account_id AND ca.merchant_id = d.merchant_id
 			JOIN camp_prod_map m ON m.channel_account_id = d.channel_account_id AND m.campaign_id = d.campaign_id
 			WHERE d.merchant_id = $1
 			  AND (NOT $6::bool OR ca.seller_store_id = ANY($7::uuid[]))
@@ -1069,8 +1069,8 @@ func (m *Module) queryAdsPeriodMetrics(
 			COALESCE(SUM(d.expense), 0)::float8,
 			COALESCE(SUM(d.broad_orders), 0)::bigint,
 			COALESCE(SUM(d.broad_gmv), 0)::float8
-		FROM insight.shopee_ads_daily d
-		JOIN inventory.channel_accounts ca ON ca.id = d.channel_account_id AND ca.merchant_id = d.merchant_id
+		FROM insight.ads_daily d
+		JOIN commerce.channel_accounts ca ON ca.id = d.channel_account_id AND ca.merchant_id = d.merchant_id
 		WHERE d.merchant_id = $1
 		  AND d.date BETWEEN $2::date AND $3::date
 		  AND (NOT $4::bool OR ca.seller_store_id = ANY($5::uuid[]))`,

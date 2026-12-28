@@ -161,7 +161,7 @@ func (m *Module) AdEngine(ctx context.Context, merchantID string, from, to time.
 			       SUM(impressions)::bigint AS imp, SUM(clicks)::bigint AS clk,
 			       SUM(broad_orders)::bigint AS ord, SUM(broad_items_sold)::bigint AS items,
 			       SUM(expense)::float8 AS spend, SUM(broad_gmv)::float8 AS gmv
-			FROM insight.shopee_ads_campaign_daily
+			FROM insight.ads_campaign_daily
 			WHERE merchant_id = $1 AND date BETWEEN $2 AND $3`+repository.StoreAccountsFilter(ctx, "channel_account_id")+`
 			GROUP BY channel_account_id, campaign_id
 			HAVING SUM(expense) > 0 OR SUM(broad_gmv) > 0
@@ -171,7 +171,7 @@ func (m *Module) AdEngine(ctx context.Context, merchantID string, from, to time.
 			       COALESCE(c.ad_type, '') AS ad_type, COALESCE(c.placement, '') AS placement,
 			       COALESCE(c.item_ids[1], 0) AS item_id
 			FROM perf p
-			LEFT JOIN insight.shopee_ads_campaigns c
+			LEFT JOIN insight.ads_campaigns c
 			       ON c.merchant_id = $1 AND c.channel_account_id = p.channel_account_id AND c.campaign_id = p.campaign_id
 		),
 		linked AS (
@@ -190,7 +190,7 @@ func (m *Module) AdEngine(ctx context.Context, merchantID string, from, to time.
 			       f.line_net - f.quantity * cost.unit_cost
 			         - COALESCE(f.line_share, 0) * (COALESCE(f.order_commission_fee, 0) + COALESCE(f.order_service_fee, 0)
 			                                        + COALESCE(f.order_transaction_fee, 0)
-			                                        + COALESCE((SELECT mfd.other_charges FROM sentrix.marketplace_fee_details mfd WHERE mfd.order_id = f.order_id), 0)) AS margin,
+			                                        + COALESCE((SELECT mfd.other_charges FROM commerce.marketplace_fee_details mfd WHERE mfd.order_id = f.order_id), 0)) AS margin,
 			       cost.unit_cost
 			FROM insight.fact_order_lines f
 			LEFT JOIN insight.dim_products d ON d.variant_id = f.variant_id
@@ -283,7 +283,7 @@ func (m *Module) AdEngine(ctx context.Context, merchantID string, from, to time.
 
 	rows, err = m.pool.Query(ctx, `
 		SELECT channel_account_id::text, shop_name, balance::float8, last_synced_at, COALESCE(last_error, ''), permission_denied
-		FROM insight.shopee_ads_sync WHERE merchant_id = $1 ORDER BY shop_name`, merchantID)
+		FROM insight.ads_sync WHERE merchant_id = $1 ORDER BY shop_name`, merchantID)
 	if err != nil {
 		return rep, err
 	}

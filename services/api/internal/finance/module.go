@@ -92,7 +92,7 @@ func (m *Module) ResolveStoreUUID(ctx context.Context, merchantID, raw string) s
 	}
 	var id string
 	err := m.pool.QueryRow(ctx, `
-		SELECT id::text FROM inventory.seller_stores
+		SELECT id::text FROM commerce.seller_stores
 		WHERE seller_id = $1 AND (id::text = $2 OR UPPER(store_code) = UPPER($2))
 		LIMIT 1`, merchantID, s).Scan(&id)
 	if err != nil || id == "" {
@@ -370,7 +370,7 @@ func (m *Module) loadOrderSpanAndMonths(
 				          ORDER BY to_char((o.order_date AT TIME ZONE 'Asia/Jakarta')::date, 'YYYY-MM') DESC),
 				'{}'
 			)
-		FROM inventory.orders o
+		FROM commerce.orders o
 		WHERE o.merchant_id = $1
 		  AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
 		  AND (NOT $2::bool OR o.seller_store_id = ANY($3::uuid[]))`,
@@ -583,9 +583,9 @@ func (m *Module) getOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 				(o.order_status = 'TO_RETURN' AND COALESCE(mfd.refund_amount, 0) = 0) AS returning,
 				mfd.escrow_amount::float8 AS escrow_amt,
 				COALESCE(mfd.verification_status, 'ESTIMATED') AS ver_status
-			FROM inventory.orders o
-			JOIN inventory.sales_channels sc ON sc.id = o.sales_channel_id
-			LEFT JOIN inventory.marketplace_fee_details mfd
+			FROM commerce.orders o
+			JOIN commerce.sales_channels sc ON sc.id = o.sales_channel_id
+			LEFT JOIN commerce.marketplace_fee_details mfd
 			  ON mfd.order_id = o.id AND mfd.merchant_id = o.merchant_id
 			WHERE o.merchant_id = $1
 			  AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
@@ -603,7 +603,7 @@ func (m *Module) getOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 				oi.original_price,
 				oi.deal_price,
 				oi.seller_discount
-			FROM inventory.order_items oi
+			FROM commerce.order_items oi
 			JOIN whole_orders wo ON wo.id = oi.order_id
 			WHERE oi.merchant_id = $1
 		),
@@ -826,8 +826,8 @@ func (m *Module) getOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 		SELECT
 			to_char(d.date, 'YYYY-MM-DD') AS dt,
 			COALESCE(SUM(d.expense), 0)::float8
-		FROM insight.shopee_ads_daily d
-		JOIN inventory.channel_accounts ca ON ca.id = d.channel_account_id AND ca.merchant_id = d.merchant_id
+		FROM insight.ads_daily d
+		JOIN commerce.channel_accounts ca ON ca.id = d.channel_account_id AND ca.merchant_id = d.merchant_id
 		WHERE d.merchant_id = $1
 		  AND d.date >= $2::date AND d.date <= $3::date
 		  AND (NOT $4::bool OR ca.seller_store_id = ANY($5::uuid[]))
@@ -1078,7 +1078,7 @@ func (m *Module) getOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 	missingRows, err := m.pool.Query(ctx, `
 		WITH filtered_orders AS (
 			SELECT o.id
-			FROM inventory.orders o
+			FROM commerce.orders o
 			WHERE o.merchant_id = $1
 			  AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
 			  AND o.order_date >= $2 AND o.order_date < $3
@@ -1103,7 +1103,7 @@ func (m *Module) getOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 					NULLIF(TRIM(oi.variation_name), ''),
 					''
 				) AS var_name
-			FROM inventory.order_items oi
+			FROM commerce.order_items oi
 			JOIN filtered_orders fo ON fo.id = oi.order_id`+unitCostJoinsSQL+`
 			LEFT JOIN inventory.products p
 			  ON p.id = COALESCE(pv.product_id, oi.product_id) AND p.merchant_id = $1
@@ -1198,8 +1198,8 @@ func (m *Module) getOverview(ctx context.Context, sc Scope, fromStr, toStr strin
 	if out.MissingHPPSKUsCount > 0 {
 		_ = m.pool.QueryRow(ctx, `
 			SELECT COUNT(DISTINCT oi.order_id)::int
-			FROM inventory.order_items oi
-			JOIN inventory.orders o ON o.id = oi.order_id AND o.merchant_id = oi.merchant_id`+unitCostJoinsSQL+`
+			FROM commerce.order_items oi
+			JOIN commerce.orders o ON o.id = oi.order_id AND o.merchant_id = oi.merchant_id`+unitCostJoinsSQL+`
 			WHERE o.merchant_id = $1
 			  AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
 			  AND o.order_date >= $2 AND o.order_date < $3
@@ -1305,8 +1305,8 @@ func (m *Module) listSettlements(
 			COALESCE(SUM(CASE WHEN COALESCE(mfd.verification_status, 'ESTIMATED') <> 'CONFIRMED' OR mfd.escrow_amount IS NULL
 				THEN GREATEST(0, COALESCE(o.buyer_paid_amount,0) - COALESCE(mfd.commission_fee,0) - COALESCE(mfd.service_fee,0) - COALESCE(mfd.seller_transaction_fee,0) - `+shippingCostSQL+` - COALESCE(mfd.other_charges,0) - COALESCE(mfd.refund_amount,0))
 				ELSE 0 END), 0)::float8
-		FROM inventory.orders o
-		LEFT JOIN inventory.marketplace_fee_details mfd ON mfd.order_id = o.id AND mfd.merchant_id = o.merchant_id
+		FROM commerce.orders o
+		LEFT JOIN commerce.marketplace_fee_details mfd ON mfd.order_id = o.id AND mfd.merchant_id = o.merchant_id
 		WHERE o.merchant_id = $1
 		  AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
 		  AND o.order_date >= $2 AND o.order_date < $3
@@ -1345,7 +1345,7 @@ func (m *Module) listSettlements(
 						COALESCE(NULLIF(BTRIM(oi.product_name), ''), 'Produk tanpa nama'),
 						NULLIF(BTRIM(oi.variation_name), '')
 					) AS product_label
-					FROM inventory.order_items oi
+					FROM commerce.order_items oi
 					WHERE oi.order_id = o.id AND oi.merchant_id = o.merchant_id
 				) order_products
 			), ARRAY[]::text[]),
@@ -1371,18 +1371,18 @@ func (m *Module) listSettlements(
 			COALESCE(mfd.affiliate_fee, 0)::float8,
 			COALESCE(mfd.shipping_program_fee, 0)::float8,
 			CASE WHEN mfd.processing_fee IS NULL THEN 0 ELSE COALESCE(mfd.voucher_from_seller, 0) END::float8
-		FROM inventory.orders o
-		JOIN inventory.sales_channels sc ON sc.id = o.sales_channel_id
-		LEFT JOIN inventory.seller_stores ss ON ss.id = o.seller_store_id AND ss.seller_id = o.merchant_id
-		LEFT JOIN inventory.channel_accounts ca ON ca.id = o.channel_account_id AND ca.merchant_id = o.merchant_id
-		LEFT JOIN inventory.marketplace_fee_details mfd ON mfd.order_id = o.id AND mfd.merchant_id = o.merchant_id
+		FROM commerce.orders o
+		JOIN commerce.sales_channels sc ON sc.id = o.sales_channel_id
+		LEFT JOIN commerce.seller_stores ss ON ss.id = o.seller_store_id AND ss.seller_id = o.merchant_id
+		LEFT JOIN commerce.channel_accounts ca ON ca.id = o.channel_account_id AND ca.merchant_id = o.merchant_id
+		LEFT JOIN commerce.marketplace_fee_details mfd ON mfd.order_id = o.id AND mfd.merchant_id = o.merchant_id
 		LEFT JOIN LATERAL (
 			SELECT
 				COALESCE(SUM(oi.quantity * COALESCE(NULLIF(oi.original_price, 0), oi.deal_price, 0)), 0)::float8 AS gross_sales,
 				COALESCE(SUM(COALESCE(oi.seller_discount, 0)), 0)::float8 AS item_discount,
 				COALESCE(SUM(`+settlement.KeptUnitsSQL+` * unit_hpp.cost), 0)::float8 AS cogs,
 				BOOL_OR(unit_hpp.cost = 0) AS missing_hpp
-			FROM inventory.order_items oi`+unitCostJoinsSQL+`
+			FROM commerce.order_items oi`+unitCostJoinsSQL+`
 			WHERE oi.merchant_id = $1 AND oi.order_id = o.id
 		) order_profit ON true
 		WHERE o.merchant_id = $1
@@ -1505,7 +1505,7 @@ func (m *Module) ListExpenses(
 			e.updated_at
 		FROM finance.expense_entries e
 		JOIN finance.cost_categories cat ON cat.id = e.category_id
-		LEFT JOIN inventory.seller_stores ss ON ss.id = e.seller_store_id AND ss.seller_id = e.merchant_id
+		LEFT JOIN commerce.seller_stores ss ON ss.id = e.seller_store_id AND ss.seller_id = e.merchant_id
 		LEFT JOIN identity.users u ON u.id = e.created_by
 		WHERE e.merchant_id = $1
 		  AND ($2 = '' OR e.entry_date >= $2::date)
@@ -1727,8 +1727,8 @@ func (m *Module) scopedParentSKUSales(
 				o.id AS order_id,
 				to_char((o.order_date AT TIME ZONE 'Asia/Jakarta')::date, 'YYYY-MM-DD') AS day,
 				GREATEST(0, (oi.quantity * COALESCE(NULLIF(oi.original_price, 0), oi.deal_price, 0)) - COALESCE(oi.seller_discount, 0))::float8 AS line_net
-			FROM inventory.orders o
-			JOIN inventory.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
+			FROM commerce.orders o
+			JOIN commerce.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
 			LEFT JOIN LATERAL (
 				SELECT v.product_id
 				FROM inventory.product_variants v

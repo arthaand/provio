@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"sentrix/api/internal/application/synchub"
+	"sentrix/api/internal/commerce"
 )
 
 func (s *SyncHubStore) EnqueueInventorySyncJob(ctx context.Context, in synchub.StartInventorySyncInput) (synchub.SyncJobSummary, error) {
@@ -91,12 +92,29 @@ func (s *SyncHubStore) EnqueueInventorySyncJob(ctx context.Context, in synchub.S
 			return fmt.Errorf("insert inventory sync_job: %w", err)
 		}
 
+		activeRules := loadActiveChannelRules(ctx, s.pool, in.SellerID)
+
 		for _, r := range selected {
 			itemID := synchub.NewUUIDv7()
 			var prevQty *int
 			if v, ok := r.ChannelReported[route.DestinationChannel]; ok {
 				vv := v
 				prevQty = &vv
+			}
+			reqQty := max(0, r.AvailableStock)
+			if v, ok := r.ChannelAllocation[route.DestinationChannel]; ok {
+				reqQty = max(0, v)
+			} else if len(activeRules) > 0 {
+				q, _, _ := commerce.EvaluateChannelAllocation(r.AvailableStock, commerce.AllocationEvalContext{
+					SellerStoreID: strings.TrimSpace(in.StoreID),
+					ChannelCode:   route.DestinationChannel,
+					VariantSKU:    r.MasterSKU,
+					ParentSKU:     r.ParentSKU,
+					Category:      r.Category,
+					WarehouseID:   r.WarehouseID,
+					WarehouseCode: r.WarehouseCode,
+				}, activeRules)
+				reqQty = max(0, q)
 			}
 			beforeJSON, _ := json.Marshal(map[string]any{
 				"master_sku":       r.MasterSKU,
@@ -105,6 +123,7 @@ func (s *SyncHubStore) EnqueueInventorySyncJob(ctx context.Context, in synchub.S
 				"reserved_stock":   r.ReservedStock,
 				"safety_stock":     r.SafetyStock,
 				"available_stock":  r.AvailableStock,
+				"allocated_stock":  reqQty,
 				"channel_reported": r.ChannelReported,
 			})
 			if _, err := tx.Exec(ctx, `
@@ -115,7 +134,7 @@ func (s *SyncHubStore) EnqueueInventorySyncJob(ctx context.Context, in synchub.S
 				        $7, $8, 'STOCK_PUSH', $9, $10, 'PENDING', $11)
 				ON CONFLICT (job_id, internal_sku, warehouse_code) DO NOTHING`,
 				itemID, in.SellerID, jobID, r.ProductID, r.VariantID, truncateStr(r.MasterSKU, 95),
-				r.WarehouseCode, truncateStr(r.ProductName, 290), prevQty, max(0, r.AvailableStock), beforeJSON,
+				r.WarehouseCode, truncateStr(r.ProductName, 290), prevQty, reqQty, beforeJSON,
 			); err != nil {
 				return fmt.Errorf("insert inventory sync_job_item %s: %w", r.MasterSKU, err)
 			}

@@ -28,7 +28,7 @@ func (m *Module) upcomingFees(ctx context.Context, merchantID string, from, to t
 	if err := m.pool.QueryRow(ctx, `
 		WITH open_orders AS MATERIALIZED (
 			SELECT o.id, o.seller_store_id, f.affiliate_fee, f.shipping_program_fee
-			FROM inventory.orders o JOIN inventory.marketplace_fee_details f ON f.order_id = o.id AND f.merchant_id = o.merchant_id
+			FROM commerce.orders o JOIN commerce.marketplace_fee_details f ON f.order_id = o.id AND f.merchant_id = o.merchant_id
 			WHERE o.merchant_id = $1 AND o.order_date >= $2 AND o.order_date < $3 AND (NOT $4::bool OR o.seller_store_id = ANY($5::uuid[]))
 			  AND o.order_status NOT IN ('CANCELLED', 'UNPAID', 'COMPLETED', 'TO_RETURN') AND f.escrow_amount IS NOT NULL AND f.processing_fee IS NOT NULL
 		), completed AS MATERIALIZED (
@@ -36,13 +36,13 @@ func (m *Module) upcomingFees(ctx context.Context, merchantID string, from, to t
 			FROM (SELECT DISTINCT seller_store_id AS store FROM open_orders) s
 			CROSS JOIN LATERAL (
 				SELECT o.id, f.affiliate_fee, f.shipping_program_fee
-				FROM inventory.orders o JOIN inventory.marketplace_fee_details f ON f.order_id = o.id AND f.merchant_id = o.merchant_id
+				FROM commerce.orders o JOIN commerce.marketplace_fee_details f ON f.order_id = o.id AND f.merchant_id = o.merchant_id
 				WHERE o.merchant_id = $1 AND o.seller_store_id = s.store AND o.order_status = 'COMPLETED'
 				  AND f.shipping_program_fee IS NOT NULL AND f.refund_amount = 0 AND f.escrow_amount > 0
 				ORDER BY o.order_date DESC LIMIT $6
 			) c
 		), sales AS MATERIALIZED (
-			SELECT order_id, SUM(quantity * COALESCE(deal_price, 0)) AS amount FROM inventory.order_items
+			SELECT order_id, SUM(quantity * COALESCE(deal_price, 0)) AS amount FROM commerce.order_items
 			WHERE merchant_id = $1 AND order_id IN (SELECT id FROM open_orders UNION ALL SELECT id FROM completed) GROUP BY order_id
 		), usual AS (
 			SELECT c.seller_store_id, COUNT(*) AS n, SUM(c.affiliate_fee) / NULLIF(SUM(s.amount), 0) AS affiliate_rate, AVG(c.shipping_program_fee) AS program

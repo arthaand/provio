@@ -111,7 +111,7 @@ func (m *Module) ResolveStoreID(ctx context.Context, merchantID, raw string) str
 	}
 	var resolved string
 	_ = m.pool.QueryRow(ctx, `
-		SELECT id::text FROM sentrix.seller_stores
+		SELECT id::text FROM commerce.seller_stores
 		WHERE seller_id = $1 AND UPPER(store_code) = UPPER($2)
 		LIMIT 1`, merchantID, trimmed).Scan(&resolved)
 	if resolved != "" {

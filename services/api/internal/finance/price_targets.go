@@ -50,8 +50,8 @@ func (m *Module) PriceTargets(ctx context.Context, sc Scope, sku string) ([]Pric
 		       COALESCE(NULLIF(cv.image_url, ''), cp.image_url, ''), cv.selling_price::float8, cv.status,
 		       ca.connection_status = 'CONNECTED'
 		FROM inventory.channel_product_variants cv
-		JOIN inventory.channel_accounts ca ON ca.id = cv.channel_account_id AND ca.merchant_id = cv.merchant_id
-		JOIN inventory.sales_channels sc ON sc.id = ca.sales_channel_id
+		JOIN commerce.channel_accounts ca ON ca.id = cv.channel_account_id AND ca.merchant_id = cv.merchant_id
+		JOIN commerce.sales_channels sc ON sc.id = ca.sales_channel_id
 		LEFT JOIN inventory.channel_products cp ON cp.id = cv.channel_product_id AND cp.merchant_id = cv.merchant_id
 		LEFT JOIN inventory.product_variants pv ON pv.id = cv.master_variant_id AND pv.merchant_id = cv.merchant_id
 		LEFT JOIN inventory.products p ON p.id = cp.master_product_id AND p.merchant_id = cv.merchant_id
@@ -169,8 +169,8 @@ func (m *Module) ListPriceUpdateImpacts(ctx context.Context, sc Scope, channelAc
 						COALESCE(SUM(oi.quantity), 0)::int,
 						COALESCE(SUM(oi.quantity * oi.deal_price), 0)::float8,
 						COALESCE(SUM(oi.quantity * COALESCE(v.cost_price, 0)), 0)::float8
-					FROM inventory.orders o
-					JOIN inventory.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
+					FROM commerce.orders o
+					JOIN commerce.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
 					LEFT JOIN inventory.product_variants v ON v.id = oi.variant_id AND v.merchant_id = o.merchant_id
 					WHERE o.merchant_id = $1
 					  AND ($2 = '' OR o.channel_account_id::text = $2)

@@ -21,7 +21,7 @@ func EnsureStockLifecycleSchema(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	var done bool // an ALTER would lock the table at every start
 	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM information_schema.columns
-		WHERE table_schema = 'inventory' AND table_name = 'order_returns' AND column_name = 'adds_stock')`).Scan(&done); err != nil || done {
+		WHERE table_schema = 'commerce' AND table_name = 'order_returns' AND column_name = 'adds_stock')`).Scan(&done); err != nil || done {
 		return err
 	}
 	_, err := pool.Exec(ctx, returnAddsStockSchema)

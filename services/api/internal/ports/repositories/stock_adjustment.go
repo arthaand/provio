@@ -6,7 +6,7 @@ import (
 )
 
 // StockAdjustment represents a single stock adjustment / write-off document in
-// sentrix.stock_adjustments. Status flow:
+// inventory.stock_adjustments. Status flow:
 // PENDING_APPROVAL → APPLIED (posted to inventory_ledger & synced to channels)
 // PENDING_APPROVAL → REJECTED (closed without changing stock).
 type StockAdjustment struct {

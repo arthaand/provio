@@ -748,7 +748,7 @@ func (m *Module) ExecuteApprovedRequest(ctx context.Context, merchantID, approva
 			}
 			if channelAccountID != "" && rec.ExternalCampaignID > 0 && appliedCampStatus != "" {
 				_, _ = tx.Exec(ctx, `
-					UPDATE insight.shopee_ads_campaigns
+					UPDATE insight.ads_campaigns
 					SET status = $4,
 					    daily_budget = CASE WHEN $5 > 0 THEN $5 ELSE daily_budget END,
 					    updated_at = now()
@@ -975,7 +975,7 @@ func (m *Module) ListExecutions(ctx context.Context, merchantID, storeFilter str
 		FROM growth.ads_execution_jobs j
 		JOIN growth.ads_recommendations r ON r.id = j.recommendation_id
 		JOIN growth.ads_campaigns c ON c.id = j.campaign_id
-		LEFT JOIN inventory.seller_stores ss ON ss.id = j.seller_store_id AND ss.seller_id = j.merchant_id
+		LEFT JOIN commerce.seller_stores ss ON ss.id = j.seller_store_id AND ss.seller_id = j.merchant_id
 		LEFT JOIN identity.users u ON u.id = j.executed_by
 		WHERE j.merchant_id = $1
 		  AND ($2 = '' OR j.seller_store_id = NULLIF($2,'')::uuid)
@@ -1139,7 +1139,7 @@ func (m *Module) ListRules(ctx context.Context, merchantID string) ([]Automation
 			r.min_data_confidence_pct::float8, r.recommendation_expiration_hours,
 			r.approval_mode, r.is_active, r.updated_at
 		FROM growth.ads_automation_rules r
-		LEFT JOIN inventory.seller_stores ss ON r.scope_type = 'STORE' AND ss.id = r.scope_id
+		LEFT JOIN commerce.seller_stores ss ON r.scope_type = 'STORE' AND ss.id = r.scope_id
 		LEFT JOIN growth.ads_campaigns c ON r.scope_type = 'CAMPAIGN' AND c.id = r.scope_id
 		LEFT JOIN inventory.products p ON r.scope_type = 'PRODUCT' AND p.id = r.scope_id
 		WHERE r.merchant_id = $1
@@ -1388,7 +1388,7 @@ func (m *Module) ListAdsAccounts(ctx context.Context, merchantID, storeFilter st
 			aa.last_synced_at,
 			COALESCE(aa.last_error, '')
 		FROM growth.ads_accounts aa
-		LEFT JOIN inventory.seller_stores ss ON ss.id = aa.seller_store_id AND ss.seller_id = aa.merchant_id
+		LEFT JOIN commerce.seller_stores ss ON ss.id = aa.seller_store_id AND ss.seller_id = aa.merchant_id
 		WHERE aa.merchant_id = $1
 		  AND ($2 = '' OR aa.seller_store_id = NULLIF($2,'')::uuid)
 		ORDER BY ss.store_name NULLS LAST, aa.shop_name ASC`, merchantID, storeUUID)

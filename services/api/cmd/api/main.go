@@ -79,9 +79,9 @@ func main() {
 
 	if pool != nil {
 		if err := postgres.EnsureDomainSchemas(context.Background(), pool); err != nil {
-			logger.Error("domain schema separation (0047/0073) failed", "err", err)
+			logger.Error("domain schema separation (0047/0073/0074) failed", "err", err)
 		} else {
-			logger.Info("domain schemas ready", "schemas", []string{"identity", "inventory", "procure", "insight"})
+			logger.Info("domain schemas ready", "schemas", []string{"identity", "inventory", "commerce", "procure", "insight"})
 		}
 		if parts, err := postgres.EnsureInventoryLedgerPartitions(context.Background(), pool); err != nil {
 			logger.Error("inventory_ledger monthly partitioning (0038) failed", "err", err)

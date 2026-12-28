@@ -150,7 +150,7 @@ func (m *Module) loadDemandDataBundle(ctx context.Context, merchantID string, f 
 	// 1. Load Filter Options (Stores, Warehouses, Categories, Marketplaces)
 	stRows, err := m.pool.Query(ctx, `
 		SELECT id::text, store_code, store_name
-		FROM inventory.seller_stores
+		FROM commerce.seller_stores
 		WHERE seller_id = $1 AND status = 'ACTIVE'
 		ORDER BY store_name ASC`, merchantID)
 	if err == nil {
@@ -183,13 +183,13 @@ func (m *Module) loadDemandDataBundle(ctx context.Context, merchantID string, f 
 
 	// 2. Check Data Freshness across PROViO Insight, PROViO Growth (Ads), PROViO Sentrix & PROViO Procure
 	var lastOrderSync, lastAdsSync, lastInvUpd time.Time
-	_ = m.pool.QueryRow(ctx, `SELECT COALESCE(MAX(updated_at), TIMESTAMPTZ 'epoch') FROM inventory.orders WHERE merchant_id = $1`, merchantID).Scan(&lastOrderSync)
-	_ = m.pool.QueryRow(ctx, `SELECT COALESCE(MAX(last_synced_at), TIMESTAMPTZ 'epoch') FROM insight.shopee_ads_sync WHERE merchant_id = $1 AND NOT COALESCE(permission_denied, false)`, merchantID).Scan(&lastAdsSync)
+	_ = m.pool.QueryRow(ctx, `SELECT COALESCE(MAX(updated_at), TIMESTAMPTZ 'epoch') FROM commerce.orders WHERE merchant_id = $1`, merchantID).Scan(&lastOrderSync)
+	_ = m.pool.QueryRow(ctx, `SELECT COALESCE(MAX(last_synced_at), TIMESTAMPTZ 'epoch') FROM insight.ads_sync WHERE merchant_id = $1 AND NOT COALESCE(permission_denied, false)`, merchantID).Scan(&lastAdsSync)
 	_ = m.pool.QueryRow(ctx, `SELECT COALESCE(MAX(updated_at), TIMESTAMPTZ 'epoch') FROM inventory.inventory_balances WHERE merchant_id = $1`, merchantID).Scan(&lastInvUpd)
 
 	caRows, err := m.pool.Query(ctx, `
 		SELECT channel_account_id::text
-		FROM insight.shopee_ads_sync
+		FROM insight.ads_sync
 		WHERE merchant_id = $1 AND NOT COALESCE(permission_denied, false) AND last_synced_at IS NOT NULL`, merchantID)
 	if err == nil {
 		for caRows.Next() {
@@ -269,13 +269,13 @@ func (m *Module) loadDemandDataBundle(ctx context.Context, merchantID string, f 
 		store_variants AS (
 			SELECT cv.master_variant_id AS variant_id
 			FROM inventory.channel_product_variants cv
-			JOIN inventory.channel_accounts ca ON ca.id = cv.channel_account_id AND ca.merchant_id = cv.merchant_id
+			JOIN commerce.channel_accounts ca ON ca.id = cv.channel_account_id AND ca.merchant_id = cv.merchant_id
 			WHERE cv.merchant_id = $1 AND $5 <> '' AND cv.master_variant_id IS NOT NULL AND ca.seller_store_id = NULLIF($5, '')::uuid
 			UNION
 			SELECT oi.variant_id
-			FROM inventory.order_items oi
-			JOIN inventory.orders o ON o.id = oi.order_id AND o.merchant_id = oi.merchant_id
-			LEFT JOIN inventory.channel_accounts ca ON ca.id = o.channel_account_id AND ca.merchant_id = o.merchant_id
+			FROM commerce.order_items oi
+			JOIN commerce.orders o ON o.id = oi.order_id AND o.merchant_id = oi.merchant_id
+			LEFT JOIN commerce.channel_accounts ca ON ca.id = o.channel_account_id AND ca.merchant_id = o.merchant_id
 			WHERE oi.merchant_id = $1 AND $5 <> '' AND oi.variant_id IS NOT NULL
 			  AND COALESCE(o.seller_store_id, ca.seller_store_id) = NULLIF($5, '')::uuid
 		),
@@ -376,10 +376,10 @@ func (m *Module) loadDemandDataBundle(ctx context.Context, merchantID string, f 
 			COUNT(DISTINCT o.id)::int AS orders_cnt,
 			SUM(oi.quantity)::int AS units_sold,
 			SUM(oi.quantity * oi.deal_price - COALESCE(oi.seller_discount, 0))::float8 AS line_rev
-		FROM inventory.order_items oi
-		JOIN inventory.orders o ON o.id = oi.order_id AND o.merchant_id = oi.merchant_id
-		JOIN inventory.sales_channels sc ON sc.id = o.sales_channel_id
-		LEFT JOIN inventory.channel_accounts ca ON ca.id = o.channel_account_id AND ca.merchant_id = o.merchant_id
+		FROM commerce.order_items oi
+		JOIN commerce.orders o ON o.id = oi.order_id AND o.merchant_id = oi.merchant_id
+		JOIN commerce.sales_channels sc ON sc.id = o.sales_channel_id
+		LEFT JOIN commerce.channel_accounts ca ON ca.id = o.channel_account_id AND ca.merchant_id = o.merchant_id
 		LEFT JOIN exact_sku_map esm ON oi.variant_id IS NULL AND esm.sku = COALESCE(NULLIF(oi.internal_sku, ''), oi.external_sku)
 		WHERE o.merchant_id = $1
 		  AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
@@ -448,8 +448,8 @@ func (m *Module) loadDemandDataBundle(ctx context.Context, merchantID string, f 
 				SUM(d.broad_gmv)::float8,
 				SUM(d.expense)::float8,
 				COUNT(DISTINCT d.campaign_id)::int
-			FROM insight.shopee_ads_campaign_daily d
-			JOIN inventory.channel_accounts ca ON ca.id = d.channel_account_id AND ca.merchant_id = d.merchant_id
+			FROM insight.ads_campaign_daily d
+			JOIN commerce.channel_accounts ca ON ca.id = d.channel_account_id AND ca.merchant_id = d.merchant_id
 			LEFT JOIN growth.ads_campaigns gc
 			  ON gc.merchant_id = d.merchant_id
 			 AND gc.channel_account_id = d.channel_account_id
@@ -510,10 +510,10 @@ func (m *Module) loadDemandDataBundle(ctx context.Context, merchantID string, f 
 				COALESCE(SUM(d.broad_items_sold) FILTER (WHERE d.date < $3::date), 0)::int AS prev_units,
 				COALESCE(SUM(d.broad_gmv) FILTER (WHERE d.date >= $3::date), 0)::float8 AS cur_rev,
 				COALESCE(SUM(d.expense) FILTER (WHERE d.date >= $3::date), 0)::float8 AS cur_spend
-			FROM insight.shopee_ads_campaign_daily d
-			JOIN inventory.channel_accounts ca ON ca.id = d.channel_account_id AND ca.merchant_id = d.merchant_id
-			LEFT JOIN inventory.seller_stores ss ON ss.id = ca.seller_store_id AND ss.seller_id = ca.merchant_id
-			LEFT JOIN insight.shopee_ads_campaigns sac
+			FROM insight.ads_campaign_daily d
+			JOIN commerce.channel_accounts ca ON ca.id = d.channel_account_id AND ca.merchant_id = d.merchant_id
+			LEFT JOIN commerce.seller_stores ss ON ss.id = ca.seller_store_id AND ss.seller_id = ca.merchant_id
+			LEFT JOIN insight.ads_campaigns sac
 			  ON sac.merchant_id = d.merchant_id AND sac.channel_account_id = d.channel_account_id AND sac.campaign_id = d.campaign_id
 			LEFT JOIN growth.ads_campaigns gc
 			  ON gc.merchant_id = d.merchant_id AND gc.channel_account_id = d.channel_account_id AND gc.external_campaign_id = d.campaign_id

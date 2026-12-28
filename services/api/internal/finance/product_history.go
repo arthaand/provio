@@ -162,7 +162,7 @@ type adsDay struct{ spend, gmv, target float64 }
 func (m *Module) productAdsDaily(ctx context.Context, sc Scope, ov FinanceOverview, productIDs []string) (map[string]adsDay, string, error) {
 	out := map[string]adsDay{}
 	var since *time.Time
-	if err := m.pool.QueryRow(ctx, `SELECT MIN(date)::timestamp FROM insight.shopee_ads_campaign_settings_daily WHERE merchant_id = $1`, sc.MerchantID).Scan(&since); err != nil {
+	if err := m.pool.QueryRow(ctx, `SELECT MIN(date)::timestamp FROM insight.ads_campaign_settings_daily WHERE merchant_id = $1`, sc.MerchantID).Scan(&since); err != nil {
 		return nil, "", fmt.Errorf("roas target history: %w", err)
 	}
 	sinceStr := ""
@@ -179,14 +179,14 @@ func (m *Module) productAdsDaily(ctx context.Context, sc Scope, ov FinanceOvervi
 	rows, err := m.pool.Query(ctx, `
 		SELECT to_char(a.date, 'YYYY-MM-DD'), SUM(a.expense)::float8, SUM(a.broad_gmv)::float8,
 		       COALESCE(SUM(st.roas_target * a.expense) FILTER (WHERE st.roas_target > 0) / NULLIF(SUM(a.expense) FILTER (WHERE st.roas_target > 0), 0), 0)::float8
-		FROM insight.shopee_ads_campaign_daily a
-		JOIN insight.shopee_ads_campaigns c ON c.merchant_id = a.merchant_id AND c.channel_account_id = a.channel_account_id AND c.campaign_id = a.campaign_id
-		JOIN inventory.channel_accounts ca ON ca.id = a.channel_account_id AND ca.merchant_id = a.merchant_id
+		FROM insight.ads_campaign_daily a
+		JOIN insight.ads_campaigns c ON c.merchant_id = a.merchant_id AND c.channel_account_id = a.channel_account_id AND c.campaign_id = a.campaign_id
+		JOIN commerce.channel_accounts ca ON ca.id = a.channel_account_id AND ca.merchant_id = a.merchant_id
 		JOIN LATERAL (
 			SELECT master_product_id FROM inventory.channel_products
 			WHERE merchant_id = a.merchant_id AND channel_account_id = a.channel_account_id AND external_product_id = c.item_ids[1]::text LIMIT 1
 		) cp ON cp.master_product_id = ANY($4::uuid[])
-		LEFT JOIN insight.shopee_ads_campaign_settings_daily st
+		LEFT JOIN insight.ads_campaign_settings_daily st
 		  ON st.merchant_id = a.merchant_id AND st.channel_account_id = a.channel_account_id AND st.campaign_id = a.campaign_id AND st.date = a.date
 		WHERE a.merchant_id = $1 AND a.date BETWEEN $2::date AND $3::date AND a.expense > 0
 		  AND (NOT $5::bool OR ca.seller_store_id = ANY($6::uuid[]))

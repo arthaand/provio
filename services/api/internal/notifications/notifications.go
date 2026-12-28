@@ -91,8 +91,8 @@ func (m *Module) stock(ctx context.Context, merchantID string, restricted bool, 
 	err := m.pool.QueryRow(ctx, `
 		WITH sold AS MATERIALIZED (
 			SELECT oi.variant_id, SUM(oi.quantity)::float8 AS units
-			FROM sentrix.orders o
-			JOIN sentrix.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
+			FROM commerce.orders o
+			JOIN commerce.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
 			WHERE o.merchant_id = $1 AND oi.variant_id IS NOT NULL
 			  AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
 			  AND o.order_date > $2::timestamptz - interval '30 days'
@@ -103,7 +103,7 @@ func (m *Module) stock(ctx context.Context, merchantID string, restricted bool, 
 		stock AS MATERIALIZED (
 			SELECT ib.variant_id,
 			       SUM(GREATEST(0, ib.on_hand - ib.damaged - ib.quarantined - ib.locked - ib.reserved - ib.safety_stock))::float8 AS available
-			FROM sentrix.inventory_balances ib
+			FROM inventory.inventory_balances ib
 			WHERE ib.merchant_id = $1
 			GROUP BY ib.variant_id
 		),
@@ -111,8 +111,8 @@ func (m *Module) stock(ctx context.Context, merchantID string, restricted bool, 
 			SELECT sold.units, stock.available, p.name
 			FROM sold
 			JOIN stock USING (variant_id)
-			JOIN sentrix.product_variants pv ON pv.id = sold.variant_id AND pv.merchant_id = $1
-			JOIN sentrix.products p ON p.id = pv.product_id
+			JOIN inventory.product_variants pv ON pv.id = sold.variant_id AND pv.merchant_id = $1
+			JOIN inventory.products p ON p.id = pv.product_id
 		)
 		SELECT COUNT(*) FILTER (WHERE available <= 0),
 		       COUNT(*) FILTER (WHERE available > 0 AND available < units / 30 * 7),
@@ -138,8 +138,8 @@ func (m *Module) channels(ctx context.Context, merchantID string, restricted boo
 	rows, err := m.pool.Query(ctx, `
 		SELECT sc.name, ca.connection_status <> 'CONNECTED' AS cut, COUNT(*)::int,
 		       STRING_AGG(COALESCE(NULLIF(ca.store_name, ''), ca.account_identifier), ', ' ORDER BY ca.store_name), MAX(ca.last_synced_at)
-		FROM sentrix.channel_accounts ca
-		JOIN sentrix.sales_channels sc ON sc.id = ca.sales_channel_id
+		FROM commerce.channel_accounts ca
+		JOIN commerce.sales_channels sc ON sc.id = ca.sales_channel_id
 		WHERE ca.merchant_id = $1
 		  AND (NOT $2::bool OR ca.seller_store_id = ANY($3::uuid[]))
 		  AND (ca.connection_status <> 'CONNECTED' OR (ca.auto_sync_enabled AND ca.last_synced_at < $4))
@@ -173,8 +173,8 @@ func (m *Module) ads(ctx context.Context, merchantID string, restricted bool, st
 	var oldest *time.Time
 	if err := m.pool.QueryRow(ctx, `
 		SELECT MIN(s.last_synced_at)
-		FROM insight.shopee_ads_sync s
-		JOIN sentrix.channel_accounts ca ON ca.id = s.channel_account_id AND ca.merchant_id = s.merchant_id
+		FROM insight.ads_sync s
+		JOIN commerce.channel_accounts ca ON ca.id = s.channel_account_id AND ca.merchant_id = s.merchant_id
 		WHERE s.merchant_id = $1 AND NOT s.permission_denied AND ca.connection_status = 'CONNECTED'
 		  AND (NOT $2::bool OR ca.seller_store_id = ANY($3::uuid[]))`, merchantID, restricted, stores).Scan(&oldest); err != nil {
 		return err
@@ -202,7 +202,7 @@ func (m *Module) orders(ctx context.Context, merchantID string, restricted bool,
 	var n int
 	var oldest *time.Time
 	if err := m.pool.QueryRow(ctx, `
-		SELECT COUNT(*), MIN(order_date) FROM sentrix.orders
+		SELECT COUNT(*), MIN(order_date) FROM commerce.orders
 		WHERE merchant_id = $1 AND order_status IN ('READY_TO_SHIP', 'PROCESSED') AND order_date > $4::timestamptz - interval '30 days'
 		  AND (NOT $2::bool OR seller_store_id = ANY($3::uuid[]))`, merchantID, restricted, stores, now).Scan(&n, &oldest); err != nil {
 		return err

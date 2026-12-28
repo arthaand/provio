@@ -35,6 +35,12 @@ func (h *commerceHandlers) routes(
 	mux.Handle("POST /api/v1/commerce/offline-orders/import", write(h.importOfflineOrders))
 	mux.Handle("POST /api/v1/commerce/offline-orders/{id}/mark-paid", write(h.markOfflineOrderPaid))
 	mux.Handle("POST /api/v1/commerce/offline-orders/{id}/cancel", write(h.cancelOfflineOrder))
+	mux.Handle("GET /api/v1/commerce/channel-rules", read(h.listChannelRules))
+	mux.Handle("POST /api/v1/commerce/channel-rules", write(h.createChannelRule))
+	mux.Handle("PUT /api/v1/commerce/channel-rules/{id}", write(h.updateChannelRule))
+	mux.Handle("PATCH /api/v1/commerce/channel-rules/{id}/status", write(h.setChannelRuleStatus))
+	mux.Handle("DELETE /api/v1/commerce/channel-rules/{id}", write(h.deleteChannelRule))
+	mux.Handle("POST /api/v1/commerce/channel-rules/simulate", read(h.simulateChannelRules))
 }
 
 func (h *commerceHandlers) scopeFrom(r *http.Request, p dom.Principal) commerce.Scope {
@@ -203,4 +209,109 @@ func (h *commerceHandlers) cancelOfflineOrder(w http.ResponseWriter, r *http.Req
 	}
 	h.syncPostMutation(r.Context(), p.MerchantID, "COMMERCE_VOID_ORDER")
 	writeJSON(w, http.StatusOK, map[string]string{"status": "VOID"})
+}
+
+func (h *commerceHandlers) listChannelRules(w http.ResponseWriter, r *http.Request) {
+	p, ok := requirePrincipal(w, r)
+	if !ok {
+		return
+	}
+	q := r.URL.Query()
+	res, err := h.m.ListChannelAllocationRules(
+		r.Context(),
+		h.scopeFrom(r, p),
+		q.Get("status"),
+		q.Get("channel"),
+		q.Get("q"),
+	)
+	if err != nil {
+		h.writeErr(w, "commerce_list_channel_rules", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (h *commerceHandlers) createChannelRule(w http.ResponseWriter, r *http.Request) {
+	p, ok := requirePrincipal(w, r)
+	if !ok {
+		return
+	}
+	var req commerce.SaveChannelAllocationRuleInput
+	if !decodeJSONLimit(w, r, &req, 32<<10) {
+		return
+	}
+	created, err := h.m.SaveChannelAllocationRule(r.Context(), h.scopeFrom(r, p), p.UserID, "", req)
+	if err != nil {
+		h.writeErr(w, "commerce_create_channel_rule", err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, created)
+}
+
+func (h *commerceHandlers) updateChannelRule(w http.ResponseWriter, r *http.Request) {
+	p, ok := requirePrincipal(w, r)
+	if !ok {
+		return
+	}
+	id := strings.TrimSpace(r.PathValue("id"))
+	var req commerce.SaveChannelAllocationRuleInput
+	if !decodeJSONLimit(w, r, &req, 32<<10) {
+		return
+	}
+	updated, err := h.m.SaveChannelAllocationRule(r.Context(), h.scopeFrom(r, p), p.UserID, id, req)
+	if err != nil {
+		h.writeErr(w, "commerce_update_channel_rule", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, updated)
+}
+
+func (h *commerceHandlers) setChannelRuleStatus(w http.ResponseWriter, r *http.Request) {
+	p, ok := requirePrincipal(w, r)
+	if !ok {
+		return
+	}
+	id := strings.TrimSpace(r.PathValue("id"))
+	var req struct {
+		Status string `json:"status"`
+	}
+	if !decodeJSONLimit(w, r, &req, 8<<10) {
+		return
+	}
+	updated, err := h.m.SetChannelAllocationRuleStatus(r.Context(), h.scopeFrom(r, p), p.UserID, id, req.Status)
+	if err != nil {
+		h.writeErr(w, "commerce_set_channel_rule_status", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, updated)
+}
+
+func (h *commerceHandlers) deleteChannelRule(w http.ResponseWriter, r *http.Request) {
+	p, ok := requirePrincipal(w, r)
+	if !ok {
+		return
+	}
+	id := strings.TrimSpace(r.PathValue("id"))
+	if err := h.m.DeleteChannelAllocationRule(r.Context(), h.scopeFrom(r, p), p.UserID, id); err != nil {
+		h.writeErr(w, "commerce_delete_channel_rule", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "DELETED"})
+}
+
+func (h *commerceHandlers) simulateChannelRules(w http.ResponseWriter, r *http.Request) {
+	p, ok := requirePrincipal(w, r)
+	if !ok {
+		return
+	}
+	var req commerce.ChannelSimulationInput
+	if !decodeJSONLimit(w, r, &req, 16<<10) {
+		return
+	}
+	res, err := h.m.SimulateChannelAllocation(r.Context(), h.scopeFrom(r, p), req)
+	if err != nil {
+		h.writeErr(w, "commerce_simulate_channel_rules", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
 }

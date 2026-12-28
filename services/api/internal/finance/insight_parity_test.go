@@ -33,7 +33,7 @@ func TestFinanceMatchesInsight(t *testing.T) {
 
 	rows, err := pool.Query(ctx, `
 		SELECT merchant_id::text, date_trunc('month', order_date AT TIME ZONE 'Asia/Jakarta')::date
-		FROM inventory.orders
+		FROM commerce.orders
 		WHERE order_status NOT IN ('CANCELLED', 'UNPAID')
 		GROUP BY 1, 2 ORDER BY COUNT(*) DESC LIMIT 4`)
 	if err != nil {
@@ -105,7 +105,7 @@ func TestFinanceMatchesInsight(t *testing.T) {
 		fb, _ := compare("half B", b)
 		var noProduct float64
 		if err := pool.QueryRow(ctx, `
-			SELECT COALESCE(SUM(oi.quantity * GREATEST(oi.original_price, oi.deal_price)), 0)::float8 FROM inventory.order_items oi JOIN inventory.orders o ON o.id = oi.order_id
+			SELECT COALESCE(SUM(oi.quantity * GREATEST(oi.original_price, oi.deal_price)), 0)::float8 FROM commerce.order_items oi JOIN commerce.orders o ON o.id = oi.order_id
 			WHERE o.merchant_id = $1 AND oi.product_id IS NULL AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
 			  AND o.order_date >= $2::date::timestamp AT TIME ZONE 'Asia/Jakarta' AND o.order_date < ($3::date + 1)::timestamp AT TIME ZONE 'Asia/Jakarta'`, m.merchant, from, to).Scan(&noProduct); err != nil {
 			t.Fatal(err)

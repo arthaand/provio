@@ -273,7 +273,7 @@ func TestInspectTatoAndRoasSpec(t *testing.T) {
 			c.daily_budget::float8, COALESCE(sac.daily_budget, -1)::float8,
 			c.channel_account_id::text, c.merchant_id::text
 		FROM growth.ads_campaigns c
-		LEFT JOIN insight.shopee_ads_campaigns sac
+		LEFT JOIN insight.ads_campaigns sac
 		  ON sac.merchant_id = c.merchant_id AND sac.channel_account_id = c.channel_account_id AND sac.campaign_id = c.external_campaign_id
 		WHERE c.campaign_name ILIKE '%Tato Sticker Lengan%'
 		ORDER BY c.external_campaign_id`)

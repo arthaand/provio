@@ -557,17 +557,17 @@ func (s *ShopeeIntegrationStore) UpsertConnectedShopeeAccount(ctx context.Contex
 			return channelintegration.ErrShopAlreadyConnected
 		}
 
-		var existingAcctOwner, existingSellerStoreID string
+		var existingAcctOwner, existingSellerStoreID, existingConnStatus string
 		err = tx.QueryRow(ctx, `
-			SELECT id::text, merchant_id::text, COALESCE(seller_store_id::text, '')
+			SELECT id::text, merchant_id::text, COALESCE(seller_store_id::text, ''), connection_status
 			FROM channel_accounts
 			WHERE sales_channel_id = $1 AND account_identifier = $2
-			FOR UPDATE`, salesChannelID, accountIdent).Scan(&channelAccountID, &existingAcctOwner, &existingSellerStoreID)
+			FOR UPDATE`, salesChannelID, accountIdent).Scan(&channelAccountID, &existingAcctOwner, &existingSellerStoreID, &existingConnStatus)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("check existing channel_account: %w", err)
 		}
 		if err == nil {
-			if existingAcctOwner != p.SellerID || (existingSellerStoreID != "" && existingSellerStoreID != p.SellerStoreID) {
+			if existingAcctOwner != p.SellerID || (existingConnStatus != "DISCONNECTED" && existingSellerStoreID != "" && existingSellerStoreID != p.SellerStoreID) {
 				return channelintegration.ErrShopAlreadyConnected
 			}
 		} else {
@@ -1080,6 +1080,12 @@ func (s *ShopeeIntegrationStore) DisconnectChannelAccount(ctx context.Context, s
 				WHERE integration_store_id = $1 AND merchant_id = $2`,
 				integrationStoreID, sellerID); err != nil {
 				return fmt.Errorf("pause inventory_channel: %w", err)
+			}
+			if _, err := tx.Exec(ctx, `
+				DELETE FROM integration_credentials
+				WHERE integration_store_id = $1 AND merchant_id = $2`,
+				integrationStoreID, sellerID); err != nil {
+				return fmt.Errorf("purge integration_credentials: %w", err)
 			}
 		}
 		return nil

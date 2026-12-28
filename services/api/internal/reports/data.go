@@ -117,7 +117,7 @@ func (m *Module) load(ctx context.Context, merchantID string, stores, products [
 	var firstOrder, lastOrder, firstAd *time.Time
 	if err := m.pool.QueryRow(ctx, `
 		SELECT MIN(created_at_wib), MAX(created_at_wib),
-		       (SELECT MIN(a.date)::timestamp FROM insight.shopee_ads_daily a LEFT JOIN sentrix.channel_accounts ca ON ca.id = a.channel_account_id
+		       (SELECT MIN(a.date)::timestamp FROM insight.ads_daily a LEFT JOIN commerce.channel_accounts ca ON ca.id = a.channel_account_id
 		        WHERE a.merchant_id = $1 AND (NOT $2::bool OR ca.seller_store_id = ANY($3::uuid[])))
 		FROM insight.fact_order_lines WHERE merchant_id = $1 AND (NOT $2::bool OR seller_store_id = ANY($3::uuid[]))`,
 		merchantID, selected, stores).Scan(&firstOrder, &lastOrder, &firstAd); err != nil {
@@ -199,7 +199,7 @@ func (m *Module) load(ctx context.Context, merchantID string, stores, products [
 		}{{p.From, p.To, &d.ads}, {p.CompFrom, p.CompTo, &d.adsPrev}} {
 			const figures = `SELECT COALESCE(SUM(a.clicks), 0)::float8, COALESCE(SUM(a.broad_orders), 0)::float8, COALESCE(SUM(a.expense), 0)::float8, COALESCE(SUM(a.broad_gmv), 0)::float8 FROM `
 			query, args := figures+`
-				insight.shopee_ads_daily a LEFT JOIN sentrix.channel_accounts ca ON ca.id = a.channel_account_id
+				insight.ads_daily a LEFT JOIN commerce.channel_accounts ca ON ca.id = a.channel_account_id
 				WHERE a.merchant_id = $1 AND (NOT $2::bool OR ca.seller_store_id = ANY($3::uuid[])) AND a.date BETWEEN $4 AND $5`, []any{merchantID, selected, stores, w.from, w.to}
 			if len(products) > 0 {
 				query, args = figures+insight.ProductAdsSQL, []any{merchantID, w.from, w.to, selected, stores, products}
@@ -239,7 +239,7 @@ func (m *Module) load(ctx context.Context, merchantID string, stores, products [
 
 // poItem limits purchase order items i of merchant $1 to the products parameter.
 func poItem(products string) string {
-	return `(cardinality(` + products + `::uuid[]) = 0 OR i.variant_id IN (SELECT id FROM sentrix.product_variants WHERE merchant_id = $1 AND product_id = ANY(` + products + `::uuid[])))`
+	return `(cardinality(` + products + `::uuid[]) = 0 OR i.variant_id IN (SELECT id FROM inventory.product_variants WHERE merchant_id = $1 AND product_id = ANY(` + products + `::uuid[])))`
 }
 
 func (m *Module) loadPurchases(ctx context.Context, merchantID string, selected bool, stores, products []string, p Period, today time.Time, out *purchaseFigures) error {
@@ -299,18 +299,18 @@ func (m *Module) loadPurchases(ctx context.Context, merchantID string, selected 
 
 func (m *Module) loadDemand(ctx context.Context, merchantID string, selected bool, stores, products []string, out *demandFigures) error {
 	const open = `a.merchant_id = $1 AND a.status NOT IN ('RESOLVED', 'DISMISSED') AND (NOT $2::bool OR a.seller_store_id = ANY($3::uuid[]))
-		AND (cardinality($4::uuid[]) = 0 OR a.variant_id IN (SELECT id FROM sentrix.product_variants WHERE merchant_id = $1 AND product_id = ANY($4::uuid[])))`
+		AND (cardinality($4::uuid[]) = 0 OR a.variant_id IN (SELECT id FROM inventory.product_variants WHERE merchant_id = $1 AND product_id = ANY($4::uuid[])))`
 	if err := m.pool.QueryRow(ctx, `
 		SELECT COUNT(*) FILTER (WHERE a.severity = 'CRITICAL'), COUNT(*) FILTER (WHERE a.severity = 'HIGH'),
 		       (SELECT COUNT(*) FROM procure.replenishment_recommendations r
 		        WHERE r.merchant_id = $1 AND r.status = 'PENDING_PROCURE_REVIEW' AND (NOT $2::bool OR r.seller_store_id = ANY($3::uuid[]))
 		          AND (cardinality($4::uuid[]) = 0 OR r.product_id = ANY($4::uuid[])))
-		FROM sentrix.demand_alerts a WHERE `+open, merchantID, selected, stores, products).Scan(&out.Critical, &out.High, &out.Replenishments); err != nil {
+		FROM inventory.demand_alerts a WHERE `+open, merchantID, selected, stores, products).Scan(&out.Critical, &out.High, &out.Replenishments); err != nil {
 		return fmt.Errorf("report demand alerts: %w", err)
 	}
 	rows, err := m.pool.Query(ctx, `
 		SELECT COALESCE(p.name, a.sku), a.sku, a.summary
-		FROM sentrix.demand_alerts a LEFT JOIN sentrix.products p ON p.id = a.product_id AND p.merchant_id = a.merchant_id
+		FROM inventory.demand_alerts a LEFT JOIN inventory.products p ON p.id = a.product_id AND p.merchant_id = a.merchant_id
 		WHERE `+open+` AND a.severity IN ('CRITICAL', 'HIGH')
 		ORDER BY a.severity = 'CRITICAL' DESC, a.triggered_at DESC, a.sku LIMIT 5`, merchantID, selected, stores, products)
 	if err == nil {

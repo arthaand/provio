@@ -38,15 +38,15 @@ func NewShopeeAdsAdapter(pool *pgxpool.Pool, provider ShopeeAdsLiveProvider) *Sh
 }
 
 // SyncLiveCampaignSettings pulls real campaign_status & campaign_budget directly from
-// Shopee Open API v2 into insight.shopee_ads_campaigns & growth.ads_campaigns.
+// Shopee Open API v2 into insight.ads_campaigns & growth.ads_campaigns.
 func (a *ShopeeAdsAdapter) SyncLiveCampaignSettings(ctx context.Context, merchantID string) error {
 	if a.provider == nil {
 		return nil
 	}
 	_, _ = a.pool.Exec(ctx, `
-		ALTER TABLE insight.shopee_ads_campaigns ADD COLUMN IF NOT EXISTS daily_budget numeric(16,2) NOT NULL DEFAULT 0;
-		ALTER TABLE insight.shopee_ads_campaigns ADD COLUMN IF NOT EXISTS roas_target numeric(10,2) NOT NULL DEFAULT 0;
-		ALTER TABLE insight.shopee_ads_campaigns ADD COLUMN IF NOT EXISTS settings_synced boolean NOT NULL DEFAULT false;
+		ALTER TABLE insight.ads_campaigns ADD COLUMN IF NOT EXISTS daily_budget numeric(16,2) NOT NULL DEFAULT 0;
+		ALTER TABLE insight.ads_campaigns ADD COLUMN IF NOT EXISTS roas_target numeric(10,2) NOT NULL DEFAULT 0;
+		ALTER TABLE insight.ads_campaigns ADD COLUMN IF NOT EXISTS settings_synced boolean NOT NULL DEFAULT false;
 	`)
 	shops, err := a.provider.FetchShopeeCampaignSettings(ctx, merchantID)
 	if err != nil {
@@ -60,18 +60,18 @@ func (a *ShopeeAdsAdapter) SyncLiveCampaignSettings(ctx context.Context, merchan
 					items = []int64{}
 				}
 				if _, err := tx.Exec(ctx, `
-					INSERT INTO insight.shopee_ads_campaigns
+					INSERT INTO insight.ads_campaigns
 					    (merchant_id, channel_account_id, campaign_id, ad_type, name, status, placement, daily_budget, roas_target, settings_synced, item_ids, updated_at)
 					VALUES ($1, $2::uuid, $3, NULLIF($4,''), NULLIF($5,''), NULLIF($6,''), NULLIF($7,''), $8, $9, true, $10, now())
 					ON CONFLICT (merchant_id, channel_account_id, campaign_id) DO UPDATE SET
-					    ad_type = COALESCE(EXCLUDED.ad_type, insight.shopee_ads_campaigns.ad_type),
-					    name = COALESCE(EXCLUDED.name, insight.shopee_ads_campaigns.name),
-					    status = COALESCE(EXCLUDED.status, insight.shopee_ads_campaigns.status),
-					    placement = COALESCE(EXCLUDED.placement, insight.shopee_ads_campaigns.placement),
+					    ad_type = COALESCE(EXCLUDED.ad_type, insight.ads_campaigns.ad_type),
+					    name = COALESCE(EXCLUDED.name, insight.ads_campaigns.name),
+					    status = COALESCE(EXCLUDED.status, insight.ads_campaigns.status),
+					    placement = COALESCE(EXCLUDED.placement, insight.ads_campaigns.placement),
 					    daily_budget = EXCLUDED.daily_budget,
 					    roas_target = EXCLUDED.roas_target,
 					    settings_synced = true,
-					    item_ids = CASE WHEN cardinality(EXCLUDED.item_ids) > 0 THEN EXCLUDED.item_ids ELSE insight.shopee_ads_campaigns.item_ids END,
+					    item_ids = CASE WHEN cardinality(EXCLUDED.item_ids) > 0 THEN EXCLUDED.item_ids ELSE insight.ads_campaigns.item_ids END,
 					    updated_at = now()`,
 					merchantID, sh.ChannelAccountID, cp.CampaignID, cp.AdType, cp.Name, cp.Status, cp.Placement, cp.DailyBudget, cp.RoasTarget, items); err != nil {
 					return err
@@ -83,29 +83,29 @@ func (a *ShopeeAdsAdapter) SyncLiveCampaignSettings(ctx context.Context, merchan
 }
 
 // SyncRegistry synchronizes growth.ads_accounts, growth.ads_stores, and
-// growth.ads_campaigns from connected Shopee channel accounts, insight.shopee_ads_*,
+// growth.ads_campaigns from connected Shopee channel accounts, insight.ads_*,
 // and exact product mappings (inventory.channel_products & channel_product_mappings).
 // Product matching NEVER uses product names — only exact external_product_id!
 func (a *ShopeeAdsAdapter) SyncRegistry(ctx context.Context, merchantID string) error {
 	_, _ = a.pool.Exec(ctx, `
-		ALTER TABLE insight.shopee_ads_campaigns ADD COLUMN IF NOT EXISTS daily_budget numeric(16,2) NOT NULL DEFAULT 0;
-		ALTER TABLE insight.shopee_ads_campaigns ADD COLUMN IF NOT EXISTS roas_target numeric(10,2) NOT NULL DEFAULT 0;
-		ALTER TABLE insight.shopee_ads_campaigns ADD COLUMN IF NOT EXISTS settings_synced boolean NOT NULL DEFAULT false;
+		ALTER TABLE insight.ads_campaigns ADD COLUMN IF NOT EXISTS daily_budget numeric(16,2) NOT NULL DEFAULT 0;
+		ALTER TABLE insight.ads_campaigns ADD COLUMN IF NOT EXISTS roas_target numeric(10,2) NOT NULL DEFAULT 0;
+		ALTER TABLE insight.ads_campaigns ADD COLUMN IF NOT EXISTS settings_synced boolean NOT NULL DEFAULT false;
 	`)
 	var syncedCnt, totalCnt int
 	_ = a.pool.QueryRow(ctx, `
 		SELECT COUNT(*) FILTER (WHERE settings_synced), COUNT(*)
-		FROM insight.shopee_ads_campaigns WHERE merchant_id = $1`, merchantID).Scan(&syncedCnt, &totalCnt)
+		FROM insight.ads_campaigns WHERE merchant_id = $1`, merchantID).Scan(&syncedCnt, &totalCnt)
 	if totalCnt > 0 && syncedCnt == 0 && a.provider != nil {
 		_ = a.SyncLiveCampaignSettings(ctx, merchantID)
 	}
 	return withAdapterRetry(ctx, func(qCtx context.Context) error {
 		return pgx.BeginFunc(qCtx, a.pool, func(tx pgx.Tx) error {
-			// 1. Upsert growth.ads_stores from inventory.seller_stores
+			// 1. Upsert growth.ads_stores from commerce.seller_stores
 			if _, err := tx.Exec(qCtx, `
 				INSERT INTO growth.ads_stores (merchant_id, seller_store_id, store_code, store_name)
 				SELECT ss.seller_id, ss.id, ss.store_code, ss.store_name
-				FROM inventory.seller_stores ss
+				FROM commerce.seller_stores ss
 				WHERE ss.seller_id = $1 AND ss.status = 'ACTIVE'
 				ON CONFLICT (merchant_id, seller_store_id) DO UPDATE SET
 					store_code = EXCLUDED.store_code,
@@ -114,7 +114,7 @@ func (a *ShopeeAdsAdapter) SyncRegistry(ctx context.Context, merchantID string) 
 				return fmt.Errorf("sync ads_stores: %w", err)
 			}
 
-			// 2. Upsert growth.ads_accounts from Shopee channel_accounts + insight.shopee_ads_sync
+			// 2. Upsert growth.ads_accounts from Shopee channel_accounts + insight.ads_sync
 			if _, err := tx.Exec(qCtx, `
 				INSERT INTO growth.ads_accounts (
 					merchant_id, seller_store_id, channel_account_id, channel_code,
@@ -136,9 +136,9 @@ func (a *ShopeeAdsAdapter) SyncRegistry(ctx context.Context, merchantID string) 
 					COALESCE(sas.last_synced_at, ca.last_synced_at),
 					sas.last_error,
 					now()
-				FROM inventory.channel_accounts ca
-				JOIN inventory.sales_channels sc ON sc.id = ca.sales_channel_id
-				LEFT JOIN insight.shopee_ads_sync sas
+				FROM commerce.channel_accounts ca
+				JOIN commerce.sales_channels sc ON sc.id = ca.sales_channel_id
+				LEFT JOIN insight.ads_sync sas
 				  ON sas.merchant_id = ca.merchant_id AND sas.channel_account_id = ca.id
 				WHERE ca.merchant_id = $1 AND UPPER(sc.code) = 'SHOPEE'
 				ON CONFLICT (merchant_id, channel_account_id) DO UPDATE SET
@@ -156,7 +156,7 @@ func (a *ShopeeAdsAdapter) SyncRegistry(ctx context.Context, merchantID string) 
 				return fmt.Errorf("sync ads_accounts: %w", err)
 			}
 
-			// 3. Upsert growth.ads_campaigns from insight.shopee_ads_campaigns mapped strictly
+			// 3. Upsert growth.ads_campaigns from insight.ads_campaigns mapped strictly
 			//    via external_product_id = item_ids[1]::text (NEVER by product name!).
 			if _, err := tx.Exec(qCtx, `
 				WITH camp_spend AS (
@@ -165,7 +165,7 @@ func (a *ShopeeAdsAdapter) SyncRegistry(ctx context.Context, merchantID string) 
 						channel_account_id,
 						campaign_id,
 						COALESCE(AVG(expense) FILTER (WHERE expense > 0), 0)::numeric(18,2) AS avg_active_spend
-					FROM insight.shopee_ads_campaign_daily
+					FROM insight.ads_campaign_daily
 					WHERE merchant_id = $1
 					  AND date >= CURRENT_DATE - 30
 					GROUP BY merchant_id, channel_account_id, campaign_id
@@ -217,8 +217,8 @@ func (a *ShopeeAdsAdapter) SyncRegistry(ctx context.Context, merchantID string) 
 					CASE WHEN COALESCE(em.product_id, cp.master_product_id) IS NOT NULL THEN 'MAPPED' ELSE 'UNMAPPED' END,
 					COALESCE(c.updated_at, now()),
 					now()
-				FROM insight.shopee_ads_campaigns c
-				JOIN inventory.channel_accounts ca ON ca.id = c.channel_account_id AND ca.merchant_id = c.merchant_id
+				FROM insight.ads_campaigns c
+				JOIN commerce.channel_accounts ca ON ca.id = c.channel_account_id AND ca.merchant_id = c.merchant_id
 				LEFT JOIN growth.ads_accounts aa ON aa.channel_account_id = c.channel_account_id AND aa.merchant_id = c.merchant_id
 				LEFT JOIN camp_spend cs
 				  ON cs.merchant_id = c.merchant_id
@@ -331,7 +331,7 @@ func (m *Module) BuildUnifiedContexts(ctx context.Context, merchantID, storeFilt
 			)::float8 AS catalog_price,
 			COALESCE(p.name, '') AS master_product_name
 		FROM growth.ads_campaigns c
-		LEFT JOIN inventory.seller_stores ss ON ss.id = c.seller_store_id AND ss.seller_id = c.merchant_id
+		LEFT JOIN commerce.seller_stores ss ON ss.id = c.seller_store_id AND ss.seller_id = c.merchant_id
 		LEFT JOIN growth.ads_accounts aa ON aa.id = c.ads_account_id
 		LEFT JOIN inventory.products p ON p.id = c.product_id AND p.merchant_id = c.merchant_id
 		LEFT JOIN inventory.product_variants pv ON pv.id = c.primary_variant_id AND pv.merchant_id = c.merchant_id
@@ -645,7 +645,7 @@ func (m *Module) resolveStoreUUID(ctx context.Context, merchantID, storeRef stri
 	var id string
 	err := m.pool.QueryRow(ctx, `
 		SELECT id::text
-		FROM inventory.seller_stores
+		FROM commerce.seller_stores
 		WHERE seller_id = $1
 		  AND (id::text = $2 OR lower(store_code) = lower($2))
 		LIMIT 1`, merchantID, ref).Scan(&id)

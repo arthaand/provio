@@ -117,7 +117,7 @@ func (a *ProvioInsightAdapter) LoadMerchantBundle(ctx context.Context, merchantI
 		var adsSync time.Time
 		if err := a.pool.QueryRow(qCtx, `
 			SELECT MAX(last_synced_at)
-			FROM insight.shopee_ads_sync
+			FROM insight.ads_sync
 			WHERE merchant_id = $1 AND last_synced_at IS NOT NULL`, merchantID).Scan(&adsSync); err == nil && !adsSync.IsZero() {
 			out.LastAdsSyncAt = &adsSync
 		}
@@ -169,8 +169,8 @@ func (a *ProvioInsightAdapter) LoadMerchantBundle(ctx context.Context, merchantI
 				COALESCE(SUM(d.broad_gmv) FILTER (WHERE d.date >= $4), 0)::float8 AS rev_7d,
 				COALESCE(SUM(d.expense) FILTER (WHERE d.date >= $5 AND d.date < $4), 0)::float8 AS spend_prev7d,
 				COALESCE(SUM(d.broad_gmv) FILTER (WHERE d.date >= $5 AND d.date < $4), 0)::float8 AS rev_prev7d
-			FROM insight.shopee_ads_campaign_daily d
-			JOIN inventory.channel_accounts ca ON ca.id = d.channel_account_id AND ca.merchant_id = d.merchant_id
+			FROM insight.ads_campaign_daily d
+			JOIN commerce.channel_accounts ca ON ca.id = d.channel_account_id AND ca.merchant_id = d.merchant_id
 			WHERE d.merchant_id = $1
 			  AND d.date >= $2::date AND d.date <= $3::date
 			  AND ($6 = '' OR ca.seller_store_id = NULLIF($6, '')::uuid)
@@ -242,7 +242,7 @@ func (a *ProvioInsightAdapter) LoadMerchantBundle(ctx context.Context, merchantI
 				COALESCE(SUM(fl.line_gross), 0)::float8 AS gross_sales,
 				COALESCE(SUM(fl.line_net) FILTER (WHERE fl.order_status NOT IN ('CANCELLED')), 0)::float8 AS net_sales,
 				COALESCE(SUM(COALESCE(fl.order_escrow, 0) * COALESCE(fl.line_share, 0)) FILTER (WHERE fl.escrow_confirmed), 0)::float8 AS settled_escrow,
-				COALESCE(SUM((COALESCE(fl.order_commission_fee,0) + COALESCE(fl.order_service_fee,0) + COALESCE(fl.order_transaction_fee,0) + COALESCE((SELECT mfd.other_charges FROM inventory.marketplace_fee_details mfd WHERE mfd.order_id = fl.order_id), 0)) * COALESCE(fl.line_share, 0)) FILTER (WHERE fl.order_status NOT IN ('CANCELLED')), 0)::float8 AS fees_total,
+				COALESCE(SUM((COALESCE(fl.order_commission_fee,0) + COALESCE(fl.order_service_fee,0) + COALESCE(fl.order_transaction_fee,0) + COALESCE((SELECT mfd.other_charges FROM commerce.marketplace_fee_details mfd WHERE mfd.order_id = fl.order_id), 0)) * COALESCE(fl.line_share, 0)) FILTER (WHERE fl.order_status NOT IN ('CANCELLED')), 0)::float8 AS fees_total,
 				COUNT(DISTINCT fl.order_id)::int AS total_orders,
 				COUNT(DISTINCT fl.order_id) FILTER (WHERE fl.order_status IN ('COMPLETED', 'SHIPPED', 'PROCESSED', 'READY_TO_SHIP'))::int AS confirmed_orders,
 				COUNT(DISTINCT fl.order_id) FILTER (WHERE fl.order_status = 'CANCELLED')::int AS cancelled_orders,
@@ -252,7 +252,7 @@ func (a *ProvioInsightAdapter) LoadMerchantBundle(ctx context.Context, merchantI
 				COALESCE(SUM(fl.line_net) FILTER (WHERE fl.order_status NOT IN ('CANCELLED') AND fl.created_at_wib < $4), 0)::float8 AS first_half,
 				COALESCE(SUM(fl.line_net) FILTER (WHERE fl.order_status NOT IN ('CANCELLED') AND fl.created_at_wib >= $4), 0)::float8 AS second_half
 			FROM insight.fact_order_lines fl
-			LEFT JOIN inventory.orders o ON o.id = fl.order_id
+			LEFT JOIN commerce.orders o ON o.id = fl.order_id
 			WHERE fl.merchant_id = $1
 			  AND fl.created_at_wib >= $2::timestamp
 			  AND fl.created_at_wib < ($3::date + 1)::timestamp

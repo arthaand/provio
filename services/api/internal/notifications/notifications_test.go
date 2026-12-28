@@ -34,7 +34,7 @@ func TestListOnPostgres(t *testing.T) {
 	}
 	t.Cleanup(pool.Close)
 	var merchant, store string
-	if err := pool.QueryRow(ctx, `SELECT merchant_id::text, seller_store_id::text FROM sentrix.orders WHERE seller_store_id IS NOT NULL
+	if err := pool.QueryRow(ctx, `SELECT merchant_id::text, seller_store_id::text FROM commerce.orders WHERE seller_store_id IS NOT NULL
 		GROUP BY 1, 2 ORDER BY COUNT(*) DESC LIMIT 1`).Scan(&merchant, &store); err != nil {
 		t.Skipf("no orders: %v", err)
 	}

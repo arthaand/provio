@@ -121,7 +121,7 @@ func TestShopeeAdsHourlySync(t *testing.T) {
 	}
 	const merchant, shop = "7f3e2a10-0000-4000-8000-00000000c33e", "7f3e2a10-0000-4000-8000-00000000c33f"
 	clean := func() {
-		for _, table := range []string{"shopee_ads_daily", "shopee_ads_campaign_daily", "shopee_ads_sync", "shopee_ads_hourly", "shopee_ads_campaign_hourly", "shopee_ads_hourly_days"} {
+		for _, table := range []string{"ads_daily", "ads_campaign_daily", "ads_sync", "ads_hourly", "ads_campaign_hourly", "ads_hourly_days"} {
 			if _, err := pool.Exec(ctx, "DELETE FROM insight."+table+" WHERE merchant_id = $1", merchant); err != nil {
 				t.Errorf("cleanup %s: %v", table, err)
 			}
@@ -137,11 +137,11 @@ func TestShopeeAdsHourlySync(t *testing.T) {
 	}
 	now := time.Now().In(wib)
 	ago := func(n int) string { return now.AddDate(0, 0, -n).Format("2006-01-02") }
-	exec(`INSERT INTO insight.shopee_ads_sync (merchant_id, channel_account_id) VALUES ($1, $2)`, merchant, shop)
+	exec(`INSERT INTO insight.ads_sync (merchant_id, channel_account_id) VALUES ($1, $2)`, merchant, shop)
 	for n, clicks := range map[int]int{0: 100, 1: 100, 5: 0, 20: 100, 120: 100} { // day 5 had no ads, day 120 is too old
-		exec(`INSERT INTO insight.shopee_ads_daily (merchant_id, channel_account_id, date, clicks, broad_orders) VALUES ($1, $2, $3, $4, $5)`, merchant, shop, ago(n), clicks, clicks/25)
+		exec(`INSERT INTO insight.ads_daily (merchant_id, channel_account_id, date, clicks, broad_orders) VALUES ($1, $2, $3, $4, $5)`, merchant, shop, ago(n), clicks, clicks/25)
 	}
-	exec(`INSERT INTO insight.shopee_ads_campaign_daily (merchant_id, channel_account_id, campaign_id, date, clicks, broad_orders) VALUES ($1, $2, 9, $3, 80, 3), ($1, $2, 8, $3, 0, 0)`, merchant, shop, ago(0))
+	exec(`INSERT INTO insight.ads_campaign_daily (merchant_id, channel_account_id, campaign_id, date, clicks, broad_orders) VALUES ($1, $2, 9, $3, 80, 3), ($1, $2, 8, $3, 0, 0)`, merchant, shop, ago(0))
 
 	f := &fakeAdsHours{failOn: ago(20)}
 	m.SetAdsFetcher(f)
@@ -155,7 +155,7 @@ func TestShopeeAdsHourlySync(t *testing.T) {
 		t.Fatalf("second run resumes: saved %d, asked %v, err %v", saved, f.asked, err)
 	}
 	// An hour later today and yesterday are pulled again, day 20 is final.
-	exec(`UPDATE insight.shopee_ads_hourly_days SET synced_at = now() - interval '1 hour' WHERE merchant_id = $1`, merchant)
+	exec(`UPDATE insight.ads_hourly_days SET synced_at = now() - interval '1 hour' WHERE merchant_id = $1`, merchant)
 	f.asked = nil
 	if saved, err = m.SyncShopeeAdsHourly(ctx, merchant, 10); err != nil || saved != 2 {
 		t.Fatalf("refresh: saved %d, asked %v, err %v", saved, f.asked, err)

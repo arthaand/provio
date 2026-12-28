@@ -26,6 +26,7 @@ import {
   Landmark,
   LayoutDashboard,
   LayoutGrid,
+  Loader2,
   LogOut,
   Mail,
   MapPin,
@@ -76,7 +77,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { DashboardPeriodProvider } from "@/components/layout/dashboard-period";
 import { DateRangeSelect } from "@/components/enterprise/date-range-filter";
@@ -499,10 +500,58 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   }, [isForbiddenSettingsRoute, isForbiddenModuleRoute, availableWorkspaces, router]);
 
   const queryClient = useQueryClient();
+  const [isPendingWorkspace, startWorkspaceTransition] = useTransition();
+  const [switchingTarget, setSwitchingTarget] = useState<
+    | { kind: "workspace"; ws: Workspace; targetHref: string }
+    | { kind: "dashboard"; targetHref: "/dashboard" }
+    | null
+  >(null);
+  const switchingWorkspace = switchingTarget?.kind === "workspace" ? switchingTarget : null;
+  const isLoadingDashboard = switchingTarget?.kind === "dashboard";
+
+  useEffect(() => {
+    if (!switchingTarget) return;
+    const landedOnTarget =
+      switchingTarget.kind === "dashboard"
+        ? pathname === "/dashboard"
+        : pathname === switchingTarget.targetHref ||
+          (!isAccountGlobalRoute && rawWorkspace.id === switchingTarget.ws.id);
+    if (landedOnTarget && !isPendingWorkspace) {
+      const doneTimer = window.setTimeout(() => setSwitchingTarget(null), 180);
+      return () => window.clearTimeout(doneTimer);
+    }
+    const safetyTimer = window.setTimeout(() => setSwitchingTarget(null), 6000);
+    return () => window.clearTimeout(safetyTimer);
+  }, [pathname, switchingTarget, isPendingWorkspace, isAccountGlobalRoute, rawWorkspace.id]);
+
+  function prefetchWorkspaces() {
+    router.prefetch("/dashboard");
+    for (const ws of availableWorkspaces) {
+      router.prefetch(homeOf(ws));
+    }
+  }
+
+  function openDashboard(e?: React.MouseEvent<HTMLAnchorElement>) {
+    if (e) {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+      e.preventDefault();
+    }
+    if (pathname === "/dashboard") return;
+    setSwitchingTarget({ kind: "dashboard", targetHref: "/dashboard" });
+    startWorkspaceTransition(() => {
+      router.push("/dashboard");
+    });
+  }
 
   function chooseWorkspace(id: WorkspaceId) {
     const ws = WORKSPACES.find((w) => w.id === id) ?? WORKSPACES[0];
-    if (ws.id !== workspace.id) router.push(homeOf(ws));
+    const targetHref = homeOf(ws);
+    if (ws.id === workspace.id && !isAccountGlobalRoute) return;
+    if (pathname === targetHref) return;
+    setSwitchingTarget({ kind: "workspace", ws, targetHref });
+    startWorkspaceTransition(() => {
+      router.push(targetHref);
+    });
   }
 
   async function logout() {
@@ -760,9 +809,14 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           !zoomed && "lg:rounded-[12px] lg:shadow-xl",
         )}
       >
-        {isFetching > 0 && (
-          <div className="pointer-events-none absolute inset-x-0 top-0 z-50 h-0.5 overflow-hidden">
-            <div className="h-full w-1/3 animate-pulse rounded-full bg-[#007AFF]" />
+        {(isFetching > 0 || Boolean(switchingTarget)) && (
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-50 h-0.5 overflow-hidden bg-[#007AFF]/15">
+            <div
+              className={cn(
+                "h-full animate-pulse rounded-full bg-[#007AFF]",
+                switchingTarget ? "w-2/3" : "w-1/3",
+              )}
+            />
           </div>
         )}
 
@@ -795,7 +849,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         )}
 
         {/* Content column */}
-        <div className="flex min-w-0 flex-1 flex-col bg-[#F5F5F7] lg:min-h-0 lg:overflow-hidden">
+        <div className="relative flex min-w-0 flex-1 flex-col bg-[#F5F5F7] lg:min-h-0 lg:overflow-hidden">
           {/* Unified toolbar */}
           <header className="mac-toolbar sticky top-0 z-30 flex h-[52px] shrink-0 items-center justify-between gap-2 border-b border-black/[0.08] px-3 sm:gap-3 sm:px-4 lg:px-5">
             <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
@@ -810,16 +864,25 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 
               <Link
                 href="/dashboard"
+                onMouseEnter={() => router.prefetch("/dashboard")}
+                onClick={openDashboard}
+                aria-busy={isLoadingDashboard}
                 title="Executive Dashboard — Ringkasan Semua Modul"
                 aria-label="Executive Dashboard"
                 className={cn(
                   "hidden h-8 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-[12.5px] font-semibold shadow-xs transition md:inline-flex",
-                  pathname === "/dashboard"
-                    ? "border-[#007AFF]/25 bg-[#E6F2FF]/80 text-[#007AFF] hover:bg-[#E6F2FF]"
-                    : "border-black/[0.08] bg-white/70 text-[#1D1D1F] hover:bg-white",
+                  isLoadingDashboard
+                    ? "border-[#007AFF]/40 bg-[#E6F2FF] text-[#007AFF]"
+                    : pathname === "/dashboard"
+                      ? "border-[#007AFF]/25 bg-[#E6F2FF]/80 text-[#007AFF] hover:bg-[#E6F2FF]"
+                      : "border-black/[0.08] bg-white/70 text-[#1D1D1F] hover:bg-white",
                 )}
               >
-                <LayoutGrid className="h-4 w-4 shrink-0 text-[#007AFF]" />
+                {isLoadingDashboard ? (
+                  <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#007AFF]" />
+                ) : (
+                  <LayoutGrid className="h-4 w-4 shrink-0 text-[#007AFF]" />
+                )}
                 <span>Dashboard</span>
               </Link>
 
@@ -829,7 +892,13 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               <span className="hidden h-5 w-px bg-black/10 md:block" aria-hidden="true" />
 
               {availableWorkspaces.length > 1 && (
-                <WorkspaceSwitcher workspaces={availableWorkspaces} current={workspace} onChange={chooseWorkspace} />
+                <WorkspaceSwitcher
+                  workspaces={availableWorkspaces}
+                  current={workspace}
+                  switchingTo={switchingWorkspace?.ws ?? null}
+                  onOpen={prefetchWorkspaces}
+                  onChange={chooseWorkspace}
+                />
               )}
 
               <div className="hidden min-w-0 md:flex">
@@ -846,9 +915,51 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
             </div>
           </header>
 
+          {switchingTarget && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="fixed inset-x-0 top-[52px] bottom-0 z-20 flex items-center justify-center bg-[#F5F5F7]/70 p-6 backdrop-blur-[2px] lg:absolute"
+            >
+              <div className="flex items-center gap-3.5 rounded-2xl border border-black/[0.08] bg-white/95 px-5 py-4 shadow-xl">
+                <div className="relative shrink-0">
+                  {switchingTarget.kind === "dashboard" ? (
+                    <ProvioAppIcon className="h-11 w-11 shrink-0" />
+                  ) : (
+                    <WorkspaceMark workspace={switchingTarget.ws} className="h-11 w-11 shrink-0" />
+                  )}
+                  <span className="absolute -right-1 -bottom-1 flex h-5 w-5 items-center justify-center rounded-full bg-white shadow-sm ring-1 ring-black/10">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#007AFF]" />
+                  </span>
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[13.5px] font-bold text-[#0F172A]">
+                    {switchingTarget.kind === "dashboard"
+                      ? locale === "en"
+                        ? "Loading Executive Dashboard…"
+                        : "Memuat Executive Dashboard…"
+                      : locale === "en"
+                        ? `Switching to ${switchingTarget.ws.name}…`
+                        : `Memuat ${switchingTarget.ws.name}…`}
+                  </p>
+                  <p className="mt-0.5 truncate text-[11.5px] text-[#64748B]">
+                    {switchingTarget.kind === "dashboard"
+                      ? locale === "en"
+                        ? "All-Module Consolidated Performance"
+                        : "Ringkasan Performa Seluruh Modul"
+                      : switchingTarget.ws.subtitle}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* min-h-0 lets the content scroll inside the fixed-height window instead of being clipped. */}
           <main className="flex-1 lg:min-h-0 lg:overflow-y-auto">
-            <div className="mx-auto w-full max-w-[1480px] px-3.5 pt-4 pb-28 sm:px-6 sm:pt-6 md:pb-6 lg:px-7">
+            <div className={cn(
+              "mx-auto w-full max-w-[1480px] px-3.5 pt-4 pb-28 sm:px-6 sm:pt-6 md:pb-6 lg:px-7",
+              switchingTarget && "pointer-events-none opacity-40 transition-opacity",
+            )}>
               {isForbiddenSettingsRoute || isForbiddenModuleRoute ? (
                 <div className="flex min-h-[260px] flex-col items-center justify-center rounded-2xl border border-[#E2E8F0] bg-white/80 p-8 text-center">
                   <ShieldCheck className="mb-3 h-7 w-7 text-[#007AFF]" />
@@ -866,7 +977,11 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           </main>
 
           {/* Mobile Bottom Navigation: Unified Date Dock + Integrated Protruding PROViO Emblem */}
-          <MobileBottomDock pathname={pathname} />
+          <MobileBottomDock
+            pathname={pathname}
+            loadingDashboard={isLoadingDashboard}
+            onOpenDashboard={() => openDashboard()}
+          />
         </div>
       </div>
     </div>
@@ -944,10 +1059,14 @@ function WorkspaceMark({ workspace, className }: { workspace: Workspace; classNa
 function WorkspaceSwitcher({
   workspaces,
   current,
+  switchingTo,
+  onOpen,
   onChange,
 }: {
   workspaces: Workspace[];
   current: Workspace;
+  switchingTo?: Workspace | null;
+  onOpen?: () => void;
   onChange: (id: WorkspaceId) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -968,7 +1087,9 @@ function WorkspaceSwitcher({
     };
   }, []);
 
-  const CurrentIcon = current.icon;
+  const displayWorkspace = switchingTo ?? current;
+  const CurrentIcon = displayWorkspace.icon;
+  const isSwitching = Boolean(switchingTo);
   return (
     <div ref={ref} className="relative shrink-0">
       <button
@@ -976,19 +1097,32 @@ function WorkspaceSwitcher({
         role="combobox"
         aria-haspopup="listbox"
         aria-expanded={open}
+        aria-busy={isSwitching}
         aria-controls="workspace-listbox"
-        aria-label={`Pilih workspace, sekarang ${current.name}`}
-        onClick={() => setOpen((v) => !v)}
+        aria-label={`Pilih workspace, sekarang ${displayWorkspace.name}`}
+        onClick={() => {
+          setOpen((v) => {
+            const next = !v;
+            if (next) onOpen?.();
+            return next;
+          });
+        }}
         className={cn(
           "inline-flex h-9 items-center gap-1.5 rounded-md border px-2.5 text-[12.5px] font-semibold shadow-xs transition sm:h-8",
-          current.id !== "sentrix"
-            ? "border-[#007AFF]/25 bg-[#E6F2FF]/80 text-[#007AFF] hover:bg-[#E6F2FF]"
-            : "border-black/[0.08] bg-white/70 text-[#1D1D1F] hover:bg-white",
+          isSwitching
+            ? "border-[#007AFF]/40 bg-[#E6F2FF] text-[#007AFF]"
+            : current.id !== "sentrix"
+              ? "border-[#007AFF]/25 bg-[#E6F2FF]/80 text-[#007AFF] hover:bg-[#E6F2FF]"
+              : "border-black/[0.08] bg-white/70 text-[#1D1D1F] hover:bg-white",
         )}
       >
-        <CurrentIcon className="h-4 w-4 shrink-0" />
+        {isSwitching ? (
+          <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#007AFF]" />
+        ) : (
+          <CurrentIcon className="h-4 w-4 shrink-0" />
+        )}
         {/* On a phone the icon is enough: the room goes to the store. */}
-        <span className="hidden max-w-[140px] truncate sm:block">{current.name}</span>
+        <span className="hidden max-w-[140px] truncate sm:block">{displayWorkspace.name}</span>
         <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 transition-transform", open && "rotate-180")} />
       </button>
 
@@ -1001,30 +1135,38 @@ function WorkspaceSwitcher({
         >
           {workspaces.map((ws) => {
             const Icon = ws.icon;
-            const selected = ws.id === current.id;
+            const selected = ws.id === current.id && !switchingTo;
+            const pendingThis = switchingTo?.id === ws.id;
             return (
               <button
                 key={ws.id}
                 type="button"
                 role="option"
-                aria-selected={selected}
+                aria-selected={selected || pendingThis}
+                disabled={isSwitching}
                 onClick={() => {
                   setOpen(false);
                   onChange(ws.id);
                 }}
                 className={cn(
-                  "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition",
-                  selected ? "bg-[#E6F2FF]" : "hover:bg-[#F8FAFC]",
+                  "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition disabled:cursor-wait",
+                  selected || pendingThis ? "bg-[#E6F2FF]" : "hover:bg-[#F8FAFC]",
                 )}
               >
                 <WorkspaceMark workspace={ws} className="h-8 w-8 shrink-0" />
                 <span className="min-w-0 flex-1">
-                  <span className={cn("block truncate text-[13px] font-bold", selected ? "text-[#007AFF]" : "text-[#0F172A]")}>
+                  <span className={cn("block truncate text-[13px] font-bold", selected || pendingThis ? "text-[#007AFF]" : "text-[#0F172A]")}>
                     {ws.name}
                   </span>
                   <span className="block truncate text-[11px] text-[#64748B]">{ws.subtitle}</span>
                 </span>
-                {selected ? <Check className="h-4 w-4 shrink-0 text-[#007AFF]" /> : <Icon className="h-4 w-4 shrink-0 text-[#94A3B8]" />}
+                {pendingThis ? (
+                  <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#007AFF]" />
+                ) : selected ? (
+                  <Check className="h-4 w-4 shrink-0 text-[#007AFF]" />
+                ) : (
+                  <Icon className="h-4 w-4 shrink-0 text-[#94A3B8]" />
+                )}
               </button>
             );
           })}
@@ -1771,7 +1913,15 @@ function MobileStoreSheetTrigger({
   );
 }
 
-function MobileBottomDock({ pathname }: { pathname: string }) {
+function MobileBottomDock({
+  pathname,
+  loadingDashboard = false,
+  onOpenDashboard,
+}: {
+  pathname: string;
+  loadingDashboard?: boolean;
+  onOpenDashboard?: () => void;
+}) {
   const router = useRouter();
   const isDashboard = pathname === "/dashboard";
   const { dateRange, setDateRange, triggerRefresh, months, currentMonthValue } = useDashboardDate();
@@ -1866,20 +2016,27 @@ function MobileBottomDock({ pathname }: { pathname: string }) {
             <button
               type="button"
               aria-label="PROViO Executive Dashboard"
+              aria-busy={loadingDashboard}
               onClick={() => {
                 if (isDashboard) {
                   window.scrollTo({ top: 0, behavior: "smooth" });
                   triggerRefresh();
+                } else if (onOpenDashboard) {
+                  onOpenDashboard();
                 } else {
                   router.push("/dashboard");
                 }
               }}
               className="provio-dock-hub group relative -mt-[14px] flex h-[54px] w-[54px] items-center justify-center rounded-full border border-[#007AFF]/25 bg-gradient-to-b from-white via-[#F5FAFF] to-[#E6F1FF] shadow-[0_6px_16px_rgba(0,122,255,0.25),inset_0_1.5px_2px_rgba(255,255,255,1)] ring-2 ring-[#007AFF]/10 transition-all duration-200 active:scale-92"
             >
-              <ProvioAppIcon
-                priority
-                className="h-[42px] w-[42px] drop-shadow-[0_2px_6px_rgba(0,122,255,0.22)] transition-transform duration-200 group-hover:scale-106"
-              />
+              {loadingDashboard ? (
+                <Loader2 className="h-6 w-6 animate-spin text-[#007AFF]" />
+              ) : (
+                <ProvioAppIcon
+                  priority
+                  className="h-[42px] w-[42px] drop-shadow-[0_2px_6px_rgba(0,122,255,0.22)] transition-transform duration-200 group-hover:scale-106"
+                />
+              )}
               <span
                 aria-hidden="true"
                 className="provio-dock-dot absolute top-0.5 right-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-white"

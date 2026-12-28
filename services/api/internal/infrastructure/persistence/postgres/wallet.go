@@ -78,10 +78,10 @@ func (s *ShopeeIntegrationStore) FinishWallet(ctx context.Context, sellerID, cha
 		return err
 	}
 	_, err := s.pool.Exec(ctx, `
-		UPDATE sentrix.marketplace_fee_details f SET shipping_program_fee = NULL
+		UPDATE commerce.marketplace_fee_details f SET shipping_program_fee = NULL
 		FROM (
 			SELECT o.id, SUM(w.amount) AS received
-			FROM finance.wallet_transactions w JOIN sentrix.orders o ON o.merchant_id = w.merchant_id AND o.channel_account_id = w.channel_account_id AND o.external_order_sn = w.order_sn
+			FROM finance.wallet_transactions w JOIN commerce.orders o ON o.merchant_id = w.merchant_id AND o.channel_account_id = w.channel_account_id AND o.external_order_sn = w.order_sn
 			WHERE w.channel_account_id = $1::uuid AND w.category = 'ORDER' AND w.effective AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
 			GROUP BY o.id
 		) paid

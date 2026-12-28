@@ -3,12 +3,12 @@
 -- F-05: order lines whose goods come back (marketplace return or failed
 -- delivery). Receiving posts CUSTOMER_RETURN (and STOCK_DAMAGE for damaged
 -- units) through the Inventory Engine.
-CREATE TABLE IF NOT EXISTS sentrix.order_returns (
+CREATE TABLE IF NOT EXISTS commerce.order_returns (
     id              uuid         PRIMARY KEY,
     merchant_id     uuid         NOT NULL REFERENCES identity.merchants (id) ON DELETE CASCADE,
-    order_id        uuid         NOT NULL REFERENCES sentrix.orders (id) ON DELETE CASCADE,
-    variant_id      uuid         NOT NULL REFERENCES sentrix.product_variants (id) ON DELETE CASCADE,
-    warehouse_id    uuid         REFERENCES sentrix.warehouses (id),
+    order_id        uuid         NOT NULL REFERENCES commerce.orders (id) ON DELETE CASCADE,
+    variant_id      uuid         NOT NULL REFERENCES inventory.product_variants (id) ON DELETE CASCADE,
+    warehouse_id    uuid         REFERENCES inventory.warehouses (id),
     channel_code    varchar(30)  NOT NULL,
     order_sn        varchar(100) NOT NULL,
     source          varchar(20)  NOT NULL CHECK (source IN ('RETURN', 'FAILED_DELIVERY')),
@@ -25,11 +25,11 @@ CREATE TABLE IF NOT EXISTS sentrix.order_returns (
     CONSTRAINT order_returns_line_uq UNIQUE (merchant_id, order_id, variant_id),
     CONSTRAINT order_returns_qty_ck CHECK (qty_sellable + qty_damaged <= qty_expected)
 );
-CREATE INDEX IF NOT EXISTS order_returns_status_idx ON sentrix.order_returns (merchant_id, status, created_at DESC);
+CREATE INDEX IF NOT EXISTS order_returns_status_idx ON commerce.order_returns (merchant_id, status, created_at DESC);
 
 -- F-10: a SKU whose push to a channel fails permanently is skipped by
 -- automatic jobs until retry_after (or until a push succeeds).
-CREATE TABLE IF NOT EXISTS sentrix.sync_quarantine (
+CREATE TABLE IF NOT EXISTS inventory.sync_quarantine (
     id              uuid         PRIMARY KEY,
     merchant_id     uuid         NOT NULL REFERENCES identity.merchants (id) ON DELETE CASCADE,
     variant_id      uuid         NOT NULL,
@@ -49,11 +49,11 @@ CREATE TABLE IF NOT EXISTS sentrix.sync_quarantine (
     updated_at      timestamptz  NOT NULL DEFAULT now()
 );
 CREATE UNIQUE INDEX IF NOT EXISTS sync_quarantine_active_uq
-    ON sentrix.sync_quarantine (merchant_id, variant_id, channel_code) WHERE status = 'ACTIVE';
+    ON inventory.sync_quarantine (merchant_id, variant_id, channel_code) WHERE status = 'ACTIVE';
 
 -- F-07: order status webhooks queued for processing, with the channel's
 -- update_time to drop events older than the stored order.
-CREATE TABLE IF NOT EXISTS sentrix.channel_order_events (
+CREATE TABLE IF NOT EXISTS commerce.channel_order_events (
     id                uuid         PRIMARY KEY,
     merchant_id       uuid         NOT NULL REFERENCES identity.merchants (id) ON DELETE CASCADE,
     channel_code      varchar(30)  NOT NULL,
@@ -70,4 +70,4 @@ CREATE TABLE IF NOT EXISTS sentrix.channel_order_events (
     CONSTRAINT channel_order_events_uq UNIQUE (channel_code, external_event_id)
 );
 CREATE INDEX IF NOT EXISTS channel_order_events_pending_idx
-    ON sentrix.channel_order_events (received_at) WHERE status = 'PENDING';
+    ON commerce.channel_order_events (received_at) WHERE status = 'PENDING';

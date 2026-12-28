@@ -24,12 +24,12 @@ const buyerShippingSQL = `CASE WHEN LEFT(mfd.source_endpoint, 4) = 'get_' THEN C
 // BalanceSQL sets other_charges of the merchant's ($1) orders ($2) to what is left
 // between the items sold and the payout.
 const BalanceSQL = `
-	UPDATE inventory.marketplace_fee_details mfd
+	UPDATE commerce.marketplace_fee_details mfd
 	SET other_charges = CASE WHEN mfd.escrow_amount IS NULL THEN 0 ELSE ROUND(sold.amount - GREATEST(0, mfd.seller_discount - sold.discount)
 	        - mfd.commission_fee - mfd.service_fee - mfd.seller_transaction_fee - ` + SellerShippingSQL + `
 	        - COALESCE(mfd.reverse_shipping_fee, 0) - mfd.refund_amount - COALESCE(mfd.ads_topup_fee, 0) - mfd.escrow_amount, 2) END
 	FROM (
 		SELECT order_id, SUM(quantity * COALESCE(deal_price, 0)) AS amount, SUM(COALESCE(seller_discount, 0)) AS discount
-		FROM inventory.order_items WHERE merchant_id = $1 AND order_id = ANY($2::uuid[]) GROUP BY order_id
+		FROM commerce.order_items WHERE merchant_id = $1 AND order_id = ANY($2::uuid[]) GROUP BY order_id
 	) sold
 	WHERE mfd.order_id = sold.order_id AND mfd.merchant_id = $1`

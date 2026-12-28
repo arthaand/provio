@@ -77,9 +77,9 @@ func (m *Module) BoostShops(ctx context.Context, merchantID string) ([]BoostShop
 		SELECT ca.id::text, ca.store_name, COALESCE(ss.id::text, ''), COALESCE(ss.store_code, ''), COALESCE(ss.store_name, ''),
 		       s.mode, s.enabled, s.start_hour, s.end_hour, s.min_stock, s.skip_loss, s.rest_days, s.next_run_at, s.last_run_at, COALESCE(s.last_error, ''),
 		       ARRAY(SELECT p.channel_product_id::text FROM growth.boost_priorities p WHERE p.channel_account_id = ca.id ORDER BY p.position)
-		FROM inventory.channel_accounts ca
-		JOIN inventory.sales_channels sc ON sc.id = ca.sales_channel_id AND sc.code = 'SHOPEE'
-		LEFT JOIN inventory.seller_stores ss ON ss.id = ca.seller_store_id AND ss.seller_id = ca.merchant_id
+		FROM commerce.channel_accounts ca
+		JOIN commerce.sales_channels sc ON sc.id = ca.sales_channel_id AND sc.code = 'SHOPEE'
+		LEFT JOIN commerce.seller_stores ss ON ss.id = ca.seller_store_id AND ss.seller_id = ca.merchant_id
 		LEFT JOIN growth.boost_settings s ON s.channel_account_id = ca.id
 		WHERE ca.merchant_id = $1 AND ca.connection_status = 'CONNECTED'
 		ORDER BY ss.store_name, ca.store_name`, merchantID)
@@ -136,7 +136,7 @@ func (m *Module) loadBoostProducts(ctx context.Context, merchantID, accountID st
 			           (COALESCE(f.order_commission_fee, 0) + COALESCE(f.order_service_fee, 0) + COALESCE(f.order_transaction_fee, 0)))
 			           FILTER (WHERE cost.unit_cost IS NOT NULL)::float8 AS profit
 			FROM insight.fact_order_lines f
-			JOIN inventory.orders o ON o.id = f.order_id
+			JOIN commerce.orders o ON o.id = f.order_id
 			LEFT JOIN insight.dim_products d ON d.variant_id = f.variant_id AND d.merchant_id = f.merchant_id
 			LEFT JOIN LATERAL (SELECT COALESCE(NULLIF(d.cost_price, 0), NULLIF(d.last_purchase_cost, 0)) AS unit_cost) cost ON true
 			WHERE f.merchant_id = $1 AND o.channel_account_id = $2 AND f.order_status NOT IN ('CANCELLED', 'UNPAID')
@@ -250,7 +250,7 @@ func (m *Module) BoostDetail(ctx context.Context, merchantID, accountID string, 
 
 	var orders [24]int
 	rows, err := m.pool.Query(ctx, `
-		SELECT EXTRACT(HOUR FROM order_date AT TIME ZONE 'Asia/Jakarta')::int, COUNT(*)::int FROM inventory.orders
+		SELECT EXTRACT(HOUR FROM order_date AT TIME ZONE 'Asia/Jakarta')::int, COUNT(*)::int FROM commerce.orders
 		WHERE merchant_id = $1 AND channel_account_id = $2 AND order_status NOT IN ('CANCELLED', 'UNPAID') AND order_date >= now() - interval '30 days' GROUP BY 1`, merchantID, accountID)
 	if err != nil {
 		return out, fmt.Errorf("boost hours: %w", err)
@@ -264,7 +264,7 @@ func (m *Module) BoostDetail(ctx context.Context, merchantID, accountID string, 
 	rows, err = m.pool.Query(ctx, `
 		SELECT h.product_name, COALESCE(NULLIF(cp.image_url, ''), ''), h.mode, h.source, h.status, h.reason, h.created_at,
 		       CASE WHEN h.status = 'BOOSTED' THEN (
-		           SELECT COALESCE(SUM(oi.quantity), 0) FROM inventory.order_items oi JOIN inventory.orders o ON o.id = oi.order_id
+		           SELECT COALESCE(SUM(oi.quantity), 0) FROM commerce.order_items oi JOIN commerce.orders o ON o.id = oi.order_id
 		           WHERE o.merchant_id = h.merchant_id AND o.channel_account_id = h.channel_account_id AND oi.product_id = cp.master_product_id
 		             AND o.order_status NOT IN ('CANCELLED', 'UNPAID') AND o.order_date >= h.created_at AND o.order_date < h.created_at + interval '4 hours') ELSE 0 END::int
 		FROM growth.boost_history h LEFT JOIN inventory.channel_products cp ON cp.id = h.channel_product_id

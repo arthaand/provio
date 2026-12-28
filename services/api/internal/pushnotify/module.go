@@ -247,7 +247,7 @@ func (m *Module) RunProfitTick(ctx context.Context) {
 				continue
 			}
 		} else {
-			r, err := m.pool.Query(ctx, `SELECT id::text FROM sentrix.seller_stores WHERE seller_id = $1`, mb.merchant)
+			r, err := m.pool.Query(ctx, `SELECT id::text FROM commerce.seller_stores WHERE seller_id = $1`, mb.merchant)
 			if err == nil {
 				stores, err = pgx.CollectRows(r, pgx.RowTo[string])
 			}
@@ -273,7 +273,7 @@ func (m *Module) RunProfitTick(ctx context.Context) {
 // checkStore compares a store's profit with the last look and notifies its viewers.
 func (m *Module) checkStore(ctx context.Context, merchant, store, day string, users []string) {
 	var name string
-	if err := m.pool.QueryRow(ctx, `SELECT COALESCE(NULLIF(store_name, ''), store_code) FROM sentrix.seller_stores WHERE seller_id = $1 AND id::text = $2`, merchant, store).Scan(&name); err != nil {
+	if err := m.pool.QueryRow(ctx, `SELECT COALESCE(NULLIF(store_name, ''), store_code) FROM commerce.seller_stores WHERE seller_id = $1 AND id::text = $2`, merchant, store).Scan(&name); err != nil {
 		return // store gone
 	}
 	ov, err := m.finance.GetOverview(ctx, finance.Scope{MerchantID: merchant, StoreID: store}, day, day)

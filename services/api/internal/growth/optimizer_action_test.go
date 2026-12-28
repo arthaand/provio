@@ -122,7 +122,7 @@ func TestApplyOptimizationOnPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	var merchant string
-	if err := pool.QueryRow(ctx, `SELECT merchant_id::text FROM insight.shopee_ads_campaigns WHERE status = 'ongoing'
+	if err := pool.QueryRow(ctx, `SELECT merchant_id::text FROM insight.ads_campaigns WHERE status = 'ongoing'
 		GROUP BY 1 ORDER BY COUNT(*) DESC LIMIT 1`).Scan(&merchant); err != nil {
 		t.Skipf("no campaigns: %v", err)
 	}

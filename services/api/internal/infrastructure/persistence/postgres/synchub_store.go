@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"sentrix/api/internal/application/synchub"
+	"sentrix/api/internal/commerce"
 )
 
 type SyncHubStore struct {
@@ -808,9 +809,11 @@ func (s *SyncHubStore) ListInventorySyncRows(
 		all = append(all, r)
 	}
 
+	activeRules := loadActiveChannelRules(ctx, s.pool, sellerID)
+
 	if len(varIDs) > 0 {
 		cRows, cErr := s.pool.Query(ctx, `
-			SELECT cpm.variant_id::text, sc.code,
+			SELECT cpm.variant_id::text, sc.code, COALESCE(ca.seller_store_id::text, ''),
 			       COALESCE(cis.channel_reported_qty, 0),
 			       COALESCE(cis.shopee_warehouse_qty, 0),
 			       COALESCE(cis.sentrix_pushed_qty, cis.channel_reported_qty, 0),
@@ -825,21 +828,30 @@ func (s *SyncHubStore) ListInventorySyncRows(
 		if cErr == nil {
 			defer cRows.Close()
 			for cRows.Next() {
-				var vid, chCode string
+				var vid, chCode, accStoreID string
 				var repQty, whQty, pushedQty int
 				var capAt *time.Time
-				if err := cRows.Scan(&vid, &chCode, &repQty, &whQty, &pushedQty, &capAt); err == nil {
+				if err := cRows.Scan(&vid, &chCode, &accStoreID, &repQty, &whQty, &pushedQty, &capAt); err == nil {
 					for _, idx := range varIdx[vid] {
 						if !slices.Contains(all[idx].MappedChannels, chCode) {
 							all[idx].MappedChannels = append(all[idx].MappedChannels, chCode)
 						}
-						all[idx].ChannelAllocation[chCode] = all[idx].AvailableStock
+						allocQty, _, _ := commerce.EvaluateChannelAllocation(all[idx].AvailableStock, commerce.AllocationEvalContext{
+							SellerStoreID: accStoreID,
+							ChannelCode:   chCode,
+							VariantSKU:    all[idx].MasterSKU,
+							ParentSKU:     all[idx].ParentSKU,
+							Category:      all[idx].Category,
+							WarehouseID:   all[idx].WarehouseID,
+							WarehouseCode: all[idx].WarehouseCode,
+						}, activeRules)
+						all[idx].ChannelAllocation[chCode] = allocQty
 						all[idx].ChannelReported[chCode] = repQty
 						if whQty > 0 {
 							all[idx].ShopeeWarehouseStock[chCode] = whQty
 						}
 						all[idx].LastSyncedStock[chCode] = pushedQty
-						if repQty != all[idx].AvailableStock {
+						if repQty != allocQty {
 							all[idx].HasMismatch = true
 						}
 						if capAt != nil && (all[idx].LastSyncedAt == nil || capAt.After(*all[idx].LastSyncedAt)) {

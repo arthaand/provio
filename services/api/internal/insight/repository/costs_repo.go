@@ -147,7 +147,7 @@ func (r *CostsRepository) GetCosts(ctx context.Context, merchantID string, searc
 		JOIN finance.cost_categories cat ON c.category_id = cat.id
 		JOIN finance.calculation_types ct ON c.calculation_type_id = ct.id
 		LEFT JOIN finance.cost_source_types cst ON c.cost_source_type_id = cst.id
-		LEFT JOIN sentrix.seller_stores ss ON ss.id = c.seller_store_id AND ss.seller_id = c.merchant_id
+		LEFT JOIN commerce.seller_stores ss ON ss.id = c.seller_store_id AND ss.seller_id = c.merchant_id
 		WHERE c.merchant_id = $1 AND (c.name ILIKE $2 OR cat.name ILIKE $2)%s
 		ORDER BY %s %s
 		LIMIT $3 OFFSET $4

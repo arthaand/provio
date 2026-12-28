@@ -758,7 +758,7 @@ func (h *aiHandlers) queryTopVariants(ctx context.Context, merchantID, query, fr
 	rows, err := h.rag.Pool().Query(ctx, `
 		WITH stock AS (
 			SELECT variant_id, SUM(GREATEST(on_hand - reserved - quarantined - locked, 0))::bigint AS avail
-			FROM sentrix.inventory_balances
+			FROM inventory.inventory_balances
 			WHERE merchant_id = $1::uuid
 			GROUP BY variant_id
 		)

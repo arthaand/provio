@@ -1,5 +1,5 @@
 -- Embedded copy of 0047_domain_schemas_separation + 0073_rename_sentrix_schema_to_inventory
--- applied idempotently at startup.
+-- + 0074_move_order_and_integration_tables_to_commerce applied idempotently at startup.
 
 DO $$
 DECLARE
@@ -94,20 +94,21 @@ END $$;
 
 CREATE SCHEMA IF NOT EXISTS identity;
 CREATE SCHEMA IF NOT EXISTS inventory;
+CREATE SCHEMA IF NOT EXISTS commerce;
 CREATE SCHEMA IF NOT EXISTS procure;
 CREATE SCHEMA IF NOT EXISTS insight;
 
 DO $$
 BEGIN
     EXECUTE format(
-        'ALTER DATABASE %I SET search_path TO inventory, identity, procure, public',
+        'ALTER DATABASE %I SET search_path TO inventory, identity, commerce, procure, public',
         current_database()
     );
 EXCEPTION WHEN insufficient_privilege THEN
     RAISE NOTICE 'Skipping ALTER DATABASE search_path due to insufficient privilege';
 END $$;
 
-SET search_path TO inventory, identity, procure, public;
+SET search_path TO inventory, identity, commerce, procure, public;
 
 DO $$
 DECLARE
@@ -146,7 +147,16 @@ DECLARE
         'variant_cost_history'
     ];
 
-    inventory_tables text[] := ARRAY[
+    commerce_proxy_views text[] := ARRAY[
+        'sales_channels',
+        'seller_stores',
+        'channel_accounts',
+        'orders',
+        'order_items',
+        'marketplace_fee_details'
+    ];
+
+    commerce_tables text[] := ARRAY[
         'seller_stores',
         'store_settings',
         'store_warehouses',
@@ -161,6 +171,20 @@ DECLARE
         'shopee_partner_configs',
         'loopa_partner_configs',
         'tiktok_partner_configs',
+        'orders',
+        'order_items',
+        'order_payments',
+        'order_status_histories',
+        'order_returns',
+        'order_stock_deduction_state',
+        'channel_order_events',
+        'marketplace_fee_details',
+        'fulfillment_orders',
+        'shipments',
+        'shipment_items'
+    ];
+
+    inventory_tables text[] := ARRAY[
         'product_categories',
         'products',
         'product_variants',
@@ -194,17 +218,6 @@ DECLARE
         'stock_opname_items',
         'stock_reconciliations',
         'inventory_audit_logs',
-        'orders',
-        'order_items',
-        'order_payments',
-        'order_status_histories',
-        'order_returns',
-        'order_stock_deduction_state',
-        'channel_order_events',
-        'marketplace_fee_details',
-        'fulfillment_orders',
-        'shipments',
-        'shipment_items',
         'sync_settings',
         'sync_field_mappings',
         'sync_jobs',
@@ -239,8 +252,11 @@ DECLARE
         'supplier_price_histories'
     ];
 
+    commerce_views text[] := ARRAY[
+        'stores'
+    ];
+
     inventory_views text[] := ARRAY[
-        'stores',
         'sku_mappings',
         'channel_sync_logs',
         'stock_sync_jobs',
@@ -248,13 +264,18 @@ DECLARE
         'warehouse_transfers'
     ];
 
-    inventory_functions text[] := ARRAY[
+    commerce_functions text[] := ARRAY[
         'enforce_store_marketplace_limit',
-        'inventory_ledger_append_only',
-        'inventory_ledger_global_uniqueness',
         'sync_channel_connection_from_account'
     ];
+
+    inventory_functions text[] := ARRAY[
+        'inventory_ledger_append_only',
+        'inventory_ledger_global_uniqueness'
+    ];
 BEGIN
+    PERFORM pg_advisory_xact_lock(hashtextextended('schema:domain_schemas', 0));
+
     FOREACH tbl IN ARRAY identity_tables LOOP
         IF to_regclass('public.' || quote_ident(tbl)) IS NOT NULL
            AND to_regclass('identity.' || quote_ident(tbl)) IS NULL THEN
@@ -266,6 +287,38 @@ BEGIN
         IF to_regclass('public.' || quote_ident(tbl)) IS NOT NULL
            AND to_regclass('procure.' || quote_ident(tbl)) IS NULL THEN
             EXECUTE format('ALTER TABLE public.%I SET SCHEMA procure', tbl);
+        END IF;
+    END LOOP;
+
+    -- If any legacy proxy views still exist in commerce (0055), drop them before moving real tables into commerce.
+    IF EXISTS (
+        SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'commerce' AND c.relname = ANY(commerce_proxy_views) AND c.relkind = 'v'
+    ) THEN
+        IF EXISTS (
+            SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'commerce' AND c.relname = 'unified_sales_ledger' AND c.relkind = 'v'
+        ) THEN
+            DROP VIEW commerce.unified_sales_ledger;
+        END IF;
+        FOREACH vw IN ARRAY commerce_proxy_views LOOP
+            IF EXISTS (
+                SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname = 'commerce' AND c.relname = vw AND c.relkind = 'v'
+            ) THEN
+                EXECUTE format('DROP VIEW commerce.%I', vw);
+            END IF;
+        END LOOP;
+    END IF;
+
+    -- Move Order & Integration tables from public or inventory into commerce.
+    FOREACH tbl IN ARRAY commerce_tables LOOP
+        IF to_regclass('inventory.' || quote_ident(tbl)) IS NOT NULL
+           AND to_regclass('commerce.' || quote_ident(tbl)) IS NULL THEN
+            EXECUTE format('ALTER TABLE inventory.%I SET SCHEMA commerce', tbl);
+        ELSIF to_regclass('public.' || quote_ident(tbl)) IS NOT NULL
+              AND to_regclass('commerce.' || quote_ident(tbl)) IS NULL THEN
+            EXECUTE format('ALTER TABLE public.%I SET SCHEMA commerce', tbl);
         END IF;
     END LOOP;
 
@@ -340,6 +393,26 @@ BEGIN
         END IF;
     END LOOP;
 
+    FOREACH vw IN ARRAY commerce_views LOOP
+        IF EXISTS (
+            SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'inventory' AND c.relname = vw AND c.relkind = 'v'
+        ) AND NOT EXISTS (
+            SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'commerce' AND c.relname = vw
+        ) THEN
+            EXECUTE format('ALTER VIEW inventory.%I SET SCHEMA commerce', vw);
+        ELSIF EXISTS (
+            SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'public' AND c.relname = vw AND c.relkind = 'v'
+        ) AND NOT EXISTS (
+            SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'commerce' AND c.relname = vw
+        ) THEN
+            EXECUTE format('ALTER VIEW public.%I SET SCHEMA commerce', vw);
+        END IF;
+    END LOOP;
+
     FOREACH vw IN ARRAY inventory_views LOOP
         IF EXISTS (
             SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -357,6 +430,20 @@ BEGIN
             ALTER FUNCTION public.prevent_audit_logs_mutation() SET SCHEMA identity;
         END IF;
     END IF;
+
+    FOREACH fn IN ARRAY commerce_functions LOOP
+        IF to_regprocedure('inventory.' || quote_ident(fn) || '()') IS NOT NULL THEN
+            IF to_regprocedure('commerce.' || quote_ident(fn) || '()') IS NULL THEN
+                EXECUTE format('ALTER FUNCTION inventory.%I() SET SCHEMA commerce', fn);
+            ELSE
+                EXECUTE format('DROP FUNCTION inventory.%I()', fn);
+            END IF;
+        ELSIF to_regprocedure('public.' || quote_ident(fn) || '()') IS NOT NULL THEN
+            IF to_regprocedure('commerce.' || quote_ident(fn) || '()') IS NULL THEN
+                EXECUTE format('ALTER FUNCTION public.%I() SET SCHEMA commerce', fn);
+            END IF;
+        END IF;
+    END LOOP;
 
     FOREACH fn IN ARRAY inventory_functions LOOP
         IF to_regprocedure('public.' || quote_ident(fn) || '()') IS NOT NULL THEN
@@ -442,7 +529,7 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION inventory.enforce_store_marketplace_limit()
+CREATE OR REPLACE FUNCTION commerce.enforce_store_marketplace_limit()
 RETURNS trigger
 LANGUAGE plpgsql
 AS $$
@@ -455,11 +542,11 @@ BEGIN
     END IF;
 
     SELECT max_marketplace_integrations INTO max_allowed
-    FROM inventory.seller_stores
+    FROM commerce.seller_stores
     WHERE id = NEW.seller_store_id AND seller_id = NEW.merchant_id;
 
     SELECT count(*) INTO current_cnt
-    FROM inventory.channel_accounts
+    FROM commerce.channel_accounts
     WHERE seller_store_id = NEW.seller_store_id
       AND id <> COALESCE(NEW.id, '00000000-0000-0000-0000-000000000000'::uuid);
 
@@ -471,7 +558,7 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION inventory.sync_channel_connection_from_account()
+CREATE OR REPLACE FUNCTION commerce.sync_channel_connection_from_account()
 RETURNS trigger
 LANGUAGE plpgsql
 AS $$
@@ -479,10 +566,10 @@ DECLARE
     ch_code varchar(50);
     ext_id  varchar(120);
 BEGIN
-    SELECT code INTO ch_code FROM inventory.sales_channels WHERE id = NEW.sales_channel_id;
+    SELECT code INTO ch_code FROM commerce.sales_channels WHERE id = NEW.sales_channel_id;
     ext_id := regexp_replace(NEW.account_identifier, '^(shop_id|store_id):', '');
 
-    INSERT INTO inventory.channel_connections
+    INSERT INTO commerce.channel_connections
         (id, merchant_id, seller_store_id, channel_account_id, channel_code, external_store_id, store_name, connection_status, api_health, last_synced_at, updated_at)
     VALUES
         (public.uuid_generate_v7(), NEW.merchant_id, NEW.seller_store_id, NEW.id, COALESCE(ch_code, 'UNKNOWN'), ext_id, NEW.store_name, NEW.connection_status, NEW.api_status, NEW.last_synced_at, now())

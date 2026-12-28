@@ -73,8 +73,8 @@ func (m *Module) GetSmartCrossSelling(ctx context.Context, merchantID, storeID s
 				COUNT(DISTINCT COALESCE(oi.product_id, pv.product_id)) AS distinct_products,
 				SUM(oi.quantity)::float8 AS total_qty,
 				COALESCE(o.buyer_paid_amount, 0)::float8 AS amount
-			FROM inventory.orders o
-			JOIN inventory.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
+			FROM commerce.orders o
+			JOIN commerce.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
 			LEFT JOIN inventory.product_variants pv ON pv.merchant_id = o.merchant_id AND pv.id = oi.variant_id
 			WHERE o.merchant_id = $1
 			  AND o.order_date >= NOW() - make_interval(days => $2)
@@ -114,8 +114,8 @@ func (m *Module) GetSmartCrossSelling(ctx context.Context, merchantID, storeID s
 				COALESCE(oi.product_id, pv.product_id)::text AS product_id,
 				COUNT(DISTINCT o.id)::int AS orders_cnt,
 				COALESCE(AVG(NULLIF(oi.deal_price, 0)), AVG(NULLIF(oi.original_price, 0)), 0)::float8 AS avg_price
-			FROM inventory.orders o
-			JOIN inventory.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
+			FROM commerce.orders o
+			JOIN commerce.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
 			LEFT JOIN inventory.product_variants pv ON pv.merchant_id = o.merchant_id AND pv.id = oi.variant_id
 			WHERE o.merchant_id = $1
 			  AND o.order_date >= NOW() - make_interval(days => $2)
@@ -158,8 +158,8 @@ func (m *Module) GetSmartCrossSelling(ctx context.Context, merchantID, storeID s
 			SELECT DISTINCT
 				o.id AS order_id,
 				COALESCE(oi.product_id, pv.product_id)::text AS product_id
-			FROM inventory.orders o
-			JOIN inventory.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
+			FROM commerce.orders o
+			JOIN commerce.order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
 			LEFT JOIN inventory.product_variants pv ON pv.merchant_id = o.merchant_id AND pv.id = oi.variant_id
 			WHERE o.merchant_id = $1
 			  AND o.order_date >= NOW() - make_interval(days => $2)
