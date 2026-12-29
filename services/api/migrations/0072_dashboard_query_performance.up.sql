@@ -15,12 +15,12 @@ CREATE INDEX IF NOT EXISTS wallet_transactions_merchant_occurred_idx
     ON finance.wallet_transactions (merchant_id, occurred_at DESC)
     WHERE effective = true;
 
-DROP INDEX IF EXISTS sentrix.orders_merchant_order_date_idx;
+DROP INDEX IF EXISTS PROVIO.orders_merchant_order_date_idx;
 
 ANALYZE insight.product_cost;
 ANALYZE procure.purchase_order_items;
-ANALYZE sentrix.order_returns;
-ANALYZE sentrix.order_items;
-ANALYZE sentrix.orders;
-ANALYZE sentrix.product_variants;
-ANALYZE sentrix.inventory_balances;
+ANALYZE PROVIO.order_returns;
+ANALYZE PROVIO.order_items;
+ANALYZE PROVIO.orders;
+ANALYZE PROVIO.product_variants;
+ANALYZE PROVIO.inventory_balances;

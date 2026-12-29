@@ -93,7 +93,7 @@ function ExecutionsBody() {
             <div className="space-y-4 xl:col-span-7">
               <div className={card}>
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3"
-                     style={{ borderColor: isDark ? "#1E293B" : "#E2E8F0" }}>
+                  style={{ borderColor: isDark ? "#1E293B" : "#E2E8F0" }}>
                   <div>
                     <p className="text-[11px] font-bold uppercase tracking-wider text-[#007AFF]">
                       Separated Execution Service · 12-Stage Pipeline Trace
@@ -216,7 +216,7 @@ export function GrowthExecutionsView() {
   return (
     <GrowthShell
       title="Execution History & Performance Evaluation"
-      subtitle="Jejak 12-tahap Execution Service (revalidasi live Insight, Procure, Sentrix & Expiration) serta pengukuran hasil kembali ke PROViO Insight."
+      subtitle="Jejak 12-tahap Execution Service (revalidasi live Insight, Procure, PROVIO & Expiration) serta pengukuran hasil kembali ke PROViO Insight."
     >
       <ExecutionsBody />
     </GrowthShell>

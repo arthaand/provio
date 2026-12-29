@@ -20,8 +20,8 @@ func TestInventoryEngineIsTheOnlyStockWriter(t *testing.T) {
 			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 				return err
 			}
-			if filepath.Clean(path) == "stock.go" || strings.Contains(path, "sentrixctl") {
-				return nil // the engine itself; sentrixctl purges a merchant's data on request
+			if filepath.Clean(path) == "stock.go" || strings.Contains(path, "PROVIOctl") {
+				return nil // the engine itself; PROVIOctl purges a merchant's data on request
 			}
 			src, err := os.ReadFile(path)
 			if err != nil {

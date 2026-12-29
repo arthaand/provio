@@ -52,23 +52,23 @@ export function SyncDashboardView() {
   const channelStatuses: ChannelConnectionSummary[] = data?.channel_statuses?.length
     ? data.channel_statuses
     : [
-        {
-          channel_code: "SHOPEE",
-          channel_name: "Shopee",
-          connected: false,
-          connected_count: 0,
-          api_health: "DISCONNECTED",
-          mapped_skus: 0,
-        },
-        {
-          channel_code: "LOOPA",
-          channel_name: "Loopa",
-          connected: false,
-          connected_count: 0,
-          api_health: "DISCONNECTED",
-          mapped_skus: 0,
-        },
-      ];
+      {
+        channel_code: "SHOPEE",
+        channel_name: "Shopee",
+        connected: false,
+        connected_count: 0,
+        api_health: "DISCONNECTED",
+        mapped_skus: 0,
+      },
+      {
+        channel_code: "LOOPA",
+        channel_name: "Loopa",
+        connected: false,
+        connected_count: 0,
+        api_health: "DISCONNECTED",
+        mapped_skus: 0,
+      },
+    ];
 
   const recentColumns: TableColumn<SyncJobSummary>[] = [
     {
@@ -92,7 +92,7 @@ export function SyncDashboardView() {
     },
     {
       key: "route",
-      header: "Alur Sinkronisasi (Via Sentrix Hub)",
+      header: "Alur Sinkronisasi (Via PROVIO Hub)",
       csvValue: (r) => formatRouteLabel(r.route_pattern),
       render: (r) => (
         <div>
@@ -166,7 +166,7 @@ export function SyncDashboardView() {
                 Hub-and-Spoke Omnichannel Architecture (Zero Direct Channel-to-Channel Coupling)
               </p>
               <p className="mt-0.5 text-[12.5px] text-[#334155]">
-                Seluruh sinkronisasi wajib melewati <strong>Sentrix Central Hub</strong> untuk validasi SKU, otoritas stok{" "}
+                Seluruh sinkronisasi wajib melewati <strong>PROVIO Central Hub</strong> untuk validasi SKU, otoritas stok{" "}
                 <code className="rounded bg-white px-1.5 py-0.5 text-[11.5px] text-[#0F172A]">
                   Available = Physical − Reserved − Safety
                 </code>
@@ -178,7 +178,7 @@ export function SyncDashboardView() {
             <ChannelBadge channel="Shopee" className="h-5 w-5 rounded" />
             <span>Shopee</span>
             <ArrowRight className="h-3.5 w-3.5 text-[#007AFF]" />
-            <span className="rounded-md bg-[#007AFF] px-2 py-0.5 text-white">SENTRIX HUB</span>
+            <span className="rounded-md bg-[#007AFF] px-2 py-0.5 text-white">PROVIO HUB</span>
             <ArrowRight className="h-3.5 w-3.5 text-[#007AFF]" />
             <ChannelBadge channel="Loopa" className="h-5 w-5 rounded" />
             <span>Loopa</span>
@@ -228,9 +228,9 @@ export function SyncDashboardView() {
           value={
             data?.last_synchronization
               ? new Date(data.last_synchronization).toLocaleTimeString("id-ID", {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })
+                hour: "2-digit",
+                minute: "2-digit",
+              })
               : "—"
           }
           subtext={
@@ -288,9 +288,9 @@ export function SyncDashboardView() {
                 <p className="mt-0.5 text-[12px] font-semibold text-[#0F172A]">
                   {ch.last_synchronized
                     ? new Date(ch.last_synchronized).toLocaleString("id-ID", {
-                        dateStyle: "short",
-                        timeStyle: "short",
-                      })
+                      dateStyle: "short",
+                      timeStyle: "short",
+                    })
                     : "—"}
                 </p>
               </div>
@@ -301,7 +301,7 @@ export function SyncDashboardView() {
                 {ch.connected ? (
                   <>
                     <CheckCircle2 className="h-4 w-4 text-[#059669]" />
-                    <span>Siap menerima Product & Inventory Sync via Sentrix Hub</span>
+                    <span>Siap menerima Product & Inventory Sync via PROVIO Hub</span>
                   </>
                 ) : (
                   <>
@@ -386,7 +386,7 @@ export function SyncDashboardView() {
                     </Link>
                   </div>
                   <p className="mt-1 text-[11.5px]">
-                    Pilih otoritas data (Keep Sentrix Data / Use Source Data / Manual Review).
+                    Pilih otoritas data (Keep PROVIO Data / Use Source Data / Manual Review).
                   </p>
                 </div>
               )}

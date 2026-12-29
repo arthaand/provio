@@ -599,3 +599,117 @@ html.dark .provio-skeleton {
   background-size: 200% 100%;
   animation: provio-shimmer 1.35s ease-in-out infinite;
 }
+
+/* =====================================================================
+   PROViO Affiliate Portal — scoped Dark Mode
+   ===================================================================== */
+[data-affiliate-theme="dark"] {
+  background-color: #020617 !important;
+  color: #f1f5f9 !important;
+}
+[data-affiliate-theme="dark"] .bg-slate-50,
+[data-affiliate-theme="dark"] .bg-slate-50\/60,
+[data-affiliate-theme="dark"] .bg-slate-50\/80 {
+  background-color: #0f172a !important;
+}
+[data-affiliate-theme="dark"] .bg-white,
+[data-affiliate-theme="dark"] .bg-white\/90 {
+  background-color: #0f172a !important;
+}
+[data-affiliate-theme="dark"] .bg-slate-100 {
+  background-color: #1e293b !important;
+}
+[data-affiliate-theme="dark"] .border-slate-100,
+[data-affiliate-theme="dark"] .border-slate-200,
+[data-affiliate-theme="dark"] .border-slate-300 {
+  border-color: #1e293b !important;
+}
+[data-affiliate-theme="dark"] .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #1e293b !important;
+}
+[data-affiliate-theme="dark"] .text-slate-900 {
+  color: #f8fafc !important;
+}
+[data-affiliate-theme="dark"] .text-slate-800,
+[data-affiliate-theme="dark"] .text-slate-700 {
+  color: #e2e8f0 !important;
+}
+[data-affiliate-theme="dark"] .text-slate-600 {
+  color: #cbd5e1 !important;
+}
+[data-affiliate-theme="dark"] .text-slate-500 {
+  color: #94a3b8 !important;
+}
+[data-affiliate-theme="dark"] .text-slate-400 {
+  color: #64748b !important;
+}
+[data-affiliate-theme="dark"] input:not([type="checkbox"]):not([type="radio"]) {
+  background-color: #020617 !important;
+  border-color: #334155 !important;
+  color: #f8fafc !important;
+}
+[data-affiliate-theme="dark"] input::placeholder {
+  color: #64748b !important;
+}
+[data-affiliate-theme="dark"] input:disabled {
+  background-color: #1e293b !important;
+  color: #94a3b8 !important;
+}
+[data-affiliate-theme="dark"] thead.bg-slate-50 {
+  background-color: #0b1220 !important;
+}
+[data-affiliate-theme="dark"] tbody tr:hover {
+  background-color: rgba(30, 41, 59, 0.55) !important;
+}
+[data-affiliate-theme="dark"] .bg-emerald-50\/50,
+[data-affiliate-theme="dark"] .bg-emerald-50 {
+  background-color: rgba(6, 78, 59, 0.28) !important;
+}
+[data-affiliate-theme="dark"] .border-emerald-200 {
+  border-color: rgba(16, 185, 129, 0.35) !important;
+}
+[data-affiliate-theme="dark"] .text-emerald-800,
+[data-affiliate-theme="dark"] .text-emerald-700,
+[data-affiliate-theme="dark"] .text-emerald-700\/80 {
+  color: #6ee7b7 !important;
+}
+[data-affiliate-theme="dark"] .bg-amber-50 {
+  background-color: rgba(120, 53, 15, 0.28) !important;
+}
+[data-affiliate-theme="dark"] .border-amber-200 {
+  border-color: rgba(245, 158, 11, 0.35) !important;
+}
+[data-affiliate-theme="dark"] .text-amber-800,
+[data-affiliate-theme="dark"] .text-amber-700 {
+  color: #fcd34d !important;
+}
+[data-affiliate-theme="dark"] .bg-rose-50 {
+  background-color: rgba(136, 19, 55, 0.28) !important;
+}
+[data-affiliate-theme="dark"] .border-rose-200 {
+  border-color: rgba(244, 63, 94, 0.35) !important;
+}
+[data-affiliate-theme="dark"] .text-rose-700 {
+  color: #fda4af !important;
+}
+[data-affiliate-theme="dark"] .bg-indigo-50\/70,
+[data-affiliate-theme="dark"] .bg-indigo-50 {
+  background-color: rgba(49, 46, 129, 0.35) !important;
+}
+[data-affiliate-theme="dark"] .border-indigo-100,
+[data-affiliate-theme="dark"] .border-indigo-200\/80 {
+  border-color: rgba(99, 102, 241, 0.35) !important;
+}
+[data-affiliate-theme="dark"] .text-indigo-950,
+[data-affiliate-theme="dark"] .text-indigo-700,
+[data-affiliate-theme="dark"] .text-indigo-700\/80,
+[data-affiliate-theme="dark"] .text-indigo-600 {
+  color: #a5b4fc !important;
+}
+[data-affiliate-theme="dark"] a.hover\:bg-slate-100:hover,
+[data-affiliate-theme="dark"] button.hover\:bg-slate-100:hover {
+  background-color: #1e293b !important;
+}
+[data-affiliate-theme="dark"] button.hover\:bg-rose-50:hover {
+  background-color: rgba(136, 19, 55, 0.35) !important;
+}

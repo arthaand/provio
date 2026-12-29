@@ -27,7 +27,7 @@ var domainSchemas0047SQL string
 
 // EnsureDomainSchemas applies migrations 0047, 0073 & 0074 idempotently on startup,
 // ensuring the domain schemas (identity, inventory, commerce, procure, insight),
-// renaming legacy schema "sentrix" to "inventory" if present, moving all order and
+// renaming legacy schema "PROVIO" to "inventory" if present, moving all order and
 // channel-integration objects into "commerce", and keeping catalog/stock/warehouse
 // objects in "inventory" without data loss.
 func EnsureDomainSchemas(ctx context.Context, pool *pgxpool.Pool) error {

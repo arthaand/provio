@@ -9,10 +9,10 @@ import (
 	"strconv"
 	"strings"
 
-	dom "sentrix/api/internal/domain/identity"
-	"sentrix/api/internal/growth"
-	"sentrix/api/internal/insight"
-	"sentrix/api/internal/ports/repositories"
+	dom "PROVIO/api/internal/domain/identity"
+	"PROVIO/api/internal/growth"
+	"PROVIO/api/internal/insight"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 type growthHandlers struct {

@@ -304,7 +304,7 @@ export function SupplierListView() {
           if (f.category && f.category !== "ALL" && r.productCategory !== f.category) return false;
           return true;
         }}
-        exportFilename="sentrix-suppliers.csv"
+        exportFilename="PROVIO-suppliers.csv"
         onRowClick={(r) => setDetailTarget(r)}
       />
 

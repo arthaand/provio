@@ -1,4 +1,4 @@
--- Embedded copy of 0050_sentrix_demand_engine.up.sql applied idempotently on startup.
+-- Embedded copy of 0050_PROVIO_demand_engine.up.sql applied idempotently on startup.
 
 CREATE SCHEMA IF NOT EXISTS inventory;
 CREATE SCHEMA IF NOT EXISTS procure;

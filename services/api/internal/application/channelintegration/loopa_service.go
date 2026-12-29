@@ -8,11 +8,11 @@ import (
 	"strings"
 	"time"
 
-	"sentrix/api/internal/infrastructure/netguard"
-	"sentrix/api/internal/infrastructure/providers/loopa"
-	"sentrix/api/internal/infrastructure/providers/shopee"
-	"sentrix/api/internal/ports/providers"
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/infrastructure/netguard"
+	"PROVIO/api/internal/infrastructure/providers/loopa"
+	"PROVIO/api/internal/infrastructure/providers/shopee"
+	"PROVIO/api/internal/ports/providers"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 func providersCred(grant loopa.StoreAuthGrant) providers.ShopCredential {
@@ -44,7 +44,7 @@ func (s *Service) serverLoopaBaseURL() string {
 	u := strings.TrimRight(strings.TrimSpace(s.loopaCfg.BaseURL), "/")
 	s.mu.RUnlock()
 	if u == "" {
-		return loopa.DefaultSentrixProviderURL
+		return loopa.DefaultPROVIOProviderURL
 	}
 	return u
 }
@@ -58,10 +58,10 @@ func (s *Service) resolveLoopaConfig(ctx context.Context, sellerID string) (loop
 
 	serverBaseURL := strings.TrimRight(strings.TrimSpace(baseCfg.BaseURL), "/")
 	if serverBaseURL == "" {
-		serverBaseURL = loopa.DefaultSentrixProviderURL
+		serverBaseURL = loopa.DefaultPROVIOProviderURL
 	}
 	if baseCfg.BaseURL == "" {
-		baseCfg = loopa.NewPartnerAppConfig(serverBaseURL, loopa.DefaultSentrixPartnerID, "")
+		baseCfg = loopa.NewPartnerAppConfig(serverBaseURL, loopa.DefaultPROVIOPartnerID, "")
 	}
 
 	if lRepo != nil && strings.TrimSpace(sellerID) != "" {
@@ -71,7 +71,7 @@ func (s *Service) resolveLoopaConfig(ctx context.Context, sellerID string) (loop
 		}
 		if found {
 			// Security (OWASP A10 / Anti-SSRF): provider_base_url is strictly locked to the
-			// server environment variable (LOOPA_SENTRIX_PROVIDER_URL), never tenant DB input.
+			// server environment variable (LOOPA_PROVIO_PROVIDER_URL), never tenant DB input.
 			dbCfg.ProviderBaseURL = serverBaseURL
 			merged := loopa.NewPartnerAppConfig(serverBaseURL, dbCfg.PartnerID, dbCfg.PartnerKey)
 			if testProv != nil {
@@ -80,7 +80,7 @@ func (s *Service) resolveLoopaConfig(ctx context.Context, sellerID string) (loop
 			if !merged.Configured() {
 				return merged, nil, "DATABASE", dbCfg, nil
 			}
-			cli, err := loopa.NewSentrixProviderClient(merged.BaseURL, merged.PartnerID, merged.PartnerKey(), nil)
+			cli, err := loopa.NewPROVIOProviderClient(merged.BaseURL, merged.PartnerID, merged.PartnerKey(), nil)
 			if err != nil {
 				return merged, nil, "DATABASE", dbCfg, err
 			}
@@ -93,7 +93,7 @@ func (s *Service) resolveLoopaConfig(ctx context.Context, sellerID string) (loop
 	if baseCfg.Configured() {
 		source = "ENVIRONMENT"
 		if prov == nil {
-			if cli, err := loopa.NewSentrixProviderClient(baseCfg.BaseURL, baseCfg.PartnerID, baseCfg.PartnerKey(), nil); err == nil {
+			if cli, err := loopa.NewPROVIOProviderClient(baseCfg.BaseURL, baseCfg.PartnerID, baseCfg.PartnerKey(), nil); err == nil {
 				prov = cli
 			}
 		}
@@ -139,17 +139,17 @@ func (s *Service) SaveLoopaConfig(ctx context.Context, in SaveLoopaConfigInput) 
 			return LoopaConfigStatus{}, fmt.Errorf("%w: provider_base_url ditolak SSRF guard: %v", ErrInvalidInput, err)
 		}
 		if !strings.EqualFold(callerURL, serverURL) {
-			return LoopaConfigStatus{}, fmt.Errorf("%w: provider_base_url dikunci ke LOOPA_SENTRIX_PROVIDER_URL server (%s)", ErrInvalidInput, serverURL)
+			return LoopaConfigStatus{}, fmt.Errorf("%w: provider_base_url dikunci ke LOOPA_PROVIO_PROVIDER_URL server (%s)", ErrInvalidInput, serverURL)
 		}
 	}
 
 	in.ProviderBaseURL = serverURL
 	if err := netguard.ValidateGatewayURL(in.ProviderBaseURL, ssrfPolicy); err != nil {
-		return LoopaConfigStatus{}, fmt.Errorf("%w: LOOPA_SENTRIX_PROVIDER_URL melanggar kebijakan SSRF/allowlist: %v", ErrInvalidInput, err)
+		return LoopaConfigStatus{}, fmt.Errorf("%w: LOOPA_PROVIO_PROVIDER_URL melanggar kebijakan SSRF/allowlist: %v", ErrInvalidInput, err)
 	}
 
 	if strings.TrimSpace(in.PartnerID) == "" {
-		in.PartnerID = loopa.DefaultSentrixPartnerID
+		in.PartnerID = loopa.DefaultPROVIOPartnerID
 	}
 
 	existing, found, err := lRepo.GetLoopaPartnerConfig(ctx, in.SellerID)
@@ -254,7 +254,7 @@ func (s *Service) ListAvailableLoopaStores(ctx context.Context, sellerID, query,
 	choices := make([]LoopaStoreChoice, 0, len(stores))
 	for _, st := range stores {
 		extKey := strings.ToLower(strings.TrimSpace(st.ID))
-		// Multi-tenant isolation: never expose a Loopa store that is already owned/connected by another Sentrix seller!
+		// Multi-tenant isolation: never expose a Loopa store that is already owned/connected by another PROVIO seller!
 		if ownerMID, taken := globalOwners[extKey]; taken && ownerMID != "" && !strings.EqualFold(ownerMID, sellerID) {
 			continue
 		}
@@ -296,7 +296,7 @@ func (s *Service) VerifyLoopaConnection(ctx context.Context, sellerID string) (L
 		AvailableStores: []LoopaStoreChoice{},
 	}
 	if !res.Configured {
-		res.Message = "Kredensial Partner Loopa (sentrix-providers) belum dikonfigurasi."
+		res.Message = "Kredensial Partner Loopa (PROVIO-providers) belum dikonfigurasi."
 		return res, nil
 	}
 
@@ -305,10 +305,10 @@ func (s *Service) VerifyLoopaConnection(ctx context.Context, sellerID string) (L
 		if errors.Is(err, loopa.ErrPartnerUnauthorized) {
 			res.Reachable = true
 			res.SignatureValid = false
-			res.Message = fmt.Sprintf("Gateway Loopa sentrix-providers terjangkau tetapi tanda tangan Partner ditolak: %v", err)
+			res.Message = fmt.Sprintf("Gateway Loopa PROVIO-providers terjangkau tetapi tanda tangan Partner ditolak: %v", err)
 			return res, nil
 		}
-		res.Message = fmt.Sprintf("Gateway Loopa sentrix-providers (%s) belum berjalan atau tidak terjangkau: %v", cfg.BaseURL, err)
+		res.Message = fmt.Sprintf("Gateway Loopa PROVIO-providers (%s) belum berjalan atau tidak terjangkau: %v", cfg.BaseURL, err)
 		return res, nil
 	}
 
@@ -325,10 +325,10 @@ func (s *Service) VerifyLoopaConnection(ctx context.Context, sellerID string) (L
 	}
 
 	if res.AllHealthy {
-		res.Message = fmt.Sprintf("Terhubung ke Loopa sentrix-providers (%s) — seluruh upstream sehat, %d toko Loopa ditemukan.",
+		res.Message = fmt.Sprintf("Terhubung ke Loopa PROVIO-providers (%s) — seluruh upstream sehat, %d toko Loopa ditemukan.",
 			contract.ContractVersion, len(res.AvailableStores))
 	} else {
-		res.Message = fmt.Sprintf("Signature valid pada sentrix-providers (%s), namun sebagian upstream Loopa belum aktif.",
+		res.Message = fmt.Sprintf("Signature valid pada PROVIO-providers (%s), namun sebagian upstream Loopa belum aktif.",
 			contract.ContractVersion)
 	}
 	return res, nil
@@ -354,18 +354,18 @@ func (s *Service) ConnectLoopaStore(ctx context.Context, sellerID, sellerStoreID
 		return ConnectLoopaResult{}, fmt.Errorf("%w: seller_store_id dan loopa_store_id wajib dipilih", ErrInvalidInput)
 	}
 
-	// Multi-tenant guard: forbid connecting a Loopa store already owned by another Sentrix seller.
+	// Multi-tenant guard: forbid connecting a Loopa store already owned by another PROVIO seller.
 	if owners, oErr := lRepo.ListGlobalChannelOwners(ctx, "LOOPA"); oErr == nil {
 		if ownerMID, taken := owners[strings.ToLower(loopaStoreID)]; taken && ownerMID != "" && !strings.EqualFold(ownerMID, sellerID) {
 			return ConnectLoopaResult{}, ErrShopAlreadyConnected
 		}
 	}
 
-	// Enforce 1-to-1 Store parity: 1 Sentrix Seller Store -> at most 1 connected Loopa Store.
+	// Enforce 1-to-1 Store parity: 1 PROVIO Seller Store -> at most 1 connected Loopa Store.
 	if existingAccounts, aErr := s.repo.ListChannelAccounts(ctx, sellerID, sellerStoreID); aErr == nil {
 		for _, a := range existingAccounts {
 			if a.ChannelCode == "LOOPA" && a.ConnectionStatus == "CONNECTED" && !strings.EqualFold(strings.TrimSpace(a.ExternalShopID), loopaStoreID) {
-				return ConnectLoopaResult{}, fmt.Errorf("%w: Store Sentrix ini sudah terhubung ke toko Loopa '%s'. Buat Store Sentrix baru untuk menghubungkan toko Loopa tambahan.", ErrInvalidInput, a.ShopName)
+				return ConnectLoopaResult{}, fmt.Errorf("%w: Store PROVIO ini sudah terhubung ke toko Loopa '%s'. Buat Store PROVIO baru untuk menghubungkan toko Loopa tambahan.", ErrInvalidInput, a.ShopName)
 			}
 		}
 	}
@@ -514,7 +514,7 @@ func (s *Service) SyncLoopaAccount(ctx context.Context, sellerID, channelAccount
 		Warnings:         []string{},
 	}
 
-	// 1. Pull Authoritative Catalog + Inventory Ledger from Loopa catalog-service via sentrix-providers
+	// 1. Pull Authoritative Catalog + Inventory Ledger from Loopa catalog-service via PROVIO-providers
 	snap, err := prov.GetStoreCatalog(ctx, acc.LoopaStoreID, cred.AccessToken)
 	if err != nil {
 		return summary, fmt.Errorf("fetch loopa catalog: %w", err)
@@ -570,7 +570,7 @@ func (s *Service) SyncLoopaAccount(ctx context.Context, sellerID, channelAccount
 		summary.VariantsSynced = vCnt
 	}
 
-	// 2. Pull Store Orders from Loopa commerce-service via sentrix-providers
+	// 2. Pull Store Orders from Loopa commerce-service via PROVIO-providers
 	ordersSynced, ordersErr := s.syncLoopaOrders(ctx, lRepo, prov, sellerID, acc, cred.AccessToken)
 	if ordersErr != nil {
 		summary.Warnings = append(summary.Warnings, fmt.Sprintf("loopa orders warning: %v", ordersErr))
@@ -747,7 +747,7 @@ func (s *Service) PushLoopaStock(ctx context.Context, sellerID, channelAccountID
 	if err != nil {
 		return err
 	}
-	return prov.UpdateSKUStock(ctx, acc.LoopaStoreID, skuID, quantity, "SENTRIX_OMNICHANNEL_PUSH", cred.AccessToken)
+	return prov.UpdateSKUStock(ctx, acc.LoopaStoreID, skuID, quantity, "PROVIO_OMNICHANNEL_PUSH", cred.AccessToken)
 }
 
 func (s *Service) BuildLiveShopeeClient(ctx context.Context, sellerID, channelAccountID string) (*shopee.Client, shopee.ShopAuth, error) {
@@ -785,7 +785,7 @@ func (s *Service) BuildLiveShopeeClient(ctx context.Context, sellerID, channelAc
 	return cli, shopee.ShopAuth{ShopID: acc.ExternalShopID, AccessToken: cred.AccessToken}, nil
 }
 
-func (s *Service) BuildLiveLoopaClient(ctx context.Context, sellerID, channelAccountID string) (*loopa.SentrixProviderClient, string, providers.ShopCredential, error) {
+func (s *Service) BuildLiveLoopaClient(ctx context.Context, sellerID, channelAccountID string) (*loopa.PROVIOProviderClient, string, providers.ShopCredential, error) {
 	s.mu.RLock()
 	lRepo := s.loopaRepo
 	s.mu.RUnlock()
@@ -807,7 +807,7 @@ func (s *Service) BuildLiveLoopaClient(ctx context.Context, sellerID, channelAcc
 	if err != nil {
 		return nil, "", providers.ShopCredential{}, err
 	}
-	cli, err := loopa.NewSentrixProviderClient(cfg.BaseURL, cfg.PartnerID, cfg.PartnerKey(), nil)
+	cli, err := loopa.NewPROVIOProviderClient(cfg.BaseURL, cfg.PartnerID, cfg.PartnerKey(), nil)
 	if err != nil {
 		return nil, "", providers.ShopCredential{}, err
 	}

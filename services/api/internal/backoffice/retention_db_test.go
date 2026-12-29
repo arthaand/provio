@@ -6,16 +6,16 @@ import (
 	"testing"
 	"time"
 
-	"sentrix/api/internal/infrastructure/persistence/postgres"
+	"PROVIO/api/internal/infrastructure/persistence/postgres"
 )
 
 // TestRetentionAgainstDatabase runs the retention job on a throwaway QA
-// merchant only. It needs SENTRIX_RETENTION_TEST_DSN and a merchant id in
-// SENTRIX_RETENTION_TEST_MERCHANT (fixtures are created and removed here).
+// merchant only. It needs PROVIO_RETENTION_TEST_DSN and a merchant id in
+// PROVIO_RETENTION_TEST_MERCHANT (fixtures are created and removed here).
 func TestRetentionAgainstDatabase(t *testing.T) {
-	dsn, mid := os.Getenv("SENTRIX_RETENTION_TEST_DSN"), os.Getenv("SENTRIX_RETENTION_TEST_MERCHANT")
+	dsn, mid := os.Getenv("PROVIO_RETENTION_TEST_DSN"), os.Getenv("PROVIO_RETENTION_TEST_MERCHANT")
 	if dsn == "" || mid == "" {
-		t.Skip("set SENTRIX_RETENTION_TEST_DSN and SENTRIX_RETENTION_TEST_MERCHANT")
+		t.Skip("set PROVIO_RETENTION_TEST_DSN and PROVIO_RETENTION_TEST_MERCHANT")
 	}
 	ctx := context.Background()
 	pool, err := postgres.Connect(ctx, dsn)
@@ -35,9 +35,9 @@ func TestRetentionAgainstDatabase(t *testing.T) {
 	}
 	cleanup := func() {
 		must(`DELETE FROM orders WHERE merchant_id = $1`, mid)
-		must(`SET sentrix.allow_ledger_purge = 'on'`)
+		must(`SET PROVIO.allow_ledger_purge = 'on'`)
 		must(`DELETE FROM inventory_ledger WHERE merchant_id = $1`, mid)
-		must(`RESET sentrix.allow_ledger_purge`)
+		must(`RESET PROVIO.allow_ledger_purge`)
 		must(`DELETE FROM inventory_balances WHERE merchant_id = $1`, mid)
 		must(`DELETE FROM product_variants WHERE merchant_id = $1`, mid)
 		must(`DELETE FROM products WHERE merchant_id = $1`, mid)

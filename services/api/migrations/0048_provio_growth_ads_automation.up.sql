@@ -4,26 +4,26 @@
 -- Dedicated domain schema "growth" with UUIDv7 primary keys, strict tenant
 -- isolation (merchant_id), and append-only audit trail.
 -- Never duplicates analytical/cost/inventory tables from insight, procure, or
--- sentrix; stores compact intelligence snapshot references and evidence metadata.
+-- PROVIO; stores compact intelligence snapshot references and evidence metadata.
 -- ============================================================================
 
 CREATE SCHEMA IF NOT EXISTS growth;
 
 -- Add GROWTH module to default allowed_modules on identity.merchant_users
 ALTER TABLE identity.merchant_users
-    ALTER COLUMN allowed_modules SET DEFAULT ARRAY['SENTRIX','PROCURE','INSIGHT','GROWTH']::text[];
+    ALTER COLUMN allowed_modules SET DEFAULT ARRAY['PROVIO','PROCURE','INSIGHT','GROWTH']::text[];
 
 UPDATE identity.merchant_users
 SET allowed_modules = array_append(allowed_modules, 'GROWTH')
-WHERE allowed_modules @> ARRAY['SENTRIX','PROCURE','INSIGHT']::text[]
+WHERE allowed_modules @> ARRAY['PROVIO','PROCURE','INSIGHT']::text[]
   AND NOT ('GROWTH' = ANY(allowed_modules));
 
--- 1. ads_accounts: Shopee Ads account state linked to sentrix.channel_accounts
+-- 1. ads_accounts: Shopee Ads account state linked to PROVIO.channel_accounts
 CREATE TABLE IF NOT EXISTS growth.ads_accounts (
     id                 uuid          PRIMARY KEY DEFAULT public.uuid_generate_v7(),
     merchant_id        uuid          NOT NULL REFERENCES identity.merchants (id) ON DELETE CASCADE,
-    seller_store_id    uuid          NULL REFERENCES sentrix.seller_stores (id) ON DELETE SET NULL,
-    channel_account_id uuid          NOT NULL REFERENCES sentrix.channel_accounts (id) ON DELETE CASCADE,
+    seller_store_id    uuid          NULL REFERENCES PROVIO.seller_stores (id) ON DELETE SET NULL,
+    channel_account_id uuid          NOT NULL REFERENCES PROVIO.channel_accounts (id) ON DELETE CASCADE,
     channel_code       varchar(30)   NOT NULL DEFAULT 'SHOPEE',
     external_shop_id   varchar(80)   NOT NULL DEFAULT '',
     shop_name          varchar(200)  NOT NULL DEFAULT '',
@@ -45,7 +45,7 @@ CREATE INDEX IF NOT EXISTS growth_ads_accounts_store_idx ON growth.ads_accounts 
 CREATE TABLE IF NOT EXISTS growth.ads_stores (
     id                      uuid          PRIMARY KEY DEFAULT public.uuid_generate_v7(),
     merchant_id             uuid          NOT NULL REFERENCES identity.merchants (id) ON DELETE CASCADE,
-    seller_store_id         uuid          NOT NULL REFERENCES sentrix.seller_stores (id) ON DELETE CASCADE,
+    seller_store_id         uuid          NOT NULL REFERENCES PROVIO.seller_stores (id) ON DELETE CASCADE,
     store_code              varchar(60)   NOT NULL,
     store_name              varchar(200)  NOT NULL,
     monthly_marketing_budget numeric(18,2) NOT NULL DEFAULT 15000000,
@@ -66,7 +66,7 @@ CREATE TABLE IF NOT EXISTS growth.ads_campaigns (
     id                   uuid          PRIMARY KEY DEFAULT public.uuid_generate_v7(),
     merchant_id          uuid          NOT NULL REFERENCES identity.merchants (id) ON DELETE CASCADE,
     ads_account_id       uuid          NULL REFERENCES growth.ads_accounts (id) ON DELETE SET NULL,
-    seller_store_id      uuid          NULL REFERENCES sentrix.seller_stores (id) ON DELETE SET NULL,
+    seller_store_id      uuid          NULL REFERENCES PROVIO.seller_stores (id) ON DELETE SET NULL,
     channel_account_id   uuid          NOT NULL,
     external_campaign_id bigint        NOT NULL,
     campaign_name        text          NOT NULL,
@@ -75,8 +75,8 @@ CREATE TABLE IF NOT EXISTS growth.ads_campaigns (
     placement            varchar(60)   NOT NULL DEFAULT 'all',
     bidding_mode         varchar(40)   NOT NULL DEFAULT 'auto_bidding',
     external_item_id     varchar(80)   NULL,
-    product_id           uuid          NULL REFERENCES sentrix.products (id) ON DELETE SET NULL,
-    primary_variant_id   uuid          NULL REFERENCES sentrix.product_variants (id) ON DELETE SET NULL,
+    product_id           uuid          NULL REFERENCES PROVIO.products (id) ON DELETE SET NULL,
+    primary_variant_id   uuid          NULL REFERENCES PROVIO.product_variants (id) ON DELETE SET NULL,
     sku                  varchar(120)  NULL,
     daily_budget         numeric(18,2) NOT NULL DEFAULT 0,
     target_roas          numeric(8,2)  NULL,
@@ -114,7 +114,7 @@ CREATE INDEX IF NOT EXISTS growth_campaign_snapshots_camp_idx ON growth.ads_camp
 CREATE TABLE IF NOT EXISTS growth.ads_intelligence_snapshots (
     id                   uuid          PRIMARY KEY DEFAULT public.uuid_generate_v7(),
     merchant_id          uuid          NOT NULL REFERENCES identity.merchants (id) ON DELETE CASCADE,
-    seller_store_id      uuid          NULL REFERENCES sentrix.seller_stores (id) ON DELETE SET NULL,
+    seller_store_id      uuid          NULL REFERENCES PROVIO.seller_stores (id) ON DELETE SET NULL,
     campaign_id          uuid          NULL REFERENCES growth.ads_campaigns (id) ON DELETE SET NULL,
     product_id           uuid          NULL,
     variant_id           uuid          NULL,
@@ -142,7 +142,7 @@ CREATE TABLE IF NOT EXISTS growth.ads_recommendations (
     id                       uuid          PRIMARY KEY DEFAULT public.uuid_generate_v7(),
     recommendation_code      varchar(40)   NOT NULL,
     merchant_id              uuid          NOT NULL REFERENCES identity.merchants (id) ON DELETE CASCADE,
-    seller_store_id          uuid          NULL REFERENCES sentrix.seller_stores (id) ON DELETE SET NULL,
+    seller_store_id          uuid          NULL REFERENCES PROVIO.seller_stores (id) ON DELETE SET NULL,
     campaign_id              uuid          NOT NULL REFERENCES growth.ads_campaigns (id) ON DELETE CASCADE,
     product_id               uuid          NULL,
     variant_id               uuid          NULL,
@@ -206,7 +206,7 @@ CREATE TABLE IF NOT EXISTS growth.ads_recommendation_evidence (
     source_module     varchar(30)   NOT NULL CHECK (source_module IN (
                           'PROVIO_INSIGHT',
                           'PROVIO_PROCURE',
-                          'PROVIO_SENTRIX',
+                          'PROVIO_PROVIO',
                           'SHOPEE_ADS'
                       )),
     metric_key        varchar(60)   NOT NULL,
@@ -243,7 +243,7 @@ CREATE INDEX IF NOT EXISTS growth_rec_actions_rec_idx ON growth.ads_recommendati
 CREATE TABLE IF NOT EXISTS growth.ads_approval_requests (
     id                      uuid          PRIMARY KEY DEFAULT public.uuid_generate_v7(),
     merchant_id             uuid          NOT NULL REFERENCES identity.merchants (id) ON DELETE CASCADE,
-    seller_store_id         uuid          NULL REFERENCES sentrix.seller_stores (id) ON DELETE SET NULL,
+    seller_store_id         uuid          NULL REFERENCES PROVIO.seller_stores (id) ON DELETE SET NULL,
     recommendation_id       uuid          NOT NULL UNIQUE REFERENCES growth.ads_recommendations (id) ON DELETE CASCADE,
     campaign_id             uuid          NOT NULL REFERENCES growth.ads_campaigns (id) ON DELETE CASCADE,
     status                  varchar(30)   NOT NULL DEFAULT 'PENDING' CHECK (status IN (
@@ -338,7 +338,7 @@ CREATE TABLE IF NOT EXISTS growth.ads_automation_policies (
 CREATE TABLE IF NOT EXISTS growth.ads_execution_jobs (
     id                      uuid          PRIMARY KEY DEFAULT public.uuid_generate_v7(),
     merchant_id             uuid          NOT NULL REFERENCES identity.merchants (id) ON DELETE CASCADE,
-    seller_store_id         uuid          NULL REFERENCES sentrix.seller_stores (id) ON DELETE SET NULL,
+    seller_store_id         uuid          NULL REFERENCES PROVIO.seller_stores (id) ON DELETE SET NULL,
     recommendation_id       uuid          NOT NULL REFERENCES growth.ads_recommendations (id) ON DELETE CASCADE,
     approval_request_id     uuid          NOT NULL REFERENCES growth.ads_approval_requests (id) ON DELETE CASCADE,
     campaign_id             uuid          NOT NULL REFERENCES growth.ads_campaigns (id) ON DELETE CASCADE,

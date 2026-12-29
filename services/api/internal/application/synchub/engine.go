@@ -325,7 +325,7 @@ func (s *Service) lastScheduledRun(ctx context.Context, sellerID, channel string
 				if !strings.Contains(j.InitiatedByName, "Scheduler") {
 					continue
 				}
-				if j.RoutePattern == "SENTRIX_TO_ALL_CHANNELS" || strings.HasSuffix(j.RoutePattern, suffix) {
+				if j.RoutePattern == "PROVIO_TO_ALL_CHANNELS" || strings.HasSuffix(j.RoutePattern, suffix) {
 					if j.CreatedAt.After(latest) {
 						latest = j.CreatedAt.UTC()
 					}
@@ -360,7 +360,7 @@ func (s *Service) markScheduledRun(sellerID, channel string, at time.Time) {
 	s.mu.Unlock()
 }
 
-// ReasonWarehouseMovement marks a stock change posted in SENTRIX itself (Stock In/Out,
+// ReasonWarehouseMovement marks a stock change posted in PROVIO itself (Stock In/Out,
 // transfer, reversal). Such changes are pushed at once to every channel whose sync is
 // enabled, in AUTO or SCHEDULED mode, so the marketplace never waits for the next
 // scheduled run to learn about stock that was added or removed in the warehouse.
@@ -373,9 +373,9 @@ func outboundRouteForChannels(channels []string) string {
 		return ""
 	}
 	if len(channels) == 1 {
-		return "SENTRIX_TO_" + channels[0]
+		return "PROVIO_TO_" + channels[0]
 	}
-	return RouteSentrixToAllChannels
+	return RoutePROVIOToAllChannels
 }
 
 // TriggerAutoInventorySync enqueues a selective Inventory Sync job for the affected variantIDs.
@@ -518,7 +518,7 @@ func (s *Service) RunScheduledSyncTick(ctx context.Context, sellerID string) {
 	}
 	if len(variants) == 0 {
 		markDone()
-		return // every channel already shows SENTRIX stock
+		return // every channel already shows PROVIO stock
 	}
 	slotBucket := latestSlot.UTC().Format("200601021504")
 	in := StartInventorySyncInput{
@@ -587,16 +587,16 @@ func (s *Service) ListConflicts(ctx context.Context, sellerID, statusFilter, typ
 func (s *Service) ResolveConflict(ctx context.Context, in ResolveConflictInput) (SyncConflictRow, error) {
 	strat := strings.ToUpper(strings.TrimSpace(in.Strategy))
 	switch strat {
-	case "KEEP_SENTRIX", "USE_SOURCE", "MANUAL_REVIEW":
+	case "KEEP_PROVIO", "USE_SOURCE", "MANUAL_REVIEW":
 		in.Strategy = strat
 	default:
-		return SyncConflictRow{}, fmt.Errorf("%w: strategi resolusi harus KEEP_SENTRIX, USE_SOURCE, atau MANUAL_REVIEW", ErrInvalidScope)
+		return SyncConflictRow{}, fmt.Errorf("%w: strategi resolusi harus KEEP_PROVIO, USE_SOURCE, atau MANUAL_REVIEW", ErrInvalidScope)
 	}
 	row, err := s.store.ResolveConflict(ctx, in)
-	// Keeping SENTRIX stock on a channel stock mismatch means correcting the
-	// channel: push the variant's SENTRIX stock now (F-01/F-03).
-	if err == nil && strat == "KEEP_SENTRIX" && row.ConflictType == "INVENTORY_MISMATCH" && row.VariantID != "" {
-		s.TriggerAutoInventorySync(ctx, in.SellerID, []string{row.VariantID}, "CONFLICT_KEEP_SENTRIX")
+	// Keeping PROVIO stock on a channel stock mismatch means correcting the
+	// channel: push the variant's PROVIO stock now (F-01/F-03).
+	if err == nil && strat == "KEEP_PROVIO" && row.ConflictType == "INVENTORY_MISMATCH" && row.VariantID != "" {
+		s.TriggerAutoInventorySync(ctx, in.SellerID, []string{row.VariantID}, "CONFLICT_KEEP_PROVIO")
 	}
 	return row, err
 }
@@ -698,7 +698,7 @@ func (s *Service) processOneJob(ctx context.Context, workerID int) bool {
 		"scope", claim.SyncScope,
 		"items", len(claim.Items))
 
-	// Pre-flight check: if route requires an outbound channel (e.g. SHOPEE_TO_SENTRIX_TO_LOOPA),
+	// Pre-flight check: if route requires an outbound channel (e.g. SHOPEE_TO_PROVIO_TO_LOOPA),
 	// verify destination channel is connected BEFORE running any heavy source pull!
 	if claim.JobType == "PRODUCT_SYNC" {
 		if routeSpec, rErr := ParseProductRoute(claim.RoutePattern); rErr == nil {
@@ -720,7 +720,7 @@ func (s *Service) processOneJob(ctx context.Context, workerID int) bool {
 			}
 
 			// Only pull full staging catalog on initial FULL-scope inbound sync (never on SELECTIVE or item retries,
-			// since SELECTIVE products are already loaded in Sentrix database!).
+			// since SELECTIVE products are already loaded in PROVIO database!).
 			if routeSpec.InboundChannel != "" && strings.EqualFold(claim.SyncScope, "FULL") && claim.Items[0].AttemptCount == 0 {
 				if adapter, ok := s.getAdapter(routeSpec.InboundChannel); ok {
 					accIDs, _ := s.store.ListConnectedChannelAccountIDs(ctx, claim.SellerID, routeSpec.InboundChannel, claim.sourceScope())
@@ -809,10 +809,10 @@ func (s *Service) executeProductItem(ctx context.Context, claim *WorkerJobClaim,
 	}
 	afterSnap := map[string]any{}
 
-	// Phase 1: Inbound into Sentrix Central Product Master (respecting authority & conflict rules)
+	// Phase 1: Inbound into PROVIO Central Product Master (respecting authority & conflict rules)
 	if route.InboundChannel != "" {
 		setting, _ := s.store.GetChannelSetting(ctx, claim.SellerID, route.InboundChannel)
-		bSnap, aSnap, conflictCreated, inErr := s.store.ApplyInboundToSentrixMaster(
+		bSnap, aSnap, conflictCreated, inErr := s.store.ApplyInboundToPROVIOMaster(
 			ctx, claim.SellerID, route.InboundChannel, item.ProductID, claim.sourceScope(), claim.SelectedFields, setting.ConflictResolutionRule,
 		)
 		if len(bSnap) > 0 {
@@ -844,7 +844,7 @@ func (s *Service) executeProductItem(ctx context.Context, claim *WorkerJobClaim,
 		}
 	}
 
-	// Phase 2: Outbound from Sentrix Central Master to Destination Channel(s)
+	// Phase 2: Outbound from PROVIO Central Master to Destination Channel(s)
 	for _, destCh := range route.OutboundChannels {
 		setting, _ := s.store.GetChannelSetting(ctx, claim.SellerID, destCh)
 		if err := s.limiter.Wait(ctx, destCh, setting.RateLimitPerMinute); err != nil {
@@ -891,7 +891,7 @@ func (s *Service) executeProductItem(ctx context.Context, claim *WorkerJobClaim,
 	}
 
 	if len(afterSnap) == 0 {
-		afterSnap["status"] = "SYNCED_TO_SENTRIX_MASTER"
+		afterSnap["status"] = "SYNCED_TO_PROVIO_MASTER"
 		afterSnap["master_sku"] = item.InternalSKU
 	}
 
@@ -960,7 +960,7 @@ func (s *Service) executeInventoryItem(ctx context.Context, claim *WorkerJobClai
 
 		// RECONCILE_BEFORE_PUSH ("Cek selisih dulu sebelum kirim"):
 		// Automatic/scheduled jobs hold the push when the channel's reported stock differs
-		// from Sentrix's available stock, requiring manual approval via Stock Reconciliation
+		// from PROVIO's available stock, requiring manual approval via Stock Reconciliation
 		// (Approve Fix) or a manual selective sync (TriggerType == "MANUAL").
 		if claim.TriggerType != "MANUAL" && strings.EqualFold(setting.InventorySyncRule, "RECONCILE_BEFORE_PUSH") {
 			hasDiscrepancy := false
@@ -975,8 +975,8 @@ func (s *Service) executeInventoryItem(ctx context.Context, claim *WorkerJobClai
 			if hasDiscrepancy {
 				afterSnap[lower+"_held"] = "RECONCILE_BEFORE_PUSH"
 				afterSnap[lower+"_reported_qty"] = repQty
-				afterSnap[lower+"_sentrix_available_qty"] = targets[0].AvailableQty
-				reconcileHeld = append(reconcileHeld, fmt.Sprintf("%s (Sentrix %d vs Toko %d)", destCh, targets[0].AvailableQty, repQty))
+				afterSnap[lower+"_PROVIO_available_qty"] = targets[0].AvailableQty
+				reconcileHeld = append(reconcileHeld, fmt.Sprintf("%s (PROVIO %d vs Toko %d)", destCh, targets[0].AvailableQty, repQty))
 				continue
 			}
 		}
@@ -1150,7 +1150,7 @@ func defaultProductFields() []string {
 
 // allowedProductFields applies Sync Settings → Sinkronisasi Produk for one destination store:
 // name / description / selling_price are pushed only when enabled for that store, and are kept
-// unchanged on the store otherwise. SKU is always pushed (it links Sentrix to the listing).
+// unchanged on the store otherwise. SKU is always pushed (it links PROVIO to the listing).
 func (s *Service) allowedProductFields(ctx context.Context, sellerID, destCh string, requested []string) []string {
 	if len(requested) == 0 {
 		requested = defaultProductFields()
@@ -1163,8 +1163,8 @@ func (s *Service) allowedProductFields(ctx context.Context, sellerID, destCh str
 	found := map[string]bool{}
 	for _, m := range maps {
 		if strings.EqualFold(m.ChannelCode, destCh) {
-			found[m.SentrixField] = true
-			enabled[m.SentrixField] = m.Enabled
+			found[m.PROVIOField] = true
+			enabled[m.PROVIOField] = m.Enabled
 		}
 	}
 	out := make([]string, 0, len(requested)+1)

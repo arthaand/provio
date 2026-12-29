@@ -3,13 +3,14 @@ package backoffice
 import (
 	"context"
 	"fmt"
+	"time"
 )
 
 // ActivateFreePlan switches the merchant to a free plan (both prices 0)
 // without payment. It is refused when the merchant uses more users or stores
-// than the plan allows, so nothing is left over the limit. A remaining paid
-// period is given up; the UI asks for confirmation first.
-func (m *Module) ActivateFreePlan(ctx context.Context, merchantID, userEmail, planID string) error {
+// than the plan allows, so nothing is left over the limit. When the merchant
+// currently has an active paid subscription, confirmDowngrade must be true.
+func (m *Module) ActivateFreePlan(ctx context.Context, merchantID, userEmail, planID string, confirmDowngrade bool) error {
 	var p Plan
 	if err := m.pool.QueryRow(ctx, `SELECT id::text, code, name, price_monthly, price_yearly, price_quarterly, price_semiannual, max_users, max_stores, is_active
 		FROM subscribe.plans WHERE id = $1`, planID).
@@ -31,6 +32,9 @@ func (m *Module) ActivateFreePlan(ctx context.Context, merchantID, userEmail, pl
 	}
 	if e.HasPlan && e.PlanCode == p.Code && (e.Status == "ACTIVE" || e.Status == "TRIAL") {
 		return invalid("Anda sudah memakai paket %s.", p.Name)
+	}
+	if !confirmDowngrade && e.HasPlan && e.OrdersIncluded && (e.Status == "ACTIVE" || e.Status == "TRIAL") && (e.ExpiresAt == nil || e.ExpiresAt.After(time.Now())) {
+		return invalid("Paket berbayar %s Anda masih aktif. Konfirmasi pindah paket diperlukan karena sisa masa aktif akan hangus.", e.PlanName)
 	}
 	var merchantName string
 	if err := m.pool.QueryRow(ctx, `SELECT name FROM merchants WHERE id = $1`, merchantID).Scan(&merchantName); err != nil {

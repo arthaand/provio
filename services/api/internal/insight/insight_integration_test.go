@@ -14,9 +14,9 @@ import (
 // a throwaway merchant and runs every PROViO Insight query against PostgreSQL.
 // It catches SQL that broke while moving from the "shopee" to the "insight" schema.
 func TestInsightQueriesRunOnPostgres(t *testing.T) {
-	dsn := os.Getenv("SENTRIX_TEST_DATABASE_URL")
+	dsn := os.Getenv("PROVIO_TEST_DATABASE_URL")
 	if dsn == "" {
-		t.Skip("SENTRIX_TEST_DATABASE_URL not set; skipping PostgreSQL integration test")
+		t.Skip("PROVIO_TEST_DATABASE_URL not set; skipping PostgreSQL integration test")
 	}
 	ctx := context.Background()
 	pool, err := pgxpool.New(ctx, dsn)
@@ -236,7 +236,7 @@ func seed(t *testing.T, pool *pgxpool.Pool, merchantID string) {
 		FROM generate_series(0, 29) d`,
 		`INSERT INTO insight.product_cost (merchant_id, code, name, parent_sku, variation_sku, cogs, admin_fee_pct, promo_service_fee_pct,
 			free_shipping_service_fee_pct, source)
-		SELECT $1, 'P' || (g % 7), 'Produk ' || (g % 7), 'SKU-' || (g % 7), 'SKU-' || (g % 7) || '-' || (g / 7), 55000, 8.0, 4.5, 4.0, 'SENTRIX'
+		SELECT $1, 'P' || (g % 7), 'Produk ' || (g % 7), 'SKU-' || (g % 7), 'SKU-' || (g % 7) || '-' || (g / 7), 55000, 8.0, 4.5, 4.0, 'PROVIO'
 		FROM generate_series(0, 20) g`,
 		`INSERT INTO insight.costs (merchant_id, name, category_id, calculation_type_id, cost_source_type_id, value, value_type)
 		SELECT $1, v.name, cat.id, ct.id, cst.id, v.value, 'amount'

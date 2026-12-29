@@ -1,22 +1,22 @@
 // Package reconciliation implements inventory reconciliation: comparing the
-// SENTRIX allocation, Loopa stock and the quantity Shopee confirmed, and
+// PROVIO allocation, Loopa stock and the quantity Shopee confirmed, and
 // controlled corrective actions.
 package reconciliation
 
 import (
+	"PROVIO/api/internal/application/approval"
 	"context"
 	"errors"
 	"fmt"
-	"sentrix/api/internal/application/approval"
 	"strings"
 	"time"
 
-	"sentrix/api/internal/application/apperr"
-	"sentrix/api/internal/application/inventory"
-	syncapp "sentrix/api/internal/application/synchronization"
-	"sentrix/api/internal/domain/allocation"
-	recon "sentrix/api/internal/domain/reconciliation"
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/application/apperr"
+	"PROVIO/api/internal/application/inventory"
+	syncapp "PROVIO/api/internal/application/synchronization"
+	"PROVIO/api/internal/domain/allocation"
+	recon "PROVIO/api/internal/domain/reconciliation"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 const maxSKUsPerRun = 1000

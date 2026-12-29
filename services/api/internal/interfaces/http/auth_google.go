@@ -7,18 +7,21 @@ import (
 	"net/url"
 	"time"
 
-	appidentity "sentrix/api/internal/application/identity"
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/affiliate"
+	appidentity "PROVIO/api/internal/application/identity"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 const (
-	oauthStateCookie = "sentrix_oauth_state"
+	oauthStateCookie = "PROVIO_oauth_state"
+	oauthFlowCookie  = "provio_oauth_flow"
 	oauthCookiePath  = "/api/v1/auth/google"
 )
 
 type googleHandlers struct {
 	login        *appidentity.GoogleLogin
 	identity     *appidentity.Service
+	affiliate    *affiliate.Module
 	audit        repositories.AuditRepository
 	secureCookie bool
 	logger       *slog.Logger
@@ -54,20 +57,91 @@ func (h *googleHandlers) start(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, authURL, http.StatusFound)
 }
 
+func (h *googleHandlers) affiliateStart(w http.ResponseWriter, r *http.Request) {
+	if h.affiliate == nil {
+		redirectAffiliateLogin(w, "google_disabled")
+		return
+	}
+	authURL, state, err := h.login.Start(r.Context(), "", "/affiliate/dashboard")
+	if err != nil {
+		h.logger.Error("affiliate google login start failed", "err", err)
+		redirectAffiliateLogin(w, "google_failed")
+		return
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name: oauthStateCookie, Value: state, Path: oauthCookiePath, MaxAge: 600,
+		HttpOnly: true, Secure: h.secureCookie, SameSite: http.SameSiteLaxMode,
+	})
+	http.SetCookie(w, &http.Cookie{
+		Name: oauthFlowCookie, Value: "affiliate", Path: oauthCookiePath, MaxAge: 600,
+		HttpOnly: true, Secure: h.secureCookie, SameSite: http.SameSiteLaxMode,
+	})
+	w.Header().Set("Cache-Control", "no-store")
+	http.Redirect(w, r, authURL, http.StatusFound)
+}
+
 func (h *googleHandlers) callback(w http.ResponseWriter, r *http.Request) {
-	// The state cookie is single-use: clear it whatever the outcome.
+	var flow string
+	if c, err := r.Cookie(oauthFlowCookie); err == nil {
+		flow = c.Value
+	}
+	// The state & flow cookies are single-use: clear them whatever the outcome.
 	http.SetCookie(w, &http.Cookie{
 		Name: oauthStateCookie, Value: "", Path: oauthCookiePath, MaxAge: -1,
 		HttpOnly: true, Secure: h.secureCookie, SameSite: http.SameSiteLaxMode,
 	})
+	http.SetCookie(w, &http.Cookie{
+		Name: oauthFlowCookie, Value: "", Path: oauthCookiePath, MaxAge: -1,
+		HttpOnly: true, Secure: h.secureCookie, SameSite: http.SameSiteLaxMode,
+	})
 	q := r.URL.Query()
 	if q.Get("error") != "" { // e.g. access_denied when the user cancels
+		if flow == "affiliate" {
+			redirectAffiliateLogin(w, "google_denied")
+			return
+		}
 		redirectLogin(w, r, "google_denied")
 		return
 	}
 	var cookieState string
 	if c, err := r.Cookie(oauthStateCookie); err == nil {
 		cookieState = c.Value
+	}
+
+	if flow == "affiliate" && h.affiliate != nil {
+		id, _, err := h.login.VerifyExternal(r.Context(), q.Get("state"), cookieState, q.Get("code"))
+		if err != nil {
+			h.logger.Warn("affiliate google verify failed", "err", err)
+			redirectAffiliateLogin(w, "google_failed")
+			return
+		}
+		_, rawTok, err := h.affiliate.LoginOrRegisterGoogle(r.Context(), id.Email)
+		if err != nil {
+			if errors.Is(err, affiliate.ErrAccountBlocked) {
+				redirectAffiliateLogin(w, "account_blocked")
+				return
+			}
+			h.logger.Error("affiliate google login failed", "err", err)
+			redirectAffiliateLogin(w, "google_failed")
+			return
+		}
+		http.SetCookie(w, &http.Cookie{
+			Name:     AffiliateCookieName,
+			Value:    rawTok,
+			Path:     affiliateCookiePath,
+			MaxAge:   int(affiliate.SessionTTL / time.Second),
+			HttpOnly: true,
+			Secure:   h.secureCookie,
+			SameSite: http.SameSiteStrictMode,
+		})
+		writeRedirectPage(w, "/affiliate/dashboard", redirectPage{
+			Title:     "Masuk ke PROViO Affiliate",
+			Badge:     "Login berhasil",
+			Heading:   "Selamat datang di Portal Affiliate",
+			Message:   "Menyiapkan dashboard partner Anda…",
+			LinkLabel: "Lanjutkan ke Dashboard",
+		})
+		return
 	}
 
 	token, expires, next, err := h.login.Finish(r.Context(), q.Get("state"), cookieState, q.Get("code"))
@@ -103,6 +177,24 @@ func (h *googleHandlers) callback(w http.ResponseWriter, r *http.Request) {
 			recordSecurityAudit(r, h.audit, h.logger, p.MerchantID, p.UserID, "LOGIN_SUCCESS", p.UserID, map[string]any{
 				"method": "GOOGLE_OIDC", "status": http.StatusSeeOther,
 			})
+			if h.affiliate != nil {
+				if refCookie, cErr := r.Cookie("provio_ref"); cErr == nil && refCookie.Value != "" {
+					refCode, uErr := url.QueryUnescape(refCookie.Value)
+					if uErr != nil {
+						refCode = refCookie.Value
+					}
+					email := h.identity.UserEmail(r.Context(), p.UserID)
+					if recorded, rErr := h.affiliate.RecordReferralByCode(r.Context(), refCode, p.MerchantID, "", email); rErr != nil {
+						h.logger.Warn("affiliate referral attribution failed", "err", rErr, "merchant_id", p.MerchantID)
+					} else if recorded {
+						h.logger.Info("affiliate referral recorded", "referral_code", refCode, "merchant_id", p.MerchantID)
+					}
+					http.SetCookie(w, &http.Cookie{
+						Name: "provio_ref", Value: "", Path: "/", MaxAge: -1,
+						HttpOnly: false, Secure: h.secureCookie, SameSite: http.SameSiteLaxMode,
+					})
+				}
+			}
 			if rawDev, devExp, dErr := h.identity.TrustBrowserDevice(r.Context(), p.UserID, readTrustedDeviceCookie(r), r.UserAgent(), ClientIPFromRequest(r)); dErr == nil && rawDev != "" {
 				http.SetCookie(w, &http.Cookie{
 					Name: TrustedDeviceCookieName, Value: rawDev, Path: trustedDeviceCookiePath,
@@ -134,6 +226,12 @@ func (h *googleHandlers) callback(w http.ResponseWriter, r *http.Request) {
 // Location is relative, so it stays on the host the browser used.
 func redirectLogin(w http.ResponseWriter, _ *http.Request, reason string) {
 	w.Header().Set("Location", "/login?error="+url.QueryEscape(reason))
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusSeeOther)
+}
+
+func redirectAffiliateLogin(w http.ResponseWriter, reason string) {
+	w.Header().Set("Location", "/affiliate/login?error="+url.QueryEscape(reason))
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusSeeOther)
 }

@@ -5,7 +5,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"sentrix/api/internal/commerce"
+	"PROVIO/api/internal/commerce"
 )
 
 // loadActiveChannelRules fetches all ACTIVE channel allocation rules for a merchant.

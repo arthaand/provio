@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SENTRIX — Enterprise Omnichannel Inventory Synchronization Review</title>
+  <title>PROVIO — Enterprise Omnichannel Inventory Synchronization Review</title>
   <style>
     :root {
       --bg: #f8fafc;
@@ -338,7 +338,7 @@
       <div class="brand">
         <div class="brand-mark">S</div>
         <div>
-          <h1>SENTRIX AUDIT</h1>
+          <h1>PROVIO AUDIT</h1>
           <p>Omnichannel Inventory Sync</p>
         </div>
       </div>
@@ -361,9 +361,9 @@
     <main>
       <div class="hero">
         <span class="eyebrow">Principal Architecture Review · 2026-12-04</span>
-        <h2>SENTRIX Omnichannel Inventory Synchronization Review</h2>
+        <h2>PROVIO Omnichannel Inventory Synchronization Review</h2>
         <p>
-          Audit menyeluruh terhadap arsitektur sinkronisasi stok SENTRIX (Go 1.25 API + PostgreSQL + Next.js 15)
+          Audit menyeluruh terhadap arsitektur sinkronisasi stok PROVIO (Go 1.25 API + PostgreSQL + Next.js 15)
           yang terintegrasi dengan Shopee Open Platform dan Loopa Commerce, mencakup business logic, database schema,
           concurrency, distributed transactions, failure handling, security, dan skalabilitas horizontal.
         </p>
@@ -390,9 +390,9 @@
       <!-- 1. EXECUTIVE SUMMARY -->
       <section id="executive">
         <h3><span class="section-num">1</span> Executive Summary</h3>
-        <p class="section-sub">Penilaian tingkat eksekutif terhadap kesiapan SENTRIX sebagai Central Inventory Hub skala enterprise.</p>
+        <p class="section-sub">Penilaian tingkat eksekutif terhadap kesiapan PROVIO sebagai Central Inventory Hub skala enterprise.</p>
         <p>
-          SENTRIX telah membangun fondasi <strong>Central Inventory Hub</strong> yang solid: seluruh mutasi stok tercatat pada
+          PROVIO telah membangun fondasi <strong>Central Inventory Hub</strong> yang solid: seluruh mutasi stok tercatat pada
           <code>inventory_ledger</code>, tersedia pemisahan <em>on-hand</em>, <em>reserved</em>, dan <em>safety stock</em>
           per warehouse, dukungan multi-tenant (<code>merchants</code> → <code>seller_stores</code> → <code>channel_accounts</code>),
           mesin <strong>SyncHub</strong> asinkron berbasis queue PostgreSQL (<code>sync_jobs</code> &amp; <code>sync_job_items</code>),
@@ -436,14 +436,14 @@
       <!-- 2. EVALUASI 10 PRINSIP -->
       <section id="principles">
         <h3><span class="section-num">2</span> Evaluasi 10 Prinsip Enterprise Omnichannel</h3>
-        <p class="section-sub">Penilaian kepatuhan sistem SENTRIX terhadap standar arsitektur distributed inventory.</p>
+        <p class="section-sub">Penilaian kepatuhan sistem PROVIO terhadap standar arsitektur distributed inventory.</p>
         <table>
           <thead>
             <tr>
               <th style="width: 22%">Prinsip</th>
               <th style="width: 12%">Status</th>
               <th style="width: 12%">Skor</th>
-              <th>Analisis Aktual di Codebase SENTRIX</th>
+              <th>Analisis Aktual di Codebase PROVIO</th>
             </tr>
           </thead>
           <tbody>
@@ -451,7 +451,7 @@
               <td><strong>1. Single Source of Truth</strong></td>
               <td><span class="badge badge-pass">STRONG</span></td>
               <td>8.5 / 10</td>
-              <td>Sentrix master catalog &amp; <code>inventory_balances</code> menjadi otoritas utama. Conflict resolution melarang overwrite stok master langsung dari channel dan mengarahkan ke modul Reconciliation.</td>
+              <td>PROVIO master catalog &amp; <code>inventory_balances</code> menjadi otoritas utama. Conflict resolution melarang overwrite stok master langsung dari channel dan mengarahkan ke modul Reconciliation.</td>
             </tr>
             <tr>
               <td><strong>2. Inventory Consistency</strong></td>
@@ -493,7 +493,7 @@
               <td><strong>8. Data Reconciliation</strong></td>
               <td><span class="badge badge-pass">STRONG</span></td>
               <td>8.5 / 10</td>
-              <td>Modul <code>/reconciliation</code> membandingkan stok Sentrix vs channel per SKU &amp; variasi, dilengkapi workflow approval untuk penyesuaian.</td>
+              <td>Modul <code>/reconciliation</code> membandingkan stok PROVIO vs channel per SKU &amp; variasi, dilengkapi workflow approval untuk penyesuaian.</td>
             </tr>
             <tr>
               <td><strong>9. Fault Tolerance</strong></td>
@@ -514,7 +514,7 @@
       <!-- 3. INVENTORY ARCHITECTURE -->
       <section id="architecture">
         <h3><span class="section-num">3</span> Review Arsitektur Inventory</h3>
-        <p class="section-sub">Aliran data end-to-end antara Warehouse, Sentrix Core Ledger, SyncHub Queue, dan Marketplace Adapters.</p>
+        <p class="section-sub">Aliran data end-to-end antara Warehouse, PROVIO Core Ledger, SyncHub Queue, dan Marketplace Adapters.</p>
 
         <div class="diagram-wrap">
           <svg viewBox="0 0 980 260" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, sans-serif">
@@ -536,9 +536,9 @@
             <text x="101" y="200" text-anchor="middle" font-size="12" font-weight="700" fill="#334155">Sync Settings Scheduler</text>
             <text x="101" y="218" text-anchor="middle" font-size="10.5" fill="#475569">MANUAL / AUTO / SCHEDULED</text>
 
-            <!-- Column 2: Sentrix Core -->
+            <!-- Column 2: PROVIO Core -->
             <rect x="240" y="34" width="210" height="186" rx="12" fill="#ffffff" stroke="#155eef" stroke-width="2" />
-            <text x="345" y="58" text-anchor="middle" font-size="13" font-weight="800" fill="#155eef">SENTRIX CORE HUB</text>
+            <text x="345" y="58" text-anchor="middle" font-size="13" font-weight="800" fill="#155eef">PROVIO CORE HUB</text>
             <rect x="256" y="72" width="178" height="36" rx="7" fill="#f8fafc" stroke="#cbd5e1" />
             <text x="345" y="94" text-anchor="middle" font-size="11" font-weight="600" fill="#0f172a">inventory_ledger (Immutable)</text>
             <rect x="256" y="118" width="178" height="36" rx="7" fill="#f8fafc" stroke="#cbd5e1" />
@@ -562,7 +562,7 @@
 
             <rect x="756" y="122" width="206" height="68" rx="10" fill="#eff6ff" stroke="#93c5fd" />
             <text x="859" y="148" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1e40af">Loopa Commerce</text>
-            <text x="859" y="166" text-anchor="middle" font-size="10.5" fill="#1e3a8a">sentrix-providers (:8078) → Catalog</text>
+            <text x="859" y="166" text-anchor="middle" font-size="10.5" fill="#1e3a8a">PROVIO-providers (:8078) → Catalog</text>
 
             <!-- Arrows -->
             <line x1="189" y1="49" x2="238" y2="85" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)" />
@@ -627,7 +627,7 @@
             </tr>
             <tr>
               <td><code>channel_sku_mappings</code></td>
-              <td>Pemetaan 1-to-N antara SKU Sentrix &amp; channel</td>
+              <td>Pemetaan 1-to-N antara SKU PROVIO &amp; channel</td>
               <td>Sudah mendukung SKU Induk &amp; Variasi. Pastikan unique index mencakup <code>(merchant_id, channel_account_id, external_item_id, external_model_id)</code> agar tidak ada mapping ganda.</td>
             </tr>
           </tbody>
@@ -718,7 +718,7 @@
             <h4>Shopee Open Platform</h4>
             <ul>
               <li><strong>Signing:</strong> HMAC-SHA256 (<code>partner_id + path + timestamp + access_token + shop_id</code>) sudah diimplementasikan pada <code>providers/shopee</code>.</li>
-              <li><strong>Token Vault:</strong> Access/refresh token terenkripsi via <code>crypto.Vault</code> dengan key rotation (<code>SENTRIX_CREDENTIAL_ACTIVE_KEY</code>).</li>
+              <li><strong>Token Vault:</strong> Access/refresh token terenkripsi via <code>crypto.Vault</code> dengan key rotation (<code>PROVIO_CREDENTIAL_ACTIVE_KEY</code>).</li>
               <li><strong>Auto-Refresh:</strong> Token diperbarui otomatis 2 menit sebelum kedaluwarsa di <code>SyncShopeeOrdersOnly</code>.</li>
               <li><strong>Celah:</strong> Pastikan <code>POST /api/v1/webhooks/shopee</code> memvalidasi header <code>Authorization</code> (HMAC-SHA256 payload) dan menolak timestamp replay &gt; 5 menit.</li>
             </ul>
@@ -726,7 +726,7 @@
           <div class="card">
             <h4>Loopa Commerce Integration</h4>
             <ul>
-              <li><strong>Transport:</strong> Melalui adapter <code>integrations/sentrix-providers</code> (<code>:8078</code>) ke <code>catalog-service</code> (<code>:8080</code>) &amp; <code>seller-service</code> (<code>:8081</code>).</li>
+              <li><strong>Transport:</strong> Melalui adapter <code>integrations/PROVIO-providers</code> (<code>:8078</code>) ke <code>catalog-service</code> (<code>:8080</code>) &amp; <code>seller-service</code> (<code>:8081</code>).</li>
               <li><strong>Tenant Parity:</strong> Filter <code>owner_email</code> dan validasi 1:1 store parity sudah mencegah cross-tenant leak.</li>
               <li><strong>Resilience:</strong> Slug collision (<code>uq_products_store_slug</code>) sudah ditangani dengan suffix <code>-{parentSKU}</code> + auto-retry.</li>
               <li><strong>Celah:</strong> Tambahkan idempotency header <code>X-Idempotency-Key</code> pada request push stok ke Loopa agar retry jaringan tidak memicu duplikasi.</li>
@@ -780,7 +780,7 @@
       <!-- 8. REMEDIATION ROADMAP -->
       <section id="roadmap">
         <h3><span class="section-num">8</span> Prioritized Remediation Roadmap (P0 – P2)</h3>
-        <p class="section-sub">Rencana eksekusi bertahap untuk membawa SENTRIX ke standar Enterprise Tier-1.</p>
+        <p class="section-sub">Rencana eksekusi bertahap untuk membawa PROVIO ke standar Enterprise Tier-1.</p>
 
         <div class="grid-3">
           <div class="card" style="border-top: 4px solid var(--critical);">

@@ -7,16 +7,16 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"sentrix/api/internal/application/purchasing"
+	"PROVIO/api/internal/application/purchasing"
 )
 
 // TestSupplierProfileRoundTrip: a supplier needs only a code and a name;
 // website, product name/category, several product links and the CASH
 // (Cash Lunas) term are stored and read back, and empty contacts stay empty.
 func TestSupplierProfileRoundTrip(t *testing.T) {
-	dsn := os.Getenv("SENTRIX_TEST_DATABASE_URL")
+	dsn := os.Getenv("PROVIO_TEST_DATABASE_URL")
 	if dsn == "" {
-		t.Skip("SENTRIX_TEST_DATABASE_URL not set; skipping PostgreSQL integration test")
+		t.Skip("PROVIO_TEST_DATABASE_URL not set; skipping PostgreSQL integration test")
 	}
 	ctx := context.Background()
 	pool, err := pgxpool.New(ctx, dsn)

@@ -506,7 +506,7 @@ export function PurchaseOrderListView() {
           if (f.warehouse && f.warehouse !== "ALL" && r.warehouseCode !== f.warehouse) return false;
           return true;
         }}
-        exportFilename="sentrix-purchase-orders.csv"
+        exportFilename="PROVIO-purchase-orders.csv"
         onRowClick={(r) => router.push(`/purchase/orders/${r.id}`)}
       />
 
@@ -567,11 +567,10 @@ export function PurchaseOrderListView() {
                       key={chip}
                       type="button"
                       onClick={() => setCancelReason(chip)}
-                      className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
-                        cancelReason === chip
+                      className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${cancelReason === chip
                           ? "border-rose-300 bg-rose-50 text-rose-700"
                           : "border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F8FAFC]"
-                      }`}
+                        }`}
                     >
                       {chip}
                     </button>

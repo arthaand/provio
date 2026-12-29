@@ -4,13 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
-	"sentrix/api/internal/infrastructure/providers/midtrans"
+	"PROVIO/api/internal/infrastructure/providers/midtrans"
 )
 
 // Token top-up, modelled on provio-etl's quota packages: a merchant buys a
@@ -327,12 +328,15 @@ func (m *Module) TopupCheckout(ctx context.Context, merchantID, userID, email st
 		return CheckoutResult{}, mapPgErr(err)
 	}
 	total := p.Tokens + p.Bonus
-	res := CheckoutResult{Amount: p.Price, ClientKey: m.mt.ClientKey(), SnapJSURL: m.mt.SnapJSURL()}
+	taxAmount := int64(math.Round(float64(p.Price) * PPNRate))
+	amount := p.Price + taxAmount
+	res := CheckoutResult{Amount: amount, ClientKey: m.mt.ClientKey(), SnapJSURL: m.mt.SnapJSURL()}
 	err := m.pool.QueryRow(ctx, `
 		SELECT invoice_no, snap_token, snap_redirect_url FROM subscribe.transactions
 		WHERE merchant_id = $1 AND token_package_id = $2 AND payment_provider = 'MIDTRANS' AND status = 'PENDING'
 		  AND snap_token <> '' AND amount = $3 AND tokens = $4 AND created_at > now() - interval '23 hours'
-		ORDER BY created_at DESC LIMIT 1`, merchantID, p.ID, p.Price, total).Scan(&res.InvoiceNo, &res.SnapToken, &res.RedirectURL)
+		  AND starts_with(snap_redirect_url, $5)
+		ORDER BY created_at DESC LIMIT 1`, merchantID, p.ID, amount, total, m.mt.SnapBaseURL()+"/").Scan(&res.InvoiceNo, &res.SnapToken, &res.RedirectURL)
 	if err == nil {
 		return res, nil
 	}
@@ -344,22 +348,29 @@ func (m *Module) TopupCheckout(ctx context.Context, merchantID, userID, email st
 		return CheckoutResult{}, err
 	}
 	res.InvoiceNo = fmt.Sprintf("INV-TKN-%s-%s", m.now().Format("060102"), strings.ToUpper(hashToken(tok)[:8]))
-	desc := fmt.Sprintf("Top up kuota %s pesanan (%s)", formatThousands(total), p.Name)
+	desc := fmt.Sprintf("Top up kuota %s pesanan (%s) (termasuk PPN 11%%)", formatThousands(total), p.Name)
 	if _, err := m.pool.Exec(ctx, `
 		INSERT INTO subscribe.transactions (invoice_no, merchant_id, token_package_id, tokens, type, description, amount, payment_provider, status, created_by_user)
 		VALUES ($1, $2, $3, $4, 'TOPUP', $5, $6, 'MIDTRANS', 'PENDING', $7)`,
-		res.InvoiceNo, merchantID, p.ID, total, desc, p.Price, nullable(userID)); err != nil {
+		res.InvoiceNo, merchantID, p.ID, total, desc, amount, nullable(userID)); err != nil {
 		return CheckoutResult{}, err
 	}
 	itemName := fmt.Sprintf("PROViO kuota %s pesanan", formatThousands(total))
+	if len(itemName) > 50 {
+		itemName = itemName[:50]
+	}
 	firstName := merchantName
 	if len(firstName) > 50 {
 		firstName = firstName[:50]
 	}
+	items := []midtrans.ItemDetail{{ID: p.Code, Price: p.Price, Quantity: 1, Name: itemName}}
+	if taxAmount > 0 {
+		items = append(items, midtrans.ItemDetail{ID: "PPN-11", Price: taxAmount, Quantity: 1, Name: "PPN 11%"})
+	}
 	snap, err := m.mt.CreateSnap(ctx, midtrans.SnapRequest{
 		OrderID:     res.InvoiceNo,
-		GrossAmount: p.Price,
-		Items:       []midtrans.ItemDetail{{ID: p.Code, Price: p.Price, Quantity: 1, Name: itemName}},
+		GrossAmount: amount,
+		Items:       items,
 		Email:       email,
 		FirstName:   firstName,
 		FinishURL:   m.finishURL + "?tab=token",

@@ -6,15 +6,15 @@ import (
 	"testing"
 	"time"
 
-	catalogapp "sentrix/api/internal/application/catalog"
-	appidentity "sentrix/api/internal/application/identity"
-	inventoryapp "sentrix/api/internal/application/inventory"
-	reconapp "sentrix/api/internal/application/reconciliation"
-	stockapp "sentrix/api/internal/application/stock"
-	syncapp "sentrix/api/internal/application/synchronization"
-	dom "sentrix/api/internal/domain/identity"
-	"sentrix/api/internal/infrastructure/memory"
-	"sentrix/api/internal/ports/repositories"
+	catalogapp "PROVIO/api/internal/application/catalog"
+	appidentity "PROVIO/api/internal/application/identity"
+	inventoryapp "PROVIO/api/internal/application/inventory"
+	reconapp "PROVIO/api/internal/application/reconciliation"
+	stockapp "PROVIO/api/internal/application/stock"
+	syncapp "PROVIO/api/internal/application/synchronization"
+	dom "PROVIO/api/internal/domain/identity"
+	"PROVIO/api/internal/infrastructure/memory"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 const (

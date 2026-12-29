@@ -1,8 +1,8 @@
 "use client";
 
 // PROViO Insight auth bridge. The PROViO pages call useAuth() for a user and an
-// authFetch(); here both come from the SENTRIX session (HttpOnly cookie) instead
-// of the PROViO JWT, so the pages run unchanged inside SENTRIX.
+// authFetch(); here both come from the PROVIO session (HttpOnly cookie) instead
+// of the PROViO JWT, so the pages run unchanged inside PROVIO.
 
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
@@ -34,7 +34,7 @@ const CACHE_OWNER_KEY = "provio_cache_merchant";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // The PROViO pages cache API responses in sessionStorage under "provio_*" keys
-// that name neither the merchant nor the store. A SENTRIX user can switch
+// that name neither the merchant nor the store. A PROVIO user can switch
 // merchant or store in the same tab, so drop those caches whenever the scope
 // changes. This runs during render because the pages read their cache in
 // effects, and child effects run before the provider's own effects.
@@ -56,7 +56,7 @@ function scopeCacheToMerchant(scope: string) {
 export function InsightAuthProvider({ children, remountOnStoreChange = true }: { children: ReactNode; remountOnStoreChange?: boolean }) {
   const me = useSession();
   const router = useRouter();
-  // The SENTRIX store switcher scopes Insight too: every /api/v1/insight call
+  // The PROVIO store switcher scopes Insight too: every /api/v1/insight call
   // carries ?store_id= (checked server-side against the user's store access).
   const { activeStore, selectedStoreScope, visibleStores, canViewAllStores } = useSellerStores();
   const storeId =
@@ -140,9 +140,9 @@ export function InsightAuthProvider({ children, remountOnStoreChange = true }: {
       storeName: activeStore ? `${activeStore.storeCode} · ${activeStore.storeName}` : "",
       authFetch,
       logout,
-      // PROViO subscription helpers have no SENTRIX equivalent.
-      fetchQuota: async () => {},
-      refreshSession: () => {},
+      // PROViO subscription helpers have no PROVIO equivalent.
+      fetchQuota: async () => { },
+      refreshSession: () => { },
     }),
     [me, activeStore, storeId, authFetch, logout],
   );

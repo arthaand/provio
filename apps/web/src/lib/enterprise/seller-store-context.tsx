@@ -149,7 +149,7 @@ const EMPTY_FALLBACK_STORE: SellerStoreEntity = {
 
 const SellerStoreContext = createContext<SellerStoreContextValue | null>(null);
 
-const STORE_SCOPE_PREFIX = "sentrix_store_scope:";
+const STORE_SCOPE_PREFIX = "PROVIO_store_scope:";
 
 type ApiMerchantMember = {
   user_id: string;
@@ -160,7 +160,7 @@ type ApiMerchantMember = {
   status: string;
   store_access_scope?: "ALL_STORES" | "SELECTED_STORES";
   allowed_store_codes?: string[];
-  allowed_modules?: ("SENTRIX" | "COMMERCE" | "PROCURE" | "INSIGHT" | "GROWTH" | "FINANCE")[];
+  allowed_modules?: ("PROVIO" | "COMMERCE" | "PROCURE" | "INSIGHT" | "GROWTH" | "FINANCE")[];
   invite_expires_at?: string;
   created_at?: string;
   last_access_reviewed_at?: string;
@@ -417,13 +417,13 @@ export function SellerStoreProvider({ children }: { children: React.ReactNode })
       if (!res.authorization_url) {
         return { ok: false, error: "Server tidak mengembalikan URL otorisasi Shopee." };
       }
-      // Only open a separate tab when the Redirect URL does NOT point to SENTRIX's
+      // Only open a separate tab when the Redirect URL does NOT point to PROVIO's
       // /api/v1/integrations/shopee/callback endpoint (e.g. placeholder domain).
       // Tunnel URLs (trycloudflare.com/api/v1/integrations/shopee/callback) route back automatically!
-      const isNonSentrixCallback =
+      const isNonPROVIOCallback =
         redirectUrl.trim() !== "" &&
         !redirectUrl.includes("/api/v1/integrations/shopee/callback");
-      if (isNonSentrixCallback) {
+      if (isNonPROVIOCallback) {
         window.open(res.authorization_url, "_blank", "noopener,noreferrer");
         return { ok: true, openedInNewTab: true, authorizationUrl: res.authorization_url };
       }
@@ -471,14 +471,14 @@ export function SellerStoreProvider({ children }: { children: React.ReactNode })
         prev.map((s) =>
           s.id === input.id
             ? {
-                ...s,
-                storeCode: normCode,
-                storeName: input.storeName.trim(),
-                brandFocus: input.brandFocus,
-                primaryWarehouse: input.primaryWarehouse,
-                inventoryMode: input.inventoryMode,
-                maxMarketplaceConnections: input.maxMarketplaceConnections,
-              }
+              ...s,
+              storeCode: normCode,
+              storeName: input.storeName.trim(),
+              brandFocus: input.brandFocus,
+              primaryWarehouse: input.primaryWarehouse,
+              inventoryMode: input.inventoryMode,
+              maxMarketplaceConnections: input.maxMarketplaceConnections,
+            }
             : s,
         ),
       );
@@ -530,19 +530,19 @@ export function SellerStoreProvider({ children }: { children: React.ReactNode })
       prev.map((s) =>
         s.storeCode === input.storeCode
           ? {
-              ...s,
-              marketplaces: [
-                ...s.marketplaces,
-                {
-                  id: `mp-${Date.now()}`,
-                  channel: input.channel,
-                  accountName: input.accountName.trim(),
-                  accountIdentifier: input.accountIdentifier.trim(),
-                  status: "CONNECTED",
-                  connectedAt: new Date().toLocaleDateString("id-ID"),
-                },
-              ],
-            }
+            ...s,
+            marketplaces: [
+              ...s.marketplaces,
+              {
+                id: `mp-${Date.now()}`,
+                channel: input.channel,
+                accountName: input.accountName.trim(),
+                accountIdentifier: input.accountIdentifier.trim(),
+                status: "CONNECTED",
+                connectedAt: new Date().toLocaleDateString("id-ID"),
+              },
+            ],
+          }
           : s,
       ),
     );

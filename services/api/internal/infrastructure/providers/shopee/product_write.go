@@ -30,7 +30,7 @@ const (
 	UpdateTierVariationPath = "/api/v2/product/update_tier_variation"
 	AddModelPath            = "/api/v2/product/add_model"
 
-	// MaxSKULength is the longest item_sku / model_sku SENTRIX sends to Shopee.
+	// MaxSKULength is the longest item_sku / model_sku PROVIO sends to Shopee.
 	MaxSKULength = 100
 	// MaxModelsPerUpdate bounds one update_model/add_model call; larger items are sent in chunks.
 	MaxModelsPerUpdate = 50

@@ -1,10 +1,10 @@
--- 0029: SENTRIX is the stock authority (audit F-01..F-04).
+-- 0029: PROVIO is the stock authority (audit F-01..F-04).
 -- Channel catalog syncs no longer overwrite balances; differences become
 -- INVENTORY_MISMATCH conflicts, closed automatically (AUTO_MATCHED) when the
--- channel matches SENTRIX again. One open mismatch per variant per account.
+-- channel matches PROVIO again. One open mismatch per variant per account.
 ALTER TABLE sync_conflicts DROP CONSTRAINT IF EXISTS sync_conflicts_resolution_strategy_check;
 ALTER TABLE sync_conflicts ADD CONSTRAINT sync_conflicts_resolution_strategy_check
-    CHECK (resolution_strategy IS NULL OR resolution_strategy IN ('KEEP_SENTRIX', 'USE_SOURCE', 'MANUAL_REVIEW', 'AUTO_MATCHED'));
+    CHECK (resolution_strategy IS NULL OR resolution_strategy IN ('KEEP_PROVIO', 'USE_SOURCE', 'MANUAL_REVIEW', 'AUTO_MATCHED'));
 CREATE UNIQUE INDEX IF NOT EXISTS sync_conflicts_open_inventory_uq
     ON sync_conflicts (merchant_id, channel_account_id, variant_id)
     WHERE conflict_type = 'INVENTORY_MISMATCH' AND status IN ('OPEN', 'MANUAL_REVIEW');

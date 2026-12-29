@@ -1,25 +1,25 @@
 package httpapi
 
 import (
+	"PROVIO/api/internal/application/channelintegration"
+	dom "PROVIO/api/internal/domain/identity"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
-	"sentrix/api/internal/application/channelintegration"
-	dom "sentrix/api/internal/domain/identity"
 	"strconv"
 	"strings"
 	"time"
 
-	"sentrix/api/internal/insight"
-	"sentrix/api/internal/insight/models"
+	"PROVIO/api/internal/insight"
+	"PROVIO/api/internal/insight/models"
 )
 
 // PROViO Insight routes (/api/v1/insight/*). They keep the request and response
 // shapes of the PROViO ETL API, including {"error": "..."} on failure, because the
-// PROViO pages moved into SENTRIX read them unchanged.
+// PROViO pages moved into PROVIO read them unchanged.
 
 const (
 	insightJSONLimit = 1 << 20
@@ -68,7 +68,18 @@ func (h *insightHandlers) cached(key string, load func(ctx context.Context, r *h
 			return
 		}
 		// Optional period ?from=&to= (YYYY-MM-DD, order creation date in WIB).
-		ctx, ok = insight.WithDateRange(ctx, r.URL.Query().Get("from"), r.URL.Query().Get("to"))
+		// When omitted, default to the last 90 days so OpsCore, RiskGuard, and
+		// SalesPro never perform unbounded full-history scans at high volume.
+		fromParam := strings.TrimSpace(r.URL.Query().Get("from"))
+		toParam := strings.TrimSpace(r.URL.Query().Get("to"))
+		defaultedWindow := ""
+		if fromParam == "" && toParam == "" {
+			now := time.Now()
+			fromParam = now.AddDate(0, 0, -90).Format("2006-01-02")
+			toParam = now.Format("2006-01-02")
+			defaultedWindow = "|def=" + fromParam + "_" + toParam
+		}
+		ctx, ok = insight.WithDateRange(ctx, fromParam, toParam)
 		if !ok {
 			insightError(w, http.StatusBadRequest, "Rentang tanggal tidak valid (YYYY-MM-DD)")
 			return
@@ -78,7 +89,7 @@ func (h *insightHandlers) cached(key string, load func(ctx context.Context, r *h
 		if r.URL.Query().Get("basis") == insight.BasisActive {
 			ctx = insight.WithActiveOrders(ctx)
 		}
-		fullKey := key + "|store=" + insight.StoreScopeCacheKey(ctx) + "?" + r.URL.RawQuery
+		fullKey := key + "|store=" + insight.StoreScopeCacheKey(ctx) + defaultedWindow + "?" + r.URL.RawQuery
 		if v, hit := h.m.Cache.Get(merchantID, fullKey); hit {
 			writeJSON(w, http.StatusOK, v)
 			return
@@ -168,7 +179,7 @@ func (h *insightHandlers) routes(mux *http.ServeMux, read, write, sharedDeadStoc
 	})))
 
 	// AdEngine (moved to PROViO Growth; also read by ProfitOS Executive Report):
-	// Shopee Ads Open API data (Ad Cost) with SENTRIX products and sales.
+	// Shopee Ads Open API data (Ad Cost) with PROVIO products and sales.
 	mux.Handle("GET /api/v1/insight/adengine/report", adEngineRead(h.adEngineReport))
 
 	// OpsCore
@@ -469,7 +480,7 @@ func (h *insightHandlers) routes(mux *http.ServeMux, read, write, sharedDeadStoc
 	mux.Handle("GET /api/v1/insight/batch/status", read(h.batchStatus))
 	mux.Handle("POST /api/v1/insight/batch/run", write(h.runBatch))
 
-	// Variant HPP (read only; from SENTRIX via the batch), used by the Profit Calculator.
+	// Variant HPP (read only; from PROVIO via the batch), used by the Profit Calculator.
 	mux.Handle("GET /api/v1/insight/product-cost", read(h.listProductCosts))
 }
 

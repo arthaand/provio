@@ -10,7 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"sentrix/api/internal/insight/repository"
+	"PROVIO/api/internal/insight/repository"
 )
 
 // Heat Map Analytics: one measure grid (row dimension × time) per data source.

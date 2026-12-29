@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"sentrix/api/internal/demand"
-	dom "sentrix/api/internal/domain/identity"
+	"PROVIO/api/internal/demand"
+	dom "PROVIO/api/internal/domain/identity"
 )
 
 type demandHandlers struct {

@@ -11,7 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"sentrix/api/internal/domain/settlement"
+	"PROVIO/api/internal/domain/settlement"
 )
 
 // UpdateReviewTaskInput updates workflow progress, checklist, notes & target relaunch budget.
@@ -100,7 +100,7 @@ func buildFunnelDiagnostic(
 	switch {
 	case mapped && availStock <= 0:
 		bottleneckStage = "INVENTORY_READINESS"
-		bottleneckLabel = "Kesiapan Stok Gudang (Out of Stock di PROViO Sentrix)"
+		bottleneckLabel = "Kesiapan Stok Gudang (Out of Stock di PROViO PROVIO)"
 		healthScore = 20
 	case impressions < 300:
 		bottleneckStage = "VISIBILITY"
@@ -399,7 +399,7 @@ func buildFunnelDiagnostic(
 			Code:           "AVAILABLE_STOCK",
 			Name:           "Available Stock & Coverage",
 			Stage:          "PROFITABILITY",
-			Role:           "Stok siap jual aktual di gudang (PROViO Sentrix, tanpa menghitung stok incoming PO) untuk kesiapan relaunch",
+			Role:           "Stok siap jual aktual di gudang (PROViO PROVIO, tanpa menghitung stok incoming PO) untuk kesiapan relaunch",
 			Formula:        "On Hand − Reserved − Damaged/Locked",
 			RelevanceNote:  "ADDED_ESSENTIAL",
 			RawValue:       float64(availStock),
@@ -421,7 +421,7 @@ func buildFunnelDiagnostic(
 		},
 		{
 			Name:   "Incoming PO Stock sebagai Dasar Aktifasi Iklan",
-			Reason: "Dihapus dari perhitungan stok siap iklan sesuai kebijakan PROViO Sentrix; stok yang masih dalam perjalanan supplier belum bisa memenuhi pesanan pelanggan.",
+			Reason: "Dihapus dari perhitungan stok siap iklan sesuai kebijakan PROViO PROVIO; stok yang masih dalam perjalanan supplier belum bisa memenuhi pesanan pelanggan.",
 		},
 	}
 
@@ -430,9 +430,9 @@ func buildFunnelDiagnostic(
 		recs = append(recs, FunnelActionRecommendation{
 			Priority:       "CRITICAL",
 			Stage:          "INVENTORY_READINESS",
-			OwnerModule:    SourceSentrix,
-			Issue:          "Available Stock = 0 pcs di gudang PROViO Sentrix.",
-			Action:         "Pertahankan status Paused hingga penerimaan barang (Goods Receipt) terkonfirmasi menjadi stok siap jual di PROViO Sentrix.",
+			OwnerModule:    SourcePROVIO,
+			Issue:          "Available Stock = 0 pcs di gudang PROViO PROVIO.",
+			Action:         "Pertahankan status Paused hingga penerimaan barang (Goods Receipt) terkonfirmasi menjadi stok siap jual di PROViO PROVIO.",
 			ExpectedImpact: "Mencegah biaya klik terbuang sia-sia pada variasi habis & menjaga skor penalti toko.",
 		})
 	}
@@ -555,7 +555,7 @@ func defaultChecklistForFunnel(f FunnelDiagnostic) []ReviewChecklistItem {
 	items = append(items, ReviewChecklistItem{
 		ID:       fmt.Sprintf("chk-%d", len(items)+1),
 		Category: "RELAUNCH_GATE",
-		Label:    fmt.Sprintf("Verifikasi stok siap jual di PROViO Sentrix mencukupi dan target ROAS >= %.2fx sebelum aktivasi ulang.", f.BreakevenROAS),
+		Label:    fmt.Sprintf("Verifikasi stok siap jual di PROViO PROVIO mencukupi dan target ROAS >= %.2fx sebelum aktivasi ulang.", f.BreakevenROAS),
 		Done:     false,
 	})
 	return items
@@ -1033,7 +1033,7 @@ func (m *Module) UpdateReviewTask(ctx context.Context, merchantID, taskID, actor
 			"REVIEW_TASK_UPDATED", "ads_campaign_review_task", taskID,
 			map[string]any{"status": cur.Status, "priority": cur.Priority},
 			map[string]any{"status": st, "priority": prio, "resolution_action": in.ResolutionAction},
-			[]string{SourceInsight, SourceProcure, SourceSentrix})
+			[]string{SourceInsight, SourceProcure, SourcePROVIO})
 	})
 	if err != nil {
 		return CampaignReviewTask{}, err
@@ -1070,7 +1070,7 @@ func (m *Module) RelaunchFromReviewTask(
 
 	policy, _ := m.GetPolicy(ctx, merchantID)
 	if policy.BlockOnZeroAvailableStock && task.VariantID != "" && task.Funnel.AvailableStock <= 0 {
-		return CampaignReviewTask{}, fmt.Errorf("%w: relaunch diblokir karena Available Stock di PROViO Sentrix masih 0 pcs", ErrInvalidInput)
+		return CampaignReviewTask{}, fmt.Errorf("%w: relaunch diblokir karena Available Stock di PROViO PROVIO masih 0 pcs", ErrInvalidInput)
 	}
 
 	var channelAccountID, adType string
@@ -1171,7 +1171,7 @@ func (m *Module) RelaunchFromReviewTask(
 			"REVIEW_TASK_RELAUNCHED_SHOPEE", "ads_campaign_review_task", taskID,
 			map[string]any{"status": task.Status, "campaign_status": task.CampaignStatus},
 			map[string]any{"status": "RELAUNCHED", "campaign_status": verifiedStatus, "daily_budget": dailyBudget, "roas_target": appliedRoas, "request_id": mutRes.RequestID},
-			[]string{SourceInsight, SourceProcure, SourceSentrix, SourceShopeeAds})
+			[]string{SourceInsight, SourceProcure, SourcePROVIO, SourceShopeeAds})
 	})
 	if err != nil {
 		return CampaignReviewTask{}, err

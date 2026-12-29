@@ -11,16 +11,16 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"sentrix/api/internal/application/apperr"
-	"sentrix/api/internal/application/catalog"
-	"sentrix/api/internal/application/inventory"
-	syncapp "sentrix/api/internal/application/synchronization"
-	"sentrix/api/internal/domain/allocation"
-	"sentrix/api/internal/domain/mapping"
-	syncdomain "sentrix/api/internal/domain/synchronization"
-	"sentrix/api/internal/infrastructure/crypto"
-	"sentrix/api/internal/ports/providers"
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/application/apperr"
+	"PROVIO/api/internal/application/catalog"
+	"PROVIO/api/internal/application/inventory"
+	syncapp "PROVIO/api/internal/application/synchronization"
+	"PROVIO/api/internal/domain/allocation"
+	"PROVIO/api/internal/domain/mapping"
+	syncdomain "PROVIO/api/internal/domain/synchronization"
+	"PROVIO/api/internal/infrastructure/crypto"
+	"PROVIO/api/internal/ports/providers"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 // ---------------------------------------------------------------------------

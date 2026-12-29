@@ -1,11 +1,11 @@
-// Package synchub implements SENTRIX's Central Product & Inventory Synchronization Hub.
+// Package synchub implements PROVIO's Central Product & Inventory Synchronization Hub.
 //
 // Core invariants:
-//  1. SENTRIX is the single Central Product & Inventory Hub. Every cross-channel
-//     flow routes through SENTRIX (e.g. Shopee -> Sentrix -> Loopa); direct
+//  1. PROVIO is the single Central Product & Inventory Hub. Every cross-channel
+//     flow routes through PROVIO (e.g. Shopee -> PROVIO -> Loopa); direct
 //     channel-to-channel coupling is forbidden.
 //  2. Available Stock = max(0, Physical Stock - Reserved Stock - Safety Stock).
-//     Channel stock NEVER overwrites Sentrix master inventory automatically.
+//     Channel stock NEVER overwrites PROVIO master inventory automatically.
 //  3. SKU matching uses validated SKU codes or explicit mappings — never product names.
 //  4. External marketplace HTTP calls run strictly inside asynchronous background
 //     workers with rate limiting, exponential backoff, idempotency keys, and DLQ —
@@ -28,7 +28,7 @@ var (
 	ErrJobNotFound         = errors.New("synchronization job not found")
 	ErrInvalidJobState     = errors.New("job state transition is not permitted")
 	ErrConflictNotFound    = errors.New("synchronization conflict not found")
-	ErrInventoryAuthority  = errors.New("channel stock cannot overwrite Sentrix master inventory directly; use reconciliation")
+	ErrInventoryAuthority  = errors.New("channel stock cannot overwrite PROVIO master inventory directly; use reconciliation")
 	ErrDuplicateSKUMapping = errors.New("duplicate external SKU mapping conflict")
 	ErrVariantNotFound     = errors.New("master product variant not found")
 	ErrChannelNotConnected = errors.New("target marketplace channel is not connected")
@@ -58,7 +58,7 @@ func NewUUIDv7() string {
 	)
 }
 
-// ComputeAvailableStock enforces the canonical Sentrix formula:
+// ComputeAvailableStock enforces the canonical PROVIO formula:
 //
 //	Available Stock = max(0, Physical Stock - Reserved Stock - Safety Stock)
 func ComputeAvailableStock(physicalStock, reservedStock, safetyStock int) int {
@@ -75,148 +75,148 @@ func NormalizeSKU(sku string) string {
 }
 
 const (
-	RouteShopeeToSentrixToLoopa     = "SHOPEE_TO_SENTRIX_TO_LOOPA"
-	RouteShopeeToSentrixToShopee    = "SHOPEE_TO_SENTRIX_TO_SHOPEE"
-	RouteLoopaToSentrixToShopee     = "LOOPA_TO_SENTRIX_TO_SHOPEE"
-	RouteLoopaToSentrixToLoopa      = "LOOPA_TO_SENTRIX_TO_LOOPA"
-	RouteShopeeToSentrixToTikTok    = "SHOPEE_TO_SENTRIX_TO_TIKTOK"
-	RouteShopeeToSentrixToTokopedia = "SHOPEE_TO_SENTRIX_TO_TOKOPEDIA"
-	RouteShopeeToSentrix            = "SHOPEE_TO_SENTRIX"
-	RouteLoopaToSentrix             = "LOOPA_TO_SENTRIX"
-	RouteTikTokToSentrix            = "TIKTOK_TO_SENTRIX"
-	RouteTokopediaToSentrix         = "TOKOPEDIA_TO_SENTRIX"
-	RouteSentrixToShopee            = "SENTRIX_TO_SHOPEE"
-	RouteSentrixToLoopa             = "SENTRIX_TO_LOOPA"
-	RouteSentrixToTikTok            = "SENTRIX_TO_TIKTOK"
-	RouteSentrixToTokopedia         = "SENTRIX_TO_TOKOPEDIA"
-	RouteSentrixToAllChannels       = "SENTRIX_TO_ALL_CHANNELS"
+	RouteShopeeToPROVIOToLoopa     = "SHOPEE_TO_PROVIO_TO_LOOPA"
+	RouteShopeeToPROVIOToShopee    = "SHOPEE_TO_PROVIO_TO_SHOPEE"
+	RouteLoopaToPROVIOToShopee     = "LOOPA_TO_PROVIO_TO_SHOPEE"
+	RouteLoopaToPROVIOToLoopa      = "LOOPA_TO_PROVIO_TO_LOOPA"
+	RouteShopeeToPROVIOToTikTok    = "SHOPEE_TO_PROVIO_TO_TIKTOK"
+	RouteShopeeToPROVIOToTokopedia = "SHOPEE_TO_PROVIO_TO_TOKOPEDIA"
+	RouteShopeeToPROVIO            = "SHOPEE_TO_PROVIO"
+	RouteLoopaToPROVIO             = "LOOPA_TO_PROVIO"
+	RouteTikTokToPROVIO            = "TIKTOK_TO_PROVIO"
+	RouteTokopediaToPROVIO         = "TOKOPEDIA_TO_PROVIO"
+	RoutePROVIOToShopee            = "PROVIO_TO_SHOPEE"
+	RoutePROVIOToLoopa             = "PROVIO_TO_LOOPA"
+	RoutePROVIOToTikTok            = "PROVIO_TO_TIKTOK"
+	RoutePROVIOToTokopedia         = "PROVIO_TO_TOKOPEDIA"
+	RoutePROVIOToAllChannels       = "PROVIO_TO_ALL_CHANNELS"
 )
 
 type RouteSpec struct {
 	RoutePattern       string
-	SourceChannel      string // SHOPEE | LOOPA | TIKTOK | TOKOPEDIA | SENTRIX
-	DestinationChannel string // SENTRIX | SHOPEE | LOOPA | TIKTOK | TOKOPEDIA | ALL_CHANNELS
+	SourceChannel      string // SHOPEE | LOOPA | TIKTOK | TOKOPEDIA | PROVIO
+	DestinationChannel string // PROVIO | SHOPEE | LOOPA | TIKTOK | TOKOPEDIA | ALL_CHANNELS
 	Direction          string // INBOUND | OUTBOUND | BRIDGE
-	InboundChannel     string // non-empty when pulling through Sentrix first
+	InboundChannel     string // non-empty when pulling through PROVIO first
 	OutboundChannels   []string
 }
 
 func ParseProductRoute(route string) (RouteSpec, error) {
 	switch strings.ToUpper(strings.TrimSpace(route)) {
-	case RouteShopeeToSentrixToLoopa:
+	case RouteShopeeToPROVIOToLoopa:
 		return RouteSpec{
-			RoutePattern:       RouteShopeeToSentrixToLoopa,
+			RoutePattern:       RouteShopeeToPROVIOToLoopa,
 			SourceChannel:      "SHOPEE",
 			DestinationChannel: "LOOPA",
 			Direction:          "BRIDGE",
 			InboundChannel:     "SHOPEE",
 			OutboundChannels:   []string{"LOOPA"},
 		}, nil
-	case RouteShopeeToSentrixToShopee:
+	case RouteShopeeToPROVIOToShopee:
 		return RouteSpec{
-			RoutePattern:       RouteShopeeToSentrixToShopee,
+			RoutePattern:       RouteShopeeToPROVIOToShopee,
 			SourceChannel:      "SHOPEE",
 			DestinationChannel: "SHOPEE",
 			Direction:          "BRIDGE",
 			InboundChannel:     "SHOPEE",
 			OutboundChannels:   []string{"SHOPEE"},
 		}, nil
-	case RouteLoopaToSentrixToShopee:
+	case RouteLoopaToPROVIOToShopee:
 		return RouteSpec{
-			RoutePattern:       RouteLoopaToSentrixToShopee,
+			RoutePattern:       RouteLoopaToPROVIOToShopee,
 			SourceChannel:      "LOOPA",
 			DestinationChannel: "SHOPEE",
 			Direction:          "BRIDGE",
 			InboundChannel:     "LOOPA",
 			OutboundChannels:   []string{"SHOPEE"},
 		}, nil
-	case RouteLoopaToSentrixToLoopa:
+	case RouteLoopaToPROVIOToLoopa:
 		return RouteSpec{
-			RoutePattern:       RouteLoopaToSentrixToLoopa,
+			RoutePattern:       RouteLoopaToPROVIOToLoopa,
 			SourceChannel:      "LOOPA",
 			DestinationChannel: "LOOPA",
 			Direction:          "BRIDGE",
 			InboundChannel:     "LOOPA",
 			OutboundChannels:   []string{"LOOPA"},
 		}, nil
-	case RouteShopeeToSentrixToTikTok:
+	case RouteShopeeToPROVIOToTikTok:
 		return RouteSpec{
-			RoutePattern:       RouteShopeeToSentrixToTikTok,
+			RoutePattern:       RouteShopeeToPROVIOToTikTok,
 			SourceChannel:      "SHOPEE",
 			DestinationChannel: "TIKTOK",
 			Direction:          "BRIDGE",
 			InboundChannel:     "SHOPEE",
 			OutboundChannels:   []string{"TIKTOK"},
 		}, nil
-	case RouteShopeeToSentrixToTokopedia:
+	case RouteShopeeToPROVIOToTokopedia:
 		return RouteSpec{
-			RoutePattern:       RouteShopeeToSentrixToTokopedia,
+			RoutePattern:       RouteShopeeToPROVIOToTokopedia,
 			SourceChannel:      "SHOPEE",
 			DestinationChannel: "TOKOPEDIA",
 			Direction:          "BRIDGE",
 			InboundChannel:     "SHOPEE",
 			OutboundChannels:   []string{"TOKOPEDIA"},
 		}, nil
-	case RouteShopeeToSentrix:
+	case RouteShopeeToPROVIO:
 		return RouteSpec{
-			RoutePattern:       RouteShopeeToSentrix,
+			RoutePattern:       RouteShopeeToPROVIO,
 			SourceChannel:      "SHOPEE",
-			DestinationChannel: "SENTRIX",
+			DestinationChannel: "PROVIO",
 			Direction:          "INBOUND",
 			InboundChannel:     "SHOPEE",
 		}, nil
-	case RouteLoopaToSentrix:
+	case RouteLoopaToPROVIO:
 		return RouteSpec{
-			RoutePattern:       RouteLoopaToSentrix,
+			RoutePattern:       RouteLoopaToPROVIO,
 			SourceChannel:      "LOOPA",
-			DestinationChannel: "SENTRIX",
+			DestinationChannel: "PROVIO",
 			Direction:          "INBOUND",
 			InboundChannel:     "LOOPA",
 		}, nil
-	case RouteTikTokToSentrix:
+	case RouteTikTokToPROVIO:
 		return RouteSpec{
-			RoutePattern:       RouteTikTokToSentrix,
+			RoutePattern:       RouteTikTokToPROVIO,
 			SourceChannel:      "TIKTOK",
-			DestinationChannel: "SENTRIX",
+			DestinationChannel: "PROVIO",
 			Direction:          "INBOUND",
 			InboundChannel:     "TIKTOK",
 		}, nil
-	case RouteTokopediaToSentrix:
+	case RouteTokopediaToPROVIO:
 		return RouteSpec{
-			RoutePattern:       RouteTokopediaToSentrix,
+			RoutePattern:       RouteTokopediaToPROVIO,
 			SourceChannel:      "TOKOPEDIA",
-			DestinationChannel: "SENTRIX",
+			DestinationChannel: "PROVIO",
 			Direction:          "INBOUND",
 			InboundChannel:     "TOKOPEDIA",
 		}, nil
-	case RouteSentrixToShopee:
+	case RoutePROVIOToShopee:
 		return RouteSpec{
-			RoutePattern:       RouteSentrixToShopee,
-			SourceChannel:      "SENTRIX",
+			RoutePattern:       RoutePROVIOToShopee,
+			SourceChannel:      "PROVIO",
 			DestinationChannel: "SHOPEE",
 			Direction:          "OUTBOUND",
 			OutboundChannels:   []string{"SHOPEE"},
 		}, nil
-	case RouteSentrixToLoopa:
+	case RoutePROVIOToLoopa:
 		return RouteSpec{
-			RoutePattern:       RouteSentrixToLoopa,
-			SourceChannel:      "SENTRIX",
+			RoutePattern:       RoutePROVIOToLoopa,
+			SourceChannel:      "PROVIO",
 			DestinationChannel: "LOOPA",
 			Direction:          "OUTBOUND",
 			OutboundChannels:   []string{"LOOPA"},
 		}, nil
-	case RouteSentrixToTikTok:
+	case RoutePROVIOToTikTok:
 		return RouteSpec{
-			RoutePattern:       RouteSentrixToTikTok,
-			SourceChannel:      "SENTRIX",
+			RoutePattern:       RoutePROVIOToTikTok,
+			SourceChannel:      "PROVIO",
 			DestinationChannel: "TIKTOK",
 			Direction:          "OUTBOUND",
 			OutboundChannels:   []string{"TIKTOK"},
 		}, nil
-	case RouteSentrixToTokopedia:
+	case RoutePROVIOToTokopedia:
 		return RouteSpec{
-			RoutePattern:       RouteSentrixToTokopedia,
-			SourceChannel:      "SENTRIX",
+			RoutePattern:       RoutePROVIOToTokopedia,
+			SourceChannel:      "PROVIO",
 			DestinationChannel: "TOKOPEDIA",
 			Direction:          "OUTBOUND",
 			OutboundChannels:   []string{"TOKOPEDIA"},
@@ -228,51 +228,51 @@ func ParseProductRoute(route string) (RouteSpec, error) {
 
 func ParseInventoryRoute(route string) (RouteSpec, error) {
 	switch strings.ToUpper(strings.TrimSpace(route)) {
-	case RouteShopeeToSentrixToLoopa:
+	case RouteShopeeToPROVIOToLoopa:
 		return RouteSpec{
-			RoutePattern:       RouteShopeeToSentrixToLoopa,
+			RoutePattern:       RouteShopeeToPROVIOToLoopa,
 			SourceChannel:      "SHOPEE",
 			DestinationChannel: "LOOPA",
 			Direction:          "HUB_RELAY",
 			InboundChannel:     "SHOPEE",
 			OutboundChannels:   []string{"LOOPA"},
 		}, nil
-	case RouteSentrixToShopee:
+	case RoutePROVIOToShopee:
 		return RouteSpec{
-			RoutePattern:       RouteSentrixToShopee,
-			SourceChannel:      "SENTRIX",
+			RoutePattern:       RoutePROVIOToShopee,
+			SourceChannel:      "PROVIO",
 			DestinationChannel: "SHOPEE",
 			Direction:          "OUTBOUND",
 			OutboundChannels:   []string{"SHOPEE"},
 		}, nil
-	case RouteSentrixToLoopa:
+	case RoutePROVIOToLoopa:
 		return RouteSpec{
-			RoutePattern:       RouteSentrixToLoopa,
-			SourceChannel:      "SENTRIX",
+			RoutePattern:       RoutePROVIOToLoopa,
+			SourceChannel:      "PROVIO",
 			DestinationChannel: "LOOPA",
 			Direction:          "OUTBOUND",
 			OutboundChannels:   []string{"LOOPA"},
 		}, nil
-	case RouteSentrixToTikTok:
+	case RoutePROVIOToTikTok:
 		return RouteSpec{
-			RoutePattern:       RouteSentrixToTikTok,
-			SourceChannel:      "SENTRIX",
+			RoutePattern:       RoutePROVIOToTikTok,
+			SourceChannel:      "PROVIO",
 			DestinationChannel: "TIKTOK",
 			Direction:          "OUTBOUND",
 			OutboundChannels:   []string{"TIKTOK"},
 		}, nil
-	case RouteSentrixToTokopedia:
+	case RoutePROVIOToTokopedia:
 		return RouteSpec{
-			RoutePattern:       RouteSentrixToTokopedia,
-			SourceChannel:      "SENTRIX",
+			RoutePattern:       RoutePROVIOToTokopedia,
+			SourceChannel:      "PROVIO",
 			DestinationChannel: "TOKOPEDIA",
 			Direction:          "OUTBOUND",
 			OutboundChannels:   []string{"TOKOPEDIA"},
 		}, nil
-	case RouteSentrixToAllChannels, "SENTRIX_TO_ALL":
+	case RoutePROVIOToAllChannels, "PROVIO_TO_ALL":
 		return RouteSpec{
-			RoutePattern:       RouteSentrixToAllChannels,
-			SourceChannel:      "SENTRIX",
+			RoutePattern:       RoutePROVIOToAllChannels,
+			SourceChannel:      "PROVIO",
 			DestinationChannel: "ALL_CHANNELS",
 			Direction:          "OUTBOUND",
 			OutboundChannels:   []string{"SHOPEE", "LOOPA", "TIKTOK", "TOKOPEDIA"},
@@ -397,27 +397,27 @@ type StartProductSyncInput struct {
 }
 
 type InventorySyncRow struct {
-	VariantID         string         `json:"variant_id"`
-	ProductID         string         `json:"product_id"`
-	ParentSKU         string         `json:"parent_sku"`
-	MasterSKU         string         `json:"master_sku"`
-	ProductName       string         `json:"product_name"`
-	VariantName       string         `json:"variant_name"`
-	Category          string         `json:"category"`
-	WarehouseID       string         `json:"warehouse_id"`
-	WarehouseCode     string         `json:"warehouse_code"`
-	WarehouseName     string         `json:"warehouse_name"`
-	PhysicalStock     int            `json:"physical_stock"`
-	ReservedStock     int            `json:"reserved_stock"`
-	SafetyStock       int            `json:"safety_stock"`
-	AvailableStock    int            `json:"available_stock"`
+	VariantID            string         `json:"variant_id"`
+	ProductID            string         `json:"product_id"`
+	ParentSKU            string         `json:"parent_sku"`
+	MasterSKU            string         `json:"master_sku"`
+	ProductName          string         `json:"product_name"`
+	VariantName          string         `json:"variant_name"`
+	Category             string         `json:"category"`
+	WarehouseID          string         `json:"warehouse_id"`
+	WarehouseCode        string         `json:"warehouse_code"`
+	WarehouseName        string         `json:"warehouse_name"`
+	PhysicalStock        int            `json:"physical_stock"`
+	ReservedStock        int            `json:"reserved_stock"`
+	SafetyStock          int            `json:"safety_stock"`
+	AvailableStock       int            `json:"available_stock"`
 	ChannelAllocation    map[string]int `json:"channel_allocation"`
 	ChannelReported      map[string]int `json:"channel_reported"`
 	ShopeeWarehouseStock map[string]int `json:"shopee_warehouse_stock"`
 	LastSyncedStock      map[string]int `json:"last_synced_stock"`
-	MappedChannels    []string       `json:"mapped_channels"`
-	HasMismatch       bool           `json:"has_mismatch"`
-	LastSyncedAt      *time.Time     `json:"last_synced_at,omitempty"`
+	MappedChannels       []string       `json:"mapped_channels"`
+	HasMismatch          bool           `json:"has_mismatch"`
+	LastSyncedAt         *time.Time     `json:"last_synced_at,omitempty"`
 }
 
 type StartInventorySyncInput struct {
@@ -425,14 +425,14 @@ type StartInventorySyncInput struct {
 	StoreID        string
 	ActorUserID    string
 	ActorName      string
-	RoutePattern   string // SENTRIX_TO_SHOPEE | SENTRIX_TO_LOOPA | SENTRIX_TO_ALL_CHANNELS
+	RoutePattern   string // PROVIO_TO_SHOPEE | PROVIO_TO_LOOPA | PROVIO_TO_ALL_CHANNELS
 	Mode           string // FULL | SELECTIVE | SINGLE | BULK
 	VariantIDs     []string
 	SKUs           []string
 	WarehouseID    string
 	IdempotencyKey string
 	// TriggerType records what started the job: MANUAL (a user), EVENT (a stock
-	// change in SENTRIX), or SCHEDULED (the interval scheduler). Empty means MANUAL.
+	// change in PROVIO), or SCHEDULED (the interval scheduler). Empty means MANUAL.
 	TriggerType string
 }
 
@@ -502,7 +502,7 @@ type SyncConflictRow struct {
 	ProductName        string     `json:"product_name"`
 	ConflictType       string     `json:"conflict_type"`
 	FieldName          string     `json:"field_name"`
-	SentrixValue       any        `json:"sentrix_value"`
+	PROVIOValue        any        `json:"PROVIO_value"`
 	SourceValue        any        `json:"source_value"`
 	Status             string     `json:"status"`
 	ResolutionStrategy string     `json:"resolution_strategy,omitempty"`
@@ -515,7 +515,7 @@ type ResolveConflictInput struct {
 	SellerID    string
 	ConflictID  string
 	ActorUserID string
-	Strategy    string // KEEP_SENTRIX | USE_SOURCE | MANUAL_REVIEW
+	Strategy    string // KEEP_PROVIO | USE_SOURCE | MANUAL_REVIEW
 	Note        string
 }
 
@@ -567,28 +567,28 @@ type SyncJobDetail struct {
 }
 
 type SyncSettingRecord struct {
-	ID                     string    `json:"id"`
-	ChannelCode            string    `json:"channel_code"` // GLOBAL | SHOPEE | LOOPA
-	SyncMode               string    `json:"sync_mode"`    // AUTO | MANUAL | SCHEDULED
-	AutoSyncEnabled        bool      `json:"auto_sync_enabled"`
-	ScheduledCron          string    `json:"scheduled_cron"`
-	SyncIntervalMinutes    int       `json:"sync_interval_minutes"`
-	DefaultSourceOfTruth   string    `json:"default_source_of_truth"`
-	InventorySyncRule      string    `json:"inventory_sync_rule"`
-	ConflictResolutionRule string    `json:"conflict_resolution_rule"`
-	SyncSellingPrice       bool      `json:"sync_selling_price"`
-	MaxRetries             int       `json:"max_retries"`
-	BackoffBaseSeconds     int       `json:"backoff_base_seconds"`
-	RateLimitPerMinute     int       `json:"rate_limit_per_minute"`
+	ID                     string `json:"id"`
+	ChannelCode            string `json:"channel_code"` // GLOBAL | SHOPEE | LOOPA
+	SyncMode               string `json:"sync_mode"`    // AUTO | MANUAL | SCHEDULED
+	AutoSyncEnabled        bool   `json:"auto_sync_enabled"`
+	ScheduledCron          string `json:"scheduled_cron"`
+	SyncIntervalMinutes    int    `json:"sync_interval_minutes"`
+	DefaultSourceOfTruth   string `json:"default_source_of_truth"`
+	InventorySyncRule      string `json:"inventory_sync_rule"`
+	ConflictResolutionRule string `json:"conflict_resolution_rule"`
+	SyncSellingPrice       bool   `json:"sync_selling_price"`
+	MaxRetries             int    `json:"max_retries"`
+	BackoffBaseSeconds     int    `json:"backoff_base_seconds"`
+	RateLimitPerMinute     int    `json:"rate_limit_per_minute"`
 	// OrderPullIntervalSeconds controls how often new marketplace orders are pulled (0 = paused).
 	OrderPullIntervalSeconds int       `json:"order_pull_interval_seconds"`
-	UpdatedAt              time.Time `json:"updated_at"`
+	UpdatedAt                time.Time `json:"updated_at"`
 }
 
 type SyncFieldMappingRecord struct {
 	ID            string `json:"id"`
 	ChannelCode   string `json:"channel_code"`
-	SentrixField  string `json:"sentrix_field"`
+	PROVIOField   string `json:"PROVIO_field"`
 	ChannelField  string `json:"channel_field"`
 	SyncDirection string `json:"sync_direction"`
 	AuthorityRule string `json:"authority_rule"`

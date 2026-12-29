@@ -50,7 +50,7 @@ export function ProductSyncView() {
   const storeKey = `${STORE_KEY}:${me.merchant_id}`;
 
   // A. Source & Destination Selection
-  const [routePattern, setRoutePattern] = useState<ProductSyncRoutePattern>("SHOPEE_TO_SENTRIX_TO_LOOPA");
+  const [routePattern, setRoutePattern] = useState<ProductSyncRoutePattern>("SHOPEE_TO_PROVIO_TO_LOOPA");
 
   // 0. Store scope & cross-store Transfer/Copy mode:
   // - SINGLE: source & destination belong to the same Seller Store.
@@ -127,10 +127,10 @@ export function ProductSyncView() {
   function bridgeRouteFor(srcChannel?: string, dstChannel?: string): ProductSyncRoutePattern | null {
     const s = (srcChannel || "").toUpperCase();
     const d = (dstChannel || "").toUpperCase();
-    if (s === "SHOPEE" && d === "SHOPEE") return "SHOPEE_TO_SENTRIX_TO_SHOPEE";
-    if (s === "SHOPEE" && d === "LOOPA") return "SHOPEE_TO_SENTRIX_TO_LOOPA";
-    if (s === "LOOPA" && d === "SHOPEE") return "LOOPA_TO_SENTRIX_TO_SHOPEE";
-    if (s === "LOOPA" && d === "LOOPA") return "LOOPA_TO_SENTRIX_TO_LOOPA";
+    if (s === "SHOPEE" && d === "SHOPEE") return "SHOPEE_TO_PROVIO_TO_SHOPEE";
+    if (s === "SHOPEE" && d === "LOOPA") return "SHOPEE_TO_PROVIO_TO_LOOPA";
+    if (s === "LOOPA" && d === "SHOPEE") return "LOOPA_TO_PROVIO_TO_SHOPEE";
+    if (s === "LOOPA" && d === "LOOPA") return "LOOPA_TO_PROVIO_TO_LOOPA";
     return null;
   }
 
@@ -145,8 +145,8 @@ export function ProductSyncView() {
       if (src !== storeId) setStoreIdState(src);
       const other = dbStores.find((st) => st.id !== src)?.id || src;
       setDestStoreId((prev) => prev || other);
-      if (routePattern !== "SHOPEE_TO_SENTRIX_TO_SHOPEE" && routePattern !== "SHOPEE_TO_SENTRIX_TO_LOOPA" && routePattern !== "LOOPA_TO_SENTRIX_TO_SHOPEE" && routePattern !== "LOOPA_TO_SENTRIX_TO_LOOPA") {
-        setRoutePattern("SHOPEE_TO_SENTRIX_TO_SHOPEE");
+      if (routePattern !== "SHOPEE_TO_PROVIO_TO_SHOPEE" && routePattern !== "SHOPEE_TO_PROVIO_TO_LOOPA" && routePattern !== "LOOPA_TO_PROVIO_TO_SHOPEE" && routePattern !== "LOOPA_TO_PROVIO_TO_LOOPA") {
+        setRoutePattern("SHOPEE_TO_PROVIO_TO_SHOPEE");
       }
     }
   }
@@ -176,7 +176,7 @@ export function ProductSyncView() {
   const transferableChannel = (ch: string) => ch === "SHOPEE" || ch === "LOOPA";
   const accountsFor = (channel: string, targetStoreId: string) =>
     connectedAccounts.filter((a) => a.channel_code === channel && (!targetStoreId || a.seller_store_id === targetStoreId));
-  const sourceChannel = selectedRouteMeta.source !== "SENTRIX" ? selectedRouteMeta.source : "";
+  const sourceChannel = selectedRouteMeta.source !== "PROVIO" ? selectedRouteMeta.source : "";
   const destChannel =
     selectedRouteMeta.destination === "SHOPEE" || selectedRouteMeta.destination === "LOOPA"
       ? selectedRouteMeta.destination
@@ -532,16 +532,16 @@ export function ProductSyncView() {
                 {(liveJob.status === "PROCESSING" ||
                   liveJob.status === "PENDING" ||
                   liveJob.status === "PAUSED") && (
-                  <button
-                    type="button"
-                    disabled={controllingJob}
-                    onClick={() => void handleJobControl("CANCEL")}
-                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3 text-[12px] font-semibold text-[#B91C1C] hover:bg-[#FEE2E2]"
-                  >
-                    <XCircle className="h-3.5 w-3.5" />
-                    <span>Cancel</span>
-                  </button>
-                )}
+                    <button
+                      type="button"
+                      disabled={controllingJob}
+                      onClick={() => void handleJobControl("CANCEL")}
+                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3 text-[12px] font-semibold text-[#B91C1C] hover:bg-[#FEE2E2]"
+                    >
+                      <XCircle className="h-3.5 w-3.5" />
+                      <span>Cancel</span>
+                    </button>
+                  )}
               </div>
             )}
           </div>
@@ -772,7 +772,7 @@ export function ProductSyncView() {
               <div key={label} className="rounded-xl border border-[#E6ECF5] bg-[#F8FAFC] p-3">
                 <p className="text-[11px] font-bold tracking-wide text-[#64748B] uppercase">{label}</p>
                 {!channel ? (
-                  <p className="mt-1 text-[13px] font-semibold text-[#0F172A]">SENTRIX Master</p>
+                  <p className="mt-1 text-[13px] font-semibold text-[#0F172A]">PROVIO Master</p>
                 ) : options.length === 0 ? (
                   <p className="mt-1 flex items-center gap-1.5 text-[12.5px] font-semibold text-[#B45309]">
                     <AlertTriangle className="h-3.5 w-3.5" /> Belum ada akun {channel} di store ini
@@ -825,12 +825,12 @@ export function ProductSyncView() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-[14.5px] font-bold text-[#0F172A]">
-              1. Source & Destination Selection (Wajib via Sentrix Central Hub)
+              1. Source & Destination Selection (Wajib via PROVIO Central Hub)
             </h2>
             <p className="text-[12px] text-[#64748B]">{selectedRouteMeta.summary}</p>
           </div>
           <span className="rounded-lg bg-[#E6F2FF] px-3 py-1 font-mono text-[11.5px] font-bold text-[#007AFF]">
-            Source: {selectedRouteMeta.source} → Hub: SENTRIX → Destination: {selectedRouteMeta.destination}
+            Source: {selectedRouteMeta.source} → Hub: PROVIO → Destination: {selectedRouteMeta.destination}
           </span>
         </div>
 
@@ -1018,7 +1018,7 @@ export function ProductSyncView() {
               {productsQuery.isLoading ? (
                 <tr>
                   <td colSpan={8} className="px-4 py-10 text-center text-[#64748B]">
-                    Memuat katalog Master Product Sentrix...
+                    Memuat katalog Master Product PROVIO...
                   </td>
                 </tr>
               ) : pagedProducts.length === 0 ? (

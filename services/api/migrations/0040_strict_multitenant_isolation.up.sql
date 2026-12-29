@@ -48,8 +48,8 @@ BEGIN
             LIMIT 1;
 
             IF target_mid IS NULL THEN
-                IF lower(rec.email) = 'owner@sentrix.local' THEN
-                    tenant_name := 'Sentrix Local Sandbox';
+                IF lower(rec.email) = 'owner@PROVIO.local' THEN
+                    tenant_name := 'PROVIO Local Sandbox';
                 ELSE
                     tenant_name := trim(initcap(regexp_replace(split_part(rec.email, '@', 1), '[._+-]+', ' ', 'g')));
                     IF tenant_name = '' THEN

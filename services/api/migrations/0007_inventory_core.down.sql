@@ -1,5 +1,5 @@
 -- Membatalkan 0007. Ledger dihapus sebagai purge yang disengaja.
-SET LOCAL sentrix.allow_ledger_purge = 'on';
+SET LOCAL PROVIO.allow_ledger_purge = 'on';
 DELETE FROM inventory_snapshots WHERE source = 'LEDGER';
 ALTER TABLE inventory_snapshots DROP CONSTRAINT inventory_snapshots_source_check;
 ALTER TABLE inventory_snapshots ADD CONSTRAINT inventory_snapshots_source_check

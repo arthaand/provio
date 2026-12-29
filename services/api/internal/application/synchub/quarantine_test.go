@@ -17,7 +17,7 @@ func TestPermanentPushErrorsQuarantineTheSKU(t *testing.T) {
 	run := func(trigger string) JobItemUpdate {
 		t.Helper()
 		if _, err := svc.StartInventorySync(ctx, StartInventorySyncInput{
-			SellerID: "seller-1", RoutePattern: RouteSentrixToLoopa, Mode: "SINGLE", SKUs: []string{"TIE-BLACK-001"}, TriggerType: trigger,
+			SellerID: "seller-1", RoutePattern: RoutePROVIOToLoopa, Mode: "SINGLE", SKUs: []string{"TIE-BLACK-001"}, TriggerType: trigger,
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -28,7 +28,7 @@ func TestPermanentPushErrorsQuarantineTheSKU(t *testing.T) {
 	}
 
 	// 1. The channel rejects the SKU: quarantined, item failed (no retry).
-	loopa.failWith = "loopa sentrix-providers: product has been deleted"
+	loopa.failWith = "loopa PROVIO-providers: product has been deleted"
 	if upd := run("EVENT"); upd.Status != "FAILED" || upd.ErrorCode != "STOCK_PUSH_REJECTED" || !store.quarantined["var-1|LOOPA"] {
 		t.Fatalf("rejected push: %+v quarantined=%v", upd, store.quarantined)
 	}
@@ -46,7 +46,7 @@ func TestPermanentPushErrorsQuarantineTheSKU(t *testing.T) {
 	}
 
 	// 4. A transient error is retried, never quarantined.
-	loopa.failWith = "loopa sentrix-providers: gateway unreachable or upstream unavailable"
+	loopa.failWith = "loopa PROVIO-providers: gateway unreachable or upstream unavailable"
 	if upd := run("EVENT"); upd.Status != "PENDING" || upd.NextRetryAt == nil || store.quarantined["var-1|LOOPA"] {
 		t.Fatalf("transient error: %+v quarantined=%v", upd, store.quarantined)
 	}
@@ -57,7 +57,7 @@ func TestIsPermanentPushError(t *testing.T) {
 		"shopee error_busi (UNKNOWN): All the fields cannot be updated because the product 28979937959 status is abnormal": true,
 		"SKU SKU-X belum terpetakan ke akun SHOPEE yang aktif":                                                             true,
 		"shopee error_item_not_found: item not found":                                                                      true,
-		"loopa sentrix-providers: gateway unreachable or upstream unavailable: dial tcp [::1]:8078":                        false,
+		"loopa PROVIO-providers: gateway unreachable or upstream unavailable: dial tcp [::1]:8078":                         false,
 		"loopa: 404 page not found":           false,
 		"shopee error_system_busy: try later": false,
 	} {

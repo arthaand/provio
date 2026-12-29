@@ -1,10 +1,10 @@
 -- =============================================================================
 -- 0018_product_inventory_sync_hub.up.sql
--- SENTRIX Enterprise Product & Inventory Synchronization Hub
+-- PROVIO Enterprise Product & Inventory Synchronization Hub
 --
 -- Prinsip Utama:
---   1. Sentrix adalah Central Product Master, Central SKU Mapping, & Central Inventory.
---   2. Seluruh sinkronisasi lintas channel wajib melewati Sentrix (Shopee <-> Sentrix <-> Loopa).
+--   1. PROVIO adalah Central Product Master, Central SKU Mapping, & Central Inventory.
+--   2. Seluruh sinkronisasi lintas channel wajib melewati PROVIO (Shopee <-> PROVIO <-> Loopa).
 --   3. Primary key menggunakan UUID v7 (RFC 9562 time-ordered UUID).
 --   4. Satu Master SKU dapat dipetakan ke banyak External SKU lintas channel/store,
 --      dengan unique constraint mencegah duplikasi mapping.
@@ -32,7 +32,7 @@ $$;
 -- 1. Perkaya Master Products + Tabel product_images & product_attributes
 ALTER TABLE products
   ADD COLUMN IF NOT EXISTS description text,
-  ADD COLUMN IF NOT EXISTS sync_source_of_truth varchar(30) NOT NULL DEFAULT 'SENTRIX';
+  ADD COLUMN IF NOT EXISTS sync_source_of_truth varchar(30) NOT NULL DEFAULT 'PROVIO';
 
 CREATE TABLE IF NOT EXISTS product_images (
     id          uuid PRIMARY KEY DEFAULT uuid_generate_v7(),
@@ -291,7 +291,7 @@ SELECT
         END
     ),
     COALESCE(cis.channel_reported_qty, 0),
-    cis.sentrix_pushed_qty,
+    cis.PROVIO_pushed_qty,
     pv.weight_grams,
     pv.image_url,
     pv.status
@@ -334,11 +334,11 @@ ALTER TABLE sync_jobs DROP CONSTRAINT IF EXISTS sync_jobs_status_check;
 ALTER TABLE sync_jobs DROP CONSTRAINT IF EXISTS sync_jobs_direction_check;
 
 ALTER TABLE sync_jobs
-  ADD COLUMN IF NOT EXISTS source_channel       varchar(50)  NOT NULL DEFAULT 'SENTRIX',
+  ADD COLUMN IF NOT EXISTS source_channel       varchar(50)  NOT NULL DEFAULT 'PROVIO',
   ADD COLUMN IF NOT EXISTS destination_channel  varchar(50)  NOT NULL DEFAULT 'SHOPEE',
   ADD COLUMN IF NOT EXISTS source_account_id    uuid,
   ADD COLUMN IF NOT EXISTS dest_account_id      uuid,
-  ADD COLUMN IF NOT EXISTS route_pattern        varchar(80)  NOT NULL DEFAULT 'SENTRIX_TO_SHOPEE',
+  ADD COLUMN IF NOT EXISTS route_pattern        varchar(80)  NOT NULL DEFAULT 'PROVIO_TO_SHOPEE',
   ADD COLUMN IF NOT EXISTS sync_scope           varchar(30)  NOT NULL DEFAULT 'FULL',
   ADD COLUMN IF NOT EXISTS selected_fields      jsonb        NOT NULL DEFAULT '[]'::jsonb,
   ADD COLUMN IF NOT EXISTS total_items          integer      NOT NULL DEFAULT 0 CHECK (total_items >= 0),
@@ -397,10 +397,10 @@ ALTER TABLE sync_conflicts
   ADD COLUMN IF NOT EXISTS external_sku         varchar(120),
   ADD COLUMN IF NOT EXISTS product_name         varchar(300),
   ADD COLUMN IF NOT EXISTS field_name           varchar(80),
-  ADD COLUMN IF NOT EXISTS sentrix_value        jsonb        NOT NULL DEFAULT 'null'::jsonb,
+  ADD COLUMN IF NOT EXISTS PROVIO_value        jsonb        NOT NULL DEFAULT 'null'::jsonb,
   ADD COLUMN IF NOT EXISTS source_value         jsonb        NOT NULL DEFAULT 'null'::jsonb,
   ADD COLUMN IF NOT EXISTS resolution_strategy  varchar(30)
-      CHECK (resolution_strategy IS NULL OR resolution_strategy IN ('KEEP_SENTRIX', 'USE_SOURCE', 'MANUAL_REVIEW')),
+      CHECK (resolution_strategy IS NULL OR resolution_strategy IN ('KEEP_PROVIO', 'USE_SOURCE', 'MANUAL_REVIEW')),
   ADD COLUMN IF NOT EXISTS resolution_note      text;
 
 ALTER TABLE sync_conflicts
@@ -419,16 +419,16 @@ CREATE TABLE IF NOT EXISTS sync_field_mappings (
     id              uuid PRIMARY KEY DEFAULT uuid_generate_v7(),
     merchant_id     uuid         NOT NULL REFERENCES merchants (id) ON DELETE CASCADE,
     channel_code    varchar(50)  NOT NULL,
-    sentrix_field   varchar(80)  NOT NULL,
+    PROVIO_field   varchar(80)  NOT NULL,
     channel_field   varchar(120) NOT NULL,
     sync_direction  varchar(25)  NOT NULL DEFAULT 'BIDIRECTIONAL'
                     CHECK (sync_direction IN ('INBOUND', 'OUTBOUND', 'BIDIRECTIONAL')),
-    authority_rule  varchar(30)  NOT NULL DEFAULT 'SENTRIX_MASTER'
-                    CHECK (authority_rule IN ('SENTRIX_MASTER', 'SOURCE_CHANNEL', 'MANUAL_REVIEW')),
+    authority_rule  varchar(30)  NOT NULL DEFAULT 'PROVIO_MASTER'
+                    CHECK (authority_rule IN ('PROVIO_MASTER', 'SOURCE_CHANNEL', 'MANUAL_REVIEW')),
     enabled         boolean      NOT NULL DEFAULT true,
     created_at      timestamptz  NOT NULL DEFAULT now(),
     updated_at      timestamptz  NOT NULL DEFAULT now(),
-    CONSTRAINT sync_field_mappings_uq UNIQUE (merchant_id, channel_code, sentrix_field)
+    CONSTRAINT sync_field_mappings_uq UNIQUE (merchant_id, channel_code, PROVIO_field)
 );
 
 CREATE TABLE IF NOT EXISTS sync_settings (
@@ -440,12 +440,12 @@ CREATE TABLE IF NOT EXISTS sync_settings (
     auto_sync_enabled         boolean      NOT NULL DEFAULT false,
     scheduled_cron            varchar(80)  NOT NULL DEFAULT '*/15 * * * *',
     sync_interval_minutes     integer      NOT NULL DEFAULT 15 CHECK (sync_interval_minutes >= 1),
-    default_source_of_truth   varchar(30)  NOT NULL DEFAULT 'SENTRIX'
-                              CHECK (default_source_of_truth IN ('SENTRIX', 'SHOPEE', 'LOOPA')),
-    inventory_sync_rule       varchar(40)  NOT NULL DEFAULT 'WAREHOUSE_TO_SENTRIX_TO_CHANNEL'
-                              CHECK (inventory_sync_rule IN ('WAREHOUSE_TO_SENTRIX_TO_CHANNEL', 'RECONCILE_BEFORE_PUSH')),
-    conflict_resolution_rule  varchar(30)  NOT NULL DEFAULT 'KEEP_SENTRIX'
-                              CHECK (conflict_resolution_rule IN ('KEEP_SENTRIX', 'USE_SOURCE', 'MANUAL_REVIEW')),
+    default_source_of_truth   varchar(30)  NOT NULL DEFAULT 'PROVIO'
+                              CHECK (default_source_of_truth IN ('PROVIO', 'SHOPEE', 'LOOPA')),
+    inventory_sync_rule       varchar(40)  NOT NULL DEFAULT 'WAREHOUSE_TO_PROVIO_TO_CHANNEL'
+                              CHECK (inventory_sync_rule IN ('WAREHOUSE_TO_PROVIO_TO_CHANNEL', 'RECONCILE_BEFORE_PUSH')),
+    conflict_resolution_rule  varchar(30)  NOT NULL DEFAULT 'KEEP_PROVIO'
+                              CHECK (conflict_resolution_rule IN ('KEEP_PROVIO', 'USE_SOURCE', 'MANUAL_REVIEW')),
     sync_selling_price        boolean      NOT NULL DEFAULT false,
     max_retries               integer      NOT NULL DEFAULT 5 CHECK (max_retries BETWEEN 1 AND 12),
     backoff_base_seconds      integer      NOT NULL DEFAULT 5 CHECK (backoff_base_seconds BETWEEN 1 AND 300),

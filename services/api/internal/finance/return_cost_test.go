@@ -8,16 +8,16 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"sentrix/api/internal/infrastructure/persistence/postgres"
-	"sentrix/api/internal/insight"
+	"PROVIO/api/internal/infrastructure/persistence/postgres"
+	"PROVIO/api/internal/insight"
 )
 
 // Goods received back in sellable condition are no longer a cost of their order, in
 // Finance, in the per-order profit and in Insight alike. Damaged ones still are.
 func TestReceivedReturnLowersCostOnPostgres(t *testing.T) {
-	dsn := os.Getenv("SENTRIX_TEST_DATABASE_URL")
+	dsn := os.Getenv("PROVIO_TEST_DATABASE_URL")
 	if dsn == "" {
-		t.Skip("SENTRIX_TEST_DATABASE_URL not set; skipping PostgreSQL integration test")
+		t.Skip("PROVIO_TEST_DATABASE_URL not set; skipping PostgreSQL integration test")
 	}
 	ctx := context.Background()
 	pool, err := pgxpool.New(ctx, dsn)

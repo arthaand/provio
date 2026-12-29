@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"sentrix/api/internal/application/apperr"
-	"sentrix/api/internal/finance"
-	"sentrix/api/internal/insight"
+	"PROVIO/api/internal/application/apperr"
+	"PROVIO/api/internal/finance"
+	"PROVIO/api/internal/insight"
 )
 
 func at(s string) time.Time {

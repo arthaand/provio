@@ -32,26 +32,26 @@ func TestUUIDv7AndAvailableStockFormula(t *testing.T) {
 
 func TestCentralHubRouteValidation(t *testing.T) {
 	validProductRoutes := []string{
-		RouteShopeeToSentrixToLoopa,
-		RouteLoopaToSentrixToShopee,
-		RouteShopeeToSentrix,
-		RouteLoopaToSentrix,
-		RouteSentrixToShopee,
-		RouteSentrixToLoopa,
+		RouteShopeeToPROVIOToLoopa,
+		RouteLoopaToPROVIOToShopee,
+		RouteShopeeToPROVIO,
+		RouteLoopaToPROVIO,
+		RoutePROVIOToShopee,
+		RoutePROVIOToLoopa,
 	}
 	for _, r := range validProductRoutes {
 		spec, err := ParseProductRoute(r)
 		if err != nil {
 			t.Fatalf("ParseProductRoute(%q) unexpected error: %v", r, err)
 		}
-		if spec.RoutePattern == RouteShopeeToSentrixToLoopa {
+		if spec.RoutePattern == RouteShopeeToPROVIOToLoopa {
 			if spec.InboundChannel != "SHOPEE" || len(spec.OutboundChannels) != 1 || spec.OutboundChannels[0] != "LOOPA" {
-				t.Fatalf("bridge route must pass through Sentrix hub: %+v", spec)
+				t.Fatalf("bridge route must pass through PROVIO hub: %+v", spec)
 			}
 		}
 	}
 
-	// Direct channel-to-channel bypassing Sentrix must be rejected!
+	// Direct channel-to-channel bypassing PROVIO must be rejected!
 	if _, err := ParseProductRoute("SHOPEE_DIRECT_LOOPA"); !errors.Is(err, ErrInvalidRoute) {
 		t.Fatalf("expected ErrInvalidRoute for direct channel bypass, got %v", err)
 	}
@@ -127,7 +127,7 @@ func (f *fakeSyncStore) EnqueueInventorySyncJob(_ context.Context, in StartInven
 		ID:                 id,
 		JobType:            "INVENTORY_SYNC",
 		RoutePattern:       in.RoutePattern,
-		SourceChannel:      "SENTRIX",
+		SourceChannel:      "PROVIO",
 		DestinationChannel: "LOOPA",
 		TotalItems:         1,
 		Status:             "PENDING",
@@ -286,7 +286,7 @@ func (f *fakeSyncStore) LoadOutboundProductPayload(_ context.Context, _, product
 		}},
 	}, "loopa-acc-1", nil
 }
-func (f *fakeSyncStore) ApplyInboundToSentrixMaster(context.Context, string, string, string, AccountScope, []string, string) (map[string]any, map[string]any, bool, error) {
+func (f *fakeSyncStore) ApplyInboundToPROVIOMaster(context.Context, string, string, string, AccountScope, []string, string) (map[string]any, map[string]any, bool, error) {
 	return map[string]any{"name": "Silk Tie Black"}, map[string]any{"name": "Silk Tie Black"}, false, nil
 }
 func (f *fakeSyncStore) RecordOutboundProductSuccess(context.Context, string, string, string, OutboundProductPayload, OutboundProductResult) error {
@@ -326,7 +326,7 @@ func (f *fakeSyncStore) FinalizeJob(_ context.Context, _, jobID string) error {
 	return nil
 }
 func (f *fakeSyncStore) GetChannelSetting(context.Context, string, string) (SyncSettingRecord, error) {
-	return SyncSettingRecord{MaxRetries: 3, BackoffBaseSeconds: 1, RateLimitPerMinute: 600, ConflictResolutionRule: "KEEP_SENTRIX"}, nil
+	return SyncSettingRecord{MaxRetries: 3, BackoffBaseSeconds: 1, RateLimitPerMinute: 600, ConflictResolutionRule: "KEEP_PROVIO"}, nil
 }
 func (f *fakeSyncStore) ListConnectedChannelAccountIDs(context.Context, string, string, AccountScope) ([]string, error) {
 	return []string{"acc-1"}, nil
@@ -375,10 +375,10 @@ func TestAsyncWorkerBridgeSyncAndRetryDLQ(t *testing.T) {
 	loopaAd := &mockAdapter{code: "LOOPA"}
 	svc := NewService(store, []ChannelAdapter{shopeeAd, loopaAd}, nil)
 
-	// 1. Enqueue Shopee -> Sentrix -> Loopa bridge job (must NOT call adapter synchronously!)
+	// 1. Enqueue Shopee -> PROVIO -> Loopa bridge job (must NOT call adapter synchronously!)
 	job, err := svc.StartProductSync(context.Background(), StartProductSyncInput{
 		SellerID:     "seller-1",
-		RoutePattern: RouteShopeeToSentrixToLoopa,
+		RoutePattern: RouteShopeeToPROVIOToLoopa,
 		Scope:        "FULL",
 	})
 	if err != nil {
@@ -388,7 +388,7 @@ func TestAsyncWorkerBridgeSyncAndRetryDLQ(t *testing.T) {
 		t.Fatalf("StartProductSync must enqueue asynchronously without calling marketplace adapter in HTTP turn")
 	}
 
-	// 2. Run background worker step -> executes Shopee staging -> Sentrix Master -> Loopa outbound
+	// 2. Run background worker step -> executes Shopee staging -> PROVIO Master -> Loopa outbound
 	if !svc.processOneJob(context.Background(), 1) {
 		t.Fatalf("expected worker to claim and process bridge job")
 	}
@@ -411,14 +411,14 @@ func TestAsyncWorkerBridgeSyncAndRetryDLQ(t *testing.T) {
 		ConflictID: "conf-inv",
 		Strategy:   "USE_SOURCE",
 	}); !errors.Is(err, ErrInventoryAuthority) {
-		t.Fatalf("expected ErrInventoryAuthority when attempting to overwrite Sentrix master stock from channel, got %v", err)
+		t.Fatalf("expected ErrInventoryAuthority when attempting to overwrite PROVIO master stock from channel, got %v", err)
 	}
 
 	// 4. Verify Exponential Backoff scheduling on transient failure
 	loopaAd.failNext = true
 	invJob, err := svc.StartInventorySync(context.Background(), StartInventorySyncInput{
 		SellerID:     "seller-1",
-		RoutePattern: RouteSentrixToLoopa,
+		RoutePattern: RoutePROVIOToLoopa,
 		Mode:         "SINGLE",
 		SKUs:         []string{"TIE-BLACK-001"},
 	})

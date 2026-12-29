@@ -9,7 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"sentrix/api/internal/domain/settlement"
+	"PROVIO/api/internal/domain/settlement"
 )
 
 // Product history for Profit Optimization: per day the selling price, the ROAS of the

@@ -7,7 +7,7 @@ import (
 	"errors"
 	"time"
 
-	"sentrix/api/internal/domain/identity"
+	"PROVIO/api/internal/domain/identity"
 )
 
 const (
@@ -45,7 +45,7 @@ type Membership struct {
 	StoreAccessScope  string
 	AllowedStores     []string // store codes + UUIDs for backend CanAccessStore
 	AllowedStoreCodes []string // human-readable store codes for /api/v1/me
-	AllowedModules    []string // SENTRIX, PROCURE, INSIGHT
+	AllowedModules    []string // PROVIO, PROCURE, INSIGHT
 }
 
 type Session struct {

@@ -16,10 +16,11 @@ import (
 	"sync"
 	"time"
 
+	"PROVIO/api/internal/domain/settlement"
+	"PROVIO/api/internal/insight"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"sentrix/api/internal/domain/settlement"
-	"sentrix/api/internal/insight"
 )
 
 //go:embed schema.sql
@@ -239,6 +240,7 @@ type SettlementRow struct {
 	Channel            string   `json:"channel"`
 	ShopName           string   `json:"shop_name"`
 	ProductNames       []string `json:"product_names"`
+	TotalQty           int      `json:"total_qty"`
 	ProfitContribution float64  `json:"profit_contribution"`
 	NetSales           float64  `json:"net_sales"`
 	COGS               float64  `json:"cogs"`
@@ -278,6 +280,7 @@ type SettlementRow struct {
 type SettlementPage struct {
 	Items                    []SettlementRow `json:"items"`
 	Total                    int             `json:"total"`
+	TotalQty                 int             `json:"total_qty"`
 	AvailableMonths          []string        `json:"available_months"`
 	ConfirmedCount           int             `json:"confirmed_count"`
 	EstimatedCount           int             `json:"estimated_count"`
@@ -1297,6 +1300,11 @@ func (m *Module) listSettlements(
 	err := m.pool.QueryRow(ctx, `
 		SELECT
 			COUNT(*)::int,
+			COALESCE(SUM((
+				SELECT COALESCE(SUM(`+settlement.KeptUnitsSQL+`), 0)
+				FROM commerce.order_items oi
+				WHERE oi.merchant_id = o.merchant_id AND oi.order_id = o.id
+			)), 0)::int,
 			COUNT(*) FILTER (WHERE COALESCE(mfd.verification_status, 'ESTIMATED') = 'CONFIRMED' AND mfd.escrow_amount IS NOT NULL)::int,
 			COUNT(*) FILTER (WHERE COALESCE(mfd.verification_status, 'ESTIMATED') <> 'CONFIRMED' OR mfd.escrow_amount IS NULL)::int,
 			COALESCE(SUM(o.buyer_paid_amount), 0)::float8,
@@ -1317,6 +1325,7 @@ func (m *Module) listSettlements(
 		sc.MerchantID, fromWIB, toExclWIB, filterStores, storeUUIDs, ver, q, feeFilter,
 	).Scan(
 		&out.Total,
+		&out.TotalQty,
 		&out.ConfirmedCount,
 		&out.EstimatedCount,
 		&out.TotalBuyerPaid,
@@ -1366,6 +1375,7 @@ func (m *Module) listSettlements(
 			COALESCE(order_profit.item_discount, 0)::float8,
 			COALESCE(order_profit.cogs, 0)::float8,
 			COALESCE(order_profit.missing_hpp, false),
+			COALESCE(order_profit.total_qty, 0)::int,
 			COALESCE(mfd.processing_fee, 0)::float8,
 			COALESCE(mfd.tax_withheld, 0)::float8,
 			COALESCE(mfd.affiliate_fee, 0)::float8,
@@ -1381,7 +1391,8 @@ func (m *Module) listSettlements(
 				COALESCE(SUM(oi.quantity * COALESCE(NULLIF(oi.original_price, 0), oi.deal_price, 0)), 0)::float8 AS gross_sales,
 				COALESCE(SUM(COALESCE(oi.seller_discount, 0)), 0)::float8 AS item_discount,
 				COALESCE(SUM(`+settlement.KeptUnitsSQL+` * unit_hpp.cost), 0)::float8 AS cogs,
-				BOOL_OR(unit_hpp.cost = 0) AS missing_hpp
+				BOOL_OR(unit_hpp.cost = 0) AS missing_hpp,
+				COALESCE(SUM(`+settlement.KeptUnitsSQL+`), 0)::int AS total_qty
 			FROM commerce.order_items oi`+unitCostJoinsSQL+`
 			WHERE oi.merchant_id = $1 AND oi.order_id = o.id
 		) order_profit ON true
@@ -1408,7 +1419,7 @@ func (m *Module) listSettlements(
 			&r.Channel, &r.ShopName, &r.ProductNames, &r.OrderStatus, &r.VerificationStatus,
 			&r.BuyerPaidAmount, &r.CommissionFee, &r.ServiceFee, &r.TransactionFee,
 			&r.ShippingFee, &r.ShippingRebate, &r.ReturnShippingFee, &r.OtherCharges, &r.SellerDiscount, &r.RefundAmount,
-			&r.EscrowAmount, &r.grossSales, &r.itemDiscount, &r.cogs, &r.MissingHPP,
+			&r.EscrowAmount, &r.grossSales, &r.itemDiscount, &r.cogs, &r.MissingHPP, &r.TotalQty,
 			&r.ProcessingFee, &r.TaxWithheld, &r.AffiliateFee, &r.ShippingProgramFee, &r.SellerVoucher,
 		); err != nil {
 			return out, err

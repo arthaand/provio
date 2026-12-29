@@ -474,28 +474,28 @@ func (a *ProvioProcureAdapter) LoadMerchantBundle(ctx context.Context, merchantI
 // 3. provio-sentric-adapter (Inventory Availability, Velocity & Coverage)
 // ============================================================================
 
-type ProvioSentrixAdapter struct {
+type ProvioPROVIOAdapter struct {
 	pool *pgxpool.Pool
 }
 
-func NewProvioSentrixAdapter(pool *pgxpool.Pool) *ProvioSentrixAdapter {
-	return &ProvioSentrixAdapter{pool: pool}
+func NewProvioPROVIOAdapter(pool *pgxpool.Pool) *ProvioPROVIOAdapter {
+	return &ProvioPROVIOAdapter{pool: pool}
 }
 
-type sentrixBulkBundle struct {
+type PROVIOBulkBundle struct {
 	SnapshotID string
-	ByVariant  map[string]SentrixInventoryIntel // key: variantID
-	ByProduct  map[string]SentrixInventoryIntel // key: productID (aggregated across active variants)
+	ByVariant  map[string]PROVIOInventoryIntel // key: variantID
+	ByProduct  map[string]PROVIOInventoryIntel // key: productID (aggregated across active variants)
 }
 
-func (a *ProvioSentrixAdapter) LoadMerchantBundle(ctx context.Context, merchantID, analysisPeriod string, periodDays, maxStaleHours int) (sentrixBulkBundle, error) {
+func (a *ProvioPROVIOAdapter) LoadMerchantBundle(ctx context.Context, merchantID, analysisPeriod string, periodDays, maxStaleHours int) (PROVIOBulkBundle, error) {
 	if periodDays <= 0 {
 		periodDays = 30
 	}
-	out := sentrixBulkBundle{
+	out := PROVIOBulkBundle{
 		SnapshotID: fmt.Sprintf("SNX-INV-%s", time.Now().UTC().Format("20060102-15")),
-		ByVariant:  map[string]SentrixInventoryIntel{},
-		ByProduct:  map[string]SentrixInventoryIntel{},
+		ByVariant:  map[string]PROVIOInventoryIntel{},
+		ByProduct:  map[string]PROVIOInventoryIntel{},
 	}
 
 	err := withAdapterRetry(ctx, func(qCtx context.Context) error {
@@ -549,13 +549,13 @@ func (a *ProvioSentrixAdapter) LoadMerchantBundle(ctx context.Context, merchantI
 			LEFT JOIN mv ON mv.variant_id = pv.id
 			WHERE pv.merchant_id = $1`, merchantID, periodDays)
 		if err != nil {
-			return fmt.Errorf("query sentrix inventory bundle: %w", err)
+			return fmt.Errorf("query PROVIO inventory bundle: %w", err)
 		}
 		defer rows.Close()
 
-		byProdVariants := map[string][]SentrixInventoryIntel{}
+		byProdVariants := map[string][]PROVIOInventoryIntel{}
 		for rows.Next() {
-			var inv SentrixInventoryIntel
+			var inv PROVIOInventoryIntel
 			var varPrice float64
 			var upd time.Time
 			if err := rows.Scan(
@@ -569,9 +569,9 @@ func (a *ProvioSentrixAdapter) LoadMerchantBundle(ctx context.Context, merchantI
 			ts := upd
 			finalizeInventoryMetrics(&inv, 0, periodDays)
 			inv.Meta = SourceMetadata{
-				SourceModule:    SourceSentrix,
+				SourceModule:    SourcePROVIO,
 				SnapshotID:      out.SnapshotID,
-				DataVersion:     "sentrix.v2",
+				DataVersion:     "PROVIO.v2",
 				AnalysisPeriod:  analysisPeriod,
 				Available:       inv.WarehouseCount > 0,
 				Freshness:       freshnessFromTime(&ts, maxStaleHours*7),
@@ -628,7 +628,7 @@ func (a *ProvioSentrixAdapter) LoadMerchantBundle(ctx context.Context, merchantI
 	return out, err
 }
 
-func finalizeInventoryMetrics(inv *SentrixInventoryIntel, insightUnitsSold, periodDays int) {
+func finalizeInventoryMetrics(inv *PROVIOInventoryIntel, insightUnitsSold, periodDays int) {
 	if periodDays <= 0 {
 		periodDays = 30
 	}

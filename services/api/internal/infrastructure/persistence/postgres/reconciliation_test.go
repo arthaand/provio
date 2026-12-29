@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	reconapp "sentrix/api/internal/application/reconciliation"
-	recon "sentrix/api/internal/domain/reconciliation"
-	"sentrix/api/internal/ports/repositories"
+	reconapp "PROVIO/api/internal/application/reconciliation"
+	recon "PROVIO/api/internal/domain/reconciliation"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 func seedUser(t *testing.T, e *syncEnv) string {

@@ -15,9 +15,9 @@ import (
 // the variant cost price becomes a product cost, an upload overrides it, and an
 // incremental run only reloads changed orders.
 func TestBatchLoadsWarehouseFromUnifiedOrders(t *testing.T) {
-	dsn := os.Getenv("SENTRIX_TEST_DATABASE_URL")
+	dsn := os.Getenv("PROVIO_TEST_DATABASE_URL")
 	if dsn == "" {
-		t.Skip("SENTRIX_TEST_DATABASE_URL not set; skipping PostgreSQL integration test")
+		t.Skip("PROVIO_TEST_DATABASE_URL not set; skipping PostgreSQL integration test")
 	}
 	ctx := context.Background()
 	pool, err := pgxpool.New(ctx, dsn)
@@ -162,17 +162,17 @@ func TestBatchLoadsWarehouseFromUnifiedOrders(t *testing.T) {
 
 	// Variant cost prices became product costs.
 	var cogs float64
-	if err := pool.QueryRow(ctx, `SELECT cogs::float8 FROM insight.product_cost WHERE merchant_id = $1 AND source = 'SENTRIX' AND variation_sku = 'DSA-01'`, merchantID).Scan(&cogs); err != nil || cogs != 12500 {
-		t.Fatalf("SENTRIX cost of DSA-01 = %v, %v", cogs, err)
+	if err := pool.QueryRow(ctx, `SELECT cogs::float8 FROM insight.product_cost WHERE merchant_id = $1 AND source = 'PROVIO' AND variation_sku = 'DSA-01'`, merchantID).Scan(&cogs); err != nil || cogs != 12500 {
+		t.Fatalf("PROVIO cost of DSA-01 = %v, %v", cogs, err)
 	}
-	// A leftover row of the removed Product Upload is dropped; the SENTRIX HPP stays.
+	// A leftover row of the removed Product Upload is dropped; the PROVIO HPP stays.
 	exec(`INSERT INTO insight.product_cost (merchant_id, name, variation_sku, cogs, source) VALUES ($1, 'Dasi A', 'DSA-01', 15000, 'UPLOAD')`, merchantID)
 	if _, err := m.RunBatch(ctx, merchantID, BatchIncremental, "MANUAL"); err != nil {
 		t.Fatal(err)
 	}
 	var n int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM insight.product_cost WHERE merchant_id = $1 AND variation_sku = 'DSA-01' AND source = 'SENTRIX' AND cogs = 12500`, merchantID).Scan(&n); err != nil || n != 1 {
-		t.Fatalf("DSA-01 SENTRIX cost rows = %d, %v (want 1)", n, err)
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM insight.product_cost WHERE merchant_id = $1 AND variation_sku = 'DSA-01' AND source = 'PROVIO' AND cogs = 12500`, merchantID).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("DSA-01 PROVIO cost rows = %d, %v (want 1)", n, err)
 	}
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM insight.product_cost WHERE merchant_id = $1 AND source = 'UPLOAD'`, merchantID).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("UPLOAD cost rows = %d, %v (want 0)", n, err)

@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"strings"
 
-	"sentrix/api/internal/application/synchub"
-	"sentrix/api/internal/finance"
+	"PROVIO/api/internal/application/synchub"
+	"PROVIO/api/internal/finance"
 )
 
 // Price updates from the Profit Calculator: the listings of a SKU on the marketplaces,

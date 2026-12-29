@@ -1,26 +1,26 @@
 export type ProductSyncRoutePattern =
-  | "SHOPEE_TO_SENTRIX_TO_LOOPA"
-  | "SHOPEE_TO_SENTRIX_TO_SHOPEE"
-  | "LOOPA_TO_SENTRIX_TO_SHOPEE"
-  | "LOOPA_TO_SENTRIX_TO_LOOPA"
-  | "SHOPEE_TO_SENTRIX_TO_TIKTOK"
-  | "SHOPEE_TO_SENTRIX_TO_TOKOPEDIA"
-  | "SHOPEE_TO_SENTRIX"
-  | "LOOPA_TO_SENTRIX"
-  | "TIKTOK_TO_SENTRIX"
-  | "TOKOPEDIA_TO_SENTRIX"
-  | "SENTRIX_TO_SHOPEE"
-  | "SENTRIX_TO_LOOPA"
-  | "SENTRIX_TO_TIKTOK"
-  | "SENTRIX_TO_TOKOPEDIA";
+  | "SHOPEE_TO_PROVIO_TO_LOOPA"
+  | "SHOPEE_TO_PROVIO_TO_SHOPEE"
+  | "LOOPA_TO_PROVIO_TO_SHOPEE"
+  | "LOOPA_TO_PROVIO_TO_LOOPA"
+  | "SHOPEE_TO_PROVIO_TO_TIKTOK"
+  | "SHOPEE_TO_PROVIO_TO_TOKOPEDIA"
+  | "SHOPEE_TO_PROVIO"
+  | "LOOPA_TO_PROVIO"
+  | "TIKTOK_TO_PROVIO"
+  | "TOKOPEDIA_TO_PROVIO"
+  | "PROVIO_TO_SHOPEE"
+  | "PROVIO_TO_LOOPA"
+  | "PROVIO_TO_TIKTOK"
+  | "PROVIO_TO_TOKOPEDIA";
 
 export type InventorySyncRoutePattern =
-  | "SHOPEE_TO_SENTRIX_TO_LOOPA"
-  | "SENTRIX_TO_SHOPEE"
-  | "SENTRIX_TO_LOOPA"
-  | "SENTRIX_TO_TIKTOK"
-  | "SENTRIX_TO_TOKOPEDIA"
-  | "SENTRIX_TO_ALL_CHANNELS";
+  | "SHOPEE_TO_PROVIO_TO_LOOPA"
+  | "PROVIO_TO_SHOPEE"
+  | "PROVIO_TO_LOOPA"
+  | "PROVIO_TO_TIKTOK"
+  | "PROVIO_TO_TOKOPEDIA"
+  | "PROVIO_TO_ALL_CHANNELS";
 
 export const PRODUCT_SYNC_ROUTES: Array<{
   value: ProductSyncRoutePattern;
@@ -30,119 +30,119 @@ export const PRODUCT_SYNC_ROUTES: Array<{
   destination: string;
   summary: string;
 }> = [
-  {
-    value: "SHOPEE_TO_SENTRIX_TO_LOOPA",
-    label: "Shopee → Sentrix → Loopa",
-    source: "SHOPEE",
-    via: "SENTRIX",
-    destination: "LOOPA",
-    summary: "Tarik katalog Shopee ke Master Sentrix, validasi SKU/atribut, lalu publikasikan ke Loopa.",
-  },
-  {
-    value: "SHOPEE_TO_SENTRIX_TO_SHOPEE",
-    label: "Shopee → Sentrix → Shopee",
-    source: "SHOPEE",
-    via: "SENTRIX",
-    destination: "SHOPEE",
-    summary: "Transfer / copy atau sinkronkan produk antar toko Shopee (mis. Minio → Diamonic Mall) via Sentrix.",
-  },
-  {
-    value: "LOOPA_TO_SENTRIX_TO_SHOPEE",
-    label: "Loopa → Sentrix → Shopee",
-    source: "LOOPA",
-    via: "SENTRIX",
-    destination: "SHOPEE",
-    summary: "Tarik katalog Loopa (catalog-service) ke Master Sentrix, lalu publikasikan ke Shopee.",
-  },
-  {
-    value: "LOOPA_TO_SENTRIX_TO_LOOPA",
-    label: "Loopa → Sentrix → Loopa",
-    source: "LOOPA",
-    via: "SENTRIX",
-    destination: "LOOPA",
-    summary: "Transfer / copy atau sinkronkan produk antar toko Loopa melalui Master Sentrix.",
-  },
-  {
-    value: "SHOPEE_TO_SENTRIX_TO_TIKTOK",
-    label: "Shopee → Sentrix → TikTok Shop",
-    source: "SHOPEE",
-    via: "SENTRIX",
-    destination: "TIKTOK",
-    summary: "Tarik katalog Shopee ke Master Sentrix, lalu perbarui produk terpetakan di TikTok Shop.",
-  },
-  {
-    value: "SHOPEE_TO_SENTRIX_TO_TOKOPEDIA",
-    label: "Shopee → Sentrix → Tokopedia",
-    source: "SHOPEE",
-    via: "SENTRIX",
-    destination: "TOKOPEDIA",
-    summary: "Tarik katalog Shopee ke Master Sentrix, lalu perbarui produk terpetakan di Tokopedia.",
-  },
-  {
-    value: "SHOPEE_TO_SENTRIX",
-    label: "Shopee → Sentrix",
-    source: "SHOPEE",
-    via: "SENTRIX",
-    destination: "SENTRIX",
-    summary: "Impor & perbarui Master Product Sentrix dari listing Shopee yang tervalidasi.",
-  },
-  {
-    value: "LOOPA_TO_SENTRIX",
-    label: "Loopa → Sentrix",
-    source: "LOOPA",
-    via: "SENTRIX",
-    destination: "SENTRIX",
-    summary: "Impor & perbarui Master Product Sentrix dari Loopa catalog-service via sentrix-providers.",
-  },
-  {
-    value: "TIKTOK_TO_SENTRIX",
-    label: "TikTok Shop → Sentrix",
-    source: "TIKTOK",
-    via: "SENTRIX",
-    destination: "SENTRIX",
-    summary: "Tarik & sinkronkan listing TikTok Shop Open API v202309 ke Master Product Sentrix.",
-  },
-  {
-    value: "TOKOPEDIA_TO_SENTRIX",
-    label: "Tokopedia → Sentrix",
-    source: "TOKOPEDIA",
-    via: "SENTRIX",
-    destination: "SENTRIX",
-    summary: "Tarik & sinkronkan listing Tokopedia Seller API ke Master Product Sentrix.",
-  },
-  {
-    value: "SENTRIX_TO_SHOPEE",
-    label: "Sentrix → Shopee",
-    source: "SENTRIX",
-    via: "SENTRIX",
-    destination: "SHOPEE",
-    summary: "Kirim pembaruan field Master Product Sentrix ke listing Shopee yang terpetakan.",
-  },
-  {
-    value: "SENTRIX_TO_LOOPA",
-    label: "Sentrix → Loopa",
-    source: "SENTRIX",
-    via: "SENTRIX",
-    destination: "LOOPA",
-    summary: "Publikasikan atau perbarui produk Master Sentrix ke toko Loopa (catalog-service).",
-  },
-  {
-    value: "SENTRIX_TO_TIKTOK",
-    label: "Sentrix → TikTok Shop",
-    source: "SENTRIX",
-    via: "SENTRIX",
-    destination: "TIKTOK",
-    summary: "Kirim pembaruan produk, SKU, dan harga dari Master Sentrix ke TikTok Shop.",
-  },
-  {
-    value: "SENTRIX_TO_TOKOPEDIA",
-    label: "Sentrix → Tokopedia",
-    source: "SENTRIX",
-    via: "SENTRIX",
-    destination: "TOKOPEDIA",
-    summary: "Kirim pembaruan produk, SKU, dan harga dari Master Sentrix ke Tokopedia.",
-  },
-];
+    {
+      value: "SHOPEE_TO_PROVIO_TO_LOOPA",
+      label: "Shopee → PROVIO → Loopa",
+      source: "SHOPEE",
+      via: "PROVIO",
+      destination: "LOOPA",
+      summary: "Tarik katalog Shopee ke Master PROVIO, validasi SKU/atribut, lalu publikasikan ke Loopa.",
+    },
+    {
+      value: "SHOPEE_TO_PROVIO_TO_SHOPEE",
+      label: "Shopee → PROVIO → Shopee",
+      source: "SHOPEE",
+      via: "PROVIO",
+      destination: "SHOPEE",
+      summary: "Transfer / copy atau sinkronkan produk antar toko Shopee (mis. Minio → Diamonic Mall) via PROVIO.",
+    },
+    {
+      value: "LOOPA_TO_PROVIO_TO_SHOPEE",
+      label: "Loopa → PROVIO → Shopee",
+      source: "LOOPA",
+      via: "PROVIO",
+      destination: "SHOPEE",
+      summary: "Tarik katalog Loopa (catalog-service) ke Master PROVIO, lalu publikasikan ke Shopee.",
+    },
+    {
+      value: "LOOPA_TO_PROVIO_TO_LOOPA",
+      label: "Loopa → PROVIO → Loopa",
+      source: "LOOPA",
+      via: "PROVIO",
+      destination: "LOOPA",
+      summary: "Transfer / copy atau sinkronkan produk antar toko Loopa melalui Master PROVIO.",
+    },
+    {
+      value: "SHOPEE_TO_PROVIO_TO_TIKTOK",
+      label: "Shopee → PROVIO → TikTok Shop",
+      source: "SHOPEE",
+      via: "PROVIO",
+      destination: "TIKTOK",
+      summary: "Tarik katalog Shopee ke Master PROVIO, lalu perbarui produk terpetakan di TikTok Shop.",
+    },
+    {
+      value: "SHOPEE_TO_PROVIO_TO_TOKOPEDIA",
+      label: "Shopee → PROVIO → Tokopedia",
+      source: "SHOPEE",
+      via: "PROVIO",
+      destination: "TOKOPEDIA",
+      summary: "Tarik katalog Shopee ke Master PROVIO, lalu perbarui produk terpetakan di Tokopedia.",
+    },
+    {
+      value: "SHOPEE_TO_PROVIO",
+      label: "Shopee → PROVIO",
+      source: "SHOPEE",
+      via: "PROVIO",
+      destination: "PROVIO",
+      summary: "Impor & perbarui Master Product PROVIO dari listing Shopee yang tervalidasi.",
+    },
+    {
+      value: "LOOPA_TO_PROVIO",
+      label: "Loopa → PROVIO",
+      source: "LOOPA",
+      via: "PROVIO",
+      destination: "PROVIO",
+      summary: "Impor & perbarui Master Product PROVIO dari Loopa catalog-service via PROVIO-providers.",
+    },
+    {
+      value: "TIKTOK_TO_PROVIO",
+      label: "TikTok Shop → PROVIO",
+      source: "TIKTOK",
+      via: "PROVIO",
+      destination: "PROVIO",
+      summary: "Tarik & sinkronkan listing TikTok Shop Open API v202309 ke Master Product PROVIO.",
+    },
+    {
+      value: "TOKOPEDIA_TO_PROVIO",
+      label: "Tokopedia → PROVIO",
+      source: "TOKOPEDIA",
+      via: "PROVIO",
+      destination: "PROVIO",
+      summary: "Tarik & sinkronkan listing Tokopedia Seller API ke Master Product PROVIO.",
+    },
+    {
+      value: "PROVIO_TO_SHOPEE",
+      label: "PROVIO → Shopee",
+      source: "PROVIO",
+      via: "PROVIO",
+      destination: "SHOPEE",
+      summary: "Kirim pembaruan field Master Product PROVIO ke listing Shopee yang terpetakan.",
+    },
+    {
+      value: "PROVIO_TO_LOOPA",
+      label: "PROVIO → Loopa",
+      source: "PROVIO",
+      via: "PROVIO",
+      destination: "LOOPA",
+      summary: "Publikasikan atau perbarui produk Master PROVIO ke toko Loopa (catalog-service).",
+    },
+    {
+      value: "PROVIO_TO_TIKTOK",
+      label: "PROVIO → TikTok Shop",
+      source: "PROVIO",
+      via: "PROVIO",
+      destination: "TIKTOK",
+      summary: "Kirim pembaruan produk, SKU, dan harga dari Master PROVIO ke TikTok Shop.",
+    },
+    {
+      value: "PROVIO_TO_TOKOPEDIA",
+      label: "PROVIO → Tokopedia",
+      source: "PROVIO",
+      via: "PROVIO",
+      destination: "TOKOPEDIA",
+      summary: "Kirim pembaruan produk, SKU, dan harga dari Master PROVIO ke Tokopedia.",
+    },
+  ];
 
 export const PRODUCT_SYNC_FIELDS: Array<{
   key: string;
@@ -150,25 +150,25 @@ export const PRODUCT_SYNC_FIELDS: Array<{
   description: string;
   optional?: boolean;
 }> = [
-  { key: "name", label: "Product Information (Nama Produk)", description: "Judul & informasi utama produk" },
-  { key: "description", label: "Product Description", description: "Deskripsi lengkap listing produk" },
-  { key: "images", label: "Product Images", description: "Galeri foto utama & varian" },
-  { key: "category", label: "Product Category", description: "Klasifikasi kategori produk" },
-  { key: "attributes", label: "Product Attributes", description: "Brand, spesifikasi, dimensi & bobot" },
-  { key: "variants", label: "Product Variants", description: "Struktur varian warna/ukuran" },
-  {
-    key: "sku",
-    label: "SKU",
-    description: "SKU induk & SKU variasi. Ke Shopee: item_sku dan model_sku disamakan dengan SKU SENTRIX, lalu diverifikasi ulang.",
-  },
-  { key: "status", label: "Product Status", description: "ACTIVE / INACTIVE / DRAFT" },
-  {
-    key: "selling_price",
-    label: "Selling Price (Opsional)",
-    description: "Harga jual per SKU (tunduk pada aturan Conflict Resolution)",
-    optional: true,
-  },
-];
+    { key: "name", label: "Product Information (Nama Produk)", description: "Judul & informasi utama produk" },
+    { key: "description", label: "Product Description", description: "Deskripsi lengkap listing produk" },
+    { key: "images", label: "Product Images", description: "Galeri foto utama & varian" },
+    { key: "category", label: "Product Category", description: "Klasifikasi kategori produk" },
+    { key: "attributes", label: "Product Attributes", description: "Brand, spesifikasi, dimensi & bobot" },
+    { key: "variants", label: "Product Variants", description: "Struktur varian warna/ukuran" },
+    {
+      key: "sku",
+      label: "SKU",
+      description: "SKU induk & SKU variasi. Ke Shopee: item_sku dan model_sku disamakan dengan SKU PROVIO, lalu diverifikasi ulang.",
+    },
+    { key: "status", label: "Product Status", description: "ACTIVE / INACTIVE / DRAFT" },
+    {
+      key: "selling_price",
+      label: "Selling Price (Opsional)",
+      description: "Harga jual per SKU (tunduk pada aturan Conflict Resolution)",
+      optional: true,
+    },
+  ];
 
 export type ChannelConnectionSummary = {
   channel_code: string;
@@ -367,7 +367,7 @@ export type SyncConflictRow = {
   product_name: string;
   conflict_type: string;
   field_name: string;
-  sentrix_value: unknown;
+  PROVIO_value: unknown;
   source_value: unknown;
   status: string;
   resolution_strategy?: string;
@@ -423,7 +423,7 @@ export type SyncSettingRecord = {
 export type SyncFieldMappingRecord = {
   id: string;
   channel_code: string;
-  sentrix_field: string;
+  PROVIO_field: string;
   channel_field: string;
   sync_direction: string;
   authority_rule: string;
@@ -432,38 +432,38 @@ export type SyncFieldMappingRecord = {
 
 export function formatRouteLabel(pattern: string): string {
   switch (pattern) {
-    case "SHOPEE_TO_SENTRIX_TO_LOOPA":
-      return "Shopee → Sentrix → Loopa";
-    case "SHOPEE_TO_SENTRIX_TO_SHOPEE":
-      return "Shopee → Sentrix → Shopee";
-    case "LOOPA_TO_SENTRIX_TO_SHOPEE":
-      return "Loopa → Sentrix → Shopee";
-    case "LOOPA_TO_SENTRIX_TO_LOOPA":
-      return "Loopa → Sentrix → Loopa";
-    case "SHOPEE_TO_SENTRIX_TO_TIKTOK":
-      return "Shopee → Sentrix → TikTok Shop";
-    case "SHOPEE_TO_SENTRIX_TO_TOKOPEDIA":
-      return "Shopee → Sentrix → Tokopedia";
-    case "SHOPEE_TO_SENTRIX":
-      return "Shopee → Sentrix";
-    case "LOOPA_TO_SENTRIX":
-      return "Loopa → Sentrix";
-    case "TIKTOK_TO_SENTRIX":
-      return "TikTok Shop → Sentrix";
-    case "TOKOPEDIA_TO_SENTRIX":
-      return "Tokopedia → Sentrix";
-    case "SENTRIX_TO_SHOPEE":
-      return "Sentrix → Shopee";
-    case "SENTRIX_TO_LOOPA":
-      return "Sentrix → Loopa";
-    case "SENTRIX_TO_TIKTOK":
-      return "Sentrix → TikTok Shop";
-    case "SENTRIX_TO_TOKOPEDIA":
-      return "Sentrix → Tokopedia";
-    case "SENTRIX_TO_ALL_CHANNELS":
-      return "Sentrix → All Channels";
+    case "SHOPEE_TO_PROVIO_TO_LOOPA":
+      return "Shopee → PROVIO → Loopa";
+    case "SHOPEE_TO_PROVIO_TO_SHOPEE":
+      return "Shopee → PROVIO → Shopee";
+    case "LOOPA_TO_PROVIO_TO_SHOPEE":
+      return "Loopa → PROVIO → Shopee";
+    case "LOOPA_TO_PROVIO_TO_LOOPA":
+      return "Loopa → PROVIO → Loopa";
+    case "SHOPEE_TO_PROVIO_TO_TIKTOK":
+      return "Shopee → PROVIO → TikTok Shop";
+    case "SHOPEE_TO_PROVIO_TO_TOKOPEDIA":
+      return "Shopee → PROVIO → Tokopedia";
+    case "SHOPEE_TO_PROVIO":
+      return "Shopee → PROVIO";
+    case "LOOPA_TO_PROVIO":
+      return "Loopa → PROVIO";
+    case "TIKTOK_TO_PROVIO":
+      return "TikTok Shop → PROVIO";
+    case "TOKOPEDIA_TO_PROVIO":
+      return "Tokopedia → PROVIO";
+    case "PROVIO_TO_SHOPEE":
+      return "PROVIO → Shopee";
+    case "PROVIO_TO_LOOPA":
+      return "PROVIO → Loopa";
+    case "PROVIO_TO_TIKTOK":
+      return "PROVIO → TikTok Shop";
+    case "PROVIO_TO_TOKOPEDIA":
+      return "PROVIO → Tokopedia";
+    case "PROVIO_TO_ALL_CHANNELS":
+      return "PROVIO → All Channels";
     default:
-      return pattern || "Sentrix Hub";
+      return pattern || "PROVIO Hub";
   }
 }
 

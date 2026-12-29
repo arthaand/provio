@@ -26,9 +26,9 @@ mencatat sumber verifikasi tiap kontrak. Status di sini sama dengan isi
 - Satu error code (`error_param`, `error_auth`) dipakai untuk beberapa penyebab, jadi
   klasifikasi juga membaca teks pesan. Lihat `providers/shopee/stock.go`.
 
-### update_model: cara SENTRIX memakainya
+### update_model: cara PROVIO memakainya
 
-- Dipakai Product Sync Sentrix → Shopee bila field `sku` dipilih, setelah `update_item` mengirim `item_sku`.
+- Dipakai Product Sync PROVIO → Shopee bila field `sku` dipilih, setelah `update_item` mengirim `item_sku`.
 - Hanya `model_sku` yang dikirim; maksimal 50 model per panggilan (dipecah bila lebih), SKU 1–100 karakter.
 - Item tanpa model (`model_id` 0) cukup memakai `item_sku`.
 - Karena bentuk response belum diverifikasi, keberhasilan ditentukan dengan membaca ulang
@@ -59,19 +59,19 @@ dll.) **tidak** dipakai karena tidak sama dengan API yang ada.
 | Kemampuan | Endpoint | Status | Sumber |
 |---|---|---|---|
 | STOCK_READ | `GET /api/v1/inventory/stock/{sku_id}` | **SUPPORTED** | `services/catalog-service/delivery/http/inventory_handler.go` |
-| STOCK_RESERVATION | `POST /internal/v1/reservations[/:order_id/commit\|release\|restock\|lifecycle]` | VERIFICATION_REQUIRED | `reservation_handler.go`. Ada di Loopa, tetapi belum dipakai SENTRIX: reservasi pesanan dilakukan Loopa sendiri |
+| STOCK_RESERVATION | `POST /internal/v1/reservations[/:order_id/commit\|release\|restock\|lifecycle]` | VERIFICATION_REQUIRED | `reservation_handler.go`. Ada di Loopa, tetapi belum dipakai PROVIO: reservasi pesanan dilakukan Loopa sendiri |
 | ORDER_EVENTS | — | VERIFICATION_REQUIRED | Kontrak event pesanan belum ditemukan |
 
 Detail yang diterapkan:
 
-- `sku_id` = `ProductSKU.id` (UUID) = `loopa_variant_id` di pemetaan SENTRIX;
+- `sku_id` = `ProductSKU.id` (UUID) = `loopa_variant_id` di pemetaan PROVIO;
   `sku_code` = SKU inventori.
 - Autentikasi: header `X-Internal-Key` (kunci bersama). Ini lebih lemah dari
   rekomendasi spesifikasi (OAuth2 client credentials / mTLS); keputusan terbuka.
 - Dengan kunci internal, response berisi `domain.Inventory` lengkap
   (`on_hand`, `reserved`, `available`, `store_id`, ...). Tanpa kunci hanya `available`.
 - SKU tanpa baris inventori dijawab HTTP 200 `{"quantity":0,...}` tanpa `sku_id`.
-  SENTRIX memperlakukannya sebagai **tidak terkonfirmasi**, bukan stok nol.
-- SENTRIX menolak data Loopa bila `store_id` berbeda dari `loopa_store_id` di pemetaan.
+  PROVIO memperlakukannya sebagai **tidak terkonfirmasi**, bukan stok nol.
+- PROVIO menolak data Loopa bila `store_id` berbeda dari `loopa_store_id` di pemetaan.
 - Batch `POST /api/v1/inventory/stock/batch` (maks. 500) mengembalikan
   `max(quantity − reserved_quantity, 0)`; belum dipakai.

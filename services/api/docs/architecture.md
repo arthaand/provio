@@ -1,42 +1,42 @@
-# SENTRIX — Arsitektur
+# PROVIO — Arsitektur
 
 Dokumen ini menggambarkan kondisi kode saat ini. Kontrak provider dan bukti
 verifikasinya ada di [provider-verification.md](provider-verification.md).
 
-## 0. Keputusan arsitektur: SENTRIX sebagai Central Inventory (ADR-001)
+## 0. Keputusan arsitektur: PROVIO sebagai Central Inventory (ADR-001)
 
 **Konteks.** Spesifikasi awal menetapkan Loopa sebagai pemilik inventory ledger
-dan melarang SENTRIX menjadi sumber kebenaran kedua. Master prompt CIMS
-menggantinya: SENTRIX menjadi pemilik data inventori omnichannel dengan ledger
-pusat, dan semua perubahan stok melewati Inventory Core SENTRIX.
+dan melarang PROVIO menjadi sumber kebenaran kedua. Master prompt CIMS
+menggantinya: PROVIO menjadi pemilik data inventori omnichannel dengan ledger
+pusat, dan semua perubahan stok melewati Inventory Core PROVIO.
 
 **Keputusan.**
 
-- SKU yang terdaftar di master produk SENTRIX (`product_variants`) **dikelola
+- SKU yang terdaftar di master produk PROVIO (`product_variants`) **dikelola
   ledger**: stoknya hanya berubah lewat `inventory_ledger`. Snapshot manual dan
   refresh dari Loopa ditolak untuk SKU tersebut (`ErrPrecondition`).
 - SKU yang belum terdaftar tetap berjalan dalam **mode observasi** (model lama):
   snapshot manual atau dari Loopa. Ini jalur migrasi, bukan model akhir.
 - Loopa, Shopee, dan kanal lain menjadi **kanal**: menerima stok yang
-  dipublikasikan dan mengirim pesanan (reservasi) ke SENTRIX.
+  dipublikasikan dan mengirim pesanan (reservasi) ke PROVIO.
 
 **Konsekuensi yang belum terselesaikan.**
 
 - `loopa/catalog-service` masih memiliki ledger dan reservasinya sendiri. Untuk
   SKU yang dikelola di kedua sistem akan ada dua ledger sampai Loopa mengirim
-  pesanannya ke SENTRIX (`POST /api/v1/reservations`) dan menerima stok dari
-  SENTRIX. Itu membutuhkan perubahan di Loopa (di luar lingkup SENTRIX) dan
+  pesanannya ke PROVIO (`POST /api/v1/reservations`) dan menerima stok dari
+  PROVIO. Itu membutuhkan perubahan di Loopa (di luar lingkup PROVIO) dan
   autentikasi service-to-service untuk kanal (belum dibuat).
 - Push stok ke Loopa (`POST /api/v1/inventory/stock` di catalog-service) belum
   diimplementasikan; semantik endpoint itu perlu diverifikasi dulu.
 
 ## 1. Prinsip
 
-1. **Single source of truth**: ledger SENTRIX untuk SKU yang dikelola; saldo
+1. **Single source of truth**: ledger PROVIO untuk SKU yang dikelola; saldo
    (`inventory_balances`) adalah proyeksi ledger.
 2. **Ledger immutable**: trigger database menolak `UPDATE`, `DELETE`, `TRUNCATE`.
    Koreksi memakai reversal (satu kali per entri, dijaga unique index) atau adjustment.
-   Penghapusan data tenant hanya lewat purge eksplisit (`sentrix.allow_ledger_purge`).
+   Penghapusan data tenant hanya lewat purge eksplisit (`PROVIO.allow_ledger_purge`).
 3. **Idempotent**: setiap movement dan reservasi wajib `idempotency_key`
    (unik per tenant). Pengulangan mengembalikan hasil yang sama (`replayed`).
 4. **Atomik**: saldo dikunci `SELECT ... FOR UPDATE` dalam urutan tetap; movement,
@@ -46,13 +46,13 @@ pusat, dan semua perubahan stok melewati Inventory Core SENTRIX.
    outbox; konsumen idempotent dengan deduplikasi inbox.
 7. **Isolasi tenant**: foreign key komposit `(id, merchant_id)`; filter tenant dari sesi.
 8. **Integrasi terverifikasi**: hanya kontrak yang terverifikasi yang aktif.
-   SENTRIX tidak mengakses database Loopa/Shopee.
+   PROVIO tidak mengakses database Loopa/Shopee.
 
 ## 2. Komponen
 
 ```mermaid
 flowchart TB
-    subgraph SENTRIX
+    subgraph PROVIO
         WEB[apps/web · Next.js]
         API[cmd/api · REST /api/v1]
         WORKER[cmd/worker]
@@ -148,7 +148,7 @@ sebelumnya; lihat `infrastructure/persistence/postgres/sync.go`.
 | Frontend (16 halaman) | Typecheck, lint, build, uji render dengan sesi nyata. Belum diuji di browser sungguhan |
 | Batch/serial, kondisi, kepemilikan, lokasi rak | Belum; produk dengan tracking BATCH/SERIAL ditolak |
 | API kanal (service-to-service) untuk Loopa/POS/website | Belum |
-| Push stok ke Loopa; Loopa mengirim pesanan ke SENTRIX | Belum (lihat ADR-001) |
+| Push stok ke Loopa; Loopa mengirim pesanan ke PROVIO | Belum (lihat ADR-001) |
 | OAuth Shopee, baca stok live Shopee | Menunggu dokumen resmi |
 | Notification Service, Redis, broker, OTel/Prometheus, rate limit login | Belum |
 
@@ -156,15 +156,15 @@ Port default: web `5000`, API `5001` (8080 dan 8071–8095 dipakai layanan Loopa
 
 ## 9. PROViO Insight (modul analitik dari PROViO)
 
-Modul analitik PROViO (SalesPro, OpsCore, AdEngine, ProfitOS, RiskGuard, Proses Data, Upload Produk) dipindahkan ke SENTRIX sebagai workspace **PROViO Insight**.
+Modul analitik PROViO (SalesPro, OpsCore, AdEngine, ProfitOS, RiskGuard, Proses Data, Upload Produk) dipindahkan ke PROVIO sebagai workspace **PROViO Insight**.
 
 - **Database:** skema terpisah `insight` (migrasi `0023_insight_schema`, juga diterapkan idempoten saat API start): `orders_detail`, `ads_performance` (view atas data Shopee Ads Open API `ads_*`; upload CSV iklan dihapus), `product_cost`, `costs`, `cost_categories`, `calculation_types`, `cost_source_types`. Kolom `user_id` PROViO diganti `merchant_id uuid` (FK `merchants`, `ON DELETE CASCADE`).
 - **Backend:** `internal/insight` (SQL PROViO dipertahankan). `TenantDB` membungkus setiap tabel `insight.*` dengan subquery `WHERE merchant_id = …` dari konteks; query tanpa merchant UUID yang valid ditolak. Route `/api/v1/insight/*` (baca: `integrations:read`, tulis/upload: `integrations:write`). Hanya `/api/v1/insight/etl/upload` dan `/api/v1/insight/product-cost/upload` yang menerima `multipart/form-data`, dan wajib header `X-Requested-With: XMLHttpRequest`.
-- **Frontend:** halaman PROViO di `apps/web/src/app/(dashboard)/insight/**` (JS asli), jembatan auth `features/insight/auth-context.js` (sesi SENTRIX, bukan JWT PROViO), CSS PROViO di-scope ke `.pv-scope` (`scripts/scope-insight-css.cjs`).
-- **Batch analitik (gudang data `insight`):** `internal/insight/batch.go` mengisi `insight.dim_products` (product_variants/products + harga PO terakhir), `insight.fact_order_lines` (semua pesanan Unified Order Management: satu baris per item, label status ekspor Shopee, waktu WIB, ongkir, voucher, escrow, dan `line_share` untuk alokasi), biaya produk `insight.product_cost` (sumber `SENTRIX` dari harga modal Master SKU / PO terakhir; baris `UPLOAD` dari Upload Produk selalu menang), dan `insight.data_quality` (kelengkapan data). `insight.orders_detail` kini **view** di atas `fact_order_lines` dengan kolom ekspor Shopee yang dibaca query PROViO, dan **hanya memuat pesanan berstatus Selesai (`COMPLETED`)**: semua analitik PROViO Insight memakai pesanan selesai saja, sementara fact tetap menyimpan semua status. Jalan otomatis tiap 2 menit (incremental per `orders.updated_at`, watermark di `insight.batch_watermarks`) dan muat ulang penuh tiap 6 jam; satu transaksi + advisory lock per merchant; riwayat di `insight.batch_runs` (30 hari). API: `GET /api/v1/insight/batch/status`, `POST /api/v1/insight/batch/run` (`{"mode":"INCREMENTAL"|"FULL"}`). Halaman Penjualan menampilkan status batch dan panel Kelengkapan Data.
+- **Frontend:** halaman PROViO di `apps/web/src/app/(dashboard)/insight/**` (JS asli), jembatan auth `features/insight/auth-context.js` (sesi PROVIO, bukan JWT PROViO), CSS PROViO di-scope ke `.pv-scope` (`scripts/scope-insight-css.cjs`).
+- **Batch analitik (gudang data `insight`):** `internal/insight/batch.go` mengisi `insight.dim_products` (product_variants/products + harga PO terakhir), `insight.fact_order_lines` (semua pesanan Unified Order Management: satu baris per item, label status ekspor Shopee, waktu WIB, ongkir, voucher, escrow, dan `line_share` untuk alokasi), biaya produk `insight.product_cost` (sumber `PROVIO` dari harga modal Master SKU / PO terakhir; baris `UPLOAD` dari Upload Produk selalu menang), dan `insight.data_quality` (kelengkapan data). `insight.orders_detail` kini **view** di atas `fact_order_lines` dengan kolom ekspor Shopee yang dibaca query PROViO, dan **hanya memuat pesanan berstatus Selesai (`COMPLETED`)**: semua analitik PROViO Insight memakai pesanan selesai saja, sementara fact tetap menyimpan semua status. Jalan otomatis tiap 2 menit (incremental per `orders.updated_at`, watermark di `insight.batch_watermarks`) dan muat ulang penuh tiap 6 jam; satu transaksi + advisory lock per merchant; riwayat di `insight.batch_runs` (30 hari). API: `GET /api/v1/insight/batch/status`, `POST /api/v1/insight/batch/run` (`{"mode":"INCREMENTAL"|"FULL"}`). Halaman Penjualan menampilkan status batch dan panel Kelengkapan Data.
 - **Pengayaan Unified Order (migrasi `0026`):** sync Shopee kini meminta `shipping_carrier`, `pickup_done_time`, `package_list`, `cancel_by`, `buyer_cancel_reason`, `estimated_shipping_fee`, `actual_shipping_fee`, `order_chargeable_weight_gram` (plus `ship_by_date`, `days_to_ship`, `update_time`) dari `get_order_detail` dan voucher/koin/ongkir dari `get_escrow_detail`, disimpan di kolom baru `orders`, `order_items.weight_grams`, `marketplace_fee_details`. Batas 500 pesanan per sinkronisasi historis dinaikkan ke 20.000 (dulu pesanan > 15 hari tidak pernah ikut). Tidak tersedia dengan izin aplikasi Shopee saat ini: nomor resi, data retur rinci, alamat (disamarkan), data iklan (tetap unggah CSV).
-- **Data lama:** `sentrixctl import-provio-insight -list` lalu `-provio-user ID -merchant UUID [-dry-run]` (butuh `PROVIO_DATABASE_URL`).
-- **Tidak dipindahkan:** fitur SaaS PROViO (billing/Midtrans, kuota, topup, backoffice, blog, tiket, feedback, login/registrasi PROViO). SENTRIX memakai akun, peran, dan pengaturan miliknya sendiri.
+- **Data lama:** `PROVIOctl import-provio-insight -list` lalu `-provio-user ID -merchant UUID [-dry-run]` (butuh `PROVIO_DATABASE_URL`).
+- **Tidak dipindahkan:** fitur SaaS PROViO (billing/Midtrans, kuota, topup, backoffice, blog, tiket, feedback, login/registrasi PROViO). PROVIO memakai akun, peran, dan pengaturan miliknya sendiri.
 
 ## 10. Profit Analytics dihapus
 

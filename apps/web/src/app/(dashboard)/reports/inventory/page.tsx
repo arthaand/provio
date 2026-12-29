@@ -68,7 +68,7 @@ export default function InventoryReportsPage() {
         columns={columns}
         getRowId={(r) => r.id}
         searchMatcher={(r, q) => r.sku.toLowerCase().includes(q) || r.productName.toLowerCase().includes(q)}
-        exportFilename="sentrix-report-inventory-position.csv"
+        exportFilename="PROVIO-report-inventory-position.csv"
       />
     </div>
   );

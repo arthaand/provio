@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"sentrix/api/internal/growth"
+	"PROVIO/api/internal/growth"
 )
 
 // Product Boost (Naikkan Produk) of PROViO Growth.

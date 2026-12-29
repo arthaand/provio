@@ -1,6 +1,6 @@
 -- PROViO Insight: analytics tables moved from the PROViO database (schemas
--- "shopee" and "public") into the dedicated "insight" schema of SENTRIX.
--- Every row belongs to one SENTRIX merchant (merchant_id replaces PROViO's user_id).
+-- "shopee" and "public") into the dedicated "insight" schema of PROVIO.
+-- Every row belongs to one PROVIO merchant (merchant_id replaces PROViO's user_id).
 -- Idempotent: also applied at API startup.
 
 CREATE SCHEMA IF NOT EXISTS insight;

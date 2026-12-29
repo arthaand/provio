@@ -1,9 +1,9 @@
 package repository
 
 import (
+	"PROVIO/api/internal/insight/config"
 	"context"
 	"fmt"
-	"sentrix/api/internal/insight/config"
 	"strings"
 )
 
@@ -115,7 +115,7 @@ type ProductPerformance struct {
 	ProcessingFeeAmt       float64 `json:"processing_fee_amt"`
 	// CogsEstimated is true when the product has no HPP and 45% of its price is used.
 	CogsEstimated bool `json:"cogs_estimated"`
-	// ImageURL is the SENTRIX product image (filled by the ProfitOS overview).
+	// ImageURL is the PROVIO product image (filled by the ProfitOS overview).
 	ImageURL string `json:"image_url"`
 }
 

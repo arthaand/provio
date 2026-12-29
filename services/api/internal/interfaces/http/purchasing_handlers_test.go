@@ -7,8 +7,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"sentrix/api/internal/application/apperr"
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/application/apperr"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 func TestWritePurchaseErrorShowsRuleMessage(t *testing.T) {

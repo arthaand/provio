@@ -582,11 +582,10 @@ export function AssetManagementView() {
             key={key}
             type="button"
             onClick={() => selectTab(key)}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12px] font-medium transition ${
-              activeTab === key
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12px] font-medium transition ${activeTab === key
                 ? "bg-[#2563EB] text-white shadow-xs"
                 : "text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
-            }`}
+              }`}
           >
             <Icon className="h-3.5 w-3.5" />
             {label}
@@ -620,9 +619,8 @@ export function AssetManagementView() {
             ].map((card) => (
               <div
                 key={card.label}
-                className={`rounded-2xl border p-4 shadow-2xs ${
-                  card.highlight ? "border-blue-200 bg-blue-50/50" : "border-[#E6ECF5] bg-white"
-                }`}
+                className={`rounded-2xl border p-4 shadow-2xs ${card.highlight ? "border-blue-200 bg-blue-50/50" : "border-[#E6ECF5] bg-white"
+                  }`}
               >
                 <p className="text-[11.5px] font-medium text-[#64748B]">{card.label}</p>
                 <p className={`mt-1 text-[20px] font-bold tracking-tight ${card.highlight ? "text-[#1D4ED8]" : "text-[#0F172A]"}`}>
@@ -729,7 +727,7 @@ export function AssetManagementView() {
               <div className="rounded-xl border border-[#E6ECF5] bg-white p-4">
                 <p className="text-[11.5px] text-[#64748B]">Merchandise Inventory (On-Hand)</p>
                 <p className="mt-1 text-[18px] font-bold text-[#0F172A]">{formatIDR(synced.inventory_on_hand_value)}</p>
-                <p className="mt-0.5 text-[11px] text-[#64748B]">Sumber: Sentrix Inventory Balances × HPP</p>
+                <p className="mt-0.5 text-[11px] text-[#64748B]">Sumber: PROVIO Inventory Balances × HPP</p>
               </div>
               <div className="rounded-xl border border-[#E6ECF5] bg-white p-4">
                 <p className="text-[11.5px] text-[#64748B]">Inventory in Transit (Incoming PO)</p>

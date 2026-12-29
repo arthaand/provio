@@ -64,7 +64,7 @@ export default function ConsolidatedAnalyticsPage() {
   const tenantWarehouses = useMemo(() => whQuery.data?.items ?? [], [whQuery.data]);
 
   // 6 Required Consolidated Filters (Section 14): Date Range, Seller, Store, Channel, Warehouse, Product Category
-  const [dateRange, setDateRange] = useState("ALL");
+  const [dateRange, setDateRange] = useState("LAST_30_DAYS");
   const todayKey = useMemo(() => toLocalDateKey(new Date()), []);
   const currentMonthKey = todayKey.slice(0, 7);
   const activeBounds = useMemo(() => dateRangeBounds(dateRange), [dateRange]);

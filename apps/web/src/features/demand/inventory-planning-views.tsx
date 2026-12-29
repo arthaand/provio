@@ -667,7 +667,7 @@ function ReorderPointBody() {
       setFilteredProductKeys([]);
       setBudgetDialogOpen(false);
       setBanner(`${ids.length.toLocaleString("id-ID")} rekomendasi Replenishment berhasil dikirim ke antrean PROViO Procure.`);
-      queryClient.invalidateQueries({ queryKey: ["sentrix-demand-report"] });
+      queryClient.invalidateQueries({ queryKey: ["PROVIO-demand-report"] });
       queryClient.invalidateQueries({ queryKey: ["procure-demand-replenishments"] });
     },
     onError: (err) => setBanner(errorMessage(err)),
@@ -1207,11 +1207,11 @@ function ReorderPointBody() {
             } else if (col.key === "sku") {
               varColStyles[col.key] = combineImageWithSku
                 ? {
-                    cellWidth: 56,
-                    font: "courier",
-                    fontStyle: "bold",
-                    cellPadding: { top: 2.2, right: 2.5, bottom: 2.2, left: skuWithThumbLeftPad },
-                  }
+                  cellWidth: 56,
+                  font: "courier",
+                  fontStyle: "bold",
+                  cellPadding: { top: 2.2, right: 2.5, bottom: 2.2, left: skuWithThumbLeftPad },
+                }
                 : { cellWidth: 44, font: "courier", fontStyle: "bold" };
             } else if (col.key === "replenishment") {
               varColStyles[col.key] = { halign: "right", fontStyle: "bold", textColor: [225, 29, 72] };
@@ -2562,120 +2562,120 @@ function ReorderPointBody() {
                 const linkGroup = supplierProductLinkGroups.get(parentKey);
                 const rowLinks = visibleLinkOwnerIDs.has(s.variant_id) ? linkGroup?.urls ?? [] : [];
                 return (
-                <tr
-                  key={s.variant_id}
-                  className={cn(
-                    "transition-colors",
-                    selectedSet.has(s.variant_id)
-                      ? isDark ? "bg-blue-950/40 hover:bg-blue-950/60" : "bg-blue-50/80 hover:bg-blue-100/70"
-                      : isDark ? "hover:bg-slate-800/40" : "hover:bg-slate-50",
-                  )}
-                >
-                  <td className="px-2.5 py-2 text-center align-top pt-3">
-                    <input
-                      type="checkbox"
-                      checked={selectedSet.has(s.variant_id)}
-                      onChange={() => toggleID(s.variant_id)}
-                      className="h-3.5 w-3.5 cursor-pointer rounded border-slate-300 text-[#007AFF]"
-                    />
-                  </td>
-                  <td className="cursor-pointer px-2 py-2 align-top" onClick={() => openSKUDrawer(s)}>
-                    <div className="flex items-start gap-2">
-                      <ProductThumb src={s.image_url} alt={s.product_name} size={36} className="mt-0.5" />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1">
-                          <p className={cn("min-w-0 flex-1 truncate text-[11px] font-semibold", isDark ? "text-slate-100" : "text-slate-800")} title={s.product_name}>
-                            {s.product_name}
-                          </p>
-                          {rowLinks.length === 1 && (() => {
-                            const url = rowLinks[0];
-                            const href = /^https?:\/\//i.test(url) ? url : `https://${url}`;
-                            return (
-                              <a
-                                href={href}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                title={`Link produk supplier · grup SKU Induk ${s.parent_sku || "—"}: ${url}`}
-                                aria-label={`Buka link produk supplier grup SKU Induk ${s.parent_sku || "—"}`}
-                                onClick={(event) => event.stopPropagation()}
-                                className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded text-[#007AFF] hover:bg-blue-500/10 dark:text-blue-400"
-                              >
-                                <Link2 className="h-3 w-3 shrink-0" />
-                              </a>
-                            );
-                          })()}
-                        </div>
-                        {rowLinks.length > 1 && (
-                          <div className="mt-0.5 flex flex-wrap items-center gap-1">
-                            {rowLinks.map((url, index) => {
+                  <tr
+                    key={s.variant_id}
+                    className={cn(
+                      "transition-colors",
+                      selectedSet.has(s.variant_id)
+                        ? isDark ? "bg-blue-950/40 hover:bg-blue-950/60" : "bg-blue-50/80 hover:bg-blue-100/70"
+                        : isDark ? "hover:bg-slate-800/40" : "hover:bg-slate-50",
+                    )}
+                  >
+                    <td className="px-2.5 py-2 text-center align-top pt-3">
+                      <input
+                        type="checkbox"
+                        checked={selectedSet.has(s.variant_id)}
+                        onChange={() => toggleID(s.variant_id)}
+                        className="h-3.5 w-3.5 cursor-pointer rounded border-slate-300 text-[#007AFF]"
+                      />
+                    </td>
+                    <td className="cursor-pointer px-2 py-2 align-top" onClick={() => openSKUDrawer(s)}>
+                      <div className="flex items-start gap-2">
+                        <ProductThumb src={s.image_url} alt={s.product_name} size={36} className="mt-0.5" />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1">
+                            <p className={cn("min-w-0 flex-1 truncate text-[11px] font-semibold", isDark ? "text-slate-100" : "text-slate-800")} title={s.product_name}>
+                              {s.product_name}
+                            </p>
+                            {rowLinks.length === 1 && (() => {
+                              const url = rowLinks[0];
                               const href = /^https?:\/\//i.test(url) ? url : `https://${url}`;
                               return (
                                 <a
-                                  key={`${url}-${index}`}
                                   href={href}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   title={`Link produk supplier · grup SKU Induk ${s.parent_sku || "—"}: ${url}`}
-                                  aria-label={`Buka link produk supplier grup SKU Induk ${s.parent_sku || "—"}, link ${index + 1}`}
+                                  aria-label={`Buka link produk supplier grup SKU Induk ${s.parent_sku || "—"}`}
                                   onClick={(event) => event.stopPropagation()}
-                                  className="inline-flex items-center gap-0.5 rounded bg-blue-50 px-1 py-0.5 text-[9.5px] font-semibold text-[#007AFF] hover:bg-blue-100 dark:bg-blue-950/50 dark:text-blue-400"
+                                  className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded text-[#007AFF] hover:bg-blue-500/10 dark:text-blue-400"
                                 >
-                                  <Link2 className="h-2.5 w-2.5 shrink-0" />
-                                  <span>{index + 1}</span>
+                                  <Link2 className="h-3 w-3 shrink-0" />
                                 </a>
                               );
-                            })}
+                            })()}
                           </div>
-                        )}
-                        <CopyableDemandValue label="Induk" value={s.parent_sku || ""} />
-                        <CopyableDemandValue label="SKU" value={s.sku} />
-                        <p className="truncate text-[10px] text-slate-500">
-                          <span className="font-medium text-slate-600 dark:text-slate-300">{s.variant_name?.trim() || "Default"}</span>
-                          {" · "}
-                          {s.incoming_stock > 0 ? <span className="text-emerald-600 dark:text-emerald-400">PO +{s.incoming_stock}</span> : "PO 0"}
-                        </p>
+                          {rowLinks.length > 1 && (
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                              {rowLinks.map((url, index) => {
+                                const href = /^https?:\/\//i.test(url) ? url : `https://${url}`;
+                                return (
+                                  <a
+                                    key={`${url}-${index}`}
+                                    href={href}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    title={`Link produk supplier · grup SKU Induk ${s.parent_sku || "—"}: ${url}`}
+                                    aria-label={`Buka link produk supplier grup SKU Induk ${s.parent_sku || "—"}, link ${index + 1}`}
+                                    onClick={(event) => event.stopPropagation()}
+                                    className="inline-flex items-center gap-0.5 rounded bg-blue-50 px-1 py-0.5 text-[9.5px] font-semibold text-[#007AFF] hover:bg-blue-100 dark:bg-blue-950/50 dark:text-blue-400"
+                                  >
+                                    <Link2 className="h-2.5 w-2.5 shrink-0" />
+                                    <span>{index + 1}</span>
+                                  </a>
+                                );
+                              })}
+                            </div>
+                          )}
+                          <CopyableDemandValue label="Induk" value={s.parent_sku || ""} />
+                          <CopyableDemandValue label="SKU" value={s.sku} />
+                          <p className="truncate text-[10px] text-slate-500">
+                            <span className="font-medium text-slate-600 dark:text-slate-300">{s.variant_name?.trim() || "Default"}</span>
+                            {" · "}
+                            {s.incoming_stock > 0 ? <span className="text-emerald-600 dark:text-emerald-400">PO +{s.incoming_stock}</span> : "PO 0"}
+                          </p>
+                        </div>
                       </div>
-                    </div>
-                  </td>
-                  <td className="px-2 py-2 align-top">
-                    <ProfitImpact
-                      priority={s.profit_priority}
-                      impact={s.profit_impact}
-                      unitProfit={s.unit_profit}
-                      marginPct={s.margin_pct}
-                      returnOnHppPct={s.return_on_hpp_pct}
-                      muted="text-slate-500"
-                    />
-                    <StockInfo sku={s} />
-                  </td>
-                  <td className="px-1.5 py-2 text-right align-middle tabular-nums">
-                    <button
-                      type="button"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        setSalesDetailSku(s);
-                      }}
-                      title="Klik untuk melihat detail data penjualan & demand"
-                      className="inline-flex items-center justify-end rounded-md px-1.5 py-0.5 font-semibold text-[#007AFF] underline decoration-[#BAE6FD] underline-offset-2 transition hover:bg-blue-50 hover:decoration-[#007AFF] dark:text-blue-400 dark:hover:bg-blue-950/50"
-                    >
-                      {s.forecast_daily_demand.toFixed(2)}/hr
-                    </button>
-                  </td>
-                  <td className="px-1.5 py-2 text-right align-middle tabular-nums">{s.supplier_lead_time_days}h</td>
-                  <td className="px-1.5 py-2 text-right align-middle tabular-nums">{s.recommended_safety_stock}</td>
-                  <td className="px-1.5 py-2 text-right align-middle font-bold tabular-nums">{s.calculated_reorder_point}</td>
-                  <td className="px-1.5 py-2 text-right align-middle font-semibold tabular-nums">
-                    {s.projected_inventory_position}
-                  </td>
-                  <td className="px-1.5 py-2 text-right align-middle tabular-nums">
-                    {isReplenishmentNeeded(s) ? (
-                      <span className="font-bold text-rose-600">+{getDefaultReplenishmentQty(s)}</span>
-                    ) : (
-                      <span className="text-emerald-600">Cukup</span>
-                    )}
-                  </td>
-                  <td className="px-2.5 py-2 text-right align-middle font-mono text-[10.5px] tabular-nums">{s.required_purchase_date}</td>
-                </tr>
+                    </td>
+                    <td className="px-2 py-2 align-top">
+                      <ProfitImpact
+                        priority={s.profit_priority}
+                        impact={s.profit_impact}
+                        unitProfit={s.unit_profit}
+                        marginPct={s.margin_pct}
+                        returnOnHppPct={s.return_on_hpp_pct}
+                        muted="text-slate-500"
+                      />
+                      <StockInfo sku={s} />
+                    </td>
+                    <td className="px-1.5 py-2 text-right align-middle tabular-nums">
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setSalesDetailSku(s);
+                        }}
+                        title="Klik untuk melihat detail data penjualan & demand"
+                        className="inline-flex items-center justify-end rounded-md px-1.5 py-0.5 font-semibold text-[#007AFF] underline decoration-[#BAE6FD] underline-offset-2 transition hover:bg-blue-50 hover:decoration-[#007AFF] dark:text-blue-400 dark:hover:bg-blue-950/50"
+                      >
+                        {s.forecast_daily_demand.toFixed(2)}/hr
+                      </button>
+                    </td>
+                    <td className="px-1.5 py-2 text-right align-middle tabular-nums">{s.supplier_lead_time_days}h</td>
+                    <td className="px-1.5 py-2 text-right align-middle tabular-nums">{s.recommended_safety_stock}</td>
+                    <td className="px-1.5 py-2 text-right align-middle font-bold tabular-nums">{s.calculated_reorder_point}</td>
+                    <td className="px-1.5 py-2 text-right align-middle font-semibold tabular-nums">
+                      {s.projected_inventory_position}
+                    </td>
+                    <td className="px-1.5 py-2 text-right align-middle tabular-nums">
+                      {isReplenishmentNeeded(s) ? (
+                        <span className="font-bold text-rose-600">+{getDefaultReplenishmentQty(s)}</span>
+                      ) : (
+                        <span className="text-emerald-600">Cukup</span>
+                      )}
+                    </td>
+                    <td className="px-2.5 py-2 text-right align-middle font-mono text-[10.5px] tabular-nums">{s.required_purchase_date}</td>
+                  </tr>
                 );
               })}
             </tbody>
@@ -2769,7 +2769,7 @@ function SafetyStockBody() {
           ? `Lead Time ${vars.days} hari berhasil diterapkan seragam ke keseluruhan produk (${count.toLocaleString("id-ID")} SKU).`
           : `Default Lead Time keseluruhan produk berhasil diperbarui menjadi ${vars.days} hari.`,
       );
-      queryClient.invalidateQueries({ queryKey: ["sentrix-demand-report"] });
+      queryClient.invalidateQueries({ queryKey: ["PROVIO-demand-report"] });
     },
     onError: (err) => setMsg(errorMessage(err)),
   });
@@ -2807,7 +2807,7 @@ function SafetyStockBody() {
       );
       setEditing(null);
       setApplyLeadTimeToAllFromModal(false);
-      queryClient.invalidateQueries({ queryKey: ["sentrix-demand-report"] });
+      queryClient.invalidateQueries({ queryKey: ["PROVIO-demand-report"] });
     },
     onError: (err) => setMsg(errorMessage(err)),
   });

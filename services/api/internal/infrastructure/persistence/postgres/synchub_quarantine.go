@@ -7,11 +7,11 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"sentrix/api/internal/application/synchub"
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/application/synchub"
+	"PROVIO/api/internal/ports/repositories"
 )
 
-// availableByVariantSQL is the stock SENTRIX publishes per variant, the same
+// availableByVariantSQL is the stock PROVIO publishes per variant, the same
 // formula as LoadInventoryPushTarget: on_hand − quarantined − reserved − safety.
 const availableByVariantSQL = `
 	SELECT pv.id AS variant_id,
@@ -36,7 +36,7 @@ func (s *SyncHubStore) ListDeltaInventoryVariants(ctx context.Context, sellerID 
 		WITH avail AS (`+availableByVariantSQL+`),
 		cand AS (
 		    SELECT m.master_variant_id AS variant_id,
-		           (cis.id IS NULL OR cis.sentrix_pushed_qty IS DISTINCT FROM a.qty
+		           (cis.id IS NULL OR cis.PROVIO_pushed_qty IS DISTINCT FROM a.qty
 		            OR cis.channel_reported_qty IS DISTINCT FROM a.qty) AS changed,
 		           cis.captured_at
 		    FROM channel_sku_mappings m

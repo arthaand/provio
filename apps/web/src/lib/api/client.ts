@@ -99,7 +99,7 @@ export async function api<T>(path: string, opts: Options = {}): Promise<T> {
       cache: "no-store",
     });
   } catch {
-    throw new ApiError(0, "network_error", "Tidak dapat terhubung ke server SENTRIX.");
+    throw new ApiError(0, "network_error", "Tidak dapat terhubung ke server PROVIO.");
   }
 
   const text = await res.text();

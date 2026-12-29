@@ -7,15 +7,15 @@ import (
 	"sync"
 	"testing"
 
-	"sentrix/api/internal/infrastructure/persistence/postgres"
+	"PROVIO/api/internal/infrastructure/persistence/postgres"
 )
 
-// Runs against a real database only when SENTRIX_TEST_DATABASE_URL is set,
+// Runs against a real database only when PROVIO_TEST_DATABASE_URL is set,
 // like the postgres package tests. It creates and removes its own merchant.
 func TestTokenWalletAgainstDB(t *testing.T) {
-	dsn := os.Getenv("SENTRIX_TEST_DATABASE_URL")
+	dsn := os.Getenv("PROVIO_TEST_DATABASE_URL")
 	if dsn == "" {
-		t.Skip("SENTRIX_TEST_DATABASE_URL not set")
+		t.Skip("PROVIO_TEST_DATABASE_URL not set")
 	}
 	ctx := context.Background()
 	pool, err := postgres.Connect(ctx, dsn)

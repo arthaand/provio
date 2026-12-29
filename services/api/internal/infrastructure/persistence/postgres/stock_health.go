@@ -7,7 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 // StockHealth counts stock of the variants of the given stores and

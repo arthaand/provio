@@ -57,8 +57,8 @@ export const omnichannelDict: TranslationDict = {
   },
   intTitle: { id: "Channel Integration", en: "Channel Integration" },
   intDesc: {
-    id: "Hubungkan akun toko Shopee (Open Platform v2), Loopa (sentrix-providers -> catalog-service), dan TikTok Shop ke masing-masing Seller Store dengan kredensial terenkripsi AES-256-GCM.",
-    en: "Connect Shopee (Open Platform v2), Loopa (sentrix-providers -> catalog-service), and TikTok Shop accounts to each Seller Store with AES-256-GCM encrypted credentials.",
+    id: "Hubungkan akun toko Shopee (Open Platform v2), Loopa (PROVIO-providers -> catalog-service), dan TikTok Shop ke masing-masing Seller Store dengan kredensial terenkripsi AES-256-GCM.",
+    en: "Connect Shopee (Open Platform v2), Loopa (PROVIO-providers -> catalog-service), and TikTok Shop accounts to each Seller Store with AES-256-GCM encrypted credentials.",
   },
   connectLoopa: { id: "Connect Loopa", en: "Connect Loopa" },
   connectShopee: { id: "Connect Shopee", en: "Connect Shopee" },

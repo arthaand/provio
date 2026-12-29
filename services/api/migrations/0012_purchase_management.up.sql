@@ -1,6 +1,6 @@
 -- =============================================================================
 -- 0012_purchase_management.up.sql
--- SENTRIX Purchase Management & Central Inventory Integration Schema
+-- PROVIO Purchase Management & Central Inventory Integration Schema
 --
 -- Ketentuan Integrasi:
 --   1. Purchase Order (ORDERED) hanya menambah Incoming Stock, TIDAK menambah Physical Stock.

@@ -3,9 +3,9 @@ package httpapi
 import (
 	"net/http"
 
-	inventoryapp "sentrix/api/internal/application/inventory"
-	"sentrix/api/internal/domain/allocation"
-	"sentrix/api/internal/ports/repositories"
+	inventoryapp "PROVIO/api/internal/application/inventory"
+	"PROVIO/api/internal/domain/allocation"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 const maxAllocationRules = 100

@@ -8,10 +8,10 @@ usage() {
   cat <<'EOF'
 Usage: ./run.sh [--worker | --no-worker]
 
-Builds and runs the PROViO / SENTRIX local stack:
+Builds and runs the PROViO / PROVIO local stack:
   - Go HTTP API        (default http://localhost:5001)
   - Go Background Worker (default http://localhost:5002/healthz; auto-enabled when
-                          SENTRIX_EMBEDDED_WORKERS=false or --worker is passed)
+                          PROVIO_EMBEDDED_WORKERS=false or --worker is passed)
   - Next.js Web App    (http://localhost:5000)
 
 Options:
@@ -79,12 +79,12 @@ load_dotenv() {
 load_dotenv "$ROOT_DIR/.env"
 
 # Default cookie_secure=false only outside production (SEC-06 requires true in production).
-if [[ -z "${SENTRIX_COOKIE_SECURE+x}" && "${SENTRIX_ENV:-development}" != "production" ]]; then
-  export SENTRIX_COOKIE_SECURE="false"
+if [[ -z "${PROVIO_COOKIE_SECURE+x}" && "${PROVIO_ENV:-development}" != "production" ]]; then
+  export PROVIO_COOKIE_SECURE="false"
 fi
 
-if [[ -z "${SENTRIX_DATABASE_URL:-}" ]]; then
-  echo "Error: SENTRIX_DATABASE_URL is not set. Configure it in .env for your running PostgreSQL instance." >&2
+if [[ -z "${PROVIO_DATABASE_URL:-}" ]]; then
+  echo "Error: PROVIO_DATABASE_URL is not set. Configure it in .env for your running PostgreSQL instance." >&2
   exit 1
 fi
 
@@ -97,13 +97,13 @@ WITH_WORKER=false
 case "$WORKER_MODE" in
   on)
     WITH_WORKER=true
-    export SENTRIX_EMBEDDED_WORKERS="false"
+    export PROVIO_EMBEDDED_WORKERS="false"
     ;;
   off)
     WITH_WORKER=false
     ;;
   auto)
-    if [[ "${SENTRIX_EMBEDDED_WORKERS:-true}" == "false" ]]; then
+    if [[ "${PROVIO_EMBEDDED_WORKERS:-true}" == "false" ]]; then
       WITH_WORKER=true
     fi
     ;;
@@ -118,8 +118,8 @@ extract_port() {
   fi
 }
 
-API_PORT="$(extract_port "${SENTRIX_API_ADDR:-:5001}" "5001")"
-WORKER_ADDR="${SENTRIX_WORKER_HEALTH_ADDR:-:5002}"
+API_PORT="$(extract_port "${PROVIO_API_ADDR:-:5001}" "5001")"
+WORKER_ADDR="${PROVIO_WORKER_HEALTH_ADDR:-:5002}"
 WORKER_PORT="$(extract_port "$WORKER_ADDR" "5002")"
 WEB_PORT="5000"
 
@@ -134,13 +134,13 @@ check_port_free() {
   fi
 }
 
-check_port_free "$API_PORT" "SENTRIX API"
+check_port_free "$API_PORT" "PROVIO API"
 if [[ "$WITH_WORKER" == true && "$WORKER_ADDR" != "off" && "$WORKER_ADDR" != "OFF" ]]; then
-  check_port_free "$WORKER_PORT" "SENTRIX Worker"
+  check_port_free "$WORKER_PORT" "PROVIO Worker"
 fi
-check_port_free "$WEB_PORT" "SENTRIX Web"
+check_port_free "$WEB_PORT" "PROVIO Web"
 
-TMP_BIN_DIR="$(mktemp -d "${TMPDIR:-/tmp}/sentrix-run.XXXXXX")"
+TMP_BIN_DIR="$(mktemp -d "${TMPDIR:-/tmp}/PROVIO-run.XXXXXX")"
 children=()
 names=()
 
@@ -170,20 +170,20 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-echo "Building SENTRIX Go binaries..."
+echo "Building PROVIO Go binaries..."
 (
   cd "$ROOT_DIR/services/api"
-  go build -o "$TMP_BIN_DIR/sentrix-api" ./cmd/api
+  go build -o "$TMP_BIN_DIR/PROVIO-api" ./cmd/api
   if [[ "$WITH_WORKER" == true ]]; then
-    go build -o "$TMP_BIN_DIR/sentrix-worker" ./cmd/worker
+    go build -o "$TMP_BIN_DIR/PROVIO-worker" ./cmd/worker
   fi
 )
 
-echo "Starting SENTRIX API at http://localhost:${API_PORT}..."
-(cd "$ROOT_DIR/services/api" && exec "$TMP_BIN_DIR/sentrix-api") &
+echo "Starting PROVIO API at http://localhost:${API_PORT}..."
+(cd "$ROOT_DIR/services/api" && exec "$TMP_BIN_DIR/PROVIO-api") &
 api_pid="$!"
 children+=("$api_pid")
-names+=("SENTRIX API")
+names+=("PROVIO API")
 
 # Wait for API startup migrations/DDL and /healthz before starting Worker & Web.
 if command -v curl >/dev/null 2>&1; then
@@ -192,7 +192,7 @@ if command -v curl >/dev/null 2>&1; then
     if ! kill -0 "$api_pid" 2>/dev/null; then
       status=0
       wait "$api_pid" || status=$?
-      echo "Error: SENTRIX API exited during startup (status $status)." >&2
+      echo "Error: PROVIO API exited during startup (status $status)." >&2
       exit 1
     fi
     if curl -fsS "http://127.0.0.1:${API_PORT}/healthz" >/dev/null 2>&1; then
@@ -202,23 +202,23 @@ if command -v curl >/dev/null 2>&1; then
     sleep 0.3
   done
   if [[ "$ready" != true ]]; then
-    echo "Warning: SENTRIX API /healthz did not respond within 15s; continuing startup..." >&2
+    echo "Warning: PROVIO API /healthz did not respond within 15s; continuing startup..." >&2
   fi
 fi
 
 if [[ "$WITH_WORKER" == true ]]; then
-  echo "Starting SENTRIX Background Worker (health: ${WORKER_ADDR})..."
-  (cd "$ROOT_DIR/services/api" && exec "$TMP_BIN_DIR/sentrix-worker") &
+  echo "Starting PROVIO Background Worker (health: ${WORKER_ADDR})..."
+  (cd "$ROOT_DIR/services/api" && exec "$TMP_BIN_DIR/PROVIO-worker") &
   children+=("$!")
-  names+=("SENTRIX Worker")
+  names+=("PROVIO Worker")
 fi
 
-echo "Starting SENTRIX Web App at http://localhost:${WEB_PORT}..."
+echo "Starting PROVIO Web App at http://localhost:${WEB_PORT}..."
 (cd "$ROOT_DIR/apps/web" && exec npm run dev) &
 children+=("$!")
-names+=("SENTRIX Web")
+names+=("PROVIO Web")
 
-echo "SENTRIX stack is running at http://localhost:${WEB_PORT}. Press Ctrl+C to stop."
+echo "PROVIO stack is running at http://localhost:${WEB_PORT}. Press Ctrl+C to stop."
 while true; do
   for idx in "${!children[@]}"; do
     pid="${children[$idx]}"

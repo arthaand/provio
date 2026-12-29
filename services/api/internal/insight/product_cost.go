@@ -8,7 +8,7 @@ import (
 )
 
 // ProductCostRow is one variant HPP of insight.product_cost (written by the
-// batch from the SENTRIX variant cost price or the latest PO unit cost). Fee
+// batch from the PROVIO variant cost price or the latest PO unit cost). Fee
 // rates are fractions (0.089 = 8.9%), as the Profit Calculator expects.
 type ProductCostRow struct {
 	ID                        int64   `json:"id"`
@@ -26,7 +26,7 @@ type ProductCostRow struct {
 // ProductCosts lists the merchant's variant HPP, read only, filtered by name
 // or SKU, in name order.
 func (m *Module) ProductCosts(ctx context.Context, merchantID, search string, limit, offset int) ([]ProductCostRow, int, error) {
-	const where = `WHERE merchant_id = $1 AND is_active AND source = 'SENTRIX'
+	const where = `WHERE merchant_id = $1 AND is_active AND source = 'PROVIO'
 		  AND ($2 = '' OR name ILIKE '%' || $2 || '%' OR variation_sku ILIKE '%' || $2 || '%' OR parent_sku ILIKE '%' || $2 || '%')`
 	var total int
 	if err := m.pool.QueryRow(ctx, `SELECT count(*) FROM insight.product_cost `+where, merchantID, search).Scan(&total); err != nil {

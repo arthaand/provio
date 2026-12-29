@@ -1,5 +1,5 @@
 -- PROViO Backoffice (platform administration). Idempotent: applied at API
--- startup and by `sentrixctl bootstrap-backoffice-admin`.
+-- startup and by `PROVIOctl bootstrap-backoffice-admin`.
 --
 -- Backoffice admins are platform operators, separate from merchant users in
 -- identity.users: they never belong to a merchant and their sessions live in
@@ -112,6 +112,21 @@ CREATE TABLE IF NOT EXISTS backoffice.blog_posts (
     created_at    timestamptz  NOT NULL DEFAULT now(),
     updated_at    timestamptz  NOT NULL DEFAULT now()
 );
+
+CREATE TABLE IF NOT EXISTS backoffice.settings (
+    key        varchar(100) PRIMARY KEY,
+    value      jsonb        NOT NULL DEFAULT '{}'::jsonb,
+    updated_at timestamptz  NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS backoffice.password_resets (
+    token_hash char(64)    PRIMARY KEY,
+    admin_id   uuid        NOT NULL REFERENCES backoffice.admins (id) ON DELETE CASCADE,
+    expires_at timestamptz NOT NULL,
+    used_at    timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS backoffice_password_resets_admin_idx ON backoffice.password_resets (admin_id);
 
 -- ---------------------------------------------------------------- Seed data
 INSERT INTO backoffice.roles (code, name, description, is_system) VALUES

@@ -209,7 +209,7 @@ export function GoodsReceivingListView() {
           r.supplierName.toLowerCase().includes(q) ||
           r.lines.some((l) => l.sku.toLowerCase().includes(q))
         }
-        exportFilename="sentrix-goods-receiving.csv"
+        exportFilename="PROVIO-goods-receiving.csv"
         onRowClick={(r) => router.push(`/purchase/receiving/${r.id}`)}
       />
     </div>

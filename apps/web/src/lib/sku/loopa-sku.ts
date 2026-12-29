@@ -1,4 +1,4 @@
-// Canonical Loopa SKU Induk & SKU Variasi formatter for SENTRIX Web UI
+// Canonical Loopa SKU Induk & SKU Variasi formatter for PROVIO Web UI
 // Mirrors Loopa Seller Center (useProductForm.js) & Go domain/skuformat:
 //   - SKU Induk   : SKU-{CAT5}{SUFFIX}  (e.g. SKU-KEMEJ7K2QA, SUFFIX = 5..16 chars [A-Z0-9])
 //   - SKU Variasi : {SKU_INDUK} (non-variant) or {SKU_INDUK}-{OPT1}-{OPT2} (variant options <= 3 chars each)

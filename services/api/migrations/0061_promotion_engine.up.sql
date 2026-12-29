@@ -2,7 +2,7 @@
 CREATE TABLE IF NOT EXISTS growth.promotions (
     id                 uuid         PRIMARY KEY DEFAULT public.uuid_generate_v7(),
     merchant_id        uuid         NOT NULL REFERENCES identity.merchants (id) ON DELETE CASCADE,
-    channel_account_id uuid         NOT NULL REFERENCES sentrix.channel_accounts (id) ON DELETE CASCADE,
+    channel_account_id uuid         NOT NULL REFERENCES PROVIO.channel_accounts (id) ON DELETE CASCADE,
     kind               varchar(20)  NOT NULL CHECK (kind IN ('DISCOUNT', 'VOUCHER', 'BUNDLE', 'ADD_ON', 'TOP_PICKS', 'FOLLOW_PRIZE', 'FLASH_SALE')),
     external_id        bigint       NULL,
     name               varchar(150) NOT NULL DEFAULT '',

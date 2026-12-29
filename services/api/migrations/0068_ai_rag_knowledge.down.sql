@@ -1,1 +1,1 @@
-DROP TABLE IF EXISTS sentrix.ai_knowledge_chunks;
+DROP TABLE IF EXISTS PROVIO.ai_knowledge_chunks;

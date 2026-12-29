@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"sentrix/api/internal/application/apperr"
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/application/apperr"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 const (

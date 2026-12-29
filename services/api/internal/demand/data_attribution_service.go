@@ -13,31 +13,31 @@ import (
 // ============================================================================
 
 type rawVariantCatalog struct {
-	VariantID           string
-	ProductID           string
-	ParentSKU           string
-	SKU                 string
-	ProductName         string
-	VariantName         string
-	ImageURL            string
-	Category            string
-	SellingPrice        float64
-	UnitCost            float64
-	CatalogReorderPt    int
-	WarehouseID         string
-	WarehouseName       string
-	OnHand              int
-	Available           int
-	Reserved            int
-	Committed           int
-	Incoming            int
-	Damaged             int
-	Quarantined         int
-	CurrentSafetyStock  int
-	SupplierID          string
-	SupplierName        string
-	SupplierLeadTime    int
-	ConfigOverride      *SKUConfigOverride
+	VariantID          string
+	ProductID          string
+	ParentSKU          string
+	SKU                string
+	ProductName        string
+	VariantName        string
+	ImageURL           string
+	Category           string
+	SellingPrice       float64
+	UnitCost           float64
+	CatalogReorderPt   int
+	WarehouseID        string
+	WarehouseName      string
+	OnHand             int
+	Available          int
+	Reserved           int
+	Committed          int
+	Incoming           int
+	Damaged            int
+	Quarantined        int
+	CurrentSafetyStock int
+	SupplierID         string
+	SupplierName       string
+	SupplierLeadTime   int
+	ConfigOverride     *SKUConfigOverride
 }
 
 type dailyVariantSales struct {
@@ -57,24 +57,24 @@ type dailyAdsAttr struct {
 }
 
 type rawDemandBundle struct {
-	From            time.Time
-	To              time.Time
-	PrevFrom        time.Time
-	PrevTo          time.Time
-	PeriodDays      int
-	HorizonDays     int
-	AnalysisPeriod  string
-	Filter          DemandFilter
-	Settings        DemandSettings
-	Sources         []SourceFreshness
-	Options         FilterOptions
-	Variants        map[string]*rawVariantCatalog            // key: variantID
-	DailySales      map[string]map[string]*dailyVariantSales // variantID -> YYYY-MM-DD -> sales
-	PrevSalesUnits  map[string]int                           // variantID -> units in previous period
-	PrevPaidUnits   map[string]int                           // variantID -> paid units in previous period
-	DailyAds        map[string]map[string]*dailyAdsAttr      // variantID -> YYYY-MM-DD -> ads attribution
-	AdsConnectedCA  map[string]bool                          // channelAccountID with active Shopee Ads sync
-	StoreNames      map[string]string                        // storeID -> storeName
+	From              time.Time
+	To                time.Time
+	PrevFrom          time.Time
+	PrevTo            time.Time
+	PeriodDays        int
+	HorizonDays       int
+	AnalysisPeriod    string
+	Filter            DemandFilter
+	Settings          DemandSettings
+	Sources           []SourceFreshness
+	Options           FilterOptions
+	Variants          map[string]*rawVariantCatalog            // key: variantID
+	DailySales        map[string]map[string]*dailyVariantSales // variantID -> YYYY-MM-DD -> sales
+	PrevSalesUnits    map[string]int                           // variantID -> units in previous period
+	PrevPaidUnits     map[string]int                           // variantID -> paid units in previous period
+	DailyAds          map[string]map[string]*dailyAdsAttr      // variantID -> YYYY-MM-DD -> ads attribution
+	AdsConnectedCA    map[string]bool                          // channelAccountID with active Shopee Ads sync
+	StoreNames        map[string]string                        // storeID -> storeName
 	CampaignRows      []CampaignPaidVelocityRow
 	StockoutDaysMap   map[string]int  // variantID -> zero-stock days count
 	IncludeVariantIDs map[string]bool // explicitly selected variantIDs never dropped even if dormant
@@ -181,7 +181,7 @@ func (m *Module) loadDemandDataBundle(ctx context.Context, merchantID string, f 
 
 	b.Options.Marketplaces = []string{"SHOPEE", "LOOPA", "TIKTOK", "TOKOPEDIA"}
 
-	// 2. Check Data Freshness across PROViO Insight, PROViO Growth (Ads), PROViO Sentrix & PROViO Procure
+	// 2. Check Data Freshness across PROViO Insight, PROViO Growth (Ads), PROViO PROVIO & PROViO Procure
 	var lastOrderSync, lastAdsSync, lastInvUpd time.Time
 	_ = m.pool.QueryRow(ctx, `SELECT COALESCE(MAX(updated_at), TIMESTAMPTZ 'epoch') FROM commerce.orders WHERE merchant_id = $1`, merchantID).Scan(&lastOrderSync)
 	_ = m.pool.QueryRow(ctx, `SELECT COALESCE(MAX(last_synced_at), TIMESTAMPTZ 'epoch') FROM insight.ads_sync WHERE merchant_id = $1 AND NOT COALESCE(permission_denied, false)`, merchantID).Scan(&lastAdsSync)
@@ -202,10 +202,10 @@ func (m *Module) loadDemandDataBundle(ctx context.Context, merchantID string, f 
 	}
 
 	b.Sources = []SourceFreshness{
-		buildSourceFreshness("PROViO Sentrix & Insight Orders", lastOrderSync.Year() > 1971, lastOrderSync, "", settings.StaleDataWarningHours, ""),
+		buildSourceFreshness("PROViO PROVIO & Insight Orders", lastOrderSync.Year() > 1971, lastOrderSync, "", settings.StaleDataWarningHours, ""),
 		buildSourceFreshness("PROViO Growth Paid Ads Attribution", len(b.AdsConnectedCA) > 0, lastAdsSync, fmt.Sprintf("%dd Click Attribution", settings.AttributionWindowDays), settings.StaleDataWarningHours,
 			ternaryString(len(b.AdsConnectedCA) == 0, "Data atribusi iklan belum tersedia; transaksi diklasifikasikan sebagai UNATTRIBUTED sesuai tata kelola data.", "")),
-		buildSourceFreshness("PROViO Sentrix Inventory Ledger", lastInvUpd.Year() > 1971, lastInvUpd, "Real-Time Balance", settings.StaleDataWarningHours*3, ""),
+		buildSourceFreshness("PROViO PROVIO Inventory Ledger", lastInvUpd.Year() > 1971, lastInvUpd, "Real-Time Balance", settings.StaleDataWarningHours*3, ""),
 	}
 
 	// 3. Load Per-SKU Overrides
@@ -228,7 +228,7 @@ func (m *Module) loadDemandDataBundle(ctx context.Context, merchantID string, f 
 		ovRows.Close()
 	}
 
-	// 4. Load Catalog + Sentrix Inventory Balances + Valid Incoming POs + Supplier Lead Time from PROViO Procure
+	// 4. Load Catalog + PROVIO Inventory Balances + Valid Incoming POs + Supplier Lead Time from PROViO Procure
 	//    NEVER merges by product name — strictly UUID foreign keys!
 	//    IncomingStock is strictly separated from AvailableStock!
 	catSet := map[string]bool{}

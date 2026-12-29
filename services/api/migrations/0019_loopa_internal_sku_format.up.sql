@@ -9,10 +9,10 @@
 -- =============================================================================
 
 COMMENT ON COLUMN products.internal_sku IS
-'Internal SKU Induk Sentrix mengikuti format Loopa: SKU-{CAT5}{SUFFIX} (contoh: SKU-KEMEJ7K2QA)';
+'Internal SKU Induk PROVIO mengikuti format Loopa: SKU-{CAT5}{SUFFIX} (contoh: SKU-KEMEJ7K2QA)';
 
 COMMENT ON COLUMN product_variants.sku IS
-'Internal SKU Variasi Sentrix mengikuti format Loopa: {SKU_INDUK} (produk tunggal) atau {SKU_INDUK}-{OPSI} (produk bervariasi, contoh: SKU-KEMEJ7K2QA-HIT-XL)';
+'Internal SKU Variasi PROVIO mengikuti format Loopa: {SKU_INDUK} (produk tunggal) atau {SKU_INDUK}-{OPSI} (produk bervariasi, contoh: SKU-KEMEJ7K2QA-HIT-XL)';
 
 CREATE INDEX IF NOT EXISTS products_merchant_internal_sku_prefix_idx
     ON products (merchant_id, internal_sku varchar_pattern_ops);

@@ -11,8 +11,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	dom "sentrix/api/internal/domain/identity"
-	"sentrix/api/internal/ports/repositories"
+	dom "PROVIO/api/internal/domain/identity"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 // minPoolConns is the least the pool may grow to. pgx defaults to one connection per
@@ -136,7 +136,7 @@ func (s *IdentityStore) Find(ctx context.Context, userID, merchantID string) (re
 		       COALESCE(mr.name, 'Member'),
 		       mu.status,
 		       COALESCE(mu.store_access_scope, 'ALL_STORES'),
-		       COALESCE(mu.allowed_modules, ARRAY['SENTRIX','COMMERCE','PROCURE','INSIGHT','GROWTH','FINANCE']::text[]),
+		       COALESCE(mu.allowed_modules, ARRAY['PROVIO','COMMERCE','PROCURE','INSIGHT','GROWTH','FINANCE']::text[]),
 		       COALESCE(array_agg(DISTINCT mp.permission ORDER BY mp.permission)
 		                FILTER (WHERE mp.permission IS NOT NULL), '{}'),
 		       COALESCE(array_agg(DISTINCT ss.store_code ORDER BY ss.store_code)
@@ -280,7 +280,7 @@ func (s *IdentityStore) ListMembers(ctx context.Context, merchantID string) ([]r
 		       COALESCE(mu.store_access_scope, 'ALL_STORES'),
 		       COALESCE(array_agg(DISTINCT ss.store_code ORDER BY ss.store_code)
 		                FILTER (WHERE ss.store_code IS NOT NULL), '{}'),
-		       COALESCE(mu.allowed_modules, ARRAY['SENTRIX','COMMERCE','PROCURE','INSIGHT','GROWTH','FINANCE']::text[]),
+		       COALESCE(mu.allowed_modules, ARRAY['PROVIO','COMMERCE','PROCURE','INSIGHT','GROWTH','FINANCE']::text[]),
 		       (SELECT max(mi.expires_at)
 		        FROM merchant_invitations mi
 		        WHERE mi.membership_id = mu.id AND mi.accepted_at IS NULL AND mi.revoked_at IS NULL),

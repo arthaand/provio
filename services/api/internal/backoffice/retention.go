@@ -13,7 +13,7 @@ import (
 )
 
 // Data retention: each plan keeps a merchant's history for retention_months
-// (FREE 2, STARTER 12, GROWTH 24; 0 = forever). A daily job removes what is
+// (FREE 2, STARTER 6, GROWTH 12, ENTERPRISE 24; 0 = forever). A daily job removes what is
 // older than that. Merchants without a plan are never touched.
 //
 // What is removed (per merchant, older than the cutoff):
@@ -29,16 +29,33 @@ import (
 // Never removed: master data, current balances, settlements, and audit logs
 // (append-only for ISO 27001).
 //
-// The job counts only (dry run) unless SENTRIX_RETENTION_DELETE=true.
+// The job counts only (dry run) unless RETENTION_DELETE=true.
 
 // RetentionDeleteEnabled reports whether the job really deletes data.
 func RetentionDeleteEnabled() bool {
-	return strings.EqualFold(strings.TrimSpace(os.Getenv("SENTRIX_RETENTION_DELETE")), "true")
+	return strings.EqualFold(strings.TrimSpace(os.Getenv("RETENTION_DELETE")), "true")
 }
 
 // retentionBatch bounds how many orders are removed per merchant per run, so
 // a long backlog is worked off over several days without long transactions.
 const retentionBatch = 5000
+
+// syncJobItemRetentionDays keeps detailed per-SKU sync job item logs for 7 days
+// for finished jobs to prevent inventory.sync_job_items from bloating the DB.
+const syncJobItemRetentionDays = 7
+
+// orderRawPayloadRetentionDays keeps the bulky raw marketplace JSON payload on
+// completed/cancelled orders for 15 days, then resets it to '{}' while keeping
+// all structured order, item, fee, and Insight rows intact.
+const orderRawPayloadRetentionDays = 15
+
+// outboxPublishedRetentionDays keeps published outbox events for 7 days for
+// debugging/replay, instead of waiting for the full plan retention period.
+const outboxPublishedRetentionDays = 7
+
+// techRetentionBatch bounds technical cleanup UPDATE/DELETE statements per run
+// to avoid long row locks and WAL spikes.
+const techRetentionBatch = 10000
 
 type RetentionRun struct {
 	ID           int64            `json:"id"`
@@ -149,17 +166,93 @@ func (m *Module) retainMerchant(ctx context.Context, t retentionTarget, apply bo
 			}
 		}
 
+		// 1b. Strip bulky raw_payload from completed/cancelled orders older than 15 days (batched).
+		rawPayloadCutoff := time.Now().AddDate(0, 0, -orderRawPayloadRetentionDays)
+		if apply {
+			if err := exec("order_raw_payloads_15d",
+				`UPDATE commerce.orders SET raw_payload = '{}'::jsonb
+				 WHERE id IN (
+				   SELECT id FROM commerce.orders
+				   WHERE merchant_id = $1 AND order_status IN ('COMPLETED', 'CANCELLED')
+				     AND order_date < $2 AND raw_payload <> '{}'::jsonb
+				   LIMIT $3
+				 )`,
+				mid, rawPayloadCutoff, techRetentionBatch); err != nil {
+				return err
+			}
+		} else {
+			if err := count("order_raw_payloads_15d",
+				`SELECT count(*) FROM (
+				   SELECT 1 FROM commerce.orders
+				   WHERE merchant_id = $1 AND order_status IN ('COMPLETED', 'CANCELLED')
+				     AND order_date < $2 AND raw_payload <> '{}'::jsonb
+				   LIMIT $3
+				 ) x`,
+				mid, rawPayloadCutoff, techRetentionBatch); err != nil {
+				return err
+			}
+		}
+
 		// 2. Stock movements: compact into one opening balance per variant+warehouse.
 		if err := m.compactLedger(ctx, tx, mid, cutoff, apply, run.Counts); err != nil {
 			return err
 		}
 
-		// 3. Technical history.
+		// 3. Technical history (short retention + batched for high-churn tables).
+		syncItemCutoff := time.Now().AddDate(0, 0, -syncJobItemRetentionDays)
+		if apply {
+			if err := exec("sync_job_items_7d",
+				`DELETE FROM inventory.sync_job_items
+				 WHERE id IN (
+				   SELECT i.id FROM inventory.sync_job_items i
+				   JOIN inventory.sync_jobs j ON i.job_id = j.id
+				   WHERE j.merchant_id = $1
+				     AND j.status NOT IN ('PENDING','PROCESSING','RUNNING','PAUSED')
+				     AND COALESCE(j.finished_at, j.updated_at) < $2
+				   LIMIT $3
+				 )`, mid, syncItemCutoff, techRetentionBatch); err != nil {
+				return err
+			}
+		} else {
+			if err := count("sync_job_items_7d",
+				`SELECT count(*) FROM (
+				   SELECT 1 FROM inventory.sync_job_items i
+				   JOIN inventory.sync_jobs j ON i.job_id = j.id
+				   WHERE j.merchant_id = $1
+				     AND j.status NOT IN ('PENDING','PROCESSING','RUNNING','PAUSED')
+				     AND COALESCE(j.finished_at, j.updated_at) < $2
+				   LIMIT $3
+				 ) x`, mid, syncItemCutoff, techRetentionBatch); err != nil {
+				return err
+			}
+		}
+
+		outboxCutoff := time.Now().AddDate(0, 0, -outboxPublishedRetentionDays)
+		if apply {
+			if err := exec("outbox_events_7d",
+				`DELETE FROM inventory.outbox_events
+				 WHERE id IN (
+				   SELECT id FROM inventory.outbox_events
+				   WHERE merchant_id = $1 AND status = 'PUBLISHED' AND occurred_at < $2
+				   LIMIT $3
+				 )`, mid, outboxCutoff, techRetentionBatch); err != nil {
+				return err
+			}
+		} else {
+			if err := count("outbox_events_7d",
+				`SELECT count(*) FROM (
+				   SELECT 1 FROM inventory.outbox_events
+				   WHERE merchant_id = $1 AND status = 'PUBLISHED' AND occurred_at < $2
+				   LIMIT $3
+				 ) x`, mid, outboxCutoff, techRetentionBatch); err != nil {
+				return err
+			}
+		}
+
 		type cleanup struct{ key, where string }
 		cleanups := []cleanup{
 			{"sync_jobs", `inventory.sync_jobs WHERE merchant_id = $1 AND status NOT IN ('PENDING','PROCESSING','RUNNING','PAUSED') AND COALESCE(finished_at, updated_at) < $2`},
 			{"sync_dead_letters", `inventory.sync_dead_letter_queue WHERE merchant_id = $1 AND status <> 'OPEN' AND updated_at < $2`},
-			{"outbox_events", `inventory.outbox_events WHERE merchant_id = $1 AND status = 'PUBLISHED' AND occurred_at < $2`},
 			{"stock_reservations", `inventory.stock_reservations WHERE merchant_id = $1 AND status <> 'PENDING' AND COALESCE(finished_at, updated_at) < $2`},
 			{"insight_batch_runs", `insight.batch_runs WHERE merchant_id = $1 AND finished_at IS NOT NULL AND finished_at < $2`},
 		}
@@ -246,7 +339,7 @@ func (m *Module) compactLedger(ctx context.Context, tx pgx.Tx, mid string, cutof
 	}
 	// The ledger is append-only; retention is its one sanctioned exception,
 	// enabled for this transaction only.
-	if _, err := tx.Exec(ctx, `SET LOCAL sentrix.allow_ledger_purge = 'on'`); err != nil {
+	if _, err := tx.Exec(ctx, `SET LOCAL PROVIO.allow_ledger_purge = 'on'`); err != nil {
 		return err
 	}
 	del, err := tx.Exec(ctx, `
@@ -257,7 +350,7 @@ func (m *Module) compactLedger(ctx context.Context, tx pgx.Tx, mid string, cutof
 	if err != nil {
 		return fmt.Errorf("ledger delete: %w", err)
 	}
-	if _, err := tx.Exec(ctx, `SET LOCAL sentrix.allow_ledger_purge = 'off'`); err != nil {
+	if _, err := tx.Exec(ctx, `SET LOCAL PROVIO.allow_ledger_purge = 'off'`); err != nil {
 		return err
 	}
 	counts["stock_movements"] = del.RowsAffected()

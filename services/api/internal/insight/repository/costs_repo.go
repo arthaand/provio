@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"sentrix/api/internal/insight/models"
+	"PROVIO/api/internal/insight/models"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )

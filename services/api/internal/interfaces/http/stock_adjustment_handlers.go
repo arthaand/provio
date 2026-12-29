@@ -6,9 +6,9 @@ import (
 	"strconv"
 	"time"
 
-	"sentrix/api/internal/application/stockadjustment"
-	"sentrix/api/internal/application/synchub"
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/application/stockadjustment"
+	"PROVIO/api/internal/application/synchub"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 type stockAdjustmentHandlers struct {

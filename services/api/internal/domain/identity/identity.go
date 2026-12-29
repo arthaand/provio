@@ -35,7 +35,7 @@ const (
 
 // PROViO product suite module codes granted per member.
 const (
-	ModuleSentrix  = "SENTRIX"
+	ModulePROVIO   = "PROVIO"
 	ModuleCommerce = "COMMERCE"
 	ModuleProcure  = "PROCURE"
 	ModuleInsight  = "INSIGHT"
@@ -43,11 +43,11 @@ const (
 	ModuleFinance  = "FINANCE"
 )
 
-var ErrInvalidModules = errors.New("pilih minimal satu modul PROViO (SENTRIX, COMMERCE, PROCURE, INSIGHT, GROWTH, atau FINANCE)")
+var ErrInvalidModules = errors.New("pilih minimal satu modul PROViO (PROVIO, COMMERCE, PROCURE, INSIGHT, GROWTH, atau FINANCE)")
 
 // AllModules returns all PROViO product modules in canonical display order.
 func AllModules() []string {
-	return []string{ModuleSentrix, ModuleCommerce, ModuleProcure, ModuleInsight, ModuleGrowth, ModuleFinance}
+	return []string{ModulePROVIO, ModuleCommerce, ModuleProcure, ModuleInsight, ModuleGrowth, ModuleFinance}
 }
 
 // NormalizeModules validates and canonicalizes a list of PROViO module codes.
@@ -63,7 +63,7 @@ func NormalizeModules(raw []string, defaultAll bool) ([]string, error) {
 	for _, m := range raw {
 		up := strings.ToUpper(strings.TrimSpace(m))
 		switch up {
-		case ModuleSentrix, ModuleCommerce, ModuleProcure, ModuleInsight, ModuleGrowth, ModuleFinance:
+		case ModulePROVIO, ModuleCommerce, ModuleProcure, ModuleInsight, ModuleGrowth, ModuleFinance:
 			seen[up] = true
 		case "":
 			continue
@@ -84,7 +84,7 @@ func NormalizeModules(raw []string, defaultAll bool) ([]string, error) {
 }
 
 // AugmentPermissionsForModules ensures that when a non-Owner role is explicitly
-// granted PROViO Sentrix, PROViO Insight, PROViO Procure, or PROViO Growth access,
+// granted PROViO PROVIO, PROViO Insight, PROViO Procure, or PROViO Growth access,
 // the minimum read permissions required to render that suite's overview/menus are included.
 func AugmentPermissionsForModules(perms []Permission, allowedModules []string) []Permission {
 	set := make(map[Permission]struct{}, len(perms)+6)
@@ -95,7 +95,7 @@ func AugmentPermissionsForModules(perms []Permission, allowedModules []string) [
 	for _, m := range allowedModules {
 		modSet[strings.ToUpper(strings.TrimSpace(m))] = true
 	}
-	if modSet[ModuleSentrix] {
+	if modSet[ModulePROVIO] {
 		set[PermIntegrationsRead] = struct{}{}
 		set[PermInventoryRead] = struct{}{}
 		set[PermCatalogRead] = struct{}{}
@@ -159,7 +159,7 @@ func NewPrincipal(userID, merchantID string, perms []Permission) Principal {
 		set[p] = struct{}{}
 	}
 	mods := map[string]struct{}{
-		ModuleSentrix:  {},
+		ModulePROVIO:   {},
 		ModuleCommerce: {},
 		ModuleProcure:  {},
 		ModuleInsight:  {},
@@ -319,7 +319,7 @@ func (p Principal) WithAllowedStoreCodes(codes []string) Principal {
 func (p Principal) WithAllowedModules(modules []string) Principal {
 	if p.IsOwner() {
 		p.allowedModules = map[string]struct{}{
-			ModuleSentrix:  {},
+			ModulePROVIO:   {},
 			ModuleCommerce: {},
 			ModuleProcure:  {},
 			ModuleInsight:  {},

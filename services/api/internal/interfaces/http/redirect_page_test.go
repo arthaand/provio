@@ -21,7 +21,7 @@ func TestRedirectPageIsBrandedEscapedAndCSPSafe(t *testing.T) {
 		_ = os.WriteFile(out, rec.Body.Bytes(), 0o600)
 	}
 
-	if strings.Contains(body, "SENTRIX") || !strings.Contains(body, "Selamat datang di PROViO") {
+	if strings.Contains(body, "PROVIO") || !strings.Contains(body, "Selamat datang di PROViO") {
 		t.Fatal("page is not PROViO-branded")
 	}
 	if strings.Contains(body, `"x"`) || !strings.Contains(body, `/dashboard?a=1&amp;b=&#34;x&#34;`) {

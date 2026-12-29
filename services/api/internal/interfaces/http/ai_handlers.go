@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"sentrix/api/internal/rag"
+	"PROVIO/api/internal/rag"
 )
 
 type aiHandlers struct {

@@ -5,9 +5,9 @@ import (
 	"errors"
 	"time"
 
-	"sentrix/api/internal/domain/allocation"
-	"sentrix/api/internal/domain/synchronization"
-	"sentrix/api/internal/ports/providers"
+	"PROVIO/api/internal/domain/allocation"
+	"PROVIO/api/internal/domain/synchronization"
+	"PROVIO/api/internal/ports/providers"
 )
 
 var (

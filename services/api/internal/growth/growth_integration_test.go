@@ -9,20 +9,20 @@ import (
 	"testing"
 	"time"
 
-	"sentrix/api/internal/application/channelintegration"
-	"sentrix/api/internal/growth"
-	"sentrix/api/internal/infrastructure/crypto"
-	"sentrix/api/internal/infrastructure/envfile"
-	"sentrix/api/internal/infrastructure/persistence/postgres"
-	"sentrix/api/internal/infrastructure/providers/loopa"
-	"sentrix/api/internal/infrastructure/providers/shopee"
+	"PROVIO/api/internal/application/channelintegration"
+	"PROVIO/api/internal/growth"
+	"PROVIO/api/internal/infrastructure/crypto"
+	"PROVIO/api/internal/infrastructure/envfile"
+	"PROVIO/api/internal/infrastructure/persistence/postgres"
+	"PROVIO/api/internal/infrastructure/providers/loopa"
+	"PROVIO/api/internal/infrastructure/providers/shopee"
 )
 
 func TestGrowthLiveSmoke(t *testing.T) {
 	envfile.LoadOptional(".env", "../.env", "../../.env", "../../../.env", "../../../../.env")
-	dsn := os.Getenv("SENTRIX_DATABASE_URL")
+	dsn := os.Getenv("PROVIO_DATABASE_URL")
 	if dsn == "" {
-		t.Skip("SENTRIX_DATABASE_URL not set")
+		t.Skip("PROVIO_DATABASE_URL not set")
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
@@ -131,9 +131,9 @@ func TestExecuteApprovedShopeeCampaign(t *testing.T) {
 		t.Skip("approval-id not set")
 	}
 	envfile.LoadOptional(".env", "../.env", "../../.env", "../../../.env", "../../../../.env")
-	dsn := os.Getenv("SENTRIX_DATABASE_URL")
+	dsn := os.Getenv("PROVIO_DATABASE_URL")
 	if dsn == "" {
-		t.Skip("SENTRIX_DATABASE_URL not set")
+		t.Skip("PROVIO_DATABASE_URL not set")
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
@@ -145,11 +145,11 @@ func TestExecuteApprovedShopeeCampaign(t *testing.T) {
 	}
 	defer pool.Close()
 
-	keys, err := crypto.ParseKeys(os.Getenv("SENTRIX_CREDENTIAL_KEYS"))
+	keys, err := crypto.ParseKeys(os.Getenv("PROVIO_CREDENTIAL_KEYS"))
 	if err != nil {
 		t.Fatalf("ParseKeys: %v", err)
 	}
-	vault, err := crypto.NewVault(os.Getenv("SENTRIX_CREDENTIAL_ACTIVE_KEY"), keys)
+	vault, err := crypto.NewVault(os.Getenv("PROVIO_CREDENTIAL_ACTIVE_KEY"), keys)
 	if err != nil {
 		t.Fatalf("NewVault: %v", err)
 	}
@@ -188,14 +188,14 @@ func TestShopeeChangeBudgetRoundtrip(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 	defer cancel()
 
-	pool, err := postgres.Connect(ctx, os.Getenv("SENTRIX_DATABASE_URL"))
+	pool, err := postgres.Connect(ctx, os.Getenv("PROVIO_DATABASE_URL"))
 	if err != nil {
 		t.Fatalf("postgres connect: %v", err)
 	}
 	defer pool.Close()
 
-	keys, _ := crypto.ParseKeys(os.Getenv("SENTRIX_CREDENTIAL_KEYS"))
-	vault, _ := crypto.NewVault(os.Getenv("SENTRIX_CREDENTIAL_ACTIVE_KEY"), keys)
+	keys, _ := crypto.ParseKeys(os.Getenv("PROVIO_CREDENTIAL_KEYS"))
+	vault, _ := crypto.NewVault(os.Getenv("PROVIO_CREDENTIAL_ACTIVE_KEY"), keys)
 	credStore := postgres.NewCredentialStore(pool, vault)
 	repo := postgres.NewShopeeIntegrationStore(pool, postgres.NewOAuthStore(pool), credStore)
 	channelSvc := channelintegration.NewService(shopee.LoadConfigFromEnv(), repo, nil, slog.Default()).
@@ -261,7 +261,7 @@ func TestInspectTatoAndRoasSpec(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 	defer cancel()
 
-	pool, err := postgres.Connect(ctx, os.Getenv("SENTRIX_DATABASE_URL"))
+	pool, err := postgres.Connect(ctx, os.Getenv("PROVIO_DATABASE_URL"))
 	if err != nil {
 		t.Fatalf("postgres connect: %v", err)
 	}
@@ -281,10 +281,10 @@ func TestInspectTatoAndRoasSpec(t *testing.T) {
 		t.Fatalf("query tato: %v", err)
 	}
 	type row struct {
-		extID       int64
+		extID        int64
 		name, st, at string
-		gBud, iBud  float64
-		ca, mid     string
+		gBud, iBud   float64
+		ca, mid      string
 	}
 	var list []row
 	for rows.Next() {
@@ -296,8 +296,8 @@ func TestInspectTatoAndRoasSpec(t *testing.T) {
 	}
 	rows.Close()
 
-	keys, _ := crypto.ParseKeys(os.Getenv("SENTRIX_CREDENTIAL_KEYS"))
-	vault, _ := crypto.NewVault(os.Getenv("SENTRIX_CREDENTIAL_ACTIVE_KEY"), keys)
+	keys, _ := crypto.ParseKeys(os.Getenv("PROVIO_CREDENTIAL_KEYS"))
+	vault, _ := crypto.NewVault(os.Getenv("PROVIO_CREDENTIAL_ACTIVE_KEY"), keys)
 	credStore := postgres.NewCredentialStore(pool, vault)
 	repo := postgres.NewShopeeIntegrationStore(pool, postgres.NewOAuthStore(pool), credStore)
 	channelSvc := channelintegration.NewService(shopee.LoadConfigFromEnv(), repo, nil, slog.Default()).

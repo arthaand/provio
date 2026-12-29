@@ -8,7 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 func (s *StockStore) ListWarehouseLocations(ctx context.Context, merchantID, warehouseID string) ([]repositories.WarehouseLocation, error) {

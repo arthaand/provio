@@ -279,7 +279,7 @@ export function StockOpnameView() {
             },
           ]}
           filterMatcher={(r, f) => !f.status || f.status === "ALL" || r.status === f.status}
-          exportFilename="sentrix-stock-opname.csv"
+          exportFilename="PROVIO-stock-opname.csv"
         />
       )}
 

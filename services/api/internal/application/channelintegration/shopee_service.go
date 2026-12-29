@@ -18,10 +18,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"sentrix/api/internal/infrastructure/netguard"
-	"sentrix/api/internal/infrastructure/providers/loopa"
-	"sentrix/api/internal/infrastructure/providers/shopee"
-	"sentrix/api/internal/ports/providers"
+	"PROVIO/api/internal/infrastructure/netguard"
+	"PROVIO/api/internal/infrastructure/providers/loopa"
+	"PROVIO/api/internal/infrastructure/providers/shopee"
+	"PROVIO/api/internal/ports/providers"
 )
 
 const (
@@ -82,16 +82,16 @@ type WebhookResult struct {
 // Service orchestrates Seller Store management and Shopee Open Platform v2
 // OAuth authorization, encrypted Partner & Shop credential lifecycle, and webhook verification.
 type Service struct {
-	mu        sync.RWMutex
-	cfg       shopee.AppConfig
-	repo      Repository
-	provider  ShopeeProvider // optional test double; when nil or LiveShopeeProvider, per-seller DB config builds its own client
+	mu         sync.RWMutex
+	cfg        shopee.AppConfig
+	repo       Repository
+	provider   ShopeeProvider // optional test double; when nil or LiveShopeeProvider, per-seller DB config builds its own client
 	loopaCfg   loopa.PartnerAppConfig
 	loopaRepo  LoopaRepository
 	loopaProv  LoopaProvider
 	tiktokRepo TikTokRepository
 	logger     *slog.Logger
-	now       func() time.Time
+	now        func() time.Time
 }
 
 func NewService(cfg shopee.AppConfig, repo Repository, provider ShopeeProvider, logger *slog.Logger) *Service {

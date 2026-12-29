@@ -82,9 +82,9 @@ func TestHeatmapRejectsBadRequests(t *testing.T) {
 // only reads. HEATMAP_TEST_MERCHANT picks the merchant, HEATMAP_TEST_DUMP a
 // directory for the JSON of each grid.
 func TestHeatmapQueries(t *testing.T) {
-	dsn, merchant := os.Getenv("SENTRIX_TEST_DATABASE_URL"), os.Getenv("HEATMAP_TEST_MERCHANT")
+	dsn, merchant := os.Getenv("PROVIO_TEST_DATABASE_URL"), os.Getenv("HEATMAP_TEST_MERCHANT")
 	if dsn == "" {
-		t.Skip("SENTRIX_TEST_DATABASE_URL not set; skipping PostgreSQL integration test")
+		t.Skip("PROVIO_TEST_DATABASE_URL not set; skipping PostgreSQL integration test")
 	}
 	if merchant == "" {
 		merchant = "7f3e2a10-0000-4000-8000-00000000a11c"

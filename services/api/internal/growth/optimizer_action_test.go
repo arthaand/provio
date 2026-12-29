@@ -11,14 +11,14 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"sentrix/api/internal/application/channelintegration"
+	"PROVIO/api/internal/application/channelintegration"
 )
 
 func optContext(status string, budget float64) UnifiedIntelligenceContext {
 	u := UnifiedIntelligenceContext{CampaignUUID: "c1", ExternalCampaignID: 7, ChannelAccountID: "a", CampaignStatus: status, CurrentDailyBudget: budget}
 	u.Insight.AdSpend = 900000
-	u.Procure.Meta.Available, u.Sentrix.Meta.Available = true, true
-	u.Sentrix.AvailableStock = 500
+	u.Procure.Meta.Available, u.PROVIO.Meta.Available = true, true
+	u.PROVIO.AvailableStock = 500
 	return u
 }
 
@@ -51,11 +51,11 @@ func TestPlanOptimizationAction(t *testing.T) {
 		{name: "ended", status: "ended", cur: 100000, ideal: 200000, kind: OptNone, budget: 100000},
 		{name: "unlimited", status: "ongoing", cur: 0, ideal: 200000, kind: OptNone},
 		{name: "up without a cost", status: "ongoing", cur: 200000, ideal: 320000, hpp: -1, kind: OptBlocked, budget: 200000},
-		{name: "up without stock", status: "ongoing", cur: 200000, ideal: 320000, edit: func(u *UnifiedIntelligenceContext) { u.Sentrix.AvailableStock = 14 }, kind: OptBlocked, budget: 200000},
+		{name: "up without stock", status: "ongoing", cur: 200000, ideal: 320000, edit: func(u *UnifiedIntelligenceContext) { u.PROVIO.AvailableStock = 14 }, kind: OptBlocked, budget: 200000},
 		{name: "changed yesterday", status: "ongoing", cur: 200000, ideal: 320000, h: optimizationHistory{changed: map[string]time.Time{"c1": time.Now()}}, kind: OptBlocked, budget: 200000},
 		{name: "a loss may be stopped any time", status: "ongoing", cur: 200000, h: optimizationHistory{changed: map[string]time.Time{"c1": time.Now()}}, kind: OptPause},
 		{name: "in recovery", status: "paused", cur: 100000, ideal: 90000, h: optimizationHistory{inReview: map[string]bool{"c1": true}}, kind: OptBlocked, budget: 100000},
-		{name: "stock on its way", status: "ongoing", cur: 200000, ideal: 140000, edit: func(u *UnifiedIntelligenceContext) { u.Sentrix.IncomingStock = 50 }, kind: OptDecrease, budget: 140000, look: true},
+		{name: "stock on its way", status: "ongoing", cur: 200000, ideal: 140000, edit: func(u *UnifiedIntelligenceContext) { u.PROVIO.IncomingStock = 50 }, kind: OptDecrease, budget: 140000, look: true},
 	} {
 		u := optContext(c.status, c.cur)
 		if c.edit != nil {
@@ -108,9 +108,9 @@ func (f *fakeAds) MutateShopeeCampaign(_ context.Context, _, _ string, id int64,
 
 // TestApplyOptimizationOnPostgres needs a disposable database with Shopee campaigns.
 func TestApplyOptimizationOnPostgres(t *testing.T) {
-	dsn := os.Getenv("SENTRIX_TEST_DATABASE_URL")
+	dsn := os.Getenv("PROVIO_TEST_DATABASE_URL")
 	if dsn == "" {
-		t.Skip("SENTRIX_TEST_DATABASE_URL not set; skipping PostgreSQL integration test")
+		t.Skip("PROVIO_TEST_DATABASE_URL not set; skipping PostgreSQL integration test")
 	}
 	ctx := context.Background()
 	pool, err := pgxpool.New(ctx, dsn)

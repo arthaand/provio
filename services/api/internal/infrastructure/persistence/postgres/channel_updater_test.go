@@ -4,11 +4,11 @@ import (
 	"context"
 	"testing"
 
-	syncapp "sentrix/api/internal/application/synchronization"
-	"sentrix/api/internal/domain/ledger"
-	syncdomain "sentrix/api/internal/domain/synchronization"
-	"sentrix/api/internal/infrastructure/messaging"
-	"sentrix/api/internal/ports/repositories"
+	syncapp "PROVIO/api/internal/application/synchronization"
+	"PROVIO/api/internal/domain/ledger"
+	syncdomain "PROVIO/api/internal/domain/synchronization"
+	"PROVIO/api/internal/infrastructure/messaging"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 // A ledger movement publishes InventoryBalanceChanged; the relay hands it to the

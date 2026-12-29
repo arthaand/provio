@@ -10,7 +10,7 @@ import { SessionProvider } from "@/lib/auth/session";
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const me = await getMe();
   if (!me) {
-    const path = (await headers()).get("x-sentrix-pathname");
+    const path = (await headers()).get("x-PROVIO-pathname");
     const safe = path && path.startsWith("/") && !path.startsWith("//") ? path : null;
     redirect(safe && safe !== "/" ? `/login?next=${encodeURIComponent(safe)}` : "/login");
   }

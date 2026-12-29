@@ -1,11 +1,11 @@
 -- ============================================================================
--- 0047: Domain Schema Separation (identity, sentrix, procure, insight)
+-- 0047: Domain Schema Separation (identity, PROVIO, procure, insight)
 --
 -- Separates provio-db objects by business domain and feature:
 --   1. identity : Authentication, Authorization, RBAC, Sessions, OAuth,
 --                 Trusted-Device OTP, Email Invitations, Approval Policies,
 --                 and Immutable Security Audit Logs.
---   2. sentrix  : PROViO Sentrix Omnichannel Core (Stores, Channel Accounts,
+--   2. PROVIO  : PROViO PROVIO Omnichannel Core (Stores, Channel Accounts,
 --                 Master Catalog, Multi-Warehouse Inventory, Monthly
 --                 Partitioned inventory_ledger, Stock Opname, Unified Orders,
 --                 Returns, Fulfillment, SyncHub, Reconciliation, Outbox/Inbox).
@@ -23,21 +23,21 @@
 -- ============================================================================
 
 CREATE SCHEMA IF NOT EXISTS identity;
-CREATE SCHEMA IF NOT EXISTS sentrix;
+CREATE SCHEMA IF NOT EXISTS PROVIO;
 CREATE SCHEMA IF NOT EXISTS procure;
 CREATE SCHEMA IF NOT EXISTS insight;
 
 DO $$
 BEGIN
     EXECUTE format(
-        'ALTER DATABASE %I SET search_path TO sentrix, identity, procure, public',
+        'ALTER DATABASE %I SET search_path TO PROVIO, identity, procure, public',
         current_database()
     );
 EXCEPTION WHEN insufficient_privilege THEN
     RAISE NOTICE 'Skipping ALTER DATABASE search_path due to insufficient privilege';
 END $$;
 
-SET search_path TO sentrix, identity, procure, public;
+SET search_path TO PROVIO, identity, procure, public;
 
 DO $$
 DECLARE
@@ -76,7 +76,7 @@ DECLARE
         'variant_cost_history'
     ];
 
-    sentrix_tables text[] := ARRAY[
+    PROVIO_tables text[] := ARRAY[
         'seller_stores',
         'store_settings',
         'store_warehouses',
@@ -168,7 +168,7 @@ DECLARE
         'supplier_price_histories'
     ];
 
-    sentrix_views text[] := ARRAY[
+    PROVIO_views text[] := ARRAY[
         'stores',
         'sku_mappings',
         'channel_sync_logs',
@@ -177,7 +177,7 @@ DECLARE
         'warehouse_transfers'
     ];
 
-    sentrix_functions text[] := ARRAY[
+    PROVIO_functions text[] := ARRAY[
         'enforce_store_marketplace_limit',
         'inventory_ledger_append_only',
         'inventory_ledger_global_uniqueness',
@@ -200,10 +200,10 @@ BEGIN
         END IF;
     END LOOP;
 
-    -- 3. Move partitioned inventory_ledger parent + all child partitions -> sentrix
+    -- 3. Move partitioned inventory_ledger parent + all child partitions -> PROVIO
     IF to_regclass('public.inventory_ledger') IS NOT NULL
-       AND to_regclass('sentrix.inventory_ledger') IS NULL THEN
-        ALTER TABLE public.inventory_ledger SET SCHEMA sentrix;
+       AND to_regclass('PROVIO.inventory_ledger') IS NULL THEN
+        ALTER TABLE public.inventory_ledger SET SCHEMA PROVIO;
     END IF;
 
     FOR rec IN
@@ -213,20 +213,20 @@ BEGIN
         JOIN pg_namespace pn ON pn.oid = parent.relnamespace
         JOIN pg_class child ON child.oid = i.inhrelid
         JOIN pg_namespace cn ON cn.oid = child.relnamespace
-        WHERE pn.nspname IN ('sentrix', 'public')
+        WHERE pn.nspname IN ('PROVIO', 'public')
           AND parent.relname = 'inventory_ledger'
           AND cn.nspname = 'public'
     LOOP
-        IF to_regclass('sentrix.' || quote_ident(rec.part_name)) IS NULL THEN
-            EXECUTE format('ALTER TABLE public.%I SET SCHEMA sentrix', rec.part_name);
+        IF to_regclass('PROVIO.' || quote_ident(rec.part_name)) IS NULL THEN
+            EXECUTE format('ALTER TABLE public.%I SET SCHEMA PROVIO', rec.part_name);
         END IF;
     END LOOP;
 
-    -- 4. Move omnichannel, catalog, warehouse, inventory, order & sync tables -> sentrix
-    FOREACH tbl IN ARRAY sentrix_tables LOOP
+    -- 4. Move omnichannel, catalog, warehouse, inventory, order & sync tables -> PROVIO
+    FOREACH tbl IN ARRAY PROVIO_tables LOOP
         IF to_regclass('public.' || quote_ident(tbl)) IS NOT NULL
-           AND to_regclass('sentrix.' || quote_ident(tbl)) IS NULL THEN
-            EXECUTE format('ALTER TABLE public.%I SET SCHEMA sentrix', tbl);
+           AND to_regclass('PROVIO.' || quote_ident(tbl)) IS NULL THEN
+            EXECUTE format('ALTER TABLE public.%I SET SCHEMA PROVIO', tbl);
         END IF;
     END LOOP;
 
@@ -246,12 +246,12 @@ BEGIN
                 AND d.deptype = 'e'
           )
     LOOP
-        IF to_regclass('sentrix.' || quote_ident(rec.relname)) IS NULL THEN
-            EXECUTE format('ALTER TABLE public.%I SET SCHEMA sentrix', rec.relname);
+        IF to_regclass('PROVIO.' || quote_ident(rec.relname)) IS NULL THEN
+            EXECUTE format('ALTER TABLE public.%I SET SCHEMA PROVIO', rec.relname);
         END IF;
     END LOOP;
 
-    -- 5. Move canonical domain views into identity, procure, and sentrix
+    -- 5. Move canonical domain views into identity, procure, and PROVIO
     FOREACH vw IN ARRAY identity_views LOOP
         IF EXISTS (
             SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -276,29 +276,29 @@ BEGIN
         END IF;
     END LOOP;
 
-    FOREACH vw IN ARRAY sentrix_views LOOP
+    FOREACH vw IN ARRAY PROVIO_views LOOP
         IF EXISTS (
             SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
             WHERE n.nspname = 'public' AND c.relname = vw AND c.relkind = 'v'
         ) AND NOT EXISTS (
             SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-            WHERE n.nspname = 'sentrix' AND c.relname = vw
+            WHERE n.nspname = 'PROVIO' AND c.relname = vw
         ) THEN
-            EXECUTE format('ALTER VIEW public.%I SET SCHEMA sentrix', vw);
+            EXECUTE format('ALTER VIEW public.%I SET SCHEMA PROVIO', vw);
         END IF;
     END LOOP;
 
-    -- 6. Move domain trigger functions into identity and sentrix
+    -- 6. Move domain trigger functions into identity and PROVIO
     IF to_regprocedure('public.prevent_audit_logs_mutation()') IS NOT NULL THEN
         IF to_regprocedure('identity.prevent_audit_logs_mutation()') IS NULL THEN
             ALTER FUNCTION public.prevent_audit_logs_mutation() SET SCHEMA identity;
         END IF;
     END IF;
 
-    FOREACH fn IN ARRAY sentrix_functions LOOP
+    FOREACH fn IN ARRAY PROVIO_functions LOOP
         IF to_regprocedure('public.' || quote_ident(fn) || '()') IS NOT NULL THEN
-            IF to_regprocedure('sentrix.' || quote_ident(fn) || '()') IS NULL THEN
-                EXECUTE format('ALTER FUNCTION public.%I() SET SCHEMA sentrix', fn);
+            IF to_regprocedure('PROVIO.' || quote_ident(fn) || '()') IS NULL THEN
+                EXECUTE format('ALTER FUNCTION public.%I() SET SCHEMA PROVIO', fn);
             END IF;
         END IF;
     END LOOP;
@@ -317,12 +317,12 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION sentrix.inventory_ledger_append_only()
+CREATE OR REPLACE FUNCTION PROVIO.inventory_ledger_append_only()
 RETURNS trigger
 LANGUAGE plpgsql
 AS $$
 BEGIN
-    IF TG_OP = 'DELETE' AND current_setting('sentrix.allow_ledger_purge', true) = 'on' THEN
+    IF TG_OP = 'DELETE' AND current_setting('PROVIO.allow_ledger_purge', true) = 'on' THEN
         RETURN OLD;
     END IF;
     RAISE EXCEPTION 'inventory_ledger is append-only: % is not allowed; post a reversal or adjustment instead', TG_OP
@@ -330,14 +330,14 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION sentrix.inventory_ledger_global_uniqueness()
+CREATE OR REPLACE FUNCTION PROVIO.inventory_ledger_global_uniqueness()
 RETURNS trigger
 LANGUAGE plpgsql
 AS $$
 BEGIN
     PERFORM pg_advisory_xact_lock(hashtextextended(NEW.merchant_id::text || '|idem|' || NEW.idempotency_key, 0));
     IF EXISTS (
-        SELECT 1 FROM sentrix.inventory_ledger
+        SELECT 1 FROM PROVIO.inventory_ledger
         WHERE merchant_id = NEW.merchant_id
           AND idempotency_key = NEW.idempotency_key
     ) THEN
@@ -347,11 +347,11 @@ BEGIN
 
     IF NEW.reverses_entry_id IS NOT NULL THEN
         PERFORM pg_advisory_xact_lock(hashtextextended(NEW.reverses_entry_id::text, 1));
-        IF NOT EXISTS (SELECT 1 FROM sentrix.inventory_ledger WHERE id = NEW.reverses_entry_id) THEN
+        IF NOT EXISTS (SELECT 1 FROM PROVIO.inventory_ledger WHERE id = NEW.reverses_entry_id) THEN
             RAISE EXCEPTION 'insert or update on table "inventory_ledger" violates foreign key constraint "inventory_ledger_reverses_entry_id_fkey"'
                 USING ERRCODE = 'foreign_key_violation', CONSTRAINT = 'inventory_ledger_reverses_entry_id_fkey';
         END IF;
-        IF EXISTS (SELECT 1 FROM sentrix.inventory_ledger WHERE reverses_entry_id = NEW.reverses_entry_id) THEN
+        IF EXISTS (SELECT 1 FROM PROVIO.inventory_ledger WHERE reverses_entry_id = NEW.reverses_entry_id) THEN
             RAISE EXCEPTION 'duplicate key value violates unique constraint "inventory_ledger_reversal_uq"'
                 USING ERRCODE = 'unique_violation', CONSTRAINT = 'inventory_ledger_reversal_uq';
         END IF;
@@ -363,7 +363,7 @@ BEGIN
             NEW.merchant_id::text || '|ord|' || NEW.reference_type || '|' || NEW.reference_id || '|' || NEW.variant_id::text || '|' || NEW.movement_type, 2
         ));
         IF EXISTS (
-            SELECT 1 FROM sentrix.inventory_ledger
+            SELECT 1 FROM PROVIO.inventory_ledger
             WHERE merchant_id = NEW.merchant_id
               AND reference_type = NEW.reference_type
               AND reference_id = NEW.reference_id
@@ -379,7 +379,7 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION sentrix.enforce_store_marketplace_limit()
+CREATE OR REPLACE FUNCTION PROVIO.enforce_store_marketplace_limit()
 RETURNS trigger
 LANGUAGE plpgsql
 AS $$
@@ -392,11 +392,11 @@ BEGIN
     END IF;
 
     SELECT max_marketplace_integrations INTO max_allowed
-    FROM sentrix.seller_stores
+    FROM PROVIO.seller_stores
     WHERE id = NEW.seller_store_id AND seller_id = NEW.merchant_id;
 
     SELECT count(*) INTO current_cnt
-    FROM sentrix.channel_accounts
+    FROM PROVIO.channel_accounts
     WHERE seller_store_id = NEW.seller_store_id
       AND id <> COALESCE(NEW.id, '00000000-0000-0000-0000-000000000000'::uuid);
 
@@ -408,7 +408,7 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION sentrix.sync_channel_connection_from_account()
+CREATE OR REPLACE FUNCTION PROVIO.sync_channel_connection_from_account()
 RETURNS trigger
 LANGUAGE plpgsql
 AS $$
@@ -416,10 +416,10 @@ DECLARE
     ch_code varchar(50);
     ext_id  varchar(120);
 BEGIN
-    SELECT code INTO ch_code FROM sentrix.sales_channels WHERE id = NEW.sales_channel_id;
+    SELECT code INTO ch_code FROM PROVIO.sales_channels WHERE id = NEW.sales_channel_id;
     ext_id := regexp_replace(NEW.account_identifier, '^(shop_id|store_id):', '');
 
-    INSERT INTO sentrix.channel_connections
+    INSERT INTO PROVIO.channel_connections
         (id, merchant_id, seller_store_id, channel_account_id, channel_code, external_store_id, store_name, connection_status, api_health, last_synced_at, updated_at)
     VALUES
         (public.uuid_generate_v7(), NEW.merchant_id, NEW.seller_store_id, NEW.id, COALESCE(ch_code, 'UNKNOWN'), ext_id, NEW.store_name, NEW.connection_status, NEW.api_status, NEW.last_synced_at, now())

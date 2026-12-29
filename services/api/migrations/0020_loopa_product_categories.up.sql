@@ -1,7 +1,7 @@
 -- =============================================================================
 -- 0020_loopa_product_categories.up.sql
 -- Menyimpan master Kategori & Sub-Kategori resmi Loopa beserta kode 5 huruf (code)
--- di database Sentrix untuk pembentukan SKU Induk & SKU Variasi yang akurat.
+-- di database PROVIO untuk pembentukan SKU Induk & SKU Variasi yang akurat.
 -- =============================================================================
 
 CREATE TABLE IF NOT EXISTS product_categories (

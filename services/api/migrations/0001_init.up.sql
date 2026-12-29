@@ -1,4 +1,4 @@
--- SENTRIX — skema awal database provio-db
+-- PROVIO — skema awal database provio-db
 -- Syarat: PostgreSQL 15+ (memakai UNIQUE ... NULLS NOT DISTINCT).
 --
 -- Konvensi:
@@ -128,7 +128,7 @@ CREATE TABLE integration_stores (
         FOREIGN KEY (integration_id, merchant_id, provider_id)
         REFERENCES integrations (id, merchant_id, provider_id) ON DELETE CASCADE,
     CONSTRAINT integration_stores_tenant_uq UNIQUE (id, merchant_id),
-    -- Satu toko eksternal hanya boleh terhubung ke satu merchant SENTRIX.
+    -- Satu toko eksternal hanya boleh terhubung ke satu merchant PROVIO.
     CONSTRAINT integration_stores_external_uq UNIQUE (provider_id, external_store_id)
 );
 
@@ -452,7 +452,7 @@ CREATE TABLE reconciliation_items (
     warehouse_code         varchar(50)  NOT NULL DEFAULT 'DEFAULT',
     loopa_qty              integer,
     shopee_qty             integer,
-    sentrix_allocated_qty  integer,
+    PROVIO_allocated_qty  integer,
     diff_qty               integer,
     status                 varchar(20)  NOT NULL DEFAULT 'WAITING'
                            CHECK (status IN ('WAITING', 'MATCHED', 'MISMATCHED', 'NEEDS_REVIEW', 'COMPLETED')),

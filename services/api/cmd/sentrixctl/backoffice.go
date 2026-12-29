@@ -8,25 +8,25 @@ import (
 	"os"
 	"strings"
 
-	"sentrix/api/internal/backoffice"
-	"sentrix/api/internal/infrastructure/persistence/postgres"
+	"PROVIO/api/internal/backoffice"
+	"PROVIO/api/internal/infrastructure/persistence/postgres"
 )
 
 // bootstrapBackofficeAdmin creates the PROViO Backoffice Super Admin, or resets
 // the password of an existing one. The password is read from
-// SENTRIX_BACKOFFICE_PASSWORD so it never appears in shell history.
+// PROVIO_BACKOFFICE_PASSWORD so it never appears in shell history.
 func bootstrapBackofficeAdmin(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("bootstrap-backoffice-admin", flag.ExitOnError)
 	email := fs.String("email", "", "admin email")
 	name := fs.String("name", "Super Admin", "admin full name")
 	_ = fs.Parse(args)
-	password := os.Getenv("SENTRIX_BACKOFFICE_PASSWORD")
+	password := os.Getenv("PROVIO_BACKOFFICE_PASSWORD")
 	if strings.TrimSpace(*email) == "" || password == "" {
-		return errors.New("-email and SENTRIX_BACKOFFICE_PASSWORD are required")
+		return errors.New("-email and PROVIO_BACKOFFICE_PASSWORD are required")
 	}
-	dsn := os.Getenv("SENTRIX_DATABASE_URL")
+	dsn := os.Getenv("PROVIO_DATABASE_URL")
 	if dsn == "" {
-		return errors.New("SENTRIX_DATABASE_URL is required")
+		return errors.New("PROVIO_DATABASE_URL is required")
 	}
 	pool, err := postgres.Connect(ctx, dsn)
 	if err != nil {
@@ -51,9 +51,9 @@ func bootstrapBackofficeAdmin(ctx context.Context, args []string) error {
 // migrateBackoffice applies the backoffice and subscribe schemas, moving
 // plans/subscriptions/transactions out of the backoffice schema if needed.
 func migrateBackoffice(ctx context.Context) error {
-	dsn := os.Getenv("SENTRIX_DATABASE_URL")
+	dsn := os.Getenv("PROVIO_DATABASE_URL")
 	if dsn == "" {
-		return errors.New("SENTRIX_DATABASE_URL is required")
+		return errors.New("PROVIO_DATABASE_URL is required")
 	}
 	pool, err := postgres.Connect(ctx, dsn)
 	if err != nil {

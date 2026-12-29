@@ -13,13 +13,13 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"sentrix/api/internal/domain/ledger"
-	"sentrix/api/internal/domain/synchronization"
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/domain/ledger"
+	"PROVIO/api/internal/domain/synchronization"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 // StockStore implements repositories.MasterDataRepository and
-// repositories.LedgerRepository: the central inventory of SENTRIX.
+// repositories.LedgerRepository: the central inventory of PROVIO.
 type StockStore struct {
 	pool *pgxpool.Pool
 }

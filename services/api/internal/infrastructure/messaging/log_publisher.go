@@ -5,7 +5,7 @@ import (
 	"context"
 	"log/slog"
 
-	syncdomain "sentrix/api/internal/domain/synchronization"
+	syncdomain "PROVIO/api/internal/domain/synchronization"
 )
 
 // LogPublisher writes events to the structured log. It is the development

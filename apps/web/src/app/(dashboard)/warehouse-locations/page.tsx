@@ -299,11 +299,10 @@ export default function WarehouseLocationsPage() {
 
       {toast && (
         <div
-          className={`flex items-center justify-between rounded-xl border px-4 py-2.5 text-[13px] font-medium ${
-            toast.tone === "ok"
+          className={`flex items-center justify-between rounded-xl border px-4 py-2.5 text-[13px] font-medium ${toast.tone === "ok"
               ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#166534]"
               : "border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]"
-          }`}
+            }`}
         >
           <span>{toast.msg}</span>
           <button type="button" onClick={() => setToast(null)} className="ml-3 text-xs underline">
@@ -341,7 +340,7 @@ export default function WarehouseLocationsPage() {
           r.warehouse_name.toLowerCase().includes(q) ||
           r.zone_code.toLowerCase().includes(q)
         }
-        exportFilename="sentrix-warehouse-locations.csv"
+        exportFilename="PROVIO-warehouse-locations.csv"
       />
 
       <DetailDrawer

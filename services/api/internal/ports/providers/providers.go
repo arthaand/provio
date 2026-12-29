@@ -12,12 +12,12 @@ import (
 )
 
 // ---------------------------------------------------------------------------
-// Stock push (SENTRIX allocation -> sales channel)
+// Stock push (PROVIO allocation -> sales channel)
 // ---------------------------------------------------------------------------
 
 // StockPushTarget is one variation on one channel store and the quantity to set.
 type StockPushTarget struct {
-	StoreID         string // SENTRIX integration_store_id
+	StoreID         string // PROVIO integration_store_id
 	ExternalStoreID string // channel store ID, for Shopee the shop_id
 	ItemID          int64
 	ModelID         int64  // 0 for an item without models

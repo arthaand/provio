@@ -118,12 +118,14 @@ func (m *Module) PlanModules(ctx context.Context, merchantID string) ([]string, 
 // Entitlement returns the merchant's plan, its status and current usage.
 func (m *Module) Entitlement(ctx context.Context, merchantID string) (Entitlement, error) {
 	var e Entitlement
+	var topupBalance int64
 	err := m.pool.QueryRow(ctx, `
 		SELECT (SELECT count(*) FROM merchant_users mu WHERE mu.merchant_id = $1 AND mu.status <> 'DISABLED'),
 		       (SELECT count(*) FROM seller_stores st WHERE st.seller_id = $1 AND st.status <> 'ARCHIVED'),
 		       (SELECT count(*) FROM orders o WHERE o.merchant_id = $1
-		          AND o.order_date >= date_trunc('month', now() AT TIME ZONE 'Asia/Jakarta') AT TIME ZONE 'Asia/Jakarta')`,
-		merchantID).Scan(&e.UsedUsers, &e.UsedStores, &e.UsedOrdersMonth)
+		          AND o.order_date >= date_trunc('month', now() AT TIME ZONE 'Asia/Jakarta') AT TIME ZONE 'Asia/Jakarta'),
+		       COALESCE((SELECT balance FROM subscribe.token_wallets WHERE merchant_id = $1), 0)`,
+		merchantID).Scan(&e.UsedUsers, &e.UsedStores, &e.UsedOrdersMonth, &topupBalance)
 	if err != nil {
 		return e, err
 	}
@@ -143,7 +145,10 @@ func (m *Module) Entitlement(ctx context.Context, merchantID string) (Entitlemen
 		return e, err
 	}
 	e.HasPlan = true
-	e.OrdersExceeded = e.MaxOrders > 0 && e.UsedOrdersMonth >= e.MaxOrders
+	if topupBalance < 0 {
+		topupBalance = 0
+	}
+	e.OrdersExceeded = e.MaxOrders > 0 && int64(e.UsedOrdersMonth) >= int64(e.MaxOrders)+topupBalance
 	return e, nil
 }
 

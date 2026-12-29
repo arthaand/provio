@@ -8,12 +8,12 @@ import (
 	"testing"
 	"time"
 
-	"sentrix/api/internal/application/apperr"
-	"sentrix/api/internal/application/inventory"
-	"sentrix/api/internal/application/stock"
-	"sentrix/api/internal/domain/allocation"
-	"sentrix/api/internal/domain/ledger"
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/application/apperr"
+	"PROVIO/api/internal/application/inventory"
+	"PROVIO/api/internal/application/stock"
+	"PROVIO/api/internal/domain/allocation"
+	"PROVIO/api/internal/domain/ledger"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 type stockEnv struct {

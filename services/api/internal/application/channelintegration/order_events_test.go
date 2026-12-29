@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"sentrix/api/internal/infrastructure/providers/shopee"
+	"PROVIO/api/internal/infrastructure/providers/shopee"
 )
 
 // TestProcessOrderEventsDropsStaleEvents covers the event order check of

@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 // OverviewStore serves read models for the dashboard and listing pages.

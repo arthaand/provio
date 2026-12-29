@@ -7,11 +7,11 @@ import (
 	"strings"
 	"time"
 
-	"sentrix/api/internal/application/channelintegration"
-	stockapp "sentrix/api/internal/application/stock"
-	"sentrix/api/internal/application/synchub"
-	"sentrix/api/internal/domain/ledger"
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/application/channelintegration"
+	stockapp "PROVIO/api/internal/application/stock"
+	"PROVIO/api/internal/application/synchub"
+	"PROVIO/api/internal/domain/ledger"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 type stockHandlers struct {
@@ -56,14 +56,14 @@ type warehouseDTO struct {
 
 func warehouseJSON(w repositories.Warehouse) map[string]any {
 	return map[string]any{
-		"id":             w.ID,
-		"code":           w.Code,
-		"name":           w.Name,
-		"warehouse_type": w.WarehouseType,
-		"city":           w.City,
-		"address":        w.Address,
-		"manager_name":   w.ManagerName,
-		"staff_count":    w.StaffCount,
+		"id":              w.ID,
+		"code":            w.Code,
+		"name":            w.Name,
+		"warehouse_type":  w.WarehouseType,
+		"city":            w.City,
+		"address":         w.Address,
+		"manager_name":    w.ManagerName,
+		"staff_count":     w.StaffCount,
 		"capacity_units":  w.CapacityUnits,
 		"bin_count":       w.BinCount,
 		"bin_capacity":    w.BinCapacity,
@@ -71,7 +71,7 @@ func warehouseJSON(w repositories.Warehouse) map[string]any {
 		"available_stock": w.AvailableStock,
 		"reserved_stock":  w.ReservedStock,
 		"status":          w.Status,
-		"created_at":     w.CreatedAt,
+		"created_at":      w.CreatedAt,
 	}
 }
 

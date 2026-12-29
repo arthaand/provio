@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"sentrix/api/internal/domain/settlement"
-	"sentrix/api/internal/insight/repository"
+	"PROVIO/api/internal/domain/settlement"
+	"PROVIO/api/internal/insight/repository"
 )
 
 // ============================================================================

@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"sentrix/api/internal/domain/settlement"
+	"PROVIO/api/internal/domain/settlement"
 )
 
 // ============================================================================
@@ -134,12 +134,12 @@ func (m *Module) simulateProfitOptimization(ctx context.Context, merchantID stri
 		}
 
 		// Stock-based daily budget ceiling over HorizonDays (never counts IncomingStock!)
-		if u.Sentrix.Meta.Available {
-			if u.Sentrix.AvailableStock <= 0 {
+		if u.PROVIO.Meta.Available {
+			if u.PROVIO.AvailableStock <= 0 {
 				st.eligible = false
 				st.pauseReason = "Available Stock 0 pcs (Out of Stock)"
 			} else if price > 0 && histROAS > 0 {
-				maxSellableRev := float64(u.Sentrix.AvailableStock) * price
+				maxSellableRev := float64(u.PROVIO.AvailableStock) * price
 				maxTotalSpend := maxSellableRev / histROAS
 				st.maxStockDaily = math.Max(25000, roundBudget5k(maxTotalSpend/float64(in.HorizonDays)))
 			} else {
@@ -218,8 +218,8 @@ func (m *Module) simulateProfitOptimization(ctx context.Context, merchantID stri
 		baseSpendH := st.baseDaily * float64(in.HorizonDays)
 		baseRevH := baseSpendH * st.baseROAS
 		revH = baseRevH * math.Pow(spendH/math.Max(1, baseSpendH), diminishingAlpha)
-		if st.u.Sentrix.Meta.Available && st.sellingPrice > 0 {
-			maxRev := float64(st.u.Sentrix.AvailableStock) * st.sellingPrice
+		if st.u.PROVIO.Meta.Available && st.sellingPrice > 0 {
+			maxRev := float64(st.u.PROVIO.AvailableStock) * st.sellingPrice
 			if revH > maxRev {
 				revH = maxRev
 			}
@@ -309,8 +309,8 @@ func (m *Module) simulateProfitOptimization(ctx context.Context, merchantID stri
 				return sp, rv, rv*st.marginRatio - settlement.AdsCost(sp)
 			}()
 			uncUnits := int(math.Ceil(uncRev / st.sellingPrice))
-			if uncUnits > u.Sentrix.AvailableStock {
-				lostUnits = uncUnits - u.Sentrix.AvailableStock
+			if uncUnits > u.PROVIO.AvailableStock {
+				lostUnits = uncUnits - u.PROVIO.AvailableStock
 				if uncProf > recProf {
 					lostProfit = math.Round(uncProf - recProf)
 				}
@@ -330,12 +330,12 @@ func (m *Module) simulateProfitOptimization(ctx context.Context, merchantID stri
 			res.LossMakingCampaigns++
 		case st.stockCapped:
 			decision = "STOCK_CAPPED"
-			reason = fmt.Sprintf("Dibatasi kapasitas Available Stock (%d pcs); potensi tambahan %d pcs tertahan stok.", u.Sentrix.AvailableStock, lostUnits)
+			reason = fmt.Sprintf("Dibatasi kapasitas Available Stock (%d pcs); potensi tambahan %d pcs tertahan stok.", u.PROVIO.AvailableStock, lostUnits)
 			res.StockCappedCampaigns++
 			res.ProfitableCampaigns++
 		case st.allocDaily > curDaily*1.05:
 			decision = "SCALE_UP"
-			reason = fmt.Sprintf("ROAS %.2fx > Break-even %.2fx, Margin %.1f%%, Stok siap (%d pcs).", st.baseROAS, st.breakevenROAS, st.marginRatio*100, u.Sentrix.AvailableStock)
+			reason = fmt.Sprintf("ROAS %.2fx > Break-even %.2fx, Margin %.1f%%, Stok siap (%d pcs).", st.baseROAS, st.breakevenROAS, st.marginRatio*100, u.PROVIO.AvailableStock)
 			res.ProfitableCampaigns++
 		case st.allocDaily < curDaily*0.95:
 			decision = "REDUCE"
@@ -359,11 +359,11 @@ func (m *Module) simulateProfitOptimization(ctx context.Context, merchantID stri
 		if u.Procure.Meta.Available {
 			conf += 12
 		}
-		if u.Sentrix.Meta.Available {
+		if u.PROVIO.Meta.Available {
 			conf += 8
 		}
 		risk := "LOW"
-		if !u.Procure.Meta.Available || !u.Sentrix.Meta.Available {
+		if !u.Procure.Meta.Available || !u.PROVIO.Meta.Available {
 			risk = "MEDIUM"
 		}
 		if decision == "PAUSE" || st.stockCapped {
@@ -393,7 +393,7 @@ func (m *Module) simulateProfitOptimization(ctx context.Context, merchantID stri
 			CampaignName:            u.CampaignName,
 			StoreName:               u.StoreName,
 			SKU:                     u.SKU,
-			ProductName:             u.Sentrix.ProductName,
+			ProductName:             u.PROVIO.ProductName,
 			Decision:                decision,
 			DecisionReason:          reason,
 			CurrentDailyBudget:      math.Round(curDaily),
@@ -409,8 +409,8 @@ func (m *Module) simulateProfitOptimization(ctx context.Context, merchantID stri
 			BreakevenROAS:           st.breakevenROAS,
 			ContributionMarginPct:   math.Round(st.marginRatio*10000) / 100,
 			FinalHPP:                st.adjHPP,
-			AvailableStock:          u.Sentrix.AvailableStock,
-			IncomingStock:           u.Sentrix.IncomingStock,
+			AvailableStock:          u.PROVIO.AvailableStock,
+			IncomingStock:           u.PROVIO.IncomingStock,
 			InventoryRequiredUnits:  reqUnits,
 			LostSalesUnitsFromStock: lostUnits,
 			LostProfitFromStock:     lostProfit,

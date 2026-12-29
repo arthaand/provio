@@ -11,8 +11,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"sentrix/api/internal/domain/costing"
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/domain/costing"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 //go:embed cost_management_0032.sql

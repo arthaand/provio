@@ -17,7 +17,7 @@ import { ProvioBrandHeader } from "../_components/auth-scene";
 import { VisualCaptchaBox, type CaptchaChallengeData } from "../_components/visual-captcha-box";
 import { loginSchema, type LoginInput } from "@/lib/validation/schemas";
 
-const REMEMBER_EMAIL_KEY = "sentrix_remember_email";
+const REMEMBER_EMAIL_KEY = "PROVIO_remember_email";
 
 type LoginResponse = {
   otp_required?: boolean;

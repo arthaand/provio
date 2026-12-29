@@ -7,10 +7,10 @@ import (
 	"strconv"
 	"strings"
 
-	"sentrix/api/internal/application/channelintegration"
-	"sentrix/api/internal/infrastructure/providers/loopa"
-	"sentrix/api/internal/infrastructure/providers/shopee"
-	"sentrix/api/internal/ports/providers"
+	"PROVIO/api/internal/application/channelintegration"
+	"PROVIO/api/internal/infrastructure/providers/loopa"
+	"PROVIO/api/internal/infrastructure/providers/shopee"
+	"PROVIO/api/internal/ports/providers"
 )
 
 // ShopeeAdapterDeps supplies credential and partner config resolution without coupling
@@ -22,7 +22,7 @@ type ShopeeAdapterDeps interface {
 
 type LoopaAdapterDeps interface {
 	SyncLoopaAccount(ctx context.Context, sellerID, channelAccountID string) (channelintegration.SyncSummary, error)
-	BuildLiveLoopaClient(ctx context.Context, sellerID, channelAccountID string) (*loopa.SentrixProviderClient, string, providers.ShopCredential, error)
+	BuildLiveLoopaClient(ctx context.Context, sellerID, channelAccountID string) (*loopa.PROVIOProviderClient, string, providers.ShopCredential, error)
 }
 
 // ShopeeChannelAdapter adapts Shopee Open Platform v2 to synchub.ChannelAdapter.
@@ -149,7 +149,7 @@ type shopeeModelSKUClient interface {
 	GetModelList(ctx context.Context, auth shopee.ShopAuth, itemID int64) ([]shopee.ModelDetail, error)
 }
 
-// pushShopeeVariantSKUs sets each mapped model's model_sku to the SENTRIX variant SKU,
+// pushShopeeVariantSKUs sets each mapped model's model_sku to the PROVIO variant SKU,
 // then reads the models back and fails unless Shopee holds every requested SKU.
 // Variants without a Shopee model_id (items without variations) are covered by item_sku.
 // It returns MasterVariantID -> SKU for the confirmed models.
@@ -168,7 +168,7 @@ func pushShopeeVariantSKUs(ctx context.Context, client shopeeModelSKUClient, aut
 			return nil, fmt.Errorf("SKU variasi %q melebihi %d karakter", sku, shopee.MaxSKULength)
 		}
 		if _, dup := want[modelID]; dup {
-			return nil, fmt.Errorf("model Shopee %d dipetakan ke lebih dari satu varian SENTRIX; perbaiki SKU Mapping", modelID)
+			return nil, fmt.Errorf("model Shopee %d dipetakan ke lebih dari satu varian PROVIO; perbaiki SKU Mapping", modelID)
 		}
 		want[modelID] = sku
 		variantOf[modelID] = v.VariantID
@@ -246,7 +246,7 @@ func (a *ShopeeChannelAdapter) PushStock(ctx context.Context, sellerID, channelA
 	return err
 }
 
-// LoopaChannelAdapter adapts Loopa's sentrix-providers (:8078 -> catalog-service :8080)
+// LoopaChannelAdapter adapts Loopa's PROVIO-providers (:8078 -> catalog-service :8080)
 // to synchub.ChannelAdapter for both Inbound Pull and Outbound Product/Stock Publishing.
 
 // ControlledProductFields are the listing fields a seller can choose to keep per store
@@ -267,6 +267,7 @@ func keepFieldsFor(selected []string) []string {
 	}
 	return keep
 }
+
 type LoopaChannelAdapter struct {
 	deps LoopaAdapterDeps
 }
@@ -402,7 +403,7 @@ func (a *LoopaChannelAdapter) PushStock(ctx context.Context, sellerID, channelAc
 	if err != nil {
 		return err
 	}
-	return client.UpdateSKUStock(ctx, loopaStoreID, externalVariantID, max(0, availableQty), "SENTRIX_INVENTORY_SYNC", cred.AccessToken)
+	return client.UpdateSKUStock(ctx, loopaStoreID, externalVariantID, max(0, availableQty), "PROVIO_INVENTORY_SYNC", cred.AccessToken)
 }
 
 func (a *ShopeeChannelAdapter) createShopeeListing(
@@ -785,7 +786,7 @@ func buildInitTierRequest(
 		}, nil
 	}
 
-	// Generic 1-tier build from Sentrix/Loopa variants (capped at Shopee 50-model limit).
+	// Generic 1-tier build from PROVIO/Loopa variants (capped at Shopee 50-model limit).
 	variants := payload.Variants
 	if len(variants) > shopee.MaxModelsPerUpdate {
 		variants = variants[:shopee.MaxModelsPerUpdate]

@@ -12,12 +12,12 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"sentrix/api/internal/application/apperr"
-	"sentrix/api/internal/commerce"
-	"sentrix/api/internal/finance"
-	"sentrix/api/internal/infrastructure/persistence/postgres"
-	"sentrix/api/internal/insight"
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/application/apperr"
+	"PROVIO/api/internal/commerce"
+	"PROVIO/api/internal/finance"
+	"PROVIO/api/internal/infrastructure/persistence/postgres"
+	"PROVIO/api/internal/insight"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 type fakeMailer struct {
@@ -49,12 +49,12 @@ func (f *fakeMailer) take() string {
 	return s
 }
 
-// TestReportsOnPostgres needs a disposable database (SENTRIX_TEST_DATABASE_URL)
+// TestReportsOnPostgres needs a disposable database (PROVIO_TEST_DATABASE_URL)
 // and the merchant in REPORTS_TEST_MERCHANT.
 func TestReportsOnPostgres(t *testing.T) {
-	dsn, merchant := os.Getenv("SENTRIX_TEST_DATABASE_URL"), os.Getenv("REPORTS_TEST_MERCHANT")
+	dsn, merchant := os.Getenv("PROVIO_TEST_DATABASE_URL"), os.Getenv("REPORTS_TEST_MERCHANT")
 	if dsn == "" || merchant == "" {
-		t.Skip("SENTRIX_TEST_DATABASE_URL or REPORTS_TEST_MERCHANT not set; skipping PostgreSQL integration test")
+		t.Skip("PROVIO_TEST_DATABASE_URL or REPORTS_TEST_MERCHANT not set; skipping PostgreSQL integration test")
 	}
 	ctx := context.Background()
 	pool, err := pgxpool.New(ctx, dsn)

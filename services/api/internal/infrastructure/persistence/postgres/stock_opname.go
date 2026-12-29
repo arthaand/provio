@@ -11,8 +11,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"sentrix/api/internal/domain/ledger"
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/domain/ledger"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 //go:embed stock_opname_0031.sql

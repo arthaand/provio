@@ -1,4 +1,4 @@
-// Package order implements the SENTRIX Unified Order Management normalization,
+// Package order implements the PROVIO Unified Order Management normalization,
 // state-machine guard, SKU mapping check, and idempotency key derivation across
 // heterogeneous omnichannel marketplaces without external I/O.
 package order
@@ -30,7 +30,7 @@ var (
 
 // NormalizeStatus maps marketplace-specific order status codes from Shopee,
 // Tokopedia, TikTok Shop, Lazada, Loopa Store, WooCommerce, and Shopify into
-// SENTRIX's canonical internal status.
+// PROVIO's canonical internal status.
 func NormalizeStatus(channelCode, externalStatus string) (Status, error) {
 	ch := strings.ToUpper(strings.TrimSpace(channelCode))
 	st := strings.ToUpper(strings.TrimSpace(externalStatus))

@@ -11,9 +11,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"sentrix/api/internal/application/channelintegration"
-	"sentrix/api/internal/domain/settlement"
-	"sentrix/api/internal/domain/skuformat"
+	"PROVIO/api/internal/application/channelintegration"
+	"PROVIO/api/internal/domain/settlement"
+	"PROVIO/api/internal/domain/skuformat"
 )
 
 func absInt(n int) int {
@@ -163,7 +163,7 @@ func (s *ShopeeIntegrationStore) UpsertSyncedCatalog(
 				    category_id    = COALESCE(EXCLUDED.category_id, products.category_id),
 				    subcategory_id = COALESCE(EXCLUDED.subcategory_id, products.subcategory_id),
 				    category_code  = COALESCE(EXCLUDED.category_code, products.category_code),
-				    -- A product archived (deleted) in SENTRIX stays archived: the channel
+				    -- A product archived (deleted) in PROVIO stays archived: the channel
 				    -- catalog never brings it back.
 				    status         = CASE WHEN products.status = 'ARCHIVED' THEN products.status ELSE 'ACTIVE' END,
 				    updated_at     = now()
@@ -304,7 +304,7 @@ func (s *ShopeeIntegrationStore) UpsertSyncedCatalog(
 				}
 				if _, err := tx.Exec(ctx, `
 					INSERT INTO channel_inventory_snapshots
-					    (id, merchant_id, mapping_id, channel_reported_qty, shopee_warehouse_qty, sentrix_pushed_qty, sync_status, captured_at)
+					    (id, merchant_id, mapping_id, channel_reported_qty, shopee_warehouse_qty, PROVIO_pushed_qty, sync_status, captured_at)
 					VALUES ($1, $2, $3, $4, $5, $4, 'SYNCED', now())
 					ON CONFLICT (mapping_id) DO UPDATE SET
 					    channel_reported_qty = EXCLUDED.channel_reported_qty,
@@ -316,19 +316,19 @@ func (s *ShopeeIntegrationStore) UpsertSyncedCatalog(
 					return fmt.Errorf("upsert channel_inventory_snapshot: %w", err)
 				}
 
-				// SENTRIX is the stock authority (audit F-01). Shopee stock only
-				// opens a balance for a variant SENTRIX has never stocked; after
+				// PROVIO is the stock authority (audit F-01). Shopee stock only
+				// opens a balance for a variant PROVIO has never stocked; after
 				// that a difference becomes an INVENTORY_MISMATCH conflict for
 				// Stock Reconciliation and the balance is never overwritten.
 				// Shopee "reserved" units are physically present: they count in
-				// on_hand and are not copied into SENTRIX reservations.
+				// on_hand and are not copied into PROVIO reservations.
 				targetOnHand := max(0, v.Available) + max(0, v.Reserved)
 				targetReserved := 0
 
 				var (
-					balID                      string
-					curOnHand, curRes, curDam  int
-					curVer                     int64
+					balID                     string
+					curOnHand, curRes, curDam int
+					curVer                    int64
 				)
 				balErr := tx.QueryRow(ctx, `
 					SELECT id::text, on_hand, reserved, damaged, version

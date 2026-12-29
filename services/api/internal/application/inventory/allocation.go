@@ -7,10 +7,10 @@ import (
 	"fmt"
 	"strings"
 
-	"sentrix/api/internal/application/apperr"
-	"sentrix/api/internal/domain/allocation"
-	"sentrix/api/internal/ports/providers"
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/application/apperr"
+	"PROVIO/api/internal/domain/allocation"
+	"PROVIO/api/internal/ports/providers"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 const (
@@ -39,7 +39,7 @@ type AllocationView struct {
 }
 
 // SetSnapshot records the observed stock. Stock changes are not blocked by existing
-// allocations, because sales reduce stock outside SENTRIX. A stale allocation is
+// allocations, because sales reduce stock outside PROVIO. A stale allocation is
 // reported through AllocationView.Warning instead.
 func (s *Service) SetSnapshot(ctx context.Context, merchantID, sku, warehouse string, snap allocation.Snapshot) error {
 	if err := validateKeys(sku, warehouse); err != nil {

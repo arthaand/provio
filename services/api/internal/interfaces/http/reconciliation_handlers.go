@@ -3,8 +3,8 @@ package httpapi
 import (
 	"net/http"
 
-	reconapp "sentrix/api/internal/application/reconciliation"
-	"sentrix/api/internal/ports/repositories"
+	reconapp "PROVIO/api/internal/application/reconciliation"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 type reconHandlers struct {

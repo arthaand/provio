@@ -643,7 +643,7 @@ CREATE INDEX IF NOT EXISTS finance_cash_recon_merchant_idx
     ON finance.cash_reconciliations (merchant_id, reconciliation_date DESC);
 
 ALTER TABLE identity.merchant_users
-    ALTER COLUMN allowed_modules SET DEFAULT ARRAY['SENTRIX', 'PROCURE', 'INSIGHT', 'GROWTH', 'FINANCE']::text[];
+    ALTER COLUMN allowed_modules SET DEFAULT ARRAY['PROVIO', 'PROCURE', 'INSIGHT', 'GROWTH', 'FINANCE']::text[];
 
 UPDATE identity.merchant_users mu
 SET allowed_modules = array_append(mu.allowed_modules, 'FINANCE')

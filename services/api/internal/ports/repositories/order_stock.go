@@ -15,7 +15,7 @@ type OrderStockDay struct {
 	CommittedLines int    `json:"committed_lines"`  // … with a SALES_COMMIT entry
 	MissingLines   int    `json:"missing_lines"`    // stocked variant, but not held/committed yet
 	NoBalanceLines int    `json:"no_balance_lines"` // variant has no stock balance
-	UnmappedLines  int    `json:"unmapped_lines"`   // item not mapped to a SENTRIX variant
+	UnmappedLines  int    `json:"unmapped_lines"`   // item not mapped to a PROVIO variant
 	CancelledDone  int    `json:"cancelled_done"`   // cancelled: hold released or stock returned
 	CancelPending  int    `json:"cancel_pending"`   // cancelled: hold or deduction not undone yet
 	UnitsCommitted int    `json:"units_committed"`  // units taken from on_hand (net of returns)

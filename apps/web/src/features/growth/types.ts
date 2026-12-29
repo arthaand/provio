@@ -13,7 +13,7 @@ export type AdapterHealth = {
 
 export type EvidenceItem = {
   id: string;
-  source_module: "PROVIO_INSIGHT" | "PROVIO_PROCURE" | "PROVIO_SENTRIX" | "SHOPEE_ADS" | string;
+  source_module: "PROVIO_INSIGHT" | "PROVIO_PROCURE" | "PROVIO_PROVIO" | "SHOPEE_ADS" | string;
   metric_key: string;
   metric_label: string;
   metric_value: string;
@@ -186,7 +186,7 @@ export type CampaignRow = {
   reorder_status: string;
   active_recommendation?: string;
   procure_available: boolean;
-  sentrix_available: boolean;
+  PROVIO_available: boolean;
 };
 
 export type OptimizationAction = {
@@ -542,13 +542,13 @@ export type CampaignReviewTask = {
   bottleneck_stage: string;
   priority: string;
   status:
-    | "OPEN"
-    | "IN_REVIEW"
-    | "ACTION_IN_PROGRESS"
-    | "READY_TO_RELAUNCH"
-    | "RELAUNCHED"
-    | "ARCHIVED"
-    | string;
+  | "OPEN"
+  | "IN_REVIEW"
+  | "ACTION_IN_PROGRESS"
+  | "READY_TO_RELAUNCH"
+  | "RELAUNCHED"
+  | "ARCHIVED"
+  | string;
   assigned_to?: string;
   assigned_email?: string;
   review_notes: string;

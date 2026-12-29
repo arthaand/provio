@@ -5,9 +5,9 @@ import (
 	"log/slog"
 	"time"
 
-	syncdomain "sentrix/api/internal/domain/synchronization"
-	"sentrix/api/internal/ports/messaging"
-	"sentrix/api/internal/ports/repositories"
+	syncdomain "PROVIO/api/internal/domain/synchronization"
+	"PROVIO/api/internal/ports/messaging"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 // Relay publishes transactional-outbox events with at-least-once delivery.

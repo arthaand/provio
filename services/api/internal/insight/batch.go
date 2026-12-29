@@ -12,7 +12,7 @@ import (
 )
 
 // The Insight batch fills the analytics warehouse (schema "insight") from the
-// operational data of SENTRIX (schema "public"):
+// operational data of PROVIO (schema "public"):
 //
 //	dim_products      <- products, product_variants, purchase_order_items
 //	fact_order_lines  <- orders, order_items, marketplace_fee_details, channels, stores
@@ -402,7 +402,7 @@ func loadProductCosts(ctx context.Context, tx pgx.Tx, merchantID string, stats *
 	tag, err := tx.Exec(ctx, `
 		DELETE FROM insight.product_cost pc
 		WHERE pc.merchant_id = $1
-		  AND (pc.source <> 'SENTRIX' OR NOT EXISTS (
+		  AND (pc.source <> 'PROVIO' OR NOT EXISTS (
 			SELECT 1 FROM insight.dim_products d
 			WHERE d.variant_id = pc.variant_id
 			  AND COALESCE(d.cost_price, d.last_purchase_cost) > 0))`, merchantID)
@@ -418,11 +418,11 @@ func loadProductCosts(ctx context.Context, tx pgx.Tx, merchantID string, stats *
 		SELECT d.merchant_id, d.parent_sku, d.product_name, d.parent_sku, d.sku,
 		       COALESCE(d.cost_price, d.last_purchase_cost), $2, $3, 0,
 		       CASE WHEN d.cost_price IS NOT NULL THEN 'Harga modal Master SKU' ELSE 'Harga beli PO terakhir' END,
-		       true, 'SENTRIX', d.variant_id, now(), now()
+		       true, 'PROVIO', d.variant_id, now(), now()
 		FROM insight.dim_products d
 		WHERE d.merchant_id = $1
 		  AND COALESCE(d.cost_price, d.last_purchase_cost) > 0
-		ON CONFLICT (merchant_id, variant_id) WHERE source = 'SENTRIX' DO UPDATE SET
+		ON CONFLICT (merchant_id, variant_id) WHERE source = 'PROVIO' DO UPDATE SET
 			code = EXCLUDED.code, name = EXCLUDED.name, parent_sku = EXCLUDED.parent_sku,
 			variation_sku = EXCLUDED.variation_sku, cogs = EXCLUDED.cogs,
 			admin_fee_pct = EXCLUDED.admin_fee_pct, promo_service_fee_pct = EXCLUDED.promo_service_fee_pct,

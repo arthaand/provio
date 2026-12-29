@@ -1,6 +1,6 @@
 -- =============================================================================
 -- 0014_seller_multi_store_architecture.up.sql
--- SENTRIX Seller -> Multi-Store -> Multi-Marketplace & Scoped RBAC Architecture
+-- PROVIO Seller -> Multi-Store -> Multi-Marketplace & Scoped RBAC Architecture
 --
 -- Aturan Bisnis Utama:
 --   1. Entitas tingkat atas adalah SELLER (menggantikan terminologi merchant).

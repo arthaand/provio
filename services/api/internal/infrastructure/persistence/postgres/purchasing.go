@@ -13,11 +13,11 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"sentrix/api/internal/application/apperr"
-	"sentrix/api/internal/application/approval"
-	"sentrix/api/internal/application/purchasing"
-	"sentrix/api/internal/domain/ledger"
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/application/apperr"
+	"PROVIO/api/internal/application/approval"
+	"PROVIO/api/internal/application/purchasing"
+	"PROVIO/api/internal/domain/ledger"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 // PurchasingStore persists suppliers, purchase orders and goods receivings

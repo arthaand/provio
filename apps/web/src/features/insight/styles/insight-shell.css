@@ -1,6 +1,6 @@
-/* Fits the PROViO dashboard layout into the SENTRIX window (hand-written; loaded after provio-scoped.css). */
+/* Fits the PROViO dashboard layout into the PROVIO window (hand-written; loaded after provio-scoped.css). */
 
-/* SENTRIX owns the sidebar and the header, so PROViO's main area starts at the left edge. */
+/* PROVIO owns the sidebar and the header, so PROViO's main area starts at the left edge. */
 .pv-scope.pv-insight {
   min-height: 100%;
   background: #f1f5f9;
@@ -30,8 +30,8 @@
 }
 
 /* ---------------------------------------------------------------------------
-   Page header (Topbar). Matches the SENTRIX page header: no extra sticky bar
-   under the SENTRIX toolbar; module, title and description on the left;
+   Page header (Topbar). Matches the PROVIO page header: no extra sticky bar
+   under the PROVIO toolbar; module, title and description on the left;
    page actions and the report download on the right.
    --------------------------------------------------------------------------- */
 
@@ -240,14 +240,14 @@
 /* Content directly under the page header. The PROViO pages each used their own
    padding (24px or 40px) and background, so the left edge and the spacing below
    the header differed per page. Pages set these inline, hence !important. */
-.pv-scope .pv-topbar + * {
+.pv-scope .pv-topbar+* {
   padding: 20px 28px 28px !important;
   background: transparent !important;
   min-height: 0 !important;
 }
 
 @media (max-width: 768px) {
-  .pv-scope .pv-topbar + * {
+  .pv-scope .pv-topbar+* {
     padding: 16px !important;
   }
 }

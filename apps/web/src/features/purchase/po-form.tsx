@@ -367,10 +367,10 @@ export function PurchaseOrderFormView({ poId }: { poId?: string }) {
       prev.map((l) =>
         l.product
           ? {
-              ...l,
-              ...(qty !== null ? { orderedQty: qty } : {}),
-              ...(price !== null ? { unitCost: price } : {}),
-            }
+            ...l,
+            ...(qty !== null ? { orderedQty: qty } : {}),
+            ...(price !== null ? { unitCost: price } : {}),
+          }
           : l,
       ),
     );
@@ -460,7 +460,7 @@ export function PurchaseOrderFormView({ poId }: { poId?: string }) {
     try {
       const saved = await savePurchaseOrder(poId, input);
       queryClient.invalidateQueries({ queryKey: ["inventory-balances"] });
-      queryClient.invalidateQueries({ queryKey: ["sentrix-demand-report"] });
+      queryClient.invalidateQueries({ queryKey: ["PROVIO-demand-report"] });
       if (!editing && (selectedDemandReqIds.length > 0 || demandRecIds.length > 0)) {
         try {
           await api("/demand/replenishments/convert", {
@@ -472,7 +472,7 @@ export function PurchaseOrderFormView({ poId }: { poId?: string }) {
             },
           });
           queryClient.invalidateQueries({ queryKey: ["procure-demand-replenishments"] });
-          queryClient.invalidateQueries({ queryKey: ["sentrix-demand-report"] });
+          queryClient.invalidateQueries({ queryKey: ["PROVIO-demand-report"] });
         } catch {
           // Non-blocking status sync; the PO itself is already safely saved.
         }

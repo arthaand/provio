@@ -25,8 +25,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	dom "sentrix/api/internal/domain/identity"
-	"sentrix/api/internal/infrastructure/providers/midtrans"
+	dom "PROVIO/api/internal/domain/identity"
+	"PROVIO/api/internal/infrastructure/providers/midtrans"
 )
 
 //go:embed schema.sql
@@ -45,6 +45,7 @@ const (
 	MenuSubscriptions = "subscriptions"
 	MenuTransactions  = "transactions"
 	MenuTokens        = "tokens"
+	MenuAffiliates    = "affiliates"
 	MenuTickets       = "tickets"
 	MenuFeedback      = "feedback"
 	MenuBlogs         = "blogs"
@@ -70,6 +71,7 @@ func AllMenus() []MenuDef {
 		{MenuSubscriptions, "User & Langganan", "/backoffice/subscriptions", "Bisnis"},
 		{MenuTransactions, "Transaksi", "/backoffice/transactions", "Bisnis"},
 		{MenuTokens, "Kuota Pesanan", "/backoffice/tokens", "Bisnis"},
+		{MenuAffiliates, "Affiliate Partner", "/backoffice/affiliates", "Bisnis"},
 		{MenuTickets, "Bantuan & Tiket", "/backoffice/tickets", "Layanan"},
 		{MenuFeedback, "Feedback User", "/backoffice/feedback", "Layanan"},
 		{MenuBlogs, "Blog & Artikel", "/backoffice/blogs", "Konten"},
@@ -149,15 +151,29 @@ func (a Admin) CanAccess(menu string) bool {
 	return a.IsSuperAdmin() || slices.Contains(a.Menus, menu)
 }
 
+// PasswordResetMailer sends password reset links for backoffice admins.
+type PasswordResetMailer interface {
+	SendPasswordResetEmail(ctx context.Context, toEmail, resetURL, clientIP string, expiresAt time.Time) error
+}
+
 // Module is the backoffice application service backed by PostgreSQL.
 type Module struct {
-	pool      *pgxpool.Pool
-	now       func() time.Time
-	mt        *midtrans.Client // nil: self-service checkout disabled
-	finishURL string           // where Snap sends the buyer back
+	pool       *pgxpool.Pool
+	now        func() time.Time
+	mt         *midtrans.Client // nil: self-service checkout disabled
+	finishURL  string           // where Snap sends the buyer back
+	mailer     PasswordResetMailer
+	webBaseURL string
 }
 
 func New(pool *pgxpool.Pool) *Module { return &Module{pool: pool, now: time.Now} }
+
+// SetPasswordResetMailer enables email-based password reset for backoffice admins.
+func (m *Module) SetPasswordResetMailer(mailer PasswordResetMailer, webBaseURL string) *Module {
+	m.mailer = mailer
+	m.webBaseURL = strings.TrimRight(strings.TrimSpace(webBaseURL), "/")
+	return m
+}
 
 // EnsureSchema creates the backoffice and subscribe schemas, tables and seed data.
 func EnsureSchema(ctx context.Context, pool *pgxpool.Pool) error {
@@ -321,7 +337,7 @@ func (m *Module) ChangePassword(ctx context.Context, a Admin, currentToken, oldP
 }
 
 // BootstrapSuperAdmin creates the admin with the SUPER_ADMIN role, or resets an
-// existing admin's password, name and role to SUPER_ADMIN. Used by sentrixctl.
+// existing admin's password, name and role to SUPER_ADMIN. Used by PROVIOctl.
 func (m *Module) BootstrapSuperAdmin(ctx context.Context, email, fullName, password string) (string, bool, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 	if email == "" || !strings.Contains(email, "@") {

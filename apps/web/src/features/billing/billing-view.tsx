@@ -1,8 +1,17 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, CreditCard, Gift, RefreshCw, ShieldCheck } from "lucide-react";
-import { useSearchParams } from "next/navigation";
+import {
+  Calendar,
+  Check,
+  Coins,
+  CreditCard,
+  Crown,
+  Gift,
+  RefreshCw,
+  ShieldCheck,
+} from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -101,7 +110,8 @@ declare global {
 const PPN_RATE = 0.11;
 
 const MODULE_LABEL: Record<string, { id: string; en: string }> = {
-  SENTRIX: { id: "Inventori", en: "Inventory" },
+  PROVIO: { id: "Inventory", en: "Inventory" },
+  SENTRIX: { id: "Inventory", en: "Inventory" },
   COMMERCE: { id: "Commerce & pesanan", en: "Commerce & orders" },
   PROCURE: { id: "Procure (pembelian)", en: "Procure (purchasing)" },
   INSIGHT: { id: "Insight analitik", en: "Insight analytics" },
@@ -132,8 +142,25 @@ const RETENTION_EN = (months: number) => {
   return `${months} ${months === 1 ? "month" : "months"}`;
 };
 
+const TRUSTED_MIDTRANS_HOSTS = new Set([
+  "app.midtrans.com",
+  "app.sandbox.midtrans.com",
+]);
+
+function isTrustedMidtransURL(rawURL: string): boolean {
+  try {
+    const u = new URL(rawURL);
+    return u.protocol === "https:" && TRUSTED_MIDTRANS_HOSTS.has(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
 /** Loads Midtrans snap.js once, with the merchant's client key. */
 function loadSnap(src: string, clientKey: string): Promise<void> {
+  if (!isTrustedMidtransURL(src)) {
+    return Promise.reject(new Error("URL script pembayaran tidak terpercaya"));
+  }
   if (window.snap) return Promise.resolve();
   const existing = document.getElementById(
     "midtrans-snap",
@@ -167,6 +194,7 @@ export function BillingView() {
     roleCode === "MERCHANT_OWNER" ||
     roleCode === "SELLER_OWNER";
   const qc = useQueryClient();
+  const router = useRouter();
   const params = useSearchParams();
   const [tab, setTab] = useState<"plans" | "token">(
     params.get("tab") === "token" ? "token" : "plans",
@@ -176,6 +204,10 @@ export function BillingView() {
   const [addOnOf, setAddOnOf] = useState<Record<string, string>>({});
   const planPeriod = (id: string): BillingPeriod => periodOf[id] ?? "MONTHLY";
   const [paying, setPaying] = useState<string | null>(null);
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
   const [notice, setNotice] = useState<{
     tone: "success" | "error" | "info" | "warning";
     text: string;
@@ -185,11 +217,12 @@ export function BillingView() {
     queryKey: ["billing", "config"],
     queryFn: () => api<Gateway>("/billing/config"),
   });
-  // Order-quota packages that can be bought together with a paid plan (one payment).
-  const quotaPackages = useQuery({
+  // Order-quota packages + wallet balance (combined with plan monthly quota).
+  const tokenOverviewQuery = useQuery({
     queryKey: ["billing", "tokens"],
     queryFn: () =>
       api<{
+        summary: { balance: number };
         packages: {
           id: string;
           name: string;
@@ -198,8 +231,9 @@ export function BillingView() {
           price: number;
         }[];
       }>("/billing/tokens"),
-    select: (d) => d.packages,
   });
+  const quotaPackages = { data: tokenOverviewQuery.data?.packages };
+  const topupBalance = Math.max(0, tokenOverviewQuery.data?.summary?.balance ?? 0);
   const plans = useQuery({
     queryKey: ["billing", "plans"],
     queryFn: async () =>
@@ -237,13 +271,13 @@ export function BillingView() {
             tone: "success",
             text: isTopup
               ? t(
-                  `Pembayaran ${invoiceNo} berhasil. Kuota pesanan sudah ditambahkan ke akun Anda.`,
-                  `Payment ${invoiceNo} succeeded. Order quota has been added to your account.`,
-                )
+                `Pembayaran ${invoiceNo} berhasil. Kuota pesanan sudah ditambahkan ke akun Anda.`,
+                `Payment ${invoiceNo} succeeded. Order quota has been added to your account.`,
+              )
               : t(
-                  `Pembayaran ${invoiceNo} berhasil. Paket Anda sudah aktif.`,
-                  `Payment ${invoiceNo} succeeded. Your plan is now active.`,
-                ),
+                `Pembayaran ${invoiceNo} berhasil. Paket Anda sudah aktif.`,
+                `Payment ${invoiceNo} succeeded. Your plan is now active.`,
+              ),
           });
         else if (status === "PENDING") {
           if (!quiet)
@@ -263,24 +297,28 @@ export function BillingView() {
             ),
           });
         refreshAll();
-        if (status === "PAID" && !isTopup)
-          setTimeout(() => window.location.reload(), 1500); // menus follow the new plan
       } catch (err) {
         if (!quiet) setNotice({ tone: "error", text: errorMessage(err) });
       }
     },
-    [refreshAll],
+    [refreshAll, t],
   );
 
   // Back from a Snap redirect: /billing?order_id=INV-...&transaction_status=...
-  const handledReturn = useRef(false);
+  const handledReturn = useRef<string | null>(null);
   useEffect(() => {
     const order = params.get("order_id");
-    if (order && canManage && !handledReturn.current) {
-      handledReturn.current = true;
-      checkStatus(order);
+    if (order && canManage && handledReturn.current !== order) {
+      handledReturn.current = order;
+      const cleanParams = new URLSearchParams(params.toString());
+      cleanParams.delete("order_id");
+      cleanParams.delete("status_code");
+      cleanParams.delete("transaction_status");
+      const qs = cleanParams.toString();
+      router.replace(qs ? `/billing?${qs}` : "/billing", { scroll: false });
+      void checkStatus(order);
     }
-  }, [params, canManage, checkStatus]);
+  }, [params, canManage, checkStatus, router]);
 
   async function openSnap(
     token: string,
@@ -299,7 +337,17 @@ export function BillingView() {
       });
     } catch {
       // Popup unavailable (blocked script, CSP, …): use the hosted payment page.
-      if (redirectURL) window.location.assign(redirectURL);
+      if (redirectURL && isTrustedMidtransURL(redirectURL)) {
+        window.location.assign(redirectURL);
+      } else {
+        setNotice({
+          tone: "error",
+          text: t(
+            "Gagal membuka halaman pembayaran yang aman. Silakan coba beberapa saat lagi.",
+            "Failed to open a secure payment page. Please try again shortly.",
+          ),
+        });
+      }
     }
   }
 
@@ -314,13 +362,13 @@ export function BillingView() {
     );
   const isFree = (p: PublicPlan) => p.price_monthly <= 0 && p.price_yearly <= 0;
 
-  async function activateFree(plan: PublicPlan) {
+  async function activateFree(plan: PublicPlan, confirmDowngrade = false) {
     setNotice(null);
     setPaying(plan.id);
     try {
       await api("/billing/free-plan", {
         method: "POST",
-        body: { plan_id: plan.id },
+        body: { plan_id: plan.id, confirm_downgrade: confirmDowngrade },
       });
       setNotice({
         tone: "success",
@@ -330,7 +378,6 @@ export function BillingView() {
         ),
       });
       refreshAll();
-      setTimeout(() => window.location.reload(), 1500); // menus follow the new plan
     } catch (err) {
       setNotice({ tone: "error", text: errorMessage(err) });
     } finally {
@@ -344,10 +391,10 @@ export function BillingView() {
     // Leaving a running paid plan gives up its remaining period: confirm first.
     const paidRunning =
       s?.has_plan &&
-      s.status === "ACTIVE" &&
+      (s.status === "ACTIVE" || s.status === "TRIAL") &&
       plans.data?.some((x) => x.code === s.plan_code && !isFree(x));
     if (paidRunning) setFreeConfirm(plan);
-    else activateFree(plan);
+    else activateFree(plan, false);
   }
 
   async function buy(plan: PublicPlan) {
@@ -377,11 +424,11 @@ export function BillingView() {
   const periodSaving = (p: PublicPlan, period: BillingPeriod) =>
     p.price_monthly > 0
       ? Math.round(
-          (1 -
-            periodPrice(p, period) /
-              (p.price_monthly * periodInfo(period).months)) *
-            100,
-        )
+        (1 -
+          periodPrice(p, period) /
+          (p.price_monthly * periodInfo(period).months)) *
+        100,
+      )
       : 0;
 
   const columns: TableColumn<Invoice>[] = [
@@ -475,8 +522,8 @@ export function BillingView() {
         category={t("Akun", "Account")}
         title={t("Langganan & Pembayaran", "Subscription & Billing")}
         description={t(
-          "Pilih paket PROViO atau top up kuota pesanan, lalu bayar langsung melalui Midtrans: kartu, transfer bank/VA, QRIS, dan e-wallet.",
-          "Choose a PROViO plan or top up order quota, then pay directly via Midtrans: cards, bank transfer/VA, QRIS, and e-wallets.",
+          "Pilih paket PROViO atau top up kuota pesanan, lalu bayar langsung: kartu, transfer bank/VA, QRIS, dan e-wallet.",
+          "Choose a PROViO plan or top up order quota, then pay directly: cards, bank transfer/VA, QRIS, and e-wallets.",
         )}
       />
 
@@ -556,69 +603,136 @@ export function BillingView() {
 
       {tab === "plans" && (
         <>
-          <SectionCard title={t("Paket saat ini", "Current plan")} className="mb-4">
-            {s?.has_plan ? (
-              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[13px]">
-                <span className="text-[16px] font-semibold text-navy-900">
-                  {s.plan_name}
-                </span>
-                <BoStatus status={s.status} />
-                {currentIsFree ? (
-                  <span className="text-navy-500">{t("Gratis", "Free")}</span>
-                ) : (
-                  <>
-                    <span className="text-navy-500">
-                      {locale === "en"
-                        ? (PERIOD_LABEL_EN[periodInfo(s.billing_period).label] ??
-                            periodInfo(s.billing_period).label)
-                        : periodInfo(s.billing_period).label}
+          {mounted && s?.has_plan ? (() => {
+            const planMax = Math.max(0, s.max_orders_monthly || 0);
+            const totalQuota = planMax > 0 ? planMax + topupBalance : 0;
+            const used = Math.max(0, s.used_orders_month || 0);
+            const pct = totalQuota > 0 ? Math.min(100, Math.round((used / totalQuota) * 100)) : 0;
+            const visualPct = totalQuota > 0 ? (used > 0 ? Math.max(3, pct) : 0) : 100;
+            const barColor =
+              pct >= 95 || (totalQuota > 0 && used >= totalQuota)
+                ? "#EF4444"
+                : pct >= 75
+                  ? "#F59E0B"
+                  : "#34C759";
+            const periodLabel = locale === "en"
+              ? (PERIOD_LABEL_EN[periodInfo(s.billing_period).label] ??
+                periodInfo(s.billing_period).label)
+              : periodInfo(s.billing_period).label;
+
+            return (
+              <div className="mb-6 overflow-hidden rounded-2xl border border-[#BFDBFE]/80 bg-gradient-to-br from-white via-[#F8FBFF] to-[#EFF6FF]/75 p-5 shadow-xs">
+                <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+                  {/* Left: Active Plan Identity */}
+                  <div className="flex items-start gap-3.5">
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#007AFF] to-[#2563EB] text-white shadow-sm">
+                      <Crown className="h-5 w-5" />
                     </span>
-                    <span className="text-navy-500">
-                      {t("Berlaku sampai", "Valid until")}{" "}
-                      {formatDateTime(s.expires_at)}
-                    </span>
-                  </>
-                )}
-                <span
-                  className={cn(
-                    "text-navy-500",
-                    s.orders_exceeded && "font-semibold text-red-600",
-                  )}
-                >
-                  {currentIsFree
-                    ? t("Kuota gratis terpakai", "Free quota used")
-                    : t("Pesanan bulan ini", "Orders this month")}{" "}
-                  {formatNumber(s.used_orders_month)}
-                  {s.max_orders_monthly > 0
-                    ? ` / ${formatNumber(s.max_orders_monthly)}`
-                    : ""}
-                </span>
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-semibold tracking-wider text-[#007AFF] uppercase">
+                        {t("Paket Anda saat ini", "Your current plan")}
+                      </p>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                        <h2 className="text-[20px] font-bold tracking-[-0.02em] text-navy-900">
+                          {s.plan_name}
+                        </h2>
+                        <BoStatus status={s.status} />
+                        <span className="rounded-full border border-black/[0.08] bg-white px-2.5 py-0.5 text-[11px] font-semibold text-navy-600">
+                          {currentIsFree ? t("Gratis", "Free") : periodLabel}
+                        </span>
+                      </div>
+                      {!currentIsFree && (
+                        <p className="mt-1.5 inline-flex items-center gap-1.5 text-[12px] text-navy-500">
+                          <Calendar className="h-3.5 w-3.5 text-navy-400" />
+                          <span>
+                            {t("Berlaku sampai", "Valid until")}{" "}
+                            <strong className="font-semibold text-navy-700">
+                              {formatDateTime(s.expires_at)}
+                            </strong>
+                          </span>
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Right: Combined Order Quota Progress */}
+                  <div className="flex flex-col gap-3 rounded-xl border border-black/[0.06] bg-white/90 p-3.5 sm:flex-row sm:items-center lg:min-w-[360px]">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2 text-[11.5px]">
+                        <span className="font-semibold text-navy-600">
+                          {currentIsFree
+                            ? t("Kuota gratis terpakai", "Free quota used")
+                            : t("Kuota pesanan bulan ini", "Order quota this month")}
+                        </span>
+                        <span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[10.5px] font-bold text-navy-700 tabular-nums">
+                          {totalQuota > 0 ? `${pct}%` : "∞"}
+                        </span>
+                      </div>
+                      <div
+                        className="mt-2 h-2 w-full overflow-hidden rounded-full"
+                        style={{ backgroundColor: "rgba(15, 23, 42, 0.08)" }}
+                      >
+                        <div
+                          className="h-full rounded-full transition-all"
+                          style={{ width: `${visualPct}%`, backgroundColor: barColor }}
+                        />
+                      </div>
+                      <p className="mt-1.5 text-[12px] text-navy-700 tabular-nums">
+                        <strong className="font-bold text-navy-900">
+                          {formatNumber(used)}
+                        </strong>
+                        <span className="text-navy-400">
+                          {totalQuota > 0 ? ` / ${formatNumber(totalQuota)}` : " / Unlimited"}
+                        </span>
+                        {planMax > 0 && topupBalance > 0 && (
+                          <span className="ml-1.5 text-[11px] text-navy-400">
+                            ({formatNumber(planMax)} free + {formatNumber(topupBalance)} top up)
+                          </span>
+                        )}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTab("token");
+                        window.history.replaceState(null, "", "/billing?tab=token");
+                      }}
+                      className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] px-3 text-[12px] font-semibold text-[#007AFF] transition hover:bg-[#DBEAFE] cursor-pointer"
+                    >
+                      <Coins className="h-3.5 w-3.5" />
+                      <span>{t("Top Up", "Top Up")}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {s.orders_exceeded &&
+                  (currentIsFree ? (
+                    <Alert tone="info" className="mt-4">
+                      {t(
+                        `Kuota gratis ${formatNumber(s.max_orders_monthly)} pesanan bulan ini sudah habis. Pesanan berikutnya memakai kuota pesanan hasil top up, lihat tab Top Up Kuota Pesanan.`,
+                        `Your free quota of ${formatNumber(s.max_orders_monthly)} orders this month is used up. Subsequent orders use your topped-up order quota — see the Order Quota Top Up tab.`,
+                      )}
+                    </Alert>
+                  ) : (
+                    <Alert tone="warning" className="mt-4">
+                      {t(
+                        `Kuota ${formatNumber(s.max_orders_monthly)} pesanan/bulan paket ${s.plan_name} sudah tercapai. Pesanan tetap tersinkron agar stok marketplace aman — silakan top up kuota atau upgrade paket.`,
+                        `The ${formatNumber(s.max_orders_monthly)} orders/month quota for the ${s.plan_name} plan has been reached. Orders keep syncing to keep marketplace stock safe — please top up quota or upgrade your plan.`,
+                      )}
+                    </Alert>
+                  ))}
               </div>
-            ) : (
+            );
+          })() : (
+            <SectionCard title={t("Paket saat ini", "Current plan")} className="mb-6">
               <p className="text-[13px] text-navy-500">
                 {t(
                   "Belum ada paket. Akun Anda saat ini dapat memakai semua modul.",
                   "No active plan yet. Your account currently has access to all modules.",
                 )}
               </p>
-            )}
-            {s?.orders_exceeded &&
-              (currentIsFree ? (
-                <Alert tone="info" className="mt-3">
-                  {t(
-                    `Kuota gratis ${formatNumber(s.max_orders_monthly)} pesanan bulan ini sudah habis. Pesanan berikutnya memakai kuota pesanan hasil top up, lihat tab Top Up Kuota Pesanan.`,
-                    `Your free quota of ${formatNumber(s.max_orders_monthly)} orders this month is used up. Subsequent orders use your topped-up order quota — see the Order Quota Top Up tab.`,
-                  )}
-                </Alert>
-              ) : (
-                <Alert tone="warning" className="mt-3">
-                  {t(
-                    `Kuota ${formatNumber(s.max_orders_monthly)} pesanan/bulan paket ${s.plan_name} sudah tercapai. Pesanan tetap tersinkron agar stok marketplace aman — silakan top up kuota atau upgrade paket.`,
-                    `The ${formatNumber(s.max_orders_monthly)} orders/month quota for the ${s.plan_name} plan has been reached. Orders keep syncing to keep marketplace stock safe — please top up quota or upgrade your plan.`,
-                  )}
-                </Alert>
-              ))}
-          </SectionCard>
+            </SectionCard>
+          )}
 
           <h2 className="mb-3 text-[15px] font-semibold text-navy-900">
             {t("Pilih paket", "Choose a plan")}
@@ -645,10 +759,10 @@ export function BillingView() {
                 <div
                   key={p.id}
                   className={cn(
-                    "flex flex-col rounded-2xl border bg-white p-5 shadow-xs",
+                    "relative flex flex-col rounded-2xl border p-5 transition-all",
                     current
-                      ? "border-[#007aff] ring-1 ring-[#007aff]"
-                      : "border-black/[0.06]",
+                      ? "border-[#007AFF] bg-gradient-to-b from-[#F0F7FF] via-white to-white ring-1 ring-[#007AFF]/40 shadow-md"
+                      : "border-black/[0.06] bg-white shadow-xs hover:border-black/[0.12] hover:shadow-sm",
                   )}
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -661,7 +775,8 @@ export function BillingView() {
                       </p>
                     </div>
                     {current && (
-                      <span className="rounded-full bg-[#007aff] px-2 py-0.5 text-[10.5px] font-semibold text-white">
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#007AFF] px-2.5 py-0.5 text-[10.5px] font-semibold text-white shadow-xs">
+                        <Check className="h-3 w-3" strokeWidth={2.5} />
                         {t("Paket Anda", "Current plan")}
                       </span>
                     )}
@@ -716,7 +831,7 @@ export function BillingView() {
                           /
                           {locale === "en"
                             ? (PERIOD_UNIT_EN[periodInfo(period).unit] ??
-                                periodInfo(period).unit)
+                              periodInfo(period).unit)
                             : periodInfo(period).unit}
                         </span>
                       </>
@@ -742,18 +857,18 @@ export function BillingView() {
                       <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                       {p.max_users
                         ? t(
-                            `${formatNumber(p.max_users)} user`,
-                            `${formatNumber(p.max_users)} users`,
-                          )
+                          `${formatNumber(p.max_users)} user`,
+                          `${formatNumber(p.max_users)} users`,
+                        )
                         : t("User tanpa batas", "Unlimited users")}
                     </li>
                     <li className="flex gap-2">
                       <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                       {p.max_stores
                         ? t(
-                            `${formatNumber(p.max_stores)} toko`,
-                            `${formatNumber(p.max_stores)} stores`,
-                          )
+                          `${formatNumber(p.max_stores)} toko`,
+                          `${formatNumber(p.max_stores)} stores`,
+                        )
                         : t("Toko tanpa batas", "Unlimited stores")}
                     </li>
                     <li className="flex gap-2">
@@ -779,13 +894,13 @@ export function BillingView() {
                           : m}
                       </li>
                     ))}
-                    {(p.code.toUpperCase().includes("GROWTH") ||
-                      p.name.toUpperCase().includes("GROWTH")) && (
-                      <li className="flex gap-2 font-medium text-[#007aff]">
-                        <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#007aff]" />
-                        AI Copilot
-                      </li>
-                    )}
+                    {(p.code.toUpperCase().includes("ENTERPRISE") ||
+                      p.name.toUpperCase().includes("ENTERPRISE")) && (
+                        <li className="flex gap-2 font-medium text-[#007aff]">
+                          <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#007aff]" />
+                          AI Copilot
+                        </li>
+                      )}
                   </ul>
                   {isFree(p) ? (
                     <Button
@@ -897,7 +1012,7 @@ export function BillingView() {
       <ConfirmDialog
         open={!!freeConfirm}
         onClose={() => setFreeConfirm(null)}
-        onConfirm={() => freeConfirm && activateFree(freeConfirm)}
+        onConfirm={() => freeConfirm && activateFree(freeConfirm, true)}
         title={t(
           `Pindah ke paket ${freeConfirm?.name ?? ""}?`,
           `Switch to ${freeConfirm?.name ?? ""} plan?`,

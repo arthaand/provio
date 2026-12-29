@@ -12,15 +12,15 @@ import (
 	"strings"
 	"time"
 
-	appidentity "sentrix/api/internal/application/identity"
-	dom "sentrix/api/internal/domain/identity"
-	"sentrix/api/internal/ports/repositories"
+	appidentity "PROVIO/api/internal/application/identity"
+	dom "PROVIO/api/internal/domain/identity"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 const (
 	maxJSONBody             = 4 << 10 // 4 KiB is ample for credentials
 	maxMemberRequestBody    = 64 << 10
-	TrustedDeviceCookieName = "sentrix_device_trust"
+	TrustedDeviceCookieName = "PROVIO_device_trust"
 	trustedDeviceCookiePath = "/api/v1/auth"
 )
 
@@ -38,7 +38,7 @@ type authHandlers struct {
 
 func hashLoginIdentifier(email string) string {
 	norm := strings.ToLower(strings.TrimSpace(email))
-	sum := sha256.Sum256([]byte("sentrix-login-throttle|" + norm))
+	sum := sha256.Sum256([]byte("PROVIO-login-throttle|" + norm))
 	return hex.EncodeToString(sum[:12])
 }
 

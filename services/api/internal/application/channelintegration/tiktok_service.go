@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"sentrix/api/internal/infrastructure/providers/tiktok"
+	"PROVIO/api/internal/infrastructure/providers/tiktok"
 )
 
 var ErrTikTokNotConfigured = errors.New("kredensial TikTok Shop Partner Center (App Key & App Secret) belum dikonfigurasi")
@@ -45,15 +45,15 @@ type SaveTikTokConfigInput struct {
 }
 
 type TikTokConfigStatus struct {
-	Configured         bool       `json:"configured"`
-	ConfigSource       string     `json:"config_source"` // DATABASE | ENVIRONMENT | UNCONFIGURED
-	AppKey             string     `json:"app_key"`
-	AppSecretConfigured bool      `json:"app_secret_configured"`
-	SecretVersion      int        `json:"secret_version"`
-	ServiceID          string     `json:"service_id"`
-	APIBaseURL         string     `json:"api_base_url"`
-	OAuthCallbackURL   string     `json:"oauth_callback_url"`
-	UpdatedAt          *time.Time `json:"updated_at,omitempty"`
+	Configured          bool       `json:"configured"`
+	ConfigSource        string     `json:"config_source"` // DATABASE | ENVIRONMENT | UNCONFIGURED
+	AppKey              string     `json:"app_key"`
+	AppSecretConfigured bool       `json:"app_secret_configured"`
+	SecretVersion       int        `json:"secret_version"`
+	ServiceID           string     `json:"service_id"`
+	APIBaseURL          string     `json:"api_base_url"`
+	OAuthCallbackURL    string     `json:"oauth_callback_url"`
+	UpdatedAt           *time.Time `json:"updated_at,omitempty"`
 }
 
 type ConnectTikTokParams struct {

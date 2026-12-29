@@ -10,9 +10,9 @@ import (
 	"regexp"
 	"strings"
 
-	"sentrix/api/internal/application/apperr"
-	"sentrix/api/internal/domain/costing"
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/application/apperr"
+	"PROVIO/api/internal/domain/costing"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 const (

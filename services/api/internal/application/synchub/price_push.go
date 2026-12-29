@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"sentrix/api/internal/infrastructure/providers/shopee"
+	"PROVIO/api/internal/infrastructure/providers/shopee"
 )
 
 // ErrPricePushUnsupported: the channel cannot take a price from PROViO yet.

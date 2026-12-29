@@ -10,7 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"sentrix/api/internal/application/apperr"
+	"PROVIO/api/internal/application/apperr"
 )
 
 // Frequency is how often a report is sent. It also decides the days the figures

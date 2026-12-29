@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SENTRIX (PROViO Suite) — Playbook Respons Insiden &amp; Notifikasi 3×24 Jam UU PDP</title>
+  <title>PROVIO (PROViO Suite) — Playbook Respons Insiden &amp; Notifikasi 3×24 Jam UU PDP</title>
   <style>
     :root {
       --bg: #f8fafc;
@@ -276,7 +276,7 @@
       <div class="brand">
         <div class="brand-badge">CSIRT</div>
         <div>
-          <h1>SENTRIX · PROViO</h1>
+          <h1>PROVIO · PROViO</h1>
           <p>SOP Respons Insiden &amp; UU PDP</p>
         </div>
       </div>
@@ -288,7 +288,7 @@
 
         <div class="nav-group">Alur SLA 3×24 Jam (72 Jam)</div>
         <a href="#sla-72h"><span>04 · Peta Waktu 3×24 Jam</span><span class="tag">&le;72 Jam</span></a>
-        <a href="#runbook-teknis"><span>05 · Runbook Isolasi SENTRIX</span><span class="tag">CLI/SQL</span></a>
+        <a href="#runbook-teknis"><span>05 · Runbook Isolasi PROVIO</span><span class="tag">CLI/SQL</span></a>
         <a href="#forensik"><span>06 · Bukti Forensik &amp; Audit Log</span><span class="tag">A.5.28</span></a>
 
         <div class="nav-group">Notifikasi &amp; Pemulihan</div>
@@ -303,7 +303,7 @@
         <h2>Playbook Respons Insiden Keamanan Informasi &amp; Protokol Notifikasi Kebocoran Data 3×24 Jam (UU PDP)</h2>
         <p>
           Panduan operasional darurat bagi tim Engineering, Keamanan Informasi (CSIRT), Pejabat Pelaksana Pelindungan Data Pribadi (DPO),
-          dan Manajemen SENTRIX dalam menangani insiden keamanan siber serta memenuhi kewajiban pemberitahuan tertulis maksimal
+          dan Manajemen PROVIO dalam menangani insiden keamanan siber serta memenuhi kewajiban pemberitahuan tertulis maksimal
           <strong>3×24 jam (72 jam)</strong> sesuai Undang-Undang Nomor 27 Tahun 2022 tentang Pelindungan Data Pribadi.
         </p>
         <div class="kpi-grid">
@@ -334,8 +334,8 @@
       <section id="dasar-hukum">
         <div class="sec-head">
           <div>
-            <h3><span class="sec-num">01</span> Dasar Hukum UU No. 27/2022 (UU PDP) &amp; Peran SENTRIX</h3>
-            <p class="sec-sub">Kewajiban hukum Pengendali Data Pribadi (Seller/Merchant) dan Prosesor Data Pribadi (Platform SENTRIX).</p>
+            <h3><span class="sec-num">01</span> Dasar Hukum UU No. 27/2022 (UU PDP) &amp; Peran PROVIO</h3>
+            <p class="sec-sub">Kewajiban hukum Pengendali Data Pribadi (Seller/Merchant) dan Prosesor Data Pribadi (Platform PROVIO).</p>
           </div>
           <span class="badge b-bad">Kepatuhan Wajib</span>
         </div>
@@ -349,17 +349,17 @@
 
         <div class="grid-2">
           <div class="card">
-            <h4>SENTRIX sebagai Pengendali Data (Data Controller)</h4>
+            <h4>PROVIO sebagai Pengendali Data (Data Controller)</h4>
             <ul>
-              <li>Data akun pengguna langsung platform SENTRIX: alamat email pemilik/anggota toko (<code>users.email</code>), identitas OAuth Google (<code>user_identities</code>), log aktivitas (<code>audit_logs</code>), dan sesi (<code>sessions</code>).</li>
-              <li><strong>Kewajiban bila bocor</strong>: SENTRIX wajib melapor langsung secara tertulis kepada pengguna terdampak dan Lembaga PDP / Komdigi dalam &le; 3×24 jam.</li>
+              <li>Data akun pengguna langsung platform PROVIO: alamat email pemilik/anggota toko (<code>users.email</code>), identitas OAuth Google (<code>user_identities</code>), log aktivitas (<code>audit_logs</code>), dan sesi (<code>sessions</code>).</li>
+              <li><strong>Kewajiban bila bocor</strong>: PROVIO wajib melapor langsung secara tertulis kepada pengguna terdampak dan Lembaga PDP / Komdigi dalam &le; 3×24 jam.</li>
             </ul>
           </div>
           <div class="card">
-            <h4>SENTRIX sebagai Prosesor Data (Data Processor)</h4>
+            <h4>PROVIO sebagai Prosesor Data (Data Processor)</h4>
             <ul>
               <li>Data pesanan pembeli akhir milik Seller/Tenant dari Shopee &amp; Loopa (<code>orders.buyer_username</code>, kota/provinsi pengiriman, dan <code>orders.raw_payload</code> sebelum masa retensi 90 hari berakhir).</li>
-              <li><strong>Kewajiban bila bocor</strong>: SENTRIX wajib memberitahu Seller/Tenant terdampak paling lambat <strong>&le; 24 jam</strong> sejak terkonfirmasi agar Seller memiliki waktu cukup memenuhi batas 3×24 jam kepada pembeli dan Lembaga PDP.</li>
+              <li><strong>Kewajiban bila bocor</strong>: PROVIO wajib memberitahu Seller/Tenant terdampak paling lambat <strong>&le; 24 jam</strong> sejak terkonfirmasi agar Seller memiliki waktu cukup memenuhi batas 3×24 jam kepada pembeli dan Lembaga PDP.</li>
             </ul>
           </div>
         </div>
@@ -379,7 +379,7 @@
           <thead>
             <tr>
               <th style="width:12%">Level</th>
-              <th style="width:28%">Indikator pada Sistem SENTRIX</th>
+              <th style="width:28%">Indikator pada Sistem PROVIO</th>
               <th style="width:16%">SLA Respons</th>
               <th>Status Notifikasi 3×24 Jam UU PDP</th>
             </tr>
@@ -387,7 +387,7 @@
           <tbody>
             <tr>
               <td><span class="badge b-bad">SEV-1 · Kritis</span></td>
-              <td>Eksfiltrasi tabel <code>users</code>, <code>orders</code>, atau <code>channel_credentials</code>; kompromi kunci <code>SENTRIX_CREDENTIAL_KEYS</code>; akses lintas-tenant terbukti (kebocoran data milik tenant lain); kompromi server database produksi.</td>
+              <td>Eksfiltrasi tabel <code>users</code>, <code>orders</code>, atau <code>channel_credentials</code>; kompromi kunci <code>PROVIO_CREDENTIAL_KEYS</code>; akses lintas-tenant terbukti (kebocoran data milik tenant lain); kompromi server database produksi.</td>
               <td>Triase &le; 15 mnt<br />Containment &le; 1 jam</td>
               <td><strong>WAJIB AKTIF</strong> — Hitung mundur 72 jam dimulai sejak kegagalan pelindungan data terkonfirmasi (<em>Time of Confirmation / T0</em>).</td>
             </tr>
@@ -490,7 +490,7 @@
               <td>
                 1. Hentikan kebocoran aktif: blokir IP/kredensial penyerang, cabut seluruh sesi aktif (<code>sessions.revoked_at = now()</code>).<br />
                 2. Putuskan atau rotasi token OAuth Shopee &amp; Partner Key Loopa yang berpotensi terdampak.<br />
-                3. Rotasi kunci aktif vault <code>SENTRIX_CREDENTIAL_ACTIVE_KEY</code> dan kunci amplop login <code>SENTRIX_LOGIN_PAYLOAD_PRIVATE_KEY</code>.
+                3. Rotasi kunci aktif vault <code>PROVIO_CREDENTIAL_ACTIVE_KEY</code> dan kunci amplop login <code>PROVIO_LOGIN_PAYLOAD_PRIVATE_KEY</code>.
               </td>
             </tr>
             <tr>
@@ -499,7 +499,7 @@
               <td>
                 1. Telusuri melalui <code>correlation_id</code> / <code>X-Request-ID</code> daftar pasti <code>merchant_id</code>, pengguna, dan rentang pesanan yang diakses.<br />
                 2. Klasifikasikan jenis Data Pribadi yang terungkap (Data Pribadi Umum: nama/email/username vs Data Pribadi Spesifik: data keuangan/escrow).<br />
-                3. Apabila menyangkut data pesanan milik Seller Tenant (SENTRIX sebagai Prosesor Data), kirim pemberitahuan awal ke <code>OWNER</code> Seller paling lambat <strong>Jam ke-24</strong>.
+                3. Apabila menyangkut data pesanan milik Seller Tenant (PROVIO sebagai Prosesor Data), kirim pemberitahuan awal ke <code>OWNER</code> Seller paling lambat <strong>Jam ke-24</strong>.
               </td>
             </tr>
             <tr>
@@ -528,7 +528,7 @@
       <section id="runbook-teknis">
         <div class="sec-head">
           <div>
-            <h3><span class="sec-num">05</span> Runbook Teknis Isolasi Darurat pada Infrastruktur SENTRIX</h3>
+            <h3><span class="sec-num">05</span> Runbook Teknis Isolasi Darurat pada Infrastruktur PROVIO</h3>
             <p class="sec-sub">Perintah siap-pakai bagi tim On-Call untuk menghentikan akses tidak sah dalam hitungan menit.</p>
           </div>
           <span class="badge b-bad">Emergency Playbook</span>
@@ -561,12 +561,12 @@ WHERE status IN ('PENDING', 'PROCESSING')
 openssl rand -base64 32
 
 # 2. Tambahkan k2 ke key-ring dan jadikan k2 sebagai kunci aktif di secret manager / .env:
-SENTRIX_CREDENTIAL_ACTIVE_KEY=k2
-SENTRIX_CREDENTIAL_KEYS=k1:&lt;base64_lama&gt;,k2:&lt;base64_baru&gt;
+PROVIO_CREDENTIAL_ACTIVE_KEY=k2
+PROVIO_CREDENTIAL_KEYS=k1:&lt;base64_lama&gt;,k2:&lt;base64_baru&gt;
 
 # 3. Rotasi kunci privat ECDH P-256 pembungkus payload login/password:
-SENTRIX_LOGIN_PAYLOAD_SEED=&lt;seed_acak_baru_minimal_32_byte&gt;
-SENTRIX_AUTH_REQUIRE_ENCRYPTION=true</pre>
+PROVIO_LOGIN_PAYLOAD_SEED=&lt;seed_acak_baru_minimal_32_byte&gt;
+PROVIO_AUTH_REQUIRE_ENCRYPTION=true</pre>
       </section>
 
       <!-- SECTION 6 -->
@@ -608,10 +608,10 @@ ORDER BY created_at ASC;</pre>
         </div>
 
         <div class="template-box">
-          <p><strong>Nomor Dokumen:</strong> [NOMOR/DPO-SENTRIX/BULAN/TAHUN]<br />
+          <p><strong>Nomor Dokumen:</strong> [NOMOR/DPO-PROVIO/BULAN/TAHUN]<br />
           <strong>Sifat:</strong> Penting &amp; Segera (Pemberitahuan Pelindungan Data Pribadi — Maks. 3×24 Jam)<br />
           <strong>Kepada Yth.:</strong> [Lembaga Pelindungan Data Pribadi — Kementerian Komunikasi dan Digital RI / Subjek Data Pribadi / Pemilik Tenant]<br />
-          <strong>Perihal:</strong> Pemberitahuan Tertulis Kejadian Kegagalan Pelindungan Data Pribadi pada Sistem SENTRIX</p>
+          <strong>Perihal:</strong> Pemberitahuan Tertulis Kejadian Kegagalan Pelindungan Data Pribadi pada Sistem PROVIO</p>
 
           <hr style="border:none; border-top:1px solid #cbd5e1; margin:12px 0;" />
 
@@ -645,13 +645,13 @@ ORDER BY created_at ASC;</pre>
             <li>
               <strong>Langkah Perlindungan yang Disarankan bagi Pengguna / Tenant:</strong><br />
               Kami menyarankan Anda untuk segera memperbarui kata sandi melalui menu <code>Settings &gt; Keamanan</code>, memeriksa daftar akun kanal pada menu
-              <code>Integrations</code>, serta mewaspadai pesan/tautan mencurigakan (phishing) yang mengatasnamakan SENTRIX/PROViO.
+              <code>Integrations</code>, serta mewaspadai pesan/tautan mencurigakan (phishing) yang mengatasnamakan PROVIO/PROViO.
             </li>
           </ol>
 
           <p>
             <strong>Narahubung Pejabat Pelaksana Pelindungan Data Pribadi (DPO):</strong><br />
-            Nama: [Nama DPO SENTRIX] · Email: <code>dpo@provio.id</code> / <code>security@provio.id</code> · Hotline Darurat 24/7: [Nomor Kontak]
+            Nama: [Nama DPO PROVIO] · Email: <code>dpo@provio.id</code> / <code>security@provio.id</code> · Hotline Darurat 24/7: [Nomor Kontak]
           </p>
         </div>
       </section>
@@ -670,7 +670,7 @@ ORDER BY created_at ASC;</pre>
           <div class="card">
             <h4>Kontrol Teknis Minimisasi Dampak (A.5.34) yang Telah Aktif</h4>
             <ul>
-              <li><strong>Auto-Scrubbing PII &gt; 90 Hari</strong> (<code>postgres/pii_retention.go</code> &amp; migrasi <code>0041_orders_pii_retention.up.sql</code>): Pesanan berstatus final (<code>COMPLETED</code>, <code>CANCELLED</code>, <code>RETURNED</code>) yang berusia lebih dari <code>SENTRIX_PII_RETENTION_DAYS</code> (default 90 hari) secara otomatis menyamarkan <code>buyer_username</code> menjadi pseudonim per-tenant (<code>usr-&lt;12hex&gt;</code>) dan menghapus seluruh atribut alamat/telepon/email dari <code>orders.raw_payload</code>, serta mencatat bukti eksekusi <code>ORDER_PII_RETENTION_SCRUBBED</code> ke <code>audit_logs</code>.</li>
+              <li><strong>Auto-Scrubbing PII &gt; 90 Hari</strong> (<code>postgres/pii_retention.go</code> &amp; migrasi <code>0041_orders_pii_retention.up.sql</code>): Pesanan berstatus final (<code>COMPLETED</code>, <code>CANCELLED</code>, <code>RETURNED</code>) yang berusia lebih dari <code>PROVIO_PII_RETENTION_DAYS</code> (default 90 hari) secara otomatis menyamarkan <code>buyer_username</code> menjadi pseudonim per-tenant (<code>usr-&lt;12hex&gt;</code>) dan menghapus seluruh atribut alamat/telepon/email dari <code>orders.raw_payload</code>, serta mencatat bukti eksekusi <code>ORDER_PII_RETENTION_SCRUBBED</code> ke <code>audit_logs</code>.</li>
               <li><strong>Live Display Masking (&lt; 90 Hari)</strong>: Respons API <code>GET /api/v1/orders</code> melewati <code>SanitizeOrderPayloadForDisplay</code> sehingga alamat jalan lengkap dan nomor telepon di dalam <code>raw_payload</code> disamarkan saat ditampilkan ke klien.</li>
             </ul>
           </div>
@@ -686,7 +686,7 @@ ORDER BY created_at ASC;</pre>
       </section>
 
       <footer>
-        Playbook Respons Insiden &amp; Kepatuhan Notifikasi 3×24 Jam UU No. 27/2022 (UU PDP) · SENTRIX Omnichannel ERP &amp; PROViO Suite · Desember 2026
+        Playbook Respons Insiden &amp; Kepatuhan Notifikasi 3×24 Jam UU No. 27/2022 (UU PDP) · PROVIO Omnichannel ERP &amp; PROViO Suite · Desember 2026
       </footer>
     </main>
   </div>

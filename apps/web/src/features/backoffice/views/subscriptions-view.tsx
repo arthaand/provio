@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ban, CheckCircle2, CreditCard, XCircle } from "lucide-react";
+import { Ban, CheckCircle2, CreditCard, Crown, Trash2, Users, XCircle } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/form";
@@ -57,6 +57,7 @@ export function SubscriptionsView() {
   const [saving, setSaving] = useState(false);
   const [statusAction, setStatusAction] = useState<{ m: MerchantRow; status: "ACTIVE" | "SUSPENDED" } | null>(null);
   const [cancelFor, setCancelFor] = useState<MerchantRow | null>(null);
+  const [deleteFor, setDeleteFor] = useState<MerchantRow | null>(null);
 
   const members = useQuery({
     queryKey: ["backoffice", "merchant-members", selected?.id],
@@ -189,6 +190,18 @@ export function SubscriptionsView() {
         </span>
       ),
     },
+    {
+      key: "orders",
+      header: "Pesanan",
+      align: "right",
+      sortValue: (m) => m.order_count,
+      csvValue: (m) => String(m.order_count),
+      render: (m) => (
+        <span className={m.order_count === 0 ? "tabular-nums text-navy-400" : "tabular-nums font-medium text-navy-900"}>
+          {formatNumber(m.order_count)}
+        </span>
+      ),
+    },
     { key: "paid", header: "Total dibayar", align: "right", sortValue: (m) => m.total_paid, render: (m) => <span className="tabular-nums">{formatRupiah(m.total_paid)}</span> },
     { key: "login", header: "Login terakhir", sortValue: (m) => m.last_login_at ?? "", csvValue: (m) => m.last_login_at ?? "", render: (m) => <span className="text-[12px]">{formatDateTime(m.last_login_at)}</span> },
     { key: "joined", header: "Bergabung", sortValue: (m) => m.created_at, csvValue: (m) => m.created_at, render: (m) => <span className="text-[12px]">{formatDate(m.created_at)}</span> },
@@ -265,6 +278,19 @@ export function SubscriptionsView() {
                   <XCircle className="h-4 w-4" /> Batalkan langganan
                 </Button>
               )}
+              <Button
+                variant="outline"
+                disabled={selected.order_count > 0}
+                title={
+                  selected.order_count > 0
+                    ? `Tidak dapat dihapus karena sudah ada ${formatNumber(selected.order_count)} pesanan.`
+                    : "Hapus user & merchant ini secara permanen"
+                }
+                className="text-red-600 disabled:cursor-not-allowed disabled:opacity-45"
+                onClick={() => setDeleteFor(selected)}
+              >
+                <Trash2 className="h-4 w-4" /> Hapus
+              </Button>
               <Button onClick={() => openAssign(selected)}>
                 <CreditCard className="h-4 w-4" /> Atur paket
               </Button>
@@ -283,6 +309,7 @@ export function SubscriptionsView() {
                 ["Berakhir", formatDate(selected.expires_at)],
                 ["Total dibayar", formatRupiah(selected.total_paid)],
                 ["User / Toko", `${selected.member_count} / ${selected.store_count}`],
+                ["Jumlah pesanan", formatNumber(selected.order_count)],
                 ["Login terakhir", formatDateTime(selected.last_login_at)],
                 ["Bergabung", formatDate(selected.created_at)],
                 ["Merchant ID", <code key="id" className="text-[11px] break-all">{selected.id}</code>],
@@ -293,22 +320,72 @@ export function SubscriptionsView() {
                 </div>
               ))}
             </dl>
-            <div>
-              <h3 className="mb-2 text-[13px] font-semibold text-navy-900">Anggota tim</h3>
-              <ul className="divide-y divide-line rounded-xl border border-line">
-                {(members.data ?? []).map((u) => (
-                  <li key={u.email} className="flex items-center justify-between gap-3 px-3 py-2">
-                    <div className="min-w-0">
-                      <p className="truncate text-[13px] text-navy-900">{u.email}</p>
-                      <p className="text-[11px] text-navy-500">{u.role_name}</p>
+            {(() => {
+              const allMembers = members.data ?? [];
+              const owners = allMembers.filter(
+                (u) =>
+                  u.role_name.trim().toLowerCase() === "owner" ||
+                  (selected.owner_email && u.email.toLowerCase() === selected.owner_email.toLowerCase()),
+              );
+              const teamMembers = allMembers.filter((u) => !owners.includes(u));
+              return (
+                <div className="space-y-4">
+                  <div>
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <h3 className="flex items-center gap-1.5 text-[13px] font-semibold text-navy-900">
+                        <Crown className="h-3.5 w-3.5 text-amber-500" />
+                        Owner
+                      </h3>
+                      <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-700">
+                        {owners.length}
+                      </span>
                     </div>
-                    <BoStatus status={u.status === "INVITED" ? "PENDING" : u.status} />
-                  </li>
-                ))}
-                {members.isLoading && <li className="px-3 py-3 text-[12px] text-navy-500">Memuat…</li>}
-                {members.data?.length === 0 && <li className="px-3 py-3 text-[12px] text-navy-500">Tidak ada anggota.</li>}
-              </ul>
-            </div>
+                    <ul className="divide-y divide-line rounded-xl border border-amber-200/70 bg-amber-50/30">
+                      {owners.map((u) => (
+                        <li key={u.email} className="flex items-center justify-between gap-3 px-3 py-2.5">
+                          <div className="min-w-0">
+                            <p className="truncate text-[13px] font-medium text-navy-900">{u.email}</p>
+                            <p className="text-[11px] text-amber-700">{u.role_name}</p>
+                          </div>
+                          <BoStatus status={u.status === "INVITED" ? "PENDING" : u.status} />
+                        </li>
+                      ))}
+                      {members.isLoading && <li className="px-3 py-3 text-[12px] text-navy-500">Memuat…</li>}
+                      {!members.isLoading && owners.length === 0 && (
+                        <li className="px-3 py-3 text-[12px] text-navy-500">Tidak ada owner.</li>
+                      )}
+                    </ul>
+                  </div>
+
+                  <div>
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <h3 className="flex items-center gap-1.5 text-[13px] font-semibold text-navy-900">
+                        <Users className="h-3.5 w-3.5 text-indigo-500" />
+                        Member
+                      </h3>
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-semibold text-navy-600">
+                        {teamMembers.length}
+                      </span>
+                    </div>
+                    <ul className="divide-y divide-line rounded-xl border border-line">
+                      {teamMembers.map((u) => (
+                        <li key={u.email} className="flex items-center justify-between gap-3 px-3 py-2.5">
+                          <div className="min-w-0">
+                            <p className="truncate text-[13px] text-navy-900">{u.email}</p>
+                            <p className="text-[11px] text-navy-500">{u.role_name}</p>
+                          </div>
+                          <BoStatus status={u.status === "INVITED" ? "PENDING" : u.status} />
+                        </li>
+                      ))}
+                      {members.isLoading && <li className="px-3 py-3 text-[12px] text-navy-500">Memuat…</li>}
+                      {!members.isLoading && teamMembers.length === 0 && (
+                        <li className="px-3 py-3 text-[12px] text-navy-500">Belum ada member.</li>
+                      )}
+                    </ul>
+                  </div>
+                </div>
+              );
+            })()}
           </>
         )}
       </DetailDrawer>
@@ -420,6 +497,26 @@ export function SubscriptionsView() {
         title="Batalkan langganan?"
         description={`Langganan ${cancelFor?.name ?? ""} ditandai dibatalkan. Akun merchant tetap aktif.`}
         confirmLabel="Batalkan langganan"
+        tone="danger"
+      />
+      <ConfirmDialog
+        open={!!deleteFor}
+        onClose={() => setDeleteFor(null)}
+        onConfirm={async () => {
+          if (!deleteFor) return;
+          try {
+            await bo(`/merchants/${deleteFor.id}`, { method: "DELETE" });
+            toast.success(`User & merchant ${deleteFor.name} berhasil dihapus.`);
+            setDeleteFor(null);
+            setSelected(null);
+            refresh();
+          } catch (err) {
+            toast.error(err);
+          }
+        }}
+        title="Hapus user & merchant?"
+        description={`Akun merchant "${deleteFor?.name ?? ""}" (${deleteFor?.owner_email ?? "—"}) memiliki 0 pesanan dan akan dihapus permanen beserta langganan, sesi login, dan akun user yang tidak tergabung di merchant lain. Tindakan ini tidak dapat dibatalkan.`}
+        confirmLabel="Ya, hapus permanen"
         tone="danger"
       />
     </div>

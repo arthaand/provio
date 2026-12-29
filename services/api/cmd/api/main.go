@@ -1,58 +1,59 @@
-// Command api runs the SENTRIX HTTP API.
+// Command api runs the PROVIO HTTP API.
 package main
 
 import (
-	"sentrix/api/internal/backoffice"
-	"sentrix/api/internal/infrastructure/providers/midtrans"
+	"PROVIO/api/internal/affiliate"
+	"PROVIO/api/internal/backoffice"
+	"PROVIO/api/internal/infrastructure/providers/midtrans"
 	"context"
 	"errors"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
-	"sentrix/api/internal/application/approval"
+	"PROVIO/api/internal/application/approval"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	catalogapp "sentrix/api/internal/application/catalog"
-	"sentrix/api/internal/application/channelintegration"
-	"sentrix/api/internal/application/hpp"
-	appidentity "sentrix/api/internal/application/identity"
-	inventoryapp "sentrix/api/internal/application/inventory"
-	"sentrix/api/internal/application/orderreturns"
-	purchasingapp "sentrix/api/internal/application/purchasing"
-	reconapp "sentrix/api/internal/application/reconciliation"
-	stockapp "sentrix/api/internal/application/stock"
-	"sentrix/api/internal/application/stockadjustment"
-	"sentrix/api/internal/application/stockopname"
-	syncapp "sentrix/api/internal/application/synchronization"
-	"sentrix/api/internal/application/synchub"
-	"sentrix/api/internal/infrastructure/crypto"
-	"sentrix/api/internal/infrastructure/envfile"
-	"sentrix/api/internal/infrastructure/mailer"
-	"sentrix/api/internal/infrastructure/memory"
-	"sentrix/api/internal/infrastructure/persistence/postgres"
-	"sentrix/api/internal/rag"
-	"sentrix/api/internal/infrastructure/providers/google"
-	"sentrix/api/internal/infrastructure/providers/loopa"
-	"sentrix/api/internal/infrastructure/providers/shopee"
-	"sentrix/api/internal/infrastructure/providers/tiktok"
-	"sentrix/api/internal/infrastructure/providers/tokopedia"
-	"sentrix/api/internal/infrastructure/redislimiter"
-	"sentrix/api/internal/infrastructure/runtimeguard"
-	"sentrix/api/internal/commerce"
-	"sentrix/api/internal/demand"
-	"sentrix/api/internal/finance"
-	"sentrix/api/internal/growth"
-	"sentrix/api/internal/insight"
-	httpapi "sentrix/api/internal/interfaces/http"
-	"sentrix/api/internal/ports/repositories"
-	"sentrix/api/internal/notifications"
-	"sentrix/api/internal/pushnotify"
-	"sentrix/api/internal/reports"
+	catalogapp "PROVIO/api/internal/application/catalog"
+	"PROVIO/api/internal/application/channelintegration"
+	"PROVIO/api/internal/application/hpp"
+	appidentity "PROVIO/api/internal/application/identity"
+	inventoryapp "PROVIO/api/internal/application/inventory"
+	"PROVIO/api/internal/application/orderreturns"
+	purchasingapp "PROVIO/api/internal/application/purchasing"
+	reconapp "PROVIO/api/internal/application/reconciliation"
+	stockapp "PROVIO/api/internal/application/stock"
+	"PROVIO/api/internal/application/stockadjustment"
+	"PROVIO/api/internal/application/stockopname"
+	syncapp "PROVIO/api/internal/application/synchronization"
+	"PROVIO/api/internal/application/synchub"
+	"PROVIO/api/internal/infrastructure/crypto"
+	"PROVIO/api/internal/infrastructure/envfile"
+	"PROVIO/api/internal/infrastructure/mailer"
+	"PROVIO/api/internal/infrastructure/memory"
+	"PROVIO/api/internal/infrastructure/persistence/postgres"
+	"PROVIO/api/internal/rag"
+	"PROVIO/api/internal/infrastructure/providers/google"
+	"PROVIO/api/internal/infrastructure/providers/loopa"
+	"PROVIO/api/internal/infrastructure/providers/shopee"
+	"PROVIO/api/internal/infrastructure/providers/tiktok"
+	"PROVIO/api/internal/infrastructure/providers/tokopedia"
+	"PROVIO/api/internal/infrastructure/redislimiter"
+	"PROVIO/api/internal/infrastructure/runtimeguard"
+	"PROVIO/api/internal/commerce"
+	"PROVIO/api/internal/demand"
+	"PROVIO/api/internal/finance"
+	"PROVIO/api/internal/growth"
+	"PROVIO/api/internal/insight"
+	httpapi "PROVIO/api/internal/interfaces/http"
+	"PROVIO/api/internal/ports/repositories"
+	"PROVIO/api/internal/notifications"
+	"PROVIO/api/internal/pushnotify"
+	"PROVIO/api/internal/reports"
 )
 
 func main() {
@@ -61,9 +62,9 @@ func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	slog.SetDefault(logger)
 
-	addr := envOr("SENTRIX_API_ADDR", ":5001")
-	cookieSecure := envOr("SENTRIX_COOKIE_SECURE", "true") == "true"
-	if err := runtimeguard.ValidateAPIRuntime(cookieSecure, os.Getenv("SENTRIX_DATABASE_URL")); err != nil {
+	addr := envOr("PROVIO_API_ADDR", ":5001")
+	cookieSecure := envOr("PROVIO_COOKIE_SECURE", "true") == "true"
+	if err := runtimeguard.ValidateAPIRuntime(cookieSecure, os.Getenv("PROVIO_DATABASE_URL")); err != nil {
 		logger.Error("production security startup guard failed", "err", err)
 		os.Exit(1)
 	}
@@ -170,7 +171,7 @@ func main() {
 			logger.Error("PROViO Growth schema (0048) not applied", "err", err)
 		}
 		if err := demand.EnsureSchema(context.Background(), pool); err != nil {
-			logger.Error("PROViO Sentrix Demand Engine schema (0050) not applied", "err", err)
+			logger.Error("PROViO PROVIO Demand Engine schema (0050) not applied", "err", err)
 		}
 		if err := reports.EnsureSchema(context.Background(), pool); err != nil {
 			logger.Error("business reports schema (0057) not applied", "err", err)
@@ -209,7 +210,7 @@ func main() {
 		syncHubSvc    *synchub.Service
 	)
 	if pool == nil {
-		logger.Warn("SENTRIX_DATABASE_URL not set; using in-memory stores (no users, login disabled, business routes disabled)")
+		logger.Warn("PROVIO_DATABASE_URL not set; using in-memory stores (no users, login disabled, business routes disabled)")
 	} else {
 		pg := postgres.NewIdentityStore(pool)
 		identityRepos = identityRepositories{pg, pg, pg}
@@ -272,18 +273,50 @@ func main() {
 		logger.Error("identity service", "err", err)
 		os.Exit(1)
 	}
-	allowedOwnerEmails := envOr("SENTRIX_ALLOWED_OWNER_EMAILS", postgres.PrimaryOwnerEmail)
+	allowedOwnerEmails := envOr("PROVIO_ALLOWED_OWNER_EMAILS", postgres.PrimaryOwnerEmail)
 	if invRepo, ok := identityRepos.memberships.(repositories.InviteAccessRepository); ok {
 		identitySvc.WithInviteOnlyAccess(invRepo, allowedOwnerEmails)
 		logger.Info("invite-only login guard active", "allowed_owners", allowedOwnerEmails)
 	}
-	publicWebURL := envOr("SENTRIX_PUBLIC_WEB_URL", "http://localhost:5000")
+	publicWebURL := envOr("PROVIO_PUBLIC_WEB_URL", "http://localhost:5000")
+	var affiliateMod *affiliate.Module
+	if pool != nil {
+		affiliateMod = affiliate.New(pool)
+		if activeKey, rawKeys := strings.TrimSpace(os.Getenv("PROVIO_CREDENTIAL_ACTIVE_KEY")), strings.TrimSpace(os.Getenv("PROVIO_CREDENTIAL_KEYS")); activeKey != "" && rawKeys != "" {
+			if keys, err := crypto.ParseKeys(rawKeys); err == nil {
+				if v, err := crypto.NewVault(activeKey, keys); err == nil {
+					affiliateMod.WithVault(v)
+					logger.Info("affiliate bank field encryption enabled (AES-256-GCM)")
+				} else {
+					logger.Warn("affiliate bank encryption vault init failed", "err", err)
+				}
+			} else {
+				logger.Warn("affiliate bank encryption keys parse failed", "err", err)
+			}
+		} else {
+			logger.Warn("PROVIO_CREDENTIAL_ACTIVE_KEY or PROVIO_CREDENTIAL_KEYS not set; affiliate bank encryption disabled")
+		}
+		schemaCtx, schemaCancel := context.WithTimeout(context.Background(), 10*time.Second)
+		if err := affiliateMod.EnsureSchema(schemaCtx); err != nil {
+			logger.Warn("affiliate schema init skipped", "err", err)
+		} else {
+			logger.Info("affiliate schema ready")
+		}
+		schemaCancel()
+	}
 	var backofficeMod *backoffice.Module
 	if pool != nil {
 		backofficeMod = backoffice.New(pool)
 		identitySvc.WithPlanEntitlements(backofficeMod)
+		// Ensure backoffice.settings schema exists & load invite-only login toggle.
+		initCtx, initCancel := context.WithTimeout(context.Background(), 10*time.Second)
+		if enabled, err := backofficeMod.InviteOnlyLoginEnabled(initCtx); err == nil {
+			identitySvc.SetInviteOnlyEnabled(enabled)
+			logger.Info("invite-only login policy loaded from backoffice settings", "enabled", enabled)
+		}
+		initCancel()
 		if cfg, ok := midtrans.ConfigFromEnv(); ok {
-			backofficeMod.WithMidtrans(midtrans.New(cfg), strings.TrimRight(envOr("SENTRIX_PUBLIC_WEB_URL", "http://localhost:5000"), "/")+"/billing")
+			backofficeMod.WithMidtrans(midtrans.New(cfg), strings.TrimRight(envOr("PROVIO_PUBLIC_WEB_URL", "http://localhost:5000"), "/")+"/billing")
 			logger.Info("midtrans checkout enabled", "production", cfg.IsProduction)
 			if msg := cfg.ModeMismatch(); msg != "" {
 				logger.Warn("midtrans key/mode mismatch: "+msg)
@@ -303,6 +336,9 @@ func main() {
 	if smtpMailer := mailer.NewFromEnv(); smtpMailer != nil {
 		if reportsMod != nil {
 			reportsMod.SetMailer(smtpMailer)
+		}
+		if backofficeMod != nil {
+			backofficeMod.SetPasswordResetMailer(smtpMailer, publicWebURL)
 		}
 		identitySvc.WithInvitations(smtpMailer, publicWebURL)
 		if resetRepo, ok := identityRepos.users.(repositories.PasswordResetRepository); ok {
@@ -379,6 +415,7 @@ func main() {
 			Reports:            reportsMod,
 			RAG:                rag.NewService(pool),
 			Backoffice:         backofficeMod,
+			Affiliate:          affiliateMod,
 			DistributedLimiter: redisLim,
 			CookieSecure:       cookieSecure,
 			Logger:             logger,
@@ -392,12 +429,16 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	embeddedWorkers := !strings.EqualFold(strings.TrimSpace(envOr("SENTRIX_EMBEDDED_WORKERS", "true")), "false")
+	if affiliateMod != nil {
+		affiliateMod.StartAutoApprovalLoop(ctx, logger)
+	}
+
+	embeddedWorkers := !strings.EqualFold(strings.TrimSpace(envOr("PROVIO_EMBEDDED_WORKERS", "true")), "false")
 	if embeddedWorkers && backofficeMod != nil {
 		backofficeMod.StartRetentionScheduler(ctx, logger)
 	}
 	if !embeddedWorkers {
-		logger.Info("embedded workers disabled (SENTRIX_EMBEDDED_WORKERS=false); background jobs delegated to cmd/worker")
+		logger.Info("embedded workers disabled (PROVIO_EMBEDDED_WORKERS=false); background jobs delegated to cmd/worker")
 	}
 
 	if embeddedWorkers && syncHubSvc != nil {
@@ -466,7 +507,7 @@ func main() {
 							continue
 						}
 						logOrderStock(logger, mid, res)
-						// 2. Push the updated Sentrix stock to channels per Sync Settings.
+						// 2. Push the updated PROVIO stock to channels per Sync Settings.
 						if len(res.VariantIDs) > 0 && syncHubSvc != nil {
 							syncHubSvc.TriggerAutoInventorySync(syncCtx, mid, res.VariantIDs, "ORDER_REALTIME")
 						}
@@ -679,9 +720,9 @@ func memoryRepos() identityRepositories {
 	return identityRepositories{m, m, m}
 }
 
-// connectDatabase returns a pool when SENTRIX_DATABASE_URL is set, otherwise nil.
+// connectDatabase returns a pool when PROVIO_DATABASE_URL is set, otherwise nil.
 func connectDatabase(logger *slog.Logger) *pgxpool.Pool {
-	dsn := os.Getenv("SENTRIX_DATABASE_URL")
+	dsn := os.Getenv("PROVIO_DATABASE_URL")
 	if dsn == "" {
 		return nil
 	}
@@ -745,8 +786,8 @@ func googleLogin(logger *slog.Logger, pool *pgxpool.Pool, sessions *appidentity.
 
 func buildChannelIntegration(logger *slog.Logger, pool *pgxpool.Pool) (*channelintegration.Service, *postgres.CredentialStore) {
 	var credStore *postgres.CredentialStore
-	activeKey := strings.TrimSpace(os.Getenv("SENTRIX_CREDENTIAL_ACTIVE_KEY"))
-	rawKeys := strings.TrimSpace(os.Getenv("SENTRIX_CREDENTIAL_KEYS"))
+	activeKey := strings.TrimSpace(os.Getenv("PROVIO_CREDENTIAL_ACTIVE_KEY"))
+	rawKeys := strings.TrimSpace(os.Getenv("PROVIO_CREDENTIAL_KEYS"))
 	if activeKey != "" && rawKeys != "" {
 		keys, err := crypto.ParseKeys(rawKeys)
 		if err != nil {
@@ -760,7 +801,7 @@ func buildChannelIntegration(logger *slog.Logger, pool *pgxpool.Pool) (*channeli
 		}
 		credStore = postgres.NewCredentialStore(pool, vault)
 	} else {
-		logger.Warn("SENTRIX_CREDENTIAL_ACTIVE_KEY or SENTRIX_CREDENTIAL_KEYS not set; encrypted token storage disabled")
+		logger.Warn("PROVIO_CREDENTIAL_ACTIVE_KEY or PROVIO_CREDENTIAL_KEYS not set; encrypted token storage disabled")
 	}
 
 	shopeeCfg := shopee.LoadConfigFromEnv()

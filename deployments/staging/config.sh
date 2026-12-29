@@ -1,4 +1,4 @@
-# PROViO / SENTRIX Environment Profile: STAGING (provio.co.id / api.provio.co.id)
+# PROViO / PROVIO Environment Profile: STAGING (provio.co.id / api.provio.co.id)
 # Loaded by `./deploy/deploy.sh --env staging` & `./deploy/server-setup.sh --env staging`.
 # Override host/SSH per machine in deployments/staging/config.local.sh (gitignored).
 
@@ -8,8 +8,8 @@ ROOT_DOMAIN="provio.co.id"
 
 SERVER="${STAGING_SERVER:-root@168.231.118.73}"
 SSH_PORT="${STAGING_SSH_PORT:-22}"
-BACKEND_ROOT="/opt/backend/provio-sentrix"
-FRONTEND_ROOT="/opt/frontend/provio-sentrix"
+BACKEND_ROOT="/opt/backend/provio-PROVIO"
+FRONTEND_ROOT="/opt/frontend/provio-PROVIO"
 SERVICE_USER="provio"
 
 KEEP_RELEASES=5

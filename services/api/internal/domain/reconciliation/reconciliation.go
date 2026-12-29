@@ -1,4 +1,4 @@
-// Package reconciliation compares what SENTRIX allocated to a channel with what
+// Package reconciliation compares what PROVIO allocated to a channel with what
 // the channel confirmed, and decides the reconciliation status. It never decides
 // to overwrite stock; corrective actions are chosen and approved by people.
 package reconciliation
@@ -16,7 +16,7 @@ const (
 
 // Action types (reconciliation_actions.action_type).
 const (
-	ActionPushAllocation = "PUSH_ALLOCATION" // push the SENTRIX allocation to Shopee
+	ActionPushAllocation = "PUSH_ALLOCATION" // push the PROVIO allocation to Shopee
 	ActionAcknowledge    = "ACKNOWLEDGE"     // difference understood, no stock change
 	ActionIgnore         = "IGNORE"          // not relevant, no stock change
 )
@@ -37,7 +37,7 @@ func ValidAction(action string) bool {
 // Nil pointers mean "unknown", which is different from zero.
 type Observation struct {
 	AllocationErr   error  // allocation could not be computed (no snapshot, over-allocated)
-	Allocated       *int   // SENTRIX allocation for the Shopee store
+	Allocated       *int   // PROVIO allocation for the Shopee store
 	ShopeeConfirmed *int   // last quantity Shopee confirmed
 	SyncStatus      string // inventory_sync_states.status, "" when never synced
 	SourceErr       error  // refreshing from Loopa failed

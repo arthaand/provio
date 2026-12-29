@@ -47,7 +47,7 @@ const FIELD_LABELS: Record<string, string> = {
 const ACTION_LABELS: Record<string, string> = {
   UPDATE_FIELDS: "Perbarui field",
   CREATE_LISTING: "Buat listing baru",
-  INBOUND_IMPORT: "Impor ke SENTRIX",
+  INBOUND_IMPORT: "Impor ke PROVIO",
   VERIFY_AND_SYNC: "Tidak ada perbedaan · kirim ulang & verifikasi",
 };
 
@@ -167,7 +167,7 @@ function VariantSKUTable({ item, plan, result }: { item: SyncJobItemDetail; plan
             <tr>
               <th className="px-2.5 py-1.5">Variasi</th>
               <th className="px-2.5 py-1.5">SKU Shopee Sebelumnya</th>
-              <th className="px-2.5 py-1.5">SKU Baru (SENTRIX)</th>
+              <th className="px-2.5 py-1.5">SKU Baru (PROVIO)</th>
               <th className="px-2.5 py-1.5">Status</th>
             </tr>
           </thead>
@@ -213,7 +213,7 @@ function ProductItemCard({ item, jobFields }: { item: SyncJobItemDetail; jobFiel
         <div className="min-w-0">
           <p className="font-semibold text-[#0F172A]">{item.product_name || item.internal_sku}</p>
           <p className="font-mono text-[11px] text-[#64748B]">
-            SKU Induk SENTRIX: <strong className="text-[#007AFF]">{item.internal_sku}</strong>
+            SKU Induk PROVIO: <strong className="text-[#007AFF]">{item.internal_sku}</strong>
           </p>
         </div>
         <div className="flex items-center gap-1.5">

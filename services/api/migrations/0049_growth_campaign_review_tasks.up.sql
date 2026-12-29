@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS growth.ads_campaign_review_tasks (
     id                    uuid          PRIMARY KEY DEFAULT public.uuid_generate_v7(),
     task_code             varchar(40)   NOT NULL,
     merchant_id           uuid          NOT NULL REFERENCES identity.merchants (id) ON DELETE CASCADE,
-    seller_store_id       uuid          NULL REFERENCES sentrix.seller_stores (id) ON DELETE SET NULL,
+    seller_store_id       uuid          NULL REFERENCES PROVIO.seller_stores (id) ON DELETE SET NULL,
     campaign_id           uuid          NOT NULL REFERENCES growth.ads_campaigns (id) ON DELETE CASCADE,
     recommendation_id     uuid          NULL REFERENCES growth.ads_recommendations (id) ON DELETE SET NULL,
     approval_request_id   uuid          NULL UNIQUE REFERENCES growth.ads_approval_requests (id) ON DELETE SET NULL,

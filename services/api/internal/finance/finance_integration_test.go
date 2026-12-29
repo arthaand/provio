@@ -6,15 +6,16 @@ import (
 	"testing"
 	"time"
 
+	"PROVIO/api/internal/infrastructure/envfile"
+
 	"github.com/jackc/pgx/v5/pgxpool"
-	"sentrix/api/internal/infrastructure/envfile"
 )
 
 func TestFinanceLiveSmoke(t *testing.T) {
 	envfile.LoadOptional("../../../../.env", "../../.env", ".env")
-	dsn := os.Getenv("SENTRIX_DATABASE_URL")
+	dsn := os.Getenv("PROVIO_DATABASE_URL")
 	if dsn == "" {
-		t.Skip("SENTRIX_DATABASE_URL not set; skipping live DB smoke test")
+		t.Skip("PROVIO_DATABASE_URL not set; skipping live DB smoke test")
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

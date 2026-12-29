@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Laporan Audit — Omnichannel Inventory Management · PROViO Sentrix</title>
+  <title>Laporan Audit — Omnichannel Inventory Management · PROViO PROVIO</title>
   <style>
     :root {
       --bg: #f8fafc;
@@ -190,7 +190,7 @@
     <div class="brand">
       <div class="brand-mark">P</div>
       <div>
-        <h1>PROViO Sentrix</h1>
+        <h1>PROViO PROVIO</h1>
         <p>Laporan Audit Inventory</p>
       </div>
     </div>
@@ -228,7 +228,7 @@
     <header class="hero">
       <span class="eyebrow">Laporan Audit &amp; Review</span>
       <h2>Omnichannel Inventory Management</h2>
-      <p class="subtitle">PROViO Sentrix — Central Inventory · Integrasi Shopee &amp; Loopa</p>
+      <p class="subtitle">PROViO PROVIO — Central Inventory · Integrasi Shopee &amp; Loopa</p>
       <div class="meta">
         <span>Tanggal: 5 Desember 2026, ±12.15 WIB</span>
         <span>Merchant diaudit: Diamonic Mall</span>
@@ -243,9 +243,9 @@
       <div class="verdict">
         <div class="big">Belum memenuhi syarat Central Inventory</div>
         <p>
-          Pencatatan stok di Sentrix sudah rapi dan konsisten (ledger = balance untuk 8.121 SKU), tetapi
-          Sentrix <strong>belum menjadi satu-satunya sumber kebenaran</strong>: sinkronisasi katalog Shopee dan Loopa
-          masih bisa menimpa stok Sentrix, dan pengiriman stok ke channel tertahan berjam-jam di antrian.
+          Pencatatan stok di PROVIO sudah rapi dan konsisten (ledger = balance untuk 8.121 SKU), tetapi
+          PROVIO <strong>belum menjadi satu-satunya sumber kebenaran</strong>: sinkronisasi katalog Shopee dan Loopa
+          masih bisa menimpa stok PROVIO, dan pengiriman stok ke channel tertahan berjam-jam di antrian.
           Kombinasi keduanya membuka risiko <strong>overselling</strong>.
         </p>
       </div>
@@ -262,7 +262,7 @@
       <table>
         <thead><tr><th style="width:38%">Tujuan</th><th style="width:12%">Status</th><th>Kondisi aktual</th></tr></thead>
         <tbody>
-          <tr><td>Sentrix sebagai Single Source of Truth</td><td><span class="badge b-no">Belum</span></td><td>Sinkronisasi penuh Shopee menimpa stok Sentrix tanpa validasi; pull Loopa tiap 45 detik menimpa SKU khusus Loopa (<a href="#f01">F-01</a>, <a href="#f03">F-03</a>).</td></tr>
+          <tr><td>PROVIO sebagai Single Source of Truth</td><td><span class="badge b-no">Belum</span></td><td>Sinkronisasi penuh Shopee menimpa stok PROVIO tanpa validasi; pull Loopa tiap 45 detik menimpa SKU khusus Loopa (<a href="#f01">F-01</a>, <a href="#f03">F-03</a>).</td></tr>
           <tr><td>Setiap perubahan stok punya alasan &amp; sumber</td><td><span class="badge b-ok">Sesuai</span></td><td>Ledger append-only (dijaga trigger) dengan <code>reference_type</code>, <code>reference_id</code>, <code>reason</code>, aktor; seluruh saldo dapat ditelusuri ke ledger.</td></tr>
           <tr><td>Mencegah overselling &amp; underselling</td><td><span class="badge b-no">Belum</span></td><td>Push stok ke channel tertunda berjam-jam, tanpa reservasi, tanpa buffer/alokasi; stok lama dari channel dapat mengembalikan stok yang sudah terjual (<a href="#f02">F-02</a>, <a href="#f04">F-04</a>, <a href="#f08">F-08</a>).</td></tr>
           <tr><td>Sinkronisasi antar-channel akurat</td><td><span class="badge b-no">Belum</span></td><td>Job terjadwal penuh menumpuk; ratusan item gagal berulang (produk Shopee abnormal, Loopa tidak terjangkau, SKU belum terpetakan) (<a href="#f02">F-02</a>, <a href="#f10">F-10</a>).</td></tr>
@@ -309,11 +309,11 @@
           <span class="node">Shopee API</span><span class="arrow">→</span>
           <span class="node">SyncShopeeAccount</span><span class="arrow">→</span>
           <span class="node bad">shopee_sync.go: timpa on_hand &amp; reserved</span>
-          <span class="flow-note">Dipicu tombol sinkronisasi toko, koneksi akun baru, dan <code>sentrixctl sync-shopee</code>.</span>
+          <span class="flow-note">Dipicu tombol sinkronisasi toko, koneksi akun baru, dan <code>PROVIOctl sync-shopee</code>.</span>
         </div>
         <div class="flow-row">
           <span class="flow-label">Loopa · katalog + pesanan (tiap 45 dtk)</span>
-          <span class="node">Loopa (sentrix-providers)</span><span class="arrow">→</span>
+          <span class="node">Loopa (PROVIO-providers)</span><span class="arrow">→</span>
           <span class="node">SyncLoopaAccount</span><span class="arrow">→</span>
           <span class="node bad">loopa_integration.go: timpa SKU khusus Loopa</span>
         </div>
@@ -325,7 +325,7 @@
         </div>
         <div class="flow-row">
           <span class="flow-label">Outbound · push stok</span>
-          <span class="node core">Sentrix balance</span><span class="arrow">→</span>
+          <span class="node core">PROVIO balance</span><span class="arrow">→</span>
           <span class="node">SyncHub queue (2 worker)</span><span class="arrow">→</span>
           <span class="node">Shopee update_stock / Loopa provider</span>
           <span class="flow-note">Dipicu: perubahan stok gudang (EVENT), pesanan baru (EVENT), dan jadwal (SCHEDULED, FULL 8.121 SKU).</span>
@@ -336,12 +336,12 @@
     <!-- 4 -->
     <section class="card" id="central">
       <h3><span class="num">4</span>A. Central Inventory</h3>
-      <p class="lead">Apakah Sentrix benar-benar mengelola setiap komponen?</p>
+      <p class="lead">Apakah PROVIO benar-benar mengelola setiap komponen?</p>
       <div class="tbl-wrap">
       <table>
         <thead><tr><th style="width:24%">Komponen</th><th style="width:12%">Status</th><th>Kondisi aktual</th></tr></thead>
         <tbody>
-          <tr><td>Product master</td><td><span class="badge b-partial">Sebagian</span></td><td>Tabel <code>products</code> di Sentrix (729 produk, <code>sync_source_of_truth = SENTRIX</code>), namun isinya berasal dari impor katalog Shopee/Loopa dan dapat diperbarui ulang oleh sinkronisasi katalog.</td></tr>
+          <tr><td>Product master</td><td><span class="badge b-partial">Sebagian</span></td><td>Tabel <code>products</code> di PROVIO (729 produk, <code>sync_source_of_truth = PROVIO</code>), namun isinya berasal dari impor katalog Shopee/Loopa dan dapat diperbarui ulang oleh sinkronisasi katalog.</td></tr>
           <tr><td>SKU master</td><td><span class="badge b-ok">Sesuai</span></td><td>8.121 varian di <code>product_variants</code>, SKU unik per merchant (<code>product_variants_sku_uq</code>), format SKU baku (<code>skuformat</code>).</td></tr>
           <tr><td>Channel product mapping</td><td><span class="badge b-partial">Sebagian</span></td><td>8.114 SKU terpetakan ke Shopee dan Loopa, 7 SKU hanya Loopa, 1 mapping duplikat (akun + external variant). Beberapa SKU belum terpetakan ke Shopee sehingga push gagal berulang (<a href="#f10">F-10</a>, <a href="#f11">F-11</a>).</td></tr>
           <tr><td>Warehouse</td><td><span class="badge b-ok">Sesuai</span></td><td>Semua saldo berada di gudang <code>WH-UTAMA</code>; stok tidak dipecah per store.</td></tr>
@@ -354,7 +354,7 @@
         </tbody>
       </table>
       </div>
-      <p><strong>Kesimpulan A:</strong> stok fisik memang dihitung di Sentrix (satu ledger, satu saldo per SKU per gudang), tetapi
+      <p><strong>Kesimpulan A:</strong> stok fisik memang dihitung di PROVIO (satu ledger, satu saldo per SKU per gudang), tetapi
       angka tersebut masih dapat diganti oleh angka channel. Tidak ada perhitungan stok independen yang berjalan paralel; masalahnya
       adalah arah aliran data yang dua arah.</p>
     </section>
@@ -367,7 +367,7 @@
       <table>
         <thead><tr><th style="width:32%">Pemeriksaan</th><th style="width:12%">Status</th><th>Kondisi aktual</th></tr></thead>
         <tbody>
-          <tr><td>Adapter terpisah per channel</td><td><span class="badge b-ok">Sesuai</span></td><td><code>providers/shopee</code> (client, oauth, orders, products, pusher) dan <code>providers/loopa</code> (sentrix-provider, inventory) terpisah dengan port yang jelas.</td></tr>
+          <tr><td>Adapter terpisah per channel</td><td><span class="badge b-ok">Sesuai</span></td><td><code>providers/shopee</code> (client, oauth, orders, products, pusher) dan <code>providers/loopa</code> (PROVIO-provider, inventory) terpisah dengan port yang jelas.</td></tr>
           <tr><td>Shopee API → Adapter → Inventory Engine</td><td><span class="badge b-partial">Sebagian</span></td><td>Pesanan masuk ke <code>orders</code> lalu dikurangi oleh <code>OrderStockStore</code>; katalog melewati engine dan langsung menulis saldo.</td></tr>
           <tr><td>Loopa API → Adapter → Inventory Engine</td><td><span class="badge b-partial">Sebagian</span></td><td>Katalog dan pesanan ditarik tiap 45 detik; saldo SKU khusus Loopa ditimpa langsung oleh persistence layer.</td></tr>
           <tr><td>Inventory Engine → Sync Engine → Channel</td><td><span class="badge b-partial">Sebagian</span></td><td>Desain benar (SyncHub dengan job, item, retry, snapshot), tetapi penjadwalan dan prioritas menyebabkan keterlambatan berjam-jam.</td></tr>
@@ -384,7 +384,7 @@
       <table>
         <thead><tr><th style="width:40%">Verifikasi</th><th style="width:12%">Status</th><th>Kondisi aktual</th></tr></thead>
         <tbody>
-          <tr><td>Sentrix menjadi sumber utama perhitungan stok</td><td><span class="badge b-partial">Sebagian</span></td><td>Perhitungan available (<code>on_hand − damaged − quarantined − reserved − safety</code>) dilakukan Sentrix dan dipush ke channel, tetapi angka dasarnya dapat ditimpa channel.</td></tr>
+          <tr><td>PROVIO menjadi sumber utama perhitungan stok</td><td><span class="badge b-partial">Sebagian</span></td><td>Perhitungan available (<code>on_hand − damaged − quarantined − reserved − safety</code>) dilakukan PROVIO dan dipush ke channel, tetapi angka dasarnya dapat ditimpa channel.</td></tr>
           <tr><td>Shopee dan Loopa hanya channel penjualan</td><td><span class="badge b-partial">Sebagian</span></td><td>Benar untuk pesanan; untuk katalog, Shopee (sinkronisasi penuh) dan Loopa (SKU khusus Loopa) masih bertindak sebagai sumber stok.</td></tr>
           <tr><td>Perubahan stok eksternal tidak menimpa tanpa validasi</td><td><span class="badge b-no">Belum</span></td><td>Selisih langsung diterapkan sebagai <code>STOCK_COUNT_ADJUSTMENT</code> tanpa pemeriksaan pesanan yang belum terkirim atau persetujuan (<a href="#f01">F-01</a>).</td></tr>
           <tr><td>Perubahan dari luar lewat reconciliation/adjustment yang tercatat</td><td><span class="badge b-partial">Sebagian</span></td><td>Tercatat di ledger, tetapi tidak melalui modul Stock Reconciliation yang sudah tersedia; tidak ada tahap review.</td></tr>
@@ -399,12 +399,12 @@
       <p class="lead">Diurutkan dari yang paling berdampak.</p>
 
       <div class="finding" id="f01">
-        <header><span class="id">F-01</span><h5>Sinkronisasi katalog Shopee menimpa stok Sentrix tanpa validasi</h5><span class="badge b-critical">Critical</span></header>
+        <header><span class="id">F-01</span><h5>Sinkronisasi katalog Shopee menimpa stok PROVIO tanpa validasi</h5><span class="badge b-critical">Critical</span></header>
         <div class="body"><dl>
-          <dt>Kondisi</dt><dd><code>UpsertSyncedCatalog</code> menghitung <code>on_hand = available + reserved</code> dari Shopee lalu, bila berbeda, menulis <code>STOCK_COUNT_ADJUSTMENT</code> dan mengganti <code>on_hand</code> serta <code>reserved</code> Sentrix. Tidak ada pengecualian untuk SKU yang juga dijual di Loopa.</dd>
-          <dt>Bukti</dt><dd><code>persistence/postgres/shopee_sync.go:315–410</code>; ledger berisi 77 entri <code>SHOPEE_SYNC · STOCK_COUNT_ADJUSTMENT</code>. Dipicu oleh tombol sinkronisasi di halaman Stores/Integrations, koneksi akun baru (<code>shopee_service.go:686</code>), dan <code>sentrixctl sync-shopee</code>.</dd>
-          <dt>Dampak</dt><dd>Penjualan Loopa yang sudah mengurangi stok Sentrix akan "dikembalikan" bila Shopee belum menerima push terbaru (lihat F-02) → overselling. Snapshot Shopee yang diambil sebelum pesanan terbaru juga dapat menghapus pengurangan yang baru terjadi.</dd>
-          <dt>Rekomendasi</dt><dd>Hentikan penulisan saldo dari katalog channel. Simpan angka channel hanya di <code>channel_inventory_snapshots</code>; bila berbeda dengan Sentrix, buat item di modul Stock Reconciliation untuk ditinjau, dan biarkan push Sentrix yang mengoreksi channel. Impor awal (OPENING_BALANCE) tetap boleh hanya untuk SKU yang belum punya saldo.</dd>
+          <dt>Kondisi</dt><dd><code>UpsertSyncedCatalog</code> menghitung <code>on_hand = available + reserved</code> dari Shopee lalu, bila berbeda, menulis <code>STOCK_COUNT_ADJUSTMENT</code> dan mengganti <code>on_hand</code> serta <code>reserved</code> PROVIO. Tidak ada pengecualian untuk SKU yang juga dijual di Loopa.</dd>
+          <dt>Bukti</dt><dd><code>persistence/postgres/shopee_sync.go:315–410</code>; ledger berisi 77 entri <code>SHOPEE_SYNC · STOCK_COUNT_ADJUSTMENT</code>. Dipicu oleh tombol sinkronisasi di halaman Stores/Integrations, koneksi akun baru (<code>shopee_service.go:686</code>), dan <code>PROVIOctl sync-shopee</code>.</dd>
+          <dt>Dampak</dt><dd>Penjualan Loopa yang sudah mengurangi stok PROVIO akan "dikembalikan" bila Shopee belum menerima push terbaru (lihat F-02) → overselling. Snapshot Shopee yang diambil sebelum pesanan terbaru juga dapat menghapus pengurangan yang baru terjadi.</dd>
+          <dt>Rekomendasi</dt><dd>Hentikan penulisan saldo dari katalog channel. Simpan angka channel hanya di <code>channel_inventory_snapshots</code>; bila berbeda dengan PROVIO, buat item di modul Stock Reconciliation untuk ditinjau, dan biarkan push PROVIO yang mengoreksi channel. Impor awal (OPENING_BALANCE) tetap boleh hanya untuk SKU yang belum punya saldo.</dd>
         </dl></div>
       </div>
 
@@ -421,9 +421,9 @@
       <div class="finding" id="f03">
         <header><span class="id">F-03</span><h5>Pull Loopa tiap 45 detik menimpa stok SKU khusus Loopa; kegagalan tidak terlihat</h5><span class="badge b-high">High</span></header>
         <div class="body"><dl>
-          <dt>Kondisi</dt><dd>Realtime syncer memanggil <code>SyncLoopaAccount</code> (katalog + stok + pesanan) setiap 45 detik. Untuk SKU yang tidak terpetakan ke channel lain (<code>otherMappings == 0</code>), saldo Sentrix diganti angka Loopa. Error dari sinkronisasi ini diabaikan tanpa log.</dd>
-          <dt>Bukti</dt><dd><code>channelintegration/loopa_service.go:578</code>, <code>persistence/postgres/loopa_integration.go:748–790</code>; 7 SKU khusus Loopa; 357 item push gagal karena sentrix-providers tidak terjangkau dalam 24 jam.</dd>
-          <dt>Dampak</dt><dd>Untuk 7 SKU tersebut Loopa yang menjadi source of truth; pengurangan dari pesanan di Sentrix dapat tertimpa. Gangguan koneksi Loopa tidak terdeteksi.</dd>
+          <dt>Kondisi</dt><dd>Realtime syncer memanggil <code>SyncLoopaAccount</code> (katalog + stok + pesanan) setiap 45 detik. Untuk SKU yang tidak terpetakan ke channel lain (<code>otherMappings == 0</code>), saldo PROVIO diganti angka Loopa. Error dari sinkronisasi ini diabaikan tanpa log.</dd>
+          <dt>Bukti</dt><dd><code>channelintegration/loopa_service.go:578</code>, <code>persistence/postgres/loopa_integration.go:748–790</code>; 7 SKU khusus Loopa; 357 item push gagal karena PROVIO-providers tidak terjangkau dalam 24 jam.</dd>
+          <dt>Dampak</dt><dd>Untuk 7 SKU tersebut Loopa yang menjadi source of truth; pengurangan dari pesanan di PROVIO dapat tertimpa. Gangguan koneksi Loopa tidak terdeteksi.</dd>
           <dt>Rekomendasi</dt><dd>Perlakukan sama dengan F-01 (snapshot + reconciliation). Pisahkan pull pesanan (sering) dari pull katalog (jarang). Catat dan tampilkan kegagalan integrasi di Sync Monitor.</dd>
         </dl></div>
       </div>
@@ -431,7 +431,7 @@
       <div class="finding" id="f04">
         <header><span class="id">F-04</span><h5>Tidak ada reservasi stok; job pelepasan reservasi rusak</h5><span class="badge b-high">High</span></header>
         <div class="body"><dl>
-          <dt>Kondisi</dt><dd>Stok baru berkurang saat pesanan dibayar (SALES_COMMIT). Pesanan belum dibayar tidak menahan stok di Sentrix (Shopee sendiri menahannya). Tabel <code>inventory_reservations</code> kosong. <code>releaseExpiredReservations</code> memakai kolom <code>quantity</code> yang tidak ada (kolom sebenarnya <code>reserved_qty</code>) sehingga gagal setiap menit.</dd>
+          <dt>Kondisi</dt><dd>Stok baru berkurang saat pesanan dibayar (SALES_COMMIT). Pesanan belum dibayar tidak menahan stok di PROVIO (Shopee sendiri menahannya). Tabel <code>inventory_reservations</code> kosong. <code>releaseExpiredReservations</code> memakai kolom <code>quantity</code> yang tidak ada (kolom sebenarnya <code>reserved_qty</code>) sehingga gagal setiap menit.</dd>
           <dt>Bukti</dt><dd><code>cmd/api/main.go:445–453</code>; log: <code>release expired reservations failed … column "quantity" does not exist</code> (12 kali sejak restart).</dd>
           <dt>Dampak</dt><dd>Unit yang sedang dipesan (belum bayar) di satu channel masih bisa terjual di channel lain; status "reserved" di dashboard tidak bermakna.</dd>
           <dt>Rekomendasi</dt><dd>Siklus: pesanan masuk → <code>SALES_RESERVATION</code> (dengan kedaluwarsa untuk belum bayar) → dikirim → <code>SALES_COMMIT</code>; batal/kedaluwarsa → <code>RESERVATION_RELEASE</code>. Perbaiki kolom pada job pelepasan atau nonaktifkan sampai reservasi dipakai.</dd>
@@ -481,7 +481,7 @@
       <div class="finding" id="f09">
         <header><span class="id">F-09</span><h5>Push berupa nilai absolut rentan race dengan pesanan yang belum masuk</h5><span class="badge b-medium">Medium</span></header>
         <div class="body"><dl>
-          <dt>Kondisi</dt><dd>Sentrix mengirim nilai stok absolut. Bila pesanan terjadi di Shopee setelah Sentrix menghitung tetapi sebelum push diterapkan, Shopee menerima angka yang terlalu tinggi sampai siklus berikutnya. Hal serupa berlaku untuk snapshot channel yang menimpa Sentrix (F-01).</dd>
+          <dt>Kondisi</dt><dd>PROVIO mengirim nilai stok absolut. Bila pesanan terjadi di Shopee setelah PROVIO menghitung tetapi sebelum push diterapkan, Shopee menerima angka yang terlalu tinggi sampai siklus berikutnya. Hal serupa berlaku untuk snapshot channel yang menimpa PROVIO (F-01).</dd>
           <dt>Dampak</dt><dd>Jendela overselling kecil namun nyata pada SKU dengan penjualan tinggi.</dd>
           <dt>Rekomendasi</dt><dd>Kurangi available dengan pesanan yang belum diproses; push ulang setelah setiap pesanan baru; jangan pernah menerapkan snapshot channel yang lebih lama dari ledger terakhir.</dd>
         </dl></div>
@@ -499,7 +499,7 @@
       <div class="finding" id="f11">
         <header><span class="id">F-11</span><h5>Kebersihan data mapping</h5><span class="badge b-low">Low</span></header>
         <div class="body"><dl>
-          <dt>Kondisi</dt><dd>1 duplikat mapping (akun channel + external variant yang sama). Sinkronisasi Shopee mengimpor <code>reserved</code> Shopee ke <code>reserved</code> Sentrix, padahal maknanya berbeda.</dd>
+          <dt>Kondisi</dt><dd>1 duplikat mapping (akun channel + external variant yang sama). Sinkronisasi Shopee mengimpor <code>reserved</code> Shopee ke <code>reserved</code> PROVIO, padahal maknanya berbeda.</dd>
           <dt>Rekomendasi</dt><dd>Unique constraint pada (<code>channel_account_id</code>, <code>external_variant_id</code>); jangan menyalin reserved dari channel.</dd>
         </dl></div>
       </div>
@@ -573,12 +573,12 @@
     <section class="card" id="status-p0">
       <h3><span class="num">9a</span>Status Perbaikan P0 · 5 Desember 2026</h3>
       <ul>
-        <li><strong>F-01 / F-03 · Katalog tidak lagi menimpa saldo.</strong> Sinkronisasi katalog Shopee dan Loopa hanya membuat saldo pembuka untuk varian yang belum pernah punya stok. Setelah itu stok channel dibandingkan dengan stok tersedia SENTRIX (rumus push yang sama). Selisih dicatat sebagai satu konflik <code>INVENTORY_MISMATCH</code> per varian per akun, diperbarui setiap sinkronisasi, dan ditutup otomatis (<code>AUTO_MATCHED</code>) ketika channel kembali sama. Reserved dari channel tidak lagi disalin ke reservasi SENTRIX. Proyeksi <code>inventory_snapshots</code> mengikuti saldo SENTRIX, bukan angka channel. Resolusi <code>KEEP_SENTRIX</code> langsung mengirim ulang stok SENTRIX ke channel; <code>USE_SOURCE</code> tetap ditolak untuk stok.</li>
+        <li><strong>F-01 / F-03 · Katalog tidak lagi menimpa saldo.</strong> Sinkronisasi katalog Shopee dan Loopa hanya membuat saldo pembuka untuk varian yang belum pernah punya stok. Setelah itu stok channel dibandingkan dengan stok tersedia PROVIO (rumus push yang sama). Selisih dicatat sebagai satu konflik <code>INVENTORY_MISMATCH</code> per varian per akun, diperbarui setiap sinkronisasi, dan ditutup otomatis (<code>AUTO_MATCHED</code>) ketika channel kembali sama. Reserved dari channel tidak lagi disalin ke reservasi PROVIO. Proyeksi <code>inventory_snapshots</code> mengikuti saldo PROVIO, bukan angka channel. Resolusi <code>KEEP_PROVIO</code> langsung mengirim ulang stok PROVIO ke channel; <code>USE_SOURCE</code> tetap ditolak untuk stok.</li>
         <li><strong>F-02 · Antrian.</strong> Worker mengambil job EVENT lebih dulu, lalu MANUAL/RETRY, baru SCHEDULED. Scheduler melewati tick selama job terjadwal sebelumnya masih aktif, dan indeks unik <code>sync_jobs_one_active_scheduled_uq</code> menjamin satu job terjadwal aktif per merchant. Tujuh job FULL lama dibatalkan dan lima job EVENT yang tertahan selesai dalam satu menit setelah restart. Advisory lock scheduler dan syncer pesanan kini dilepas pada koneksi yang sama dengan yang mengambilnya.</li>
         <li><strong>F-04 · Pelepasan reservasi.</strong> Query rusak (<code>quantity</code>) diganti. Reservasi kedaluwarsa dilepas lewat ledger (<code>RESERVATION_RELEASE</code>, idempotent per reservasi), lalu stok yang bebas di-push ke channel.</li>
         <li><strong>F-12 · Pemantauan.</strong> Endpoint <code>GET /api/v1/inventory/order-deductions?days=14</code> dan panel di halaman Stock Reconciliation menampilkan per hari: baris pesanan dibayar, yang sudah memotong stok, yang belum, yang tanpa saldo atau belum dipetakan, pembatalan yang sudah dan belum dikembalikan, serta unit yang kurang. Syncer pesanan mencatat peringatan setiap 15 menit bila ada baris yang tertunda lebih dari 10 menit.</li>
         <li><strong>Migrasi &amp; uji.</strong> Migrasi <code>0029_inventory_authority</code> (diterapkan otomatis saat start). Uji integrasi <code>TestInventoryAuthority</code> dan <code>TestOrderStockDeductsPaidOrdersAndRestocksCancellations</code> lulus. Setelah restart, seluruh saldo tetap sama dengan ledger.</li>
-        <li><strong>Temuan baru.</strong> Konflik pertama: <code>SKU-TASPRELRG5-HUR</code>, SENTRIX 43 dan Loopa 44. Job terjadwal hanya mengirim ke Shopee, sehingga stok Loopa belum pernah dikoreksi. Perlu ditinjau di Sync Hub → Konflik.</li>
+        <li><strong>Temuan baru.</strong> Konflik pertama: <code>SKU-TASPRELRG5-HUR</code>, PROVIO 43 dan Loopa 44. Job terjadwal hanya mengirim ke Shopee, sehingga stok Loopa belum pernah dikoreksi. Perlu ditinjau di Sync Hub → Konflik.</li>
       </ul>
     </section>
 
@@ -625,7 +625,7 @@ MANUAL            | PURCHASE_RECEIPT       | 1      | 1</pre>
 
       <h4>Kegagalan item push 24 jam (teratas)</h4>
       <pre>603  shopee error_busi: product status is abnormal
-357  loopa sentrix-providers: gateway unreachable (connection refused)
+357  loopa PROVIO-providers: gateway unreachable (connection refused)
 ±15× per SKU  SKU belum terpetakan ke akun SHOPEE yang aktif</pre>
 
       <h4>Penulis inventory_balances / inventory_ledger</h4>

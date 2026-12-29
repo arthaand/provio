@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"slices"
 
-	"sentrix/api/internal/insight/repository"
+	"PROVIO/api/internal/insight/repository"
 )
 
 // ProductProfit is a row of the Product Profitability page.

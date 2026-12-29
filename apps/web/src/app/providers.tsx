@@ -18,7 +18,7 @@ function createQueryClient() {
   });
 }
 
-const TENANT_STORAGE_OWNER_KEY = "sentrix_active_tenant_owner";
+const TENANT_STORAGE_OWNER_KEY = "PROVIO_active_tenant_owner";
 
 function enforceTenantSessionStorageIsolation(tenantKey: string) {
   if (typeof window === "undefined" || !tenantKey) return;
@@ -28,7 +28,7 @@ function enforceTenantSessionStorageIsolation(tenantKey: string) {
     if (prev === tenantKey) return;
     for (let i = store.length - 1; i >= 0; i--) {
       const k = store.key(i);
-      if (k && (k.startsWith("sentrix_store_scope") || k.startsWith("provio_"))) {
+      if (k && (k.startsWith("PROVIO_store_scope") || k.startsWith("provio_"))) {
         store.removeItem(k);
       }
     }
@@ -44,7 +44,7 @@ export function clearTenantBrowserCache() {
     const store = window.sessionStorage;
     for (let i = store.length - 1; i >= 0; i--) {
       const k = store.key(i);
-      if (k && (k.startsWith("sentrix_store_scope") || k.startsWith("provio_") || k === TENANT_STORAGE_OWNER_KEY)) {
+      if (k && (k.startsWith("PROVIO_store_scope") || k.startsWith("provio_") || k === TENANT_STORAGE_OWNER_KEY)) {
         store.removeItem(k);
       }
     }

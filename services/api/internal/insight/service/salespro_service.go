@@ -1,10 +1,10 @@
 package service
 
 import (
+	"PROVIO/api/internal/insight/models"
+	"PROVIO/api/internal/insight/repository"
 	"context"
 	"log/slog"
-	"sentrix/api/internal/insight/models"
-	"sentrix/api/internal/insight/repository"
 	"sync"
 	"time"
 )

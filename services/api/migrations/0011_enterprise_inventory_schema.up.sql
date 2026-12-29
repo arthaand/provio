@@ -1,6 +1,6 @@
 -- =============================================================================
 -- 0011_enterprise_inventory_schema.up.sql
--- SENTRIX Enterprise Omnichannel Inventory Management Schema
+-- PROVIO Enterprise Omnichannel Inventory Management Schema
 --
 -- Prinsip:
 --   1. Single Source of Truth: inventory_ledger immutable + inventory_balances.
@@ -201,7 +201,7 @@ CREATE TABLE IF NOT EXISTS channel_inventory_snapshots (
     merchant_id           uuid        NOT NULL,
     mapping_id            uuid        NOT NULL,
     channel_reported_qty  integer     NOT NULL CHECK (channel_reported_qty >= 0),
-    sentrix_pushed_qty    integer,
+    PROVIO_pushed_qty    integer,
     sync_status           varchar(20) NOT NULL DEFAULT 'SYNCED'
                           CHECK (sync_status IN ('SYNCED', 'PENDING', 'PROCESSING', 'FAILED', 'CONFLICT')),
     version               bigint      NOT NULL DEFAULT 1,

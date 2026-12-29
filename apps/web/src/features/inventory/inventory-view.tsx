@@ -177,10 +177,10 @@ export function InventoryView() {
         const entry = res.entry;
         setNotice(
           `${opModal.type === "STOCK_IN" ? "Stock In" : "Stock Out"} ${formatNumber(opQty)} unit ${base.sku} tercatat di ledger ` +
-            `(LED-${entry.id.slice(0, 8).toUpperCase()}, saldo on-hand ${formatNumber(entry.on_hand_after)}). ` +
-            (res.replayed
-              ? "Permintaan yang sama sudah pernah diproses; tidak ada mutasi baru."
-              : "Sinkronisasi stok ke marketplace dijadwalkan otomatis — pantau di Sync History."),
+          `(LED-${entry.id.slice(0, 8).toUpperCase()}, saldo on-hand ${formatNumber(entry.on_hand_after)}). ` +
+          (res.replayed
+            ? "Permintaan yang sama sudah pernah diproses; tidak ada mutasi baru."
+            : "Sinkronisasi stok ke marketplace dijadwalkan otomatis — pantau di Sync History."),
         );
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: ["inventory-balances"] }),
@@ -479,7 +479,7 @@ export function InventoryView() {
           if (f.status && f.status !== "ALL" && r.status !== f.status) return false;
           return true;
         }}
-        exportFilename="sentrix-central-stock.csv"
+        exportFilename="PROVIO-central-stock.csv"
         onRowClick={(r) => setSelected(r)}
       />
 
@@ -502,7 +502,7 @@ export function InventoryView() {
         {selected && (
           <div className="space-y-4">
             <div className="rounded-xl border border-[#CCE4FF] bg-[#F8FAFF] p-4">
-              <p className="text-[12px] font-bold text-[#004A99] uppercase">Perhitungan Invarian SENTRIX</p>
+              <p className="text-[12px] font-bold text-[#004A99] uppercase">Perhitungan Invarian PROVIO</p>
               <div className="mt-2.5 space-y-1.5 text-[13px]">
                 <div className="flex justify-between">
                   <span>Physical On-Hand</span>

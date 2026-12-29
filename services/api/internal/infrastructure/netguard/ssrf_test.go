@@ -23,10 +23,10 @@ func TestValidateGatewayURLPublicCloudPolicy(t *testing.T) {
 	}
 
 	blocked := []string{
-		"http://partner.shopeemobile.com",            // plain HTTP rejected
-		"https://evil-shopeemobile.com",              // suffix spoofing rejected
-		"https://169.254.169.254/latest/meta-data/",  // AWS/GCP IMDS rejected
-		"https://100.100.100.200/latest/meta-data/",  // Alibaba IMDS rejected
+		"http://partner.shopeemobile.com",           // plain HTTP rejected
+		"https://evil-shopeemobile.com",             // suffix spoofing rejected
+		"https://169.254.169.254/latest/meta-data/", // AWS/GCP IMDS rejected
+		"https://100.100.100.200/latest/meta-data/", // Alibaba IMDS rejected
 		"https://metadata.google.internal/computeMetadata/v1/",
 		"https://127.0.0.1:8080",
 		"https://localhost:5001",
@@ -46,7 +46,7 @@ func TestLoopaGatewayPolicyHostAllowlistAndCIDRBlocklist(t *testing.T) {
 	allowed := []string{
 		"http://localhost:8078",
 		"http://127.0.0.1:8078",
-		"https://sentrix-providers.loopa.internal:8078",
+		"https://PROVIO-providers.loopa.internal:8078",
 		"https://gateway.loopa.id",
 	}
 	for _, u := range allowed {
@@ -72,7 +72,7 @@ func TestLoopaGatewayPolicyHostAllowlistAndCIDRBlocklist(t *testing.T) {
 	}
 
 	// Production mode disables localhost/loopback and plain HTTP by default unless explicitly opted in.
-	t.Setenv("SENTRIX_ENV", "production")
+	t.Setenv("PROVIO_ENV", "production")
 	prodPol := LoopaGatewayPolicy()
 	if err := ValidateGatewayURL("http://localhost:8078", prodPol); err == nil {
 		t.Fatal("expected http://localhost:8078 blocked under production LoopaGatewayPolicy")
@@ -81,10 +81,10 @@ func TestLoopaGatewayPolicyHostAllowlistAndCIDRBlocklist(t *testing.T) {
 		t.Fatalf("expected https://gateway.loopa.id allowed under production LoopaGatewayPolicy, got %v", err)
 	}
 
-	// Custom operator CIDR blocklist via SENTRIX_SSRF_BLOCKED_CIDRS.
-	t.Setenv("SENTRIX_ENV", "development")
+	// Custom operator CIDR blocklist via PROVIO_SSRF_BLOCKED_CIDRS.
+	t.Setenv("PROVIO_ENV", "development")
 	t.Setenv("LOOPA_ALLOWED_HOSTS", "203.0.114.10")
-	t.Setenv("SENTRIX_SSRF_BLOCKED_CIDRS", "203.0.114.0/24")
+	t.Setenv("PROVIO_SSRF_BLOCKED_CIDRS", "203.0.114.0/24")
 	customPol := LoopaGatewayPolicy()
 	if err := ValidateGatewayURL("https://203.0.114.10", customPol); !errors.Is(err, ErrBlockedPeerIP) {
 		t.Fatalf("expected custom CIDR blocklist rejection, got %v", err)
@@ -107,7 +107,7 @@ func TestDialerControlBlocksLoopbackAndPrivateIPs(t *testing.T) {
 }
 
 func TestValidateOAuthCallbackURL(t *testing.T) {
-	if err := ValidateOAuthCallbackURL("https://app.sentrix.id/api/v1/integrations/shopee/callback", "/api/v1/integrations/shopee/callback"); err != nil {
+	if err := ValidateOAuthCallbackURL("https://app.PROVIO.id/api/v1/integrations/shopee/callback", "/api/v1/integrations/shopee/callback"); err != nil {
 		t.Fatalf("unexpected error for valid callback: %v", err)
 	}
 	if err := ValidateOAuthCallbackURL("http://localhost:5000/api/v1/integrations/shopee/callback", "/api/v1/integrations/shopee/callback"); err != nil {

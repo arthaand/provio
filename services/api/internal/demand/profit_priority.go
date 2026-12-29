@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"sentrix/api/internal/domain/settlement"
+	"PROVIO/api/internal/domain/settlement"
 )
 
 // Replenishment priority by profit impact: the gross profit of the sales that

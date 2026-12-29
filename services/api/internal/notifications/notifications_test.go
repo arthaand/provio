@@ -9,7 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	dom "sentrix/api/internal/domain/identity"
+	dom "PROVIO/api/internal/domain/identity"
 )
 
 func TestWibAndShort(t *testing.T) {
@@ -23,9 +23,9 @@ func TestWibAndShort(t *testing.T) {
 
 // TestListOnPostgres only reads.
 func TestListOnPostgres(t *testing.T) {
-	dsn := os.Getenv("SENTRIX_TEST_DATABASE_URL")
+	dsn := os.Getenv("PROVIO_TEST_DATABASE_URL")
 	if dsn == "" {
-		t.Skip("SENTRIX_TEST_DATABASE_URL not set; skipping PostgreSQL integration test")
+		t.Skip("PROVIO_TEST_DATABASE_URL not set; skipping PostgreSQL integration test")
 	}
 	ctx := context.Background()
 	pool, err := pgxpool.New(ctx, dsn)

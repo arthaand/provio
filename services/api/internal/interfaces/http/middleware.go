@@ -11,15 +11,15 @@ import (
 	"sync"
 	"time"
 
-	appidentity "sentrix/api/internal/application/identity"
-	dom "sentrix/api/internal/domain/identity"
+	appidentity "PROVIO/api/internal/application/identity"
+	dom "PROVIO/api/internal/domain/identity"
 )
 
 // SessionCookieName is the cookie that carries the opaque session token.
-const SessionCookieName = "sentrix_session"
+const SessionCookieName = "PROVIO_session"
 
 // DefaultTrustedProxyCIDRs trusts loopback reverse proxies (e.g. Next.js rewrite proxy on :5000)
-// when SENTRIX_TRUSTED_PROXIES is unset. Set SENTRIX_TRUSTED_PROXIES="none" to trust no proxy.
+// when PROVIO_TRUSTED_PROXIES is unset. Set PROVIO_TRUSTED_PROXIES="none" to trust no proxy.
 const DefaultTrustedProxyCIDRs = "127.0.0.0/8,::1/128"
 
 type principalKey struct{}
@@ -63,9 +63,9 @@ func ParseTrustedProxies(raw string) []netip.Prefix {
 	return out
 }
 
-// ConfiguredTrustedProxies reads SENTRIX_TRUSTED_PROXIES (falling back to loopback).
+// ConfiguredTrustedProxies reads PROVIO_TRUSTED_PROXIES (falling back to loopback).
 func ConfiguredTrustedProxies() []netip.Prefix {
-	return ParseTrustedProxies(os.Getenv("SENTRIX_TRUSTED_PROXIES"))
+	return ParseTrustedProxies(os.Getenv("PROVIO_TRUSTED_PROXIES"))
 }
 
 func isTrustedProxyAddr(ip netip.Addr, trusted []netip.Prefix) bool {
@@ -208,7 +208,7 @@ func RequireAnyPermission(perms ...dom.Permission) func(http.Handler) http.Handl
 }
 
 // RequireModule denies the request with 403 module_forbidden unless the principal's
-// membership includes module (SENTRIX, PROCURE, INSIGHT, or GROWTH). Owners always pass.
+// membership includes module (PROVIO, PROCURE, INSIGHT, or GROWTH). Owners always pass.
 func RequireModule(module string) func(http.Handler) http.Handler {
 	return RequireAnyModule(module)
 }
@@ -293,9 +293,9 @@ func AllowedStoreIDsFrom(ctx context.Context) []string {
 // RequireStoreAccess prevents Intra-Seller Store IDOR:
 // 1. If the client specifies X-Store-ID or ?store_id=..., the Principal must have access to it.
 // 2. If omitted or "ALL" and the Principal is restricted to SELECTED_STORES:
-//    - 0 allowed stores -> scopes context to NilStoreSentinelUUID so zero tenant rows leak.
-//    - 1 allowed store  -> automatically scopes StoreIDFrom(ctx) to that single store.
-//    - 2+ allowed stores -> attaches AllowedStoreIDsFrom(ctx) so multi-store handlers filter strictly to the allowlist.
+//   - 0 allowed stores -> scopes context to NilStoreSentinelUUID so zero tenant rows leak.
+//   - 1 allowed store  -> automatically scopes StoreIDFrom(ctx) to that single store.
+//   - 2+ allowed stores -> attaches AllowedStoreIDsFrom(ctx) so multi-store handlers filter strictly to the allowlist.
 func RequireStoreAccess(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p, ok := PrincipalFrom(r.Context())

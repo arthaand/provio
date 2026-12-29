@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SENTRIX (PROViO Suite) — Memory Leak Audit &amp; PostgreSQL Query Review</title>
+  <title>PROVIO (PROViO Suite) — Memory Leak Audit &amp; PostgreSQL Query Review</title>
   <style>
     :root {
       --bg: #f8fafc;
@@ -336,7 +336,7 @@
       <div class="brand">
         <div class="brand-badge">SX</div>
         <div>
-          <h1>PROViO SENTRIX</h1>
+          <h1>PROViO PROVIO</h1>
           <p>Performance &amp; Reliability Audit</p>
         </div>
       </div>
@@ -373,7 +373,7 @@
     <main>
       <header class="hero">
         <span class="eyebrow">Engineering Audit · Memory Lifecycle &amp; PostgreSQL Query Review</span>
-        <h2>Audit Memory Leak &amp; Review Query Database — PROViO SENTRIX</h2>
+        <h2>Audit Memory Leak &amp; Review Query Database — PROViO PROVIO</h2>
         <p>
           Hasil pemindaian menyeluruh pada Go 1.26 Backend (<code>cmd/api</code>, <code>cmd/worker</code>, <code>internal/*</code>),
           Next.js 15 App Router Frontend (<code>apps/web/src/*</code>), serta telemetri langsung PostgreSQL
@@ -421,7 +421,7 @@
             <div>
               <p><span class="badge b-ok">PASS</span> <strong>Penutupan <code>pgx.Rows</code> &amp; Koneksi Pool PostgreSQL</strong></p>
               <p>
-                Seluruh pemanggilan <code>pool.Query</code> dan <code>tx.Query</code> di <code>sentrix</code>, <code>procure</code>,
+                Seluruh pemanggilan <code>pool.Query</code> dan <code>tx.Query</code> di <code>PROVIO</code>, <code>procure</code>,
                 <code>insight</code>, <code>growth</code>, dan <code>demand</code> menutup <code>rows.Close()</code> (baik via
                 <code>defer rows.Close()</code>, <code>pgx.CollectRows</code>, maupun penutupan eksplisit sebelum error return). Tidak ditemukan kebocoran koneksi <code>pgxpool</code>.
               </p>
@@ -470,7 +470,7 @@
             <span class="file-ref">services/api/internal/interfaces/http/middleware.go:273-346</span>
           </div>
           <p>
-            <strong>Akar Masalah:</strong> Saat Redis (<code>SENTRIX_REDIS_ADDR</code>) tidak dikonfigurasi atau sedang fallback ke memori lokal,
+            <strong>Akar Masalah:</strong> Saat Redis (<code>PROVIO_REDIS_ADDR</code>) tidak dikonfigurasi atau sedang fallback ke memori lokal,
             <code>TokenBucketLimiter.Allow(key, now)</code> menyimpan pointer <code>&amp;tokenBucket</code> ke dalam
             <code>l.buckets map[string]*tokenBucket</code> untuk setiap kombinasi <em>Seller ID</em> atau <em>Client IP</em> tanpa mekanisme
             penghapusan (<em>TTL eviction</em>) maupun batas maksimum entri. Pada trafik publik dengan rotasi IP seluler atau pemindaian bot, map di Go tidak pernah menyusut dan akan memicu pertumbuhan RAM terus-menerus hingga OOM.
@@ -644,7 +644,7 @@ URL.revokeObjectURL(url); // Wajib untuk melepas memori Blob dari browser</code>
                   <td>Correlated subquery tanpa indeks <code>(merchant_id, variant_id)</code></td>
                 </tr>
                 <tr>
-                  <td><code>sentrix.product_variants</code></td>
+                  <td><code>PROVIO.product_variants</code></td>
                   <td class="num">19 MB</td>
                   <td class="num">2.137</td>
                   <td class="num" style="font-weight:700;">21.170.168</td>
@@ -653,7 +653,7 @@ URL.revokeObjectURL(url); // Wajib untuk melepas memori Blob dari browser</code>
                   <td>Belum ada indeks FK <code>(merchant_id, product_id)</code> + stats <code>n_live_tup=0</code></td>
                 </tr>
                 <tr>
-                  <td><code>sentrix.sync_job_items</code></td>
+                  <td><code>PROVIO.sync_job_items</code></td>
                   <td class="num" style="color:var(--bad);font-weight:800;">244 MB</td>
                   <td class="num">12</td>
                   <td class="num">1.036.574</td>
@@ -671,7 +671,7 @@ URL.revokeObjectURL(url); // Wajib untuk melepas memori Blob dari browser</code>
                   <td>53.054 baris; full scan saat agregasi tanpa batas tanggal</td>
                 </tr>
                 <tr>
-                  <td><code>sentrix.channel_product_mappings</code></td>
+                  <td><code>PROVIO.channel_product_mappings</code></td>
                   <td class="num">18 MB</td>
                   <td class="num">523</td>
                   <td class="num">10.475.690</td>
@@ -680,7 +680,7 @@ URL.revokeObjectURL(url); // Wajib untuk melepas memori Blob dari browser</code>
                   <td>Butuh indeks <code>(merchant_id, variant_id)</code> untuk join katalog</td>
                 </tr>
                 <tr>
-                  <td><code>sentrix.channel_product_variants</code></td>
+                  <td><code>PROVIO.channel_product_variants</code></td>
                   <td class="num">18 MB</td>
                   <td class="num">355</td>
                   <td class="num">7.110.650</td>
@@ -698,7 +698,7 @@ URL.revokeObjectURL(url); // Wajib untuk melepas memori Blob dari browser</code>
                   <td>Fungsi <code>TO_CHAR()</code>/<code>DATE()</code> &amp; subquery store mematikan indeks</td>
                 </tr>
                 <tr>
-                  <td><code>sentrix.orders</code></td>
+                  <td><code>PROVIO.orders</code></td>
                   <td class="num">14 MB</td>
                   <td class="num">1.535</td>
                   <td class="num">6.450.793</td>
@@ -707,7 +707,7 @@ URL.revokeObjectURL(url); // Wajib untuk melepas memori Blob dari browser</code>
                   <td>Memiliki indeks duplikat identik + cast timezone pada Demand Engine</td>
                 </tr>
                 <tr>
-                  <td><code>sentrix.inventory_balances</code></td>
+                  <td><code>PROVIO.inventory_balances</code></td>
                   <td class="num">6.5 MB</td>
                   <td class="num">335</td>
                   <td class="num">3.356.365</td>
@@ -766,17 +766,17 @@ URL.revokeObjectURL(url); // Wajib untuk melepas memori Blob dari browser</code>
             <h4 class="finding-title">
               <span class="badge b-ok">RESOLVED</span>
               <span class="badge b-critical">CRITICAL</span>
-              QR-02 · Table &amp; TOAST Bloat pada <code>sentrix.sync_job_items</code> (244 MB → 206 MB, 0 Dead Tuples)
+              QR-02 · Table &amp; TOAST Bloat pada <code>PROVIO.sync_job_items</code> (244 MB → 206 MB, 0 Dead Tuples)
             </h4>
-            <span class="file-ref">sentrix.sync_job_items · services/api/internal/infrastructure/persistence/postgres/synchub_worker_store.go</span>
+            <span class="file-ref">PROVIO.sync_job_items · services/api/internal/infrastructure/persistence/postgres/synchub_worker_store.go</span>
           </div>
           <p>
-            <strong>Analisis Storage:</strong> Tabel antrean item sinkronisasi <code>sentrix.sync_job_items</code> hanya menyimpan <strong>79 baris aktif</strong>
+            <strong>Analisis Storage:</strong> Tabel antrean item sinkronisasi <code>PROVIO.sync_job_items</code> hanya menyimpan <strong>79 baris aktif</strong>
             tetapi memakan ruang disk <strong>244 MB</strong> (~3,1 MB ruang dialokasikan per baris aktif). Hal ini disebabkan tingginya frekuensi
             <code>INSERT/UPDATE/DELETE</code> payload JSONB selama batch sinkronisasi katalog/stok tanpa pengaturan <code>autovacuum</code> agresif khusus tabel antrean dan tanpa kebijakan pemangkasan (<em>retention purge</em>) payload item lama.
           </p>
           <div class="callout">
-            <strong>Solusi:</strong> Setel <code>autovacuum_vacuum_scale_factor = 0.02</code> pada <code>sentrix.sync_job_items</code>, kosongkan kolom JSONB payload besar setelah status item <code>SUCCESS</code> &gt; 7 hari, dan jalankan pemadatan terjadwal (<code>VACUUM FULL</code> saat maintenance window atau <code>pg_repack</code>).
+            <strong>Solusi:</strong> Setel <code>autovacuum_vacuum_scale_factor = 0.02</code> pada <code>PROVIO.sync_job_items</code>, kosongkan kolom JSONB payload besar setelah status item <code>SUCCESS</code> &gt; 7 hari, dan jalankan pemadatan terjadwal (<code>VACUUM FULL</code> saat maintenance window atau <code>pg_repack</code>).
           </div>
         </div>
 
@@ -792,17 +792,17 @@ URL.revokeObjectURL(url); // Wajib untuk melepas memori Blob dari browser</code>
           </div>
           <ul>
             <li>
-              <strong><code>sentrix.inventory_balances</code>:</strong> Indeks unik saat ini adalah
+              <strong><code>PROVIO.inventory_balances</code>:</strong> Indeks unik saat ini adalah
               <code>(merchant_id, seller_store_id, warehouse_id, variant_id)</code>. Ketika query (seperti Demand Engine, Stock Management, atau SyncHub) memfilter
               <code>WHERE merchant_id = $1 AND variant_id = $2</code> atau <code>WHERE merchant_id = $1 AND warehouse_id = $2</code> tanpa menyertakan
               <code>seller_store_id</code>, B-tree tidak dapat melakukan <em>index seek</em> efisien sehingga memicu pembacaan seluruh saldo merchant (3,35 juta tuple terbaca).
             </li>
             <li>
-              <strong><code>sentrix.order_items</code>:</strong> Hanya memiliki indeks <code>(order_id, created_at)</code> dan PK <code>(id)</code>. Tidak ada indeks
+              <strong><code>PROVIO.order_items</code>:</strong> Hanya memiliki indeks <code>(order_id, created_at)</code> dan PK <code>(id)</code>. Tidak ada indeks
               <code>(merchant_id, variant_id)</code> untuk analitik per-SKU dan pengecekan riwayat penjualan varian.
             </li>
             <li>
-              <strong><code>sentrix.product_variants</code>:</strong> Tidak memiliki indeks <code>(merchant_id, product_id)</code> padahal relasi
+              <strong><code>PROVIO.product_variants</code>:</strong> Tidak memiliki indeks <code>(merchant_id, product_id)</code> padahal relasi
               <code>JOIN product_variants pv ON pv.product_id = p.id AND pv.merchant_id = p.merchant_id</code> adalah join paling sering dieksekusi di seluruh aplikasi (21,17 juta sequential tuple reads).
             </li>
           </ul>
@@ -828,8 +828,8 @@ URL.revokeObjectURL(url); // Wajib untuk melepas memori Blob dari browser</code>
             </li>
             <li>
               Pada <code>tenant_db.go:180-182</code>: Saat filter Seller Store dipilih, rewriter menyuntikkan
-              <code>AND id IN (SELECT fl.id::int FROM insight.fact_order_lines fl JOIN sentrix.orders o ON o.id = fl.order_id WHERE ...)</code>
-              yang melakukan self-scan pada <code>fact_order_lines</code> + join ke <code>sentrix.orders</code> pada setiap satu dari 7+ query paralel di dashboard Insight.
+              <code>AND id IN (SELECT fl.id::int FROM insight.fact_order_lines fl JOIN PROVIO.orders o ON o.id = fl.order_id WHERE ...)</code>
+              yang melakukan self-scan pada <code>fact_order_lines</code> + join ke <code>PROVIO.orders</code> pada setiap satu dari 7+ query paralel di dashboard Insight.
             </li>
           </ul>
           <pre><code>-- Ganti predikat TO_CHAR(...) = $1 pada salespro_repo.go menjadi Range Seek Sargable:
@@ -843,9 +843,9 @@ WHERE waktu_pesanan_dibuat &gt;= $1::date
             <h4 class="finding-title">
               <span class="badge b-ok">RESOLVED</span>
               <span class="badge b-medium">MEDIUM</span>
-              QR-05 · Konversi Timezone Non-Sargable pada <code>sentrix.orders</code> &amp; Duplikasi Indeks Identik
+              QR-05 · Konversi Timezone Non-Sargable pada <code>PROVIO.orders</code> &amp; Duplikasi Indeks Identik
             </h4>
-            <span class="file-ref">services/api/internal/demand/data_attribution_service.go:358-359 · sentrix.orders</span>
+            <span class="file-ref">services/api/internal/demand/data_attribution_service.go:358-359 · PROVIO.orders</span>
           </div>
           <ul>
             <li>
@@ -853,7 +853,7 @@ WHERE waktu_pesanan_dibuat &gt;= $1::date
               <code>(o.order_date AT TIME ZONE 'Asia/Jakarta')::date &gt;= $2::date</code>. Mengonversi kolom <code>o.order_date</code> di sisi kiri membuat PostgreSQL memindai seluruh baris order merchant lalu menghitung konversi zona waktu per baris. Sebaiknya batas awal (<code>00:00:00+07</code>) dan akhir (<code>24:00:00+07</code>) dihitung di Go sebagai <code>timestamptz</code> sehingga <code>o.order_date &gt;= $2 AND o.order_date &lt; $3</code> langsung memanfaatkan B-tree range scan pada <code>(merchant_id, order_date DESC)</code>.
             </li>
             <li>
-              <strong>Indeks Duplikat 100% Identik di <code>sentrix.orders</code>:</strong> Terdeteksi dua indeks dengan definisi yang sama persis:
+              <strong>Indeks Duplikat 100% Identik di <code>PROVIO.orders</code>:</strong> Terdeteksi dua indeks dengan definisi yang sama persis:
               <code>orders_merchant_date_idx</code> dan <code>orders_merchant_order_date_idx</code> pada <code>(merchant_id, order_date DESC)</code>. Menghapus salah satunya langsung menghemat RAM shared_buffers dan biaya penulisan indeks saat sinkronisasi order.
             </li>
           </ul>
@@ -896,7 +896,7 @@ WHERE waktu_pesanan_dibuat &gt;= $1::date
               <strong><code>ListSalesOrders</code> (<code>LIMIT 10000</code>):</strong> Memuat hingga 10.000 baris order sekaligus beserta agregasi array item ke memori aplikasi. Disarankan menurunkan batas halaman default menjadi <code>100–250</code> dengan cursor/offset pagination di level API.
             </li>
             <li>
-              <strong>Statistik Kardinalitas Planner (<code>n_live_tup = 0</code>):</strong> Beberapa tabel besar hasil migrasi skema (<code>sentrix.product_variants</code> 19 MB, <code>sentrix.channel_product_mappings</code> 18 MB, <code>sentrix.inventory_balances</code> 6,5 MB) tercatat memiliki estimasi <code>n_live_tup = 0</code> pada statistik katalog sehingga Query Planner cenderung salah memilih <em>Nested Loop / Seq Scan</em>. Menjalankan <code>ANALYZE</code> pada seluruh skema akan langsung menyegarkan histogram planner.
+              <strong>Statistik Kardinalitas Planner (<code>n_live_tup = 0</code>):</strong> Beberapa tabel besar hasil migrasi skema (<code>PROVIO.product_variants</code> 19 MB, <code>PROVIO.channel_product_mappings</code> 18 MB, <code>PROVIO.inventory_balances</code> 6,5 MB) tercatat memiliki estimasi <code>n_live_tup = 0</code> pada statistik katalog sehingga Query Planner cenderung salah memilih <em>Nested Loop / Seq Scan</em>. Menjalankan <code>ANALYZE</code> pada seluruh skema akan langsung menyegarkan histogram planner.
             </li>
           </ul>
         </div>
@@ -919,18 +919,18 @@ WHERE waktu_pesanan_dibuat &gt;= $1::date
 CREATE INDEX CONCURRENTLY IF NOT EXISTS purchase_order_items_merchant_variant_idx
     ON procure.purchase_order_items (merchant_id, variant_id, po_id);
 
--- 2. Tambahkan indeks pencarian varian &amp; produk utama pada skema sentrix (QR-03)
+-- 2. Tambahkan indeks pencarian varian &amp; produk utama pada skema PROVIO (QR-03)
 CREATE INDEX CONCURRENTLY IF NOT EXISTS product_variants_merchant_product_idx
-    ON sentrix.product_variants (merchant_id, product_id);
+    ON PROVIO.product_variants (merchant_id, product_id);
 
 CREATE INDEX CONCURRENTLY IF NOT EXISTS inventory_balances_merchant_variant_idx
-    ON sentrix.inventory_balances (merchant_id, variant_id, warehouse_id);
+    ON PROVIO.inventory_balances (merchant_id, variant_id, warehouse_id);
 
 CREATE INDEX CONCURRENTLY IF NOT EXISTS order_items_merchant_variant_idx
-    ON sentrix.order_items (merchant_id, variant_id, order_id);
+    ON PROVIO.order_items (merchant_id, variant_id, order_id);
 
 CREATE INDEX CONCURRENTLY IF NOT EXISTS channel_product_mappings_merchant_variant_idx
-    ON sentrix.channel_product_mappings (merchant_id, variant_id);
+    ON PROVIO.channel_product_mappings (merchant_id, variant_id);
 
 -- 3. Tutup Seq Scan pada growth.ads_approval_history &amp; insight.fact_order_lines (QR-04 &amp; QR-06)
 CREATE INDEX CONCURRENTLY IF NOT EXISTS growth_approval_history_req_idx
@@ -939,11 +939,11 @@ CREATE INDEX CONCURRENTLY IF NOT EXISTS growth_approval_history_req_idx
 CREATE INDEX CONCURRENTLY IF NOT EXISTS insight_fol_merchant_store_created_idx
     ON insight.fact_order_lines (merchant_id, seller_store_id, created_at_wib);
 
--- 4. Hapus indeks duplikat identik pada sentrix.orders (QR-05)
-DROP INDEX CONCURRENTLY IF EXISTS sentrix.orders_merchant_order_date_idx;
+-- 4. Hapus indeks duplikat identik pada PROVIO.orders (QR-05)
+DROP INDEX CONCURRENTLY IF EXISTS PROVIO.orders_merchant_order_date_idx;
 
 -- 5. Perketat autovacuum pada tabel antrean berfrekuensi tinggi (QR-02)
-ALTER TABLE sentrix.sync_job_items SET (
+ALTER TABLE PROVIO.sync_job_items SET (
     autovacuum_vacuum_scale_factor = 0.02,
     autovacuum_analyze_scale_factor = 0.02,
     autovacuum_vacuum_cost_Limit = 1000
@@ -989,7 +989,7 @@ ANALYZE;</code></pre>
               <tr>
                 <td><span class="badge b-high">P1 · Minggu Ini</span></td>
                 <td><code>QR-02</code></td>
-                <td><code>sentrix.sync_job_items</code></td>
+                <td><code>PROVIO.sync_job_items</code></td>
                 <td>Tuning autovacuum, retensi payload JSONB &gt; 7 hari, dan <code>VACUUM FULL</code> terjadwal.</td>
                 <td>Memulihkan ~240 MB ruang disk &amp; menjaga tabel antrean tetap ramping di shared_buffers.</td>
               </tr>

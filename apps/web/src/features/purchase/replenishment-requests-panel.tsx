@@ -144,7 +144,7 @@ export function ReplenishmentRequestsPanel({ compact = false }: { compact?: bool
       setRejectTargetReqs([]);
       setRejectReason("");
       queryClient.invalidateQueries({ queryKey: ["procure-demand-replenishments"] });
-      queryClient.invalidateQueries({ queryKey: ["sentrix-demand-report"] });
+      queryClient.invalidateQueries({ queryKey: ["PROVIO-demand-report"] });
     },
     onError: (err) => {
       setFeedback({ tone: "err", text: errorMessage(err) });

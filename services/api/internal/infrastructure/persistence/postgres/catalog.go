@@ -9,10 +9,10 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"sentrix/api/internal/domain/allocation"
-	"sentrix/api/internal/domain/mapping"
-	"sentrix/api/internal/domain/shared"
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/domain/allocation"
+	"PROVIO/api/internal/domain/mapping"
+	"PROVIO/api/internal/domain/shared"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 const uniqueViolation = "23505"
@@ -417,7 +417,7 @@ func (s *InventoryStore) UpsertSnapshotFromSource(ctx context.Context, merchantI
 }
 
 // refuseLedgerManaged keeps a single source of truth: stock of a SKU that exists
-// in the SENTRIX product master changes only through ledger movements.
+// in the PROVIO product master changes only through ledger movements.
 func refuseLedgerManaged(ctx context.Context, q querier, merchantID, sku string) error {
 	var managed bool
 	if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM product_variants WHERE merchant_id = $1 AND sku = $2)`,
@@ -425,7 +425,7 @@ func refuseLedgerManaged(ctx context.Context, q querier, merchantID, sku string)
 		return fmt.Errorf("check ledger-managed sku: %w", err)
 	}
 	if managed {
-		return fmt.Errorf("%w: SKU is managed by the SENTRIX inventory ledger; post a movement instead", repositories.ErrPrecondition)
+		return fmt.Errorf("%w: SKU is managed by the PROVIO inventory ledger; post a movement instead", repositories.ErrPrecondition)
 	}
 	return nil
 }

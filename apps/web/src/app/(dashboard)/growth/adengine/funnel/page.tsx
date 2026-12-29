@@ -1,6 +1,15 @@
 "use client";
 
 import { Fragment, useEffect, useMemo, useState } from "react";
+import {
+  ArrowRight,
+  ChevronRight,
+  Eye,
+  Filter,
+  MousePointerClick,
+  PackageCheck,
+  ShoppingBag,
+} from "lucide-react";
 import Topbar from "@/features/insight/components/Topbar";
 import {
   ACTIONS,
@@ -79,11 +88,49 @@ export default function MarketingFunnelPage() {
     return s;
   }, [rows]);
   const steps = [
-    { label: "Tayangan", value: f.impressions },
-    { label: "Klik", value: f.clicks },
-    { label: "Pesanan", value: f.orders },
-    { label: "Produk terjual", value: f.items },
+    {
+      label: "Tayangan",
+      sub: "Impresi iklan",
+      value: f.impressions,
+      icon: Eye,
+      barCls: "from-[#0B2A6B] via-[#1342A3] to-[#2563EB]",
+      softCls: "bg-blue-50 text-blue-700 border-blue-200/80",
+      iconCls: "bg-blue-600 text-white",
+      share: 100,
+    },
+    {
+      label: "Klik",
+      sub: "Pengunjung tertarik",
+      value: f.clicks,
+      icon: MousePointerClick,
+      barCls: "from-sky-600 to-cyan-500",
+      softCls: "bg-cyan-50 text-cyan-800 border-cyan-200/80",
+      iconCls: "bg-sky-600 text-white",
+      share: f.impressions > 0 ? Math.max(16, Math.min(82, (Math.log10(f.clicks + 1) / Math.log10(f.impressions + 1)) * 96)) : 0,
+    },
+    {
+      label: "Pesanan",
+      sub: "Transaksi masuk",
+      value: f.orders,
+      icon: ShoppingBag,
+      barCls: "from-indigo-600 to-violet-500",
+      softCls: "bg-indigo-50 text-indigo-800 border-indigo-200/80",
+      iconCls: "bg-indigo-600 text-white",
+      share: f.impressions > 0 ? Math.max(12, Math.min(68, (Math.log10(f.orders + 1) / Math.log10(f.impressions + 1)) * 92)) : 0,
+    },
+    {
+      label: "Produk terjual",
+      sub: "Total unit dibeli",
+      value: f.items,
+      icon: PackageCheck,
+      barCls: "from-emerald-600 to-teal-500",
+      softCls: "bg-emerald-50 text-emerald-800 border-emerald-200/80",
+      iconCls: "bg-emerald-600 text-white",
+      share: f.impressions > 0 ? Math.max(12, Math.min(72, (Math.log10(f.items + 1) / Math.log10(f.impressions + 1)) * 92)) : 0,
+    },
   ];
+  const roasVal = f.spend > 0 ? f.gmv / f.spend : 0;
+  const overallCr = f.impressions > 0 ? pct((f.orders / f.impressions) * 100) : "—";
   const rates = [
     { label: "CTR", value: f.impressions ? pct((f.clicks / f.impressions) * 100) : "—" },
     { label: "CVR", value: f.clicks ? pct((f.orders / f.clicks) * 100) : "—" },
@@ -133,42 +180,138 @@ export default function MarketingFunnelPage() {
           <ErrorBox message={error} onRetry={reload} />
         ) : (
           <>
-            <section className="pv-sales-card pv-ae-panel" aria-label="Funnel konversi">
-              <h3 className="pv-ae-card-title">Funnel konversi iklan produk</h3>
-              <p className="pv-ae-card-sub">
-                {filtered ? `${num.format(rows.length)} kampanye sesuai filter` : `Semua ${num.format(rows.length)} kampanye iklan produk`} · biaya{" "}
-                {idr.format(f.spend)} · omzet iklan {idr.format(f.gmv)} · ROAS {f.spend > 0 ? dec.format(f.gmv / f.spend) : "—"}
-              </p>
-              <div className={`pv-ae-flow ${loading ? "pv-adcost-kpis is-loading" : ""}`}>
-                {steps.map((s, i) => (
-                  <Fragment key={s.label}>
-                    {i > 0 && (
-                      <div className="pv-ae-arrow" aria-label={`${rates[i - 1].label} ${rates[i - 1].value}`}>
-                        <strong>{rates[i - 1].value}</strong>
-                        <svg width="28" height="10" viewBox="0 0 28 10" aria-hidden="true">
-                          <path d="M0 5h25M21 1l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                        </svg>
-                        <span>{rates[i - 1].label}</span>
-                      </div>
-                    )}
-                    <div className="pv-ae-step">
-                      <span className="pv-ae-step-label">{s.label}</span>
-                      <span className="pv-ae-step-value">{num.format(s.value)}</span>
-                    </div>
-                  </Fragment>
-                ))}
+            <section
+              className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm sm:p-5"
+              aria-label="Funnel konversi"
+            >
+              {/* Header + KPI Summary Pills */}
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#0B2A6B] via-[#1342A3] to-[#1D63DC] text-white shadow-sm shadow-blue-900/20">
+                    <Filter className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <h3 className="text-[15px] font-extrabold tracking-tight text-slate-900">
+                      Funnel konversi iklan produk
+                    </h3>
+                    <p className="truncate text-xs text-slate-500">
+                      {filtered
+                        ? `${num.format(rows.length)} kampanye sesuai filter`
+                        : `Semua ${num.format(rows.length)} kampanye iklan produk`}{" "}
+                      · Konversi akhir <span className="font-semibold text-slate-700">{overallCr}</span>
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5">
+                    <span className="text-slate-500">Biaya </span>
+                    <strong className="font-bold text-slate-900 tabular-nums">{idr.format(f.spend)}</strong>
+                  </div>
+                  <div className="rounded-xl border border-blue-200 bg-blue-50/70 px-3 py-1.5">
+                    <span className="text-blue-700">Omzet Iklan </span>
+                    <strong className="font-bold text-blue-900 tabular-nums">{idr.format(f.gmv)}</strong>
+                  </div>
+                  <div
+                    className={`rounded-xl border px-3 py-1.5 ${
+                      roasVal >= 3
+                        ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                        : roasVal >= 1.5
+                          ? "border-amber-200 bg-amber-50 text-amber-800"
+                          : "border-slate-200 bg-slate-50 text-slate-700"
+                    }`}
+                  >
+                    <span>ROAS </span>
+                    <strong className="font-extrabold tabular-nums">
+                      {f.spend > 0 ? `${dec.format(roasVal)}×` : "—"}
+                    </strong>
+                  </div>
+                </div>
               </div>
+
+              {/* Modern 4-Stage Visual Funnel */}
+              <div
+                className={`mt-5 flex flex-col gap-3 lg:flex-row lg:items-stretch lg:gap-0 ${
+                  loading ? "opacity-60" : ""
+                }`}
+              >
+                {steps.map((s, i) => {
+                  const Icon = s.icon;
+                  return (
+                    <Fragment key={s.label}>
+                      {i > 0 && (
+                        <div
+                          className="flex shrink-0 items-center justify-center lg:w-[88px] lg:flex-col lg:px-1"
+                          aria-label={`${rates[i - 1].label} ${rates[i - 1].value}`}
+                        >
+                          <div className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 shadow-xs lg:flex-col lg:gap-0.5 lg:rounded-xl lg:px-2 lg:py-1.5">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                              {rates[i - 1].label}
+                            </span>
+                            <div className="flex items-center gap-0.5 text-xs font-extrabold text-slate-900 tabular-nums">
+                              <span>{rates[i - 1].value}</span>
+                              <ArrowRight className="hidden h-3 w-3 text-blue-600 lg:inline" />
+                              <ChevronRight className="h-3.5 w-3.5 text-blue-600 lg:hidden" />
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="group relative flex flex-1 flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/90 bg-gradient-to-b from-white to-slate-50/80 p-3.5 transition hover:border-blue-300 hover:shadow-md">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg shadow-xs ${s.iconCls}`}
+                            >
+                              <Icon className="h-3.5 w-3.5" />
+                            </span>
+                            <div>
+                              <div className="text-xs font-bold leading-tight text-slate-900">
+                                {s.label}
+                              </div>
+                              <div className="text-[10px] text-slate-400">{s.sub}</div>
+                            </div>
+                          </div>
+                          <span
+                            className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${s.softCls}`}
+                          >
+                            #{i + 1}
+                          </span>
+                        </div>
+
+                        <div className="mt-3 text-2xl font-extrabold tracking-tight text-slate-900 tabular-nums">
+                          {num.format(s.value)}
+                        </div>
+
+                        {/* Visual funnel bar */}
+                        <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-200/80">
+                          <div
+                            className={`h-full rounded-full bg-gradient-to-r transition-all duration-500 ${s.barCls}`}
+                            style={{ width: `${s.value > 0 ? s.share : 0}%` }}
+                          />
+                        </div>
+                      </div>
+                    </Fragment>
+                  );
+                })}
+              </div>
+
               {b && b.sample > 0 && (
-                <div className="pv-ae-bench">
-                  <span>Batas kuartil toko ({b.sample} kampanye dengan ≥30 klik):</span>
-                  <span>
-                    CTR <strong>{pct(b.ctr_low)}</strong>–<strong>{pct(b.ctr_high)}</strong>
+                <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
+                  <span className="font-medium">
+                    Batas kuartil toko ({b.sample} kampanye ≥30 klik):
                   </span>
-                  <span>
-                    CVR <strong>{pct(b.cvr_low)}</strong>–<strong>{pct(b.cvr_high)}</strong>
+                  <span className="rounded-lg bg-slate-50 px-2.5 py-1 border border-slate-200/80">
+                    CTR <strong className="text-slate-900">{pct(b.ctr_low)}</strong>–
+                    <strong className="text-slate-900">{pct(b.ctr_high)}</strong>
                   </span>
-                  <span>
-                    ROAS <strong>{dec.format(b.roas_low)}</strong>–<strong>{dec.format(b.roas_high)}</strong>
+                  <span className="rounded-lg bg-slate-50 px-2.5 py-1 border border-slate-200/80">
+                    CVR <strong className="text-slate-900">{pct(b.cvr_low)}</strong>–
+                    <strong className="text-slate-900">{pct(b.cvr_high)}</strong>
+                  </span>
+                  <span className="rounded-lg bg-slate-50 px-2.5 py-1 border border-slate-200/80">
+                    ROAS <strong className="text-slate-900">{dec.format(b.roas_low)}</strong>–
+                    <strong className="text-slate-900">{dec.format(b.roas_high)}</strong>
                   </span>
                 </div>
               )}

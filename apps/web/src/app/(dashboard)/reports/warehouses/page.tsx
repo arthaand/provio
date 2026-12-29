@@ -153,7 +153,7 @@ export default function WarehousePerformancePage() {
         columns={columns}
         getRowId={(r) => r.id}
         searchMatcher={(r, q) => r.code.toLowerCase().includes(q) || r.name.toLowerCase().includes(q)}
-        exportFilename="sentrix-report-warehouse-performance.csv"
+        exportFilename="PROVIO-report-warehouse-performance.csv"
       />
     </div>
   );

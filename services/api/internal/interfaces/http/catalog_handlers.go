@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"strconv"
 
-	catalogapp "sentrix/api/internal/application/catalog"
-	"sentrix/api/internal/domain/mapping"
+	catalogapp "PROVIO/api/internal/application/catalog"
+	"PROVIO/api/internal/domain/mapping"
 )
 
 const maxBatchBody = 512 << 10 // room for a 500-item batch

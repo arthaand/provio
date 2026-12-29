@@ -64,7 +64,7 @@ type ShopInfo struct {
 //	{baseURL}/api/v2/shop/auth_partner?partner_id=...&timestamp=...&sign=...&redirect=...
 //
 // The state token is embedded in the redirect URL query string so Shopee preserves
-// it when redirecting the seller back to Sentrix's callback endpoint.
+// it when redirecting the seller back to PROVIO's callback endpoint.
 func (c *Client) AuthorizationURL(callbackURL, state string) (string, error) {
 	if strings.TrimSpace(callbackURL) == "" || strings.TrimSpace(state) == "" {
 		return "", fmt.Errorf("%w: callback URL and state are required", ErrInvalidRequest)

@@ -9,7 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"sentrix/api/internal/application/channelintegration"
+	"PROVIO/api/internal/application/channelintegration"
 )
 
 // queueOrderEvent queues a verified order_status_push webhook (audit F-07).

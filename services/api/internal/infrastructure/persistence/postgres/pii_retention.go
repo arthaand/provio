@@ -18,9 +18,9 @@ import (
 // minimized/pseudonymized in compliance with UU No. 27/2022 (UU PDP) & ISO 27001 A.5.34.
 const DefaultPIIRetentionDays = 90
 
-// ConfiguredPIIRetentionDays reads SENTRIX_PII_RETENTION_DAYS (clamped to 7..3650 days).
+// ConfiguredPIIRetentionDays reads PROVIO_PII_RETENTION_DAYS (clamped to 7..3650 days).
 func ConfiguredPIIRetentionDays() int {
-	raw := strings.TrimSpace(os.Getenv("SENTRIX_PII_RETENTION_DAYS"))
+	raw := strings.TrimSpace(os.Getenv("PROVIO_PII_RETENTION_DAYS"))
 	if raw == "" {
 		return DefaultPIIRetentionDays
 	}

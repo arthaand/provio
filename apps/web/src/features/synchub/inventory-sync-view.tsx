@@ -48,12 +48,12 @@ const SYNC_MODES: { value: SyncMode; label: string; hint: string }[] = [
 const STORE_KEY = "provio_sync_store";
 
 const ROUTE_CHANNELS: Record<InventorySyncRoutePattern, { source: string; dest: string[] }> = {
-  SHOPEE_TO_SENTRIX_TO_LOOPA: { source: "SHOPEE", dest: ["LOOPA"] },
-  SENTRIX_TO_SHOPEE: { source: "", dest: ["SHOPEE"] },
-  SENTRIX_TO_LOOPA: { source: "", dest: ["LOOPA"] },
-  SENTRIX_TO_TIKTOK: { source: "", dest: ["TIKTOK"] },
-  SENTRIX_TO_TOKOPEDIA: { source: "", dest: ["TOKOPEDIA"] },
-  SENTRIX_TO_ALL_CHANNELS: { source: "", dest: ["SHOPEE", "LOOPA", "TIKTOK", "TOKOPEDIA"] },
+  SHOPEE_TO_PROVIO_TO_LOOPA: { source: "SHOPEE", dest: ["LOOPA"] },
+  PROVIO_TO_SHOPEE: { source: "", dest: ["SHOPEE"] },
+  PROVIO_TO_LOOPA: { source: "", dest: ["LOOPA"] },
+  PROVIO_TO_TIKTOK: { source: "", dest: ["TIKTOK"] },
+  PROVIO_TO_TOKOPEDIA: { source: "", dest: ["TOKOPEDIA"] },
+  PROVIO_TO_ALL_CHANNELS: { source: "", dest: ["SHOPEE", "LOOPA", "TIKTOK", "TOKOPEDIA"] },
 };
 
 export function InventorySyncView() {
@@ -122,8 +122,8 @@ export function InventorySyncView() {
   const routeChannels = routePattern ? ROUTE_CHANNELS[routePattern] : null;
   const missingChannels = routeChannels
     ? [routeChannels.source, ...routeChannels.dest].filter(
-        (ch) => ch && !storeAccounts.some((a) => a.channel_code === ch),
-      )
+      (ch) => ch && !storeAccounts.some((a) => a.channel_code === ch),
+    )
     : [];
   const storeIssue =
     !storeId || !routeChannels
@@ -354,7 +354,7 @@ export function InventorySyncView() {
           <div className="mt-2 flex flex-wrap items-center gap-2 text-[12.5px] font-bold text-[#0F172A]">
             <span className="rounded-lg bg-white px-2.5 py-1">Warehouse Inventory</span>
             <ArrowRight className="h-3.5 w-3.5 text-[#007AFF]" />
-            <span className="rounded-lg bg-[#007AFF] px-2.5 py-1 text-white">Sentrix Inventory</span>
+            <span className="rounded-lg bg-[#007AFF] px-2.5 py-1 text-white">PROVIO Inventory</span>
             <ArrowRight className="h-3.5 w-3.5 text-[#007AFF]" />
             <span className="rounded-lg bg-white px-2.5 py-1">Channel Inventory</span>
           </div>
@@ -369,9 +369,9 @@ export function InventorySyncView() {
             <span>Perlindungan Integritas Stok Master</span>
           </div>
           <p className="mt-1.5 leading-relaxed">
-            Sentrix <strong>tidak pernah menggunakan stok channel sebagai sumber utama secara otomatis</strong> tanpa
+            PROVIO <strong>tidak pernah menggunakan stok channel sebagai sumber utama secara otomatis</strong> tanpa
             proses validasi dan rekonsiliasi. Kegagalan API pada salah satu channel tidak mengubah saldo buku besar
-            gudang Sentrix.
+            gudang PROVIO.
           </p>
         </div>
       </div>
@@ -431,7 +431,7 @@ export function InventorySyncView() {
               <Store className="h-4 w-4 text-[#007AFF]" /> Toko yang Disinkronkan
             </h2>
             <p className="text-[12px] text-[#64748B]">
-              Stok tetap satu pusat (Sentrix). Memilih store membatasi tabel ke SKU yang terpetakan di akun store itu, dan
+              Stok tetap satu pusat (PROVIO). Memilih store membatasi tabel ke SKU yang terpetakan di akun store itu, dan
               stok hanya dikirim ke akun Shopee/Loopa milik store tersebut.
             </p>
           </div>
@@ -490,12 +490,12 @@ export function InventorySyncView() {
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {(
               [
-                { value: "SHOPEE_TO_SENTRIX_TO_LOOPA", label: "Shopee → Sentrix → Loopa" },
-                { value: "SENTRIX_TO_SHOPEE", label: "Sentrix → Shopee" },
-                { value: "SENTRIX_TO_LOOPA", label: "Sentrix → Loopa" },
-                { value: "SENTRIX_TO_TIKTOK", label: "Sentrix → TikTok Shop" },
-                { value: "SENTRIX_TO_TOKOPEDIA", label: "Sentrix → Tokopedia" },
-                { value: "SENTRIX_TO_ALL_CHANNELS", label: "Sentrix → All Channels" },
+                { value: "SHOPEE_TO_PROVIO_TO_LOOPA", label: "Shopee → PROVIO → Loopa" },
+                { value: "PROVIO_TO_SHOPEE", label: "PROVIO → Shopee" },
+                { value: "PROVIO_TO_LOOPA", label: "PROVIO → Loopa" },
+                { value: "PROVIO_TO_TIKTOK", label: "PROVIO → TikTok Shop" },
+                { value: "PROVIO_TO_TOKOPEDIA", label: "PROVIO → Tokopedia" },
+                { value: "PROVIO_TO_ALL_CHANNELS", label: "PROVIO → All Channels" },
               ] as const
             ).map((opt) => (
               <button
@@ -829,119 +829,119 @@ export function InventorySyncView() {
         ) : (
           <div className="overflow-x-auto rounded-xl border border-[#E6ECF5]">
             <table className="w-full border-collapse text-left text-[12.5px]">
-            <thead>
-              <tr className="border-b border-[#E6ECF5] bg-[#F8FAFC] text-[11px] font-bold tracking-wider text-[#64748B] uppercase">
-                <th className="w-10 px-3 py-2.5 text-center">Pilih</th>
-                <th className="px-3 py-2.5">SKU Variasi & SKU Induk</th>
-                <th className="px-3 py-2.5">Warehouse</th>
-                <th className="px-3 py-2.5 text-right">Physical</th>
-                <th className="px-3 py-2.5 text-right">Reserved</th>
-                <th className="px-3 py-2.5 text-right">Safety</th>
-                <th className="px-3 py-2.5 text-right">Available</th>
-                <th className="px-3 py-2.5">Channel Allocation & Last Synced</th>
-                <th className="px-3 py-2.5 text-right">Single Sync</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#EEF2F7]">
-              {inventoryQuery.isLoading ? (
-                <tr>
-                  <td colSpan={9} className="px-4 py-10 text-center text-[#64748B]">
-                    Memuat buku besar stok Sentrix...
-                  </td>
+              <thead>
+                <tr className="border-b border-[#E6ECF5] bg-[#F8FAFC] text-[11px] font-bold tracking-wider text-[#64748B] uppercase">
+                  <th className="w-10 px-3 py-2.5 text-center">Pilih</th>
+                  <th className="px-3 py-2.5">SKU Variasi & SKU Induk</th>
+                  <th className="px-3 py-2.5">Warehouse</th>
+                  <th className="px-3 py-2.5 text-right">Physical</th>
+                  <th className="px-3 py-2.5 text-right">Reserved</th>
+                  <th className="px-3 py-2.5 text-right">Safety</th>
+                  <th className="px-3 py-2.5 text-right">Available</th>
+                  <th className="px-3 py-2.5">Channel Allocation & Last Synced</th>
+                  <th className="px-3 py-2.5 text-right">Single Sync</th>
                 </tr>
-              ) : pagedRows.length === 0 ? (
-                <tr>
-                  <td colSpan={9} className="px-4 py-10 text-center text-[#64748B]">
-                    Tidak ada baris inventory yang sesuai dengan filter.
-                  </td>
-                </tr>
-              ) : (
-                pagedRows.map((r) => {
-                  const chosen = selectedVariantIds.has(r.variant_id);
-                  return (
-                    <tr key={`${r.variant_id}-${r.warehouse_id}`} className="hover:bg-[#F8FAFC]">
-                      <td className="px-3 py-2.5 text-center">
-                        <button type="button" onClick={() => toggleVariant(r.variant_id)} className="text-[#007AFF]">
-                          {chosen ? (
-                            <CheckSquare className="h-4 w-4" />
-                          ) : (
-                            <Square className="h-4 w-4 text-[#94A3B8]" />
-                          )}
-                        </button>
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <p className="font-mono text-[12px] font-bold text-[#007AFF]">{r.master_sku}</p>
-                        {r.parent_sku && r.parent_sku !== r.master_sku && (
-                          <p className="font-mono text-[10.5px] text-[#64748B]">Induk: {r.parent_sku}</p>
-                        )}
-                        <p className="truncate font-medium text-[#0F172A]">
-                          {r.product_name} {r.variant_name ? `· ${r.variant_name}` : ""}
-                        </p>
-                      </td>
-                      <td className="px-3 py-2.5 font-mono text-[11.5px] text-[#334155]">
-                        {r.warehouse_code || "WH-MAIN"}
-                      </td>
-                      <td className="px-3 py-2.5 text-right font-mono font-semibold text-[#0F172A]">
-                        {formatNumber(r.physical_stock)}
-                      </td>
-                      <td className="px-3 py-2.5 text-right font-mono text-[#D97706]">
-                        {formatNumber(r.reserved_stock)}
-                      </td>
-                      <td className="px-3 py-2.5 text-right font-mono text-[#64748B]">
-                        {formatNumber(r.safety_stock)}
-                      </td>
-                      <td className="px-3 py-2.5 text-right font-mono text-[13px] font-extrabold text-[#059669]">
-                        {formatNumber(r.available_stock)}
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {(r.mapped_channels ?? []).map((ch) => (
-                            <span
-                              key={ch}
-                              className={cn(
-                                "inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[11px]",
-                                r.has_mismatch
-                                  ? "border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]"
-                                  : "border-[#E2E8F0] bg-[#F8FAFC] text-[#334155]",
-                              )}
-                            >
-                              <ChannelBadge channel={ch} className="h-3.5 w-3.5 rounded-xs" />
-                              <span>
-                                Alloc:{r.channel_allocation?.[ch] ?? r.available_stock} · Synced:
-                                {r.last_synced_stock?.[ch] ?? r.channel_reported?.[ch] ?? 0}
-                                {(r.shopee_warehouse_stock?.[ch] ?? 0) > 0 && (
-                                  <span className="ml-1 font-semibold text-[#0369A1]">
-                                    · Kilat:{r.shopee_warehouse_stock?.[ch]}
-                                  </span>
-                                )}
-                              </span>
-                            </span>
-                          ))}
-                          {r.has_mismatch && <EnterpriseStatusBadge status="MISMATCHED" label="Mismatch" />}
-                        </div>
-                      </td>
-                      <td className="px-3 py-2.5 text-right">
-                        {canRun && (
-                          <button
-                            type="button"
-                            disabled={submitting}
-                            onClick={() =>
-                              void runInventorySync({ overrideMode: "SINGLE", singleVariantId: r.variant_id })
-                            }
-                            className="inline-flex items-center gap-1 rounded-lg bg-[#E6F2FF] px-2.5 py-1 text-[11.5px] font-semibold text-[#007AFF] hover:bg-[#CCE4FF]"
-                          >
-                            <RefreshCw className="h-3 w-3" />
-                            <span>Sync SKU</span>
+              </thead>
+              <tbody className="divide-y divide-[#EEF2F7]">
+                {inventoryQuery.isLoading ? (
+                  <tr>
+                    <td colSpan={9} className="px-4 py-10 text-center text-[#64748B]">
+                      Memuat buku besar stok PROVIO...
+                    </td>
+                  </tr>
+                ) : pagedRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={9} className="px-4 py-10 text-center text-[#64748B]">
+                      Tidak ada baris inventory yang sesuai dengan filter.
+                    </td>
+                  </tr>
+                ) : (
+                  pagedRows.map((r) => {
+                    const chosen = selectedVariantIds.has(r.variant_id);
+                    return (
+                      <tr key={`${r.variant_id}-${r.warehouse_id}`} className="hover:bg-[#F8FAFC]">
+                        <td className="px-3 py-2.5 text-center">
+                          <button type="button" onClick={() => toggleVariant(r.variant_id)} className="text-[#007AFF]">
+                            {chosen ? (
+                              <CheckSquare className="h-4 w-4" />
+                            ) : (
+                              <Square className="h-4 w-4 text-[#94A3B8]" />
+                            )}
                           </button>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <p className="font-mono text-[12px] font-bold text-[#007AFF]">{r.master_sku}</p>
+                          {r.parent_sku && r.parent_sku !== r.master_sku && (
+                            <p className="font-mono text-[10.5px] text-[#64748B]">Induk: {r.parent_sku}</p>
+                          )}
+                          <p className="truncate font-medium text-[#0F172A]">
+                            {r.product_name} {r.variant_name ? `· ${r.variant_name}` : ""}
+                          </p>
+                        </td>
+                        <td className="px-3 py-2.5 font-mono text-[11.5px] text-[#334155]">
+                          {r.warehouse_code || "WH-MAIN"}
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-mono font-semibold text-[#0F172A]">
+                          {formatNumber(r.physical_stock)}
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-mono text-[#D97706]">
+                          {formatNumber(r.reserved_stock)}
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-mono text-[#64748B]">
+                          {formatNumber(r.safety_stock)}
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-mono text-[13px] font-extrabold text-[#059669]">
+                          {formatNumber(r.available_stock)}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {(r.mapped_channels ?? []).map((ch) => (
+                              <span
+                                key={ch}
+                                className={cn(
+                                  "inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[11px]",
+                                  r.has_mismatch
+                                    ? "border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]"
+                                    : "border-[#E2E8F0] bg-[#F8FAFC] text-[#334155]",
+                                )}
+                              >
+                                <ChannelBadge channel={ch} className="h-3.5 w-3.5 rounded-xs" />
+                                <span>
+                                  Alloc:{r.channel_allocation?.[ch] ?? r.available_stock} · Synced:
+                                  {r.last_synced_stock?.[ch] ?? r.channel_reported?.[ch] ?? 0}
+                                  {(r.shopee_warehouse_stock?.[ch] ?? 0) > 0 && (
+                                    <span className="ml-1 font-semibold text-[#0369A1]">
+                                      · Kilat:{r.shopee_warehouse_stock?.[ch]}
+                                    </span>
+                                  )}
+                                </span>
+                              </span>
+                            ))}
+                            {r.has_mismatch && <EnterpriseStatusBadge status="MISMATCHED" label="Mismatch" />}
+                          </div>
+                        </td>
+                        <td className="px-3 py-2.5 text-right">
+                          {canRun && (
+                            <button
+                              type="button"
+                              disabled={submitting}
+                              onClick={() =>
+                                void runInventorySync({ overrideMode: "SINGLE", singleVariantId: r.variant_id })
+                              }
+                              className="inline-flex items-center gap-1 rounded-lg bg-[#E6F2FF] px-2.5 py-1 text-[11.5px] font-semibold text-[#007AFF] hover:bg-[#CCE4FF]"
+                            >
+                              <RefreshCw className="h-3 w-3" />
+                              <span>Sync SKU</span>
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
         )}
 
         <div className="mt-3 flex items-center justify-between text-[12px] text-[#64748B]">
@@ -977,7 +977,7 @@ export function InventorySyncView() {
         open={bulkModalOpen}
         onClose={() => setBulkModalOpen(false)}
         title="Bulk SKU Inventory Synchronization"
-        subtitle="Tempel daftar Master SKU (dipisahkan baris baru atau koma) untuk disinkronkan dari Sentrix ke channel tujuan"
+        subtitle="Tempel daftar Master SKU (dipisahkan baris baru atau koma) untuk disinkronkan dari PROVIO ke channel tujuan"
       >
         <div className="space-y-4">
           <div>

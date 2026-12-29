@@ -11,8 +11,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"sentrix/api/internal/application/channelintegration"
-	"sentrix/api/internal/infrastructure/providers/shopee"
+	"PROVIO/api/internal/application/channelintegration"
+	"PROVIO/api/internal/infrastructure/providers/shopee"
 )
 
 func conversionDay(date string, clicks, adOrders int64, hours map[int]ConversionCount) ConversionDay {
@@ -105,9 +105,9 @@ func (f *fakeAdsHours) FetchShopeeAdsHourly(_ context.Context, _, _ string, days
 }
 
 func TestShopeeAdsHourlySync(t *testing.T) {
-	dsn := os.Getenv("SENTRIX_TEST_DATABASE_URL")
+	dsn := os.Getenv("PROVIO_TEST_DATABASE_URL")
 	if dsn == "" {
-		t.Skip("SENTRIX_TEST_DATABASE_URL not set; skipping PostgreSQL integration test")
+		t.Skip("PROVIO_TEST_DATABASE_URL not set; skipping PostgreSQL integration test")
 	}
 	ctx := context.Background()
 	pool, err := pgxpool.New(ctx, dsn)
@@ -175,9 +175,9 @@ func TestShopeeAdsHourlySync(t *testing.T) {
 
 // TestConversionReportOnData reads HEATMAP_TEST_MERCHANT's data.
 func TestConversionReportOnData(t *testing.T) {
-	dsn, merchant := os.Getenv("SENTRIX_TEST_DATABASE_URL"), os.Getenv("HEATMAP_TEST_MERCHANT")
+	dsn, merchant := os.Getenv("PROVIO_TEST_DATABASE_URL"), os.Getenv("HEATMAP_TEST_MERCHANT")
 	if dsn == "" || merchant == "" {
-		t.Skip("SENTRIX_TEST_DATABASE_URL or HEATMAP_TEST_MERCHANT not set")
+		t.Skip("PROVIO_TEST_DATABASE_URL or HEATMAP_TEST_MERCHANT not set")
 	}
 	ctx := context.Background()
 	pool, err := pgxpool.New(ctx, dsn)

@@ -485,7 +485,7 @@ function WarehouseOpsContent() {
               r.warehouse.toLowerCase().includes(q) ||
               r.skuSummary.toLowerCase().includes(q)
             }
-            exportFilename="sentrix-receiving-putaway.csv"
+            exportFilename="PROVIO-receiving-putaway.csv"
           />
         </>
       ) : (
@@ -522,7 +522,7 @@ function WarehouseOpsContent() {
               r.storeName.toLowerCase().includes(q) ||
               r.skuSummary.toLowerCase().includes(q)
             }
-            exportFilename="sentrix-picking-packing.csv"
+            exportFilename="PROVIO-picking-packing.csv"
           />
         </>
       )}

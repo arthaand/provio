@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 func TestOverviewReadModels(t *testing.T) {

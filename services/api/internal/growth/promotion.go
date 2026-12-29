@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"sentrix/api/internal/infrastructure/providers/shopee"
+	"PROVIO/api/internal/infrastructure/providers/shopee"
 )
 
 // Promotion Engine: the seller promotions of Shopee, planned on what an order
@@ -65,19 +65,19 @@ type PromoVariant struct {
 
 // PromoProduct is a listed product of a shop.
 type PromoProduct struct {
-	ID       string   `json:"id"`
-	ItemID   int64    `json:"item_id"`
-	Name     string   `json:"name"`
-	SKU      string   `json:"sku"`
-	ImageURL string   `json:"image_url"`
-	Stock    int      `json:"stock"`
-	Price    float64  `json:"price"` // average of what sells
-	Cost     *float64 `json:"cost"`  // HPP, nil when a variation has none
-	Units      int            `json:"units_30d"`
-	Units90d   int            `json:"units_90d"`
-	DaysUnsold *int           `json:"days_unsold,omitempty"`
-	Orders     int            `json:"orders_30d"`
-	Singles    int            `json:"single_orders_30d"` // orders with one unit of it
+	ID         string   `json:"id"`
+	ItemID     int64    `json:"item_id"`
+	Name       string   `json:"name"`
+	SKU        string   `json:"sku"`
+	ImageURL   string   `json:"image_url"`
+	Stock      int      `json:"stock"`
+	Price      float64  `json:"price"` // average of what sells
+	Cost       *float64 `json:"cost"`  // HPP, nil when a variation has none
+	Units      int      `json:"units_30d"`
+	Units90d   int      `json:"units_90d"`
+	DaysUnsold *int     `json:"days_unsold,omitempty"`
+	Orders     int      `json:"orders_30d"`
+	Singles    int      `json:"single_orders_30d"` // orders with one unit of it
 	// OnSale: sold below its list price in the last 30 days, so a discount
 	// probably runs already.
 	OnSale   bool           `json:"on_sale"`

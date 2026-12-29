@@ -26,20 +26,20 @@ var (
 // regardless of gateway policy (cloud instance metadata, link-local, CGNAT,
 // unspecified, benchmark/TEST-NET, multicast, and reserved ranges).
 var unconditionalBlockedCIDRs = mustParsePrefixes(
-	"0.0.0.0/8",          // RFC 1122 "this" network
-	"100.64.0.0/10",      // RFC 6598 Carrier-Grade NAT + Alibaba Cloud IMDS (100.100.100.200/32)
-	"169.254.0.0/16",     // RFC 3927 IPv4 Link-Local + AWS/GCP/Azure/OpenStack IMDS (169.254.169.254/32)
-	"192.0.0.0/24",       // RFC 6890 IETF Protocol Assignments
-	"192.0.2.0/24",       // RFC 5737 TEST-NET-1
-	"198.18.0.0/15",      // RFC 2544 Benchmark Testing
-	"198.51.100.0/24",    // RFC 5737 TEST-NET-2
-	"203.0.113.0/24",     // RFC 5737 TEST-NET-3
-	"224.0.0.0/4",        // RFC 5771 IPv4 Multicast
-	"240.0.0.0/4",        // RFC 1112 Reserved Class E
-	"::/128",             // IPv6 Unspecified
-	"fe80::/10",          // IPv6 Link-Local
-	"fd00:ec2::/32",      // AWS EC2 IPv6 IMDS (fd00:ec2::254)
-	"ff00::/8",           // IPv6 Multicast
+	"0.0.0.0/8",       // RFC 1122 "this" network
+	"100.64.0.0/10",   // RFC 6598 Carrier-Grade NAT + Alibaba Cloud IMDS (100.100.100.200/32)
+	"169.254.0.0/16",  // RFC 3927 IPv4 Link-Local + AWS/GCP/Azure/OpenStack IMDS (169.254.169.254/32)
+	"192.0.0.0/24",    // RFC 6890 IETF Protocol Assignments
+	"192.0.2.0/24",    // RFC 5737 TEST-NET-1
+	"198.18.0.0/15",   // RFC 2544 Benchmark Testing
+	"198.51.100.0/24", // RFC 5737 TEST-NET-2
+	"203.0.113.0/24",  // RFC 5737 TEST-NET-3
+	"224.0.0.0/4",     // RFC 5771 IPv4 Multicast
+	"240.0.0.0/4",     // RFC 1112 Reserved Class E
+	"::/128",          // IPv6 Unspecified
+	"fe80::/10",       // IPv6 Link-Local
+	"fd00:ec2::/32",   // AWS EC2 IPv6 IMDS (fd00:ec2::254)
+	"ff00::/8",        // IPv6 Multicast
 )
 
 // privateNetworkCIDRs cover RFC 1918 IPv4 and RFC 4193 IPv6 ULA ranges.
@@ -99,7 +99,7 @@ func ParseCIDRList(raw string) []netip.Prefix {
 }
 
 func isProductionRuntime() bool {
-	for _, k := range []string{"SENTRIX_ENV", "APP_ENV", "GO_ENV", "ENVIRONMENT"} {
+	for _, k := range []string{"PROVIO_ENV", "APP_ENV", "GO_ENV", "ENVIRONMENT"} {
 		v := strings.ToLower(strings.TrimSpace(os.Getenv(k)))
 		if v == "production" || v == "prod" {
 			return true
@@ -137,7 +137,7 @@ func PublicCloudPolicy(allowedDomainSuffixes ...string) Policy {
 		AllowPrivateCIDRs:    false,
 		EnforceHostAllowlist: len(allowedDomainSuffixes) > 0,
 		AllowedHostSuffixes:  allowedDomainSuffixes,
-		BlockedCIDRs:         ParseCIDRList(os.Getenv("SENTRIX_SSRF_BLOCKED_CIDRS")),
+		BlockedCIDRs:         ParseCIDRList(os.Getenv("PROVIO_SSRF_BLOCKED_CIDRS")),
 	}
 }
 
@@ -164,7 +164,7 @@ func LoopaGatewayPolicy() Policy {
 			}
 		}
 	} else {
-		exactHosts = []string{"sentrix-providers", "loopa-gateway"}
+		exactHosts = []string{"PROVIO-providers", "loopa-gateway"}
 		if !prod {
 			exactHosts = append(exactHosts, "localhost", "127.0.0.1", "::1")
 		}
@@ -172,7 +172,7 @@ func LoopaGatewayPolicy() Policy {
 	}
 
 	allowHTTPInternal := strings.EqualFold(strings.TrimSpace(os.Getenv("LOOPA_ALLOW_HTTP_INTERNAL")), "true")
-	blocked := ParseCIDRList(os.Getenv("SENTRIX_SSRF_BLOCKED_CIDRS"))
+	blocked := ParseCIDRList(os.Getenv("PROVIO_SSRF_BLOCKED_CIDRS"))
 	blocked = append(blocked, ParseCIDRList(os.Getenv("LOOPA_BLOCKED_CIDRS"))...)
 
 	return Policy{
@@ -294,7 +294,7 @@ func ValidateOAuthCallbackURL(rawURL, requiredPathSuffix string) error {
 		pol := Policy{
 			AllowLoopback:     !isProductionRuntime(),
 			AllowPrivateCIDRs: false,
-			BlockedCIDRs:      ParseCIDRList(os.Getenv("SENTRIX_SSRF_BLOCKED_CIDRS")),
+			BlockedCIDRs:      ParseCIDRList(os.Getenv("PROVIO_SSRF_BLOCKED_CIDRS")),
 		}
 		if err := CheckPolicyIP(ip, pol); err != nil {
 			return err

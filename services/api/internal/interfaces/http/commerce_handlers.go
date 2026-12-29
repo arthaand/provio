@@ -8,11 +8,11 @@ import (
 	"strings"
 	"time"
 
-	"sentrix/api/internal/application/synchub"
-	"sentrix/api/internal/commerce"
-	dom "sentrix/api/internal/domain/identity"
-	"sentrix/api/internal/insight"
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/application/synchub"
+	"PROVIO/api/internal/commerce"
+	dom "PROVIO/api/internal/domain/identity"
+	"PROVIO/api/internal/insight"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 type commerceHandlers struct {

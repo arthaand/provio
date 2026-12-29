@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"sentrix/api/internal/domain/settlement"
+	"PROVIO/api/internal/domain/settlement"
 )
 
 // Profit calculator defaults: the rates /finance actually saw over the last 30 days, so a

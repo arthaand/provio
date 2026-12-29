@@ -1,4 +1,4 @@
-// Response shapes of the SENTRIX API (services/api/internal/interfaces/http).
+// Response shapes of the PROVIO API (services/api/internal/interfaces/http).
 
 export type Permission =
   | "merchant:manage"
@@ -19,7 +19,7 @@ export type Permission =
 
 export type SellerAccess = { seller_id: string; name: string };
 export type MerchantAccess = { merchant_id: string; name: string };
-export type ProvioModuleCode = "SENTRIX" | "COMMERCE" | "PROCURE" | "INSIGHT" | "GROWTH" | "FINANCE";
+export type ProvioModuleCode = "PROVIO" | "COMMERCE" | "PROCURE" | "INSIGHT" | "GROWTH" | "FINANCE";
 
 export type Me = {
   user_id: string;

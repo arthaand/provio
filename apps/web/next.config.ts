@@ -1,12 +1,12 @@
 import type { NextConfig } from "next";
 
 // The browser talks only to this Next.js origin. /api/v1/* is proxied to the
-// SENTRIX Go API, so the HttpOnly session cookie stays same-origin and is never
+// PROVIO Go API, so the HttpOnly session cookie stays same-origin and is never
 // readable by JavaScript.
 //
 // Per-request nonce Content-Security-Policy for HTML routes is generated in
 // `src/middleware.ts` (`'nonce-<id>' 'strict-dynamic'` + `connect-src 'self' https:` in prod).
-const apiURL = process.env.SENTRIX_API_URL ?? "http://localhost:5001";
+const apiURL = process.env.PROVIO_API_URL ?? "http://localhost:5001";
 
 const baseSecurityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },

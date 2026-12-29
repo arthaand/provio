@@ -7,11 +7,11 @@ import (
 	"log/slog"
 	"net/http"
 
-	"sentrix/api/internal/application/apperr"
-	"sentrix/api/internal/domain/allocation"
-	dom "sentrix/api/internal/domain/identity"
-	"sentrix/api/internal/domain/ledger"
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/application/apperr"
+	"PROVIO/api/internal/domain/allocation"
+	dom "PROVIO/api/internal/domain/identity"
+	"PROVIO/api/internal/domain/ledger"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 // requirePrincipal returns the authenticated principal or writes 401.

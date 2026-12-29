@@ -15,9 +15,9 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"sentrix/api/internal/application/channelintegration"
-	"sentrix/api/internal/ports/providers"
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/application/channelintegration"
+	"PROVIO/api/internal/ports/providers"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 const shopeeOAuthProvider = "SHOPEE_OAUTH"
@@ -37,7 +37,7 @@ func NewShopeeIntegrationStore(pool *pgxpool.Pool, oauth *OAuthStore, creds *Cre
 }
 
 func partnerKeyAAD(sellerID, env string, version int) []byte {
-	return []byte(fmt.Sprintf("sentrix-shopee-partner-key|%s|%s|%d", sellerID, env, version))
+	return []byte(fmt.Sprintf("PROVIO-shopee-partner-key|%s|%s|%d", sellerID, env, version))
 }
 
 func (s *ShopeeIntegrationStore) GetPartnerConfig(ctx context.Context, sellerID string) (channelintegration.SellerPartnerConfig, bool, error) {

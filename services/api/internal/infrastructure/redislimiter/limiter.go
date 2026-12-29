@@ -1,5 +1,5 @@
 // Package redislimiter implements a zero-dependency RESP2 TCP Redis client and
-// atomic Lua token-bucket distributed rate limiter for multi-node SENTRIX API & Worker pods.
+// atomic Lua token-bucket distributed rate limiter for multi-node PROVIO API & Worker pods.
 package redislimiter
 
 import (
@@ -57,10 +57,10 @@ type Config struct {
 }
 
 func LoadConfigFromEnv() Config {
-	db, _ := strconv.Atoi(strings.TrimSpace(os.Getenv("SENTRIX_REDIS_DB")))
+	db, _ := strconv.Atoi(strings.TrimSpace(os.Getenv("PROVIO_REDIS_DB")))
 	return Config{
-		Addr:        strings.TrimSpace(os.Getenv("SENTRIX_REDIS_ADDR")),
-		Password:    os.Getenv("SENTRIX_REDIS_PASSWORD"),
+		Addr:        strings.TrimSpace(os.Getenv("PROVIO_REDIS_ADDR")),
+		Password:    os.Getenv("PROVIO_REDIS_PASSWORD"),
 		DB:          max(0, db),
 		DialTimeout: 800 * time.Millisecond,
 		IOTimeout:   800 * time.Millisecond,
@@ -73,7 +73,7 @@ type Limiter struct {
 	mu   sync.Mutex
 }
 
-// NewFromEnv returns a distributed Redis limiter if SENTRIX_REDIS_ADDR is configured, or nil otherwise.
+// NewFromEnv returns a distributed Redis limiter if PROVIO_REDIS_ADDR is configured, or nil otherwise.
 func NewFromEnv() *Limiter {
 	cfg := LoadConfigFromEnv()
 	if cfg.Addr == "" {

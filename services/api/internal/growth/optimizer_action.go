@@ -116,7 +116,7 @@ func planOptimizationAction(u UnifiedIntelligenceContext, rule AutomationRule, i
 		switch {
 		case margin < 0:
 			a.Check = "Margin negatif. Pastikan HPP dan harga jual SKU ini benar."
-		case !hasHPP && u.Sentrix.AvailableStock > 0:
+		case !hasHPP && u.PROVIO.AvailableStock > 0:
 			a.Check = "HPP belum ada, margin memakai perkiraan 20%."
 		case u.Insight.AdSpend < thinDataSpend:
 			a.Check = fmt.Sprintf("Data masih sedikit: belanja iklan baru %s.", formatIDR(u.Insight.AdSpend))
@@ -138,10 +138,10 @@ func planOptimizationAction(u UnifiedIntelligenceContext, rule AutomationRule, i
 			return stop(OptBlocked, "Sedang diperbaiki di Campaign Recovery. Aktifkan lagi dari sana.")
 		case !hasHPP:
 			return stop(OptBlocked, "Isi HPP dulu, supaya untung ruginya bisa dihitung.")
-		case !u.Sentrix.Meta.Available:
+		case !u.PROVIO.Meta.Available:
 			return stop(OptBlocked, "Stok produk ini belum terhubung.")
-		case u.Sentrix.AvailableStock < rule.MinAvailableStock:
-			return stop(OptBlocked, "Stok %d pcs, di bawah batas %d pcs pada Rules.", u.Sentrix.AvailableStock, rule.MinAvailableStock)
+		case u.PROVIO.AvailableStock < rule.MinAvailableStock:
+			return stop(OptBlocked, "Stok %d pcs, di bawah batas %d pcs pada Rules.", u.PROVIO.AvailableStock, rule.MinAvailableStock)
 		case confidence < rule.MinDataConfidencePct:
 			return stop(OptBlocked, "Data belum cukup yakin (%.0f%%, batas %.0f%%).", confidence, rule.MinDataConfidencePct)
 		}
@@ -169,8 +169,8 @@ func planOptimizationAction(u UnifiedIntelligenceContext, rule AutomationRule, i
 		switch {
 		case !hasHPP:
 			a.Check = "HPP belum ada, margin memakai perkiraan 20%."
-		case u.Sentrix.IncomingStock > 0:
-			a.Check = fmt.Sprintf("Ada %d pcs stok dalam perjalanan yang belum dihitung.", u.Sentrix.IncomingStock)
+		case u.PROVIO.IncomingStock > 0:
+			a.Check = fmt.Sprintf("Ada %d pcs stok dalam perjalanan yang belum dihitung.", u.PROVIO.IncomingStock)
 		}
 	default:
 		return stop(OptNone, "Budget sudah tepat.")
@@ -269,7 +269,7 @@ func (m *Module) ApplyProfitOptimization(ctx context.Context, merchantID, actorI
 		return m.recordGrowthAuditTx(ctx, tx, merchantID, "", actorID, "USER",
 			"PROFIT_OPTIMIZATION_REQUESTED", "recommendations_batch", res.AnalysisPeriod,
 			nil, map[string]any{"requested_count": filed, "input": in},
-			[]string{SourceInsight, SourceProcure, SourceSentrix, SourceShopeeAds})
+			[]string{SourceInsight, SourceProcure, SourcePROVIO, SourceShopeeAds})
 	})
 	return out, err
 }
@@ -278,7 +278,7 @@ func optimizationCandidate(u UnifiedIntelligenceContext, al CampaignAllocationSi
 	a, cur := al.Action, u.CurrentDailyBudget
 	c := generatedCandidate{
 		Ctx: u, Priority: "MEDIUM", RiskLevel: al.RiskLevel, ConfidencePct: al.ConfidencePct,
-		InsightUsed: true, ProcureUsed: u.Procure.Meta.Available, SentricUsed: u.Sentrix.Meta.Available,
+		InsightUsed: true, ProcureUsed: u.Procure.Meta.Available, SentricUsed: u.PROVIO.Meta.Available,
 		CurrentDailyBudget: cur, ProposedDailyBudget: a.Budget,
 		ExpectedAdSpend: math.Round(a.spend), ExpectedRevenue: math.Round(a.revenue), ExpectedAdProfit: math.Round(a.profit),
 		ExpectedProfitDelta: a.ProfitLift,

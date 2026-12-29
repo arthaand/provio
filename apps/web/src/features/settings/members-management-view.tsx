@@ -107,55 +107,55 @@ export const PROVIO_MODULES: {
   badgeText: string;
   icon: typeof Boxes;
 }[] = [
-  {
-    code: "SENTRIX",
-    name: "PROViO Inventory",
-    subtitle: "Central Inventory, Warehouse, Stock Opname & Demand Engine",
-    badgeBg: "bg-[#EFF6FF] border-[#BFDBFE]",
-    badgeText: "text-[#1D4ED8]",
-    icon: Boxes,
-  },
-  {
-    code: "COMMERCE",
-    name: "PROViO Commerce",
-    subtitle: "Omnichannel, Marketplace Orders, Product & Inventory Sync, Pesanan Manual / Offline, Mode Kasir Cepat (Mini POS) & Returns",
-    badgeBg: "bg-[#FFF7ED] border-[#FED7AA]",
-    badgeText: "text-[#C2410C]",
-    icon: Store,
-  },
-  {
-    code: "PROCURE",
-    name: "PROViO Procure",
-    subtitle: "Suppliers, Purchase Orders (PO), Goods Receiving & Cost / HPP",
-    badgeBg: "bg-[#ECFDF5] border-[#A7F3D0]",
-    badgeText: "text-[#047857]",
-    icon: ShoppingBag,
-  },
-  {
-    code: "INSIGHT",
-    name: "PROViO Insight",
-    subtitle: "Business Intelligence, ProfitOS, SalesPro, OpsCore & RiskGuard",
-    badgeBg: "bg-[#F5F3FF] border-[#DDD6FE]",
-    badgeText: "text-[#6D28D9]",
-    icon: Sparkles,
-  },
-  {
-    code: "GROWTH",
-    name: "PROViO Growth",
-    subtitle: "PROViO AdEngine (Funnel, CPS, Ad Cost), AI Ads Automation & Approval Center",
-    badgeBg: "bg-[#F0F9FF] border-[#BAE6FD]",
-    badgeText: "text-[#0369A1]",
-    icon: Megaphone,
-  },
-  {
-    code: "FINANCE",
-    name: "PROViO Finance",
-    subtitle: "Finance Overview, Escrow & Settlements, Cost Management, Expense Ledger & Profit Calculator",
-    badgeBg: "bg-[#ECFDF5] border-[#6EE7B7]",
-    badgeText: "text-[#065F46]",
-    icon: Landmark,
-  },
-];
+    {
+      code: "PROVIO",
+      name: "PROViO Inventory",
+      subtitle: "Central Inventory, Warehouse, Stock Opname & Demand Engine",
+      badgeBg: "bg-[#EFF6FF] border-[#BFDBFE]",
+      badgeText: "text-[#1D4ED8]",
+      icon: Boxes,
+    },
+    {
+      code: "COMMERCE",
+      name: "PROViO Commerce",
+      subtitle: "Omnichannel, Marketplace Orders, Product & Inventory Sync, Pesanan Manual / Offline, Mode Kasir Cepat (Mini POS) & Returns",
+      badgeBg: "bg-[#FFF7ED] border-[#FED7AA]",
+      badgeText: "text-[#C2410C]",
+      icon: Store,
+    },
+    {
+      code: "PROCURE",
+      name: "PROViO Procure",
+      subtitle: "Suppliers, Purchase Orders (PO), Goods Receiving & Cost / HPP",
+      badgeBg: "bg-[#ECFDF5] border-[#A7F3D0]",
+      badgeText: "text-[#047857]",
+      icon: ShoppingBag,
+    },
+    {
+      code: "INSIGHT",
+      name: "PROViO Insight",
+      subtitle: "Business Intelligence, ProfitOS, SalesPro, OpsCore & RiskGuard",
+      badgeBg: "bg-[#F5F3FF] border-[#DDD6FE]",
+      badgeText: "text-[#6D28D9]",
+      icon: Sparkles,
+    },
+    {
+      code: "GROWTH",
+      name: "PROViO Growth",
+      subtitle: "PROViO AdEngine (Funnel, CPS, Ad Cost), AI Ads Automation & Approval Center",
+      badgeBg: "bg-[#F0F9FF] border-[#BAE6FD]",
+      badgeText: "text-[#0369A1]",
+      icon: Megaphone,
+    },
+    {
+      code: "FINANCE",
+      name: "PROViO Finance",
+      subtitle: "Finance Overview, Escrow & Settlements, Cost Management, Expense Ledger & Profit Calculator",
+      badgeBg: "bg-[#ECFDF5] border-[#6EE7B7]",
+      badgeText: "text-[#065F46]",
+      icon: Landmark,
+    },
+  ];
 
 type StatusFilter = "ALL" | "ACTIVE" | "INVITED" | "DISABLED";
 
@@ -217,14 +217,14 @@ export function MembersManagementView() {
   const [inviteRole, setInviteRole] = useState<string>("INVENTORY_MANAGER");
   const [inviteScope, setInviteScope] = useState<"ALL_STORES" | "SELECTED_STORES">("ALL_STORES");
   const [inviteStoreCodes, setInviteStoreCodes] = useState<string[]>([]);
-  const [inviteModules, setInviteModules] = useState<ProvioModuleCode[]>(["SENTRIX"]);
+  const [inviteModules, setInviteModules] = useState<ProvioModuleCode[]>(["PROVIO"]);
 
   // Edit drawer state
   const [editTarget, setEditTarget] = useState<MemberRow | null>(null);
   const [editRole, setEditRole] = useState<string>("INVENTORY_MANAGER");
   const [editScope, setEditScope] = useState<"ALL_STORES" | "SELECTED_STORES">("ALL_STORES");
   const [editStoreCodes, setEditStoreCodes] = useState<string[]>([]);
-  const [editModules, setEditModules] = useState<ProvioModuleCode[]>(["SENTRIX"]);
+  const [editModules, setEditModules] = useState<ProvioModuleCode[]>(["PROVIO"]);
   const [editStatus, setEditStatus] = useState<"ACTIVE" | "DISABLED">("ACTIVE");
 
   // Delete / revoke dialog state
@@ -272,7 +272,7 @@ export function MembersManagementView() {
       setInviteRole("INVENTORY_MANAGER");
       setInviteScope("ALL_STORES");
       setInviteStoreCodes([]);
-      setInviteModules(["SENTRIX"]);
+      setInviteModules(["PROVIO"]);
       setToast({
         tone: "ok",
         msg: `Tautan verifikasi undangan telah dikirim ke ${created.email}. Akun akan aktif setelah penerima mengklik link di email.`,
@@ -350,7 +350,7 @@ export function MembersManagementView() {
     setEditModules(
       member.allowed_modules && member.allowed_modules.length > 0
         ? member.allowed_modules
-        : ["SENTRIX", "PROCURE", "INSIGHT", "GROWTH"],
+        : ["PROVIO", "PROCURE", "INSIGHT", "GROWTH"],
     );
     setEditStatus(member.status === "DISABLED" ? "DISABLED" : "ACTIVE");
   }
@@ -554,7 +554,7 @@ export function MembersManagementView() {
                   const mods =
                     m.allowed_modules && m.allowed_modules.length > 0
                       ? m.allowed_modules
-                      : (["SENTRIX", "COMMERCE", "PROCURE", "INSIGHT", "GROWTH", "FINANCE"] as ProvioModuleCode[]);
+                      : (["PROVIO", "COMMERCE", "PROCURE", "INSIGHT", "GROWTH", "FINANCE"] as ProvioModuleCode[]);
 
                   return (
                     <tr key={m.user_id} className="hover:bg-[#FAFBFD]">
@@ -581,10 +581,10 @@ export function MembersManagementView() {
                           Ditambahkan:{" "}
                           {m.created_at
                             ? new Date(m.created_at).toLocaleDateString("id-ID", {
-                                day: "2-digit",
-                                month: "short",
-                                year: "numeric",
-                              })
+                              day: "2-digit",
+                              month: "short",
+                              year: "numeric",
+                            })
                             : "—"}
                         </p>
                       </td>

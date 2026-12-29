@@ -9,8 +9,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"sentrix/api/internal/application/synchub"
-	"sentrix/api/internal/commerce"
+	"PROVIO/api/internal/application/synchub"
+	"PROVIO/api/internal/commerce"
 )
 
 func (s *SyncHubStore) ListConnectedChannelAccountIDs(ctx context.Context, sellerID, channelCode string, scope synchub.AccountScope) ([]string, error) {
@@ -46,7 +46,7 @@ func (s *SyncHubStore) LoadOutboundProductPayload(
 	var payload synchub.OutboundProductPayload
 	payload.SelectedFields = selectedFields
 
-	// A merchant may connect several shops of one channel (one per SENTRIX store). Push to
+	// A merchant may connect several shops of one channel (one per PROVIO store). Push to
 	// the shop that already lists this product; only an unlisted product falls back to the
 	// oldest connected shop. Without this, a product of a second shop would be published
 	// as a new listing in the first one.
@@ -182,7 +182,7 @@ func (s *SyncHubStore) LoadOutboundProductPayload(
 	return payload, accID, nil
 }
 
-func (s *SyncHubStore) ApplyInboundToSentrixMaster(
+func (s *SyncHubStore) ApplyInboundToPROVIOMaster(
 	ctx context.Context,
 	sellerID, sourceChannel, productID string,
 	scope synchub.AccountScope,
@@ -241,7 +241,7 @@ func (s *SyncHubStore) ApplyInboundToSentrixMaster(
 				_, _ = tx.Exec(ctx, `
 					INSERT INTO sync_conflicts
 					    (id, merchant_id, channel_code, product_id, internal_sku, external_sku, product_name,
-					     conflict_type, field_name, sentrix_value, source_value, status)
+					     conflict_type, field_name, PROVIO_value, source_value, status)
 					VALUES (uuid_generate_v7(), $1, $2, $3, $4, $5, $6,
 					        'PRICE_MISMATCH', 'selling_price', $7, $8, 'OPEN')`,
 					sellerID, sourceChannel, productID, mSKU, extSKU, mName, svJSON, srcJSON)
@@ -365,11 +365,11 @@ func (s *SyncHubStore) RecordOutboundProductSuccess(
 			).Scan(&mapID); err == nil {
 				_, _ = tx.Exec(ctx, `
 					INSERT INTO channel_inventory_snapshots
-					    (id, merchant_id, mapping_id, channel_reported_qty, sentrix_pushed_qty, sync_status, captured_at)
+					    (id, merchant_id, mapping_id, channel_reported_qty, PROVIO_pushed_qty, sync_status, captured_at)
 					VALUES (uuid_generate_v7(), $1, $2, $3, $3, 'SYNCED', now())
 					ON CONFLICT (mapping_id) DO UPDATE SET
 					    channel_reported_qty = EXCLUDED.channel_reported_qty,
-					    sentrix_pushed_qty   = EXCLUDED.sentrix_pushed_qty,
+					    PROVIO_pushed_qty   = EXCLUDED.PROVIO_pushed_qty,
 					    sync_status          = 'SYNCED',
 					    captured_at          = now()`,
 					sellerID, mapID, max(0, v.AvailableStock))
@@ -499,7 +499,7 @@ func (s *SyncHubStore) validateInventoryStore(ctx context.Context, in synchub.St
 			missing = append(missing, ch)
 		}
 	}
-	// SENTRIX_TO_ALL_CHANNELS only needs one of its channels connected.
+	// PROVIO_TO_ALL_CHANNELS only needs one of its channels connected.
 	if len(route.OutboundChannels) > 1 && route.InboundChannel == "" && len(missing) < len(route.OutboundChannels) {
 		return nil
 	}
@@ -522,7 +522,7 @@ func (s *SyncHubStore) RecordInventoryPushSuccess(
 	_, _ = s.pool.Exec(ctx, `
 		UPDATE channel_inventory_snapshots cis
 		SET channel_reported_qty = $4,
-		    sentrix_pushed_qty   = $4,
+		    PROVIO_pushed_qty   = $4,
 		    sync_status          = 'SYNCED',
 		    version              = cis.version + 1,
 		    captured_at          = now()
@@ -544,4 +544,3 @@ func (s *SyncHubStore) RecordInventoryPushSuccess(
 	_ = warehouseCode
 	return nil
 }
-

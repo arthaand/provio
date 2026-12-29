@@ -5,7 +5,7 @@ import (
 	"strings"
 	"unicode"
 
-	"sentrix/api/internal/insight"
+	"PROVIO/api/internal/insight"
 )
 
 // The Product Profitability section shows the page of the same name

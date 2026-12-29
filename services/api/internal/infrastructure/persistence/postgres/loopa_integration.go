@@ -12,13 +12,13 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"sentrix/api/internal/application/channelintegration"
-	"sentrix/api/internal/domain/skuformat"
-	"sentrix/api/internal/ports/providers"
+	"PROVIO/api/internal/application/channelintegration"
+	"PROVIO/api/internal/domain/skuformat"
+	"PROVIO/api/internal/ports/providers"
 )
 
 func loopaPartnerKeyAAD(sellerID string, version int) []byte {
-	return []byte(fmt.Sprintf("sentrix-loopa-partner-key|%s|%d", sellerID, version))
+	return []byte(fmt.Sprintf("PROVIO-loopa-partner-key|%s|%d", sellerID, version))
 }
 
 // ListGlobalChannelOwners returns external_store_id (lower-cased) -> owning merchant_id
@@ -573,7 +573,7 @@ func (s *ShopeeIntegrationStore) UpsertSyncedLoopaCatalog(
 				    subcategory_id = COALESCE(EXCLUDED.subcategory_id, products.subcategory_id),
 				    category_code  = COALESCE(EXCLUDED.category_code, products.category_code),
 				    image_url      = COALESCE(EXCLUDED.image_url, products.image_url),
-				    -- A product archived (deleted) in SENTRIX stays archived: the channel
+				    -- A product archived (deleted) in PROVIO stays archived: the channel
 				    -- catalog never brings it back.
 				    status         = CASE WHEN products.status = 'ARCHIVED' THEN products.status ELSE 'ACTIVE' END,
 				    updated_at     = now()
@@ -705,7 +705,7 @@ func (s *ShopeeIntegrationStore) UpsertSyncedLoopaCatalog(
 				}
 				if _, err := tx.Exec(ctx, `
 					INSERT INTO channel_inventory_snapshots
-					    (id, merchant_id, mapping_id, channel_reported_qty, sentrix_pushed_qty, sync_status, captured_at)
+					    (id, merchant_id, mapping_id, channel_reported_qty, PROVIO_pushed_qty, sync_status, captured_at)
 					VALUES ($1, $2, $3, $4, $4, 'SYNCED', now())
 					ON CONFLICT (mapping_id) DO UPDATE SET
 					    channel_reported_qty = EXCLUDED.channel_reported_qty,
@@ -716,8 +716,8 @@ func (s *ShopeeIntegrationStore) UpsertSyncedLoopaCatalog(
 					return fmt.Errorf("upsert loopa channel_inventory_snapshot: %w", err)
 				}
 
-				// SENTRIX is the stock authority (audit F-03). Loopa stock only
-				// opens a balance for a variant SENTRIX has never stocked; after
+				// PROVIO is the stock authority (audit F-03). Loopa stock only
+				// opens a balance for a variant PROVIO has never stocked; after
 				// that a difference becomes an INVENTORY_MISMATCH conflict for
 				// Stock Reconciliation and the balance is never overwritten.
 				// Loopa reservations are not copied: their units stay in on_hand.
@@ -744,7 +744,7 @@ func (s *ShopeeIntegrationStore) UpsertSyncedLoopaCatalog(
 					if err := openChannelBalance(ctx, tx, sellerID, whID, variantID, targetOnHand,
 						"LOOPA_SYNC", extVarID,
 						fmt.Sprintf("loopa-init|%s|%s|1", channelAccountID, variantID),
-						"Initial stock import from Loopa catalog-service via sentrix-providers"); err != nil {
+						"Initial stock import from Loopa catalog-service via PROVIO-providers"); err != nil {
 						return fmt.Errorf("open loopa balance %s: %w", varSKU, err)
 					}
 				} else if balErr != nil {

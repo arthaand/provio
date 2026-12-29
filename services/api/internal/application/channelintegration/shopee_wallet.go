@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"sentrix/api/internal/infrastructure/providers/shopee"
+	"PROVIO/api/internal/infrastructure/providers/shopee"
 )
 
 // WalletMovement is one movement of a shop's seller balance, ready to store.

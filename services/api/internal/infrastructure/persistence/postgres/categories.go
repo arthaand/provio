@@ -7,8 +7,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"sentrix/api/internal/domain/skuformat"
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/domain/skuformat"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 type queryable interface {
@@ -194,7 +194,7 @@ func (s *StockStore) ReclassifyAndRegenerateSKUs(ctx context.Context, merchantID
 			           WHERE pv.product_id = p.id AND pv.merchant_id = p.merchant_id
 			           ORDER BY cpm.created_at ASC
 			           LIMIT 1
-			       ), 'SENTRIX:' || p.id::text)
+			       ), 'PROVIO:' || p.id::text)
 			FROM products p
 			WHERE p.merchant_id = $1
 			ORDER BY p.created_at ASC, p.id ASC`, merchantID)
@@ -223,15 +223,15 @@ func (s *StockStore) ReclassifyAndRegenerateSKUs(ctx context.Context, merchantID
 
 		// Temporary unique step if any new SKU collides with another row's pre-update SKU
 		type prodUpdate struct {
-			id            string
-			newSKU        string
-			catName       string
-			subName       string
-			catID         *string
-			subID         *string
-			catCode       string
-			skuChanged    bool
-			catChanged    bool
+			id         string
+			newSKU     string
+			catName    string
+			subName    string
+			catID      *string
+			subID      *string
+			catCode    string
+			skuChanged bool
+			catChanged bool
 		}
 		updates := make([]prodUpdate, 0, len(prods))
 

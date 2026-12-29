@@ -4,7 +4,7 @@ import (
 	"log/slog"
 	"net/http"
 
-	"sentrix/api/internal/pushnotify"
+	"PROVIO/api/internal/pushnotify"
 )
 
 // Web Push subscriptions of the signed-in member's browsers (Settings › Suara Profit).

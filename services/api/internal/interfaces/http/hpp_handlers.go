@@ -6,10 +6,10 @@ import (
 	"strconv"
 	"strings"
 
-	"sentrix/api/internal/application/hpp"
-	"sentrix/api/internal/domain/costing"
-	dom "sentrix/api/internal/domain/identity"
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/application/hpp"
+	"PROVIO/api/internal/domain/costing"
+	dom "PROVIO/api/internal/domain/identity"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 // hppHandlers serves HPP management of PROViO Procure, scoped to the active Seller Store.

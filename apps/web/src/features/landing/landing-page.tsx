@@ -58,7 +58,7 @@ const SECURITY: { icon: LucideIcon; title: string; body: string }[] = [
   { icon: UserCheck, title: "Kontrol akses berbasis peran", body: "Setiap pengguna hanya melihat dan mengubah modul sesuai perannya." },
   { icon: FileLock2, title: "Audit log", body: "Setiap perubahan penting tercatat lengkap dengan pelaku dan waktunya." },
   { icon: ShieldCheck, title: "Dual control", body: "Purchase Order wajib disetujui oleh pengguna selain pembuatnya." },
-  { icon: Lock, title: "Kredensial terenkripsi", body: "Token marketplace disimpan dengan enkripsi AES-256-GCM." },
+  { icon: Lock, title: "Kredensial terenkripsi", body: "Token marketplace disimpan dengan keamanan enkripsi." },
   { icon: KeyRound, title: "Masuk dengan Google", body: "Single sign-on dengan akun Google organisasi Anda." },
 ];
 
@@ -68,6 +68,8 @@ const NAV = [
   { href: "#alur", label: "Alur Kerja" },
   { href: "#integrasi", label: "Integrasi" },
   { href: "#keamanan", label: "Keamanan" },
+  { href: "/pricing", label: "Harga" },
+  { href: "/affiliate/login", label: "Affiliate Program" },
 ];
 
 const glassCard =
@@ -214,6 +216,8 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
         { href: "#alur", label: "Workflow" },
         { href: "#integrasi", label: "Integrations" },
         { href: "#keamanan", label: "Security" },
+        { href: "/pricing", label: "Pricing" },
+        { href: "/affiliate/login", label: "Affiliate Program" },
       ]
     : NAV;
 
@@ -248,7 +252,7 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
         { icon: UserCheck, title: "Role-based access control", body: "Each user only views and modifies modules permitted by their role." },
         { icon: FileLock2, title: "Audit log", body: "Every critical change is logged with actor identity and timestamp." },
         { icon: ShieldCheck, title: "Dual control", body: "Purchase Orders must be approved by someone other than the creator." },
-        { icon: Lock, title: "Encrypted credentials", body: "Marketplace tokens are stored with AES-256-GCM encryption." },
+        { icon: Lock, title: "Encrypted credentials", body: "Marketplace tokens are stored with encryption security." },
         { icon: KeyRound, title: "Sign in with Google", body: "Single sign-on using your organization's Google account." },
       ]
     : SECURITY;
@@ -262,12 +266,18 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
             <ProvioAppIcon className="h-7 w-7 drop-shadow-none" priority />
             <ProvioWordmark className="w-[92px]" />
           </Link>
-          <div className="hidden items-center gap-7 text-[14px] font-medium text-black/60 md:flex">
-            {navItems.map((n) => (
-              <a key={n.href} href={n.href} className="transition hover:text-[#1D1D1F]">
-                {n.label}
-              </a>
-            ))}
+          <div className="hidden items-center gap-5 text-[13.5px] font-medium text-black/60 lg:flex">
+            {navItems.map((n) =>
+              n.href.startsWith("/") ? (
+                <Link key={n.href} href={n.href} className="whitespace-nowrap transition hover:text-[#007AFF]">
+                  {n.label}
+                </Link>
+              ) : (
+                <a key={n.href} href={n.href} className="whitespace-nowrap transition hover:text-[#1D1D1F]">
+                  {n.label}
+                </a>
+              ),
+            )}
           </div>
           <div className="flex items-center gap-2">
             <LanguageSwitcher />
@@ -338,6 +348,72 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
           </div>
           <div className="mx-auto w-full max-w-[560px] pb-6">
             <ProductWindow />
+          </div>
+        </section>
+
+        {/* Mobile Dashboard Preview Showcase */}
+        <section className="px-4 py-10 sm:px-6 sm:py-16">
+          <div className={cn(glassCard, "mx-auto grid max-w-6xl items-center gap-10 overflow-hidden p-6 sm:p-10 lg:grid-cols-[1.1fr_0.9fr] lg:gap-14")}>
+            <div>
+              <p className="inline-flex items-center gap-2 rounded-full border border-[#007AFF]/20 bg-[#EBF4FF] px-3 py-1 text-[11px] font-semibold tracking-[0.12em] text-[#007AFF] uppercase">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                {t("Mobile View · Real-Time Profit", "Mobile View · Real-Time Profit")}
+              </p>
+              <h2 className="mt-4 text-[28px] leading-[1.12] font-bold tracking-[-0.03em] text-[#1D1D1F] sm:text-[36px]">
+                {t(
+                  "Pantau profit bisnis real-time langsung dari HP Anda",
+                  "Monitor real-time business profit straight from your phone",
+                )}
+              </h2>
+              <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-[#6E6E73]">
+                {t(
+                  "Semua metrik utama — Omzet Bersih, Laba Bersih, Pesanan, Biaya Iklan + PPN 11%, grafik tren harian, sampai transaksi profit produk — dirancang nyaman dan cepat di layar ponsel.",
+                  "All key metrics — Net Revenue, Net Profit, Orders, Ad Spend + 11% VAT, daily trend chart, and live product profit transactions — designed crisp and fast for mobile screens.",
+                )}
+              </p>
+              <ul className="mt-6 grid grid-cols-1 gap-2.5 text-[14px] text-[#3A3A3C] sm:grid-cols-2">
+                {[
+                  t("Omzet & Laba Bersih real-time", "Real-time Revenue & Net Profit"),
+                  t("Biaya iklan + PPN 11% otomatis", "Ad spend + 11% VAT automatically"),
+                  t("Grafik tren harian interaktif", "Interactive daily trend chart"),
+                  t("Switch toko & periode 1 tap", "1-tap store & period switcher"),
+                ].map((item) => (
+                  <li key={item} className="flex items-center gap-2">
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-[11px] font-bold text-emerald-700">
+                      ✓
+                    </span>
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-7 flex flex-wrap gap-3">
+                <PrimaryLink href={primary.href}>
+                  {primary.label}
+                  <ArrowRight className="h-4 w-4" />
+                </PrimaryLink>
+                <SecondaryLink href="/pricing">
+                  {t("Lihat Harga", "View Pricing")}
+                </SecondaryLink>
+              </div>
+            </div>
+
+            <div className="flex justify-center">
+              <div className="relative w-full max-w-[290px] rounded-[40px] border-[7px] border-[#0F172A] bg-[#0F172A] p-1 shadow-[0_24px_60px_-15px_rgba(15,23,42,0.42)]">
+                {/* Notch pill */}
+                <div
+                  aria-hidden="true"
+                  className="mx-auto mb-1 h-4 w-24 rounded-b-xl bg-[#0F172A]"
+                />
+                <div className="overflow-hidden rounded-[30px] bg-white">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/affiliate/promo-dashboard-mobile.png"
+                    alt="PROViO Dashboard Mobile View — Real-Time Profit"
+                    className="block h-auto w-full"
+                  />
+                </div>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -632,12 +708,24 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
               </span>
             </a>
           </div>
-          <div className="flex items-center gap-5">
-            {navItems.map((n) => (
-              <a key={n.href} href={n.href} className="hover:text-[#1D1D1F]">
-                {n.label}
-              </a>
-            ))}
+          <div className="flex flex-wrap items-center justify-center gap-5">
+            {navItems.map((n) =>
+              n.href.startsWith("/") ? (
+                <Link key={n.href} href={n.href} className="whitespace-nowrap hover:text-[#007AFF]">
+                  {n.label}
+                </Link>
+              ) : (
+                <a key={n.href} href={n.href} className="whitespace-nowrap hover:text-[#1D1D1F]">
+                  {n.label}
+                </a>
+              ),
+            )}
+            <Link href="/privacy" className="whitespace-nowrap hover:text-[#007AFF]">
+              {t("Kebijakan Privasi", "Privacy Policy")}
+            </Link>
+            <Link href="/terms" className="whitespace-nowrap hover:text-[#007AFF]">
+              {t("Syarat & Ketentuan", "Terms of Service")}
+            </Link>
             <Link href="/login" className="font-semibold text-[#007AFF] hover:underline">
               {t("Masuk", "Sign In")}
             </Link>

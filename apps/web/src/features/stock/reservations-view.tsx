@@ -355,7 +355,7 @@ export function ReservationsView() {
             (!f.status || f.status === "ALL" || r.status === f.status) &&
             (!f.source || f.source === "ALL" || r.source === f.source)
           }
-          exportFilename="sentrix-reservations.csv"
+          exportFilename="PROVIO-reservations.csv"
         />
       )}
 

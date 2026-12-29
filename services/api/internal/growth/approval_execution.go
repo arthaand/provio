@@ -11,7 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"sentrix/api/internal/domain/settlement"
+	"PROVIO/api/internal/domain/settlement"
 )
 
 // ============================================================================
@@ -113,7 +113,7 @@ func (m *Module) loadApprovalHistory(ctx context.Context, merchantID, approvalID
 }
 
 // checkLiveDrift compares the snapshot digest captured when the recommendation was
-// created against live Sentrix inventory & Procure HPP (Section 9 & 11).
+// created against live PROVIO inventory & Procure HPP (Section 9 & 11).
 func (m *Module) checkLiveDrift(ctx context.Context, merchantID, recID string) (drifted bool, reason string, liveSummary map[string]any) {
 	policy, _ := m.GetPolicy(ctx, merchantID)
 	var (
@@ -175,7 +175,7 @@ func (m *Module) checkLiveDrift(ctx context.Context, merchantID, recID string) (
 
 	isScaleUp := recType == RecIncreaseBudget || recType == RecHighMarginPrioritization || recType == RecInventoryClearance
 	if isScaleUp && prodID != "" && liveAvail <= 0 && policy.BlockOnZeroAvailableStock {
-		return true, "Available Stock di PROViO Sentrix saat ini 0 pcs — peningkatan budget diblokir.", liveSummary
+		return true, "Available Stock di PROViO PROVIO saat ini 0 pcs — peningkatan budget diblokir.", liveSummary
 	}
 
 	snapStock := snap["available_stock"]
@@ -196,7 +196,7 @@ func (m *Module) checkLiveDrift(ctx context.Context, merchantID, recID string) (
 	return false, "", liveSummary
 }
 
-// RevalidateApproval refreshes expiration & verifies live Insight, Procure, and Sentrix state.
+// RevalidateApproval refreshes expiration & verifies live Insight, Procure, and PROVIO state.
 func (m *Module) RevalidateApproval(ctx context.Context, merchantID, approvalID, actorID, actorEmail string) (ApprovalItem, error) {
 	item, err := m.GetApproval(ctx, merchantID, approvalID)
 	if err != nil {
@@ -350,7 +350,7 @@ func (m *Module) DecideApproval(ctx context.Context, merchantID, approvalID, dec
 			"APPROVAL_"+histAction, "ads_approval_request", approvalID,
 			map[string]any{"status": item.Status},
 			map[string]any{"status": toApprovalStatus, "note": note, "recommendation_code": item.Recommendation.RecommendationCode},
-			[]string{SourceInsight, SourceProcure, SourceSentrix})
+			[]string{SourceInsight, SourceProcure, SourcePROVIO})
 	})
 	if err != nil {
 		return ApprovalItem{}, nil, err
@@ -473,7 +473,7 @@ func (m *Module) ExecuteApprovedRequest(ctx context.Context, merchantID, approva
 			rec.ExternalCampaignID, nonEmptyShop(shopName), liveVerified, adType, curCampStatus, formatIDR(curCampBudget)),
 		map[string]any{"live_verified": liveVerified, "ad_type": adType, "live_status": curCampStatus, "live_budget": curCampBudget})
 
-	// Step 5, 6, 7 & 8: Live Revalidation of Insight, Procure, Sentrix & Expiration
+	// Step 5, 6, 7 & 8: Live Revalidation of Insight, Procure, PROVIO & Expiration
 	drifted, driftReason, liveSummary := m.checkLiveDrift(ctx, merchantID, rec.ID)
 	addStep(5, "REVALIDATE_PROVIO_INSIGHT", "OK",
 		fmt.Sprintf("Snapshot analitik PROViO Insight (%s) tervalidasi pada periode %s.", rec.InsightSnapshotID, rec.AnalysisPeriod), nil)
@@ -492,14 +492,14 @@ func (m *Module) ExecuteApprovedRequest(ctx context.Context, merchantID, approva
 
 	if rec.SentricUsed {
 		st := "OK"
-		det := fmt.Sprintf("Ketersediaan stok PROViO Sentrix tervalidasi (Live Available Stock: %.0f pcs).", toFloat(liveSummary["live_available_stock"]))
+		det := fmt.Sprintf("Ketersediaan stok PROViO PROVIO tervalidasi (Live Available Stock: %.0f pcs).", toFloat(liveSummary["live_available_stock"]))
 		if drifted && strings.Contains(driftReason, "Stock") {
 			st = "BLOCKED"
 			det = driftReason
 		}
-		addStep(7, "REVALIDATE_PROVIO_SENTRIX", st, det, liveSummary)
+		addStep(7, "REVALIDATE_PROVIO_PROVIO", st, det, liveSummary)
 	} else {
-		addStep(7, "REVALIDATE_PROVIO_SENTRIX", "SKIPPED", "Kampanye belum memerlukan validasi saldo gudang.", nil)
+		addStep(7, "REVALIDATE_PROVIO_PROVIO", "SKIPPED", "Kampanye belum memerlukan validasi saldo gudang.", nil)
 	}
 
 	if policy.RevalidateBeforeExecution && drifted {
@@ -798,7 +798,7 @@ func (m *Module) ExecuteApprovedRequest(ctx context.Context, merchantID, approva
 			"EXECUTION_"+finalJobStatus, "ads_execution_job", jobID,
 			map[string]any{"daily_budget": rec.CurrentDailyBudget, "campaign_status": rec.CampaignStatus},
 			map[string]any{"daily_budget": appliedDailyBudget, "campaign_status": appliedCampStatus, "job_status": finalJobStatus, "operation": opCode, "failure_reason": failureReason},
-			[]string{SourceInsight, SourceProcure, SourceSentrix, SourceShopeeAds})
+			[]string{SourceInsight, SourceProcure, SourcePROVIO, SourceShopeeAds})
 	})
 	if err != nil {
 		return ExecutionJobItem{}, err
@@ -1325,7 +1325,7 @@ func (m *Module) GetPolicy(ctx context.Context, merchantID string) (AutomationPo
 
 func (m *Module) SavePolicy(ctx context.Context, merchantID, actorID string, in AutomationPolicy) (AutomationPolicy, error) {
 	_ = m.ensureDefaults(ctx, merchantID)
-	// Incoming Stock is ALWAYS excluded from Available Stock per core PROViO Sentrix invariant
+	// Incoming Stock is ALWAYS excluded from Available Stock per core PROViO PROVIO invariant
 	in.ExcludeIncomingFromAvailable = true
 	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `

@@ -1,14 +1,14 @@
 package main
 
-// sentrixctl import-provio-insight copies one PROViO user's analytics data from the
-// PROViO database into the SENTRIX "insight" schema of one merchant:
+// PROVIOctl import-provio-insight copies one PROViO user's analytics data from the
+// PROViO database into the PROVIO "insight" schema of one merchant:
 //
 //	PROViO shopee.orders_detail   -> insight.orders_detail
 //	PROViO public.costs           -> insight.costs (lookups matched by name/code)
 //
-//	sentrixctl import-provio-insight -list
+//	PROVIOctl import-provio-insight -list
 //	    lists PROViO users that have analytics data
-//	sentrixctl import-provio-insight -provio-user ID -merchant UUID [-dry-run]
+//	PROVIOctl import-provio-insight -provio-user ID -merchant UUID [-dry-run]
 //	    replaces the merchant's PROViO Insight data with the user's data
 //
 // The PROViO connection string is read from PROVIO_DATABASE_URL.
@@ -26,7 +26,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"sentrix/api/internal/insight"
+	"PROVIO/api/internal/insight"
 )
 
 var provioOrderColumns = []string{
@@ -46,7 +46,7 @@ func importProvioInsight(args []string) error {
 	fs := flag.NewFlagSet("import-provio-insight", flag.ExitOnError)
 	list := fs.Bool("list", false, "list PROViO users with analytics data")
 	provioUser := fs.Int64("provio-user", 0, "PROViO user ID to import")
-	merchantID := fs.String("merchant", "", "SENTRIX merchant ID that receives the data")
+	merchantID := fs.String("merchant", "", "PROVIO merchant ID that receives the data")
 	dryRun := fs.Bool("dry-run", false, "count the rows without writing")
 	_ = fs.Parse(args)
 
@@ -71,13 +71,13 @@ func importProvioInsight(args []string) error {
 		return errors.New("-provio-user and a valid -merchant UUID are required (or use -list)")
 	}
 
-	sentrixDSN := os.Getenv("SENTRIX_DATABASE_URL")
-	if sentrixDSN == "" {
-		return errors.New("SENTRIX_DATABASE_URL is required")
+	PROVIODSN := os.Getenv("PROVIO_DATABASE_URL")
+	if PROVIODSN == "" {
+		return errors.New("PROVIO_DATABASE_URL is required")
 	}
-	dst, err := pgxpool.New(ctx, sentrixDSN)
+	dst, err := pgxpool.New(ctx, PROVIODSN)
 	if err != nil {
-		return fmt.Errorf("connect SENTRIX: %w", err)
+		return fmt.Errorf("connect PROVIO: %w", err)
 	}
 	defer dst.Close()
 	if err := insight.EnsureSchema(ctx, dst); err != nil {

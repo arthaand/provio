@@ -11,7 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"sentrix/api/internal/domain/settlement"
+	"PROVIO/api/internal/domain/settlement"
 )
 
 type generatedCandidate struct {
@@ -80,7 +80,7 @@ func evaluateCampaignContext(u UnifiedIntelligenceContext, rule AutomationRule, 
 	isOngoing := strings.EqualFold(u.CampaignStatus, "ongoing")
 	hasSpend := u.Insight.AdSpend > 0
 	hasHPP := u.Procure.Meta.Available && u.Procure.FinalHPP > 0 && u.Insight.SellingPrice > 0
-	hasStock := u.Sentrix.Meta.Available
+	hasStock := u.PROVIO.Meta.Available
 
 	curBudget := u.CurrentDailyBudget
 	if curBudget <= 0 {
@@ -114,14 +114,14 @@ func evaluateCampaignContext(u UnifiedIntelligenceContext, rule AutomationRule, 
 	// -------------------------------------------------------------------------
 	// 1. PAUSE CAMPAIGN — Out of Stock or Severe Advertising Loss (Section 6C)
 	// -------------------------------------------------------------------------
-	if isOngoing && hasStock && u.Sentrix.AvailableStock <= 0 && policy.BlockOnZeroAvailableStock {
+	if isOngoing && hasStock && u.PROVIO.AvailableStock <= 0 && policy.BlockOnZeroAvailableStock {
 		savedSpend := curBudget * horizon
 		if u.Insight.AdSpend > 0 && u.Insight.ActiveDays > 0 {
 			savedSpend = (u.Insight.AdSpend / float64(u.Insight.ActiveDays)) * horizon
 		}
 		incomingNote := ""
-		if u.Sentrix.IncomingStock > 0 {
-			incomingNote = fmt.Sprintf(" Terdapat %d pcs Incoming Stock dari PO aktif, namun sesuai kebijakan Sentrix stok incoming tidak dihitung sebagai Available Stock sebelum GRN diposting.", u.Sentrix.IncomingStock)
+		if u.PROVIO.IncomingStock > 0 {
+			incomingNote = fmt.Sprintf(" Terdapat %d pcs Incoming Stock dari PO aktif, namun sesuai kebijakan PROVIO stok incoming tidak dihitung sebagai Available Stock sebelum GRN diposting.", u.PROVIO.IncomingStock)
 		}
 		return generatedCandidate{
 			Ctx:                 u,
@@ -141,13 +141,13 @@ func evaluateCampaignContext(u UnifiedIntelligenceContext, rule AutomationRule, 
 			ExpectedRevenue:     0,
 			ExpectedAdProfit:    0,
 			ExpectedProfitDelta: math.Round(settlement.AdsCost(savedSpend)),
-			BusinessProblem:     fmt.Sprintf("Kampanye '%s' masih berstatus ONGOING padahal Available Stock di gudang PROViO Sentrix adalah 0 pcs.", u.CampaignName),
-			RootCause:           fmt.Sprintf("Stok fisik terpakai/tereservasi habis (On-Hand %d pcs, Reserved %d pcs, Available 0 pcs).%s", u.Sentrix.OnHandStock, u.Sentrix.ReservedStock, incomingNote),
+			BusinessProblem:     fmt.Sprintf("Kampanye '%s' masih berstatus ONGOING padahal Available Stock di gudang PROViO PROVIO adalah 0 pcs.", u.CampaignName),
+			RootCause:           fmt.Sprintf("Stok fisik terpakai/tereservasi habis (On-Hand %d pcs, Reserved %d pcs, Available 0 pcs).%s", u.PROVIO.OnHandStock, u.PROVIO.ReservedStock, incomingNote),
 			Opportunity:         fmt.Sprintf("Menghentikan pemborosan biaya iklan sia-sia sebesar ~%s selama 14 hari ke depan sampai stok diterima gudang.", formatIDR(savedSpend)),
 			ProposedAction:      "Jeda (PAUSE) kampanye Shopee Ads segera hingga stok jual (Available Stock) kembali di atas batas aman.",
 			ExpectedImpact:      fmt.Sprintf("Penghematan langsung biaya iklan %s dan mencegah penalti pembatalan pesanan marketplace.", formatIDR(savedSpend)),
 			RiskAssessment:      "Risiko sangat rendah untuk menjeda iklan saat stok kosong; membiarkan aktif justru berisiko rugi klik tanpa konversi.",
-			InventoryImpact:     fmt.Sprintf("Available Stock 0 pcs (Reserved %d pcs, Incoming %d pcs) — tidak ada kapasitas pemenuhan.", u.Sentrix.ReservedStock, u.Sentrix.IncomingStock),
+			InventoryImpact:     fmt.Sprintf("Available Stock 0 pcs (Reserved %d pcs, Incoming %d pcs) — tidak ada kapasitas pemenuhan.", u.PROVIO.ReservedStock, u.PROVIO.IncomingStock),
 			GuardrailNotes:      "Zero Available Stock Guardrail aktif (Incoming Stock dikecualikan dari Available Stock).",
 			CurrentConfig:       curConfig,
 			ProposedConfig:      map[string]any{"campaign_id": u.ExternalCampaignID, "status": "paused", "daily_budget": 0},
@@ -259,7 +259,7 @@ func evaluateCampaignContext(u UnifiedIntelligenceContext, rule AutomationRule, 
 	// 3. STOCK-AWARE BUDGET OPTIMIZATION — High ROAS but Tight Stock (Section 6G)
 	// -------------------------------------------------------------------------
 	if isOngoing && hasSpend && hasStock && curBudget > shopeeMinAPIDailyBudgetIDR && u.Insight.ROAS >= rule.MinROAS &&
-		(u.Sentrix.AvailableStock > 0 && (u.Sentrix.AvailableStock < rule.MinAvailableStock || (u.Sentrix.DailySalesVelocity > 0 && u.Sentrix.StockCoverageDays < 10))) {
+		(u.PROVIO.AvailableStock > 0 && (u.PROVIO.AvailableStock < rule.MinAvailableStock || (u.PROVIO.DailySalesVelocity > 0 && u.PROVIO.StockCoverageDays < 10))) {
 		safeBudget := roundBudget5k(curBudget * 0.75)
 		if safeBudget >= curBudget {
 			safeBudget = math.Max(shopeeMinAPIDailyBudgetIDR, roundBudget5k(curBudget-10000))
@@ -284,8 +284,8 @@ func evaluateCampaignContext(u UnifiedIntelligenceContext, rule AutomationRule, 
 			ExpectedRevenue:     math.Round(safeBudget * horizon * u.Insight.ROAS),
 			ExpectedAdProfit:    math.Round(estimateProfit(u, safeBudget*horizon, safeBudget*horizon*u.Insight.ROAS)),
 			ExpectedProfitDelta: math.Round(math.Max(20000, saved*0.65)),
-			BusinessProblem:     fmt.Sprintf("ROAS kampanye tinggi (%.2fx), namun Available Stock tinggal %d pcs (coverage %.1f hari) di bawah batas aman (%d pcs).", u.Insight.ROAS, u.Sentrix.AvailableStock, u.Sentrix.StockCoverageDays, rule.MinAvailableStock),
-			RootCause:           fmt.Sprintf("Kecepatan jual %.2f pcs/hari menghabiskan stok lebih cepat daripada jadwal restock (Reserved %d pcs, Incoming %d pcs belum siap jual).", u.Sentrix.DailySalesVelocity, u.Sentrix.ReservedStock, u.Sentrix.IncomingStock),
+			BusinessProblem:     fmt.Sprintf("ROAS kampanye tinggi (%.2fx), namun Available Stock tinggal %d pcs (coverage %.1f hari) di bawah batas aman (%d pcs).", u.Insight.ROAS, u.PROVIO.AvailableStock, u.PROVIO.StockCoverageDays, rule.MinAvailableStock),
+			RootCause:           fmt.Sprintf("Kecepatan jual %.2f pcs/hari menghabiskan stok lebih cepat daripada jadwal restock (Reserved %d pcs, Incoming %d pcs belum siap jual).", u.PROVIO.DailySalesVelocity, u.PROVIO.ReservedStock, u.PROVIO.IncomingStock),
 			Opportunity:         "Menahan laju spend iklan agar stok tidak kehabisan mendadak (stockout) sekaligus menjaga margin tanpa perang CPC.",
 			ProposedAction:      fmt.Sprintf("Tahan ekspansi budget dan batasi daily budget dari %s menjadi %s (%.1f%%) serta percepat PO restock di PROViO Procure.", formatIDR(curBudget), formatIDR(safeBudget), deltaPct),
 			ExpectedImpact:      fmt.Sprintf("Memperpanjang ketahanan stok hingga barang PO masuk dan menghemat biaya klik berlebih ~%s.", formatIDR(saved)),
@@ -305,8 +305,8 @@ func evaluateCampaignContext(u UnifiedIntelligenceContext, rule AutomationRule, 
 		u.Insight.ContributionMarginPct >= math.Max(28.0, rule.MinProfitMarginPct+12.0) &&
 		u.Insight.ROAS >= rule.TargetROAS &&
 		u.Insight.ActualAdProfit > 0 &&
-		u.Sentrix.AvailableStock >= rule.MinAvailableStock*2 &&
-		u.Sentrix.StockCoverageDays >= 18 {
+		u.PROVIO.AvailableStock >= rule.MinAvailableStock*2 &&
+		u.PROVIO.StockCoverageDays >= 18 {
 		incPct := math.Min(rule.MaxBudgetIncreasePct, 20.0)
 		newBudget := math.Min(rule.MaxDailyBudget, roundBudget5k(curBudget*(1.0+incPct/100.0)))
 		if newBudget <= curBudget {
@@ -345,11 +345,11 @@ func evaluateCampaignContext(u UnifiedIntelligenceContext, rule AutomationRule, 
 			ExpectedAdProfit:    math.Round(newProf),
 			ExpectedProfitDelta: math.Round(math.Max(25000, newProf-curProf)),
 			BusinessProblem:     fmt.Sprintf("SKU bermargin kontribusi sangat tinggi (%.1f%%) dengan ROAS %.2fx masih dibatasi budget harian %s.", u.Insight.ContributionMarginPct, u.Insight.ROAS, formatIDR(curBudget)),
-			RootCause:           fmt.Sprintf("HPP final kompetitif (%s vs harga jual %s, Break-even ROAS hanya %.2fx) dan stok gudang sangat siap (%d pcs).", formatIDR(u.Procure.FinalHPP), formatIDR(u.Insight.SellingPrice), u.Insight.BreakevenROAS, u.Sentrix.AvailableStock),
+			RootCause:           fmt.Sprintf("HPP final kompetitif (%s vs harga jual %s, Break-even ROAS hanya %.2fx) dan stok gudang sangat siap (%d pcs).", formatIDR(u.Procure.FinalHPP), formatIDR(u.Insight.SellingPrice), u.Insight.BreakevenROAS, u.PROVIO.AvailableStock),
 			Opportunity:         fmt.Sprintf("Mengamankan tambahan net advertising profit +%s dalam 14 hari dengan risiko stok nol.", formatIDR(math.Max(25000, newProf-curProf))),
 			ProposedAction:      actionVerb,
 			ExpectedImpact:      fmt.Sprintf("Proyeksi omzet iklan %s dan net advertising profit %s (14 hari).", formatIDR(newRevH), formatIDR(newProf)),
-			RiskAssessment:      fmt.Sprintf("Risiko rendah: buffer ROAS %.2fx di atas break-even (%.2fx) dan stok mencukupi %.0f hari.", u.Insight.ROAS-u.Insight.BreakevenROAS, u.Insight.BreakevenROAS, u.Sentrix.StockCoverageDays),
+			RiskAssessment:      fmt.Sprintf("Risiko rendah: buffer ROAS %.2fx di atas break-even (%.2fx) dan stok mencukupi %.0f hari.", u.Insight.ROAS-u.Insight.BreakevenROAS, u.Insight.BreakevenROAS, u.PROVIO.StockCoverageDays),
 			InventoryImpact:     inventorySummaryText(u),
 			GuardrailNotes:      "High-Margin Priority Engine: Margin >= 28%, ROAS >= Target, Coverage >= 18 hari.",
 			CurrentConfig:       curConfig,
@@ -365,8 +365,8 @@ func evaluateCampaignContext(u UnifiedIntelligenceContext, rule AutomationRule, 
 		u.Insight.ActualAdProfit > 0 &&
 		u.Insight.ROAS >= math.Max(rule.MinROAS, u.Insight.BreakevenROAS*1.30) &&
 		u.Insight.ContributionMarginPct >= rule.MinProfitMarginPct &&
-		u.Sentrix.AvailableStock >= rule.MinAvailableStock &&
-		u.Sentrix.StockCoverageDays >= 14 {
+		u.PROVIO.AvailableStock >= rule.MinAvailableStock &&
+		u.PROVIO.StockCoverageDays >= 14 {
 		stepPct := math.Min(rule.MaxBudgetIncreasePct, 12.0)
 		if u.Insight.ROAS >= rule.TargetROAS*1.2 {
 			stepPct = math.Min(rule.MaxBudgetIncreasePct, 15.0)
@@ -400,7 +400,7 @@ func evaluateCampaignContext(u UnifiedIntelligenceContext, rule AutomationRule, 
 					ExpectedAdProfit:    math.Round(newProf),
 					ExpectedProfitDelta: math.Round(newProf - curProf),
 					BusinessProblem:     fmt.Sprintf("Kampanye konsisten menghasilkan profit iklan bersih (%s) dengan ROAS %.2fx (di atas Break-even %.2fx), namun ekspansi impresi tertahan plafon harian.", formatIDR(u.Insight.ActualAdProfit), u.Insight.ROAS, u.Insight.BreakevenROAS),
-					RootCause:           fmt.Sprintf("CVR %.2f%%, HPP %s, Harga Jual %s (Margin %.1f%%), dan Available Stock %d pcs siap memenuhi kenaikan pesanan.", u.Insight.ConversionRate, formatIDR(u.Procure.FinalHPP), formatIDR(u.Insight.SellingPrice), u.Insight.ContributionMarginPct, u.Sentrix.AvailableStock),
+					RootCause:           fmt.Sprintf("CVR %.2f%%, HPP %s, Harga Jual %s (Margin %.1f%%), dan Available Stock %d pcs siap memenuhi kenaikan pesanan.", u.Insight.ConversionRate, formatIDR(u.Procure.FinalHPP), formatIDR(u.Insight.SellingPrice), u.Insight.ContributionMarginPct, u.PROVIO.AvailableStock),
 					Opportunity:         fmt.Sprintf("Meningkatkan laba iklan bersih secara bertahap +%s per 14 hari tanpa melampaui kapasitas stok.", formatIDR(newProf-curProf)),
 					ProposedAction:      fmt.Sprintf("Naikkan daily budget secara bertahap sebesar +%.1f%% dari %s menjadi %s.", deltaPct, formatIDR(curBudget), formatIDR(newBudget)),
 					ExpectedImpact:      fmt.Sprintf("Estimasi tambahan omzet +%s dan tambahan net profit iklan +%s (model diminishing-returns non-linear).", formatIDR(newRevH-curRevH), formatIDR(newProf-curProf)),
@@ -473,7 +473,7 @@ func evaluateCampaignContext(u UnifiedIntelligenceContext, rule AutomationRule, 
 	// 7. INVENTORY CLEARANCE CAMPAIGN — Overstock + Mandatory Post-Promo Margin Check (Section 6D)
 	// -------------------------------------------------------------------------
 	if hasStock && hasHPP &&
-		(u.Sentrix.OverstockAlert || (u.Sentrix.AvailableStock >= 50 && u.Sentrix.DaysOfInventory > float64(rule.MaxStockCoverageDays))) {
+		(u.PROVIO.OverstockAlert || (u.PROVIO.AvailableStock >= 50 && u.PROVIO.DaysOfInventory > float64(rule.MaxStockCoverageDays))) {
 		// Mandatory check: margin after simulated 8% promo discount AND estimated 10% ad ACOS
 		promoDiscountPct := 8.0
 		estAdCostPct := 10.0
@@ -500,7 +500,7 @@ func evaluateCampaignContext(u UnifiedIntelligenceContext, rule AutomationRule, 
 			targetClearanceROAS := math.Max(u.Insight.ROAS, 100.0/estAdCostPct)
 			projRev := projSpend * targetClearanceROAS
 			projProf := projRev * (postPromoMarginPct / 100.0)
-			capitalReleased := math.Min(float64(u.Sentrix.AvailableStock)*0.25, projRev/math.Max(1, discountedPrice)) * u.Procure.FinalHPP
+			capitalReleased := math.Min(float64(u.PROVIO.AvailableStock)*0.25, projRev/math.Max(1, discountedPrice)) * u.Procure.FinalHPP
 
 			return generatedCandidate{
 				Ctx:                 u,
@@ -520,8 +520,8 @@ func evaluateCampaignContext(u UnifiedIntelligenceContext, rule AutomationRule, 
 				ExpectedRevenue:     math.Round(projRev),
 				ExpectedAdProfit:    math.Round(projProf),
 				ExpectedProfitDelta: math.Round(math.Max(20000, projProf*0.5)),
-				BusinessProblem:     fmt.Sprintf("Overstock terdeteksi di PROViO Sentrix: Available Stock %d pcs dengan Days of Inventory %.0f hari (melebihi batas %d hari).", u.Sentrix.AvailableStock, u.Sentrix.DaysOfInventory, rule.MaxStockCoverageDays),
-				RootCause:           fmt.Sprintf("Perputaran stok lambat (%.2f pcs/hari) mengikat modal kerja persediaan sebesar %s.", u.Sentrix.DailySalesVelocity, formatIDR(float64(u.Sentrix.AvailableStock)*u.Procure.FinalHPP)),
+				BusinessProblem:     fmt.Sprintf("Overstock terdeteksi di PROViO PROVIO: Available Stock %d pcs dengan Days of Inventory %.0f hari (melebihi batas %d hari).", u.PROVIO.AvailableStock, u.PROVIO.DaysOfInventory, rule.MaxStockCoverageDays),
+				RootCause:           fmt.Sprintf("Perputaran stok lambat (%.2f pcs/hari) mengikat modal kerja persediaan sebesar %s.", u.PROVIO.DailySalesVelocity, formatIDR(float64(u.PROVIO.AvailableStock)*u.Procure.FinalHPP)),
 				Opportunity:         fmt.Sprintf("Validasi margin lulus: setelah simulasi promo %.0f%% + biaya iklan %.1f%%, margin bersih masih positif +%.1f%% (%s/pcs) dan mencairkan modal stok ~%s.", promoDiscountPct, estAdCostPct, postPromoMarginPct, formatIDR(netUnitAfterPromoAndAds), formatIDR(capitalReleased)),
 				ProposedAction:      fmt.Sprintf("Aktifkan kampanye percepatan perputaran stok dengan daily budget %s (+ voucher toko maks %.0f%%).", formatIDR(newBudget), promoDiscountPct),
 				ExpectedImpact:      fmt.Sprintf("Mempercepat inventory turnover, mencairkan modal HPP ~%s, dan tetap mencetak laba bersih +%s.", formatIDR(capitalReleased), formatIDR(projProf)),
@@ -530,7 +530,7 @@ func evaluateCampaignContext(u UnifiedIntelligenceContext, rule AutomationRule, 
 				GuardrailNotes:      fmt.Sprintf("Post-Promo & Ad Cost Margin Check LULUS (%.1f%% >= %.1f%%).", postPromoMarginPct, minPostPromo),
 				CurrentConfig:       curConfig,
 				ProposedConfig:      map[string]any{"campaign_id": u.ExternalCampaignID, "status": "ongoing", "daily_budget": newBudget, "max_promo_discount_pct": promoDiscountPct, "verified_net_margin_pct": math.Round(postPromoMarginPct*100) / 100},
-				Score:               460 + float64(u.Sentrix.AvailableStock)*0.4,
+				Score:               460 + float64(u.PROVIO.AvailableStock)*0.4,
 			}, true
 		}
 	}
@@ -547,11 +547,11 @@ func estimateProfit(u UnifiedIntelligenceContext, spend, rev float64) float64 {
 }
 
 func inventorySummaryText(u UnifiedIntelligenceContext) string {
-	if !u.Sentrix.Meta.Available {
-		return "Data stok gudang PROViO Sentrix: UNAVAILABLE (listing belum terpetakan ke Master SKU)."
+	if !u.PROVIO.Meta.Available {
+		return "Data stok gudang PROViO PROVIO: UNAVAILABLE (listing belum terpetakan ke Master SKU)."
 	}
 	return fmt.Sprintf("Available: %d pcs · Reserved: %d pcs · Incoming: %d pcs · Coverage: %.1f hari (%s)",
-		u.Sentrix.AvailableStock, u.Sentrix.ReservedStock, u.Sentrix.IncomingStock, u.Sentrix.StockCoverageDays, u.Sentrix.ReorderStatus)
+		u.PROVIO.AvailableStock, u.PROVIO.ReservedStock, u.PROVIO.IncomingStock, u.PROVIO.StockCoverageDays, u.PROVIO.ReorderStatus)
 }
 
 func buildEvidenceList(c generatedCandidate) []EvidenceItem {
@@ -598,14 +598,14 @@ func buildEvidenceList(c generatedCandidate) []EvidenceItem {
 		}
 	}
 
-	// PROViO Sentrix Evidence
+	// PROViO PROVIO Evidence
 	if c.SentricUsed {
-		sm := u.Sentrix.Meta
+		sm := u.PROVIO.Meta
 		if sm.Available {
 			ev = append(ev,
-				EvidenceItem{SourceModule: SourceSentrix, MetricKey: "available_stock", MetricLabel: "Available Stock (Siap Jual)", MetricValue: fmt.Sprintf("%d pcs", u.Sentrix.AvailableStock), NumericValue: numPtr(float64(u.Sentrix.AvailableStock)), Unit: "pcs", Availability: "AVAILABLE", SourceSnapshotID: sm.SnapshotID, DataFreshness: sm.Freshness, AnalysisPeriod: sm.AnalysisPeriod, SourceUpdatedAt: sm.LastUpdated},
-				EvidenceItem{SourceModule: SourceSentrix, MetricKey: "reserved_incoming", MetricLabel: "Reserved / Incoming Stock", MetricValue: fmt.Sprintf("Reserved %d pcs · Incoming %d pcs", u.Sentrix.ReservedStock, u.Sentrix.IncomingStock), NumericValue: numPtr(float64(u.Sentrix.ReservedStock)), Unit: "pcs", Availability: "AVAILABLE", SourceSnapshotID: sm.SnapshotID, DataFreshness: sm.Freshness, AnalysisPeriod: sm.AnalysisPeriod, SourceUpdatedAt: sm.LastUpdated},
-				EvidenceItem{SourceModule: SourceSentrix, MetricKey: "days_of_inventory", MetricLabel: "Days of Inventory & Coverage", MetricValue: fmt.Sprintf("%.1f hari (%.2f pcs/hari · %s)", u.Sentrix.DaysOfInventory, u.Sentrix.DailySalesVelocity, u.Sentrix.ReorderStatus), NumericValue: numPtr(u.Sentrix.DaysOfInventory), Unit: "days", Availability: "AVAILABLE", SourceSnapshotID: sm.SnapshotID, DataFreshness: sm.Freshness, AnalysisPeriod: sm.AnalysisPeriod, SourceUpdatedAt: sm.LastUpdated},
+				EvidenceItem{SourceModule: SourcePROVIO, MetricKey: "available_stock", MetricLabel: "Available Stock (Siap Jual)", MetricValue: fmt.Sprintf("%d pcs", u.PROVIO.AvailableStock), NumericValue: numPtr(float64(u.PROVIO.AvailableStock)), Unit: "pcs", Availability: "AVAILABLE", SourceSnapshotID: sm.SnapshotID, DataFreshness: sm.Freshness, AnalysisPeriod: sm.AnalysisPeriod, SourceUpdatedAt: sm.LastUpdated},
+				EvidenceItem{SourceModule: SourcePROVIO, MetricKey: "reserved_incoming", MetricLabel: "Reserved / Incoming Stock", MetricValue: fmt.Sprintf("Reserved %d pcs · Incoming %d pcs", u.PROVIO.ReservedStock, u.PROVIO.IncomingStock), NumericValue: numPtr(float64(u.PROVIO.ReservedStock)), Unit: "pcs", Availability: "AVAILABLE", SourceSnapshotID: sm.SnapshotID, DataFreshness: sm.Freshness, AnalysisPeriod: sm.AnalysisPeriod, SourceUpdatedAt: sm.LastUpdated},
+				EvidenceItem{SourceModule: SourcePROVIO, MetricKey: "days_of_inventory", MetricLabel: "Days of Inventory & Coverage", MetricValue: fmt.Sprintf("%.1f hari (%.2f pcs/hari · %s)", u.PROVIO.DaysOfInventory, u.PROVIO.DailySalesVelocity, u.PROVIO.ReorderStatus), NumericValue: numPtr(u.PROVIO.DaysOfInventory), Unit: "days", Availability: "AVAILABLE", SourceSnapshotID: sm.SnapshotID, DataFreshness: sm.Freshness, AnalysisPeriod: sm.AnalysisPeriod, SourceUpdatedAt: sm.LastUpdated},
 			)
 		}
 	}
@@ -685,7 +685,7 @@ func (m *Module) GenerateRecommendations(ctx context.Context, merchantID, storeF
 		return m.recordGrowthAuditTx(ctx, tx, merchantID, "", actorUserID, "USER",
 			"AI_RECOMMENDATIONS_GENERATED", "recommendations_batch", periodStr,
 			nil, map[string]any{"generated_count": len(selected), "analysis_period": periodStr},
-			[]string{SourceInsight, SourceProcure, SourceSentrix, SourceShopeeAds})
+			[]string{SourceInsight, SourceProcure, SourcePROVIO, SourceShopeeAds})
 	})
 	if err != nil {
 		return nil, err

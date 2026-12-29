@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"sentrix/api/internal/domain/shared"
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/domain/shared"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 // requestIDHeader carries the correlation ID. A valid incoming UUID is kept;

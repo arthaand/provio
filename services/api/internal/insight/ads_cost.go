@@ -10,8 +10,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"sentrix/api/internal/application/channelintegration"
-	"sentrix/api/internal/insight/repository"
+	"PROVIO/api/internal/application/channelintegration"
+	"PROVIO/api/internal/insight/repository"
 )
 
 // Ad Cost: Omnichannel Marketplace Ads spend and performance pulled into the

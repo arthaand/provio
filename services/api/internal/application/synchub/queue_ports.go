@@ -137,7 +137,7 @@ func (l *ChannelRateLimiter) Wait(ctx context.Context, channelCode string, perMi
 }
 
 // ChannelExecutionPort abstracts outbound & inbound channel operations executed by the async Worker.
-// Implementations wrap Shopee Open Platform v2 and Loopa sentrix-providers (:8078).
+// Implementations wrap Shopee Open Platform v2 and Loopa PROVIO-providers (:8078).
 type OutboundProductPayload struct {
 	ProductID               string
 	MasterSKU               string
@@ -242,7 +242,7 @@ type Store interface {
 	ReleaseQuarantine(ctx context.Context, sellerID, id, actor string) (QuarantineRow, error)
 	GetJobRuntimeStatus(ctx context.Context, jobID string) (string, error)
 	LoadOutboundProductPayload(ctx context.Context, sellerID, productID, destChannelCode string, scope AccountScope, selectedFields []string) (OutboundProductPayload, string, error)
-	ApplyInboundToSentrixMaster(ctx context.Context, sellerID, sourceChannel, productID string, scope AccountScope, selectedFields []string, conflictRule string) (beforeSnap, afterSnap map[string]any, conflictCreated bool, err error)
+	ApplyInboundToPROVIOMaster(ctx context.Context, sellerID, sourceChannel, productID string, scope AccountScope, selectedFields []string, conflictRule string) (beforeSnap, afterSnap map[string]any, conflictCreated bool, err error)
 	RecordOutboundProductSuccess(ctx context.Context, sellerID, channelAccountID, channelCode string, payload OutboundProductPayload, res OutboundProductResult) error
 	// LoadInventoryPushTargets returns one target per connected account of the
 	// channel the variant is mapped to (narrowed by scope). Stock is seller-level,

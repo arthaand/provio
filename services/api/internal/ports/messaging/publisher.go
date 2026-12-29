@@ -4,7 +4,7 @@ package messaging
 import (
 	"context"
 
-	"sentrix/api/internal/domain/synchronization"
+	"PROVIO/api/internal/domain/synchronization"
 )
 
 // Publisher delivers an outbox event. Delivery is at-least-once: consumers must

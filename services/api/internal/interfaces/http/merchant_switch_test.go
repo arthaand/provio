@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	appidentity "sentrix/api/internal/application/identity"
-	dom "sentrix/api/internal/domain/identity"
-	"sentrix/api/internal/infrastructure/memory"
-	"sentrix/api/internal/ports/repositories"
+	appidentity "PROVIO/api/internal/application/identity"
+	dom "PROVIO/api/internal/domain/identity"
+	"PROVIO/api/internal/infrastructure/memory"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 const secondMerchant = "01970000-0000-7000-8000-0000000000ab"

@@ -1,6 +1,6 @@
 -- =============================================================================
 -- 0013_profit_analytics.up.sql
--- SENTRIX Profit Analytics, Shopee Escrow Reconciliation & Cost Management
+-- PROVIO Profit Analytics, Shopee Escrow Reconciliation & Cost Management
 --
 -- Prinsip Akurasi:
 --   1. Gross Sales = Harga jual sebelum diskon penjual.

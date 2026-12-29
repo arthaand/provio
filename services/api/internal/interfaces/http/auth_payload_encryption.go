@@ -11,7 +11,7 @@ import (
 	"strings"
 	"sync"
 
-	"sentrix/api/internal/infrastructure/crypto"
+	"PROVIO/api/internal/infrastructure/crypto"
 )
 
 // Auth payload encryption: browser encrypts login ({email, password}) and
@@ -28,31 +28,31 @@ func authPayloadCipher() *crypto.PayloadCipher {
 	authCipherOnce.Do(func() {
 		seed := ""
 		for _, candidate := range []string{
-			os.Getenv("SENTRIX_LOGIN_PAYLOAD_SEED"),
+			os.Getenv("PROVIO_LOGIN_PAYLOAD_SEED"),
 			os.Getenv("LOGIN_PAYLOAD_SEED"),
-			os.Getenv("SENTRIX_CREDENTIAL_KEYS"),
+			os.Getenv("PROVIO_CREDENTIAL_KEYS"),
 		} {
 			if s := strings.TrimSpace(candidate); s != "" {
 				seed = s
 				break
 			}
 		}
-		rawPriv := strings.TrimSpace(os.Getenv("SENTRIX_LOGIN_PAYLOAD_PRIVATE_KEY"))
+		rawPriv := strings.TrimSpace(os.Getenv("PROVIO_LOGIN_PAYLOAD_PRIVATE_KEY"))
 		if rawPriv == "" {
 			rawPriv = strings.TrimSpace(os.Getenv("LOGIN_PAYLOAD_PRIVATE_KEY"))
 		}
-		key, err := crypto.ParseOrDeriveP256Key(rawPriv, seed, "sentrix-identity-login")
+		key, err := crypto.ParseOrDeriveP256Key(rawPriv, seed, "PROVIO-identity-login")
 		if err != nil {
-			slog.Warn("invalid SENTRIX_LOGIN_PAYLOAD_PRIVATE_KEY; falling back to ephemeral P-256 key", "err", err)
+			slog.Warn("invalid PROVIO_LOGIN_PAYLOAD_PRIVATE_KEY; falling back to ephemeral P-256 key", "err", err)
 			key = nil
 		}
 		var previous []*ecdh.PrivateKey
 		for _, prevRaw := range []string{
-			os.Getenv("SENTRIX_LOGIN_PAYLOAD_PREV_PRIVATE_KEY"),
+			os.Getenv("PROVIO_LOGIN_PAYLOAD_PREV_PRIVATE_KEY"),
 			os.Getenv("LOGIN_PAYLOAD_PREV_PRIVATE_KEY"),
 		} {
 			if trimmed := strings.TrimSpace(prevRaw); trimmed != "" {
-				if pk, pErr := crypto.ParseOrDeriveP256Key(trimmed, "", "sentrix-identity-login"); pErr == nil {
+				if pk, pErr := crypto.ParseOrDeriveP256Key(trimmed, "", "PROVIO-identity-login"); pErr == nil {
 					previous = append(previous, pk)
 				}
 			}
@@ -67,7 +67,7 @@ func authPayloadCipher() *crypto.PayloadCipher {
 }
 
 func isProductionAuthEnv() bool {
-	for _, k := range []string{"SENTRIX_ENV", "APP_ENV", "GO_ENV", "ENVIRONMENT"} {
+	for _, k := range []string{"PROVIO_ENV", "APP_ENV", "GO_ENV", "ENVIRONMENT"} {
 		v := strings.ToLower(strings.TrimSpace(os.Getenv(k)))
 		if v == "production" || v == "prod" {
 			return true
@@ -77,13 +77,13 @@ func isProductionAuthEnv() bool {
 }
 
 // encryptedAuthPayloadRequired enforces mandatory ECDH P-256 + AES-256-GCM payload encryption
-// by default (SENTRIX_AUTH_REQUIRE_ENCRYPTION=true, SEC-02). Plaintext fallback is permanently
+// by default (PROVIO_AUTH_REQUIRE_ENCRYPTION=true, SEC-02). Plaintext fallback is permanently
 // forbidden in production and only permitted in isolated local tests that explicitly set "false".
 func encryptedAuthPayloadRequired(_ *http.Request) bool {
 	if isProductionAuthEnv() {
 		return true
 	}
-	v := strings.ToLower(strings.TrimSpace(os.Getenv("SENTRIX_AUTH_REQUIRE_ENCRYPTION")))
+	v := strings.ToLower(strings.TrimSpace(os.Getenv("PROVIO_AUTH_REQUIRE_ENCRYPTION")))
 	if v == "" {
 		v = strings.ToLower(strings.TrimSpace(os.Getenv("AUTH_LOGIN_REQUIRE_ENCRYPTION")))
 	}

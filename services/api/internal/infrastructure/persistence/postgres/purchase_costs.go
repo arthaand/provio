@@ -8,9 +8,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"sentrix/api/internal/application/purchasing"
-	"sentrix/api/internal/domain/costing"
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/application/purchasing"
+	"PROVIO/api/internal/domain/costing"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 // Additional costs of a purchase order (import / local shipping, customs …),

@@ -95,6 +95,7 @@ export type MerchantRow = {
   owner_email: string;
   member_count: number;
   store_count: number;
+  order_count: number;
   created_at: string;
   plan_id: string | null;
   plan_code: string | null;
@@ -245,13 +246,14 @@ export type Insight = {
   }[];
 };
 
-/** Display name of a module code (SENTRIX is shown as "Inventory"). */
+/** Display name of a module code (PROVIO and legacy SENTRIX are shown as "Inventory"). */
 export function moduleLabel(code: string): string {
+  if (code === "SENTRIX" || code === "PROVIO") return "Inventory";
   return PROVIO_MODULES.find((m) => m.code === code)?.label ?? code;
 }
 
 export const PROVIO_MODULES = [
-  { code: "SENTRIX", label: "Inventory" },
+  { code: "PROVIO", label: "Inventory" },
   { code: "COMMERCE", label: "Commerce" },
   { code: "PROCURE", label: "Procure" },
   { code: "INSIGHT", label: "Insight" },

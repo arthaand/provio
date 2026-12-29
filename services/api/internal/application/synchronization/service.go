@@ -10,13 +10,13 @@ import (
 	"strings"
 	"time"
 
-	"sentrix/api/internal/application/apperr"
-	"sentrix/api/internal/application/inventory"
-	"sentrix/api/internal/domain/allocation"
-	"sentrix/api/internal/domain/shared"
-	syncdomain "sentrix/api/internal/domain/synchronization"
-	"sentrix/api/internal/ports/providers"
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/application/apperr"
+	"PROVIO/api/internal/application/inventory"
+	"PROVIO/api/internal/domain/allocation"
+	"PROVIO/api/internal/domain/shared"
+	syncdomain "PROVIO/api/internal/domain/synchronization"
+	"PROVIO/api/internal/ports/providers"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 const (

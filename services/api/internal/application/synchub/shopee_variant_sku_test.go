@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"sentrix/api/internal/infrastructure/providers/shopee"
+	"PROVIO/api/internal/infrastructure/providers/shopee"
 )
 
 type fakeModelSKUClient struct {

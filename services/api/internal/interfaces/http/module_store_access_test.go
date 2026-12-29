@@ -7,9 +7,9 @@ import (
 	"slices"
 	"testing"
 
-	"sentrix/api/internal/application/purchasing"
-	"sentrix/api/internal/demand"
-	dom "sentrix/api/internal/domain/identity"
+	"PROVIO/api/internal/application/purchasing"
+	"PROVIO/api/internal/demand"
+	dom "PROVIO/api/internal/domain/identity"
 )
 
 func withPrincipalReq(method, target string, p dom.Principal) *http.Request {
@@ -20,9 +20,9 @@ func withPrincipalReq(method, target string, p dom.Principal) *http.Request {
 
 func TestAugmentPermissionsForModulesCoversAllFourSuites(t *testing.T) {
 	// Warehouse Staff normally lacks PermIntegrationsRead, PermSyncRead, PermMappingsRead.
-	// When explicitly granted SENTRIX, baseline read permissions for /orders, /dashboard, /sync/* must be present.
+	// When explicitly granted PROVIO, baseline read permissions for /orders, /dashboard, /sync/* must be present.
 	base := []dom.Permission{dom.PermInventoryRead, dom.PermInventoryWrite, dom.PermCatalogRead}
-	sentrixPerms := dom.AugmentPermissionsForModules(base, []string{dom.ModuleSentrix})
+	PROVIOPerms := dom.AugmentPermissionsForModules(base, []string{dom.ModulePROVIO})
 	for _, want := range []dom.Permission{
 		dom.PermIntegrationsRead,
 		dom.PermInventoryRead,
@@ -30,13 +30,13 @@ func TestAugmentPermissionsForModulesCoversAllFourSuites(t *testing.T) {
 		dom.PermSyncRead,
 		dom.PermMappingsRead,
 	} {
-		if !slices.Contains(sentrixPerms, want) {
-			t.Errorf("SENTRIX module augmentation missing %q: got %v", want, sentrixPerms)
+		if !slices.Contains(PROVIOPerms, want) {
+			t.Errorf("PROVIO module augmentation missing %q: got %v", want, PROVIOPerms)
 		}
 	}
 	// Write permissions that the role does NOT hold must never be silently added.
-	if slices.Contains(sentrixPerms, dom.PermIntegrationsWrite) || slices.Contains(sentrixPerms, dom.PermMerchantManage) {
-		t.Errorf("SENTRIX augmentation must not grant elevated write/manage permissions: got %v", sentrixPerms)
+	if slices.Contains(PROVIOPerms, dom.PermIntegrationsWrite) || slices.Contains(PROVIOPerms, dom.PermMerchantManage) {
+		t.Errorf("PROVIO augmentation must not grant elevated write/manage permissions: got %v", PROVIOPerms)
 	}
 
 	// Insight-only role receives read capabilities needed for /insight, /consolidated, /reports/channels.
@@ -62,8 +62,8 @@ func TestRequireModuleAndRequireAnyModuleEnforcement(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	})
 
-	// 1. Denied on SENTRIX, COMMERCE, INSIGHT, GROWTH, and FINANCE single-module routes
-	for _, mod := range []string{dom.ModuleSentrix, dom.ModuleCommerce, dom.ModuleInsight, dom.ModuleGrowth, dom.ModuleFinance} {
+	// 1. Denied on PROVIO, COMMERCE, INSIGHT, GROWTH, and FINANCE single-module routes
+	for _, mod := range []string{dom.ModulePROVIO, dom.ModuleCommerce, dom.ModuleInsight, dom.ModuleGrowth, dom.ModuleFinance} {
 		rec := httptest.NewRecorder()
 		RequireModule(mod)(okHandler).ServeHTTP(rec, withPrincipalReq(http.MethodGet, "/test", procureOnly))
 		if rec.Code != http.StatusForbidden {
@@ -71,7 +71,7 @@ func TestRequireModuleAndRequireAnyModuleEnforcement(t *testing.T) {
 		}
 	}
 
-	// 2. Allowed on PROCURE single-module route and shared SENTRIX+PROCURE route (/demand/replenishments)
+	// 2. Allowed on PROCURE single-module route and shared PROVIO+PROCURE route (/demand/replenishments)
 	recProc := httptest.NewRecorder()
 	RequireModule(dom.ModuleProcure)(okHandler).ServeHTTP(recProc, withPrincipalReq(http.MethodGet, "/purchase/orders", procureOnly))
 	if recProc.Code != http.StatusOK {
@@ -79,9 +79,9 @@ func TestRequireModuleAndRequireAnyModuleEnforcement(t *testing.T) {
 	}
 
 	recShared := httptest.NewRecorder()
-	RequireAnyModule(dom.ModuleSentrix, dom.ModuleProcure)(okHandler).ServeHTTP(recShared, withPrincipalReq(http.MethodGet, "/demand/replenishments", procureOnly))
+	RequireAnyModule(dom.ModulePROVIO, dom.ModuleProcure)(okHandler).ServeHTTP(recShared, withPrincipalReq(http.MethodGet, "/demand/replenishments", procureOnly))
 	if recShared.Code != http.StatusOK {
-		t.Errorf("expected 200 on shared SENTRIX|PROCURE route, got %d", recShared.Code)
+		t.Errorf("expected 200 on shared PROVIO|PROCURE route, got %d", recShared.Code)
 	}
 }
 

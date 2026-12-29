@@ -1,8 +1,8 @@
 package service
 
 import (
+	"PROVIO/api/internal/insight/repository"
 	"context"
-	"sentrix/api/internal/insight/repository"
 )
 
 type ProfitOSService struct {

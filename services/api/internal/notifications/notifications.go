@@ -12,7 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	dom "sentrix/api/internal/domain/identity"
+	dom "PROVIO/api/internal/domain/identity"
 )
 
 const (
@@ -67,8 +67,8 @@ func (m *Module) List(ctx context.Context, p dom.Principal, now time.Time) ([]It
 		perm   dom.Permission
 		run    func(context.Context, string, bool, []string, time.Time, func(Item)) error
 	}{
-		{"stock", dom.ModuleSentrix, dom.PermInventoryRead, m.stock},
-		{"channels", dom.ModuleSentrix, dom.PermIntegrationsRead, m.channels},
+		{"stock", dom.ModulePROVIO, dom.PermInventoryRead, m.stock},
+		{"channels", dom.ModulePROVIO, dom.PermIntegrationsRead, m.channels},
 		{"ads", dom.ModuleGrowth, dom.PermIntegrationsRead, m.ads},
 		{"orders", dom.ModuleCommerce, dom.PermInventoryRead, m.orders},
 		{"purchase", dom.ModuleProcure, dom.PermInventoryRead, m.purchase},

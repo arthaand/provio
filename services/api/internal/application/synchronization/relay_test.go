@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	syncdomain "sentrix/api/internal/domain/synchronization"
-	"sentrix/api/internal/ports/repositories"
+	syncdomain "PROVIO/api/internal/domain/synchronization"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 type fakeOutbox struct {

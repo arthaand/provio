@@ -3,11 +3,11 @@
 CREATE SCHEMA IF NOT EXISTS growth;
 
 ALTER TABLE identity.merchant_users
-    ALTER COLUMN allowed_modules SET DEFAULT ARRAY['SENTRIX','PROCURE','INSIGHT','GROWTH']::text[];
+    ALTER COLUMN allowed_modules SET DEFAULT ARRAY['PROVIO','PROCURE','INSIGHT','GROWTH']::text[];
 
 UPDATE identity.merchant_users
 SET allowed_modules = array_append(allowed_modules, 'GROWTH')
-WHERE allowed_modules @> ARRAY['SENTRIX','PROCURE','INSIGHT']::text[]
+WHERE allowed_modules @> ARRAY['PROVIO','PROCURE','INSIGHT']::text[]
   AND NOT ('GROWTH' = ANY(allowed_modules));
 
 CREATE TABLE IF NOT EXISTS growth.ads_accounts (
@@ -191,7 +191,7 @@ CREATE TABLE IF NOT EXISTS growth.ads_recommendation_evidence (
     source_module      varchar(30)   NOT NULL CHECK (source_module IN (
                            'PROVIO_INSIGHT',
                            'PROVIO_PROCURE',
-                           'PROVIO_SENTRIX',
+                           'PROVIO_PROVIO',
                            'SHOPEE_ADS'
                        )),
     metric_key         varchar(60)   NOT NULL,

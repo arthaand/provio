@@ -22,7 +22,7 @@ function IntelligenceBody() {
         body: { status: vars.status, note: `Status diubah ke ${vars.status}` },
       }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["sentrix-demand-report"] });
+      queryClient.invalidateQueries({ queryKey: ["PROVIO-demand-report"] });
     },
   });
 

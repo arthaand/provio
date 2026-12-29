@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"sentrix/api/internal/infrastructure/providers/shopee"
+	"PROVIO/api/internal/infrastructure/providers/shopee"
 )
 
 var promoEcon = PromoEconomics{PayoutRate: 0.66, FixedFee: 1000, OrderCost: 1600, CostShare: 0.4}
@@ -161,7 +161,7 @@ func TestRecommendPromos(t *testing.T) {
 
 func TestDeadStockPriorities(t *testing.T) {
 	days45 := 45
-	lowDead := promoItem("l", 35_000, 12_000, 10, 0, 0, 0) // stock value = 120.000
+	lowDead := promoItem("l", 35_000, 12_000, 10, 0, 0, 0)  // stock value = 120.000
 	highDead := promoItem("h", 80_000, 30_000, 50, 0, 0, 0) // stock value = 1.500.000
 	highDead.DaysUnsold = &days45
 	overstock := promoItem("o", 60_000, 20_000, 40, 2, 2, 2) // stock value = 800.000, demand90 = 6, deadUnits = 34

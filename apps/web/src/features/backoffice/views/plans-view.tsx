@@ -53,7 +53,7 @@ const empty: Form = {
   max_stores: 0,
   max_orders_monthly: 0,
   retention_months: 0,
-  modules: ["SENTRIX"],
+  modules: ["PROVIO"],
   is_active: true,
   sort_order: 0,
 };
@@ -76,21 +76,23 @@ export function PlansView() {
       p === "new"
         ? empty
         : {
-            code: p.code,
-            name: p.name,
-            description: p.description,
-            price_monthly: p.price_monthly,
-            price_yearly: p.price_yearly,
-            price_quarterly: p.price_quarterly,
-            price_semiannual: p.price_semiannual,
-            max_users: p.max_users,
-            max_stores: p.max_stores,
-            max_orders_monthly: p.max_orders_monthly,
-            retention_months: p.retention_months,
-            modules: p.modules,
-            is_active: p.is_active,
-            sort_order: p.sort_order,
-          },
+          code: p.code,
+          name: p.name,
+          description: p.description,
+          price_monthly: p.price_monthly,
+          price_yearly: p.price_yearly,
+          price_quarterly: p.price_quarterly,
+          price_semiannual: p.price_semiannual,
+          max_users: p.max_users,
+          max_stores: p.max_stores,
+          max_orders_monthly: p.max_orders_monthly,
+          retention_months: p.retention_months,
+          modules: Array.from(
+            new Set(p.modules.map((m) => (m === "SENTRIX" ? "PROVIO" : m))),
+          ),
+          is_active: p.is_active,
+          sort_order: p.sort_order,
+        },
     );
   }
 
@@ -184,9 +186,9 @@ export function PlansView() {
           <p>Toko: {limit(p.max_stores)}</p>
           <p>
             {p.price_monthly > 0 ||
-            p.price_yearly > 0 ||
-            p.price_quarterly > 0 ||
-            p.price_semiannual > 0
+              p.price_yearly > 0 ||
+              p.price_quarterly > 0 ||
+              p.price_semiannual > 0
               ? "Kuota gratis/bln"
               : "Maks. pesanan/bln"}
             : {limit(p.max_orders_monthly)}

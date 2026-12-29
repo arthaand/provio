@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"sentrix/api/internal/application/approval"
-	"sentrix/api/internal/application/purchasing"
+	"PROVIO/api/internal/application/approval"
+	"PROVIO/api/internal/application/purchasing"
 )
 
 func TestApprovalSettingsDrivePurchaseOrderWorkflow(t *testing.T) {

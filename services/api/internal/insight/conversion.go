@@ -10,7 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"sentrix/api/internal/insight/repository"
+	"PROVIO/api/internal/insight/repository"
 )
 
 // Conversion Rate Heat Map. Shopee does not share shop visitors, so conversion

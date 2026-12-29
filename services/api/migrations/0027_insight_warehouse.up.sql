@@ -1,8 +1,8 @@
 -- 0027: PROViO Insight analytics warehouse (same content as internal/insight/schema.sql,
 -- which the API also applies at startup).
 -- PROViO Insight: analytics tables moved from the PROViO database (schemas
--- "shopee" and "public") into the dedicated "insight" schema of SENTRIX.
--- Every row belongs to one SENTRIX merchant (merchant_id replaces PROViO's user_id).
+-- "shopee" and "public") into the dedicated "insight" schema of PROVIO.
+-- Every row belongs to one PROVIO merchant (merchant_id replaces PROViO's user_id).
 -- Idempotent: also applied at API startup.
 
 CREATE SCHEMA IF NOT EXISTS insight;
@@ -150,7 +150,7 @@ CREATE INDEX IF NOT EXISTS insight_fol_merchant_product_idx ON insight.fact_orde
 CREATE INDEX IF NOT EXISTS insight_fol_merchant_variant_idx ON insight.fact_order_lines (merchant_id, variation_name, created_at_wib);
 CREATE INDEX IF NOT EXISTS insight_fol_merchant_sku_idx ON insight.fact_order_lines (merchant_id, sku);
 
--- Products: one row per Sentrix variant (master SKU).
+-- Products: one row per PROVIO variant (master SKU).
 CREATE TABLE IF NOT EXISTS insight.dim_products (
     variant_id     uuid         PRIMARY KEY,
     merchant_id    uuid         NOT NULL REFERENCES public.merchants (id) ON DELETE CASCADE,
@@ -351,13 +351,13 @@ CREATE INDEX IF NOT EXISTS insight_product_cost_merchant_idx ON insight.product_
 CREATE INDEX IF NOT EXISTS insight_product_cost_parent_idx ON insight.product_cost (merchant_id, parent_sku);
 CREATE INDEX IF NOT EXISTS insight_product_cost_variation_idx ON insight.product_cost (merchant_id, variation_sku);
 
--- Product cost sources: UPLOAD (Upload Produk) overrides the batch rows (SENTRIX),
+-- Product cost sources: UPLOAD (Upload Produk) overrides the batch rows (PROVIO),
 -- which come from the variant cost price or the latest purchase order unit cost.
 ALTER TABLE insight.product_cost
     ADD COLUMN IF NOT EXISTS source     varchar(20) NOT NULL DEFAULT 'UPLOAD',
     ADD COLUMN IF NOT EXISTS variant_id uuid NULL;
-CREATE UNIQUE INDEX IF NOT EXISTS insight_product_cost_sentrix_uq
-    ON insight.product_cost (merchant_id, variant_id) WHERE source = 'SENTRIX';
+CREATE UNIQUE INDEX IF NOT EXISTS insight_product_cost_PROVIO_uq
+    ON insight.product_cost (merchant_id, variant_id) WHERE source = 'PROVIO';
 
 -- Replaced by the batch bookkeeping above.
 DROP TABLE IF EXISTS insight.sales_sync_state;

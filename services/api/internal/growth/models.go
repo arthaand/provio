@@ -13,7 +13,7 @@ import "time"
 const (
 	SourceInsight   = "PROVIO_INSIGHT"
 	SourceProcure   = "PROVIO_PROCURE"
-	SourceSentrix   = "PROVIO_SENTRIX"
+	SourcePROVIO    = "PROVIO_PROVIO"
 	SourceShopeeAds = "SHOPEE_ADS"
 )
 
@@ -79,17 +79,17 @@ type InsightCampaignIntel struct {
 	Prev7dRevenue      float64        `json:"prev_7d_revenue"`
 
 	// Product & Store Sales/Profit Analytics from PROViO Insight fact_order_lines
-	ProductGrossSales      float64 `json:"product_gross_sales"`
-	ProductNetSales        float64 `json:"product_net_sales"`
-	ProductTotalOrders     int     `json:"product_total_orders"`
-	ProductConfirmedOrders int     `json:"product_confirmed_orders"`
-	ProductCancelledOrders int     `json:"product_cancelled_orders"`
-	ProductReturnedOrders  int     `json:"product_returned_orders"`
-	ProductUnitsSold       int     `json:"product_units_sold"`
-	ProductSettledEscrow   float64 `json:"product_settled_escrow"`
-	AverageOrderValue      float64 `json:"average_order_value"`
+	ProductGrossSales       float64 `json:"product_gross_sales"`
+	ProductNetSales         float64 `json:"product_net_sales"`
+	ProductTotalOrders      int     `json:"product_total_orders"`
+	ProductConfirmedOrders  int     `json:"product_confirmed_orders"`
+	ProductCancelledOrders  int     `json:"product_cancelled_orders"`
+	ProductReturnedOrders   int     `json:"product_returned_orders"`
+	ProductUnitsSold        int     `json:"product_units_sold"`
+	ProductSettledEscrow    float64 `json:"product_settled_escrow"`
+	AverageOrderValue       float64 `json:"average_order_value"`
 	EffectivePlatformFeePct float64 `json:"effective_platform_fee_pct"`
-	SalesTrendPct          float64 `json:"sales_trend_pct"` // + means growing demand
+	SalesTrendPct           float64 `json:"sales_trend_pct"` // + means growing demand
 
 	// Derived Profit Metrics using Insight's revenue & fee structure + Procure final HPP
 	SellingPrice          float64 `json:"selling_price"`
@@ -124,64 +124,64 @@ type ProcureProductIntel struct {
 	ReceiptCount         int            `json:"receipt_count"`
 }
 
-// SentrixInventoryIntel is owned exclusively by PROViO Sentrix (Section 2C & 3).
+// PROVIOInventoryIntel is owned exclusively by PROViO PROVIO (Section 2C & 3).
 // IncomingStock is NEVER added to AvailableStock.
-type SentrixInventoryIntel struct {
-	Meta              SourceMetadata `json:"meta"`
-	ProductID         string         `json:"product_id"`
-	VariantID         string         `json:"variant_id"`
-	SKU               string         `json:"sku"`
-	ProductName       string         `json:"product_name"`
-	Category          string         `json:"category"`
-	WarehouseCount    int            `json:"warehouse_count"`
-	OnHandStock       int            `json:"on_hand_stock"`
-	AvailableStock    int            `json:"available_stock"`
-	ReservedStock     int            `json:"reserved_stock"`
-	CommittedStock30d int            `json:"committed_stock_30d"`
-	IncomingStock     int            `json:"incoming_stock"`
-	DamagedLocked     int            `json:"damaged_locked"`
-	SafetyStock       int            `json:"safety_stock"`
-	ReorderPoint      int            `json:"reorder_point"`
-	Adjustments30d    int            `json:"adjustments_30d"`
-	DailySalesVelocity float64       `json:"daily_sales_velocity"`
-	InventoryTurnover float64        `json:"inventory_turnover"`
-	DaysOfInventory   float64        `json:"days_of_inventory"`
-	StockCoverageDays float64        `json:"stock_coverage_days"`
-	ReorderStatus     string         `json:"reorder_status"` // HEALTHY | LOW_STOCK | OUT_OF_STOCK | OVERSTOCK
-	LowStockAlert     bool           `json:"low_stock_alert"`
-	OutOfStockAlert   bool           `json:"out_of_stock_alert"`
-	OverstockAlert    bool           `json:"overstock_alert"`
+type PROVIOInventoryIntel struct {
+	Meta               SourceMetadata `json:"meta"`
+	ProductID          string         `json:"product_id"`
+	VariantID          string         `json:"variant_id"`
+	SKU                string         `json:"sku"`
+	ProductName        string         `json:"product_name"`
+	Category           string         `json:"category"`
+	WarehouseCount     int            `json:"warehouse_count"`
+	OnHandStock        int            `json:"on_hand_stock"`
+	AvailableStock     int            `json:"available_stock"`
+	ReservedStock      int            `json:"reserved_stock"`
+	CommittedStock30d  int            `json:"committed_stock_30d"`
+	IncomingStock      int            `json:"incoming_stock"`
+	DamagedLocked      int            `json:"damaged_locked"`
+	SafetyStock        int            `json:"safety_stock"`
+	ReorderPoint       int            `json:"reorder_point"`
+	Adjustments30d     int            `json:"adjustments_30d"`
+	DailySalesVelocity float64        `json:"daily_sales_velocity"`
+	InventoryTurnover  float64        `json:"inventory_turnover"`
+	DaysOfInventory    float64        `json:"days_of_inventory"`
+	StockCoverageDays  float64        `json:"stock_coverage_days"`
+	ReorderStatus      string         `json:"reorder_status"` // HEALTHY | LOW_STOCK | OUT_OF_STOCK | OVERSTOCK
+	LowStockAlert      bool           `json:"low_stock_alert"`
+	OutOfStockAlert    bool           `json:"out_of_stock_alert"`
+	OverstockAlert     bool           `json:"overstock_alert"`
 }
 
 // UnifiedIntelligenceContext merges all 4 sources strictly by exact IDs (Section 4).
 type UnifiedIntelligenceContext struct {
-	MerchantID         string                `json:"merchant_id"`
-	SellerStoreID      string                `json:"seller_store_id"`
-	StoreCode          string                `json:"store_code"`
-	StoreName          string                `json:"store_name"`
-	ChannelAccountID   string                `json:"channel_account_id"`
-	ShopName           string                `json:"shop_name"`
-	CampaignUUID       string                `json:"campaign_uuid"`
-	ExternalCampaignID int64                 `json:"external_campaign_id"`
-	CampaignName       string                `json:"campaign_name"`
-	CampaignStatus     string                `json:"campaign_status"`
-	AdType             string                `json:"ad_type"`
-	Placement          string                `json:"placement"`
-	BiddingMode        string                `json:"bidding_mode"`
-	CurrentDailyBudget float64               `json:"current_daily_budget"`
-	TargetROAS         float64               `json:"target_roas"`
-	ExternalItemID     string                `json:"external_item_id"`
-	ProductID          string                `json:"product_id"`
-	VariantID          string                `json:"variant_id"`
-	SKU                string                `json:"sku"`
-	MappingStatus      string                `json:"mapping_status"`
-	AnalysisPeriod     string                `json:"analysis_period"`
-	PeriodDays         int                   `json:"period_days"`
-	Insight            InsightCampaignIntel  `json:"insight"`
-	Procure            ProcureProductIntel   `json:"procure"`
-	Sentrix            SentrixInventoryIntel `json:"sentrix"`
-	CompletenessPct    float64               `json:"completeness_pct"`
-	FreshnessStatus    string                `json:"freshness_status"`
+	MerchantID         string               `json:"merchant_id"`
+	SellerStoreID      string               `json:"seller_store_id"`
+	StoreCode          string               `json:"store_code"`
+	StoreName          string               `json:"store_name"`
+	ChannelAccountID   string               `json:"channel_account_id"`
+	ShopName           string               `json:"shop_name"`
+	CampaignUUID       string               `json:"campaign_uuid"`
+	ExternalCampaignID int64                `json:"external_campaign_id"`
+	CampaignName       string               `json:"campaign_name"`
+	CampaignStatus     string               `json:"campaign_status"`
+	AdType             string               `json:"ad_type"`
+	Placement          string               `json:"placement"`
+	BiddingMode        string               `json:"bidding_mode"`
+	CurrentDailyBudget float64              `json:"current_daily_budget"`
+	TargetROAS         float64              `json:"target_roas"`
+	ExternalItemID     string               `json:"external_item_id"`
+	ProductID          string               `json:"product_id"`
+	VariantID          string               `json:"variant_id"`
+	SKU                string               `json:"sku"`
+	MappingStatus      string               `json:"mapping_status"`
+	AnalysisPeriod     string               `json:"analysis_period"`
+	PeriodDays         int                  `json:"period_days"`
+	Insight            InsightCampaignIntel `json:"insight"`
+	Procure            ProcureProductIntel  `json:"procure"`
+	PROVIO             PROVIOInventoryIntel `json:"PROVIO"`
+	CompletenessPct    float64              `json:"completeness_pct"`
+	FreshnessStatus    string               `json:"freshness_status"`
 }
 
 // AutomationRule represents configurable thresholds per Seller/Store/Campaign/Product (Section 10).
@@ -308,56 +308,56 @@ type Recommendation struct {
 
 // CampaignRow represents a Shopee Ads campaign enriched with multi-source intelligence.
 type CampaignRow struct {
-	ID                    string   `json:"id"`
-	ExternalCampaignID    int64    `json:"external_campaign_id"`
-	SellerStoreID         string   `json:"seller_store_id"`
-	StoreCode             string   `json:"store_code"`
-	StoreName             string   `json:"store_name"`
-	ShopName              string   `json:"shop_name"`
-	CampaignName          string   `json:"campaign_name"`
-	AdType                string   `json:"ad_type"`
-	Status                string   `json:"status"`
-	Placement             string   `json:"placement"`
-	BiddingMode           string   `json:"bidding_mode"`
-	DailyBudget           float64  `json:"daily_budget"`
-	TargetROAS            float64  `json:"target_roas"`
-	MappingStatus         string   `json:"mapping_status"`
-	SKU                   string   `json:"sku"`
-	ProductName           string   `json:"product_name"`
-	AdSpend               float64  `json:"ad_spend"`
-	AdRevenue             float64  `json:"ad_revenue"`
-	Impressions           int64    `json:"impressions"`
-	Clicks                int64    `json:"clicks"`
-	CTR                   float64  `json:"ctr"`
-	CPC                   float64  `json:"cpc"`
-	Orders                int      `json:"orders"`
-	ConversionRate        float64  `json:"conversion_rate"`
-	ROAS                  float64  `json:"roas"`
-	BreakevenROAS         float64  `json:"breakeven_roas"`
-	FinalHPP              float64  `json:"final_hpp"`
-	SellingPrice          float64  `json:"selling_price"`
-	ContributionMarginPct float64  `json:"contribution_margin_pct"`
-	ActualAdProfit        float64  `json:"actual_ad_profit"`
-	AvailableStock        int      `json:"available_stock"`
-	ReservedStock         int      `json:"reserved_stock"`
-	IncomingStock         int      `json:"incoming_stock"`
-	DaysOfInventory       float64  `json:"days_of_inventory"`
-	ReorderStatus         string   `json:"reorder_status"`
-	ActiveRecommendation  string   `json:"active_recommendation,omitempty"`
-	ProcureAvailable      bool     `json:"procure_available"`
-	SentrixAvailable      bool     `json:"sentrix_available"`
+	ID                    string  `json:"id"`
+	ExternalCampaignID    int64   `json:"external_campaign_id"`
+	SellerStoreID         string  `json:"seller_store_id"`
+	StoreCode             string  `json:"store_code"`
+	StoreName             string  `json:"store_name"`
+	ShopName              string  `json:"shop_name"`
+	CampaignName          string  `json:"campaign_name"`
+	AdType                string  `json:"ad_type"`
+	Status                string  `json:"status"`
+	Placement             string  `json:"placement"`
+	BiddingMode           string  `json:"bidding_mode"`
+	DailyBudget           float64 `json:"daily_budget"`
+	TargetROAS            float64 `json:"target_roas"`
+	MappingStatus         string  `json:"mapping_status"`
+	SKU                   string  `json:"sku"`
+	ProductName           string  `json:"product_name"`
+	AdSpend               float64 `json:"ad_spend"`
+	AdRevenue             float64 `json:"ad_revenue"`
+	Impressions           int64   `json:"impressions"`
+	Clicks                int64   `json:"clicks"`
+	CTR                   float64 `json:"ctr"`
+	CPC                   float64 `json:"cpc"`
+	Orders                int     `json:"orders"`
+	ConversionRate        float64 `json:"conversion_rate"`
+	ROAS                  float64 `json:"roas"`
+	BreakevenROAS         float64 `json:"breakeven_roas"`
+	FinalHPP              float64 `json:"final_hpp"`
+	SellingPrice          float64 `json:"selling_price"`
+	ContributionMarginPct float64 `json:"contribution_margin_pct"`
+	ActualAdProfit        float64 `json:"actual_ad_profit"`
+	AvailableStock        int     `json:"available_stock"`
+	ReservedStock         int     `json:"reserved_stock"`
+	IncomingStock         int     `json:"incoming_stock"`
+	DaysOfInventory       float64 `json:"days_of_inventory"`
+	ReorderStatus         string  `json:"reorder_status"`
+	ActiveRecommendation  string  `json:"active_recommendation,omitempty"`
+	ProcureAvailable      bool    `json:"procure_available"`
+	PROVIOAvailable       bool    `json:"PROVIO_available"`
 }
 
 // ProfitOptimizationInput parameterizes the constrained Profit Optimization simulator (Section 7).
 type ProfitOptimizationInput struct {
-	StoreID               string  `json:"store_id"`
-	PeriodDays            int     `json:"period_days"`
-	TotalDailyBudget      float64 `json:"total_daily_budget"`
-	HorizonDays           int     `json:"horizon_days"`
-	MinProfitMarginPct    float64 `json:"min_profit_margin_pct"`
-	MinROAS               float64 `json:"min_roas"`
-	MaxStockCoverageDays  float64 `json:"max_stock_coverage_days"`
-	SimulatedHPPDeltaPct  float64 `json:"simulated_hpp_delta_pct"`
+	StoreID              string  `json:"store_id"`
+	PeriodDays           int     `json:"period_days"`
+	TotalDailyBudget     float64 `json:"total_daily_budget"`
+	HorizonDays          int     `json:"horizon_days"`
+	MinProfitMarginPct   float64 `json:"min_profit_margin_pct"`
+	MinROAS              float64 `json:"min_roas"`
+	MaxStockCoverageDays float64 `json:"max_stock_coverage_days"`
+	SimulatedHPPDeltaPct float64 `json:"simulated_hpp_delta_pct"`
 }
 
 // CampaignAllocationSim is one campaign's simulated allocation under Profit Optimization.
@@ -420,13 +420,13 @@ type ProfitOptimizationResult struct {
 
 // ApprovalHistoryEntry is one immutable audit step on an Approval Request.
 type ApprovalHistoryEntry struct {
-	ID          string    `json:"id"`
-	Action      string    `json:"action"`
-	FromStatus  string    `json:"from_status"`
-	ToStatus    string    `json:"to_status"`
-	ActorEmail  string    `json:"actor_email"`
-	Note        string    `json:"note"`
-	CreatedAt   time.Time `json:"created_at"`
+	ID         string    `json:"id"`
+	Action     string    `json:"action"`
+	FromStatus string    `json:"from_status"`
+	ToStatus   string    `json:"to_status"`
+	ActorEmail string    `json:"actor_email"`
+	Note       string    `json:"note"`
+	CreatedAt  time.Time `json:"created_at"`
 }
 
 // ApprovalItem is the 10-part Approval Center detail object (Section 9).
@@ -516,36 +516,36 @@ type ExecutionJobItem struct {
 
 // OverviewDashboard aggregates top-level KPIs and charts for /growth (Section 15).
 type OverviewDashboard struct {
-	AnalysisPeriod          string                 `json:"analysis_period"`
-	PeriodDays              int                    `json:"period_days"`
-	TotalCampaigns          int                    `json:"total_campaigns"`
-	OngoingCampaigns        int                    `json:"ongoing_campaigns"`
-	MappedCampaigns         int                    `json:"mapped_campaigns"`
-	AdSpend                 float64                `json:"ad_spend"`
-	AdRevenue               float64                `json:"ad_revenue"`
-	BlendedROAS             float64                `json:"blended_roas"`
-	ActualAdvertisingProfit float64                `json:"actual_advertising_profit"`
-	PotentialProfitUplift   float64                `json:"potential_profit_uplift"`
-	PendingApprovals        int                    `json:"pending_approvals"`
-	ExecutedActions         int                    `json:"executed_actions"`
-	StockRiskCampaigns      int                    `json:"stock_risk_campaigns"`
-	HPPSpikeAlerts          int                    `json:"hpp_spike_alerts"`
-	LossMakingCampaigns     int                    `json:"loss_making_campaigns"`
-	Adapters                []AdapterHealth        `json:"adapters"`
-	DailyTrend              []DailyAdsProfitPoint  `json:"daily_trend"`
-	ByRecommendationType    map[string]int         `json:"by_recommendation_type"`
-	TopRecommendations      []Recommendation       `json:"top_recommendations"`
+	AnalysisPeriod          string                  `json:"analysis_period"`
+	PeriodDays              int                     `json:"period_days"`
+	TotalCampaigns          int                     `json:"total_campaigns"`
+	OngoingCampaigns        int                     `json:"ongoing_campaigns"`
+	MappedCampaigns         int                     `json:"mapped_campaigns"`
+	AdSpend                 float64                 `json:"ad_spend"`
+	AdRevenue               float64                 `json:"ad_revenue"`
+	BlendedROAS             float64                 `json:"blended_roas"`
+	ActualAdvertisingProfit float64                 `json:"actual_advertising_profit"`
+	PotentialProfitUplift   float64                 `json:"potential_profit_uplift"`
+	PendingApprovals        int                     `json:"pending_approvals"`
+	ExecutedActions         int                     `json:"executed_actions"`
+	StockRiskCampaigns      int                     `json:"stock_risk_campaigns"`
+	HPPSpikeAlerts          int                     `json:"hpp_spike_alerts"`
+	LossMakingCampaigns     int                     `json:"loss_making_campaigns"`
+	Adapters                []AdapterHealth         `json:"adapters"`
+	DailyTrend              []DailyAdsProfitPoint   `json:"daily_trend"`
+	ByRecommendationType    map[string]int          `json:"by_recommendation_type"`
+	TopRecommendations      []Recommendation        `json:"top_recommendations"`
 	RecentEvaluations       []PerformanceEvaluation `json:"recent_evaluations"`
 }
 
 // DailyAdsProfitPoint plots daily Ad Spend, Ad Revenue, and Estimated Ad Profit.
 type DailyAdsProfitPoint struct {
-	Date           string  `json:"date"`
-	AdSpend        float64 `json:"ad_spend"`
-	AdRevenue      float64 `json:"ad_revenue"`
+	Date            string  `json:"date"`
+	AdSpend         float64 `json:"ad_spend"`
+	AdRevenue       float64 `json:"ad_revenue"`
 	EstimatedProfit float64 `json:"estimated_profit"`
-	Orders         int     `json:"orders"`
-	ROAS           float64 `json:"roas"`
+	Orders          int     `json:"orders"`
+	ROAS            float64 `json:"roas"`
 }
 
 // AdsAccountStatus summarizes connected Shopee Ads accounts & stores for /growth/settings.
@@ -589,10 +589,10 @@ type AuditLogItem struct {
 type FunnelMetricItem struct {
 	Code           string  `json:"code"`
 	Name           string  `json:"name"`
-	Stage          string  `json:"stage"`           // VISIBILITY | TRAFFIC_APPEAL | CONVERSION | PROFITABILITY
-	Role           string  `json:"role"`            // Fungsi bisnis metrik
-	Formula        string  `json:"formula"`         // Rumus perhitungan
-	RelevanceNote  string  `json:"relevance_note"`  // CORE | ADDED_ESSENTIAL | SECONDARY_CPC
+	Stage          string  `json:"stage"`          // VISIBILITY | TRAFFIC_APPEAL | CONVERSION | PROFITABILITY
+	Role           string  `json:"role"`           // Fungsi bisnis metrik
+	Formula        string  `json:"formula"`        // Rumus perhitungan
+	RelevanceNote  string  `json:"relevance_note"` // CORE | ADDED_ESSENTIAL | SECONDARY_CPC
 	RawValue       float64 `json:"raw_value"`
 	FormattedValue string  `json:"formatted_value"`
 	Benchmark      string  `json:"benchmark"`
@@ -610,7 +610,7 @@ type ExcludedFunnelMetric struct {
 type FunnelActionRecommendation struct {
 	Priority       string `json:"priority"` // CRITICAL | HIGH | MEDIUM
 	Stage          string `json:"stage"`
-	OwnerModule    string `json:"owner_module"` // SHOPEE_ADS | STOREFRONT | PROVIO_PROCURE | PROVIO_SENTRIX
+	OwnerModule    string `json:"owner_module"` // SHOPEE_ADS | STOREFRONT | PROVIO_PROCURE | PROVIO_PROVIO
 	Issue          string `json:"issue"`
 	Action         string `json:"action"`
 	ExpectedImpact string `json:"expected_impact"`
@@ -618,41 +618,41 @@ type FunnelActionRecommendation struct {
 
 // FunnelDiagnostic contains the complete full-funnel marketing & unit-economics diagnosis.
 type FunnelDiagnostic struct {
-	PeriodDays         int                          `json:"period_days"`
-	AnalysisPeriod     string                       `json:"analysis_period"`
-	BottleneckStage    string                       `json:"bottleneck_stage"`
-	BottleneckLabel    string                       `json:"bottleneck_label"`
-	HealthScore        int                          `json:"health_score"`
-	ExecutiveSummary   string                       `json:"executive_summary"`
-	Impressions        int64                        `json:"impressions"`
-	Clicks             int64                        `json:"clicks"`
-	CTR                float64                      `json:"ctr"`
-	CPC                float64                      `json:"cpc"`
-	CPM                float64                      `json:"cpm"`
-	CVR                float64                      `json:"cvr"`
-	AdSpend            float64                      `json:"ad_spend"`
-	AdOrders           int                          `json:"ad_orders"`
-	AdUnitsSold        int                          `json:"ad_units_sold"`
-	AOV                float64                      `json:"aov"`
-	AdRevenue          float64                      `json:"ad_revenue"`
-	ROAS               float64                      `json:"roas"`
-	BreakevenROAS      float64                      `json:"breakeven_roas"`
-	ACOS               float64                      `json:"acos"`
-	MaxSafeACOS        float64                      `json:"max_safe_acos"`
-	CPA                float64                      `json:"cpa"`
-	MaxSafeCPA         float64                      `json:"max_safe_cpa"`
-	SellingPrice       float64                      `json:"selling_price"`
-	FinalHPP           float64                      `json:"final_hpp"`
-	ContributionPct    float64                      `json:"contribution_pct"`
-	AdvertisingProfit  float64                      `json:"advertising_profit"`
-	NetAdvertisingROI  float64                      `json:"net_advertising_roi"`
-	AvailableStock     int                          `json:"available_stock"`
-	ReservedStock      int                          `json:"reserved_stock"`
-	IncomingStock      int                          `json:"incoming_stock"`
-	StockCoverageDays  float64                      `json:"stock_coverage_days"`
-	Metrics            []FunnelMetricItem           `json:"metrics"`
-	ExcludedMetrics    []ExcludedFunnelMetric       `json:"excluded_metrics"`
-	Recommendations    []FunnelActionRecommendation `json:"recommendations"`
+	PeriodDays        int                          `json:"period_days"`
+	AnalysisPeriod    string                       `json:"analysis_period"`
+	BottleneckStage   string                       `json:"bottleneck_stage"`
+	BottleneckLabel   string                       `json:"bottleneck_label"`
+	HealthScore       int                          `json:"health_score"`
+	ExecutiveSummary  string                       `json:"executive_summary"`
+	Impressions       int64                        `json:"impressions"`
+	Clicks            int64                        `json:"clicks"`
+	CTR               float64                      `json:"ctr"`
+	CPC               float64                      `json:"cpc"`
+	CPM               float64                      `json:"cpm"`
+	CVR               float64                      `json:"cvr"`
+	AdSpend           float64                      `json:"ad_spend"`
+	AdOrders          int                          `json:"ad_orders"`
+	AdUnitsSold       int                          `json:"ad_units_sold"`
+	AOV               float64                      `json:"aov"`
+	AdRevenue         float64                      `json:"ad_revenue"`
+	ROAS              float64                      `json:"roas"`
+	BreakevenROAS     float64                      `json:"breakeven_roas"`
+	ACOS              float64                      `json:"acos"`
+	MaxSafeACOS       float64                      `json:"max_safe_acos"`
+	CPA               float64                      `json:"cpa"`
+	MaxSafeCPA        float64                      `json:"max_safe_cpa"`
+	SellingPrice      float64                      `json:"selling_price"`
+	FinalHPP          float64                      `json:"final_hpp"`
+	ContributionPct   float64                      `json:"contribution_pct"`
+	AdvertisingProfit float64                      `json:"advertising_profit"`
+	NetAdvertisingROI float64                      `json:"net_advertising_roi"`
+	AvailableStock    int                          `json:"available_stock"`
+	ReservedStock     int                          `json:"reserved_stock"`
+	IncomingStock     int                          `json:"incoming_stock"`
+	StockCoverageDays float64                      `json:"stock_coverage_days"`
+	Metrics           []FunnelMetricItem           `json:"metrics"`
+	ExcludedMetrics   []ExcludedFunnelMetric       `json:"excluded_metrics"`
+	Recommendations   []FunnelActionRecommendation `json:"recommendations"`
 }
 
 // ReviewChecklistItem is an actionable recovery step inside a Campaign Review Task.

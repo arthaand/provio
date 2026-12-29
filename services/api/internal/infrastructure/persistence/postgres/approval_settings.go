@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"sentrix/api/internal/application/approval"
+	"PROVIO/api/internal/application/approval"
 )
 
 // Approval policies per merchant and module (Settings > Approval). Every

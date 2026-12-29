@@ -8,28 +8,28 @@ CREATE INDEX IF NOT EXISTS purchase_order_items_merchant_variant_idx
 
 -- 2. QR-03: Composite indexes for high-frequency variant, catalog, stock, and order joins
 CREATE INDEX IF NOT EXISTS product_variants_merchant_product_idx
-    ON sentrix.product_variants (merchant_id, product_id);
+    ON PROVIO.product_variants (merchant_id, product_id);
 
 CREATE INDEX IF NOT EXISTS inventory_balances_merchant_variant_idx
-    ON sentrix.inventory_balances (merchant_id, variant_id, warehouse_id);
+    ON PROVIO.inventory_balances (merchant_id, variant_id, warehouse_id);
 
 CREATE INDEX IF NOT EXISTS order_items_merchant_variant_idx
-    ON sentrix.order_items (merchant_id, variant_id, order_id);
+    ON PROVIO.order_items (merchant_id, variant_id, order_id);
 
 CREATE INDEX IF NOT EXISTS channel_product_mappings_merchant_variant_idx
-    ON sentrix.channel_product_mappings (merchant_id, variant_id);
+    ON PROVIO.channel_product_mappings (merchant_id, variant_id);
 
 CREATE INDEX IF NOT EXISTS channel_sku_mappings_merchant_variant_idx
-    ON sentrix.channel_sku_mappings (merchant_id, master_variant_id);
+    ON PROVIO.channel_sku_mappings (merchant_id, master_variant_id);
 
 CREATE INDEX IF NOT EXISTS channel_products_merchant_master_prod_idx
-    ON sentrix.channel_products (merchant_id, master_product_id);
+    ON PROVIO.channel_products (merchant_id, master_product_id);
 
 CREATE INDEX IF NOT EXISTS channel_product_variants_merchant_master_idx
-    ON sentrix.channel_product_variants (merchant_id, master_variant_id);
+    ON PROVIO.channel_product_variants (merchant_id, master_variant_id);
 
 CREATE INDEX IF NOT EXISTS channel_product_variants_merchant_prod_idx
-    ON sentrix.channel_product_variants (merchant_id, channel_product_id);
+    ON PROVIO.channel_product_variants (merchant_id, channel_product_id);
 
 -- 3. QR-04 & QR-06: Indexes for growth.ads_approval_history & store-scoped Insight queries
 CREATE INDEX IF NOT EXISTS growth_approval_history_req_idx
@@ -42,7 +42,7 @@ CREATE INDEX IF NOT EXISTS insight_fol_merchant_order_idx
     ON insight.fact_order_lines (merchant_id, order_id);
 
 CREATE INDEX IF NOT EXISTS orders_merchant_store_id_idx
-    ON sentrix.orders (merchant_id, seller_store_id, id);
+    ON PROVIO.orders (merchant_id, seller_store_id, id);
 
 -- Expose order_id and seller_store_id on Insight views so store-scoped rewrites avoid self-scans
 CREATE OR REPLACE VIEW insight.orders_detail AS
@@ -163,17 +163,17 @@ SELECT f.id::int                                         AS id,
 FROM insight.fact_order_lines f
 WHERE f.order_status IN ('COMPLETED', 'PROCESSED', 'READY_TO_SHIP', 'SHIPPED');
 
--- 4. QR-05: Drop 100% duplicate index on sentrix.orders (orders_merchant_date_idx already covers (merchant_id, order_date DESC))
-DROP INDEX IF EXISTS sentrix.orders_merchant_order_date_idx;
+-- 4. QR-05: Drop 100% duplicate index on PROVIO.orders (orders_merchant_date_idx already covers (merchant_id, order_date DESC))
+DROP INDEX IF EXISTS PROVIO.orders_merchant_order_date_idx;
 
--- 5. QR-02: Aggressive autovacuum & retention compaction on queue table sentrix.sync_job_items
-ALTER TABLE sentrix.sync_job_items SET (
+-- 5. QR-02: Aggressive autovacuum & retention compaction on queue table PROVIO.sync_job_items
+ALTER TABLE PROVIO.sync_job_items SET (
     autovacuum_vacuum_scale_factor = 0.02,
     autovacuum_analyze_scale_factor = 0.02,
     autovacuum_vacuum_cost_limit = 1000
 );
 
-UPDATE sentrix.sync_job_items
+UPDATE PROVIO.sync_job_items
 SET before_data = '{}'::jsonb,
     after_data  = '{}'::jsonb
 WHERE status IN ('SUCCEEDED', 'SKIPPED', 'CANCELLED')

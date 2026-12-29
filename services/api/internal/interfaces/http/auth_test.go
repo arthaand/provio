@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	dom "sentrix/api/internal/domain/identity"
+	dom "PROVIO/api/internal/domain/identity"
 )
 
 func loginBody(email, password, merchant string) string {

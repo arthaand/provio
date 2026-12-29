@@ -9,7 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"sentrix/api/internal/application/synchub"
+	"PROVIO/api/internal/application/synchub"
 )
 
 // --- SKU Mapping Methods (Strict SKU-only matching; never merges by product name!) ---
@@ -356,7 +356,7 @@ func (s *SyncHubStore) ListConflicts(ctx context.Context, sellerID, statusFilter
 		       COALESCE(product_id::text, ''), COALESCE(variant_id::text, ''),
 		       COALESCE(internal_sku, ''), COALESCE(external_sku, ''),
 		       COALESCE(product_name, ''), conflict_type, COALESCE(field_name, ''),
-		       sentrix_value, source_value, status,
+		       PROVIO_value, source_value, status,
 		       COALESCE(resolution_strategy, ''), COALESCE(resolution_note, ''),
 		       resolved_at, created_at
 		FROM sync_conflicts
@@ -382,7 +382,7 @@ func (s *SyncHubStore) ListConflicts(ctx context.Context, sellerID, statusFilter
 		); err != nil {
 			return nil, err
 		}
-		_ = json.Unmarshal(svRaw, &r.SentrixValue)
+		_ = json.Unmarshal(svRaw, &r.PROVIOValue)
 		_ = json.Unmarshal(srcRaw, &r.SourceValue)
 		out = append(out, r)
 	}
@@ -404,7 +404,7 @@ func (s *SyncHubStore) ResolveConflict(ctx context.Context, in synchub.ResolveCo
 			return err
 		}
 
-		// Business Rule §8 & §13: NEVER overwrite Sentrix master inventory directly from channel stock!
+		// Business Rule §8 & §13: NEVER overwrite PROVIO master inventory directly from channel stock!
 		if in.Strategy == "USE_SOURCE" && strings.Contains(strings.ToUpper(cType), "INVENTORY") {
 			return synchub.ErrInventoryAuthority
 		}
@@ -483,4 +483,3 @@ func (s *SyncHubStore) ResolveConflict(ctx context.Context, in synchub.ResolveCo
 	}
 	return synchub.SyncConflictRow{ID: in.ConflictID}, nil
 }
-

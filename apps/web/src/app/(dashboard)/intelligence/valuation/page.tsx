@@ -411,7 +411,7 @@ export default function InventoryValuationPage() {
         data={filteredItems}
         columns={columns}
         getRowId={(r) => `${r.id}-${r.warehouse}`}
-        exportFilename={`sentrix-valuation-${method.toLowerCase()}.csv`}
+        exportFilename={`PROVIO-valuation-${method.toLowerCase()}.csv`}
       />
     </div>
   );

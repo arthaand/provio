@@ -1,4 +1,4 @@
-module sentrix/api
+module PROVIO/api
 
 go 1.26.0
 

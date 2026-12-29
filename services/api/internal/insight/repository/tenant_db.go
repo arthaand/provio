@@ -21,7 +21,7 @@ type DBConn interface {
 
 type merchantKey struct{}
 
-// WithMerchant scopes every analytics query run with ctx to one Sentrix merchant.
+// WithMerchant scopes every analytics query run with ctx to one PROVIO merchant.
 func WithMerchant(ctx context.Context, merchantID string) context.Context {
 	return context.WithValue(ctx, merchantKey{}, merchantID)
 }
@@ -308,7 +308,7 @@ func rewriteSQL(ctx context.Context, sql string) (string, error) {
 	// else the old PROViO defaults.
 	rate := func(col, def string) string {
 		return fmt.Sprintf(`COALESCE((SELECT AVG(pc.%s) / 100.0 FROM insight.product_cost pc
-			WHERE pc.merchant_id = '%s' AND pc.source = 'SENTRIX' AND pc.is_active), %s)`, col, merchantID, def)
+			WHERE pc.merchant_id = '%s' AND pc.source = 'PROVIO' AND pc.is_active), %s)`, col, merchantID, def)
 	}
 	res = strings.ReplaceAll(res, "merchant_admin_fee_rate", rate("admin_fee_pct", "0.065"))
 	res = strings.ReplaceAll(res, "merchant_service_fee_rate", rate("promo_service_fee_pct", "0.04"))

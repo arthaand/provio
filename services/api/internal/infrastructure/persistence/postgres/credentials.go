@@ -10,9 +10,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"sentrix/api/internal/infrastructure/crypto"
-	"sentrix/api/internal/ports/providers"
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/infrastructure/crypto"
+	"PROVIO/api/internal/ports/providers"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 // CredentialStore implements providers.CredentialStore. Tokens are encrypted
@@ -32,7 +32,7 @@ type credentialPayload struct {
 }
 
 func credentialAAD(merchantID, storeID string, version int) []byte {
-	return []byte(fmt.Sprintf("sentrix-credential|%s|%s|%d", merchantID, storeID, version))
+	return []byte(fmt.Sprintf("PROVIO-credential|%s|%s|%d", merchantID, storeID, version))
 }
 
 func (s *CredentialStore) SaveShopCredential(ctx context.Context, merchantID, storeID string, c providers.ShopCredential) error {

@@ -1,7 +1,7 @@
-# SENTRIX Web
+# PROVIO Web
 
-Frontend Next.js 15 (App Router) untuk SENTRIX. Browser hanya berbicara dengan
-origin ini; `/api/v1/*` diteruskan ke API Go (`SENTRIX_API_URL`, default
+Frontend Next.js 15 (App Router) untuk PROVIO. Browser hanya berbicara dengan
+origin ini; `/api/v1/*` diteruskan ke API Go (`PROVIO_API_URL`, default
 `http://127.0.0.1:5001`), sehingga cookie sesi tetap HttpOnly dan same-origin.
 
 ```bash

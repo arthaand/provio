@@ -50,7 +50,7 @@ export function ProductsView() {
   const [csvText, setCsvText] = useState("");
   const [toast, setToast] = useState<string | null>(null);
 
-  // Loopa Category & Subcategory tree persisted in Sentrix DB
+  // Loopa Category & Subcategory tree persisted in PROVIO DB
   const categoriesQuery = useQuery({
     queryKey: ["loopa-categories"],
     queryFn: () => api<{ items: LoopaCategoryNode[] }>("/categories"),
@@ -351,25 +351,25 @@ export function ProductsView() {
     },
     ...(canWrite
       ? [
-          {
-            key: "actions",
-            header: "Aksi",
-            align: "right" as const,
-            render: (r: ParentSkuRow) => (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setDeleteTarget(r);
-                }}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-1 text-[11.5px] font-semibold text-[#DC2626] hover:bg-[#FEE2E2]"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                <span>Hapus</span>
-              </button>
-            ),
-          },
-        ]
+        {
+          key: "actions",
+          header: "Aksi",
+          align: "right" as const,
+          render: (r: ParentSkuRow) => (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setDeleteTarget(r);
+              }}
+              className="inline-flex items-center gap-1 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-1 text-[11.5px] font-semibold text-[#DC2626] hover:bg-[#FEE2E2]"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>Hapus</span>
+            </button>
+          ),
+        },
+      ]
       : []),
   ];
 
@@ -387,7 +387,7 @@ export function ProductsView() {
       productName: formName.trim(),
       variant: variantLabel,
       barcode: barcodeVal,
-      brand: "Sentrix Brand",
+      brand: "PROVIO Brand",
       category: formCategory,
       subcategory: formSubcategory || undefined,
       categoryId: activeCategory?.id,
@@ -718,17 +718,15 @@ export function ProductsView() {
         <button
           type="button"
           onClick={() => setActiveTab("parent")}
-          className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-[12.5px] font-semibold transition ${
-            activeTab === "parent"
+          className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-[12.5px] font-semibold transition ${activeTab === "parent"
               ? "bg-[#007AFF] text-white shadow-sm"
               : "text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
-          }`}
+            }`}
         >
           <span>SKU Induk</span>
           <span
-            className={`rounded-md px-1.5 py-0.5 font-mono text-[11px] ${
-              activeTab === "parent" ? "bg-white/20 text-white" : "bg-[#F1F5F9] text-[#475569]"
-            }`}
+            className={`rounded-md px-1.5 py-0.5 font-mono text-[11px] ${activeTab === "parent" ? "bg-white/20 text-white" : "bg-[#F1F5F9] text-[#475569]"
+              }`}
           >
             {formatNumber(parentSkus.length)}
           </span>
@@ -736,17 +734,15 @@ export function ProductsView() {
         <button
           type="button"
           onClick={() => setActiveTab("variant")}
-          className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-[12.5px] font-semibold transition ${
-            activeTab === "variant"
+          className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-[12.5px] font-semibold transition ${activeTab === "variant"
               ? "bg-[#007AFF] text-white shadow-sm"
               : "text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
-          }`}
+            }`}
         >
           <span>SKU Variasi</span>
           <span
-            className={`rounded-md px-1.5 py-0.5 font-mono text-[11px] ${
-              activeTab === "variant" ? "bg-white/20 text-white" : "bg-[#F1F5F9] text-[#475569]"
-            }`}
+            className={`rounded-md px-1.5 py-0.5 font-mono text-[11px] ${activeTab === "variant" ? "bg-white/20 text-white" : "bg-[#F1F5F9] text-[#475569]"
+              }`}
           >
             {formatNumber(mergedSkus.length)}
           </span>
@@ -789,7 +785,7 @@ export function ProductsView() {
             if (f.status && f.status !== "ALL" && r.status !== f.status) return false;
             return true;
           }}
-          exportFilename="sentrix-sku-induk.csv"
+          exportFilename="PROVIO-sku-induk.csv"
           onRowClick={(r) => {
             setSelected(r.sampleVariant);
             setEditHppValue(String(r.costPrice || 0));
@@ -799,71 +795,71 @@ export function ProductsView() {
       ) : (
         <EnterpriseDataTable
           data={mergedSkus}
-        columns={columns}
-        getRowId={(r) => r.id}
-        searchPlaceholder="Cari SKU Variasi, SKU Induk (SKU-...), nama produk, varian, atau barcode..."
-        searchMatcher={(r, q) =>
-          r.sku.toLowerCase().includes(q) ||
-          (r.parentSku ?? "").toLowerCase().includes(q) ||
-          r.productName.toLowerCase().includes(q) ||
-          r.barcode.toLowerCase().includes(q) ||
-          r.variant.toLowerCase().includes(q)
-        }
-        filters={[
-          {
-            key: "category",
-            label: "Kategori",
-            options: Array.from(new Set(mergedSkus.map((s) => s.category).filter(Boolean)))
-              .sort((a, b) => a.localeCompare(b))
-              .map((cat) => ({ value: cat, label: cat })),
-          },
-          {
-            key: "warehouse",
-            label: "Gudang",
-            options: Array.from(new Set(mergedSkus.map((s) => s.warehouse).filter(Boolean))).map((code) => ({
-              value: code,
-              label: code,
-            })),
-          },
-          {
-            key: "status",
-            label: "Status",
-            options: [
-              { value: "ACTIVE", label: "Active" },
-              { value: "LOW_STOCK", label: "Low Stock" },
-              { value: "OUT_OF_STOCK", label: "Out of Stock" },
-            ],
-          },
-        ]}
-        filterMatcher={(r, f) => {
-          if (f.category && f.category !== "ALL" && r.category !== f.category) return false;
-          if (f.warehouse && f.warehouse !== "ALL" && r.warehouse !== f.warehouse) return false;
-          if (f.status && f.status !== "ALL" && r.status !== f.status) return false;
-          return true;
-        }}
-        bulkActions={[
-          {
-            label: "Bulk Set Safety Stock (50)",
-            onExecute: (rows, clear) => {
-              setBulkSafetyOpen(rows);
-              clear();
+          columns={columns}
+          getRowId={(r) => r.id}
+          searchPlaceholder="Cari SKU Variasi, SKU Induk (SKU-...), nama produk, varian, atau barcode..."
+          searchMatcher={(r, q) =>
+            r.sku.toLowerCase().includes(q) ||
+            (r.parentSku ?? "").toLowerCase().includes(q) ||
+            r.productName.toLowerCase().includes(q) ||
+            r.barcode.toLowerCase().includes(q) ||
+            r.variant.toLowerCase().includes(q)
+          }
+          filters={[
+            {
+              key: "category",
+              label: "Kategori",
+              options: Array.from(new Set(mergedSkus.map((s) => s.category).filter(Boolean)))
+                .sort((a, b) => a.localeCompare(b))
+                .map((cat) => ({ value: cat, label: cat })),
             },
-          },
-          {
-            label: "Trigger Sync Selected",
-            onExecute: (rows, clear) => {
-              setToast(`Sinkronisasi stok dijadwalkan untuk ${rows.length} SKU terpilih.`);
-              clear();
+            {
+              key: "warehouse",
+              label: "Gudang",
+              options: Array.from(new Set(mergedSkus.map((s) => s.warehouse).filter(Boolean))).map((code) => ({
+                value: code,
+                label: code,
+              })),
             },
-          },
-        ]}
-        exportFilename="sentrix-master-sku.csv"
-        onRowClick={(r) => {
-          setSelected(r);
-          setEditHppValue(String(r.costPrice || 0));
-          setApplyHppToParent(false);
-        }}
-      />
+            {
+              key: "status",
+              label: "Status",
+              options: [
+                { value: "ACTIVE", label: "Active" },
+                { value: "LOW_STOCK", label: "Low Stock" },
+                { value: "OUT_OF_STOCK", label: "Out of Stock" },
+              ],
+            },
+          ]}
+          filterMatcher={(r, f) => {
+            if (f.category && f.category !== "ALL" && r.category !== f.category) return false;
+            if (f.warehouse && f.warehouse !== "ALL" && r.warehouse !== f.warehouse) return false;
+            if (f.status && f.status !== "ALL" && r.status !== f.status) return false;
+            return true;
+          }}
+          bulkActions={[
+            {
+              label: "Bulk Set Safety Stock (50)",
+              onExecute: (rows, clear) => {
+                setBulkSafetyOpen(rows);
+                clear();
+              },
+            },
+            {
+              label: "Trigger Sync Selected",
+              onExecute: (rows, clear) => {
+                setToast(`Sinkronisasi stok dijadwalkan untuk ${rows.length} SKU terpilih.`);
+                clear();
+              },
+            },
+          ]}
+          exportFilename="PROVIO-master-sku.csv"
+          onRowClick={(r) => {
+            setSelected(r);
+            setEditHppValue(String(r.costPrice || 0));
+            setApplyHppToParent(false);
+          }}
+        />
       )}
 
       {/* Detail & Edit SKU Drawer */}

@@ -1,8 +1,8 @@
 package repository
 
 import (
+	"PROVIO/api/internal/insight/config"
 	"context"
-	"sentrix/api/internal/insight/config"
 )
 
 type DashboardRepository struct {

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"sentrix/api/internal/infrastructure/providers/shopee"
+	"PROVIO/api/internal/infrastructure/providers/shopee"
 )
 
 // ShopeeAdsLiveCampaignSetting represents the live campaign configuration fetched directly from Shopee Open API v2.

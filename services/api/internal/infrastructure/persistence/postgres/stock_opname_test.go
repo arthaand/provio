@@ -8,9 +8,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"sentrix/api/internal/application/stockopname"
-	"sentrix/api/internal/domain/ledger"
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/application/stockopname"
+	"PROVIO/api/internal/domain/ledger"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 // TestStockOpnameFlow covers a physical count end to end: snapshot, blind
@@ -18,9 +18,9 @@ import (
 // count that must not become a false variance, overlap protection, approval
 // through the Inventory Engine, and a ledger that still explains every balance.
 func TestStockOpnameFlow(t *testing.T) {
-	dsn := os.Getenv("SENTRIX_TEST_DATABASE_URL")
+	dsn := os.Getenv("PROVIO_TEST_DATABASE_URL")
 	if dsn == "" {
-		t.Skip("SENTRIX_TEST_DATABASE_URL not set; skipping PostgreSQL integration test")
+		t.Skip("PROVIO_TEST_DATABASE_URL not set; skipping PostgreSQL integration test")
 	}
 	ctx := context.Background()
 	pool, err := pgxpool.New(ctx, dsn)
@@ -54,7 +54,7 @@ func TestStockOpnameFlow(t *testing.T) {
 		}
 		defer func() { _ = tx.Rollback(context.Background()) }()
 		for _, s := range []string{
-			`SET LOCAL sentrix.allow_ledger_purge = 'on'`,
+			`SET LOCAL PROVIO.allow_ledger_purge = 'on'`,
 			`DELETE FROM stock_opname_items WHERE merchant_id = '` + merchant + `'`,
 			`DELETE FROM stock_opnames WHERE merchant_id = '` + merchant + `'`,
 			`DELETE FROM outbox_events WHERE merchant_id = '` + merchant + `'`,

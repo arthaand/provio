@@ -201,7 +201,7 @@ export default function ChannelPerformancePage() {
         columns={columns}
         getRowId={(r) => r.id}
         searchMatcher={(r, q) => r.channel.toLowerCase().includes(q)}
-        exportFilename="sentrix-report-channel-performance.csv"
+        exportFilename="PROVIO-report-channel-performance.csv"
       />
     </div>
   );

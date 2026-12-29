@@ -1,8 +1,8 @@
 package repository
 
 import (
+	"PROVIO/api/internal/insight/models"
 	"context"
-	"sentrix/api/internal/insight/models"
 )
 
 type RiskGuardRepository struct {

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>SENTRIX — Review Fitur Sync Settings</title>
+<title>PROVIO — Review Fitur Sync Settings</title>
 <style>
   :root { --bg:#f8fafc; --card:#fff; --border:#e2e8f0; --text:#0f172a; --muted:#64748b; --primary:#155eef;
     --ok:#059669; --okbg:#ecfdf5; --warn:#d97706; --warnbg:#fffbeb; --bad:#dc2626; --badbg:#fef2f2; }
@@ -42,7 +42,7 @@
   <div class="hero">
     <small>Feature Review · /sync/settings · 2026-12-06</small>
     <h1>Review Fitur Sync Settings</h1>
-    <p>Evaluasi UI, kontrak API, dan sejauh mana setiap pengaturan benar-benar dijalankan oleh SyncHub engine (Go API) untuk sinkronisasi Sentrix ⇄ Shopee ⇄ Loopa.</p>
+    <p>Evaluasi UI, kontrak API, dan sejauh mana setiap pengaturan benar-benar dijalankan oleh SyncHub engine (Go API) untuk sinkronisasi PROVIO ⇄ Shopee ⇄ Loopa.</p>
     <div class="kpis">
       <div class="kpi"><span>Pengaturan di UI</span><b>11</b></div>
       <div class="kpi"><span>Sudah Berfungsi</span><b>7</b></div>
@@ -71,7 +71,7 @@
         <tr><td>Mode Sinkronisasi · Terjadwal</td><td><code>sync_mode=SCHEDULED</code></td><td><span class="b ok">BERFUNGSI</span></td><td><code>RunScheduledSyncTick</code> dicek tiap 1 menit (dengan advisory lock), lalu menjalankan FULL inventory sync sesuai interval.</td></tr>
         <tr><td>Jadwal Rutin (10m – Harian)</td><td><code>sync_interval_minutes</code>, <code>scheduled_cron</code></td><td><span class="b warn">SEBAGIAN</span></td><td>Interval memakai <code>menit_unix % interval == 0</code>. Opsi "Harian" berjalan pada 00:00 UTC (07:00 WIB), bukan 02:00 seperti cron <code>0 2 * * *</code>. Field <code>scheduled_cron</code> tidak dibaca.</td></tr>
         <tr><td>Fallback Semua Toko</td><td>scope <code>GLOBAL</code></td><td><span class="b ok">BERFUNGSI</span></td><td><code>effectiveChannelSyncRule</code> memakai aturan GLOBAL jika channel belum punya baris sendiri. Tetapi saat ini UI selalu menyimpan ketiga scope, jadi aturan channel selalu menang.</td></tr>
-        <tr><td>Sinkronisasi Stok</td><td><code>inventory_sync_rule</code></td><td><span class="b bad">BELUM</span></td><td>Opsi <code>RECONCILE_BEFORE_PUSH</code> tidak dibaca engine. Push stok selalu langsung (<code>WAREHOUSE_TO_SENTRIX_TO_CHANNEL</code>).</td></tr>
+        <tr><td>Sinkronisasi Stok</td><td><code>inventory_sync_rule</code></td><td><span class="b bad">BELUM</span></td><td>Opsi <code>RECONCILE_BEFORE_PUSH</code> tidak dibaca engine. Push stok selalu langsung (<code>WAREHOUSE_TO_PROVIO_TO_CHANNEL</code>).</td></tr>
         <tr><td>Jika Ada Data Berbeda</td><td><code>conflict_resolution_rule</code></td><td><span class="b ok">BERFUNGSI</span></td><td>Dipakai saat import produk inbound. <code>MANUAL_REVIEW</code> membuat konflik di <code>/sync/history?tab=conflicts</code> dan menahan propagasi.</td></tr>
         <tr><td>Data Produk yang Disinkronkan</td><td><code>sync_field_mappings[].enabled</code></td><td><span class="b bad">BELUM</span></td><td>Toggle disimpan tetapi engine memakai <code>selected_fields</code> dari job (atau default). Mematikan "Harga Jual" di sini tidak mencegah harga ikut terkirim.</td></tr>
         <tr><td>Harga Jual (GLOBAL)</td><td><code>sync_selling_price</code></td><td><span class="b warn">SEBAGIAN</span></td><td>Tersimpan, tetapi tidak dibaca saat membangun payload produk.</td></tr>
@@ -99,7 +99,7 @@
       <thead><tr><th>#</th><th>Prioritas</th><th>Temuan</th><th>Rekomendasi</th></tr></thead>
       <tbody>
         <tr><td>U1</td><td><span class="b bad">TINGGI</span></td><td>Opsi "Cek selisih dulu sebelum kirim" dan toggle field tampil seolah aktif padahal belum dijalankan.</td><td>Jalankan di engine (lihat bagian 5) atau beri label "Segera hadir".</td></tr>
-        <tr><td>U2</td><td><span class="b warn">SEDANG</span></td><td>Default LOOPA = <code>AUTO</code> di frontend, sedangkan default backend = <code>KEEP_SENTRIX</code>/MANUAL. Seller baru bisa langsung mengaktifkan auto-push tanpa sadar setelah klik Simpan.</td><td>Samakan default ke <code>MANUAL</code> dan tampilkan konfirmasi saat beralih ke Otomatis.</td></tr>
+        <tr><td>U2</td><td><span class="b warn">SEDANG</span></td><td>Default LOOPA = <code>AUTO</code> di frontend, sedangkan default backend = <code>KEEP_PROVIO</code>/MANUAL. Seller baru bisa langsung mengaktifkan auto-push tanpa sadar setelah klik Simpan.</td><td>Samakan default ke <code>MANUAL</code> dan tampilkan konfirmasi saat beralih ke Otomatis.</td></tr>
         <tr><td>U3</td><td><span class="b warn">SEDANG</span></td><td>Tab "Semua Toko" tidak benar-benar mewarisi ke channel karena tiap channel selalu tersimpan.</td><td>Tambahkan opsi "Ikuti Semua Toko" per channel (hapus baris channel saat dipilih).</td></tr>
         <tr><td>U4</td><td><span class="b warn">SEDANG</span></td><td>Tidak ada indikator perubahan belum disimpan; pindah halaman membuat perubahan hilang.</td><td>Tampilkan badge "Belum disimpan" + peringatan <code>beforeunload</code>.</td></tr>
         <tr><td>U5</td><td><span class="b ok">RENDAH</span></td><td>Label "Harian" tidak menyebut jam eksekusi.</td><td>Tampilkan "Harian · 02:00 WIB" dan sesuaikan scheduler.</td></tr>
@@ -113,7 +113,7 @@
     <h2>5. Rekomendasi Implementasi</h2>
     <p class="sub">Langkah perbaikan agar semua pengaturan benar-benar berfungsi.</p>
     <ol>
-      <li><b>Jalankan <code>RECONCILE_BEFORE_PUSH</code></b>: sebelum push item inventory, bandingkan <code>available</code> Sentrix dengan stok channel terakhir. Jika selisih melewati ambang (misal &gt; 0), tandai item <code>NEEDS_REVIEW</code> dan buat entri di Reconciliation, bukan langsung push.</li>
+      <li><b>Jalankan <code>RECONCILE_BEFORE_PUSH</code></b>: sebelum push item inventory, bandingkan <code>available</code> PROVIO dengan stok channel terakhir. Jika selisih melewati ambang (misal &gt; 0), tandai item <code>NEEDS_REVIEW</code> dan buat entri di Reconciliation, bukan langsung push.</li>
       <li><b>Pakai <code>sync_field_mappings</code></b> saat membuat job produk: <code>selected_fields</code> = field yang diminta ∩ field yang <code>enabled</code> untuk channel tujuan. <code>selling_price</code> juga mengikuti <code>sync_selling_price</code>.</li>
       <li><b>Scheduler berbasis cron</b>: parse <code>scheduled_cron</code> dengan zona waktu <code>Asia/Jakarta</code>, lalu simpan <code>last_scheduled_run_at</code> per channel agar tidak bergantung pada modulo menit.</li>
       <li><b>Samakan default</b> frontend–backend ke <code>MANUAL</code> + <code>MANUAL_REVIEW</code>.</li>
@@ -125,7 +125,7 @@ func effectiveFields(requested []string, maps []SyncFieldMappingRecord, channel 
     enabled := map[string]bool{}
     for _, m := range maps {
         if strings.EqualFold(m.ChannelCode, channel) &amp;&amp; m.Enabled {
-            enabled[m.SentrixField] = true
+            enabled[m.PROVIOField] = true
         }
     }
     if !s.SyncSellingPrice { delete(enabled, "selling_price") }
@@ -142,9 +142,9 @@ func effectiveFields(requested []string, maps []SyncFieldMappingRecord, channel 
       <thead><tr><th>Skenario</th><th>Langkah</th><th>Hasil yang Diharapkan</th></tr></thead>
       <tbody>
         <tr><td>Manual tidak auto-push</td><td>Set Shopee &amp; Loopa = Manual, lakukan Stock IN.</td><td>Tidak ada job baru di <code>/sync/history</code>.</td></tr>
-        <tr><td>Otomatis hanya Loopa</td><td>Shopee = Manual, Loopa = Otomatis, buat order Shopee.</td><td>Stok dipotong sekali di ledger, lalu job <code>SENTRIX_TO_LOOPA</code> SELECTIVE.</td></tr>
+        <tr><td>Otomatis hanya Loopa</td><td>Shopee = Manual, Loopa = Otomatis, buat order Shopee.</td><td>Stok dipotong sekali di ledger, lalu job <code>PROVIO_TO_LOOPA</code> SELECTIVE.</td></tr>
         <tr><td>Terjadwal 10 menit</td><td>Set Terjadwal 10 menit, tunggu 1 interval.</td><td>Tepat 1 job FULL per interval walau API restart.</td></tr>
-        <tr><td>Konflik Manual Review</td><td>Ubah nama produk di Shopee, jalankan Shopee → Sentrix.</td><td>Konflik muncul di tab Conflict Resolution, tidak diteruskan ke Loopa.</td></tr>
+        <tr><td>Konflik Manual Review</td><td>Ubah nama produk di Shopee, jalankan Shopee → PROVIO.</td><td>Konflik muncul di tab Conflict Resolution, tidak diteruskan ke Loopa.</td></tr>
         <tr><td>Retry &amp; backoff</td><td>Matikan Loopa service, jalankan push.</td><td>Item dicoba ulang sesuai <code>max_retries</code> dengan jeda bertambah, lalu FAILED + bisa Retry.</td></tr>
         <tr><td>Harga Jual off</td><td>Matikan Harga Jual, sync produk.</td><td><i>(Saat ini gagal)</i> harga di channel tidak boleh berubah.</td></tr>
       </tbody>

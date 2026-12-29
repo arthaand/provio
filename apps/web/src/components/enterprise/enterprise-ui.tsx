@@ -400,7 +400,7 @@ export function EnterpriseDataTable<T>({
   filters = [],
   filterMatcher,
   bulkActions = [],
-  exportFilename = "sentrix-export.csv",
+  exportFilename = "PROVIO-export.csv",
   onRowClick,
   isLoading = false,
   error = null,

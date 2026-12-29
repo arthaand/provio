@@ -199,7 +199,7 @@ export function MappingView() {
           r.externalSku.toLowerCase().includes(q) ||
           r.storeName.toLowerCase().includes(q)
         }
-        exportFilename="sentrix-channel-mappings.csv"
+        exportFilename="PROVIO-channel-mappings.csv"
       />
 
       <DetailDrawer

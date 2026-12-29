@@ -1,9 +1,9 @@
 package service
 
 import (
+	"PROVIO/api/internal/insight/models"
+	"PROVIO/api/internal/insight/repository"
 	"context"
-	"sentrix/api/internal/insight/models"
-	"sentrix/api/internal/insight/repository"
 )
 
 type OpsCoreService struct {

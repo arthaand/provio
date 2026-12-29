@@ -10,8 +10,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"sentrix/api/internal/application/synchub"
-	"sentrix/api/internal/commerce"
+	"PROVIO/api/internal/application/synchub"
+	"PROVIO/api/internal/commerce"
 )
 
 func (s *SyncHubStore) EnqueueInventorySyncJob(ctx context.Context, in synchub.StartInventorySyncInput) (synchub.SyncJobSummary, error) {
@@ -80,7 +80,7 @@ func (s *SyncHubStore) EnqueueInventorySyncJob(ctx context.Context, in synchub.S
 			     seller_store_id)
 			VALUES ($1, $2, $3, 'INVENTORY_SYNC', 'OUTBOUND', $12, 'PENDING',
 			        $4, $5, 5, now(),
-			        'SENTRIX', $6, $7, $8,
+			        'PROVIO', $6, $7, $8,
 			        $9, 0, 0, 0, $10, $11,
 			        NULLIF($13, '')::uuid)`,
 			jobID, in.SellerID, route.DestinationChannel,
@@ -565,7 +565,7 @@ func (s *SyncHubStore) MarkJobItemResult(ctx context.Context, in synchub.JobItem
 			SELECT uuid_generate_v7(), $1, $2, $2, correlation_id, LEFT($3, 45), LEFT($4, 95), LEFT($5, 95),
 			       job_type, direction, $12::integer, $6, NULLIF(LEFT($7, 95), ''), $8,
 			       CASE WHEN $6 = 'SUCCEEDED' THEN 'INFO' ELSE 'ERROR' END,
-			       COALESCE(NULLIF($9, ''), 'Synchronized via Sentrix Central Hub'),
+			       COALESCE(NULLIF($9, ''), 'Synchronized via PROVIO Central Hub'),
 			       $10, $11, now()
 			FROM sync_jobs WHERE id = $2`,
 			in.SellerID, in.JobID, in.ChannelCode, in.InternalSKU, in.ExternalSKU,

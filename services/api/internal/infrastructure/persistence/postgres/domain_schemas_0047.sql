@@ -1,4 +1,4 @@
--- Embedded copy of 0047_domain_schemas_separation + 0073_rename_sentrix_schema_to_inventory
+-- Embedded copy of 0047_domain_schemas_separation + 0073_rename_PROVIO_schema_to_inventory
 -- + 0074_move_order_and_integration_tables_to_commerce applied idempotently at startup.
 
 DO $$
@@ -8,21 +8,21 @@ DECLARE
 BEGIN
     PERFORM pg_advisory_xact_lock(hashtextextended('schema:domain_schemas', 0));
 
-    IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'sentrix')
+    IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'PROVIO')
        AND NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'inventory') THEN
-        ALTER SCHEMA sentrix RENAME TO inventory;
-    ELSIF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'sentrix')
+        ALTER SCHEMA PROVIO RENAME TO inventory;
+    ELSIF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'PROVIO')
           AND EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'inventory') THEN
         FOR rec IN
             SELECT c.relname
             FROM pg_class c
             JOIN pg_namespace n ON n.oid = c.relnamespace
-            WHERE n.nspname = 'sentrix'
+            WHERE n.nspname = 'PROVIO'
               AND c.relkind IN ('r', 'p')
               AND NOT c.relispartition
         LOOP
             IF to_regclass('inventory.' || quote_ident(rec.relname)) IS NULL THEN
-                EXECUTE format('ALTER TABLE sentrix.%I SET SCHEMA inventory', rec.relname);
+                EXECUTE format('ALTER TABLE PROVIO.%I SET SCHEMA inventory', rec.relname);
             END IF;
         END LOOP;
 
@@ -30,12 +30,12 @@ BEGIN
             SELECT c.relname
             FROM pg_class c
             JOIN pg_namespace n ON n.oid = c.relnamespace
-            WHERE n.nspname = 'sentrix'
+            WHERE n.nspname = 'PROVIO'
               AND c.relkind IN ('r', 'p')
               AND c.relispartition
         LOOP
             IF to_regclass('inventory.' || quote_ident(rec.relname)) IS NULL THEN
-                EXECUTE format('ALTER TABLE sentrix.%I SET SCHEMA inventory', rec.relname);
+                EXECUTE format('ALTER TABLE PROVIO.%I SET SCHEMA inventory', rec.relname);
             END IF;
         END LOOP;
 
@@ -43,14 +43,14 @@ BEGIN
             SELECT c.relname, c.relkind
             FROM pg_class c
             JOIN pg_namespace n ON n.oid = c.relnamespace
-            WHERE n.nspname = 'sentrix'
+            WHERE n.nspname = 'PROVIO'
               AND c.relkind IN ('v', 'm')
         LOOP
             IF to_regclass('inventory.' || quote_ident(rec.relname)) IS NULL THEN
                 IF rec.relkind = 'm' THEN
-                    EXECUTE format('ALTER MATERIALIZED VIEW sentrix.%I SET SCHEMA inventory', rec.relname);
+                    EXECUTE format('ALTER MATERIALIZED VIEW PROVIO.%I SET SCHEMA inventory', rec.relname);
                 ELSE
-                    EXECUTE format('ALTER VIEW sentrix.%I SET SCHEMA inventory', rec.relname);
+                    EXECUTE format('ALTER VIEW PROVIO.%I SET SCHEMA inventory', rec.relname);
                 END IF;
             END IF;
         END LOOP;
@@ -59,11 +59,11 @@ BEGIN
             SELECT c.relname
             FROM pg_class c
             JOIN pg_namespace n ON n.oid = c.relnamespace
-            WHERE n.nspname = 'sentrix'
+            WHERE n.nspname = 'PROVIO'
               AND c.relkind = 'S'
         LOOP
             IF to_regclass('inventory.' || quote_ident(rec.relname)) IS NULL THEN
-                EXECUTE format('ALTER SEQUENCE sentrix.%I SET SCHEMA inventory', rec.relname);
+                EXECUTE format('ALTER SEQUENCE PROVIO.%I SET SCHEMA inventory', rec.relname);
             END IF;
         END LOOP;
 
@@ -73,7 +73,7 @@ BEGIN
                    pg_get_function_identity_arguments(p.oid) AS args
             FROM pg_proc p
             JOIN pg_namespace n ON n.oid = p.pronamespace
-            WHERE n.nspname = 'sentrix'
+            WHERE n.nspname = 'PROVIO'
         LOOP
             IF to_regprocedure(format('inventory.%I(%s)', rec.proname, rec.args)) IS NULL THEN
                 EXECUTE format('ALTER FUNCTION %s SET SCHEMA inventory', rec.sig);
@@ -81,13 +81,13 @@ BEGIN
         END LOOP;
 
         SELECT (
-            (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'sentrix')
+            (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'PROVIO')
             +
-            (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'sentrix')
+            (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'PROVIO')
         ) INTO rem_cnt;
 
         IF rem_cnt = 0 THEN
-            DROP SCHEMA sentrix;
+            DROP SCHEMA PROVIO;
         END IF;
     END IF;
 END $$;
@@ -471,7 +471,7 @@ AS $$
 BEGIN
     IF TG_OP = 'DELETE' AND (
         current_setting('inventory.allow_ledger_purge', true) = 'on'
-        OR current_setting('sentrix.allow_ledger_purge', true) = 'on'
+        OR current_setting('PROVIO.allow_ledger_purge', true) = 'on'
     ) THEN
         RETURN OLD;
     END IF;

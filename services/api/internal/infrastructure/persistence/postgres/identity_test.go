@@ -1,30 +1,30 @@
 package postgres
 
 import (
+	"PROVIO/api/internal/ports/repositories"
 	"context"
 	"errors"
 	"os"
-	"sentrix/api/internal/ports/repositories"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	appidentity "sentrix/api/internal/application/identity"
-	dom "sentrix/api/internal/domain/identity"
-	"sentrix/api/internal/domain/shared"
+	appidentity "PROVIO/api/internal/application/identity"
+	dom "PROVIO/api/internal/domain/identity"
+	"PROVIO/api/internal/domain/shared"
 )
 
 const testPassword = "a-long-enough-password"
 
-// testPool connects to SENTRIX_TEST_DATABASE_URL. The test is skipped when the
+// testPool connects to PROVIO_TEST_DATABASE_URL. The test is skipped when the
 // variable is not set, so the unit test run does not require a database.
 func testPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	dsn := os.Getenv("SENTRIX_TEST_DATABASE_URL")
+	dsn := os.Getenv("PROVIO_TEST_DATABASE_URL")
 	if dsn == "" {
-		t.Skip("SENTRIX_TEST_DATABASE_URL not set; skipping PostgreSQL integration test")
+		t.Skip("PROVIO_TEST_DATABASE_URL not set; skipping PostgreSQL integration test")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

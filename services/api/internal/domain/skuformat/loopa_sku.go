@@ -1,16 +1,16 @@
 // Package skuformat implements Loopa's canonical SKU Induk (Parent SKU) and
-// SKU Variasi (Variant SKU) formatting rules for SENTRIX Central Product Master.
+// SKU Variasi (Variant SKU) formatting rules for PROVIO Central Product Master.
 //
 // Format Specification (aligned 1:1 with Loopa Seller Center & catalog-service):
 //   - Category Code : 5 uppercase letters A–Z derived from category/product words
-//                     (e.g. "Kemeja" -> "KEMEJ", "Fashion Pria" -> "FASPR", "Apparel" -> "APPAR").
+//     (e.g. "Kemeja" -> "KEMEJ", "Fashion Pria" -> "FASPR", "Apparel" -> "APPAR").
 //   - SKU Induk     : SKU-{CAT5}{SUFFIX} where SUFFIX is 5–16 chars of [A-Z0-9]
-//                     (default generated length: 5, e.g. "SKU-KEMEJ7K2QA").
+//     (default generated length: 5, e.g. "SKU-KEMEJ7K2QA").
 //   - SKU Variasi   :
-//       * Non-variant product : identical to SKU Induk ("SKU-KEMEJ7K2QA").
-//       * Variant product     : {SKU_INDUK}-{OPT1}-{OPT2} where each variation option
-//                               contributes up to 3 uppercase [A-Z0-9] characters
-//                               (e.g. "Hitam, XL" -> "SKU-KEMEJ7K2QA-HIT-XL").
+//   - Non-variant product : identical to SKU Induk ("SKU-KEMEJ7K2QA").
+//   - Variant product     : {SKU_INDUK}-{OPT1}-{OPT2} where each variation option
+//     contributes up to 3 uppercase [A-Z0-9] characters
+//     (e.g. "Hitam, XL" -> "SKU-KEMEJ7K2QA-HIT-XL").
 package skuformat
 
 import (
@@ -23,11 +23,11 @@ import (
 )
 
 const (
-	CategoryCodeLen    = 5
-	DefaultSuffixLen   = 5
-	MinSuffixLen       = 5
-	MaxSuffixLen       = 16
-	alnumAlphabet      = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+	CategoryCodeLen  = 5
+	DefaultSuffixLen = 5
+	MinSuffixLen     = 5
+	MaxSuffixLen     = 16
+	alnumAlphabet    = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 )
 
 var (

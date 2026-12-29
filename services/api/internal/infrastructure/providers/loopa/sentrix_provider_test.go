@@ -13,9 +13,9 @@ type rtFunc func(*http.Request) (*http.Response, error)
 
 func (f rtFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-func TestSentrixProviderClientHMACAndCatalog(t *testing.T) {
+func TestPROVIOProviderClientHMACAndCatalog(t *testing.T) {
 	const (
-		partnerID  = "LP-SENTRIX-001"
+		partnerID  = "LP-PROVIO-001"
 		partnerKey = "5e9c3a71d48b20f6e1a94c73b8d205f19a3e6c84d1b7f0254a8c9e3d6b1f7042"
 		storeID    = "22222222-3333-4444-5555-666666666666"
 	)
@@ -23,24 +23,24 @@ func TestSentrixProviderClientHMACAndCatalog(t *testing.T) {
 
 	httpClient := &http.Client{
 		Transport: rtFunc(func(r *http.Request) (*http.Response, error) {
-			if r.Header.Get("X-Sentrix-Partner-Id") != partnerID {
+			if r.Header.Get("X-PROVIO-Partner-Id") != partnerID {
 				t.Fatalf("missing partner_id header")
 			}
-			expectedSig := SignPartnerRequest(partnerKey, partnerID, r.Header.Get("X-Sentrix-Timestamp"), r.Method, r.URL.Path)
-			if r.Header.Get("X-Sentrix-Signature") != expectedSig {
-				t.Fatalf("signature mismatch: got %s want %s", r.Header.Get("X-Sentrix-Signature"), expectedSig)
+			expectedSig := SignPartnerRequest(partnerKey, partnerID, r.Header.Get("X-PROVIO-Timestamp"), r.Method, r.URL.Path)
+			if r.Header.Get("X-PROVIO-Signature") != expectedSig {
+				t.Fatalf("signature mismatch: got %s want %s", r.Header.Get("X-PROVIO-Signature"), expectedSig)
 			}
 
 			switch r.URL.Path {
-			case "/api/v1/sentrix/stores/" + storeID + "/authorize":
+			case "/api/v1/PROVIO/stores/" + storeID + "/authorize":
 				return &http.Response{
 					StatusCode: http.StatusOK,
 					Header:     http.Header{"Content-Type": []string{"application/json"}},
 					Body:       io.NopCloser(strings.NewReader(`{"meta":{"code":200,"status":"success"},"data":{"store_id":"` + storeID + `","store_name":"Loopa Demo Store","access_token":"lpsx.tok.sig","refresh_token":"lpsx.ref.sig","granted_scopes":["loopa.catalog.read"]}}`)),
 				}, nil
-			case "/api/v1/sentrix/stores/" + storeID + "/catalog":
-				if r.Header.Get("X-Sentrix-Store-Token") != "lpsx.tok.sig" {
-					t.Fatalf("missing X-Sentrix-Store-Token")
+			case "/api/v1/PROVIO/stores/" + storeID + "/catalog":
+				if r.Header.Get("X-PROVIO-Store-Token") != "lpsx.tok.sig" {
+					t.Fatalf("missing X-PROVIO-Store-Token")
 				}
 				return &http.Response{
 					StatusCode: http.StatusOK,
@@ -53,9 +53,9 @@ func TestSentrixProviderClientHMACAndCatalog(t *testing.T) {
 		}),
 	}
 
-	cli, err := NewSentrixProviderClient("http://localhost:8078", partnerID, partnerKey, httpClient)
+	cli, err := NewPROVIOProviderClient("http://localhost:8078", partnerID, partnerKey, httpClient)
 	if err != nil {
-		t.Fatalf("NewSentrixProviderClient: %v", err)
+		t.Fatalf("NewPROVIOProviderClient: %v", err)
 	}
 	cli.nowFn = func() time.Time { return fixedNow }
 

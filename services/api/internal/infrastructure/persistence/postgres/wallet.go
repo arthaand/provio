@@ -8,7 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"sentrix/api/internal/application/channelintegration"
+	"PROVIO/api/internal/application/channelintegration"
 )
 
 // WalletCoverage returns the period whose balance movements are stored; zero when none.

@@ -193,7 +193,7 @@ export default function PurchaseReportsPage() {
     const matrix = rows.map((r) =>
       r.status ? [r.col1, r.col2, r.col3, r.col4, r.col5, r.status] : [r.col1, r.col2, r.col3, r.col4, r.col5],
     );
-    exportToExcelXML(`sentrix-purchase-${tab.toLowerCase()}.xls`, tab, headers, matrix);
+    exportToExcelXML(`PROVIO-purchase-${tab.toLowerCase()}.xls`, tab, headers, matrix);
   }
 
   return (
@@ -335,7 +335,7 @@ export default function PurchaseReportsPage() {
         columns={columns}
         getRowId={(r) => r.id}
         searchMatcher={(r, q) => r.col1.toLowerCase().includes(q) || r.col2.toLowerCase().includes(q)}
-        exportFilename={`sentrix-purchase-${tab.toLowerCase()}.csv`}
+        exportFilename={`PROVIO-purchase-${tab.toLowerCase()}.csv`}
       />
     </div>
   );

@@ -9,12 +9,12 @@ import (
 	"strconv"
 	"strings"
 
-	"sentrix/api/internal/application/hpp"
-	dom "sentrix/api/internal/domain/identity"
-	"sentrix/api/internal/finance"
-	"sentrix/api/internal/insight"
-	"sentrix/api/internal/insight/models"
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/application/hpp"
+	dom "PROVIO/api/internal/domain/identity"
+	"PROVIO/api/internal/finance"
+	"PROVIO/api/internal/insight"
+	"PROVIO/api/internal/insight/models"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 type financeHandlers struct {

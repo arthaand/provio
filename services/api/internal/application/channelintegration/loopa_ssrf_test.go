@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"sentrix/api/internal/infrastructure/providers/loopa"
-	"sentrix/api/internal/infrastructure/providers/shopee"
+	"PROVIO/api/internal/infrastructure/providers/loopa"
+	"PROVIO/api/internal/infrastructure/providers/shopee"
 )
 
 type stubLoopaRepo struct {
@@ -50,13 +50,13 @@ func (r *stubLoopaRepo) UpsertSyncedLoopaOrders(context.Context, string, string,
 }
 
 type stubLoopaProvider struct {
-	loopa.SentrixProviderClient
+	loopa.PROVIOProviderClient
 }
 
 func TestSaveLoopaConfigBlocksSSRFAndUnapprovedHosts(t *testing.T) {
 	lRepo := &stubLoopaRepo{}
 	svc := NewService(shopee.LoadConfigFromEnv(), newMemRepo(), nil, slog.Default()).
-		WithLoopaSupport(loopa.NewPartnerAppConfig("http://localhost:8078", "LP-SENTRIX-001", ""), lRepo, nil)
+		WithLoopaSupport(loopa.NewPartnerAppConfig("http://localhost:8078", "LP-PROVIO-001", ""), lRepo, nil)
 
 	const validKey = "0123456789abcdef0123456789abcdef"
 
@@ -72,7 +72,7 @@ func TestSaveLoopaConfigBlocksSSRFAndUnapprovedHosts(t *testing.T) {
 		_, err := svc.SaveLoopaConfig(context.Background(), SaveLoopaConfigInput{
 			SellerID:        "01970000-0000-7000-8000-0000000000aa",
 			ProviderBaseURL: badURL,
-			PartnerID:       "LP-SENTRIX-001",
+			PartnerID:       "LP-PROVIO-001",
 			PartnerKey:      validKey,
 		})
 		if !errors.Is(err, ErrInvalidInput) {
@@ -83,7 +83,7 @@ func TestSaveLoopaConfigBlocksSSRFAndUnapprovedHosts(t *testing.T) {
 	// Valid save without caller URL override locks to approved server URL and succeeds.
 	st, err := svc.SaveLoopaConfig(context.Background(), SaveLoopaConfigInput{
 		SellerID:   "01970000-0000-7000-8000-0000000000aa",
-		PartnerID:  "LP-SENTRIX-001",
+		PartnerID:  "LP-PROVIO-001",
 		PartnerKey: validKey,
 	})
 	if err != nil {

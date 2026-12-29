@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"os"
 
-	"sentrix/api/internal/infrastructure/persistence/postgres"
+	"PROVIO/api/internal/infrastructure/persistence/postgres"
 )
 
 func separateSellerTenantsCLI(ctx context.Context) error {
-	pool, err := postgres.Connect(ctx, os.Getenv("SENTRIX_DATABASE_URL"))
+	pool, err := postgres.Connect(ctx, os.Getenv("PROVIO_DATABASE_URL"))
 	if err != nil {
 		return err
 	}

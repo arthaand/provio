@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"sentrix/api/internal/infrastructure/providers/shopee"
-	"sentrix/api/internal/ports/providers"
+	"PROVIO/api/internal/infrastructure/providers/shopee"
+	"PROVIO/api/internal/ports/providers"
 )
 
 type memRepo struct {
@@ -339,7 +339,7 @@ func (s stubShopee) RefreshAccessToken(_ context.Context, refreshToken string, s
 }
 
 func (s stubShopee) GetShopInfo(_ context.Context, _ shopee.ShopAuth) (shopee.ShopInfo, error) {
-	return shopee.ShopInfo{ShopName: "Sentrix Flagship Shopee ID", Region: "ID", Status: "NORMAL"}, nil
+	return shopee.ShopInfo{ShopName: "PROVIO Flagship Shopee ID", Region: "ID", Status: "NORMAL"}, nil
 }
 
 func (s stubShopee) VerifyPushSignature(callbackURL string, rawBody []byte, authHeader string) bool {
@@ -390,7 +390,7 @@ func TestConnectShopeeEndToEndAndOwnershipEnforcement(t *testing.T) {
 	if err != nil {
 		t.Fatalf("HandleShopeeCallback failed: %v", err)
 	}
-	if res.Account.ConnectionStatus != "CONNECTED" || res.Account.ShopName != "Sentrix Flagship Shopee ID" {
+	if res.Account.ConnectionStatus != "CONNECTED" || res.Account.ShopName != "PROVIO Flagship Shopee ID" {
 		t.Fatalf("unexpected connected account: %+v", res.Account)
 	}
 
@@ -451,7 +451,7 @@ func TestDatabaseStoredLivePartnerCredentials(t *testing.T) {
 		SellerID:            "seller-db",
 		ActiveEnvironment:   "PRODUCTION",
 		ProductionPartnerID: 2048447,
-		OAuthCallbackURL:    "https://app.sentrix.id/api/v1/integrations/shopee/callback",
+		OAuthCallbackURL:    "https://app.PROVIO.id/api/v1/integrations/shopee/callback",
 	})
 	if err != nil {
 		t.Fatalf("SavePartnerConfig update without key failed: %v", err)
@@ -468,7 +468,7 @@ func TestHandleShopeeWebhookValidatesTimestampWindow(t *testing.T) {
 		shopee.EnvProduction,
 		shopee.DefaultProductionBaseURL,
 		shopee.DefaultStagingBaseURL,
-		"https://app.sentrix.id/api/v1/integrations/shopee/callback",
+		"https://app.PROVIO.id/api/v1/integrations/shopee/callback",
 		"LIVE",
 		nil,
 	)
@@ -481,7 +481,7 @@ func TestHandleShopeeWebhookValidatesTimestampWindow(t *testing.T) {
 	fixedNow := time.Date(2026, 12, 7, 3, 0, 0, 0, time.UTC)
 	svc.now = func() time.Time { return fixedNow }
 
-	callbackURL := "https://app.sentrix.id/api/v1/webhooks/shopee"
+	callbackURL := "https://app.PROVIO.id/api/v1/webhooks/shopee"
 	signWebhook := func(raw []byte) string {
 		mac := hmac.New(sha256.New, []byte(cfg.PartnerKey()))
 		_, _ = mac.Write([]byte(callbackURL))

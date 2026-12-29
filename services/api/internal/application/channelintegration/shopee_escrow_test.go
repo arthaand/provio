@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"sentrix/api/internal/infrastructure/providers/shopee"
+	"PROVIO/api/internal/infrastructure/providers/shopee"
 )
 
 func TestApplyShopeeEscrow(t *testing.T) {

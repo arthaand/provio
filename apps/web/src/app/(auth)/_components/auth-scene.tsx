@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { Handshake, Tag } from "lucide-react";
 import { PRODUCTS, ProductTile, ProvioAppIcon, ProvioWordmark } from "@/components/brand/provio";
 import { LanguageSwitcher } from "@/lib/i18n/locale-context";
 import { MenuBarClock } from "./lock-clock";
@@ -29,10 +31,14 @@ function MenuBar() {
   return (
     <div className="mac-toolbar fixed inset-x-0 top-0 z-20 flex h-7 items-center justify-between border-b border-black/[0.06] px-4 text-[12.5px] text-[#1D1D1F]">
       <div className="flex items-center gap-4">
-        <span className="inline-flex items-center gap-1.5 font-bold">
+        <Link
+          href="/"
+          className="inline-flex items-center gap-1.5 font-bold transition hover:opacity-80"
+          aria-label="Kembali ke beranda PROViO"
+        >
           <ProvioAppIcon className="h-3.5 w-3.5 drop-shadow-none" />
           PROViO
-        </span>
+        </Link>
         <span className="hidden font-medium text-black/60 sm:inline">Business Solutions</span>
         {PRODUCTS.map((p) => (
           <span key={p.name} className="hidden text-black/45 md:inline">
@@ -40,7 +46,21 @@ function MenuBar() {
           </span>
         ))}
       </div>
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2 sm:gap-3">
+        <Link
+          href="/pricing"
+          className="inline-flex h-5 items-center gap-1 rounded-full border border-slate-200/90 bg-white/80 px-2 text-[10.5px] font-semibold text-slate-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-[#1342A3]"
+        >
+          <Tag className="h-3 w-3 shrink-0" />
+          <span>Harga</span>
+        </Link>
+        <Link
+          href="/affiliate/login"
+          className="inline-flex h-5 items-center gap-1 rounded-full border border-blue-200/80 bg-blue-50/90 px-2 text-[10.5px] font-semibold text-[#1342A3] transition hover:border-blue-300 hover:bg-blue-100"
+        >
+          <Handshake className="h-3 w-3 shrink-0" />
+          <span>Affiliate Program</span>
+        </Link>
         <LanguageSwitcher className="h-5 text-[10px]" />
         <span className="font-medium">
           <MenuBarClock />
@@ -53,8 +73,8 @@ function MenuBar() {
 /** Full brand statement for the desktop column beside the login form. */
 function BrandBlock() {
   return (
-    <div className="flex items-center gap-4">
-      <ProvioAppIcon className="h-[72px] w-[72px]" priority />
+    <Link href="/" className="group inline-flex items-center gap-4 transition hover:opacity-90" aria-label="Kembali ke beranda PROViO">
+      <ProvioAppIcon className="h-[72px] w-[72px] transition-transform group-hover:scale-105" priority />
       <div className="min-w-0">
         <p className="text-[11px] font-semibold tracking-[0.2em] text-black/45 uppercase">PROVIO Business Solutions</p>
         <h2 className="mt-1.5">
@@ -62,7 +82,7 @@ function BrandBlock() {
         </h2>
         <p className="mt-2 text-[15px] font-medium text-[#3A3A3C] sm:text-[16px]">Business Technology Platform</p>
       </div>
-    </div>
+    </Link>
   );
 }
 
@@ -70,10 +90,10 @@ function BrandBlock() {
 function BrandBlockCompact() {
   return (
     <div className="flex flex-col items-center text-center">
-      <div className="flex items-center gap-2.5">
+      <Link href="/" className="flex items-center gap-2.5 transition hover:opacity-85" aria-label="Kembali ke beranda PROViO">
         <ProvioAppIcon className="h-10 w-10" priority />
         <ProvioWordmark className="w-[132px]" />
-      </div>
+      </Link>
       <p className="mt-2 text-[13px] font-medium text-[#3A3A3C]">Business Technology Platform</p>
       <p className="mt-0.5 text-[10px] font-semibold tracking-[0.18em] text-black/40 uppercase">
         PROVIO Business Solutions

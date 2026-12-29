@@ -1,4 +1,4 @@
-// Scopes PROViO's global CSS under .pv-scope so it cannot leak into SENTRIX.
+// Scopes PROViO's global CSS under .pv-scope so it cannot leak into PROVIO.
 // usage (from apps/web): node scripts/scope-insight-css.cjs . src/features/insight/styles/provio-scoped.css src/features/insight/styles/provio-globals.src.css src/features/insight/styles/provio-dashboard.src.css
 const path = require("path");
 const fs = require("fs");
@@ -28,7 +28,7 @@ for (const file of inputs) {
     const universal = rule.selectors.some((x) => x.trim() === "*");
     rule.selectors = rule.selectors.map(scopeSelector);
     // The "*" reset goes into Tailwind's base layer: it still clears browser
-    // margins, but SENTRIX components inside the scope (Tailwind utilities,
+    // margins, but PROVIO components inside the scope (Tailwind utilities,
     // e.g. the date range filter) keep their padding and margins. Unlayered,
     // it would beat every utility class.
     if (universal && rule.parent.type === "root") {
@@ -37,7 +37,7 @@ for (const file of inputs) {
       layer.append(rule);
     }
   });
-  // Web fonts are loaded by SENTRIX; drop remote @import statements.
+  // Web fonts are loaded by PROVIO; drop remote @import statements.
   root.walkAtRules("import", (at) => at.remove());
   css += `/* ---- scoped from ${path.basename(file)} ---- */\n` + root.toString() + "\n";
 }

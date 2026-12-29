@@ -5,10 +5,10 @@ import (
 	"errors"
 	"log/slog"
 
-	"sentrix/api/internal/application/apperr"
-	"sentrix/api/internal/domain/ledger"
-	syncdomain "sentrix/api/internal/domain/synchronization"
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/application/apperr"
+	"PROVIO/api/internal/domain/ledger"
+	syncdomain "PROVIO/api/internal/domain/synchronization"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 // ChannelUpdaterConsumer is the inbox consumer name of ChannelStockUpdater.

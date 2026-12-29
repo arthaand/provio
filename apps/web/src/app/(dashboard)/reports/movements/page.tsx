@@ -142,7 +142,7 @@ export default function StockMovementReportsPage() {
         columns={columns}
         getRowId={(r) => r.id}
         searchMatcher={(r, q) => r.warehouse.toLowerCase().includes(q) || r.date.includes(q)}
-        exportFilename="sentrix-report-stock-movements.csv"
+        exportFilename="PROVIO-report-stock-movements.csv"
       />
     </div>
   );

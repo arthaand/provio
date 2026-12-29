@@ -316,9 +316,9 @@ const SECTIONS: NavSection[] = [
 ];
 
 // Separate PROViO products share this shell. Each page belongs to exactly one of them,
-// chosen by URL prefix (PROViO Sentrix owns every page no other product claims). The
+// chosen by URL prefix (PROViO PROVIO owns every page no other product claims). The
 // workspace therefore follows the URL, and switching workspace opens its first page.
-type WorkspaceId = "sentrix" | "commerce" | "procure" | "insight" | "growth" | "finance";
+type WorkspaceId = "PROVIO" | "commerce" | "procure" | "insight" | "growth" | "finance";
 
 type Workspace = {
   id: WorkspaceId;
@@ -349,8 +349,8 @@ const WORKSPACES: Workspace[] = [
     prefixes: ["/commerce", "/orders", "/returns", "/stores", "/integrations", "/channel-rules", "/sync"],
   },
   {
-    id: "sentrix",
-    moduleCode: "SENTRIX",
+    id: "PROVIO",
+    moduleCode: "PROVIO",
     name: "PROViO Inventory",
     product: "Inventory",
     subtitle: "Central Inventory & Warehouse",
@@ -410,7 +410,7 @@ function workspaceFor(pathname: string): Workspace {
       }
     }
   }
-  return best?.ws ?? WORKSPACES.find((ws) => ws.id === "sentrix") ?? WORKSPACES[0];
+  return best?.ws ?? WORKSPACES.find((ws) => ws.id === "PROVIO") ?? WORKSPACES[0];
 }
 
 function isOwnerOrMerchantUser(me: { is_owner?: boolean; role_code?: string }): boolean {
@@ -471,7 +471,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const canManage = me.permissions.includes("merchant:manage");
   const allowedModules: ProvioModuleCode[] =
     !me.allowed_modules || me.allowed_modules.length === 0
-      ? ["SENTRIX", "COMMERCE", "PROCURE", "INSIGHT", "GROWTH", "FINANCE"]
+      ? ["PROVIO", "COMMERCE", "PROCURE", "INSIGHT", "GROWTH", "FINANCE"]
       : me.allowed_modules;
   const rawWorkspace = workspaceFor(pathname);
   const permittedItems = (ws: Workspace) =>
@@ -521,6 +521,12 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         orders_exceeded: boolean;
         orders_included: boolean;
       }>("/subscription"),
+    staleTime: 60_000,
+    enabled: isOwner,
+  });
+  const tokenQuotaQuery = useQuery({
+    queryKey: ["billing", "tokens"],
+    queryFn: () => api<{ summary: { balance: number } }>("/billing/tokens"),
     staleTime: 60_000,
     enabled: isOwner,
   });
@@ -739,15 +745,18 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         <div className="mt-6 space-y-1 border-t border-black/[0.06] pt-3">
           {isOwner && !compact && subQuotaQuery.data?.has_plan && (() => {
             const sub = subQuotaQuery.data;
-            const max = Math.max(0, sub.max_orders_monthly || 0);
+            const planMax = Math.max(0, sub.max_orders_monthly || 0);
+            const topupBalance = Math.max(0, tokenQuotaQuery.data?.summary?.balance || 0);
+            const max = planMax > 0 ? planMax + topupBalance : 0;
             const used = Math.max(0, sub.used_orders_month || 0);
             const pct = max > 0 ? Math.min(100, Math.round((used / max) * 100)) : 0;
             const barColor =
-              sub.orders_exceeded || pct >= 95
-                ? "bg-rose-500"
+              pct >= 95 || (max > 0 && used >= max)
+                ? "#EF4444"
                 : pct >= 75
-                  ? "bg-amber-500"
-                  : "bg-[#34C759]";
+                  ? "#F59E0B"
+                  : "#34C759";
+            const visualPct = max > 0 ? (used > 0 ? Math.max(4, pct) : 0) : 100;
             return (
               <Link
                 href="/billing"
@@ -763,10 +772,13 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                     {max > 0 ? ` / ${max.toLocaleString("id-ID")}` : " / ∞"}
                   </span>
                 </div>
-                <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-black/[0.06]">
+                <div
+                  className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full"
+                  style={{ backgroundColor: "rgba(15, 23, 42, 0.12)" }}
+                >
                   <div
-                    className={cn("h-full rounded-full transition-all", barColor)}
-                    style={{ width: max > 0 ? `${pct}%` : "100%" }}
+                    className="h-full rounded-full transition-all"
+                    style={{ width: `${visualPct}%`, backgroundColor: barColor }}
                   />
                 </div>
               </Link>
@@ -1151,7 +1163,7 @@ function WorkspaceSwitcher({
           "inline-flex h-9 items-center gap-1.5 rounded-md border px-2.5 text-[12.5px] font-semibold shadow-xs transition sm:h-8",
           isSwitching
             ? "border-[#007AFF]/40 bg-[#E6F2FF] text-[#007AFF]"
-            : current.id !== "sentrix"
+            : current.id !== "PROVIO"
               ? "border-[#007AFF]/25 bg-[#E6F2FF]/80 text-[#007AFF] hover:bg-[#E6F2FF]"
               : "border-black/[0.08] bg-white/70 text-[#1D1D1F] hover:bg-white",
         )}

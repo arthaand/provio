@@ -234,12 +234,12 @@ export function LogsView() {
           },
           ...(moduleOptions.length > 0
             ? [
-                {
-                  key: "module",
-                  label: "Modul",
-                  options: moduleOptions,
-                },
-              ]
+              {
+                key: "module",
+                label: "Modul",
+                options: moduleOptions,
+              },
+            ]
             : []),
         ]}
         filterMatcher={(r, f) => {
@@ -247,7 +247,7 @@ export function LogsView() {
           if (f.module && f.module !== "ALL" && r.module !== f.module) return false;
           return true;
         }}
-        exportFilename="sentrix-compliance-audit-logs.csv"
+        exportFilename="PROVIO-compliance-audit-logs.csv"
         onRowClick={(r) => setSelected(r)}
       />
 

@@ -7,7 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 // AuditStore implements repositories.AuditRepository.
@@ -28,6 +28,16 @@ func EnsureAuditLogImmutability(ctx context.Context, pool *pgxpool.Pool) error {
 		 LANGUAGE plpgsql
 		 AS $$
 		 BEGIN
+		     -- Allow PostgreSQL FK ON DELETE SET NULL on merchant_id/actor_user_id
+		     -- while keeping every audit log row and field strictly immutable.
+		     IF TG_OP = 'UPDATE'
+		        AND pg_trigger_depth() > 1
+		        AND (to_jsonb(NEW) - 'merchant_id' - 'actor_user_id') IS NOT DISTINCT FROM (to_jsonb(OLD) - 'merchant_id' - 'actor_user_id')
+		        AND (NEW.merchant_id IS NOT DISTINCT FROM OLD.merchant_id OR NEW.merchant_id IS NULL)
+		        AND (NEW.actor_user_id IS NOT DISTINCT FROM OLD.actor_user_id OR NEW.actor_user_id IS NULL)
+		     THEN
+		         RETURN NEW;
+		     END IF;
 		     RAISE EXCEPTION 'audit_logs bersifat append-only (ISO 27001 A.8.15 / SEC-03): operasi % dilarang', TG_OP
 		         USING ERRCODE = '55000';
 		 END;

@@ -22,8 +22,8 @@ write_unit() {
   if [[ $kind == backend ]]; then
     exec="$base/current/server"
     case $name in
-      api) env="Environment=SENTRIX_API_ADDR=127.0.0.1:$port" ;;
-      worker) env="Environment=SENTRIX_WORKER_HEALTH_ADDR=127.0.0.1:$port" ;;
+      api) env="Environment=PROVIO_API_ADDR=127.0.0.1:$port" ;;
+      worker) env="Environment=PROVIO_WORKER_HEALTH_ADDR=127.0.0.1:$port" ;;
     esac
   else
     local node; node=$(command -v node) || die "node tidak ditemukan di server"

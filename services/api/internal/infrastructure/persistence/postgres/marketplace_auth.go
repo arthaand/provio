@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"sentrix/api/internal/application/synchub"
+	"PROVIO/api/internal/application/synchub"
 )
 
 // MarketplaceAuthStore resolves external shop identifiers and decrypted OAuth tokens

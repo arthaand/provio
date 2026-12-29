@@ -12,12 +12,12 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"sentrix/api/internal/application/channelintegration"
-	"sentrix/api/internal/ports/providers"
+	"PROVIO/api/internal/application/channelintegration"
+	"PROVIO/api/internal/ports/providers"
 )
 
 func tiktokAppSecretAAD(sellerID string, version int) []byte {
-	return []byte(fmt.Sprintf("sentrix-tiktok-app-secret|%s|%d", sellerID, version))
+	return []byte(fmt.Sprintf("PROVIO-tiktok-app-secret|%s|%d", sellerID, version))
 }
 
 var (

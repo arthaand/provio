@@ -181,7 +181,7 @@ function RecommendationsBody() {
 
                   {/* Right: Budget Change, Profit Impact, Sources & Actions */}
                   <div className="flex shrink-0 flex-col items-start justify-between gap-2.5 border-t pt-3 lg:w-72 lg:items-end lg:border-t-0 lg:border-l lg:pt-0 lg:pl-4"
-                       style={{ borderColor: isDark ? "rgba(148,163,184,0.12)" : "rgba(15,23,42,0.08)" }}>
+                    style={{ borderColor: isDark ? "rgba(148,163,184,0.12)" : "rgba(15,23,42,0.08)" }}>
                     <div className="flex flex-wrap items-center gap-2 lg:flex-col lg:items-end lg:gap-1">
                       <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[12px] font-bold text-emerald-600 tabular-nums">
                         +{formatRupiah(rec.expected_profit_delta)} / 14H
@@ -340,7 +340,7 @@ export function RecommendationDetailContent({ rec, isDark }: { rec: Recommendati
           <EvidenceGroup title="PROViO Procure — HPP Final, Landed Cost & Cost Trend" items={bySource("PROVIO_PROCURE")} isDark={isDark} />
         )}
         {rec.sentric_used && (
-          <EvidenceGroup title="PROViO Inventory — Available Stock, Velocity & Coverage" items={bySource("PROVIO_SENTRIX")} isDark={isDark} />
+          <EvidenceGroup title="PROViO Inventory — Available Stock, Velocity & Coverage" items={bySource("PROVIO_PROVIO")} isDark={isDark} />
         )}
       </div>
 
@@ -397,7 +397,7 @@ export function RecommendationDetailContent({ rec, isDark }: { rec: Recommendati
           )}
           {rec.sentric_used && (
             <div>
-              <span className="text-slate-400">Sentrix Snapshot ID:</span>{" "}
+              <span className="text-slate-400">PROVIO Snapshot ID:</span>{" "}
               <span className="font-mono">{rec.sentric_snapshot_id || "UNAVAILABLE"}</span>
             </div>
           )}

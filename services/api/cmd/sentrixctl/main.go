@@ -1,22 +1,22 @@
-// Command sentrixctl performs operator tasks against provio-db.
+// Command PROVIOctl performs operator tasks against provio-db.
 //
-//	sentrixctl bootstrap-owner -merchant-name NAME -email EMAIL
-//	    password from SENTRIX_BOOTSTRAP_PASSWORD
-//	sentrixctl bootstrap-backoffice-admin -email EMAIL [-name NAME]
+//	PROVIOctl bootstrap-owner -merchant-name NAME -email EMAIL
+//	    password from PROVIO_BOOTSTRAP_PASSWORD
+//	PROVIOctl bootstrap-backoffice-admin -email EMAIL [-name NAME]
 //	    creates (or resets) a PROViO Backoffice Super Admin; password from
-//	    SENTRIX_BACKOFFICE_PASSWORD
-//	sentrixctl migrate-backoffice
+//	    PROVIO_BACKOFFICE_PASSWORD
+//	PROVIOctl migrate-backoffice
 //	    applies the backoffice and subscribe schemas (also done at API startup)
-//	sentrixctl set-user -email EMAIL [-merchant ID] [-role OWNER]
+//	PROVIOctl set-user -email EMAIL [-merchant ID] [-role OWNER]
 //	    creates the user or changes its password and gives it access to the
-//	    merchant; password from SENTRIX_USER_PASSWORD or typed at the prompt
-//	sentrixctl add-member -merchant ID -email EMAIL [-role OWNER]
+//	    merchant; password from PROVIO_USER_PASSWORD or typed at the prompt
+//	PROVIOctl add-member -merchant ID -email EMAIL [-role OWNER]
 //	    adds an email (e.g. a Google account) to an existing merchant; a new
 //	    user gets an unusable random password, so it signs in with Google
-//	sentrixctl connect-store -merchant ID -provider SHOPEE|LOOPA -external-id ID [-name NAME]
-//	sentrixctl store-credential -merchant ID -store ID -expires-in 4h
+//	PROVIOctl connect-store -merchant ID -provider SHOPEE|LOOPA -external-id ID [-name NAME]
+//	PROVIOctl store-credential -merchant ID -store ID -expires-in 4h
 //	    token from SHOPEE_ACCESS_TOKEN (and optional SHOPEE_REFRESH_TOKEN)
-//	sentrixctl import-provio-insight -list | -provio-user ID -merchant UUID [-dry-run]
+//	PROVIOctl import-provio-insight -list | -provio-user ID -merchant UUID [-dry-run]
 //	    copies PROViO analytics data into the PROViO Insight schema (see insight_import.go)
 //
 // Secrets are read from environment variables only, never from arguments, so
@@ -40,17 +40,17 @@ import (
 	"strings"
 	"time"
 
-	"sentrix/api/internal/application/channelintegration"
-	dom "sentrix/api/internal/domain/identity"
-	"sentrix/api/internal/domain/skuformat"
-	"sentrix/api/internal/infrastructure/crypto"
-	"sentrix/api/internal/infrastructure/envfile"
-	"sentrix/api/internal/infrastructure/persistence/postgres"
-	"sentrix/api/internal/infrastructure/providers/loopa"
-	"sentrix/api/internal/infrastructure/providers/shopee"
-	"sentrix/api/internal/insight"
-	"sentrix/api/internal/ports/providers"
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/application/channelintegration"
+	dom "PROVIO/api/internal/domain/identity"
+	"PROVIO/api/internal/domain/skuformat"
+	"PROVIO/api/internal/infrastructure/crypto"
+	"PROVIO/api/internal/infrastructure/envfile"
+	"PROVIO/api/internal/infrastructure/persistence/postgres"
+	"PROVIO/api/internal/infrastructure/providers/loopa"
+	"PROVIO/api/internal/infrastructure/providers/shopee"
+	"PROVIO/api/internal/insight"
+	"PROVIO/api/internal/ports/providers"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 func main() {
@@ -125,14 +125,14 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: sentrixctl bootstrap-owner|set-user|add-member|connect-store|store-credential|migrate-enterprise [flags]")
+	fmt.Fprintln(os.Stderr, "usage: PROVIOctl bootstrap-owner|set-user|add-member|connect-store|store-credential|migrate-enterprise [flags]")
 	os.Exit(2)
 }
 
 func admin(ctx context.Context) (*postgres.AdminStore, func(), error) {
-	dsn := os.Getenv("SENTRIX_DATABASE_URL")
+	dsn := os.Getenv("PROVIO_DATABASE_URL")
 	if dsn == "" {
-		return nil, nil, errors.New("SENTRIX_DATABASE_URL is required")
+		return nil, nil, errors.New("PROVIO_DATABASE_URL is required")
 	}
 	pool, err := postgres.Connect(ctx, dsn)
 	if err != nil {
@@ -146,9 +146,9 @@ func bootstrapOwner(ctx context.Context, args []string) error {
 	name := fs.String("merchant-name", "", "merchant name")
 	email := fs.String("email", "", "owner email")
 	_ = fs.Parse(args)
-	password := os.Getenv("SENTRIX_BOOTSTRAP_PASSWORD")
+	password := os.Getenv("PROVIO_BOOTSTRAP_PASSWORD")
 	if strings.TrimSpace(*name) == "" || strings.TrimSpace(*email) == "" || password == "" {
-		return errors.New("-merchant-name, -email and SENTRIX_BOOTSTRAP_PASSWORD are required")
+		return errors.New("-merchant-name, -email and PROVIO_BOOTSTRAP_PASSWORD are required")
 	}
 	hash, err := dom.HashPassword(password)
 	if err != nil {
@@ -206,18 +206,18 @@ func storeCredential(ctx context.Context, args []string) error {
 	if *merchant == "" || *storeID == "" || token == "" {
 		return errors.New("-merchant, -store and SHOPEE_ACCESS_TOKEN are required")
 	}
-	keys, err := crypto.ParseKeys(os.Getenv("SENTRIX_CREDENTIAL_KEYS"))
+	keys, err := crypto.ParseKeys(os.Getenv("PROVIO_CREDENTIAL_KEYS"))
 	if err != nil {
 		return err
 	}
-	vault, err := crypto.NewVault(os.Getenv("SENTRIX_CREDENTIAL_ACTIVE_KEY"), keys)
+	vault, err := crypto.NewVault(os.Getenv("PROVIO_CREDENTIAL_ACTIVE_KEY"), keys)
 	if err != nil {
 		return err
 	}
 
-	dsn := os.Getenv("SENTRIX_DATABASE_URL")
+	dsn := os.Getenv("PROVIO_DATABASE_URL")
 	if dsn == "" {
-		return errors.New("SENTRIX_DATABASE_URL is required")
+		return errors.New("PROVIO_DATABASE_URL is required")
 	}
 	pool, err := postgres.Connect(ctx, dsn)
 	if err != nil {
@@ -280,7 +280,7 @@ func setUser(ctx context.Context, args []string) error {
 	if strings.TrimSpace(*email) == "" {
 		return errors.New("-email is required")
 	}
-	password := os.Getenv("SENTRIX_USER_PASSWORD")
+	password := os.Getenv("PROVIO_USER_PASSWORD")
 	if password == "" {
 		var err error
 		if password, err = promptPassword(); err != nil {
@@ -317,7 +317,7 @@ func setUser(ctx context.Context, args []string) error {
 // promptPassword reads the password twice from the terminal without echo.
 func promptPassword() (string, error) {
 	if fi, err := os.Stdin.Stat(); err != nil || fi.Mode()&os.ModeCharDevice == 0 {
-		return "", errors.New("no terminal: set SENTRIX_USER_PASSWORD")
+		return "", errors.New("no terminal: set PROVIO_USER_PASSWORD")
 	}
 	stty := func(arg string) {
 		cmd := exec.Command("stty", arg)
@@ -352,9 +352,9 @@ func migrateEnterprise(ctx context.Context, args []string) error {
 	file := fs.String("file", filepath.Join("migrations", "0011_enterprise_inventory_schema.up.sql"), "SQL migration file")
 	_ = fs.Parse(args)
 
-	dsn := os.Getenv("SENTRIX_DATABASE_URL")
+	dsn := os.Getenv("PROVIO_DATABASE_URL")
 	if dsn == "" {
-		return errors.New("SENTRIX_DATABASE_URL is required")
+		return errors.New("PROVIO_DATABASE_URL is required")
 	}
 	sqlBytes, err := os.ReadFile(*file)
 	if err != nil {
@@ -387,9 +387,9 @@ func optimizeDBCLI(args []string) error {
 	vacuumSyncItems := fs.Bool("vacuum-sync-items", true, "run VACUUM (FULL, ANALYZE) on inventory.sync_job_items")
 	_ = fs.Parse(args)
 
-	dsn := os.Getenv("SENTRIX_DATABASE_URL")
+	dsn := os.Getenv("PROVIO_DATABASE_URL")
 	if dsn == "" {
-		return errors.New("SENTRIX_DATABASE_URL is required")
+		return errors.New("PROVIO_DATABASE_URL is required")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
@@ -448,9 +448,9 @@ func optimizeDBCLI(args []string) error {
 }
 
 func purgeOperationalData(ctx context.Context) error {
-	dsn := os.Getenv("SENTRIX_DATABASE_URL")
+	dsn := os.Getenv("PROVIO_DATABASE_URL")
 	if dsn == "" {
-		return errors.New("SENTRIX_DATABASE_URL is required")
+		return errors.New("PROVIO_DATABASE_URL is required")
 	}
 	pool, err := postgres.Connect(ctx, dsn)
 	if err != nil {
@@ -464,7 +464,7 @@ func purgeOperationalData(ctx context.Context) error {
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	if _, err := tx.Exec(ctx, "SET LOCAL sentrix.allow_ledger_purge = 'on'"); err != nil {
+	if _, err := tx.Exec(ctx, "SET LOCAL PROVIO.allow_ledger_purge = 'on'"); err != nil {
 		return err
 	}
 
@@ -512,9 +512,9 @@ func purgeOperationalData(ctx context.Context) error {
 
 func verifyShopee(ctx context.Context) error {
 	cfg := shopee.LoadConfigFromEnv()
-	dsn := os.Getenv("SENTRIX_DATABASE_URL")
-	activeKey := strings.TrimSpace(os.Getenv("SENTRIX_CREDENTIAL_ACTIVE_KEY"))
-	rawKeys := strings.TrimSpace(os.Getenv("SENTRIX_CREDENTIAL_KEYS"))
+	dsn := os.Getenv("PROVIO_DATABASE_URL")
+	activeKey := strings.TrimSpace(os.Getenv("PROVIO_CREDENTIAL_ACTIVE_KEY"))
+	rawKeys := strings.TrimSpace(os.Getenv("PROVIO_CREDENTIAL_KEYS"))
 
 	if dsn != "" && activeKey != "" && rawKeys != "" {
 		if pool, err := postgres.Connect(ctx, dsn); err == nil {
@@ -548,14 +548,14 @@ func verifyShopee(ctx context.Context) error {
 }
 
 func saveShopeePartnerToDB(ctx context.Context) error {
-	dsn := os.Getenv("SENTRIX_DATABASE_URL")
+	dsn := os.Getenv("PROVIO_DATABASE_URL")
 	if dsn == "" {
-		return errors.New("SENTRIX_DATABASE_URL is required")
+		return errors.New("PROVIO_DATABASE_URL is required")
 	}
-	activeKey := strings.TrimSpace(os.Getenv("SENTRIX_CREDENTIAL_ACTIVE_KEY"))
-	rawKeys := strings.TrimSpace(os.Getenv("SENTRIX_CREDENTIAL_KEYS"))
+	activeKey := strings.TrimSpace(os.Getenv("PROVIO_CREDENTIAL_ACTIVE_KEY"))
+	rawKeys := strings.TrimSpace(os.Getenv("PROVIO_CREDENTIAL_KEYS"))
 	if activeKey == "" || rawKeys == "" {
-		return errors.New("SENTRIX_CREDENTIAL_ACTIVE_KEY and SENTRIX_CREDENTIAL_KEYS are required")
+		return errors.New("PROVIO_CREDENTIAL_ACTIVE_KEY and PROVIO_CREDENTIAL_KEYS are required")
 	}
 	keys, err := crypto.ParseKeys(rawKeys)
 	if err != nil {
@@ -629,18 +629,18 @@ func saveShopeePartnerToDB(ctx context.Context) error {
 }
 
 func listConnectedAccounts(ctx context.Context) error {
-	dsn := os.Getenv("SENTRIX_DATABASE_URL")
+	dsn := os.Getenv("PROVIO_DATABASE_URL")
 	pool, err := postgres.Connect(ctx, dsn)
 	if err != nil {
 		return err
 	}
 	defer pool.Close()
 
-	keys, err := crypto.ParseKeys(os.Getenv("SENTRIX_CREDENTIAL_KEYS"))
+	keys, err := crypto.ParseKeys(os.Getenv("PROVIO_CREDENTIAL_KEYS"))
 	if err != nil {
 		return err
 	}
-	vault, err := crypto.NewVault(os.Getenv("SENTRIX_CREDENTIAL_ACTIVE_KEY"), keys)
+	vault, err := crypto.NewVault(os.Getenv("PROVIO_CREDENTIAL_ACTIVE_KEY"), keys)
 	if err != nil {
 		return err
 	}
@@ -670,16 +670,16 @@ func exchangeShopeeCLI(ctx context.Context, args []string) error {
 	shopID := fs.Int64("shop-id", 0, "Shopee shop_id")
 	_ = fs.Parse(args)
 
-	pool, err := postgres.Connect(ctx, os.Getenv("SENTRIX_DATABASE_URL"))
+	pool, err := postgres.Connect(ctx, os.Getenv("PROVIO_DATABASE_URL"))
 	if err != nil {
 		return err
 	}
 	defer pool.Close()
-	keys, err := crypto.ParseKeys(os.Getenv("SENTRIX_CREDENTIAL_KEYS"))
+	keys, err := crypto.ParseKeys(os.Getenv("PROVIO_CREDENTIAL_KEYS"))
 	if err != nil {
 		return err
 	}
-	vault, err := crypto.NewVault(os.Getenv("SENTRIX_CREDENTIAL_ACTIVE_KEY"), keys)
+	vault, err := crypto.NewVault(os.Getenv("PROVIO_CREDENTIAL_ACTIVE_KEY"), keys)
 	if err != nil {
 		return err
 	}
@@ -708,7 +708,7 @@ func syncShopeeCLI(args []string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	defer cancel()
 
-	pool, err := postgres.Connect(ctx, os.Getenv("SENTRIX_DATABASE_URL"))
+	pool, err := postgres.Connect(ctx, os.Getenv("PROVIO_DATABASE_URL"))
 	if err != nil {
 		return err
 	}
@@ -719,7 +719,7 @@ func syncShopeeCLI(args []string) error {
 		if err != nil {
 			return err
 		}
-		_, _ = tx.Exec(ctx, "SET LOCAL sentrix.allow_ledger_purge = 'on'")
+		_, _ = tx.Exec(ctx, "SET LOCAL PROVIO.allow_ledger_purge = 'on'")
 		_, _ = tx.Exec(ctx, "UPDATE order_items SET product_id = NULL, variant_id = NULL")
 		for _, tbl := range []string{
 			"channel_inventory_snapshots",
@@ -741,11 +741,11 @@ func syncShopeeCLI(args []string) error {
 		}
 	}
 
-	keys, err := crypto.ParseKeys(os.Getenv("SENTRIX_CREDENTIAL_KEYS"))
+	keys, err := crypto.ParseKeys(os.Getenv("PROVIO_CREDENTIAL_KEYS"))
 	if err != nil {
 		return err
 	}
-	vault, err := crypto.NewVault(os.Getenv("SENTRIX_CREDENTIAL_ACTIVE_KEY"), keys)
+	vault, err := crypto.NewVault(os.Getenv("PROVIO_CREDENTIAL_ACTIVE_KEY"), keys)
 	if err != nil {
 		return err
 	}
@@ -804,14 +804,14 @@ func auditInventoryCLI() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
-	pool, err := postgres.Connect(ctx, os.Getenv("SENTRIX_DATABASE_URL"))
+	pool, err := postgres.Connect(ctx, os.Getenv("PROVIO_DATABASE_URL"))
 	if err != nil {
 		return err
 	}
 	defer pool.Close()
 
-	keys, _ := crypto.ParseKeys(os.Getenv("SENTRIX_CREDENTIAL_KEYS"))
-	vault, _ := crypto.NewVault(os.Getenv("SENTRIX_CREDENTIAL_ACTIVE_KEY"), keys)
+	keys, _ := crypto.ParseKeys(os.Getenv("PROVIO_CREDENTIAL_KEYS"))
+	vault, _ := crypto.NewVault(os.Getenv("PROVIO_CREDENTIAL_ACTIVE_KEY"), keys)
 	cfg := shopee.LoadConfigFromEnv()
 	repo := postgres.NewShopeeIntegrationStore(pool, postgres.NewOAuthStore(pool), postgres.NewCredentialStore(pool, vault))
 	svc := channelintegration.NewService(cfg, repo, nil, nil)
@@ -876,17 +876,17 @@ func auditInventoryCLI() error {
 	}
 
 	report := map[string]any{
-		"shopee_api_item_totals":        shopeeTotals,
-		"db_products_count":             prodCnt,
-		"db_variants_count":             varCnt,
-		"db_channel_mappings_count":     mapCnt,
-		"db_balances_count":             balCnt,
-		"db_sum_on_hand":                sumOnHand,
-		"db_sum_reserved":               sumReserved,
-		"db_sum_available":              sumOnHand - sumReserved,
-		"db_sum_channel_reported_qty":   sumChannelReported,
+		"shopee_api_item_totals":         shopeeTotals,
+		"db_products_count":              prodCnt,
+		"db_variants_count":              varCnt,
+		"db_channel_mappings_count":      mapCnt,
+		"db_balances_count":              balCnt,
+		"db_sum_on_hand":                 sumOnHand,
+		"db_sum_reserved":                sumReserved,
+		"db_sum_available":               sumOnHand - sumReserved,
+		"db_sum_channel_reported_qty":    sumChannelReported,
 		"db_variants_shared_by_listings": multiMappedVars,
-		"top_5_stock_samples":           samples,
+		"top_5_stock_samples":            samples,
 	}
 	b, _ := json.MarshalIndent(report, "", "  ")
 	fmt.Println(string(b))
@@ -895,15 +895,15 @@ func auditInventoryCLI() error {
 
 func saveLoopaPartnerToDB(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("save-loopa-partner", flag.ExitOnError)
-	cfgPath := fs.String("loopa-config", "../../../loopa/services/config-service/configs/sentrix-providers.json", "path to sentrix-providers.json")
-	baseURL := fs.String("base-url", "http://localhost:8078", "sentrix-providers base URL")
+	cfgPath := fs.String("loopa-config", "../../../loopa/services/config-service/configs/PROVIO-providers.json", "path to PROVIO-providers.json")
+	baseURL := fs.String("base-url", "http://localhost:8078", "PROVIO-providers base URL")
 	_ = fs.Parse(args)
 
-	dsn := os.Getenv("SENTRIX_DATABASE_URL")
-	activeKey := strings.TrimSpace(os.Getenv("SENTRIX_CREDENTIAL_ACTIVE_KEY"))
-	rawKeys := strings.TrimSpace(os.Getenv("SENTRIX_CREDENTIAL_KEYS"))
+	dsn := os.Getenv("PROVIO_DATABASE_URL")
+	activeKey := strings.TrimSpace(os.Getenv("PROVIO_CREDENTIAL_ACTIVE_KEY"))
+	rawKeys := strings.TrimSpace(os.Getenv("PROVIO_CREDENTIAL_KEYS"))
 	if dsn == "" || activeKey == "" || rawKeys == "" {
-		return errors.New("SENTRIX_DATABASE_URL, SENTRIX_CREDENTIAL_ACTIVE_KEY, and SENTRIX_CREDENTIAL_KEYS are required")
+		return errors.New("PROVIO_DATABASE_URL, PROVIO_CREDENTIAL_ACTIVE_KEY, and PROVIO_CREDENTIAL_KEYS are required")
 	}
 
 	partnerID := strings.TrimSpace(os.Getenv("LOOPA_PARTNER_ID"))
@@ -914,8 +914,8 @@ func saveLoopaPartnerToDB(ctx context.Context, args []string) error {
 			return fmt.Errorf("read loopa config: %w", err)
 		}
 		var parsed struct {
-			PartnerID  string            `json:"SENTRIX_PARTNER_ID"`
-			PartnerKey string            `json:"SENTRIX_PARTNER_KEY"`
+			PartnerID  string            `json:"PROVIO_PARTNER_ID"`
+			PartnerKey string            `json:"PROVIO_PARTNER_KEY"`
 			Env        map[string]string `json:"env"`
 		}
 		if err := json.Unmarshal(rawJSON, &parsed); err != nil {
@@ -924,13 +924,13 @@ func saveLoopaPartnerToDB(ctx context.Context, args []string) error {
 		if partnerID == "" {
 			partnerID = strings.TrimSpace(parsed.PartnerID)
 			if partnerID == "" {
-				partnerID = strings.TrimSpace(parsed.Env["SENTRIX_PARTNER_ID"])
+				partnerID = strings.TrimSpace(parsed.Env["PROVIO_PARTNER_ID"])
 			}
 		}
 		if partnerKey == "" {
 			partnerKey = strings.TrimSpace(parsed.PartnerKey)
 			if partnerKey == "" {
-				partnerKey = strings.TrimSpace(parsed.Env["SENTRIX_PARTNER_KEY"])
+				partnerKey = strings.TrimSpace(parsed.Env["PROVIO_PARTNER_KEY"])
 			}
 		}
 	}
@@ -987,11 +987,11 @@ func saveLoopaPartnerToDB(ctx context.Context, args []string) error {
 }
 
 func verifyLoopaCLI(ctx context.Context) error {
-	dsn := os.Getenv("SENTRIX_DATABASE_URL")
-	activeKey := strings.TrimSpace(os.Getenv("SENTRIX_CREDENTIAL_ACTIVE_KEY"))
-	rawKeys := strings.TrimSpace(os.Getenv("SENTRIX_CREDENTIAL_KEYS"))
+	dsn := os.Getenv("PROVIO_DATABASE_URL")
+	activeKey := strings.TrimSpace(os.Getenv("PROVIO_CREDENTIAL_ACTIVE_KEY"))
+	rawKeys := strings.TrimSpace(os.Getenv("PROVIO_CREDENTIAL_KEYS"))
 	if dsn == "" || activeKey == "" || rawKeys == "" {
-		return errors.New("SENTRIX_DATABASE_URL, SENTRIX_CREDENTIAL_ACTIVE_KEY, and SENTRIX_CREDENTIAL_KEYS are required")
+		return errors.New("PROVIO_DATABASE_URL, PROVIO_CREDENTIAL_ACTIVE_KEY, and PROVIO_CREDENTIAL_KEYS are required")
 	}
 	keys, err := crypto.ParseKeys(rawKeys)
 	if err != nil {
@@ -1026,9 +1026,9 @@ func verifyLoopaCLI(ctx context.Context) error {
 }
 
 func normalizeLoopaSKUsCLI(ctx context.Context) error {
-	dsn := os.Getenv("SENTRIX_DATABASE_URL")
+	dsn := os.Getenv("PROVIO_DATABASE_URL")
 	if dsn == "" {
-		return errors.New("SENTRIX_DATABASE_URL is required")
+		return errors.New("PROVIO_DATABASE_URL is required")
 	}
 	pool, err := postgres.Connect(ctx, dsn)
 	if err != nil {
@@ -1079,7 +1079,7 @@ func normalizeLoopaSKUsCLI(ctx context.Context) error {
 			           WHERE pv.product_id = p.id AND pv.merchant_id = p.merchant_id
 			           ORDER BY cpm.created_at ASC
 			           LIMIT 1
-			       ), 'SENTRIX:' || p.id::text)
+			       ), 'PROVIO:' || p.id::text)
 			FROM products p
 			WHERE p.merchant_id = $1
 			ORDER BY p.created_at ASC, p.id ASC`, merchantID)
@@ -1321,9 +1321,9 @@ func normalizeLoopaSKUsCLI(ctx context.Context) error {
 }
 
 func inspectSyncJobsCLI(ctx context.Context) error {
-	dsn := os.Getenv("SENTRIX_DATABASE_URL")
+	dsn := os.Getenv("PROVIO_DATABASE_URL")
 	if dsn == "" {
-		return errors.New("SENTRIX_DATABASE_URL is required")
+		return errors.New("PROVIO_DATABASE_URL is required")
 	}
 	pool, err := postgres.Connect(ctx, dsn)
 	if err != nil {
@@ -1382,14 +1382,14 @@ func inspectSyncJobsCLI(ctx context.Context) error {
 }
 
 func syncLoopaCategoriesAndSKUsCLI(ctx context.Context) error {
-	pool, err := postgres.Connect(ctx, os.Getenv("SENTRIX_DATABASE_URL"))
+	pool, err := postgres.Connect(ctx, os.Getenv("PROVIO_DATABASE_URL"))
 	if err != nil {
 		return err
 	}
 	defer pool.Close()
 
-	keys, _ := crypto.ParseKeys(os.Getenv("SENTRIX_CREDENTIAL_KEYS"))
-	vault, _ := crypto.NewVault(os.Getenv("SENTRIX_CREDENTIAL_ACTIVE_KEY"), keys)
+	keys, _ := crypto.ParseKeys(os.Getenv("PROVIO_CREDENTIAL_KEYS"))
+	vault, _ := crypto.NewVault(os.Getenv("PROVIO_CREDENTIAL_ACTIVE_KEY"), keys)
 	repo := postgres.NewShopeeIntegrationStore(pool, postgres.NewOAuthStore(pool), postgres.NewCredentialStore(pool, vault))
 	stockStore := postgres.NewStockStore(pool)
 
@@ -1402,7 +1402,7 @@ func syncLoopaCategoriesAndSKUsCLI(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("load loopa partner config: %w", err)
 	}
-	client, err := loopa.NewSentrixProviderClient(lCfg.ProviderBaseURL, lCfg.PartnerID, lCfg.PartnerKey, nil)
+	client, err := loopa.NewPROVIOProviderClient(lCfg.ProviderBaseURL, lCfg.PartnerID, lCfg.PartnerKey, nil)
 	if err != nil {
 		return fmt.Errorf("init loopa client: %w", err)
 	}
@@ -1500,7 +1500,7 @@ func syncLoopaCategoriesAndSKUsCLI(ctx context.Context) error {
 }
 
 func inspectUsersCLI(ctx context.Context) error {
-	pool, err := postgres.Connect(ctx, os.Getenv("SENTRIX_DATABASE_URL"))
+	pool, err := postgres.Connect(ctx, os.Getenv("PROVIO_DATABASE_URL"))
 	if err != nil {
 		return err
 	}
@@ -1528,7 +1528,7 @@ func inspectUsersCLI(ctx context.Context) error {
 }
 
 // shopeeAdsCLI checks Shopee Ads API access and optionally persists to DB:
-// sentrixctl shopee-ads [-days 7] [-raw] [-save]
+// PROVIOctl shopee-ads [-days 7] [-raw] [-save]
 func shopeeAdsCLI(args []string) error {
 	fs := flag.NewFlagSet("shopee-ads", flag.ExitOnError)
 	days := fs.Int("days", 7, "days back")
@@ -1538,16 +1538,16 @@ func shopeeAdsCLI(args []string) error {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	pool, err := postgres.Connect(ctx, os.Getenv("SENTRIX_DATABASE_URL"))
+	pool, err := postgres.Connect(ctx, os.Getenv("PROVIO_DATABASE_URL"))
 	if err != nil {
 		return err
 	}
 	defer pool.Close()
-	keys, err := crypto.ParseKeys(os.Getenv("SENTRIX_CREDENTIAL_KEYS"))
+	keys, err := crypto.ParseKeys(os.Getenv("PROVIO_CREDENTIAL_KEYS"))
 	if err != nil {
 		return err
 	}
-	vault, err := crypto.NewVault(os.Getenv("SENTRIX_CREDENTIAL_ACTIVE_KEY"), keys)
+	vault, err := crypto.NewVault(os.Getenv("PROVIO_CREDENTIAL_ACTIVE_KEY"), keys)
 	if err != nil {
 		return err
 	}

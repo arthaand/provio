@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"time"
 
-	"sentrix/api/internal/application/apperr"
+	"PROVIO/api/internal/application/apperr"
 )
 
 type Module string

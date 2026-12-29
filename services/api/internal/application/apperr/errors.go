@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"sentrix/api/internal/domain/mapping"
+	"PROVIO/api/internal/domain/mapping"
 )
 
 var ErrInvalidInput = errors.New("invalid input")

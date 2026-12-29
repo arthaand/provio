@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"sentrix/api/internal/finance"
+	"PROVIO/api/internal/finance"
 )
 
 // source is a data set a report item reads; only the chosen ones are loaded.
@@ -201,7 +201,7 @@ var catalog = []section{
 		}, nil},
 	}},
 	{productSection, "Product Profitability", "INSIGHT", productItems},
-	{"inventory", "Inventory Performance", "SENTRIX", []item{
+	{"inventory", "Inventory Performance", "PROVIO", []item{
 		{"inventory.units", "Unit di Gudang", srcInventory, func(d *data) Metric {
 			return Metric{Label: "Unit di Gudang", Value: number(float64(d.stock.Units)), Note: nowNote}
 		}, nil},

@@ -74,8 +74,8 @@ CREATE INDEX IF NOT EXISTS subscribe_transactions_merchant_idx ON subscribe.tran
 
 -- ---------------------------------------------------------------- Seed data
 INSERT INTO subscribe.plans (code, name, description, price_monthly, price_yearly, max_users, max_stores, modules, sort_order) VALUES
-    ('STARTER', 'Starter', 'Untuk seller yang baru memulai omnichannel', 395000, 2990000, 3, 2, ARRAY['SENTRIX','COMMERCE','PROCURE','GROWTH','FINANCE'], 1),
-    ('GROWTH', 'Growth', 'Untuk bisnis yang sedang berkembang', 595000, 7990000, 10, 5, ARRAY['SENTRIX','COMMERCE','PROCURE','INSIGHT','GROWTH','FINANCE'], 2)
+    ('STARTER', 'Starter', 'Untuk seller yang baru memulai omnichannel', 395000, 2990000, 3, 2, ARRAY['PROVIO','COMMERCE','PROCURE','GROWTH','FINANCE'], 1),
+    ('GROWTH', 'Growth', 'Untuk bisnis yang sedang berkembang', 595000, 7990000, 10, 5, ARRAY['PROVIO','COMMERCE','PROCURE','INSIGHT','GROWTH','FINANCE'], 2)
 ON CONFLICT (code) DO NOTHING;
 
 -- ---------------------------------------------------------------- Midtrans checkout
@@ -151,13 +151,13 @@ WHERE code IN ('PESANAN_10K', 'PESANAN_50K', 'PESANAN_100K')
 
 -- ---------------------------------------------------------------- Free plan
 -- Default plan for new sellers: Rp 0, 1 user, 1 store, Commerce + Inventory
--- (SENTRIX) + Finance. It never expires (expires_at far in the future).
+-- (PROVIO) + Finance. It never expires (expires_at far in the future).
 INSERT INTO subscribe.plans (code, name, description, price_monthly, price_yearly, max_users, max_stores, modules, sort_order)
-VALUES ('FREE', 'Free', 'Gratis untuk mulai berjualan: 1 user, 1 toko', 0, 0, 1, 1, ARRAY['SENTRIX','COMMERCE','FINANCE'], 0)
+VALUES ('FREE', 'Free', 'Gratis untuk mulai berjualan: 1 user, 1 toko', 0, 0, 1, 1, ARRAY['PROVIO','COMMERCE','FINANCE'], 0)
 ON CONFLICT (code) DO NOTHING;
 
 -- Every merchant created from now on starts on FREE, whatever path created it
--- (registration, Google sign-in, sentrixctl). Existing merchants are not
+-- (registration, Google sign-in, PROVIOctl). Existing merchants are not
 -- touched: they keep their current plan, or no plan (= unrestricted).
 CREATE OR REPLACE FUNCTION subscribe.assign_free_plan() RETURNS trigger
 LANGUAGE plpgsql AS $$

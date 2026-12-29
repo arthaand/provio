@@ -17,49 +17,49 @@ const MODULE_INFO: {
   icon: typeof Boxes;
   activeClass: string;
 }[] = [
-  {
-    code: "SENTRIX",
-    name: "PROViO Inventory",
-    desc: "Central Inventory, Warehouse, Stock Opname & Demand Engine",
-    icon: Boxes,
-    activeClass: "border-[#BFDBFE] bg-[#EFF6FF] text-[#1D4ED8]",
-  },
-  {
-    code: "COMMERCE",
-    name: "PROViO Commerce",
-    desc: "Omnichannel, Marketplace Orders, Product & Inventory Sync, Pesanan Manual / Offline, Mode Kasir Cepat (Mini POS) & Retur",
-    icon: Store,
-    activeClass: "border-[#FED7AA] bg-[#FFF7ED] text-[#C2410C]",
-  },
-  {
-    code: "PROCURE",
-    name: "PROViO Procure",
-    desc: "Suppliers, Purchase Orders (PO), Goods Receiving & Cost / HPP",
-    icon: ShoppingBag,
-    activeClass: "border-[#A7F3D0] bg-[#ECFDF5] text-[#047857]",
-  },
-  {
-    code: "INSIGHT",
-    name: "PROViO Insight",
-    desc: "Consolidated Analytics, ProfitOS, SalesPro, OpsCore & RiskGuard",
-    icon: Sparkles,
-    activeClass: "border-[#DDD6FE] bg-[#F5F3FF] text-[#6D28D9]",
-  },
-  {
-    code: "GROWTH",
-    name: "PROViO Growth",
-    desc: "PROViO AdEngine (Funnel, CPS, Ad Cost), AI Ads Automation, Profit Optimization & Approval Center",
-    icon: Sparkles,
-    activeClass: "border-[#BAE6FD] bg-[#F0F9FF] text-[#0369A1]",
-  },
-  {
-    code: "FINANCE",
-    name: "PROViO Finance",
-    desc: "Finance Overview, Escrow & Settlements, Cost Management, Expense Ledger & Profit Calculator",
-    icon: Landmark,
-    activeClass: "border-[#6EE7B7] bg-[#ECFDF5] text-[#065F46]",
-  },
-];
+    {
+      code: "PROVIO",
+      name: "PROViO Inventory",
+      desc: "Central Inventory, Warehouse, Stock Opname & Demand Engine",
+      icon: Boxes,
+      activeClass: "border-[#BFDBFE] bg-[#EFF6FF] text-[#1D4ED8]",
+    },
+    {
+      code: "COMMERCE",
+      name: "PROViO Commerce",
+      desc: "Omnichannel, Marketplace Orders, Product & Inventory Sync, Pesanan Manual / Offline, Mode Kasir Cepat (Mini POS) & Retur",
+      icon: Store,
+      activeClass: "border-[#FED7AA] bg-[#FFF7ED] text-[#C2410C]",
+    },
+    {
+      code: "PROCURE",
+      name: "PROViO Procure",
+      desc: "Suppliers, Purchase Orders (PO), Goods Receiving & Cost / HPP",
+      icon: ShoppingBag,
+      activeClass: "border-[#A7F3D0] bg-[#ECFDF5] text-[#047857]",
+    },
+    {
+      code: "INSIGHT",
+      name: "PROViO Insight",
+      desc: "Consolidated Analytics, ProfitOS, SalesPro, OpsCore & RiskGuard",
+      icon: Sparkles,
+      activeClass: "border-[#DDD6FE] bg-[#F5F3FF] text-[#6D28D9]",
+    },
+    {
+      code: "GROWTH",
+      name: "PROViO Growth",
+      desc: "PROViO AdEngine (Funnel, CPS, Ad Cost), AI Ads Automation, Profit Optimization & Approval Center",
+      icon: Sparkles,
+      activeClass: "border-[#BAE6FD] bg-[#F0F9FF] text-[#0369A1]",
+    },
+    {
+      code: "FINANCE",
+      name: "PROViO Finance",
+      desc: "Finance Overview, Escrow & Settlements, Cost Management, Expense Ledger & Profit Calculator",
+      icon: Landmark,
+      activeClass: "border-[#6EE7B7] bg-[#ECFDF5] text-[#065F46]",
+    },
+  ];
 
 export function ProfileView() {
   const me = useSession();
@@ -71,7 +71,7 @@ export function ProfileView() {
   const sellerName = me.seller_name || me.merchant_name || "Organisasi Seller PROViO";
   const allowedModules: ProvioModuleCode[] =
     !me.allowed_modules || me.allowed_modules.length === 0
-      ? ["SENTRIX", "COMMERCE", "PROCURE", "INSIGHT", "GROWTH", "FINANCE"]
+      ? ["PROVIO", "COMMERCE", "PROCURE", "INSIGHT", "GROWTH", "FINANCE"]
       : me.allowed_modules;
   const storeScope = isOwner ? "ALL_STORES" : me.store_access_scope ?? "ALL_STORES";
   const storeCodes = me.allowed_store_codes ?? [];

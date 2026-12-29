@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"sentrix/api/internal/application/synchub"
+	"PROVIO/api/internal/application/synchub"
 )
 
 type syncHubHandlers struct {

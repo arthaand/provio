@@ -4,11 +4,11 @@ import (
 	"slices"
 	"testing"
 
-	"sentrix/api/internal/application/synchub"
+	"PROVIO/api/internal/application/synchub"
 )
 
 func TestPlanProductSyncSKUToShopee(t *testing.T) {
-	route, err := synchub.ParseProductRoute("SENTRIX_TO_SHOPEE")
+	route, err := synchub.ParseProductRoute("PROVIO_TO_SHOPEE")
 	if err != nil {
 		t.Fatal(err)
 	}

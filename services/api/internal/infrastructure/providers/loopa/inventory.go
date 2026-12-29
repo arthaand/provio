@@ -4,13 +4,13 @@
 // loopa/services/catalog-service/delivery/http/inventory_handler.go
 //
 //	GET /api/v1/inventory/stock/{sku_id}
-//	  sku_id  = Loopa ProductSKU.id (UUID) = SENTRIX loopa_variant_id
+//	  sku_id  = Loopa ProductSKU.id (UUID) = PROVIO loopa_variant_id
 //	  auth    = header X-Internal-Key (INVENTORY_INTERNAL_KEY / CATALOG_INTERNAL_KEY /
 //	            INTERNAL_SERVICE_KEY); with it the full domain.Inventory JSON is returned
 //	  unknown = HTTP 200 {"quantity":0,"available":0,"available_quantity":0}
 //	            (no sku_id, no on_hand), which this adapter reports as ErrStockUnknown
 //
-// SENTRIX never writes to Loopa inventory from here; Loopa owns the ledger.
+// PROVIO never writes to Loopa inventory from here; Loopa owns the ledger.
 package loopa
 
 import (
@@ -24,8 +24,8 @@ import (
 	"strings"
 	"time"
 
-	"sentrix/api/internal/infrastructure/netguard"
-	"sentrix/api/internal/ports/providers"
+	"PROVIO/api/internal/infrastructure/netguard"
+	"PROVIO/api/internal/ports/providers"
 )
 
 const (
@@ -58,7 +58,7 @@ func NewClient(baseURL, internalKey string, httpClient *http.Client) (*Client, e
 	return &Client{baseURL: strings.TrimRight(baseURL, "/"), internalKey: internalKey, http: httpClient}, nil
 }
 
-// inventoryJSON holds the fields SENTRIX uses from Loopa's domain.Inventory.
+// inventoryJSON holds the fields PROVIO uses from Loopa's domain.Inventory.
 // Pointers distinguish "absent" from zero.
 type inventoryJSON struct {
 	SKUID     *string `json:"sku_id"`

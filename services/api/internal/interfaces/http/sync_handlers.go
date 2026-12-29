@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"time"
 
-	syncapp "sentrix/api/internal/application/synchronization"
-	"sentrix/api/internal/ports/repositories"
+	syncapp "PROVIO/api/internal/application/synchronization"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 type syncHandlers struct {

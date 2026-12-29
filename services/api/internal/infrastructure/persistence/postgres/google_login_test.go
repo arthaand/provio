@@ -16,13 +16,13 @@ import (
 	"testing"
 	"time"
 
-	appidentity "sentrix/api/internal/application/identity"
-	dom "sentrix/api/internal/domain/identity"
-	"sentrix/api/internal/infrastructure/providers/google"
-	httpapi "sentrix/api/internal/interfaces/http"
+	appidentity "PROVIO/api/internal/application/identity"
+	dom "PROVIO/api/internal/domain/identity"
+	"PROVIO/api/internal/infrastructure/providers/google"
+	httpapi "PROVIO/api/internal/interfaces/http"
 )
 
-const googleClientID = "sentrix-test.apps.googleusercontent.com"
+const googleClientID = "PROVIO-test.apps.googleusercontent.com"
 
 // fakeGoogleIdP issues ID tokens like Google and enforces PKCE at /token.
 type fakeGoogleIdP struct {
@@ -122,7 +122,7 @@ func (e *googleEnv) start(t *testing.T, next string) (*http.Cookie, url.Values) 
 	loc, _ := url.Parse(rec.Header().Get("Location"))
 	var cookie *http.Cookie
 	for _, c := range rec.Result().Cookies() {
-		if c.Name == "sentrix_oauth_state" {
+		if c.Name == "PROVIO_oauth_state" {
 			cookie = c
 		}
 	}
@@ -146,7 +146,7 @@ func (e *googleEnv) callback(t *testing.T, state string, cookie *http.Cookie) *h
 
 func sessionFrom(rec *httptest.ResponseRecorder) *http.Cookie {
 	for _, c := range rec.Result().Cookies() {
-		if c.Name == "sentrix_session" && c.Value != "" {
+		if c.Name == "PROVIO_session" && c.Value != "" {
 			return c
 		}
 	}

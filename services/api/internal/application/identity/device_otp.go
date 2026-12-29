@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	dom "sentrix/api/internal/domain/identity"
-	"sentrix/api/internal/domain/shared"
-	"sentrix/api/internal/ports/repositories"
+	dom "PROVIO/api/internal/domain/identity"
+	"PROVIO/api/internal/domain/shared"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 const (
@@ -388,12 +388,12 @@ func (s *Service) UserUsername(ctx context.Context, userID string) string {
 }
 
 func HashDeviceToken(raw string) string {
-	sum := sha256.Sum256([]byte("sentrix-trusted-device-v1|" + strings.TrimSpace(raw)))
+	sum := sha256.Sum256([]byte("PROVIO-trusted-device-v1|" + strings.TrimSpace(raw)))
 	return hex.EncodeToString(sum[:])
 }
 
 func hashChallengeOTP(challengeID, otpCode string) string {
-	sum := sha256.Sum256([]byte("sentrix-login-otp-v1|" + strings.TrimSpace(challengeID) + "|" + strings.TrimSpace(otpCode)))
+	sum := sha256.Sum256([]byte("PROVIO-login-otp-v1|" + strings.TrimSpace(challengeID) + "|" + strings.TrimSpace(otpCode)))
 	return hex.EncodeToString(sum[:])
 }
 

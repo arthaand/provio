@@ -8,10 +8,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/ports/repositories"
 )
 
-// AdminStore holds operator actions used by cmd/sentrixctl: creating the first
+// AdminStore holds operator actions used by cmd/PROVIOctl: creating the first
 // owner of a merchant and registering stores before OAuth is available.
 type AdminStore struct {
 	pool *pgxpool.Pool

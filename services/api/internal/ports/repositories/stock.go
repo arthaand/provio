@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"sentrix/api/internal/domain/ledger"
+	"PROVIO/api/internal/domain/ledger"
 )
 
 // ---------------------------------------------------------------------------
@@ -12,13 +12,13 @@ import (
 // ---------------------------------------------------------------------------
 
 type Warehouse struct {
-	ID            string
-	Code          string
-	Name          string
-	WarehouseType string
-	City          string
-	Address       string
-	ManagerName   string
+	ID             string
+	Code           string
+	Name           string
+	WarehouseType  string
+	City           string
+	Address        string
+	ManagerName    string
 	StaffCount     int
 	CapacityUnits  int
 	BinCount       int
@@ -27,7 +27,7 @@ type Warehouse struct {
 	AvailableStock int
 	ReservedStock  int
 	Status         string
-	CreatedAt     time.Time
+	CreatedAt      time.Time
 }
 
 type WarehouseUpdateInput struct {

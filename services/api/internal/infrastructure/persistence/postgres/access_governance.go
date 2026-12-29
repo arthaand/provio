@@ -14,8 +14,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	dom "sentrix/api/internal/domain/identity"
-	"sentrix/api/internal/ports/repositories"
+	dom "PROVIO/api/internal/domain/identity"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 // EnsureAccessGovernanceSchema applies migrations 0042 and 0046 idempotently on startup
@@ -25,7 +25,7 @@ func EnsureAccessGovernanceSchema(ctx context.Context, pool *pgxpool.Pool) error
 		`ALTER TABLE identity.merchant_users
 		   ADD COLUMN IF NOT EXISTS last_access_reviewed_at timestamptz NULL,
 		   ADD COLUMN IF NOT EXISTS last_access_reviewed_by uuid NULL REFERENCES identity.users (id) ON DELETE SET NULL,
-		   ADD COLUMN IF NOT EXISTS allowed_modules text[] NOT NULL DEFAULT ARRAY['SENTRIX','COMMERCE','PROCURE','INSIGHT','GROWTH','FINANCE']::text[]`,
+		   ADD COLUMN IF NOT EXISTS allowed_modules text[] NOT NULL DEFAULT ARRAY['PROVIO','COMMERCE','PROCURE','INSIGHT','GROWTH','FINANCE']::text[]`,
 		`DELETE FROM identity.merchant_permissions mp
 		 USING identity.merchant_roles mr
 		 WHERE mp.role_id = mr.id
@@ -207,7 +207,7 @@ func (s *IdentityStore) AddMember(ctx context.Context, in repositories.AddMember
 			}
 			rnd := make([]byte, 24)
 			_, _ = rand.Read(rnd)
-			pwHash, err := dom.HashPassword("invited-oauth-" + hex.EncodeToString(rnd))
+			pwHash, err := dom.HashPassword("Invited-OAuth-1!" + hex.EncodeToString(rnd))
 			if err != nil {
 				return err
 			}
@@ -347,7 +347,7 @@ func (s *IdentityStore) RefreshMemberInvitation(
 			       COALESCE(mr.name, 'Staff'),
 			       mu.status,
 			       COALESCE(mu.store_access_scope, 'ALL_STORES'),
-			       COALESCE(mu.allowed_modules, ARRAY['SENTRIX','COMMERCE','PROCURE','INSIGHT','GROWTH','FINANCE']::text[]),
+			       COALESCE(mu.allowed_modules, ARRAY['PROVIO','COMMERCE','PROCURE','INSIGHT','GROWTH','FINANCE']::text[]),
 			       mu.created_at
 			FROM merchant_users mu
 			JOIN merchants m ON m.id = mu.merchant_id
@@ -457,7 +457,7 @@ func (s *IdentityStore) GetInvitationByTokenHash(ctx context.Context, tokenHash 
 		       COALESCE(mr.name, 'Staff'),
 		       mu.status,
 		       COALESCE(mu.store_access_scope, 'ALL_STORES'),
-		       COALESCE(mu.allowed_modules, ARRAY['SENTRIX','COMMERCE','PROCURE','INSIGHT','GROWTH','FINANCE']::text[]),
+		       COALESCE(mu.allowed_modules, ARRAY['PROVIO','COMMERCE','PROCURE','INSIGHT','GROWTH','FINANCE']::text[]),
 		       COALESCE(array_agg(DISTINCT ss.store_code ORDER BY ss.store_code)
 		                FILTER (WHERE ss.store_code IS NOT NULL), '{}'),
 		       mi.expires_at,
@@ -534,7 +534,7 @@ func (s *IdentityStore) AcceptInvitation(ctx context.Context, in repositories.Ac
 			       COALESCE(mr.code, 'STAFF'),
 			       COALESCE(mr.name, 'Staff'),
 			       mu.status,
-			       COALESCE(mu.allowed_modules, ARRAY['SENTRIX','COMMERCE','PROCURE','INSIGHT','GROWTH','FINANCE']::text[]),
+			       COALESCE(mu.allowed_modules, ARRAY['PROVIO','COMMERCE','PROCURE','INSIGHT','GROWTH','FINANCE']::text[]),
 			       mi.expires_at,
 			       mi.accepted_at,
 			       mi.revoked_at
@@ -638,7 +638,7 @@ func (s *IdentityStore) UpdateMember(ctx context.Context, in repositories.Update
 			       COALESCE(u.username, ''),
 			       COALESCE(mr.code, 'STAFF'),
 			       mu.status,
-			       COALESCE(mu.allowed_modules, ARRAY['SENTRIX','COMMERCE','PROCURE','INSIGHT','GROWTH','FINANCE']::text[]),
+			       COALESCE(mu.allowed_modules, ARRAY['PROVIO','COMMERCE','PROCURE','INSIGHT','GROWTH','FINANCE']::text[]),
 			       mu.created_at,
 			       mu.last_access_reviewed_at
 			FROM merchant_users mu

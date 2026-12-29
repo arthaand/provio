@@ -18,7 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"sentrix/api/internal/finance"
+	"PROVIO/api/internal/finance"
 )
 
 //go:embed schema.sql

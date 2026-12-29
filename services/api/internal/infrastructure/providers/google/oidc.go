@@ -25,7 +25,7 @@ import (
 	"sync"
 	"time"
 
-	"sentrix/api/internal/infrastructure/netguard"
+	"PROVIO/api/internal/infrastructure/netguard"
 )
 
 var googleCloudPolicy = netguard.PublicCloudPolicy("google.com", "googleapis.com")

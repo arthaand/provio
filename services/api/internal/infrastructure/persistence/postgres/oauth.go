@@ -12,8 +12,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	dom "sentrix/api/internal/domain/identity"
-	"sentrix/api/internal/ports/repositories"
+	dom "PROVIO/api/internal/domain/identity"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 // OAuthStore implements OAuthStateRepository and ExternalIdentityRepository.
@@ -107,7 +107,7 @@ func (s *OAuthStore) ProvisionUser(ctx context.Context, provider, subject, email
 			}
 			rnd := make([]byte, 24)
 			_, _ = rand.Read(rnd)
-			pwHash, err := dom.HashPassword("oauth-auto-" + hex.EncodeToString(rnd))
+			pwHash, err := dom.HashPassword("OAuth-Auto-1!" + hex.EncodeToString(rnd))
 			if err != nil {
 				return err
 			}

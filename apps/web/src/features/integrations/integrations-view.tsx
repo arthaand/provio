@@ -33,6 +33,7 @@ import {
   useSellerStores,
   type ApiChannelAccount,
 } from "@/lib/enterprise/seller-store-context";
+import { formatStoreCode } from "@/lib/enterprise/store-code";
 import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
 
@@ -253,7 +254,9 @@ export function IntegrationsView() {
   const [connectOpen, setConnectOpen] = useState(false);
   const [selectedStoreId, setSelectedStoreId] = useState<string>("");
   const [selectedChannel, setSelectedChannel] = useState("SHOPEE");
-  const [inlineStoreCode, setInlineStoreCode] = useState("STR-MAIN-01");
+  const [inlineStoreCode, setInlineStoreCode] = useState(() =>
+    formatStoreCode(me.merchant_id, visibleStores.length + 1),
+  );
   const [inlineStoreName, setInlineStoreName] = useState("");
   const [connectRedirectUrl, setConnectRedirectUrl] = useState("");
   const [pastedCallbackUrl, setPastedCallbackUrl] = useState("");
@@ -280,10 +283,10 @@ export function IntegrationsView() {
   const [verifyResults, setVerifyResults] = useState<EnvironmentCheckResult[] | null>(null);
   const [switchingEnv, setSwitchingEnv] = useState(false);
 
-  // Loopa (sentrix-providers -> catalog-service) states
+  // Loopa (PROVIO-providers -> catalog-service) states
   const [loopaConfigDrawerOpen, setLoopaConfigDrawerOpen] = useState(false);
   const [loopaConnectOpen, setLoopaConnectOpen] = useState(false);
-  const [loopaPartnerIdInput, setLoopaPartnerIdInput] = useState("LP-SENTRIX-001");
+  const [loopaPartnerIdInput, setLoopaPartnerIdInput] = useState("LP-PROVIO-001");
   const [loopaPartnerKeyInput, setLoopaPartnerKeyInput] = useState("");
   const [savingLoopaCfg, setSavingLoopaCfg] = useState(false);
   const [verifyingLoopa, setVerifyingLoopa] = useState(false);
@@ -545,7 +548,7 @@ export function IntegrationsView() {
   }
 
   function openLoopaConfigDrawer() {
-    setLoopaPartnerIdInput(loopaConfig?.partner_id || "LP-SENTRIX-001");
+    setLoopaPartnerIdInput(loopaConfig?.partner_id || "LP-PROVIO-001");
     setLoopaPartnerKeyInput("");
     setLoopaConfigDrawerOpen(true);
   }
@@ -691,10 +694,10 @@ export function IntegrationsView() {
         ...(res.shop_name ? { shop_name: res.shop_name, custom_name: true } : {}),
         ...(storeChanged && targetStore
           ? {
-              seller_store_id: targetStore.id,
-              seller_store_code: targetStore.storeCode,
-              seller_store_name: targetStore.storeName,
-            }
+            seller_store_id: targetStore.id,
+            seller_store_code: targetStore.storeCode,
+            seller_store_name: targetStore.storeName,
+          }
           : {}),
       };
       setVaultTarget((v) => (v && v.id === updated.id ? updated : v));
@@ -810,7 +813,7 @@ export function IntegrationsView() {
       const liveId = livePartnerIdInput.trim() ? Number(livePartnerIdInput.trim()) : 0;
       const testId = testPartnerIdInput.trim() ? Number(testPartnerIdInput.trim()) : 0;
       if ((livePartnerIdInput.trim() && (!Number.isInteger(liveId) || liveId <= 0)) ||
-          (testPartnerIdInput.trim() && (!Number.isInteger(testId) || testId <= 0))) {
+        (testPartnerIdInput.trim() && (!Number.isInteger(testId) || testId <= 0))) {
         setToast({ tone: "err", msg: "Partner ID harus berupa angka bulat positif." });
         return;
       }
@@ -944,15 +947,15 @@ export function IntegrationsView() {
                 {(r.channel_code === "SHOPEE" ||
                   r.channel_code === "TIKTOK_SHOP" ||
                   r.channel_code === "TIKTOK") && (
-                  <button
-                    type="button"
-                    disabled={busyAccountId === r.id}
-                    onClick={() => void handleRefreshToken(r)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#DCE3EE] bg-white px-2.5 py-1 text-[11.5px] font-semibold text-[#334155] hover:bg-[#F8FAFC] disabled:opacity-50"
-                  >
-                    <span>{tr("omnichannel.refreshTokenBtn")}</span>
-                  </button>
-                )}
+                    <button
+                      type="button"
+                      disabled={busyAccountId === r.id}
+                      onClick={() => void handleRefreshToken(r)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#DCE3EE] bg-white px-2.5 py-1 text-[11.5px] font-semibold text-[#334155] hover:bg-[#F8FAFC] disabled:opacity-50"
+                    >
+                      <span>{tr("omnichannel.refreshTokenBtn")}</span>
+                    </button>
+                  )}
               </>
             )}
           <button
@@ -1014,7 +1017,7 @@ export function IntegrationsView() {
                   setSelectedChannel("SHOPEE");
                   setConnectRedirectUrl(
                     shopeeConfig?.oauth_callback_url ??
-                      "http://localhost:5000/api/v1/integrations/shopee/callback",
+                    "http://localhost:5000/api/v1/integrations/shopee/callback",
                   );
                   setSelectedStoreId("");
                   setConnectOpen(true);
@@ -1149,431 +1152,431 @@ export function IntegrationsView() {
 
       {/* Shopee Open Platform v2 Application Configuration Card */}
       {activeIntegrationTab === "SHOPEE" && (
-      <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5 shadow-xs">
-        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#EEF2F7] pb-4">
-          <div className="flex items-center gap-3">
-            <ChannelBadge channel="Shopee" className="h-10 w-10 rounded-xl" />
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-[15px] font-bold text-[#0F172A]">
-                  Shopee Open Platform v2 — Application Configuration
-                </h2>
-                <EnterpriseStatusBadge
-                  status={shopeeConfig?.configured ? "CONNECTED" : "PENDING"}
-                  label={
-                    shopeeConfig?.config_source === "DATABASE"
-                      ? "Stored in PostgreSQL (AES-256-GCM)"
-                      : shopeeConfig?.configured
-                        ? "Env Fallback Ready"
-                        : "Belum Dikonfigurasi"
-                  }
-                />
-              </div>
-              <p className="mt-0.5 text-[12.5px] text-[#64748B]">
-                Live Partner ID & Live API Partner Key disimpan terenkripsi <strong>AES-256-GCM</strong> di tabel{" "}
-                <code>shopee_partner_configs</code> PostgreSQL (write-only, tidak pernah dikirim balik ke browser).
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {canWrite && (
-              <div className="inline-flex rounded-xl border border-[#DCE3EE] bg-[#F8FAFC] p-0.5">
-                <button
-                  type="button"
-                  disabled={switchingEnv}
-                  onClick={() => void handleSwitchEnv("STAGING")}
-                  className={cn(
-                    "rounded-lg px-2.5 py-1 text-[11.5px] font-bold transition",
-                    shopeeConfig?.environment !== "PRODUCTION"
-                      ? "bg-[#007AFF] text-white"
-                      : "text-[#475569] hover:text-[#0F172A]",
-                  )}
-                >
-                  STAGING ({shopeeConfig?.staging_partner_id || "—"})
-                </button>
-                <button
-                  type="button"
-                  disabled={switchingEnv}
-                  onClick={() => void handleSwitchEnv("PRODUCTION")}
-                  className={cn(
-                    "rounded-lg px-2.5 py-1 text-[11.5px] font-bold transition",
-                    shopeeConfig?.environment === "PRODUCTION"
-                      ? "bg-[#059669] text-white"
-                      : "text-[#475569] hover:text-[#0F172A]",
-                  )}
-                >
-                  PRODUCTION ({shopeeConfig?.production_partner_id || "—"})
-                </button>
-              </div>
-            )}
-            {canWrite && (
-              <button
-                type="button"
-                onClick={openPartnerConfigDrawer}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white px-3.5 text-[12.5px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
-              >
-                <Settings2 className="h-3.5 w-3.5 text-[#007AFF]" />
-                <span>{tr("omnichannel.inputPartnerKey")}</span>
-              </button>
-            )}
-            <button
-              type="button"
-              disabled={verifying}
-              onClick={() => void handleVerifyShopee()}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white px-3.5 text-[12.5px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC] disabled:opacity-60"
-            >
-              <RefreshCw className={cn("h-3.5 w-3.5 text-[#007AFF]", verifying && "animate-spin")} />
-              <span>{verifying ? tr("omnichannel.verifying") : tr("omnichannel.checkShopeeConn")}</span>
-            </button>
-            {canWrite && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedChannel("SHOPEE");
-                  setSelectedStoreId("");
-                  setConnectOpen(true);
-                }}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#007AFF] px-3.5 text-[12.5px] font-semibold text-white hover:bg-[#0062CC]"
-              >
-                <ExternalLink className="h-3.5 w-3.5" />
-                <span>Connect Shopee Account</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        {verifyResults && (
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            {verifyResults.map((vr) => (
-              <div
-                key={vr.environment}
-                className={cn(
-                  "rounded-xl border p-3.5 text-[12px]",
-                  vr.signature_valid
-                    ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#14532D]"
-                    : "border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]",
-                )}
-              >
-                <div className="flex items-center justify-between">
-                  <strong className="font-mono text-[12.5px]">
-                    {vr.environment} · Partner ID {vr.partner_id}
-                  </strong>
+        <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5 shadow-xs">
+          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#EEF2F7] pb-4">
+            <div className="flex items-center gap-3">
+              <ChannelBadge channel="Shopee" className="h-10 w-10 rounded-xl" />
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-[15px] font-bold text-[#0F172A]">
+                    Shopee Open Platform v2 — Application Configuration
+                  </h2>
                   <EnterpriseStatusBadge
-                    status={vr.signature_valid ? "HEALTHY" : "PENDING"}
-                    label={vr.signature_valid ? "HMAC-SHA256 Verified" : "Check Needed"}
+                    status={shopeeConfig?.configured ? "CONNECTED" : "PENDING"}
+                    label={
+                      shopeeConfig?.config_source === "DATABASE"
+                        ? "Stored in PostgreSQL (AES-256-GCM)"
+                        : shopeeConfig?.configured
+                          ? "Env Fallback Ready"
+                          : "Belum Dikonfigurasi"
+                    }
                   />
                 </div>
-                <p className="mt-1 font-medium">{vr.message}</p>
-                <p className="mt-0.5 truncate font-mono text-[11px] opacity-80">
-                  {vr.base_url} {vr.request_id ? `· request_id=${vr.request_id}` : ""}
+                <p className="mt-0.5 text-[12.5px] text-[#64748B]">
+                  Live Partner ID & Live API Partner Key disimpan terenkripsi <strong>AES-256-GCM</strong> di tabel{" "}
+                  <code>shopee_partner_configs</code> PostgreSQL (write-only, tidak pernah dikirim balik ke browser).
                 </p>
-                {vr.authed_shops && vr.authed_shops.length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {vr.authed_shops.map((sh) => (
-                      <span
-                        key={sh.shop_id}
-                        className="rounded-md border border-[#86EFAC] bg-white px-2 py-0.5 font-mono text-[11px] font-bold text-[#166534]"
-                      >
-                        shop_id:{sh.shop_id} ({sh.region}) · exp{" "}
-                        {new Date(sh.expire_time * 1000).toLocaleDateString("id-ID")}
-                      </span>
-                    ))}
-                  </div>
-                )}
               </div>
-            ))}
-          </div>
-        )}
-
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-xl border border-[#EEF2F7] bg-[#FAFBFD] p-3">
-            <p className="text-[11px] font-semibold text-[#64748B] uppercase">Live Partner ID & Key (Database)</p>
-            <p className="mt-1 font-mono text-[13px] font-bold text-[#0F172A]">
-              {shopeeConfig?.production_partner_id
-                ? `Live ID: ${shopeeConfig.production_partner_id}`
-                : "Live Partner ID belum diisi"}
-            </p>
-            <p className="mt-0.5 text-[11px] text-[#059669]">
-              {shopeeConfig?.production_key_configured
-                ? `Live Key: Encrypted AES-256-GCM (v${shopeeConfig.production_key_version || 1})`
-                : "Live Key: Belum disimpan"}
-            </p>
-          </div>
-          <div className="rounded-xl border border-[#EEF2F7] bg-[#FAFBFD] p-3">
-            <p className="text-[11px] font-semibold text-[#64748B] uppercase">Test Partner ID & Active Env</p>
-            <p className="mt-1 font-mono text-[13px] font-bold text-[#0F172A]">
-              {shopeeConfig?.staging_partner_id
-                ? `Test ID: ${shopeeConfig.staging_partner_id}`
-                : "Test Partner ID opsional"}
-            </p>
-            <p className="mt-0.5 text-[11px] text-[#64748B]">
-              Aktif: <strong>{shopeeConfig?.environment ?? "PRODUCTION"}</strong> · Source:{" "}
-              <code>{shopeeConfig?.config_source ?? "DATABASE"}</code>
-            </p>
-          </div>
-          <div className="rounded-xl border border-[#EEF2F7] bg-[#FAFBFD] p-3">
-            <p className="text-[11px] font-semibold text-[#64748B] uppercase">Production / Staging Base URL</p>
-            <p className="mt-1 truncate font-mono text-[11.5px] text-[#0F172A]" title={shopeeConfig?.production_base_url}>
-              Prod: {shopeeConfig?.production_base_url ?? "https://partner.shopeemobile.com"}
-            </p>
-            <p className="mt-0.5 truncate font-mono text-[11.5px] text-[#64748B]" title={shopeeConfig?.staging_base_url}>
-              Sandbox: {shopeeConfig?.staging_base_url ?? "https://openplatform.sandbox.test-stable.shopee.sg"}
-            </p>
-          </div>
-          <div className="rounded-xl border border-[#EEF2F7] bg-[#FAFBFD] p-3">
-            <p className="text-[11px] font-semibold text-[#64748B] uppercase">OAuth Callback URL</p>
-            <p className="mt-1 break-all font-mono text-[11.5px] font-semibold text-[#007AFF]">
-              {shopeeConfig?.oauth_callback_url ?? "http://localhost:5000/api/v1/integrations/shopee/callback"}
-            </p>
-          </div>
-        </div>
-
-        {shopeeConfig?.granted_permissions && shopeeConfig.granted_permissions.length > 0 && (
-          <div className="mt-3 flex flex-wrap items-center gap-1.5">
-            <span className="text-[11.5px] font-semibold text-[#64748B]">Granted Permissions:</span>
-            {shopeeConfig.granted_permissions.map((perm) => (
-              <span
-                key={perm}
-                className="rounded-md border border-[#CCE4FF] bg-[#E6F2FF] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#007AFF]"
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {canWrite && (
+                <div className="inline-flex rounded-xl border border-[#DCE3EE] bg-[#F8FAFC] p-0.5">
+                  <button
+                    type="button"
+                    disabled={switchingEnv}
+                    onClick={() => void handleSwitchEnv("STAGING")}
+                    className={cn(
+                      "rounded-lg px-2.5 py-1 text-[11.5px] font-bold transition",
+                      shopeeConfig?.environment !== "PRODUCTION"
+                        ? "bg-[#007AFF] text-white"
+                        : "text-[#475569] hover:text-[#0F172A]",
+                    )}
+                  >
+                    STAGING ({shopeeConfig?.staging_partner_id || "—"})
+                  </button>
+                  <button
+                    type="button"
+                    disabled={switchingEnv}
+                    onClick={() => void handleSwitchEnv("PRODUCTION")}
+                    className={cn(
+                      "rounded-lg px-2.5 py-1 text-[11.5px] font-bold transition",
+                      shopeeConfig?.environment === "PRODUCTION"
+                        ? "bg-[#059669] text-white"
+                        : "text-[#475569] hover:text-[#0F172A]",
+                    )}
+                  >
+                    PRODUCTION ({shopeeConfig?.production_partner_id || "—"})
+                  </button>
+                </div>
+              )}
+              {canWrite && (
+                <button
+                  type="button"
+                  onClick={openPartnerConfigDrawer}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white px-3.5 text-[12.5px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+                >
+                  <Settings2 className="h-3.5 w-3.5 text-[#007AFF]" />
+                  <span>{tr("omnichannel.inputPartnerKey")}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={verifying}
+                onClick={() => void handleVerifyShopee()}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white px-3.5 text-[12.5px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC] disabled:opacity-60"
               >
-                {perm}
-              </span>
-            ))}
+                <RefreshCw className={cn("h-3.5 w-3.5 text-[#007AFF]", verifying && "animate-spin")} />
+                <span>{verifying ? tr("omnichannel.verifying") : tr("omnichannel.checkShopeeConn")}</span>
+              </button>
+              {canWrite && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedChannel("SHOPEE");
+                    setSelectedStoreId("");
+                    setConnectOpen(true);
+                  }}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#007AFF] px-3.5 text-[12.5px] font-semibold text-white hover:bg-[#0062CC]"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  <span>Connect Shopee Account</span>
+                </button>
+              )}
+            </div>
           </div>
-        )}
-      </div>
-      )}
 
-      {/* Loopa Omnichannel Integration Card (integrations/sentrix-providers -> catalog-service) */}
-      {activeIntegrationTab === "LOOPA" && (
-      <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5 shadow-xs">
-        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#EEF2F7] pb-4">
-          <div className="flex items-center gap-3">
-            <ChannelBadge channel="Loopa" className="h-10 w-10 rounded-xl" />
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-[15px] font-bold text-[#0F172A]">
-                  Loopa Marketplace — Omnichannel Partner Contract (<code>sentrix-providers</code> ↔ <code>catalog-service</code>)
-                </h2>
-                <EnterpriseStatusBadge
-                  status={loopaConfig?.configured ? "CONNECTED" : "PENDING"}
-                  label={
-                    loopaConfig?.config_source === "DATABASE"
-                      ? "Stored in PostgreSQL (AES-256-GCM)"
-                      : loopaConfig?.configured
-                        ? "Env Ready"
-                        : "Belum Dikonfigurasi"
-                  }
-                />
-              </div>
-              <p className="mt-0.5 text-[12.5px] text-[#64748B]">
-                Terhubung ke gateway resmi Loopa <code>/Users/mac/Antigravity/loopa/integrations/sentrix-providers</code> (<code>:8078</code>)
-                dengan tanda tangan <strong>HMAC-SHA256</strong> untuk sinkronisasi katalog, varian/SKU, dan buku besar stok <code>catalog-service</code> (<code>:8080</code>).
+          {verifyResults && (
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              {verifyResults.map((vr) => (
+                <div
+                  key={vr.environment}
+                  className={cn(
+                    "rounded-xl border p-3.5 text-[12px]",
+                    vr.signature_valid
+                      ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#14532D]"
+                      : "border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]",
+                  )}
+                >
+                  <div className="flex items-center justify-between">
+                    <strong className="font-mono text-[12.5px]">
+                      {vr.environment} · Partner ID {vr.partner_id}
+                    </strong>
+                    <EnterpriseStatusBadge
+                      status={vr.signature_valid ? "HEALTHY" : "PENDING"}
+                      label={vr.signature_valid ? "HMAC-SHA256 Verified" : "Check Needed"}
+                    />
+                  </div>
+                  <p className="mt-1 font-medium">{vr.message}</p>
+                  <p className="mt-0.5 truncate font-mono text-[11px] opacity-80">
+                    {vr.base_url} {vr.request_id ? `· request_id=${vr.request_id}` : ""}
+                  </p>
+                  {vr.authed_shops && vr.authed_shops.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {vr.authed_shops.map((sh) => (
+                        <span
+                          key={sh.shop_id}
+                          className="rounded-md border border-[#86EFAC] bg-white px-2 py-0.5 font-mono text-[11px] font-bold text-[#166534]"
+                        >
+                          shop_id:{sh.shop_id} ({sh.region}) · exp{" "}
+                          {new Date(sh.expire_time * 1000).toLocaleDateString("id-ID")}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-xl border border-[#EEF2F7] bg-[#FAFBFD] p-3">
+              <p className="text-[11px] font-semibold text-[#64748B] uppercase">Live Partner ID & Key (Database)</p>
+              <p className="mt-1 font-mono text-[13px] font-bold text-[#0F172A]">
+                {shopeeConfig?.production_partner_id
+                  ? `Live ID: ${shopeeConfig.production_partner_id}`
+                  : "Live Partner ID belum diisi"}
+              </p>
+              <p className="mt-0.5 text-[11px] text-[#059669]">
+                {shopeeConfig?.production_key_configured
+                  ? `Live Key: Encrypted AES-256-GCM (v${shopeeConfig.production_key_version || 1})`
+                  : "Live Key: Belum disimpan"}
+              </p>
+            </div>
+            <div className="rounded-xl border border-[#EEF2F7] bg-[#FAFBFD] p-3">
+              <p className="text-[11px] font-semibold text-[#64748B] uppercase">Test Partner ID & Active Env</p>
+              <p className="mt-1 font-mono text-[13px] font-bold text-[#0F172A]">
+                {shopeeConfig?.staging_partner_id
+                  ? `Test ID: ${shopeeConfig.staging_partner_id}`
+                  : "Test Partner ID opsional"}
+              </p>
+              <p className="mt-0.5 text-[11px] text-[#64748B]">
+                Aktif: <strong>{shopeeConfig?.environment ?? "PRODUCTION"}</strong> · Source:{" "}
+                <code>{shopeeConfig?.config_source ?? "DATABASE"}</code>
+              </p>
+            </div>
+            <div className="rounded-xl border border-[#EEF2F7] bg-[#FAFBFD] p-3">
+              <p className="text-[11px] font-semibold text-[#64748B] uppercase">Production / Staging Base URL</p>
+              <p className="mt-1 truncate font-mono text-[11.5px] text-[#0F172A]" title={shopeeConfig?.production_base_url}>
+                Prod: {shopeeConfig?.production_base_url ?? "https://partner.shopeemobile.com"}
+              </p>
+              <p className="mt-0.5 truncate font-mono text-[11.5px] text-[#64748B]" title={shopeeConfig?.staging_base_url}>
+                Sandbox: {shopeeConfig?.staging_base_url ?? "https://openplatform.sandbox.test-stable.shopee.sg"}
+              </p>
+            </div>
+            <div className="rounded-xl border border-[#EEF2F7] bg-[#FAFBFD] p-3">
+              <p className="text-[11px] font-semibold text-[#64748B] uppercase">OAuth Callback URL</p>
+              <p className="mt-1 break-all font-mono text-[11.5px] font-semibold text-[#007AFF]">
+                {shopeeConfig?.oauth_callback_url ?? "http://localhost:5000/api/v1/integrations/shopee/callback"}
               </p>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {canWrite && (
-              <button
-                type="button"
-                onClick={openLoopaConfigDrawer}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white px-3.5 text-[12.5px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
-              >
-                <Settings2 className="h-3.5 w-3.5 text-[#007AFF]" />
-                <span>{tr("omnichannel.configureLoopa")}</span>
-              </button>
-            )}
-            <button
-              type="button"
-              disabled={verifyingLoopa}
-              onClick={() => void handleVerifyLoopa()}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white px-3.5 text-[12.5px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC] disabled:opacity-60"
-            >
-              <RefreshCw className={cn("h-3.5 w-3.5 text-[#007AFF]", verifyingLoopa && "animate-spin")} />
-              <span>{verifyingLoopa ? tr("omnichannel.verifying") : tr("omnichannel.checkLoopaConn")}</span>
-            </button>
-            {canWrite && (
-              <button
-                type="button"
-                onClick={() => setLoopaConnectOpen(true)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#7C3AED] px-3.5 text-[12.5px] font-semibold text-white hover:bg-[#6D28D9]"
-              >
-                <Plug className="h-3.5 w-3.5" />
-                <span>Connect Loopa Store</span>
-              </button>
-            )}
-          </div>
-        </div>
 
-        {loopaVerifyResult && (
-          <div
-            className={cn(
-              "mt-4 rounded-xl border p-3.5 text-[12px]",
-              loopaVerifyResult.signature_valid && loopaVerifyResult.all_healthy
-                ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#14532D]"
-                : "border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]",
-            )}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <strong className="font-mono text-[12.5px]">
-                LOOPA · Partner {loopaVerifyResult.partner_id} · Contract {loopaVerifyResult.contract_version || "—"}
-              </strong>
-              <EnterpriseStatusBadge
-                status={loopaVerifyResult.signature_valid ? "HEALTHY" : "PENDING"}
-                label={loopaVerifyResult.signature_valid ? "HMAC-SHA256 Verified" : "Unverified"}
-              />
+          {shopeeConfig?.granted_permissions && shopeeConfig.granted_permissions.length > 0 && (
+            <div className="mt-3 flex flex-wrap items-center gap-1.5">
+              <span className="text-[11.5px] font-semibold text-[#64748B]">Granted Permissions:</span>
+              {shopeeConfig.granted_permissions.map((perm) => (
+                <span
+                  key={perm}
+                  className="rounded-md border border-[#CCE4FF] bg-[#E6F2FF] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#007AFF]"
+                >
+                  {perm}
+                </span>
+              ))}
             </div>
-            <p className="mt-1 font-medium">{loopaVerifyResult.message}</p>
-            {loopaVerifyResult.upstreams.length > 0 && (
-              <div className="mt-2.5 flex flex-wrap gap-2">
-                {loopaVerifyResult.upstreams.map((up) => (
-                  <span
-                    key={up.service}
-                    className={cn(
-                      "rounded-md border bg-white px-2.5 py-1 font-mono text-[11px] font-semibold",
-                      up.healthy
-                        ? "border-[#86EFAC] text-[#166534]"
-                        : "border-[#FECACA] text-[#B91C1C]",
-                    )}
-                  >
-                    {up.service} ({up.base_url}) · {up.healthy ? `OK ${up.latency_ms}ms` : up.message || "DOWN"}
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
+          )}
+        </div>
+      )}
 
-        <div className="mt-4 grid gap-3 sm:grid-cols-3">
-          <div className="rounded-xl border border-[#EEF2F7] bg-[#FAFBFD] p-3">
-            <p className="text-[11px] font-semibold text-[#64748B] uppercase">Gateway Base URL</p>
-            <p className="mt-1 font-mono text-[12.5px] font-bold text-[#0F172A]">
-              {loopaConfig?.provider_base_url ?? "http://localhost:8078"}
-            </p>
-            <p className="mt-0.5 text-[11px] text-[#64748B]">integrations/sentrix-providers</p>
+      {/* Loopa Omnichannel Integration Card (integrations/PROVIO-providers -> catalog-service) */}
+      {activeIntegrationTab === "LOOPA" && (
+        <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5 shadow-xs">
+          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#EEF2F7] pb-4">
+            <div className="flex items-center gap-3">
+              <ChannelBadge channel="Loopa" className="h-10 w-10 rounded-xl" />
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-[15px] font-bold text-[#0F172A]">
+                    Loopa Marketplace — Omnichannel Partner Contract (<code>PROVIO-providers</code> ↔ <code>catalog-service</code>)
+                  </h2>
+                  <EnterpriseStatusBadge
+                    status={loopaConfig?.configured ? "CONNECTED" : "PENDING"}
+                    label={
+                      loopaConfig?.config_source === "DATABASE"
+                        ? "Stored in PostgreSQL (AES-256-GCM)"
+                        : loopaConfig?.configured
+                          ? "Env Ready"
+                          : "Belum Dikonfigurasi"
+                    }
+                  />
+                </div>
+                <p className="mt-0.5 text-[12.5px] text-[#64748B]">
+                  Terhubung ke gateway resmi Loopa <code>/Users/mac/Antigravity/loopa/integrations/PROVIO-providers</code> (<code>:8078</code>)
+                  dengan tanda tangan <strong>HMAC-SHA256</strong> untuk sinkronisasi katalog, varian/SKU, dan buku besar stok <code>catalog-service</code> (<code>:8080</code>).
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {canWrite && (
+                <button
+                  type="button"
+                  onClick={openLoopaConfigDrawer}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white px-3.5 text-[12.5px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+                >
+                  <Settings2 className="h-3.5 w-3.5 text-[#007AFF]" />
+                  <span>{tr("omnichannel.configureLoopa")}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={verifyingLoopa}
+                onClick={() => void handleVerifyLoopa()}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white px-3.5 text-[12.5px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC] disabled:opacity-60"
+              >
+                <RefreshCw className={cn("h-3.5 w-3.5 text-[#007AFF]", verifyingLoopa && "animate-spin")} />
+                <span>{verifyingLoopa ? tr("omnichannel.verifying") : tr("omnichannel.checkLoopaConn")}</span>
+              </button>
+              {canWrite && (
+                <button
+                  type="button"
+                  onClick={() => setLoopaConnectOpen(true)}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#7C3AED] px-3.5 text-[12.5px] font-semibold text-white hover:bg-[#6D28D9]"
+                >
+                  <Plug className="h-3.5 w-3.5" />
+                  <span>Connect Loopa Store</span>
+                </button>
+              )}
+            </div>
           </div>
-          <div className="rounded-xl border border-[#EEF2F7] bg-[#FAFBFD] p-3">
-            <p className="text-[11px] font-semibold text-[#64748B] uppercase">Partner ID & Encrypted Key</p>
-            <p className="mt-1 font-mono text-[12.5px] font-bold text-[#0F172A]">
-              {loopaConfig?.partner_id ?? "LP-SENTRIX-001"}
-            </p>
-            <p className="mt-0.5 text-[11px] text-[#059669]">
-              {loopaConfig?.partner_key_configured
-                ? `Encrypted AES-256-GCM (v${loopaConfig.key_version || 1})`
-                : "Partner Key belum disimpan"}
-            </p>
-          </div>
-          <div className="rounded-xl border border-[#EEF2F7] bg-[#FAFBFD] p-3">
-            <p className="text-[11px] font-semibold text-[#64748B] uppercase">Upstream Domain Contracts</p>
-            <p className="mt-1 font-mono text-[11.5px] text-[#0F172A]">
-              catalog-service (:8080) · seller-service (:8081)
-            </p>
-            <p className="mt-0.5 font-mono text-[11px] text-[#64748B]">commerce-service (:8092)</p>
+
+          {loopaVerifyResult && (
+            <div
+              className={cn(
+                "mt-4 rounded-xl border p-3.5 text-[12px]",
+                loopaVerifyResult.signature_valid && loopaVerifyResult.all_healthy
+                  ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#14532D]"
+                  : "border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]",
+              )}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <strong className="font-mono text-[12.5px]">
+                  LOOPA · Partner {loopaVerifyResult.partner_id} · Contract {loopaVerifyResult.contract_version || "—"}
+                </strong>
+                <EnterpriseStatusBadge
+                  status={loopaVerifyResult.signature_valid ? "HEALTHY" : "PENDING"}
+                  label={loopaVerifyResult.signature_valid ? "HMAC-SHA256 Verified" : "Unverified"}
+                />
+              </div>
+              <p className="mt-1 font-medium">{loopaVerifyResult.message}</p>
+              {loopaVerifyResult.upstreams.length > 0 && (
+                <div className="mt-2.5 flex flex-wrap gap-2">
+                  {loopaVerifyResult.upstreams.map((up) => (
+                    <span
+                      key={up.service}
+                      className={cn(
+                        "rounded-md border bg-white px-2.5 py-1 font-mono text-[11px] font-semibold",
+                        up.healthy
+                          ? "border-[#86EFAC] text-[#166534]"
+                          : "border-[#FECACA] text-[#B91C1C]",
+                      )}
+                    >
+                      {up.service} ({up.base_url}) · {up.healthy ? `OK ${up.latency_ms}ms` : up.message || "DOWN"}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            <div className="rounded-xl border border-[#EEF2F7] bg-[#FAFBFD] p-3">
+              <p className="text-[11px] font-semibold text-[#64748B] uppercase">Gateway Base URL</p>
+              <p className="mt-1 font-mono text-[12.5px] font-bold text-[#0F172A]">
+                {loopaConfig?.provider_base_url ?? "http://localhost:8078"}
+              </p>
+              <p className="mt-0.5 text-[11px] text-[#64748B]">integrations/PROVIO-providers</p>
+            </div>
+            <div className="rounded-xl border border-[#EEF2F7] bg-[#FAFBFD] p-3">
+              <p className="text-[11px] font-semibold text-[#64748B] uppercase">Partner ID & Encrypted Key</p>
+              <p className="mt-1 font-mono text-[12.5px] font-bold text-[#0F172A]">
+                {loopaConfig?.partner_id ?? "LP-PROVIO-001"}
+              </p>
+              <p className="mt-0.5 text-[11px] text-[#059669]">
+                {loopaConfig?.partner_key_configured
+                  ? `Encrypted AES-256-GCM (v${loopaConfig.key_version || 1})`
+                  : "Partner Key belum disimpan"}
+              </p>
+            </div>
+            <div className="rounded-xl border border-[#EEF2F7] bg-[#FAFBFD] p-3">
+              <p className="text-[11px] font-semibold text-[#64748B] uppercase">Upstream Domain Contracts</p>
+              <p className="mt-1 font-mono text-[11.5px] text-[#0F172A]">
+                catalog-service (:8080) · seller-service (:8081)
+              </p>
+              <p className="mt-0.5 font-mono text-[11px] text-[#64748B]">commerce-service (:8092)</p>
+            </div>
           </div>
         </div>
-      </div>
       )}
 
       {/* TikTok Shop Partner Center (v202309) Card */}
       {activeIntegrationTab === "TIKTOK" && (
-      <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5 shadow-xs">
-        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#EEF2F7] pb-4">
-          <div className="flex items-center gap-3">
-            <ChannelBadge channel="TikTok Shop" className="h-10 w-10 rounded-xl" />
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-[15px] font-bold text-[#0F172A]">
-                  TikTok Shop Partner Center — Open API v202309
-                </h2>
-                <EnterpriseStatusBadge
-                  status={tiktokConfigQuery.data?.configured ? "CONNECTED" : "PENDING"}
-                  label={
-                    tiktokConfigQuery.data?.config_source === "DATABASE"
-                      ? "Stored in PostgreSQL (AES-256-GCM)"
-                      : tiktokConfigQuery.data?.configured
-                        ? "Env Ready"
-                        : "Belum Dikonfigurasi"
-                  }
-                />
+        <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5 shadow-xs">
+          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#EEF2F7] pb-4">
+            <div className="flex items-center gap-3">
+              <ChannelBadge channel="TikTok Shop" className="h-10 w-10 rounded-xl" />
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-[15px] font-bold text-[#0F172A]">
+                    TikTok Shop Partner Center — Open API v202309
+                  </h2>
+                  <EnterpriseStatusBadge
+                    status={tiktokConfigQuery.data?.configured ? "CONNECTED" : "PENDING"}
+                    label={
+                      tiktokConfigQuery.data?.config_source === "DATABASE"
+                        ? "Stored in PostgreSQL (AES-256-GCM)"
+                        : tiktokConfigQuery.data?.configured
+                          ? "Env Ready"
+                          : "Belum Dikonfigurasi"
+                    }
+                  />
+                </div>
+                <p className="mt-0.5 text-[12.5px] text-[#64748B]">
+                  Otorisasi toko TikTok Shop resmi via OAuth 2.0 dan tanda tangan <strong>HMAC-SHA256</strong> untuk
+                  sinkronisasi produk aktif, SKU, dan update stok real-time.
+                </p>
               </div>
-              <p className="mt-0.5 text-[12.5px] text-[#64748B]">
-                Otorisasi toko TikTok Shop resmi via OAuth 2.0 dan tanda tangan <strong>HMAC-SHA256</strong> untuk
-                sinkronisasi produk aktif, SKU, dan update stok real-time.
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {canWrite && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const tc = tiktokConfigQuery.data;
+                    setTiktokAppKeyInput(tc?.app_key ?? "");
+                    setTiktokAppSecretInput("");
+                    setTiktokServiceIdInput(tc?.service_id ?? "");
+                    setTiktokBaseUrlInput(tc?.api_base_url || "https://open-api.tiktokglobalshop.com");
+                    setTiktokCallbackUrlInput(
+                      tc?.oauth_callback_url || `${window.location.origin}/api/v1/integrations/tiktok/callback`,
+                    );
+                    setTiktokConfigDrawerOpen(true);
+                  }}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white px-3.5 text-[12.5px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+                >
+                  <Settings2 className="h-3.5 w-3.5 text-[#007AFF]" />
+                  <span>{tr("omnichannel.configureTiktok")}</span>
+                </button>
+              )}
+              {canWrite && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTiktokConnectStoreId(activeStore?.id ?? visibleStores[0]?.id ?? "");
+                    setTiktokRedirectUrl(
+                      tiktokConfigQuery.data?.oauth_callback_url ||
+                      `${window.location.origin}/api/v1/integrations/tiktok/callback`,
+                    );
+                    setTiktokManualCode("");
+                    setTiktokConnectOpen(true);
+                  }}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#0F172A] px-3.5 text-[12.5px] font-semibold text-white hover:bg-[#1E293B]"
+                >
+                  <Plug className="h-3.5 w-3.5" />
+                  <span>Connect TikTok Shop</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            <div className="rounded-xl border border-[#EEF2F7] bg-[#FAFBFD] p-3">
+              <p className="text-[11px] font-semibold text-[#64748B] uppercase">App Key</p>
+              <p className="mt-1 font-mono text-[12.5px] font-bold text-[#0F172A]">
+                {tiktokConfigQuery.data?.app_key || "—"}
+              </p>
+              <p className="mt-0.5 text-[11px] text-[#64748B]">
+                Service ID: {tiktokConfigQuery.data?.service_id || "Opsional"}
+              </p>
+            </div>
+            <div className="rounded-xl border border-[#EEF2F7] bg-[#FAFBFD] p-3">
+              <p className="text-[11px] font-semibold text-[#64748B] uppercase">App Secret (AES-256-GCM)</p>
+              <p className="mt-1 font-mono text-[12.5px] font-bold text-[#059669]">
+                {tiktokConfigQuery.data?.app_secret_configured
+                  ? `Tersimpan (v${tiktokConfigQuery.data.secret_version || 1})`
+                  : "Belum disimpan"}
+              </p>
+              <p className="mt-0.5 text-[11px] text-[#64748B]">Tidak pernah dikirim ke browser</p>
+            </div>
+            <div className="rounded-xl border border-[#EEF2F7] bg-[#FAFBFD] p-3">
+              <p className="text-[11px] font-semibold text-[#64748B] uppercase">API &amp; Callback Endpoint</p>
+              <p className="mt-1 truncate font-mono text-[11.5px] font-semibold text-[#0F172A]">
+                {tiktokConfigQuery.data?.api_base_url || "https://open-api.tiktokglobalshop.com"}
+              </p>
+              <p className="mt-0.5 truncate font-mono text-[11px] text-[#64748B]">
+                {tiktokConfigQuery.data?.oauth_callback_url || "/api/v1/integrations/tiktok/callback"}
               </p>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {canWrite && (
-              <button
-                type="button"
-                onClick={() => {
-                  const tc = tiktokConfigQuery.data;
-                  setTiktokAppKeyInput(tc?.app_key ?? "");
-                  setTiktokAppSecretInput("");
-                  setTiktokServiceIdInput(tc?.service_id ?? "");
-                  setTiktokBaseUrlInput(tc?.api_base_url || "https://open-api.tiktokglobalshop.com");
-                  setTiktokCallbackUrlInput(
-                    tc?.oauth_callback_url || `${window.location.origin}/api/v1/integrations/tiktok/callback`,
-                  );
-                  setTiktokConfigDrawerOpen(true);
-                }}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white px-3.5 text-[12.5px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
-              >
-                <Settings2 className="h-3.5 w-3.5 text-[#007AFF]" />
-                <span>{tr("omnichannel.configureTiktok")}</span>
-              </button>
-            )}
-            {canWrite && (
-              <button
-                type="button"
-                onClick={() => {
-                  setTiktokConnectStoreId(activeStore?.id ?? visibleStores[0]?.id ?? "");
-                  setTiktokRedirectUrl(
-                    tiktokConfigQuery.data?.oauth_callback_url ||
-                      `${window.location.origin}/api/v1/integrations/tiktok/callback`,
-                  );
-                  setTiktokManualCode("");
-                  setTiktokConnectOpen(true);
-                }}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#0F172A] px-3.5 text-[12.5px] font-semibold text-white hover:bg-[#1E293B]"
-              >
-                <Plug className="h-3.5 w-3.5" />
-                <span>Connect TikTok Shop</span>
-              </button>
-            )}
-          </div>
         </div>
-
-        <div className="mt-4 grid gap-3 sm:grid-cols-3">
-          <div className="rounded-xl border border-[#EEF2F7] bg-[#FAFBFD] p-3">
-            <p className="text-[11px] font-semibold text-[#64748B] uppercase">App Key</p>
-            <p className="mt-1 font-mono text-[12.5px] font-bold text-[#0F172A]">
-              {tiktokConfigQuery.data?.app_key || "—"}
-            </p>
-            <p className="mt-0.5 text-[11px] text-[#64748B]">
-              Service ID: {tiktokConfigQuery.data?.service_id || "Opsional"}
-            </p>
-          </div>
-          <div className="rounded-xl border border-[#EEF2F7] bg-[#FAFBFD] p-3">
-            <p className="text-[11px] font-semibold text-[#64748B] uppercase">App Secret (AES-256-GCM)</p>
-            <p className="mt-1 font-mono text-[12.5px] font-bold text-[#059669]">
-              {tiktokConfigQuery.data?.app_secret_configured
-                ? `Tersimpan (v${tiktokConfigQuery.data.secret_version || 1})`
-                : "Belum disimpan"}
-            </p>
-            <p className="mt-0.5 text-[11px] text-[#64748B]">Tidak pernah dikirim ke browser</p>
-          </div>
-          <div className="rounded-xl border border-[#EEF2F7] bg-[#FAFBFD] p-3">
-            <p className="text-[11px] font-semibold text-[#64748B] uppercase">API &amp; Callback Endpoint</p>
-            <p className="mt-1 truncate font-mono text-[11.5px] font-semibold text-[#0F172A]">
-              {tiktokConfigQuery.data?.api_base_url || "https://open-api.tiktokglobalshop.com"}
-            </p>
-            <p className="mt-0.5 truncate font-mono text-[11px] text-[#64748B]">
-              {tiktokConfigQuery.data?.oauth_callback_url || "/api/v1/integrations/tiktok/callback"}
-            </p>
-          </div>
-        </div>
-      </div>
       )}
 
       {/* Channel Account & External Shop Identity — Grouped by Store / Table */}
@@ -1625,13 +1628,13 @@ export function IntegrationsView() {
             const q = accountSearch.trim().toLowerCase();
             const filtered = q
               ? accounts.filter(
-                  (r) =>
-                    r.shop_name.toLowerCase().includes(q) ||
-                    r.account_identifier.toLowerCase().includes(q) ||
-                    r.seller_store_code.toLowerCase().includes(q) ||
-                    (r.seller_store_name || "").toLowerCase().includes(q) ||
-                    (r.channel_name || "").toLowerCase().includes(q),
-                )
+                (r) =>
+                  r.shop_name.toLowerCase().includes(q) ||
+                  r.account_identifier.toLowerCase().includes(q) ||
+                  r.seller_store_code.toLowerCase().includes(q) ||
+                  (r.seller_store_name || "").toLowerCase().includes(q) ||
+                  (r.channel_name || "").toLowerCase().includes(q),
+              )
               : accounts;
 
             const groups = new Map<
@@ -1801,7 +1804,7 @@ export function IntegrationsView() {
               r.account_identifier.toLowerCase().includes(q) ||
               r.seller_store_code.toLowerCase().includes(q)
             }
-            exportFilename="sentrix-channel-accounts.csv"
+            exportFilename="PROVIO-channel-accounts.csv"
           />
         )}
       </div>
@@ -1983,7 +1986,7 @@ export function IntegrationsView() {
                 <option value={NEW_STORE}>+ Buat Seller Store baru…</option>
               </select>
               <p className="mt-1.5 text-[11.5px] leading-relaxed text-[#64748B]">
-                Ini adalah <strong>Seller Store di SENTRIX</strong> (wadah stok &amp; kanal), bukan daftar toko Shopee. Toko Shopee yang
+                Ini adalah <strong>Seller Store di PROVIO</strong> (wadah stok &amp; kanal), bukan daftar toko Shopee. Toko Shopee yang
                 dihubungkan dipilih saat Anda login di halaman Shopee. Satu Seller Store bisa menampung beberapa akun Shopee; pilih
                 &quot;Buat Seller Store baru&quot; bila toko Shopee ini ingin dikelola terpisah.
               </p>
@@ -2002,7 +2005,7 @@ export function IntegrationsView() {
                   required
                   value={inlineStoreCode}
                   onChange={(e) => setInlineStoreCode(e.target.value.toUpperCase())}
-                  placeholder="STR-MAIN-01"
+                  placeholder={formatStoreCode(me.merchant_id, visibleStores.length + 1)}
                   className="h-9 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 font-mono text-[12.5px] uppercase"
                 />
               </div>
@@ -2121,17 +2124,17 @@ export function IntegrationsView() {
       <DetailDrawer
         open={loopaConfigDrawerOpen}
         onClose={() => setLoopaConfigDrawerOpen(false)}
-        title="Konfigurasi Partner Loopa (sentrix-providers)"
+        title="Konfigurasi Partner Loopa (PROVIO-providers)"
         subtitle="Disimpan ke tabel loopa_partner_configs di PostgreSQL dengan enkripsi AEAD AES-256-GCM"
       >
         <form onSubmit={(e) => void handleSaveLoopaConfig(e)} className="space-y-4">
           <div className="rounded-xl border border-[#CCE4FF] bg-[#E6F2FF] p-3.5 text-[12px] text-[#003D80]">
-            Hubungkan SENTRIX ke <code>/Users/mac/Antigravity/loopa/integrations/sentrix-providers</code>. Partner Key
+            Hubungkan PROVIO ke <code>/Users/mac/Antigravity/loopa/integrations/PROVIO-providers</code>. Partner Key
             dienkripsi <strong>AES-256-GCM</strong> sebelum disimpan dan tidak pernah dikirim ke browser.
           </div>
           <div>
             <label className="mb-1 block text-[12px] font-semibold">
-              sentrix-providers Base URL <span className="font-normal text-[#64748B]">(Environment Server)</span>
+              PROVIO-providers Base URL <span className="font-normal text-[#64748B]">(Environment Server)</span>
             </label>
             <input
               type="text"
@@ -2141,7 +2144,7 @@ export function IntegrationsView() {
               className="h-10 w-full cursor-not-allowed rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 font-mono text-[13px] text-[#64748B]"
             />
             <p className="mt-1 text-[11px] text-[#64748B]">
-              Dikunci otomatis dari variabel environment server <code>LOOPA_SENTRIX_PROVIDER_URL</code> (proteksi anti-SSRF).
+              Dikunci otomatis dari variabel environment server <code>LOOPA_PROVIO_PROVIDER_URL</code> (proteksi anti-SSRF).
             </p>
           </div>
           <div>
@@ -2150,7 +2153,7 @@ export function IntegrationsView() {
               required
               value={loopaPartnerIdInput}
               onChange={(e) => setLoopaPartnerIdInput(e.target.value)}
-              placeholder="LP-SENTRIX-001"
+              placeholder="LP-PROVIO-001"
               className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 font-mono text-[13px]"
             />
           </div>
@@ -2167,7 +2170,7 @@ export function IntegrationsView() {
               placeholder={
                 loopaConfig?.partner_key_configured
                   ? `Kosongkan bila tidak ingin mengubah kunci (v${loopaConfig.key_version})`
-                  : "Masukkan SENTRIX_PARTNER_KEY minimal 16 karakter"
+                  : "Masukkan PROVIO_PARTNER_KEY minimal 16 karakter"
               }
               className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 font-mono text-[13px]"
             />
@@ -2187,16 +2190,16 @@ export function IntegrationsView() {
       <DetailDrawer
         open={loopaConnectOpen}
         onClose={() => setLoopaConnectOpen(false)}
-        title="Connect Loopa Store (sentrix-providers)"
-        subtitle="Pilih Seller Store SENTRIX dan pilih toko Loopa aktif yang terdeteksi dari seller-service & catalog-service"
+        title="Connect Loopa Store (PROVIO-providers)"
+        subtitle="Pilih Seller Store PROVIO dan pilih toko Loopa aktif yang terdeteksi dari seller-service & catalog-service"
       >
         <form onSubmit={(e) => void handleConnectLoopaSubmit(e)} className="space-y-4">
           <div className="rounded-xl border border-[#CCE4FF] bg-[#E6F2FF] p-3.5 text-[12px] text-[#003D80]">
             <p className="font-bold">Alur Otorisasi & Sinkronisasi Loopa:</p>
             <ol className="mt-1 list-inside list-decimal space-y-0.5">
-              <li>Menemukan toko Loopa melalui <code>GET /api/v1/sentrix/stores</code> (HMAC-SHA256).</li>
-              <li>Menerbitkan grant token via <code>POST /api/v1/sentrix/stores/:id/authorize</code> & enkripsi AES-256-GCM.</li>
-              <li>Menyinkronkan katalog, SKU, dan saldo stok otoritatif dari <code>catalog-service</code> ke Sentrix Hub.</li>
+              <li>Menemukan toko Loopa melalui <code>GET /api/v1/PROVIO/stores</code> (HMAC-SHA256).</li>
+              <li>Menerbitkan grant token via <code>POST /api/v1/PROVIO/stores/:id/authorize</code> & enkripsi AES-256-GCM.</li>
+              <li>Menyinkronkan katalog, SKU, dan saldo stok otoritatif dari <code>catalog-service</code> ke PROVIO Hub.</li>
             </ol>
           </div>
 
@@ -2219,7 +2222,7 @@ export function IntegrationsView() {
 
           {visibleStores.length > 0 && (
             <div>
-              <label className="mb-1 block text-[12px] font-semibold">Pilih Seller Store SENTRIX Tujuan *</label>
+              <label className="mb-1 block text-[12px] font-semibold">Pilih Seller Store PROVIO Tujuan *</label>
               <select
                 value={effectiveStoreId}
                 onChange={(e) => setSelectedStoreId(e.target.value)}
@@ -2238,11 +2241,11 @@ export function IntegrationsView() {
             <label className="mb-1 block text-[12px] font-semibold">Pilih Toko Loopa Aktif *</label>
             {loopaStoresQuery.isLoading ? (
               <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-[12.5px] text-[#64748B]">
-                Memuat daftar toko dari Loopa <code>sentrix-providers</code>...
+                Memuat daftar toko dari Loopa <code>PROVIO-providers</code>...
               </div>
             ) : loopaStores.length === 0 ? (
               <div className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-3 text-[12px] text-[#92400E]">
-                Tidak ada toko Loopa yang terdeteksi atau <code>sentrix-providers</code> (<code>:8078</code>) /{" "}
+                Tidak ada toko Loopa yang terdeteksi atau <code>PROVIO-providers</code> (<code>:8078</code>) /{" "}
                 <code>seller-service</code> (<code>:8081</code>) sedang tidak berjalan.
               </div>
             ) : (
@@ -2387,16 +2390,16 @@ export function IntegrationsView() {
                 {(vaultTarget.channel_code === "SHOPEE" ||
                   vaultTarget.channel_code === "TIKTOK" ||
                   vaultTarget.channel_code === "TIKTOK_SHOP") && (
-                  <button
-                    type="button"
-                    disabled={busyAccountId === vaultTarget.id}
-                    onClick={() => void handleRefreshToken(vaultTarget)}
-                    className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#007AFF] text-[12.5px] font-semibold text-white hover:bg-[#0062CC] disabled:opacity-60"
-                  >
-                    <RefreshCw className="h-3.5 w-3.5" />
-                    <span>Refresh Access Token</span>
-                  </button>
-                )}
+                    <button
+                      type="button"
+                      disabled={busyAccountId === vaultTarget.id}
+                      onClick={() => void handleRefreshToken(vaultTarget)}
+                      className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#007AFF] text-[12.5px] font-semibold text-white hover:bg-[#0062CC] disabled:opacity-60"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      <span>Refresh Access Token</span>
+                    </button>
+                  )}
                 <button
                   type="button"
                   disabled={busyAccountId === vaultTarget.id}
@@ -2539,7 +2542,7 @@ export function IntegrationsView() {
                 className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-[13px] focus:border-[#007AFF] focus:outline-none"
               />
               <p className="mt-1 text-[11.5px] text-[#64748B]">
-                Nama ini tampil di SENTRIX (Orders, Insight, SKU Mapping). Nama toko di Shopee/Loopa tidak ikut
+                Nama ini tampil di PROVIO (Orders, Insight, SKU Mapping). Nama toko di Shopee/Loopa tidak ikut
                 berubah, dan nama ini tetap dipakai walaupun akun di-connect ulang.
               </p>
             </div>

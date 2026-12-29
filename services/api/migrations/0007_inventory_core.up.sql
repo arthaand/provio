@@ -1,8 +1,8 @@
--- SENTRIX Central Inventory: master data, saldo, ledger immutable, reservasi.
+-- PROVIO Central Inventory: master data, saldo, ledger immutable, reservasi.
 --
--- Keputusan arsitektur (menggantikan model sebelumnya): SENTRIX menjadi pemilik
+-- Keputusan arsitektur (menggantikan model sebelumnya): PROVIO menjadi pemilik
 -- data inventori omnichannel. Setiap perubahan stok untuk SKU yang dikelola
--- SENTRIX melewati inventory_ledger; inventory_balances adalah proyeksi saldonya.
+-- PROVIO melewati inventory_ledger; inventory_balances adalah proyeksi saldonya.
 
 -- ---------------------------------------------------------------------------
 -- Master data
@@ -128,10 +128,10 @@ CREATE INDEX inventory_ledger_merchant_time_idx ON inventory_ledger (merchant_id
 
 -- Ledger tidak boleh diubah atau dihapus. Satu-satunya pengecualian adalah
 -- penghapusan data tenant yang disengaja (retensi/offboarding), yang harus
--- mengaktifkan setting sesi sentrix.allow_ledger_purge di transaksinya sendiri.
+-- mengaktifkan setting sesi PROVIO.allow_ledger_purge di transaksinya sendiri.
 CREATE FUNCTION inventory_ledger_append_only() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-    IF TG_OP = 'DELETE' AND current_setting('sentrix.allow_ledger_purge', true) = 'on' THEN
+    IF TG_OP = 'DELETE' AND current_setting('PROVIO.allow_ledger_purge', true) = 'on' THEN
         RETURN OLD;
     END IF;
     RAISE EXCEPTION 'inventory_ledger is append-only: % is not allowed; post a reversal or adjustment instead', TG_OP
@@ -180,7 +180,7 @@ CREATE INDEX stock_reservations_expiry_idx ON stock_reservations (expires_at) WH
 CREATE INDEX stock_reservations_order_idx ON stock_reservations (merchant_id, order_ref);
 
 -- ---------------------------------------------------------------------------
--- Snapshot menjadi proyeksi ledger untuk SKU yang dikelola SENTRIX
+-- Snapshot menjadi proyeksi ledger untuk SKU yang dikelola PROVIO
 -- ---------------------------------------------------------------------------
 
 ALTER TABLE inventory_snapshots DROP CONSTRAINT inventory_snapshots_source_check;

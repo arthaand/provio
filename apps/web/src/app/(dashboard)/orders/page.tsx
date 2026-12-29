@@ -407,7 +407,7 @@ export default function UnifiedOrdersPage() {
           if (f.channel && f.channel !== "ALL" && r.channel !== f.channel) return false;
           return true;
         }}
-        exportFilename="sentrix-unified-orders.csv"
+        exportFilename="PROVIO-unified-orders.csv"
         onRowClick={(r) => setSelected(r)}
       />
 

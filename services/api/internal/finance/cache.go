@@ -8,7 +8,7 @@ import (
 )
 
 // memoryCacheEntry stores a cached payload with an expiration timestamp for
-// local fallback when Redis (SENTRIX_REDIS_ADDR) is not configured or offline.
+// local fallback when Redis (PROVIO_REDIS_ADDR) is not configured or offline.
 type memoryCacheEntry struct {
 	data      []byte
 	expiresAt time.Time

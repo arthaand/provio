@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 const (
@@ -23,7 +23,7 @@ const (
 
 var (
 	ErrOAuthState      = errors.New("oauth: invalid or expired login attempt")
-	ErrNoAccount       = errors.New("oauth: no SENTRIX account for this identity")
+	ErrNoAccount       = errors.New("oauth: no PROVIO account for this identity")
 	ErrProviderFailure = errors.New("oauth: identity provider rejected the login")
 
 	uuidRe = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
@@ -120,8 +120,33 @@ func (g *GoogleLogin) Finish(ctx context.Context, stateParam, stateCookie, code 
 	return token, expires, st.NextPath, nil
 }
 
+// VerifyExternal completes the OIDC state, PKCE, and nonce checks and returns
+// the verified external identity without creating a merchant session. Used by
+// separate portals (e.g. PROViO Affiliate) that share the same redirect URI.
+func (g *GoogleLogin) VerifyExternal(ctx context.Context, stateParam, stateCookie, code string) (ExternalIdentity, string, error) {
+	if stateParam == "" || code == "" || subtle.ConstantTimeCompare([]byte(stateParam), []byte(stateCookie)) != 1 {
+		return ExternalIdentity{}, "", ErrOAuthState
+	}
+	st, err := g.states.Consume(ctx, ProviderGoogle, hashState(stateParam), g.now())
+	if errors.Is(err, repositories.ErrNotFound) {
+		return ExternalIdentity{}, "", ErrOAuthState
+	}
+	if err != nil {
+		return ExternalIdentity{}, "", err
+	}
+	rawID, err := g.provider.Exchange(ctx, code, st.CodeVerifier)
+	if err != nil {
+		return ExternalIdentity{}, "", &ProviderError{Reason: "failed", Err: err}
+	}
+	id, err := g.provider.Verify(ctx, rawID, st.Nonce)
+	if err != nil {
+		return ExternalIdentity{}, "", err
+	}
+	return id, st.NextPath, nil
+}
+
 // resolveUser finds the user by the stable Google subject, or automatically
-// links/provisions an active SENTRIX user & merchant membership on first login.
+// links/provisions an active PROVIO user & merchant membership on first login.
 func (g *GoogleLogin) resolveUser(ctx context.Context, id ExternalIdentity) (repositories.User, error) {
 	if g.sessions != nil {
 		if err := g.sessions.CheckEmailLoginAllowed(ctx, id.Email); err != nil {

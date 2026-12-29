@@ -1,4 +1,4 @@
-// Package channelintegration implements SENTRIX's Channel Integration Service.
+// Package channelintegration implements PROVIO's Channel Integration Service.
 //
 // All external marketplace authorization, token lifecycle (AEAD-encrypted
 // storage and rotation), shop identity binding, and webhook verification live
@@ -11,8 +11,8 @@ import (
 	"fmt"
 	"time"
 
-	"sentrix/api/internal/infrastructure/providers/shopee"
-	"sentrix/api/internal/ports/providers"
+	"PROVIO/api/internal/infrastructure/providers/shopee"
+	"PROVIO/api/internal/ports/providers"
 )
 
 var (

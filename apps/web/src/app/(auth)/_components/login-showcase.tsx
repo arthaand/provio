@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { cn } from "@/lib/utils/format";
-import { SentrixBrand } from "./sentrix-brand";
+import { PROVIOBrand } from "./PROVIO-brand";
 
 const SLIDES = [
   {
@@ -51,7 +51,7 @@ export function LoginShowcase() {
 
       {/* Top Brand + Hero Copy */}
       <div className="relative z-10 max-w-xl">
-        <SentrixBrand theme="light" size="md" />
+        <PROVIOBrand theme="light" size="md" />
 
         <div className="mt-7 sm:mt-8">
           <h2 className="text-[28px] leading-[1.18] font-extrabold tracking-[-0.015em] text-white sm:text-[34px] xl:text-[38px]">

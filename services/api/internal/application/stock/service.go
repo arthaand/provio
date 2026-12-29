@@ -1,4 +1,4 @@
-// Package stock implements the central inventory use cases of SENTRIX: master
+// Package stock implements the central inventory use cases of PROVIO: master
 // data (warehouses, products, variants), ledger movements, transfers,
 // reversals, safety stock and the stock reservation engine.
 package stock
@@ -11,10 +11,10 @@ import (
 	"strings"
 	"time"
 
-	"sentrix/api/internal/application/apperr"
-	"sentrix/api/internal/domain/ledger"
-	"sentrix/api/internal/domain/skuformat"
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/application/apperr"
+	"PROVIO/api/internal/domain/ledger"
+	"PROVIO/api/internal/domain/skuformat"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 const (

@@ -142,7 +142,7 @@ function SyncHistoryContent() {
 
   async function handleResolveConflict(
     conflict: SyncConflictRow,
-    strategy: "KEEP_SENTRIX" | "USE_SOURCE" | "MANUAL_REVIEW",
+    strategy: "KEEP_PROVIO" | "USE_SOURCE" | "MANUAL_REVIEW",
   ) {
     setResolvingId(conflict.id);
     try {
@@ -418,14 +418,14 @@ function SyncHistoryContent() {
             r.destination_channel.toLowerCase().includes(q) ||
             r.initiated_by_name.toLowerCase().includes(q)
           }
-          exportFilename="sentrix-sync-history.csv"
+          exportFilename="PROVIO-sync-history.csv"
         />
       ) : (
         <div className="space-y-3">
           <div className="rounded-xl border border-[#CCE4FF] bg-[#E6F2FF] p-3.5 text-[12.5px] text-[#003D80]">
-            <strong>Aturan Otoritas Data & Conflict Resolution:</strong> Pilih <code>Keep Sentrix Data</code>,{" "}
+            <strong>Aturan Otoritas Data & Conflict Resolution:</strong> Pilih <code>Keep PROVIO Data</code>,{" "}
             <code>Use Source Data</code>, atau <code>Manual Review</code>. Khusus perbedaan <strong>Inventory</strong>,
-            Sentrix melarang penimpaan stok master secara langsung dari stok channel dan mewajibkan modul{" "}
+            PROVIO melarang penimpaan stok master secara langsung dari stok channel dan mewajibkan modul{" "}
             <Link href="/reconciliation" className="font-bold underline">
               Stock Reconciliation
             </Link>
@@ -475,9 +475,9 @@ function SyncHistoryContent() {
 
                   <div className="mt-3 grid gap-3 sm:grid-cols-2">
                     <div className="rounded-xl border border-[#CCE4FF] bg-[#E6F2FF]/50 p-3 text-[12px]">
-                      <p className="font-bold text-[#007AFF]">Data Master Sentrix</p>
+                      <p className="font-bold text-[#007AFF]">Data Master PROVIO</p>
                       <pre className="mt-1 overflow-x-auto font-mono text-[11.5px] text-[#0F172A]">
-                        {JSON.stringify(c.sentrix_value, null, 2)}
+                        {JSON.stringify(c.PROVIO_value, null, 2)}
                       </pre>
                     </div>
                     <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-[12px]">
@@ -502,10 +502,10 @@ function SyncHistoryContent() {
                         <button
                           type="button"
                           disabled={resolvingId === c.id}
-                          onClick={() => void handleResolveConflict(c, "KEEP_SENTRIX")}
+                          onClick={() => void handleResolveConflict(c, "KEEP_PROVIO")}
                           className="rounded-xl bg-[#007AFF] px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-[#0062CC]"
                         >
-                          Keep Sentrix Data
+                          Keep PROVIO Data
                         </button>
                         {!isInventory ? (
                           <button

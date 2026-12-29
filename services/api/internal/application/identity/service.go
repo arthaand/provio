@@ -6,10 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
-	dom "sentrix/api/internal/domain/identity"
-	"sentrix/api/internal/ports/repositories"
+	dom "PROVIO/api/internal/domain/identity"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 var (
@@ -34,6 +35,7 @@ type Service struct {
 	resetRepo          repositories.PasswordResetRepository
 	resetMailer        PasswordResetMailer
 	inviteAccessRepo   repositories.InviteAccessRepository
+	inviteMu           sync.RWMutex
 	inviteOnlyActive   bool
 	allowedOwnerEmails map[string]bool
 	publicWebBaseURL   string
@@ -70,7 +72,7 @@ func NewService(
 	}
 	// Hash used to spend comparable time when the email is unknown, so that
 	// response timing does not reveal which accounts exist.
-	dummy, err := dom.HashPassword("dummy-password-timing-only")
+	dummy, err := dom.HashPassword("Dummy-Password-Timing-1!")
 	if err != nil {
 		return nil, fmt.Errorf("dummy hash: %w", err)
 	}
@@ -93,15 +95,38 @@ func (s *Service) WithInviteOnlyAccess(repo repositories.InviteAccessRepository,
 			}
 		}
 	}
+	s.inviteMu.Lock()
 	s.inviteAccessRepo = repo
 	s.allowedOwnerEmails = allowed
 	s.inviteOnlyActive = len(allowed) > 0 || repo != nil
+	s.inviteMu.Unlock()
 	return s
+}
+
+// SetInviteOnlyEnabled toggles the invite-only login guard at runtime (e.g. from Backoffice).
+func (s *Service) SetInviteOnlyEnabled(enabled bool) {
+	if s == nil {
+		return
+	}
+	s.inviteMu.Lock()
+	s.inviteOnlyActive = enabled
+	s.inviteMu.Unlock()
+}
+
+// IsInviteOnlyEnabled reports whether the invite-only login guard is currently active.
+func (s *Service) IsInviteOnlyEnabled() bool {
+	if s == nil {
+		return false
+	}
+	s.inviteMu.RLock()
+	active := s.inviteOnlyActive
+	s.inviteMu.RUnlock()
+	return active
 }
 
 // CheckEmailLoginAllowed verifies whether email is permitted under the active invite-only policy.
 func (s *Service) CheckEmailLoginAllowed(ctx context.Context, email string) error {
-	if s == nil || !s.inviteOnlyActive {
+	if s == nil || !s.IsInviteOnlyEnabled() {
 		return nil
 	}
 	norm := strings.ToLower(strings.TrimSpace(email))

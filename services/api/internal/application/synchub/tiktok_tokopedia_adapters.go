@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"sentrix/api/internal/infrastructure/providers/tiktok"
-	"sentrix/api/internal/infrastructure/providers/tokopedia"
+	"PROVIO/api/internal/infrastructure/providers/tiktok"
+	"PROVIO/api/internal/infrastructure/providers/tokopedia"
 )
 
 // MarketplaceAccountAuth carries resolved shop identifier & decrypted OAuth token

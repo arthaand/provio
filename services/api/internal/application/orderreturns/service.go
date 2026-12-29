@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"strings"
 
-	"sentrix/api/internal/application/apperr"
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/application/apperr"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 var statuses = map[string]bool{"": true, "AWAITING": true, "RECEIVED": true, "CLOSED": true}

@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"sentrix/api/internal/infrastructure/providers/shopee"
+	"PROVIO/api/internal/infrastructure/providers/shopee"
 )
 
 // Order freshness (audit F-07):

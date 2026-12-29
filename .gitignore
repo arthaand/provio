@@ -14,7 +14,7 @@ node_modules/
 # Go build artifacts
 /services/api/api
 /services/api/worker
-/services/api/sentrixctl
+/services/api/PROVIOctl
 *.exe
 *.out
 coverage.txt

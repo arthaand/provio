@@ -10,9 +10,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"sentrix/api/internal/domain/allocation"
-	"sentrix/api/internal/domain/reconciliation"
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/domain/allocation"
+	"PROVIO/api/internal/domain/reconciliation"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 // ReconciliationStore implements repositories.ReconciliationRepository.
@@ -101,7 +101,7 @@ func (s *ReconciliationStore) CreateJob(ctx context.Context, merchantID, request
 			if _, err := tx.Exec(ctx, `
 				INSERT INTO reconciliation_items
 				    (id, merchant_id, job_id, internal_sku, external_sku, warehouse_code, loopa_qty, shopee_qty,
-				     sentrix_allocated_qty, diff_qty, status, reason, last_synced_at)
+				     PROVIO_allocated_qty, diff_qty, status, reason, last_synced_at)
 				VALUES ($1, $2, $3, $4, NULLIF($5, ''), $6, $7, $8, $9, $10, $11, NULLIF($12, ''), $13)`,
 				id, merchantID, jobID, it.SKU, it.ExternalSKU, it.Warehouse, it.LoopaQty, it.ShopeeQty,
 				it.Allocated, it.Diff, it.Status, truncate(it.Reason, 300), it.LastSyncedAt); err != nil {
@@ -181,7 +181,7 @@ func (s *ReconciliationStore) GetJob(ctx context.Context, merchantID, jobID stri
 func loadReconItems(ctx context.Context, q querier, merchantID, jobID, itemID string) ([]repositories.ReconItemView, error) {
 	rows, err := q.Query(ctx, `
 		SELECT id::text, internal_sku, COALESCE(external_sku, ''), warehouse_code, loopa_qty, shopee_qty,
-		       sentrix_allocated_qty, diff_qty, status, COALESCE(reason, ''), last_synced_at
+		       PROVIO_allocated_qty, diff_qty, status, COALESCE(reason, ''), last_synced_at
 		FROM reconciliation_items
 		WHERE merchant_id = $1 AND job_id = $2 AND ($3 = '' OR id::text = $3)
 		ORDER BY internal_sku`, merchantID, jobID, itemID)

@@ -20,7 +20,7 @@ type OAuthStateRepository interface {
 	Consume(ctx context.Context, provider, stateHash string, now time.Time) (OAuthState, error)
 }
 
-// ExternalIdentityRepository links provider identities to SENTRIX users.
+// ExternalIdentityRepository links provider identities to PROVIO users.
 type ExternalIdentityRepository interface {
 	// FindUserBySubject returns ErrNotFound when the identity is not linked yet.
 	FindUserBySubject(ctx context.Context, provider, subject string) (User, error)

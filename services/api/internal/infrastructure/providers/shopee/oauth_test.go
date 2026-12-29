@@ -151,7 +151,7 @@ func TestAuthorizationURLAndExchangeCodeAndGetShopInfo(t *testing.T) {
 func TestVerifyPushSignature(t *testing.T) {
 	const key = "shpk_webhook_key"
 	signer, _ := NewSigner(1001, key)
-	cbURL := "https://api.sentrix.id/api/v1/webhooks/shopee"
+	cbURL := "https://api.PROVIO.id/api/v1/webhooks/shopee"
 	body := []byte(`{"code":3,"shop_id":88112233,"data":{"ordersn":"261204SPX1"}}`)
 
 	mac := hmac.New(sha256.New, []byte(key))

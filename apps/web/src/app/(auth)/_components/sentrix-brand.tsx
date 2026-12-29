@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils/format";
 
-export function SentrixHexMark({
+export function PROVIOHexMark({
   variant = "blue",
   className,
 }: {
@@ -17,7 +17,7 @@ export function SentrixHexMark({
       aria-hidden="true"
     >
       <defs>
-        <linearGradient id="sentrix-hex-blue" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
+        <linearGradient id="PROVIO-hex-blue" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stopColor="#1E6BFF" />
           <stop offset="55%" stopColor="#1251E8" />
           <stop offset="100%" stopColor="#0A3BC2" />
@@ -26,7 +26,7 @@ export function SentrixHexMark({
       {/* Rounded vertical-point hexagon */}
       <path
         d="M28.6 4.9C30.7 3.7 33.3 3.7 35.4 4.9L54.6 16C56.7 17.2 58 19.5 58 21.9V42.1C58 44.5 56.7 46.8 54.6 48L35.4 59.1C33.3 60.3 30.7 60.3 28.6 59.1L9.4 48C7.3 46.8 6 44.5 6 42.1V21.9C6 19.5 7.3 17.2 9.4 16L28.6 4.9Z"
-        fill={isWhite ? "#FFFFFF" : "url(#sentrix-hex-blue)"}
+        fill={isWhite ? "#FFFFFF" : "url(#PROVIO-hex-blue)"}
       />
       {/* Geometric angular S ribbon */}
       <path
@@ -37,7 +37,7 @@ export function SentrixHexMark({
   );
 }
 
-export function SentrixBrand({
+export function PROVIOBrand({
   theme = "dark",
   size = "md",
   className,
@@ -53,7 +53,7 @@ export function SentrixBrand({
 
   return (
     <div className={cn("inline-flex items-center gap-3.5", className)}>
-      <SentrixHexMark
+      <PROVIOHexMark
         variant={isLightText ? "white" : "blue"}
         className={cn(iconSize, isLightText ? "drop-shadow-[0_6px_16px_rgba(8,25,90,0.22)]" : "drop-shadow-[0_6px_14px_rgba(18,81,232,0.24)]")}
       />

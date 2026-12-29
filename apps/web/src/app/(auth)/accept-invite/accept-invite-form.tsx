@@ -60,7 +60,7 @@ const MODULE_META: Record<
   ProvioModuleCode,
   { label: string; home: string; icon: typeof Boxes; pillClass: string }
 > = {
-  SENTRIX: {
+  PROVIO: {
     label: "PROViO Inventory",
     home: "/dashboard",
     icon: Boxes,

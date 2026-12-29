@@ -1,9 +1,9 @@
-// Command worker runs SENTRIX's standalone, horizontally scalable background worker node.
+// Command worker runs PROVIO's standalone, horizontally scalable background worker node.
 //
-// In multi-node / 100K+ SKU deployments, run cmd/api with SENTRIX_EMBEDDED_WORKERS=false
+// In multi-node / 100K+ SKU deployments, run cmd/api with PROVIO_EMBEDDED_WORKERS=false
 // and scale cmd/worker replicas independently. Queue claims use PostgreSQL FOR UPDATE SKIP LOCKED
 // leases, periodic schedulers coordinate via PostgreSQL session advisory locks, and per-channel
-// marketplace API quotas coordinate across nodes via Redis (SENTRIX_REDIS_ADDR) with seamless
+// marketplace API quotas coordinate across nodes via Redis (PROVIO_REDIS_ADDR) with seamless
 // local token-bucket fallback.
 package main
 
@@ -22,30 +22,30 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"sentrix/api/internal/application/channelintegration"
-	stockapp "sentrix/api/internal/application/stock"
-	syncapp "sentrix/api/internal/application/synchronization"
-	"sentrix/api/internal/application/synchub"
-	syncdomain "sentrix/api/internal/domain/synchronization"
-	"sentrix/api/internal/infrastructure/crypto"
-	"sentrix/api/internal/infrastructure/envfile"
-	"sentrix/api/internal/infrastructure/mailer"
-	"sentrix/api/internal/infrastructure/messaging"
-	"sentrix/api/internal/infrastructure/persistence/postgres"
-	"sentrix/api/internal/infrastructure/providers/loopa"
-	"sentrix/api/internal/infrastructure/providers/shopee"
-	"sentrix/api/internal/infrastructure/providers/tiktok"
-	"sentrix/api/internal/infrastructure/providers/tokopedia"
-	"sentrix/api/internal/infrastructure/redislimiter"
-	"sentrix/api/internal/infrastructure/runtimeguard"
-	"sentrix/api/internal/backoffice"
-	"sentrix/api/internal/commerce"
-	"sentrix/api/internal/demand"
-	"sentrix/api/internal/finance"
-	"sentrix/api/internal/growth"
-	"sentrix/api/internal/insight"
-	"sentrix/api/internal/reports"
-	"sentrix/api/internal/pushnotify"
+	"PROVIO/api/internal/application/channelintegration"
+	stockapp "PROVIO/api/internal/application/stock"
+	syncapp "PROVIO/api/internal/application/synchronization"
+	"PROVIO/api/internal/application/synchub"
+	"PROVIO/api/internal/backoffice"
+	"PROVIO/api/internal/commerce"
+	"PROVIO/api/internal/demand"
+	syncdomain "PROVIO/api/internal/domain/synchronization"
+	"PROVIO/api/internal/finance"
+	"PROVIO/api/internal/growth"
+	"PROVIO/api/internal/infrastructure/crypto"
+	"PROVIO/api/internal/infrastructure/envfile"
+	"PROVIO/api/internal/infrastructure/mailer"
+	"PROVIO/api/internal/infrastructure/messaging"
+	"PROVIO/api/internal/infrastructure/persistence/postgres"
+	"PROVIO/api/internal/infrastructure/providers/loopa"
+	"PROVIO/api/internal/infrastructure/providers/shopee"
+	"PROVIO/api/internal/infrastructure/providers/tiktok"
+	"PROVIO/api/internal/infrastructure/providers/tokopedia"
+	"PROVIO/api/internal/infrastructure/redislimiter"
+	"PROVIO/api/internal/infrastructure/runtimeguard"
+	"PROVIO/api/internal/insight"
+	"PROVIO/api/internal/pushnotify"
+	"PROVIO/api/internal/reports"
 )
 
 func main() {
@@ -53,9 +53,9 @@ func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	slog.SetDefault(logger)
 
-	dsn := strings.TrimSpace(os.Getenv("SENTRIX_DATABASE_URL"))
+	dsn := strings.TrimSpace(os.Getenv("PROVIO_DATABASE_URL"))
 	if dsn == "" {
-		logger.Error("SENTRIX_DATABASE_URL is required for cmd/worker")
+		logger.Error("PROVIO_DATABASE_URL is required for cmd/worker")
 		os.Exit(1)
 	}
 	if err := runtimeguard.ValidateWorkerRuntime(dsn); err != nil {
@@ -63,11 +63,11 @@ func main() {
 		os.Exit(1)
 	}
 
-	concurrency, _ := strconv.Atoi(strings.TrimSpace(os.Getenv("SENTRIX_WORKER_CONCURRENCY")))
+	concurrency, _ := strconv.Atoi(strings.TrimSpace(os.Getenv("PROVIO_WORKER_CONCURRENCY")))
 	if concurrency <= 0 {
 		concurrency = 4
 	}
-	healthAddr := strings.TrimSpace(os.Getenv("SENTRIX_WORKER_HEALTH_ADDR"))
+	healthAddr := strings.TrimSpace(os.Getenv("PROVIO_WORKER_HEALTH_ADDR"))
 	if healthAddr == "" {
 		healthAddr = ":5002"
 	}
@@ -213,11 +213,11 @@ func main() {
 
 	// 5. PROViO Insight incremental warehouse & Shopee Ads sync
 	go runInsightLoops(ctx, pool, insightMod, channelSvc != nil, logger)
-	// Plan-based data retention (dry run unless SENTRIX_RETENTION_DELETE=true).
+	// Plan-based data retention (dry run unless PROVIO_RETENTION_DELETE=true).
 	backoffice.New(pool).StartRetentionScheduler(ctx, logger)
 
 	// 6. Business Performance Summary e-mails (Settings > Laporan Email), each minute
-	webURL := strings.TrimSpace(os.Getenv("SENTRIX_PUBLIC_WEB_URL"))
+	webURL := strings.TrimSpace(os.Getenv("PROVIO_PUBLIC_WEB_URL"))
 	if webURL == "" {
 		webURL = "http://localhost:5000"
 	}
@@ -264,7 +264,7 @@ func main() {
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"status":      "ok",
-				"service":     "sentrix-worker",
+				"service":     "PROVIO-worker",
 				"concurrency": concurrency,
 				"redis":       redisLim != nil,
 			})
@@ -296,8 +296,8 @@ func main() {
 
 func buildWorkerIntegrations(logger *slog.Logger, pool *pgxpool.Pool) (*channelintegration.Service, *postgres.CredentialStore, *shopee.Client) {
 	var credStore *postgres.CredentialStore
-	activeKey := strings.TrimSpace(os.Getenv("SENTRIX_CREDENTIAL_ACTIVE_KEY"))
-	rawKeys := strings.TrimSpace(os.Getenv("SENTRIX_CREDENTIAL_KEYS"))
+	activeKey := strings.TrimSpace(os.Getenv("PROVIO_CREDENTIAL_ACTIVE_KEY"))
+	rawKeys := strings.TrimSpace(os.Getenv("PROVIO_CREDENTIAL_KEYS"))
 	if activeKey != "" && rawKeys != "" {
 		keys, err := crypto.ParseKeys(rawKeys)
 		if err != nil {

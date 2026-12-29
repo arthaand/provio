@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"sentrix/api/internal/insight/repository"
+	"PROVIO/api/internal/insight/repository"
 )
 
 // ProfitOS Overview: one consistent profit and loss of a period. Revenue, HPP
@@ -204,7 +204,7 @@ func productKey(name string) string {
 	return strings.ToLower(productKeyOther.ReplaceAllString(productKeyTags.ReplaceAllString(name, ""), ""))
 }
 
-// attachProductImages sets the image of each product row: the SENTRIX product
+// attachProductImages sets the image of each product row: the PROVIO product
 // image, else its marketplace listing image.
 func (m *Module) attachProductImages(ctx context.Context, merchantID string, products []repository.ProductPerformance) error {
 	if len(products) == 0 {

@@ -7,12 +7,13 @@ import (
 	"sort"
 	"time"
 
+	"PROVIO/api/internal/insight/repository"
+
 	"github.com/jackc/pgx/v5"
-	"sentrix/api/internal/insight/repository"
 )
 
 // AdEngine analyses the Shopee product ad campaigns synced from the Shopee Ads
-// Open API (Ad Cost) together with SENTRIX data: the advertised product (via
+// Open API (Ad Cost) together with PROVIO data: the advertised product (via
 // the channel listing), its completed Shopee sales and its margin after HPP
 // and Shopee fees. It replaces the analyses of the uploaded ads CSV.
 

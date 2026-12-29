@@ -1,5 +1,5 @@
 // Package insight is PROViO Insight: the PROViO analytics suite (SalesPro,
-// OpsCore, AdEngine, ProfitOS, RiskGuard) moved into SENTRIX. Its data lives
+// OpsCore, AdEngine, ProfitOS, RiskGuard) moved into PROVIO. Its data lives
 // in the "insight" database schema and is always scoped to one merchant.
 package insight
 
@@ -11,9 +11,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"sentrix/api/internal/insight/config"
-	"sentrix/api/internal/insight/repository"
-	"sentrix/api/internal/insight/service"
+	"PROVIO/api/internal/insight/config"
+	"PROVIO/api/internal/insight/repository"
+	"PROVIO/api/internal/insight/service"
 )
 
 //go:embed schema.sql
@@ -34,7 +34,7 @@ type Module struct {
 	adsFetcher ShopeeAdsFetcher
 }
 
-// New wires the PROViO Insight services on the SENTRIX database pool.
+// New wires the PROViO Insight services on the PROVIO database pool.
 func New(pool *pgxpool.Pool) *Module {
 	cfg := config.Default()
 	tenantDB := repository.NewTenantDB(pool)

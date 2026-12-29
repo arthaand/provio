@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strings"
 
-	"sentrix/api/internal/application/channelintegration"
+	"PROVIO/api/internal/application/channelintegration"
 )
 
 func (h *shopeeHandlers) loopaConfig(w http.ResponseWriter, r *http.Request) {

@@ -9,8 +9,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"sentrix/api/internal/application/channelintegration"
-	"sentrix/api/internal/domain/settlement"
+	"PROVIO/api/internal/application/channelintegration"
+	"PROVIO/api/internal/domain/settlement"
 )
 
 //go:embed settlement_0062.sql

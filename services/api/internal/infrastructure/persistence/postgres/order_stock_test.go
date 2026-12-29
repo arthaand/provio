@@ -9,8 +9,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"sentrix/api/internal/domain/ledger"
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/domain/ledger"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 // TestOrderStockLifecycle covers the marketplace order stock lifecycle through
@@ -18,9 +18,9 @@ import (
 // orders commit it, cancellations release it, legacy deductions are reversed,
 // returns are received after inspection, and the ledger explains every bucket.
 func TestOrderStockLifecycle(t *testing.T) {
-	dsn := os.Getenv("SENTRIX_TEST_DATABASE_URL")
+	dsn := os.Getenv("PROVIO_TEST_DATABASE_URL")
 	if dsn == "" {
-		t.Skip("SENTRIX_TEST_DATABASE_URL not set; skipping PostgreSQL integration test")
+		t.Skip("PROVIO_TEST_DATABASE_URL not set; skipping PostgreSQL integration test")
 	}
 	ctx := context.Background()
 	pool, err := pgxpool.New(ctx, dsn)
@@ -55,7 +55,7 @@ func TestOrderStockLifecycle(t *testing.T) {
 		}
 		defer func() { _ = tx.Rollback(context.Background()) }()
 		for _, s := range []string{
-			`SET LOCAL sentrix.allow_ledger_purge = 'on'`,
+			`SET LOCAL PROVIO.allow_ledger_purge = 'on'`,
 			`DELETE FROM order_returns WHERE merchant_id = '` + merchant + `'`,
 			`DELETE FROM stock_reservations WHERE merchant_id = '` + merchant + `'`,
 			`DELETE FROM outbox_events WHERE merchant_id = '` + merchant + `'`,

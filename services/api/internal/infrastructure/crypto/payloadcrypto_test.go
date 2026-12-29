@@ -8,7 +8,7 @@ import (
 )
 
 func TestPayloadCipherRoundTripReplayAndExpiry(t *testing.T) {
-	priv, err := ParseOrDeriveP256Key("", "test-seed-sentrix-123", "sentrix-identity-login")
+	priv, err := ParseOrDeriveP256Key("", "test-seed-PROVIO-123", "PROVIO-identity-login")
 	if err != nil {
 		t.Fatalf("derive key: %v", err)
 	}
@@ -20,7 +20,7 @@ func TestPayloadCipherRoundTripReplayAndExpiry(t *testing.T) {
 	c.WithClock(func() time.Time { return now })
 
 	env, err := c.EncryptJSON(map[string]string{
-		"email":    "owner@sentrix.local",
+		"email":    "owner@PROVIO.local",
 		"password": "SuperSecretPassword123!",
 	})
 	if err != nil {

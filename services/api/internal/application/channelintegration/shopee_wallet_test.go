@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"sentrix/api/internal/infrastructure/providers/shopee"
+	"PROVIO/api/internal/infrastructure/providers/shopee"
 )
 
 func TestWalletMovement(t *testing.T) {

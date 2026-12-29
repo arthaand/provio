@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	appidentity "sentrix/api/internal/application/identity"
-	dom "sentrix/api/internal/domain/identity"
-	"sentrix/api/internal/infrastructure/memory"
-	"sentrix/api/internal/ports/repositories"
+	appidentity "PROVIO/api/internal/application/identity"
+	dom "PROVIO/api/internal/domain/identity"
+	"PROVIO/api/internal/infrastructure/memory"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 type captureOTPMailer struct {
@@ -94,7 +94,7 @@ func TestLoginUsernameAndNewDeviceEmailOTPFlow(t *testing.T) {
 		t.Fatalf("wrong OTP got %d, want 401: %s", recBadOTP.Code, recBadOTP.Body.String())
 	}
 
-	// 3. Correct OTP code -> 200 OK + sets both sentrix_session and sentrix_device_trust cookies!
+	// 3. Correct OTP code -> 200 OK + sets both PROVIO_session and PROVIO_device_trust cookies!
 	recVerify := httptest.NewRecorder()
 	verifyReq := encryptedAuthJSONRequest(t, http.MethodPost, "/api/v1/auth/login/verify-otp",
 		`{"challenge_id":"`+chResp.ChallengeID+`","otp_code":"`+mailer.lastOTP+`","trust_device":true}`)
@@ -114,7 +114,7 @@ func TestLoginUsernameAndNewDeviceEmailOTPFlow(t *testing.T) {
 		t.Fatalf("expected HttpOnly trusted device cookie, got %+v", devTrustCookie)
 	}
 
-	// 4. Subsequent login on Device A (carrying sentrix_device_trust cookie) -> 200 OK WITHOUT OTP!
+	// 4. Subsequent login on Device A (carrying PROVIO_device_trust cookie) -> 200 OK WITHOUT OTP!
 	sentBefore := mailer.sent
 	reqSameDev := encryptedAuthJSONRequest(t, http.MethodPost, "/api/v1/auth/login",
 		`{"email":"diamondinc.mall","password":"`+testPassword+`"}`)

@@ -124,12 +124,12 @@ export function ProvioAIChat() {
       : undefined;
 
   const sub = subQuery.data;
-  const isGrowthPlan =
+  const isEnterprisePlan =
     !!sub?.has_plan &&
-    (sub.plan_code?.toUpperCase().includes("GROWTH") ||
-      sub.plan_name?.toUpperCase().includes("GROWTH"));
+    (sub.plan_code?.toUpperCase().includes("ENTERPRISE") ||
+      sub.plan_name?.toUpperCase().includes("ENTERPRISE"));
 
-  if (!isGrowthPlan) {
+  if (!isEnterprisePlan) {
     return null;
   }
 

@@ -12,7 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"sentrix/api/internal/domain/settlement"
+	"PROVIO/api/internal/domain/settlement"
 )
 
 //go:embed schema.sql
@@ -32,7 +32,7 @@ type Module struct {
 	pool            *pgxpool.Pool
 	insightAdapter  *ProvioInsightAdapter
 	procureAdapter  *ProvioProcureAdapter
-	sentrixAdapter  *ProvioSentrixAdapter
+	PROVIOAdapter   *ProvioPROVIOAdapter
 	shopeeAds       *ShopeeAdsAdapter
 	insightFeedback InsightFeedbackFunc
 	booster         ShopeeBooster  // nil: Product Boost only shows its ranking
@@ -48,7 +48,7 @@ func New(pool *pgxpool.Pool, adsProvider ShopeeAdsLiveProvider, insightFeedback 
 		pool:            pool,
 		insightAdapter:  NewProvioInsightAdapter(pool),
 		procureAdapter:  NewProvioProcureAdapter(pool),
-		sentrixAdapter:  NewProvioSentrixAdapter(pool),
+		PROVIOAdapter:   NewProvioPROVIOAdapter(pool),
 		shopeeAds:       NewShopeeAdsAdapter(pool, adsProvider),
 		insightFeedback: insightFeedback,
 	}
@@ -151,12 +151,12 @@ func (m *Module) GetOverview(ctx context.Context, merchantID, storeFilter string
 				out.HPPSpikeAlerts++
 			}
 		}
-		if u.Sentrix.Meta.Available {
+		if u.PROVIO.Meta.Available {
 			snxMapped++
-			if u.Sentrix.Meta.LastUpdated != nil {
-				snxUpdated = u.Sentrix.Meta.LastUpdated
+			if u.PROVIO.Meta.LastUpdated != nil {
+				snxUpdated = u.PROVIO.Meta.LastUpdated
 			}
-			if strings.EqualFold(u.CampaignStatus, "ongoing") && (u.Sentrix.OutOfStockAlert || u.Sentrix.LowStockAlert) {
+			if strings.EqualFold(u.CampaignStatus, "ongoing") && (u.PROVIO.OutOfStockAlert || u.PROVIO.LowStockAlert) {
 				out.StockRiskCampaigns++
 			}
 		}
@@ -205,13 +205,13 @@ func (m *Module) GetOverview(ctx context.Context, merchantID, storeFilter string
 		},
 		{
 			AdapterName:     "provio-sentric-adapter",
-			SourceModule:    SourceSentrix,
+			SourceModule:    SourcePROVIO,
 			Connected:       snxMapped > 0,
 			Freshness:       "FRESH",
 			CompletenessPct: mapPct,
 			RecordCount:     snxMapped,
 			LatencyMs:       adapterLatency,
-			DataVersion:     "sentrix.v2",
+			DataVersion:     "PROVIO.v2",
 			LastUpdated:     snxUpdated,
 			Detail:          "Available vs Reserved vs Incoming Stock, Velocity & Coverage",
 		},
@@ -300,7 +300,7 @@ func (m *Module) GetOverview(ctx context.Context, merchantID, storeFilter string
 	return out, nil
 }
 
-// ListCampaigns returns Shopee Ads campaigns enriched with Insight, Procure & Sentrix metrics.
+// ListCampaigns returns Shopee Ads campaigns enriched with Insight, Procure & PROVIO metrics.
 func (m *Module) SyncLiveSettings(ctx context.Context, merchantID string) error {
 	if m.shopeeAds == nil {
 		return nil
@@ -346,7 +346,7 @@ func (m *Module) ListCampaigns(ctx context.Context, merchantID, storeFilter, sea
 		}
 		if q != "" {
 			hay := strings.ToLower(fmt.Sprintf("%s %s %s %d %s",
-				u.CampaignName, u.SKU, u.Sentrix.ProductName, u.ExternalCampaignID, u.StoreName))
+				u.CampaignName, u.SKU, u.PROVIO.ProductName, u.ExternalCampaignID, u.StoreName))
 			if !strings.Contains(hay, q) {
 				continue
 			}
@@ -367,7 +367,7 @@ func (m *Module) ListCampaigns(ctx context.Context, merchantID, storeFilter, sea
 			TargetROAS:            u.TargetROAS,
 			MappingStatus:         u.MappingStatus,
 			SKU:                   u.SKU,
-			ProductName:           u.Sentrix.ProductName,
+			ProductName:           u.PROVIO.ProductName,
 			AdSpend:               math.Round(u.Insight.AdSpend),
 			AdRevenue:             math.Round(u.Insight.AdRevenue),
 			Impressions:           u.Insight.Impressions,
@@ -382,14 +382,14 @@ func (m *Module) ListCampaigns(ctx context.Context, merchantID, storeFilter, sea
 			SellingPrice:          u.Insight.SellingPrice,
 			ContributionMarginPct: u.Insight.ContributionMarginPct,
 			ActualAdProfit:        u.Insight.ActualAdProfit,
-			AvailableStock:        u.Sentrix.AvailableStock,
-			ReservedStock:         u.Sentrix.ReservedStock,
-			IncomingStock:         u.Sentrix.IncomingStock,
-			DaysOfInventory:       u.Sentrix.DaysOfInventory,
-			ReorderStatus:         u.Sentrix.ReorderStatus,
+			AvailableStock:        u.PROVIO.AvailableStock,
+			ReservedStock:         u.PROVIO.ReservedStock,
+			IncomingStock:         u.PROVIO.IncomingStock,
+			DaysOfInventory:       u.PROVIO.DaysOfInventory,
+			ReorderStatus:         u.PROVIO.ReorderStatus,
 			ActiveRecommendation:  activeRecByCamp[u.CampaignUUID],
 			ProcureAvailable:      u.Procure.Meta.Available,
-			SentrixAvailable:      u.Sentrix.Meta.Available,
+			PROVIOAvailable:       u.PROVIO.Meta.Available,
 		})
 	}
 	return out, nil
@@ -532,7 +532,7 @@ func (m *Module) GetRecommendation(ctx context.Context, merchantID, recID string
 		ORDER BY CASE source_module
 			WHEN 'PROVIO_INSIGHT' THEN 1
 			WHEN 'PROVIO_PROCURE' THEN 2
-			WHEN 'PROVIO_SENTRIX' THEN 3
+			WHEN 'PROVIO_PROVIO' THEN 3
 			ELSE 4
 		END, created_at ASC`, merchantID, recID)
 	if err == nil {

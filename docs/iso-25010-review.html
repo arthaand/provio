@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SENTRIX (PROViO Suite) — Audit Kualitas Perangkat Lunak ISO/IEC 25010</title>
+  <title>PROVIO (PROViO Suite) — Audit Kualitas Perangkat Lunak ISO/IEC 25010</title>
   <style>
     :root {
       --bg: #f8fafc;
@@ -288,7 +288,7 @@
       <div class="brand">
         <div class="brand-badge">S</div>
         <div>
-          <h1>SENTRIX · ISO 25010</h1>
+          <h1>PROVIO · ISO 25010</h1>
           <p>Full Platform Quality Review</p>
         </div>
       </div>
@@ -321,9 +321,9 @@
       <!-- HERO -->
       <div class="hero">
         <span class="eyebrow">ISO/IEC 25010 Software Product Quality Audit · 2026-12-06</span>
-        <h2>Review Menyeluruh Fitur SENTRIX (<code>http://localhost:5000/</code>) &amp; Rekomendasi</h2>
+        <h2>Review Menyeluruh Fitur PROVIO (<code>http://localhost:5000/</code>) &amp; Rekomendasi</h2>
         <p>
-          Evaluasi komprehensif seluruh workspace di dalam platform terpadu PROViO — <strong>PROViO Sentrix</strong> (Omnichannel
+          Evaluasi komprehensif seluruh workspace di dalam platform terpadu PROViO — <strong>PROViO PROVIO</strong> (Omnichannel
           Inventory &amp; SyncHub), <strong>PROViO Procure</strong> (Purchasing &amp; HPP), dan <strong>PROViO Insight</strong>
           (SalesPro, OpsCore, AdEngine, ProfitOS, RiskGuard) — berdasarkan 8 karakteristik dan 31 sub-karakteristik standar
           internasional <strong>ISO/IEC 25010</strong>.
@@ -588,7 +588,7 @@
             <span class="badge b-ok">Co-existence · 8.6</span>
             <h4>Koeksistensi Multi-Workspace &amp; Layanan</h4>
             <ul>
-              <li>Tiga produk (<strong>Sentrix</strong>, <strong>Procure</strong>, <strong>Insight</strong>) hidup berdampingan secara mulus dalam satu shell, berbagi sesi login, konteks toko (<code>SellerStoreProvider</code>), dan pemicu refresh lintas modul (perubahan HPP langsung memperbarui ProfitOS).</li>
+              <li>Tiga produk (<strong>PROVIO</strong>, <strong>Procure</strong>, <strong>Insight</strong>) hidup berdampingan secara mulus dalam satu shell, berbagi sesi login, konteks toko (<code>SellerStoreProvider</code>), dan pemicu refresh lintas modul (perubahan HPP langsung memperbarui ProfitOS).</li>
               <li>Berjalan berdampingan dengan 5 microservice Loopa (<code>:8078</code>, <code>:8080</code>, <code>:8081</code>, <code>:8092</code>, <code>:8110</code>) tanpa konflik port maupun skema DB.</li>
             </ul>
           </div>
@@ -627,7 +627,7 @@
             <tr>
               <td><strong>Recognizability &amp; Learnability</strong></td>
               <td><span class="badge b-ok">8.4</span></td>
-              <td>Bahasa antarmuka ramah pebisnis (contoh di <code>/sync/settings</code>: pemisahan jelas badge <em>Arah Masuk · Toko &rarr; Sentrix</em> vs <em>Arah Keluar · Sentrix &rarr; Toko</em> dan ringkasan langsung).</td>
+              <td>Bahasa antarmuka ramah pebisnis (contoh di <code>/sync/settings</code>: pemisahan jelas badge <em>Arah Masuk · Toko &rarr; PROVIO</em> vs <em>Arah Keluar · PROVIO &rarr; Toko</em> dan ringkasan langsung).</td>
               <td><strong>Konsolidasi navigasi sidebar:</strong> gabungkan atau hapus menu ganda (<code>/synchronization</code> &rarr; <code>/sync/inventory</code>, <code>/product-mapping</code> &rarr; <code>/sync/sku-mapping</code>, <code>/sync-monitor</code> &rarr; <code>/sync/dashboard</code>) agar pengguna baru tidak bingung memilih menu.</td>
             </tr>
             <tr>
@@ -699,7 +699,7 @@
             <tr>
               <th>Sub-Karakteristik</th>
               <th>Status</th>
-              <th>Implementasi di SENTRIX</th>
+              <th>Implementasi di PROVIO</th>
               <th>Rekomendasi Penguatan</th>
             </tr>
           </thead>
@@ -826,7 +826,7 @@
             <span class="badge b-ok">P3 · SELESAI DIIMPLEMENTASIKAN (2026-12-07)</span>
             <ul>
               <li><strong>Ekspansi Kanal Omnichannel:</strong> adapter resmi <strong>TikTok Shop Open API v202309</strong> (HMAC-SHA256) dan <strong>Tokopedia Seller API</strong> (OAuth2 <code>fs_id</code>) aktif penuh di rute, worker, pengaturan, dan UI SyncHub bersanding dengan Shopee &amp; Loopa.</li>
-              <li><strong>Skala 100K+ SKU &amp; Multi-Node:</strong> proses mandiri <code>cmd/worker</code> (health probe <code>:5002</code>, konkurensi terukur) dipisahkan dari <code>cmd/api</code> (<code>SENTRIX_EMBEDDED_WORKERS=false</code>), dilengkapi <strong>Redis distributed rate limiter</strong> (Lua token-bucket + fallback in-memory) serta <strong>partisi bulanan <code>PARTITION BY RANGE (created_at)</code></strong> otomatis pada <code>inventory_ledger</code> (migrasi <code>0038</code>).</li>
+              <li><strong>Skala 100K+ SKU &amp; Multi-Node:</strong> proses mandiri <code>cmd/worker</code> (health probe <code>:5002</code>, konkurensi terukur) dipisahkan dari <code>cmd/api</code> (<code>PROVIO_EMBEDDED_WORKERS=false</code>), dilengkapi <strong>Redis distributed rate limiter</strong> (Lua token-bucket + fallback in-memory) serta <strong>partisi bulanan <code>PARTITION BY RANGE (created_at)</code></strong> otomatis pada <code>inventory_ledger</code> (migrasi <code>0038</code>).</li>
               <li><strong>Tahap lanjutan Observabilitas:</strong> ekspor metrik Prometheus/OpenTelemetry &amp; notifikasi eksternal (WhatsApp/Telegram/Email).</li>
             </ul>
           </div>

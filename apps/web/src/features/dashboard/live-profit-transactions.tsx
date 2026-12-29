@@ -38,6 +38,7 @@ type ProfitSettlementRow = {
   store_name: string;
   shop_name?: string;
   product_names?: string[];
+  total_qty?: number;
   verification_status: string;
   net_sales: number;
   expected_net_payout: number;
@@ -55,6 +56,7 @@ type ProfitSettlementRow = {
 type ProfitSettlementPage = {
   items: ProfitSettlementRow[];
   total: number;
+  total_qty?: number;
   ad_spend: number;
   ads_without_orders: number;
 };
@@ -153,6 +155,7 @@ export function LiveProfitTransactions({
   scopeKey?: string;
   onStageLoaded?: (scopeKey: string) => void;
   summaryBreakdown?: {
+    total_units?: number;
     cancelled_orders?: number;
     cancelled_paid_orders?: number;
     refund_and_return_total?: number;
@@ -287,6 +290,18 @@ export function LiveProfitTransactions({
       0,
     );
   }, [totalIncome, rows]);
+
+  const computedTotalQty = useMemo(() => {
+    if (search.trim()) {
+      return filteredRows.reduce((sum, r) => sum + (r.total_qty ?? 0), 0);
+    }
+    if (typeof txQuery.data?.total_qty === "number" && txQuery.data.total_qty > 0) {
+      return txQuery.data.total_qty;
+    }
+    const rowSum = rows.reduce((sum, r) => sum + (r.total_qty ?? 0), 0);
+    if (rowSum > 0) return rowSum;
+    return summaryBreakdown?.total_units ?? 0;
+  }, [search, filteredRows, txQuery.data?.total_qty, rows, summaryBreakdown?.total_units]);
 
   const scopedDropLogs = useMemo(
     () =>
@@ -488,13 +503,25 @@ export function LiveProfitTransactions({
               className="min-w-0 flex-1 bg-transparent text-[12.5px] text-[#0F172A] outline-none placeholder:text-[#94A3B8]"
             />
           </label>
-          <div className="inline-flex h-9 shrink-0 items-center justify-between gap-2 rounded-xl border border-[#EFEDFA] bg-[#FAF9FE] px-3 text-[12px] font-bold text-[#172033]">
-            <span className="text-[11px] font-semibold text-[#5F6C84]">Total penghasilan</span>
-            {showLoading ? (
-              <span className="provio-skeleton inline-block h-4 w-24 rounded-md" />
-            ) : (
-              <span className="font-mono tabular-nums">{formatIDR(computedTotalIncome)}</span>
-            )}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex h-9 flex-1 items-center justify-between gap-2 rounded-xl border border-[#DCE7F7] bg-[#F4F8FF] px-3 text-[12px] font-bold text-[#172033] sm:flex-initial">
+              <span className="text-[11px] font-semibold text-[#5F6C84]">Total qty</span>
+              {showLoading ? (
+                <span className="provio-skeleton inline-block h-4 w-14 rounded-md" />
+              ) : (
+                <span className="font-mono text-[#1D4ED8] tabular-nums">
+                  {formatNumber(computedTotalQty)} unit
+                </span>
+              )}
+            </div>
+            <div className="inline-flex h-9 flex-1 items-center justify-between gap-2 rounded-xl border border-[#EFEDFA] bg-[#FAF9FE] px-3 text-[12px] font-bold text-[#172033] sm:flex-initial">
+              <span className="text-[11px] font-semibold text-[#5F6C84]">Total penghasilan</span>
+              {showLoading ? (
+                <span className="provio-skeleton inline-block h-4 w-24 rounded-md" />
+              ) : (
+                <span className="font-mono tabular-nums">{formatIDR(computedTotalIncome)}</span>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -1065,6 +1092,11 @@ export function LiveProfitTransactions({
                       <span className="truncate text-[12.5px] font-bold text-[#0F172A]">
                         {row.external_order_sn || `Pesanan ${row.order_id.slice(0, 8)}`}
                       </span>
+                      {(row.total_qty ?? 0) > 0 && (
+                        <span className="shrink-0 rounded-full bg-[#EBF4FF] px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-[#1D4ED8] tabular-nums">
+                          {formatNumber(row.total_qty ?? 0)} qty
+                        </span>
+                      )}
                       <span className="shrink-0 rounded-full bg-[#E8F8EF] px-1.5 py-0.5 text-[9.5px] font-bold text-[#16803C]">
                         {row.verification_status === "CONFIRMED" ? "Terverifikasi" : "Estimasi"}
                       </span>
@@ -1146,10 +1178,11 @@ export function LiveProfitTransactions({
 
           {/* Desktop Table (>= md) */}
           <div className="hidden max-h-[360px] overflow-auto md:block">
-            <div className="min-w-[920px]">
-              <div className="sticky top-0 z-10 grid grid-cols-[1.15fr_1.3fr_1fr_0.95fr_0.8fr_1.1fr] gap-3 border-b border-[#ECEAF7] bg-[#FAF9FE] px-5 py-2.5 text-[11px] font-bold tracking-wide text-[#52617A] uppercase">
+            <div className="min-w-[960px]">
+              <div className="sticky top-0 z-10 grid grid-cols-[1.1fr_1.3fr_0.45fr_0.95fr_0.9fr_0.8fr_1.1fr] gap-3 border-b border-[#ECEAF7] bg-[#FAF9FE] px-5 py-2.5 text-[11px] font-bold tracking-wide text-[#52617A] uppercase">
                 <span>No. Pesanan</span>
                 <span>Produk</span>
+                <span className="text-right">Qty</span>
                 <span>Store · Marketplace</span>
                 <span>Waktu · Status</span>
                 <span className="text-right">Return on HPP</span>
@@ -1164,7 +1197,7 @@ export function LiveProfitTransactions({
                   <div
                     key={row.order_id}
                     className={cn(
-                      "grid grid-cols-[1.15fr_1.3fr_1fr_0.95fr_0.8fr_1.1fr] gap-3 border-b border-[#F0EFF7] px-5 py-3 last:border-0 hover:bg-[#FCFBFF]",
+                      "grid grid-cols-[1.1fr_1.3fr_0.45fr_0.95fr_0.9fr_0.8fr_1.1fr] gap-3 border-b border-[#F0EFF7] px-5 py-3 last:border-0 hover:bg-[#FCFBFF]",
                       isExpanded ? "items-start" : "items-center",
                     )}
                   >
@@ -1223,6 +1256,11 @@ export function LiveProfitTransactions({
                       ) : (
                         <p className="text-xs italic text-[#929CAF]">Nama produk belum tersedia</p>
                       )}
+                    </div>
+                    <div className="text-right">
+                      <span className="inline-flex items-center justify-center rounded-lg border border-[#DCE7F7] bg-[#F4F8FF] px-2 py-0.5 font-mono text-[12px] font-bold text-[#1D4ED8] tabular-nums">
+                        {formatNumber(row.total_qty ?? 0)}
+                      </span>
                     </div>
                     <div className="min-w-0">
                       <p className="truncate text-[13px] font-semibold text-[#26344D]">
@@ -1448,9 +1486,16 @@ export function LiveProfitTransactions({
               <div className="space-y-2.5 px-4 py-3.5 text-[12.5px]">
                 {detailRow.product_names && detailRow.product_names.length > 0 && (
                   <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
-                    <p className="text-[10.5px] font-bold tracking-wide text-slate-500 uppercase">
-                      Produk ({detailRow.product_names.length})
-                    </p>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[10.5px] font-bold tracking-wide text-slate-500 uppercase">
+                        Produk ({detailRow.product_names.length})
+                      </p>
+                      {(detailRow.total_qty ?? 0) > 0 && (
+                        <span className="rounded-full bg-[#EBF4FF] px-2 py-0.5 font-mono text-[10.5px] font-bold text-[#1D4ED8] tabular-nums">
+                          Total qty: {formatNumber(detailRow.total_qty ?? 0)} unit
+                        </span>
+                      )}
+                    </div>
                     <ul className="mt-1 max-h-28 space-y-1 overflow-y-auto pr-1">
                       {detailRow.product_names.map((name, idx) => (
                         <li

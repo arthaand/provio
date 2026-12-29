@@ -5,6 +5,7 @@ import {
   Coins,
   CreditCard,
   Gem,
+  Handshake,
   LayoutDashboard,
   LifeBuoy,
   LogOut,
@@ -32,6 +33,7 @@ const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   tickets: LifeBuoy,
   feedback: MessageSquareHeart,
   blogs: Newspaper,
+  affiliates: Handshake,
   rbac: ShieldCheck,
 };
 

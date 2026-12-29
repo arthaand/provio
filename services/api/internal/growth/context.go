@@ -11,9 +11,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"sentrix/api/internal/application/channelintegration"
+	"PROVIO/api/internal/application/channelintegration"
 
-	"sentrix/api/internal/domain/settlement"
+	"PROVIO/api/internal/domain/settlement"
 )
 
 // ============================================================================
@@ -298,7 +298,7 @@ func (m *Module) BuildUnifiedContexts(ctx context.Context, merchantID, storeFilt
 	if err != nil {
 		return nil, "", err
 	}
-	snxBundle, err := m.sentrixAdapter.LoadMerchantBundle(ctx, merchantID, periodStr, periodDays, maxStale)
+	snxBundle, err := m.PROVIOAdapter.LoadMerchantBundle(ctx, merchantID, periodStr, periodDays, maxStale)
 	if err != nil {
 		return nil, "", err
 	}
@@ -425,7 +425,7 @@ func (m *Module) BuildUnifiedContexts(ctx context.Context, merchantID, storeFilt
 		}
 		u.Insight.EffectivePlatformFeePct = math.Round(feePct*100) / 100
 
-		// Selling price priority: Insight realized deal price -> ad GMV / ad items -> Sentrix catalog selling_price
+		// Selling price priority: Insight realized deal price -> ad GMV / ad items -> PROVIO catalog selling_price
 		sellingPrice := sales.AvgSellingPrice
 		if sellingPrice <= 0 && u.Insight.AdItemsSold > 0 && u.Insight.AdRevenue > 0 {
 			sellingPrice = u.Insight.AdRevenue / float64(u.Insight.AdItemsSold)
@@ -458,29 +458,29 @@ func (m *Module) BuildUnifiedContexts(ctx context.Context, merchantID, storeFilt
 			}
 		}
 
-		// 3. Sentrix Inventory Intelligence (strictly by ProductID / VariantID — Incoming NEVER in Available!)
+		// 3. PROVIO Inventory Intelligence (strictly by ProductID / VariantID — Incoming NEVER in Available!)
 		if u.ProductID != "" {
 			if snx, ok := snxBundle.ByProduct[u.ProductID]; ok {
-				u.Sentrix = snx
+				u.PROVIO = snx
 			}
 		}
-		if !u.Sentrix.Meta.Available && u.VariantID != "" {
+		if !u.PROVIO.Meta.Available && u.VariantID != "" {
 			if snx, ok := snxBundle.ByVariant[u.VariantID]; ok {
-				u.Sentrix = snx
+				u.PROVIO = snx
 			}
 		}
-		if u.Sentrix.Meta.Available {
-			finalizeInventoryMetrics(&u.Sentrix, u.Insight.ProductUnitsSold, periodDays)
+		if u.PROVIO.Meta.Available {
+			finalizeInventoryMetrics(&u.PROVIO, u.Insight.ProductUnitsSold, periodDays)
 		} else {
-			u.Sentrix.ProductName = masterProdName
-			u.Sentrix.Meta = SourceMetadata{
-				SourceModule:   SourceSentrix,
+			u.PROVIO.ProductName = masterProdName
+			u.PROVIO.Meta = SourceMetadata{
+				SourceModule:   SourcePROVIO,
 				SnapshotID:     snxBundle.SnapshotID,
-				DataVersion:    "sentrix.v2",
+				DataVersion:    "PROVIO.v2",
 				AnalysisPeriod: periodStr,
 				Available:      false,
 				Freshness:      "UNAVAILABLE",
-				Notes:          "Listing kampanye belum terhubung ke saldo gudang PROViO Sentrix",
+				Notes:          "Listing kampanye belum terhubung ke saldo gudang PROViO PROVIO",
 			}
 		}
 
@@ -518,7 +518,7 @@ func (m *Module) BuildUnifiedContexts(ctx context.Context, merchantID, storeFilt
 		if u.Procure.Meta.Available {
 			sourcesAvail++
 		}
-		if u.Sentrix.Meta.Available {
+		if u.PROVIO.Meta.Available {
 			sourcesAvail++
 		}
 		u.CompletenessPct = math.Round((float64(sourcesAvail)/3.0)*1000) / 10
@@ -540,8 +540,8 @@ func (m *Module) persistSnapshotsTx(ctx context.Context, tx pgx.Tx, u UnifiedInt
 	if u.Procure.Meta.Available {
 		procSnap = u.Procure.Meta.SnapshotID
 	}
-	if u.Sentrix.Meta.Available {
-		snxSnap = u.Sentrix.Meta.SnapshotID
+	if u.PROVIO.Meta.Available {
+		snxSnap = u.PROVIO.Meta.SnapshotID
 	}
 	digest, _ := json.Marshal(map[string]any{
 		"ad_spend":        u.Insight.AdSpend,
@@ -551,10 +551,10 @@ func (m *Module) persistSnapshotsTx(ctx context.Context, tx pgx.Tx, u UnifiedInt
 		"breakeven_roas":  u.Insight.BreakevenROAS,
 		"final_hpp":       u.Procure.FinalHPP,
 		"hpp_change_pct":  u.Procure.HPPChangePct,
-		"available_stock": u.Sentrix.AvailableStock,
-		"reserved_stock":  u.Sentrix.ReservedStock,
-		"incoming_stock":  u.Sentrix.IncomingStock,
-		"coverage_days":   u.Sentrix.StockCoverageDays,
+		"available_stock": u.PROVIO.AvailableStock,
+		"reserved_stock":  u.PROVIO.ReservedStock,
+		"incoming_stock":  u.PROVIO.IncomingStock,
+		"coverage_days":   u.PROVIO.StockCoverageDays,
 	})
 
 	err = tx.QueryRow(ctx, `
@@ -573,7 +573,7 @@ func (m *Module) persistSnapshotsTx(ctx context.Context, tx pgx.Tx, u UnifiedInt
 		) RETURNING id::text`,
 		u.MerchantID, u.SellerStoreID, u.CampaignUUID, u.ProductID, u.VariantID, u.SKU,
 		u.Insight.Meta.SnapshotID, procSnap, snxSnap, u.AnalysisPeriod,
-		u.Insight.Meta.Available, u.Procure.Meta.Available, u.Sentrix.Meta.Available,
+		u.Insight.Meta.Available, u.Procure.Meta.Available, u.PROVIO.Meta.Available,
 		u.FreshnessStatus, u.CompletenessPct, digest,
 	).Scan(&intelSnapID)
 	if err != nil {

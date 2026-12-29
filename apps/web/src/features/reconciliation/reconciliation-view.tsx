@@ -24,9 +24,9 @@ import { cn, formatNumber } from "@/lib/utils/format";
 
 function routeForChannel(channel: string): string {
   const upper = channel.toUpperCase();
-  if (upper.includes("LOOPA")) return "SENTRIX_TO_LOOPA";
-  if (upper.includes("SHOPEE")) return "SENTRIX_TO_SHOPEE";
-  return "SENTRIX_TO_ALL_CHANNELS";
+  if (upper.includes("LOOPA")) return "PROVIO_TO_LOOPA";
+  if (upper.includes("SHOPEE")) return "PROVIO_TO_SHOPEE";
+  return "PROVIO_TO_ALL_CHANNELS";
 }
 
 const PAGE_SIZE = 50;
@@ -381,7 +381,7 @@ export function ReconciliationView() {
           },
         ]}
         filterMatcher={(r, f) => !f.status || f.status === "ALL" || r.status === f.status}
-        exportFilename="sentrix-3way-reconciliation.csv"
+        exportFilename="PROVIO-3way-reconciliation.csv"
         onRowClick={(r) => setSelected(r)}
       />
 

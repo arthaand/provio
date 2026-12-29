@@ -1,73 +1,75 @@
-// Package httpapi exposes the SENTRIX REST API. Handlers contain no business logic.
+// Package httpapi exposes the PROVIO REST API. Handlers contain no business logic.
 //
 // Business endpoints must be registered behind Authenticate and
 // RequirePermission. Do not add unprotected business routes.
 package httpapi
 
 import (
+	"PROVIO/api/internal/affiliate"
+	"PROVIO/api/internal/application/approval"
+	"PROVIO/api/internal/application/hpp"
+	"PROVIO/api/internal/application/orderreturns"
+	"PROVIO/api/internal/application/stockadjustment"
+	"PROVIO/api/internal/application/stockopname"
+	"PROVIO/api/internal/backoffice"
 	"encoding/json"
 	"log/slog"
 	"net/http"
-	"sentrix/api/internal/application/approval"
-	"sentrix/api/internal/backoffice"
-	"sentrix/api/internal/application/hpp"
-	"sentrix/api/internal/application/orderreturns"
-	"sentrix/api/internal/application/stockadjustment"
-	"sentrix/api/internal/application/stockopname"
 
-	catalogapp "sentrix/api/internal/application/catalog"
-	"sentrix/api/internal/application/channelintegration"
-	appidentity "sentrix/api/internal/application/identity"
-	inventoryapp "sentrix/api/internal/application/inventory"
-	"sentrix/api/internal/application/purchasing"
-	reconapp "sentrix/api/internal/application/reconciliation"
-	stockapp "sentrix/api/internal/application/stock"
-	syncapp "sentrix/api/internal/application/synchronization"
-	"sentrix/api/internal/application/synchub"
-	"sentrix/api/internal/commerce"
-	dom "sentrix/api/internal/domain/identity"
-	"sentrix/api/internal/demand"
-	"sentrix/api/internal/finance"
-	"sentrix/api/internal/growth"
-	"sentrix/api/internal/insight"
-	"sentrix/api/internal/ports/repositories"
-	"sentrix/api/internal/notifications"
-	"sentrix/api/internal/pushnotify"
-	"sentrix/api/internal/rag"
-	"sentrix/api/internal/reports"
+	catalogapp "PROVIO/api/internal/application/catalog"
+	"PROVIO/api/internal/application/channelintegration"
+	appidentity "PROVIO/api/internal/application/identity"
+	inventoryapp "PROVIO/api/internal/application/inventory"
+	"PROVIO/api/internal/application/purchasing"
+	reconapp "PROVIO/api/internal/application/reconciliation"
+	stockapp "PROVIO/api/internal/application/stock"
+	syncapp "PROVIO/api/internal/application/synchronization"
+	"PROVIO/api/internal/application/synchub"
+	"PROVIO/api/internal/commerce"
+	"PROVIO/api/internal/demand"
+	dom "PROVIO/api/internal/domain/identity"
+	"PROVIO/api/internal/finance"
+	"PROVIO/api/internal/growth"
+	"PROVIO/api/internal/insight"
+	"PROVIO/api/internal/notifications"
+	"PROVIO/api/internal/ports/repositories"
+	"PROVIO/api/internal/pushnotify"
+	"PROVIO/api/internal/rag"
+	"PROVIO/api/internal/reports"
 )
 
 // Deps are the collaborators required by the HTTP layer. Mappings and Inventory
 // are optional; their routes are only registered when they are set.
 type Deps struct {
-	Identity           *appidentity.Service
-	Google             *appidentity.GoogleLogin // nil disables "Sign in with Google"
-	ChannelIntegration *channelintegration.Service
-	SyncHub            *synchub.Service
-	Mappings           *catalogapp.MappingService
-	Inventory          *inventoryapp.Service
-	Sync               *syncapp.Service
-	Recon              *reconapp.Service
-	Stock              *stockapp.Service
-	Purchasing         *purchasing.Service // nil disables the purchase management routes
-	Insight            *insight.Module     // nil disables the PROViO Insight routes
-	Growth             *growth.Module      // nil disables the PROViO Growth (Ads Automation) routes
-	Finance            *finance.Module     // nil disables the PROViO Finance routes
-	Commerce           *commerce.Module    // nil disables the PROViO Commerce routes
-	Demand             *demand.Module      // nil disables the PROViO Sentrix Demand Engine routes
-	Approvals          *approval.Service   // Settings > Approval; nil disables the routes
-	Notifications      *notifications.Module // toolbar bell; nil disables the route
-	Push               *pushnotify.Module    // Web Push of the profit; nil disables the routes
-	Reports            *reports.Module     // Settings > Laporan Email; nil disables the routes
-	RAG                *rag.Service        // AI RAG + Remote MCP routes; nil disables the routes
-	Backoffice         *backoffice.Module  // PROViO platform backoffice (/api/v1/backoffice); nil disables the routes
-	Overview           repositories.OverviewRepository
-	OrderStock         repositories.OrderStockMonitor // nil disables the order deduction check
-	Returns            *orderreturns.Service          // nil disables the returns routes
-	StockOpname        *stockopname.Service           // nil disables the stock opname routes
-	StockAdjustment    *stockadjustment.Service       // nil disables the stock adjustment routes
-	HPP                *hpp.Service                   // nil disables the HPP (unit cost) routes
-	Audit              repositories.AuditRepository   // nil disables audit logging (tests only)
+	Identity            *appidentity.Service
+	Google              *appidentity.GoogleLogin // nil disables "Sign in with Google"
+	ChannelIntegration  *channelintegration.Service
+	SyncHub             *synchub.Service
+	Mappings            *catalogapp.MappingService
+	Inventory           *inventoryapp.Service
+	Sync                *syncapp.Service
+	Recon               *reconapp.Service
+	Stock               *stockapp.Service
+	Purchasing          *purchasing.Service   // nil disables the purchase management routes
+	Insight             *insight.Module       // nil disables the PROViO Insight routes
+	Growth              *growth.Module        // nil disables the PROViO Growth (Ads Automation) routes
+	Finance             *finance.Module       // nil disables the PROViO Finance routes
+	Commerce            *commerce.Module      // nil disables the PROViO Commerce routes
+	Demand              *demand.Module        // nil disables the PROViO PROVIO Demand Engine routes
+	Approvals           *approval.Service     // Settings > Approval; nil disables the routes
+	Notifications       *notifications.Module // toolbar bell; nil disables the route
+	Push                *pushnotify.Module    // Web Push of the profit; nil disables the routes
+	Reports             *reports.Module       // Settings > Laporan Email; nil disables the routes
+	RAG                 *rag.Service          // AI RAG + Remote MCP routes; nil disables the routes
+	Backoffice          *backoffice.Module    // PROViO platform backoffice (/api/v1/backoffice); nil disables the routes
+	Affiliate           *affiliate.Module     // PROViO affiliate portal (/api/v1/affiliate); nil disables the routes
+	Overview            repositories.OverviewRepository
+	OrderStock          repositories.OrderStockMonitor // nil disables the order deduction check
+	Returns             *orderreturns.Service          // nil disables the returns routes
+	StockOpname         *stockopname.Service           // nil disables the stock opname routes
+	StockAdjustment     *stockadjustment.Service       // nil disables the stock adjustment routes
+	HPP                 *hpp.Service                   // nil disables the HPP (unit cost) routes
+	Audit               repositories.AuditRepository   // nil disables audit logging (tests only)
 	RateLimiter         *TokenBucketLimiter            // nil uses default 120 rps / 240 burst limiter
 	DistributedLimiter  DistributedRateLimiter         // optional Redis backing for API & login limiters
 	EnableLoginSecurity bool                           // enables 3x3 visual CAPTCHA + progressive wrong-password cooldown
@@ -97,6 +99,8 @@ func NewRouter(d Deps) http.Handler {
 	captchaIPLimiter := NewTokenBucketLimiter(0.5, 15).WithDistributed(d.DistributedLimiter, "http:rl:captcha:ip")
 	forgotIPLimiter := NewTokenBucketLimiter(5.0/60.0, 5).WithDistributed(d.DistributedLimiter, "http:rl:forgot:ip")
 	resetInspectLimiter := NewTokenBucketLimiter(0.35, 15).WithDistributed(d.DistributedLimiter, "http:rl:reset_inspect:ip")
+	billingIPLimiter := NewTokenBucketLimiter(10.0/60.0, 10).WithDistributed(d.DistributedLimiter, "http:rl:billing:ip")
+	midtransWebhookLimiter := NewTokenBucketLimiter(1.0, 60).WithDistributed(d.DistributedLimiter, "http:rl:midtrans_wh:ip")
 
 	secGuard := d.LoginSecurity
 	if secGuard == nil && d.EnableLoginSecurity {
@@ -131,14 +135,22 @@ func NewRouter(d Deps) http.Handler {
 	mux.HandleFunc("POST /api/v1/auth/logout", auth.logout)
 	mux.HandleFunc("GET /api/v1/auth/providers", providersHandler(d.Google != nil))
 	if d.Google != nil {
-		g := &googleHandlers{login: d.Google, identity: d.Identity, audit: d.Audit, secureCookie: d.CookieSecure, logger: logger}
+		g := &googleHandlers{login: d.Google, identity: d.Identity, affiliate: d.Affiliate, audit: d.Audit, secureCookie: d.CookieSecure, logger: logger}
 		mux.HandleFunc("GET /api/v1/auth/google/start", g.start)
 		mux.HandleFunc("GET /api/v1/auth/google/callback", g.callback)
+		if d.Affiliate != nil {
+			mux.Handle("GET /api/v1/affiliate/auth/google/start", RateLimit(loginIPLimiter)(http.HandlerFunc(g.affiliateStart)))
+		}
 	}
 
 	if d.Backoffice != nil {
 		registerBackofficeRoutes(mux, &backofficeHandlers{
-			m: d.Backoffice, secureCookie: d.CookieSecure, acctLimiter: loginAcctLimiter, logger: logger,
+			m: d.Backoffice, identity: d.Identity, affiliate: d.Affiliate, secureCookie: d.CookieSecure, acctLimiter: loginAcctLimiter, logger: logger,
+		}, loginIPLimiter)
+	}
+	if d.Affiliate != nil {
+		registerAffiliateRoutes(mux, &affiliateHandlers{
+			m: d.Affiliate, secureCookie: d.CookieSecure, acctLimiter: loginAcctLimiter, logger: logger,
 		}, loginIPLimiter)
 	}
 
@@ -154,7 +166,7 @@ func NewRouter(d Deps) http.Handler {
 		mux.Handle("GET /api/v1/subscription", requireAuth(http.HandlerFunc(sup.subscription)))
 		mux.Handle("GET /api/v1/billing/config", requireAuth(http.HandlerFunc(sup.billingConfig)))
 		mux.Handle("GET /api/v1/billing/plans", requireAuth(http.HandlerFunc(sup.billingPlans)))
-		mux.HandleFunc("POST /api/v1/payments/midtrans/notification", midtransNotification(d.Backoffice))
+		mux.Handle("POST /api/v1/payments/midtrans/notification", RateLimit(midtransWebhookLimiter)(http.HandlerFunc(midtransNotification(d.Backoffice))))
 	}
 	mux.Handle("GET /api/v1/seller/members", requireAuth(http.HandlerFunc(auth.sellerMembers)))
 	mux.Handle("GET /api/v1/seller/access-reviews", requireAuth(http.HandlerFunc(auth.listAccessReviews)))
@@ -184,12 +196,12 @@ func NewRouter(d Deps) http.Handler {
 			return requireAuth(audit(RequireOwnerOnly(h)))
 		}
 		mux.Handle("GET /api/v1/billing/transactions", ownerOnly(bill.billingTransactions))
-		mux.Handle("POST /api/v1/billing/checkout", ownerOnly(bill.checkout))
-		mux.Handle("POST /api/v1/billing/free-plan", ownerOnly(bill.activateFreePlan))
+		mux.Handle("POST /api/v1/billing/checkout", RateLimit(billingIPLimiter)(ownerOnly(bill.checkout)))
+		mux.Handle("POST /api/v1/billing/free-plan", RateLimit(billingIPLimiter)(ownerOnly(bill.activateFreePlan)))
 		mux.Handle("GET /api/v1/billing/tokens", requireAuth(http.HandlerFunc(bill.tokenOverview)))
 		mux.Handle("GET /api/v1/billing/tokens/ledger", ownerOnly(bill.tokenLedger))
-		mux.Handle("POST /api/v1/billing/tokens/checkout", ownerOnly(bill.topupCheckout))
-		mux.Handle("POST /api/v1/billing/transactions/{invoice}/refresh", ownerOnly(bill.refreshPayment))
+		mux.Handle("POST /api/v1/billing/tokens/checkout", RateLimit(billingIPLimiter)(ownerOnly(bill.topupCheckout)))
+		mux.Handle("POST /api/v1/billing/transactions/{invoice}/refresh", RateLimit(billingIPLimiter)(ownerOnly(bill.refreshPayment)))
 	}
 	mux.Handle("POST /api/v1/seller/members", protected(dom.PermMerchantManage, withPlanCapacity(d.Backoffice, "users", auth.addSellerMember)))
 	mux.Handle("POST /api/v1/seller/members/{memberId}/resend-invite", protected(dom.PermMerchantManage, auth.resendSellerMemberInvite))
@@ -202,36 +214,36 @@ func NewRouter(d Deps) http.Handler {
 	mux.Handle("POST /api/v1/spreadsheets/export-xlsx", requireAuth(audit(RequireStoreAccess(http.HandlerFunc(sheets.exportXLSX)))))
 
 	if d.Audit != nil {
-		mux.Handle("GET /api/v1/audit-logs", protectedModule(dom.ModuleSentrix, dom.PermLogsRead, auditLogsHandler(d.Audit, logger)))
+		mux.Handle("GET /api/v1/audit-logs", protectedModule(dom.ModulePROVIO, dom.PermLogsRead, auditLogsHandler(d.Audit, logger)))
 	}
 
 	if d.Mappings != nil {
 		c := &catalogHandlers{mappings: d.Mappings}
-		mux.Handle("POST /api/v1/mappings/variants", protectedModule(dom.ModuleSentrix, dom.PermMappingsWrite, c.createVariants))
-		mux.Handle("GET /api/v1/mappings/variants", protectedModule(dom.ModuleSentrix, dom.PermMappingsRead, c.listVariants))
+		mux.Handle("POST /api/v1/mappings/variants", protectedModule(dom.ModulePROVIO, dom.PermMappingsWrite, c.createVariants))
+		mux.Handle("GET /api/v1/mappings/variants", protectedModule(dom.ModulePROVIO, dom.PermMappingsRead, c.listVariants))
 	}
 	if d.Inventory != nil {
 		inv := &inventoryHandlers{inv: d.Inventory}
-		mux.Handle("GET /api/v1/inventory/{sku}/allocations", protectedAnyModule([]string{dom.ModuleSentrix, dom.ModuleCommerce}, dom.PermInventoryRead, inv.getAllocations))
-		mux.Handle("PUT /api/v1/inventory/{sku}/allocations", protectedAnyModule([]string{dom.ModuleSentrix, dom.ModuleCommerce}, dom.PermInventoryWrite, inv.setAllocations))
-		mux.Handle("PUT /api/v1/inventory/{sku}/snapshot", protectedModule(dom.ModuleSentrix, dom.PermInventoryWrite, inv.setSnapshot))
-		mux.Handle("POST /api/v1/inventory/{sku}/snapshot/refresh", protectedModule(dom.ModuleSentrix, dom.PermInventoryWrite, inv.refreshSnapshot))
+		mux.Handle("GET /api/v1/inventory/{sku}/allocations", protectedAnyModule([]string{dom.ModulePROVIO, dom.ModuleCommerce}, dom.PermInventoryRead, inv.getAllocations))
+		mux.Handle("PUT /api/v1/inventory/{sku}/allocations", protectedAnyModule([]string{dom.ModulePROVIO, dom.ModuleCommerce}, dom.PermInventoryWrite, inv.setAllocations))
+		mux.Handle("PUT /api/v1/inventory/{sku}/snapshot", protectedModule(dom.ModulePROVIO, dom.PermInventoryWrite, inv.setSnapshot))
+		mux.Handle("POST /api/v1/inventory/{sku}/snapshot/refresh", protectedModule(dom.ModulePROVIO, dom.PermInventoryWrite, inv.refreshSnapshot))
 	}
 	if d.Sync != nil {
 		sh := &syncHandlers{svc: d.Sync}
-		mux.Handle("POST /api/v1/synchronizations", protectedModule(dom.ModuleSentrix, dom.PermSyncRun, sh.create))
-		mux.Handle("GET /api/v1/synchronizations", protectedModule(dom.ModuleSentrix, dom.PermSyncRead, sh.list))
-		mux.Handle("GET /api/v1/synchronizations/{jobId}", protectedModule(dom.ModuleSentrix, dom.PermSyncRead, sh.get))
-		mux.Handle("POST /api/v1/synchronizations/{jobId}/retry", protectedModule(dom.ModuleSentrix, dom.PermSyncRun, sh.retry))
-		mux.Handle("GET /api/v1/sync-logs", protectedModule(dom.ModuleSentrix, dom.PermLogsRead, sh.logs))
+		mux.Handle("POST /api/v1/synchronizations", protectedModule(dom.ModulePROVIO, dom.PermSyncRun, sh.create))
+		mux.Handle("GET /api/v1/synchronizations", protectedModule(dom.ModulePROVIO, dom.PermSyncRead, sh.list))
+		mux.Handle("GET /api/v1/synchronizations/{jobId}", protectedModule(dom.ModulePROVIO, dom.PermSyncRead, sh.get))
+		mux.Handle("POST /api/v1/synchronizations/{jobId}/retry", protectedModule(dom.ModulePROVIO, dom.PermSyncRun, sh.retry))
+		mux.Handle("GET /api/v1/sync-logs", protectedModule(dom.ModulePROVIO, dom.PermLogsRead, sh.logs))
 	}
 	if d.Overview != nil {
 		oh := &overviewHandlers{repo: d.Overview}
-		mux.Handle("GET /api/v1/dashboard", protectedModule(dom.ModuleSentrix, dom.PermIntegrationsRead, oh.dashboard))
+		mux.Handle("GET /api/v1/dashboard", protectedModule(dom.ModulePROVIO, dom.PermIntegrationsRead, oh.dashboard))
 		mux.Handle("GET /api/v1/stores", protected(dom.PermIntegrationsRead, oh.stores))
 		mux.Handle("GET /api/v1/stores/{storeId}", protected(dom.PermIntegrationsRead, oh.store))
-		mux.Handle("GET /api/v1/integrations/providers", protectedAnyModule([]string{dom.ModuleSentrix, dom.ModuleCommerce}, dom.PermIntegrationsRead, oh.providers))
-		mux.Handle("GET /api/v1/inventory", protectedModule(dom.ModuleSentrix, dom.PermInventoryRead, oh.inventory))
+		mux.Handle("GET /api/v1/integrations/providers", protectedAnyModule([]string{dom.ModulePROVIO, dom.ModuleCommerce}, dom.PermIntegrationsRead, oh.providers))
+		mux.Handle("GET /api/v1/inventory", protectedModule(dom.ModulePROVIO, dom.PermInventoryRead, oh.inventory))
 	}
 	// refreshInsight re-runs the PROViO Insight batch of the merchant after a
 	// successful HPP change, so ProfitOS shows the new HPP within seconds.
@@ -291,66 +303,66 @@ func NewRouter(d Deps) http.Handler {
 	}
 	if d.StockOpname != nil {
 		oh := &stockOpnameHandlers{svc: d.StockOpname, syncHub: d.SyncHub}
-		mux.Handle("GET /api/v1/stock-opnames", protectedModule(dom.ModuleSentrix, dom.PermInventoryRead, oh.list))
-		mux.Handle("GET /api/v1/stock-opnames/categories", protectedModule(dom.ModuleSentrix, dom.PermInventoryRead, oh.categories))
-		mux.Handle("POST /api/v1/stock-opnames", protectedModule(dom.ModuleSentrix, dom.PermInventoryWrite, oh.create))
-		mux.Handle("GET /api/v1/stock-opnames/{opnameId}", protectedModule(dom.ModuleSentrix, dom.PermInventoryRead, oh.get))
-		mux.Handle("PUT /api/v1/stock-opnames/{opnameId}/items/{itemId}", protectedModule(dom.ModuleSentrix, dom.PermInventoryWrite, oh.count))
-		mux.Handle("POST /api/v1/stock-opnames/{opnameId}/scan", protectedModule(dom.ModuleSentrix, dom.PermInventoryWrite, oh.scan))
-		mux.Handle("POST /api/v1/stock-opnames/{opnameId}/submit", protectedModule(dom.ModuleSentrix, dom.PermInventoryWrite, oh.action("submit")))
-		mux.Handle("POST /api/v1/stock-opnames/{opnameId}/cancel", protectedModule(dom.ModuleSentrix, dom.PermInventoryWrite, oh.action("cancel")))
+		mux.Handle("GET /api/v1/stock-opnames", protectedModule(dom.ModulePROVIO, dom.PermInventoryRead, oh.list))
+		mux.Handle("GET /api/v1/stock-opnames/categories", protectedModule(dom.ModulePROVIO, dom.PermInventoryRead, oh.categories))
+		mux.Handle("POST /api/v1/stock-opnames", protectedModule(dom.ModulePROVIO, dom.PermInventoryWrite, oh.create))
+		mux.Handle("GET /api/v1/stock-opnames/{opnameId}", protectedModule(dom.ModulePROVIO, dom.PermInventoryRead, oh.get))
+		mux.Handle("PUT /api/v1/stock-opnames/{opnameId}/items/{itemId}", protectedModule(dom.ModulePROVIO, dom.PermInventoryWrite, oh.count))
+		mux.Handle("POST /api/v1/stock-opnames/{opnameId}/scan", protectedModule(dom.ModulePROVIO, dom.PermInventoryWrite, oh.scan))
+		mux.Handle("POST /api/v1/stock-opnames/{opnameId}/submit", protectedModule(dom.ModulePROVIO, dom.PermInventoryWrite, oh.action("submit")))
+		mux.Handle("POST /api/v1/stock-opnames/{opnameId}/cancel", protectedModule(dom.ModulePROVIO, dom.PermInventoryWrite, oh.action("cancel")))
 		// Approving posts stock adjustments: a separate permission from counting.
-		mux.Handle("POST /api/v1/stock-opnames/{opnameId}/approve", protectedModule(dom.ModuleSentrix, dom.PermReconciliationApprove, oh.action("approve")))
-		mux.Handle("POST /api/v1/stock-opnames/{opnameId}/reject", protectedModule(dom.ModuleSentrix, dom.PermReconciliationApprove, oh.action("reject")))
+		mux.Handle("POST /api/v1/stock-opnames/{opnameId}/approve", protectedModule(dom.ModulePROVIO, dom.PermReconciliationApprove, oh.action("approve")))
+		mux.Handle("POST /api/v1/stock-opnames/{opnameId}/reject", protectedModule(dom.ModulePROVIO, dom.PermReconciliationApprove, oh.action("reject")))
 	}
 	if d.StockAdjustment != nil {
 		ah := &stockAdjustmentHandlers{svc: d.StockAdjustment, syncHub: d.SyncHub}
-		mux.Handle("GET /api/v1/stock-adjustments", protectedModule(dom.ModuleSentrix, dom.PermInventoryRead, ah.list))
-		mux.Handle("POST /api/v1/stock-adjustments", protectedModule(dom.ModuleSentrix, dom.PermInventoryWrite, refreshInsight(ah.create)))
-		mux.Handle("POST /api/v1/stock-adjustments/{adjustmentId}/approve", protectedModule(dom.ModuleSentrix, dom.PermReconciliationApprove, refreshInsight(ah.approve)))
-		mux.Handle("POST /api/v1/stock-adjustments/{adjustmentId}/reject", protectedModule(dom.ModuleSentrix, dom.PermReconciliationApprove, ah.reject))
+		mux.Handle("GET /api/v1/stock-adjustments", protectedModule(dom.ModulePROVIO, dom.PermInventoryRead, ah.list))
+		mux.Handle("POST /api/v1/stock-adjustments", protectedModule(dom.ModulePROVIO, dom.PermInventoryWrite, refreshInsight(ah.create)))
+		mux.Handle("POST /api/v1/stock-adjustments/{adjustmentId}/approve", protectedModule(dom.ModulePROVIO, dom.PermReconciliationApprove, refreshInsight(ah.approve)))
+		mux.Handle("POST /api/v1/stock-adjustments/{adjustmentId}/reject", protectedModule(dom.ModulePROVIO, dom.PermReconciliationApprove, ah.reject))
 	}
 	if d.Returns != nil {
 		rh := &orderReturnHandlers{svc: d.Returns, syncHub: d.SyncHub}
-		mux.Handle("GET /api/v1/returns", protectedAnyModule([]string{dom.ModuleSentrix, dom.ModuleCommerce}, dom.PermInventoryRead, rh.list))
-		mux.Handle("POST /api/v1/returns/{returnId}/receive", protectedAnyModule([]string{dom.ModuleSentrix, dom.ModuleCommerce}, dom.PermInventoryWrite, rh.receive))
-		mux.Handle("POST /api/v1/returns/{returnId}/close", protectedAnyModule([]string{dom.ModuleSentrix, dom.ModuleCommerce}, dom.PermInventoryWrite, rh.close))
+		mux.Handle("GET /api/v1/returns", protectedAnyModule([]string{dom.ModulePROVIO, dom.ModuleCommerce}, dom.PermInventoryRead, rh.list))
+		mux.Handle("POST /api/v1/returns/{returnId}/receive", protectedAnyModule([]string{dom.ModulePROVIO, dom.ModuleCommerce}, dom.PermInventoryWrite, rh.receive))
+		mux.Handle("POST /api/v1/returns/{returnId}/close", protectedAnyModule([]string{dom.ModulePROVIO, dom.ModuleCommerce}, dom.PermInventoryWrite, rh.close))
 	}
 	if d.OrderStock != nil {
 		osh := &orderStockHandlers{repo: d.OrderStock}
-		mux.Handle("GET /api/v1/inventory/order-deductions", protectedModule(dom.ModuleSentrix, dom.PermInventoryRead, osh.daily))
+		mux.Handle("GET /api/v1/inventory/order-deductions", protectedModule(dom.ModulePROVIO, dom.PermInventoryRead, osh.daily))
 	}
 	if d.Stock != nil {
 		st := &stockHandlers{svc: d.Stock, channel: d.ChannelIntegration, syncHub: d.SyncHub}
-		mux.Handle("POST /api/v1/warehouses", protectedModule(dom.ModuleSentrix, dom.PermCatalogWrite, st.createWarehouse))
-		mux.Handle("PUT /api/v1/warehouses/{warehouseId}", protectedModule(dom.ModuleSentrix, dom.PermCatalogWrite, st.updateWarehouse))
+		mux.Handle("POST /api/v1/warehouses", protectedModule(dom.ModulePROVIO, dom.PermCatalogWrite, st.createWarehouse))
+		mux.Handle("PUT /api/v1/warehouses/{warehouseId}", protectedModule(dom.ModulePROVIO, dom.PermCatalogWrite, st.updateWarehouse))
 		mux.Handle("GET /api/v1/warehouses", protected(dom.PermCatalogRead, st.listWarehouses))
 		mux.Handle("GET /api/v1/warehouse-locations", protected(dom.PermCatalogRead, st.listWarehouseLocations))
-		mux.Handle("POST /api/v1/warehouse-locations", protectedModule(dom.ModuleSentrix, dom.PermCatalogWrite, st.createWarehouseLocation))
-		mux.Handle("PUT /api/v1/warehouse-locations/{locationId}", protectedModule(dom.ModuleSentrix, dom.PermCatalogWrite, st.updateWarehouseLocation))
-		mux.Handle("DELETE /api/v1/warehouse-locations/{locationId}", protectedModule(dom.ModuleSentrix, dom.PermCatalogWrite, st.deleteWarehouseLocation))
+		mux.Handle("POST /api/v1/warehouse-locations", protectedModule(dom.ModulePROVIO, dom.PermCatalogWrite, st.createWarehouseLocation))
+		mux.Handle("PUT /api/v1/warehouse-locations/{locationId}", protectedModule(dom.ModulePROVIO, dom.PermCatalogWrite, st.updateWarehouseLocation))
+		mux.Handle("DELETE /api/v1/warehouse-locations/{locationId}", protectedModule(dom.ModulePROVIO, dom.PermCatalogWrite, st.deleteWarehouseLocation))
 		mux.Handle("GET /api/v1/categories", protected(dom.PermCatalogRead, st.listCategories))
-		mux.Handle("POST /api/v1/categories/sync-loopa", protectedModule(dom.ModuleSentrix, dom.PermCatalogWrite, st.syncLoopaCategories))
-		mux.Handle("POST /api/v1/products/regenerate-skus", protectedModule(dom.ModuleSentrix, dom.PermCatalogWrite, st.regenerateProductSKUs))
-		mux.Handle("PUT /api/v1/products/variants/cost-price", requireAuth(audit(RequireAnyModule(dom.ModuleProcure, dom.ModuleFinance, dom.ModuleSentrix)(RequireStoreAccess(
+		mux.Handle("POST /api/v1/categories/sync-loopa", protectedModule(dom.ModulePROVIO, dom.PermCatalogWrite, st.syncLoopaCategories))
+		mux.Handle("POST /api/v1/products/regenerate-skus", protectedModule(dom.ModulePROVIO, dom.PermCatalogWrite, st.regenerateProductSKUs))
+		mux.Handle("PUT /api/v1/products/variants/cost-price", requireAuth(audit(RequireAnyModule(dom.ModuleProcure, dom.ModuleFinance, dom.ModulePROVIO)(RequireStoreAccess(
 			RequireAnyPermission(dom.PermCatalogWrite, dom.PermIntegrationsWrite, dom.PermInventoryWrite)(refreshInsight(st.bulkUpdateVariantCostPrices)),
 		)))))
-		mux.Handle("POST /api/v1/products", protectedModule(dom.ModuleSentrix, dom.PermCatalogWrite, st.createProduct))
+		mux.Handle("POST /api/v1/products", protectedModule(dom.ModulePROVIO, dom.PermCatalogWrite, st.createProduct))
 		mux.Handle("GET /api/v1/products", protected(dom.PermCatalogRead, st.listProducts))
 		mux.Handle("GET /api/v1/products/{productId}", protected(dom.PermCatalogRead, st.getProduct))
-		mux.Handle("DELETE /api/v1/products/{productId}", protectedModule(dom.ModuleSentrix, dom.PermCatalogWrite, st.deleteProduct))
+		mux.Handle("DELETE /api/v1/products/{productId}", protectedModule(dom.ModulePROVIO, dom.PermCatalogWrite, st.deleteProduct))
 		mux.Handle("GET /api/v1/inventory/balances", protected(dom.PermInventoryRead, st.balances))
-		mux.Handle("GET /api/v1/inventory/intelligence", protectedAnyModule([]string{dom.ModuleSentrix, dom.ModuleInsight}, dom.PermInventoryRead, st.inventoryIntelligence))
-		mux.Handle("PUT /api/v1/inventory/balances/safety-stock", protectedModule(dom.ModuleSentrix, dom.PermInventoryWrite, st.setSafetyStock))
-		mux.Handle("POST /api/v1/inventory/movements", protectedModule(dom.ModuleSentrix, dom.PermInventoryWrite, st.postMovement))
-		mux.Handle("GET /api/v1/inventory/transfers", protectedModule(dom.ModuleSentrix, dom.PermInventoryRead, st.listTransfers))
-		mux.Handle("POST /api/v1/inventory/transfers", protectedModule(dom.ModuleSentrix, dom.PermInventoryWrite, st.transfer))
-		mux.Handle("GET /api/v1/inventory/ledger", protectedModule(dom.ModuleSentrix, dom.PermInventoryRead, st.ledgerEntries))
-		mux.Handle("POST /api/v1/inventory/ledger/{entryId}/reverse", protectedModule(dom.ModuleSentrix, dom.PermInventoryWrite, st.reverse))
-		mux.Handle("POST /api/v1/reservations", protectedModule(dom.ModuleSentrix, dom.PermInventoryWrite, st.reserve))
-		mux.Handle("GET /api/v1/reservations", protectedModule(dom.ModuleSentrix, dom.PermInventoryRead, st.listReservations))
-		mux.Handle("POST /api/v1/reservations/{reservationId}/commit", protectedModule(dom.ModuleSentrix, dom.PermInventoryWrite, st.transition(true)))
-		mux.Handle("POST /api/v1/reservations/{reservationId}/release", protectedModule(dom.ModuleSentrix, dom.PermInventoryWrite, st.transition(false)))
+		mux.Handle("GET /api/v1/inventory/intelligence", protectedAnyModule([]string{dom.ModulePROVIO, dom.ModuleInsight}, dom.PermInventoryRead, st.inventoryIntelligence))
+		mux.Handle("PUT /api/v1/inventory/balances/safety-stock", protectedModule(dom.ModulePROVIO, dom.PermInventoryWrite, st.setSafetyStock))
+		mux.Handle("POST /api/v1/inventory/movements", protectedModule(dom.ModulePROVIO, dom.PermInventoryWrite, st.postMovement))
+		mux.Handle("GET /api/v1/inventory/transfers", protectedModule(dom.ModulePROVIO, dom.PermInventoryRead, st.listTransfers))
+		mux.Handle("POST /api/v1/inventory/transfers", protectedModule(dom.ModulePROVIO, dom.PermInventoryWrite, st.transfer))
+		mux.Handle("GET /api/v1/inventory/ledger", protectedModule(dom.ModulePROVIO, dom.PermInventoryRead, st.ledgerEntries))
+		mux.Handle("POST /api/v1/inventory/ledger/{entryId}/reverse", protectedModule(dom.ModulePROVIO, dom.PermInventoryWrite, st.reverse))
+		mux.Handle("POST /api/v1/reservations", protectedModule(dom.ModulePROVIO, dom.PermInventoryWrite, st.reserve))
+		mux.Handle("GET /api/v1/reservations", protectedModule(dom.ModulePROVIO, dom.PermInventoryRead, st.listReservations))
+		mux.Handle("POST /api/v1/reservations/{reservationId}/commit", protectedModule(dom.ModulePROVIO, dom.PermInventoryWrite, st.transition(true)))
+		mux.Handle("POST /api/v1/reservations/{reservationId}/release", protectedModule(dom.ModulePROVIO, dom.PermInventoryWrite, st.transition(false)))
 	}
 	if d.Insight != nil {
 		ih := &insightHandlers{m: d.Insight, logger: logger}
@@ -362,7 +374,7 @@ func NewRouter(d Deps) http.Handler {
 				return protectedModule(dom.ModuleInsight, dom.PermIntegrationsWrite, h)
 			},
 			func(h http.HandlerFunc) http.Handler {
-				return protectedAnyModule([]string{dom.ModuleSentrix, dom.ModuleInsight}, dom.PermIntegrationsRead, h)
+				return protectedAnyModule([]string{dom.ModulePROVIO, dom.ModuleInsight}, dom.PermIntegrationsRead, h)
 			},
 			func(h http.HandlerFunc) http.Handler {
 				return protectedAnyModule([]string{dom.ModuleGrowth, dom.ModuleInsight}, dom.PermIntegrationsRead, h)
@@ -436,16 +448,16 @@ func NewRouter(d Deps) http.Handler {
 		dh := &demandHandlers{m: d.Demand}
 		dh.routes(mux,
 			func(h http.HandlerFunc) http.Handler {
-				return protectedModule(dom.ModuleSentrix, dom.PermInventoryRead, h)
+				return protectedModule(dom.ModulePROVIO, dom.PermInventoryRead, h)
 			},
 			func(h http.HandlerFunc) http.Handler {
-				return protectedModule(dom.ModuleSentrix, dom.PermInventoryWrite, h)
+				return protectedModule(dom.ModulePROVIO, dom.PermInventoryWrite, h)
 			},
 			func(h http.HandlerFunc) http.Handler {
-				return protectedAnyModule([]string{dom.ModuleSentrix, dom.ModuleProcure}, dom.PermInventoryRead, h)
+				return protectedAnyModule([]string{dom.ModulePROVIO, dom.ModuleProcure}, dom.PermInventoryRead, h)
 			},
 			func(h http.HandlerFunc) http.Handler {
-				return protectedAnyModule([]string{dom.ModuleSentrix, dom.ModuleProcure}, dom.PermInventoryWrite, h)
+				return protectedAnyModule([]string{dom.ModulePROVIO, dom.ModuleProcure}, dom.PermInventoryWrite, h)
 			},
 		)
 	}
@@ -472,16 +484,16 @@ func NewRouter(d Deps) http.Handler {
 	}
 	if d.Recon != nil {
 		rh := &reconHandlers{svc: d.Recon}
-		mux.Handle("POST /api/v1/reconciliations", protectedModule(dom.ModuleSentrix, dom.PermReconciliationWrite, rh.run))
-		mux.Handle("GET /api/v1/reconciliations", protectedModule(dom.ModuleSentrix, dom.PermReconciliationRead, rh.list))
-		mux.Handle("GET /api/v1/reconciliations/{id}", protectedModule(dom.ModuleSentrix, dom.PermReconciliationRead, rh.get))
-		mux.Handle("POST /api/v1/reconciliations/{id}/resolve", protectedModule(dom.ModuleSentrix, dom.PermReconciliationWrite, rh.resolve))
+		mux.Handle("POST /api/v1/reconciliations", protectedModule(dom.ModulePROVIO, dom.PermReconciliationWrite, rh.run))
+		mux.Handle("GET /api/v1/reconciliations", protectedModule(dom.ModulePROVIO, dom.PermReconciliationRead, rh.list))
+		mux.Handle("GET /api/v1/reconciliations/{id}", protectedModule(dom.ModulePROVIO, dom.PermReconciliationRead, rh.get))
+		mux.Handle("POST /api/v1/reconciliations/{id}/resolve", protectedModule(dom.ModulePROVIO, dom.PermReconciliationWrite, rh.resolve))
 		mux.Handle("POST /api/v1/reconciliations/{id}/actions/{actionId}/approve",
-			protectedModule(dom.ModuleSentrix, dom.PermReconciliationApprove, rh.approve))
+			protectedModule(dom.ModulePROVIO, dom.PermReconciliationApprove, rh.approve))
 	}
 	if d.ChannelIntegration != nil {
 		ci := &shopeeHandlers{svc: d.ChannelIntegration, identity: d.Identity, secureCookie: d.CookieSecure, logger: logger}
-		salesMods := []string{dom.ModuleCommerce, dom.ModuleSentrix}
+		salesMods := []string{dom.ModuleCommerce, dom.ModulePROVIO}
 		mux.Handle("GET /api/v1/seller-stores", requireAuth(http.HandlerFunc(ci.listSellerStores)))
 		mux.Handle("POST /api/v1/seller-stores", protectedAnyModule(salesMods, dom.PermIntegrationsWrite, withPlanCapacity(d.Backoffice, "stores", ci.createSellerStore)))
 		mux.Handle("GET /api/v1/integrations/channel-accounts", protectedAnyModule(salesMods, dom.PermIntegrationsRead, ci.listChannelAccounts))
@@ -514,15 +526,15 @@ func NewRouter(d Deps) http.Handler {
 		mux.Handle("POST /api/v1/integrations/tiktok/accounts/{accountId}/refresh", protectedAnyModule(salesMods, dom.PermIntegrationsWrite, ci.refreshTikTokToken))
 		mux.Handle("POST /api/v1/integrations/tiktok/accounts/{accountId}/sync", protectedAnyModule(salesMods, dom.PermIntegrationsWrite, ci.syncTikTokAccount))
 		mux.Handle("POST /api/v1/integrations/tiktok/accounts/{accountId}/disconnect", protectedAnyModule(salesMods, dom.PermIntegrationsWrite, ci.disconnectShopeeAccount))
-		mux.Handle("GET /api/v1/integrations/mappings", protectedAnyModule([]string{dom.ModuleCommerce, dom.ModuleSentrix, dom.ModuleProcure, dom.ModuleInsight}, dom.PermIntegrationsRead, ci.listChannelMappings))
+		mux.Handle("GET /api/v1/integrations/mappings", protectedAnyModule([]string{dom.ModuleCommerce, dom.ModulePROVIO, dom.ModuleProcure, dom.ModuleInsight}, dom.PermIntegrationsRead, ci.listChannelMappings))
 		mux.Handle("GET /api/v1/orders", protectedAnyModule(salesMods, dom.PermIntegrationsRead, ci.listUnifiedOrders))
-		mux.Handle("GET /api/v1/sales/orders", protectedAnyModule([]string{dom.ModuleCommerce, dom.ModuleSentrix, dom.ModuleProcure, dom.ModuleInsight, dom.ModuleFinance}, dom.PermIntegrationsRead, ci.listSalesOrders))
+		mux.Handle("GET /api/v1/sales/orders", protectedAnyModule([]string{dom.ModuleCommerce, dom.ModulePROVIO, dom.ModuleProcure, dom.ModuleInsight, dom.ModuleFinance}, dom.PermIntegrationsRead, ci.listSalesOrders))
 		mux.HandleFunc("POST /api/v1/webhooks/shopee", ci.shopeeWebhook)
 	}
 	if d.SyncHub != nil {
 		sh := &syncHubHandlers{svc: d.SyncHub, logger: logger}
-		// Product & Inventory Sync lives in PROViO Commerce; Sentrix keeps API access for its own pages.
-		syncHubMods := []string{dom.ModuleCommerce, dom.ModuleSentrix}
+		// Product & Inventory Sync lives in PROViO Commerce; PROVIO keeps API access for its own pages.
+		syncHubMods := []string{dom.ModuleCommerce, dom.ModulePROVIO}
 		mux.Handle("GET /api/v1/sync-hub/dashboard", protectedAnyModule(append(syncHubMods, dom.ModuleInsight), dom.PermSyncRead, sh.dashboard))
 		mux.Handle("GET /api/v1/sync-hub/products", protectedAnyModule(syncHubMods, dom.PermCatalogRead, sh.listProducts))
 		mux.Handle("POST /api/v1/sync-hub/products/preview", protectedAnyModule(syncHubMods, dom.PermSyncRead, sh.previewProductSync))

@@ -6,9 +6,9 @@ import (
 	"strconv"
 	"time"
 
-	"sentrix/api/internal/application/stockopname"
-	"sentrix/api/internal/application/synchub"
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/application/stockopname"
+	"PROVIO/api/internal/application/synchub"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 // stockOpnameHandlers serves physical stock counts.

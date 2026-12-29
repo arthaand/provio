@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import { PRODUCT_NAMES } from "@/components/brand/provio";
 import { PwaRuntime } from "@/features/pwa/pwa";
+import { AffiliateRefTracker } from "@/features/affiliate/ref-tracker";
 import "./globals.css";
 import { Providers } from "./providers";
 
@@ -25,6 +26,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
     <html lang="id" suppressHydrationWarning>
       <body suppressHydrationWarning data-csp-nonce={nonce} className="min-h-screen">
         <Providers>{children}</Providers>
+        <AffiliateRefTracker />
         <PwaRuntime />
       </body>
     </html>

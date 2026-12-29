@@ -1,6 +1,6 @@
 -- =============================================================================
 -- 0015_enterprise_omnichannel_consolidation.up.sql
--- SENTRIX Enterprise Omnichannel Architecture Consolidation (Backward-Compatible)
+-- PROVIO Enterprise Omnichannel Architecture Consolidation (Backward-Compatible)
 --
 -- Tujuan:
 --   1. Menambahkan tabel domain yang belum tersedia tanpa menduplikasi tabel eksisting:
@@ -400,7 +400,7 @@ SELECT
     cpm.sync_enabled,
     cpm.mapping_status,
     cis.channel_reported_qty,
-    cis.sentrix_pushed_qty,
+    cis.PROVIO_pushed_qty,
     cis.sync_status,
     cpm.updated_at
 FROM channel_product_mappings cpm

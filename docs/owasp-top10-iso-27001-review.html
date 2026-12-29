@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SENTRIX (PROViO Suite) — Audit Keamanan OWASP Top 10 &amp; ISO/IEC 27001:2022</title>
+  <title>PROVIO (PROViO Suite) — Audit Keamanan OWASP Top 10 &amp; ISO/IEC 27001:2022</title>
   <style>
     :root {
       --bg: #f8fafc;
@@ -305,7 +305,7 @@
       <div class="brand">
         <div class="brand-badge">SEC</div>
         <div>
-          <h1>SENTRIX · PROViO</h1>
+          <h1>PROVIO · PROViO</h1>
           <p>OWASP Top 10 &amp; ISO 27001:2022</p>
         </div>
       </div>
@@ -344,8 +344,8 @@
         <h2>Audit Keamanan Aplikasi OWASP Top 10 &amp; Kesiapan Sertifikasi ISO/IEC 27001:2022</h2>
         <p>
           Evaluasi menyeluruh berbasis inspeksi kode sumber (white-box code review) dan verifikasi konfigurasi runtime atas ekosistem multi-tenant
-          <strong>SENTRIX Omnichannel ERP, Procure, SyncHub, dan PROViO Insight</strong> (<code>Next.js 15 :5000</code>, <code>Go 1.26 API :5001</code>,
-          <code>Go Worker :5002</code>, <code>PostgreSQL provio-db</code>, serta konektor <code>Shopee Open Platform v2</code> &amp; <code>Loopa sentrix-providers :8078</code>).
+          <strong>PROVIO Omnichannel ERP, Procure, SyncHub, dan PROViO Insight</strong> (<code>Next.js 15 :5000</code>, <code>Go 1.26 API :5001</code>,
+          <code>Go Worker :5002</code>, <code>PostgreSQL provio-db</code>, serta konektor <code>Shopee Open Platform v2</code> &amp; <code>Loopa PROVIO-providers :8078</code>).
         </p>
         <div class="kpi-grid">
           <div class="kpi">
@@ -387,7 +387,7 @@
         </div>
 
         <p>
-          Secara arsitektural, <strong>SENTRIX</strong> telah memiliki fondasi keamanan rekayasa yang kuat di atas rata-rata aplikasi ERP SaaS tahap pertumbuhan:
+          Secara arsitektural, <strong>PROVIO</strong> telah memiliki fondasi keamanan rekayasa yang kuat di atas rata-rata aplikasi ERP SaaS tahap pertumbuhan:
           seluruh rute bisnis dilindungi autentikasi sesi <code>HttpOnly + SameSite=Strict</code>, otorisasi RBAC 15 permission granular, pencegahan IDOR lintas-store,
           isolasi tenant ketat (migrasi <code>0040_strict_multitenant_isolation</code> + per-tenant React Query boundary), kriptografi vault <code>AES-256-GCM</code> dengan
           <em>Additional Authenticated Data (AAD)</em> terikat ke <code>seller_id</code>, enkripsi payload login/password setara perbankan (<code>ECDH P-256 + HKDF-SHA256 + AES-256-GCM</code>
@@ -420,7 +420,7 @@
             <div class="callout" style="margin-top: 16px;">
               <strong>Seluruh Prioritas Pra-Produksi (P0) Telah Diremediasi:</strong><br />
               1. <strong>SEC-01</strong>: SSRF IP/CIDR blocklist &amp; host allowlist aktif pada <code>SaveLoopaConfig</code> dan seluruh HTTP client outbound (<code>netguard</code>).<br />
-              2. <strong>SEC-02</strong>: Ekstraksi IP klien <code>SENTRIX_TRUSTED_PROXIES</code> + login throttling per-email &amp; IP + enkripsi payload wajib <code>SENTRIX_AUTH_REQUIRE_ENCRYPTION=true</code>.<br />
+              2. <strong>SEC-02</strong>: Ekstraksi IP klien <code>PROVIO_TRUSTED_PROXIES</code> + login throttling per-email &amp; IP + enkripsi payload wajib <code>PROVIO_AUTH_REQUIRE_ENCRYPTION=true</code>.<br />
               3. <strong>SEC-06</strong>: Fatal guard startup produksi (<code>runtimeguard</code>) mewajibkan <code>cookie_secure=true</code> &amp; PostgreSQL TLS.
             </div>
           </div>
@@ -528,7 +528,7 @@
             <tr>
               <td><strong>Credential Vault At-Rest</strong><br /><code>crypto/vault.go</code><br /><code>postgres/credentials.go</code></td>
               <td><span class="badge b-ok">Sangat Kuat</span></td>
-              <td>Menggunakan <strong>AES-256-GCM</strong> dengan CSPRNG nonce 96-bit unik per enkripsi, rotasi multi-kunci (<code>activeID</code> + key ring), serta pengikatan <strong>AAD</strong> ke identitas tenant (<code>sentrix-shopee-partner-key|{sellerID}|{env}|{ver}</code>) sehingga ciphertext yang disalin antar baris tenant gagal didekripsi.</td>
+              <td>Menggunakan <strong>AES-256-GCM</strong> dengan CSPRNG nonce 96-bit unik per enkripsi, rotasi multi-kunci (<code>activeID</code> + key ring), serta pengikatan <strong>AAD</strong> ke identitas tenant (<code>PROVIO-shopee-partner-key|{sellerID}|{env}|{ver}</code>) sehingga ciphertext yang disalin antar baris tenant gagal didekripsi.</td>
             </tr>
             <tr>
               <td><strong>Password Hashing &amp; Anti-Timing</strong><br /><code>domain/identity/password.go</code><br /><code>application/identity/service.go</code></td>
@@ -544,8 +544,8 @@
               <td><strong>Penegakan Wajib Enkripsi &amp; DB TLS</strong><br /><code>auth_payload_encryption.go</code><br /><code>runtimeguard/prodguard.go</code></td>
               <td><span class="badge b-ok">Terimplementasi</span></td>
               <td>
-                1) <code>SENTRIX_AUTH_REQUIRE_ENCRYPTION=true</code> aktif secara default (menolak payload JSON tanpa enkripsi ECDH P-256 + AES-256-GCM dan tidak dapat dinonaktifkan di mode produksi).<br />
-                2) Fatal guard startup <code>runtimeguard.ValidateAPIRuntime</code> &amp; <code>ValidateWorkerRuntime</code> menolak boot produksi apabila <code>SENTRIX_DATABASE_URL</code> tidak memakai TLS (<code>sslmode=require</code> / <code>verify-ca</code> / <code>verify-full</code>).
+                1) <code>PROVIO_AUTH_REQUIRE_ENCRYPTION=true</code> aktif secara default (menolak payload JSON tanpa enkripsi ECDH P-256 + AES-256-GCM dan tidak dapat dinonaktifkan di mode produksi).<br />
+                2) Fatal guard startup <code>runtimeguard.ValidateAPIRuntime</code> &amp; <code>ValidateWorkerRuntime</code> menolak boot produksi apabila <code>PROVIO_DATABASE_URL</code> tidak memakai TLS (<code>sslmode=require</code> / <code>verify-ca</code> / <code>verify-full</code>).
               </td>
             </tr>
           </tbody>
@@ -581,7 +581,7 @@
             <h4>Kontrol Desain Aman yang Sudah Ada</h4>
             <ul>
               <li><strong>Immutable Ledger &amp; Anti-Oversell</strong>: Mutasi stok wajib melewati <code>inventory_ledger</code> (terpartisi bulanan) dengan kuncian transaksi atomik dan antrean pekerja <code>FOR UPDATE SKIP LOCKED</code>.</li>
-              <li><strong>Inventory Authority Governance</strong>: SyncHub melarang penimpaan stok master Sentrix oleh data kanal secara langsung (<code>ErrInventoryAuthority</code>) dan mewajibkan alur <em>Stock Reconciliation + Approval</em>, ditambah fitur <code>RECONCILE_BEFORE_PUSH</code>.</li>
+              <li><strong>Inventory Authority Governance</strong>: SyncHub melarang penimpaan stok master PROVIO oleh data kanal secara langsung (<code>ErrInventoryAuthority</code>) dan mewajibkan alur <em>Stock Reconciliation + Approval</em>, ditambah fitur <code>RECONCILE_BEFORE_PUSH</code>.</li>
               <li><strong>Gate Integrasi pada Sync Settings &amp; Sync History</strong>: Pengaturan maupun penjadwalan sinkronisasi dikunci apabila tenant belum memiliki toko/kanal berstatus <code>CONNECTED</code>.</li>
             </ul>
           </div>
@@ -625,7 +625,7 @@
             <tr>
               <td><strong>Cookie &amp; CSRF Protection</strong><br /><code>http/auth_handlers.go</code><br /><code>runtimeguard/prodguard.go</code></td>
               <td><span class="badge b-ok">Sangat Kuat</span></td>
-              <td>Cookie sesi memakai <code>HttpOnly: true</code>, <code>SameSite: Strict</code>, dikombinasikan dengan <code>requireJSONForUnsafeMethods</code>, serta dilindungi fatal guard startup produksi yang wajib menolak boot apabila <code>SENTRIX_COOKIE_SECURE=false</code>.</td>
+              <td>Cookie sesi memakai <code>HttpOnly: true</code>, <code>SameSite: Strict</code>, dikombinasikan dengan <code>requireJSONForUnsafeMethods</code>, serta dilindungi fatal guard startup produksi yang wajib menolak boot apabila <code>PROVIO_COOKIE_SECURE=false</code>.</td>
             </tr>
             <tr>
               <td><strong>Worker Health Server Timeouts &amp; IaC</strong><br /><code>cmd/worker/main.go#L180</code></td>
@@ -661,7 +661,7 @@
         <ul>
           <li><strong>Google OIDC State &amp; Nonce Binding</strong>: <code>auth_google.go</code> dan <code>postgres/oauth.go</code> menyimpan hash state sekali pakai (<code>used_at</code> diupdate secara atomik), memvalidasi <code>nonce</code>, membatasi umur state 10 menit, dan menghapus cookie state pada callback apa pun hasilnya.</li>
           <li><strong>Rotasi &amp; Pencabutan Sesi saat Ganti Password</strong>: <code>ChangePassword</code> mewajibkan minimal 12 karakter, mencabut seluruh sesi lain milik pengguna (<code>RevokeOthers</code>), dan mendukung penetapan kata sandi pertama bagi akun OAuth (<code>password_set</code>).</li>
-          <li><strong>Terimplementasi (SEC-02 · Fixed) — Proxy-Aware Client IP &amp; Per-Email Login Throttling</strong>: <code>ExtractClientIP</code> pada <code>http/middleware.go</code> mengekstrak IP klien asli secara right-to-left dari <code>X-Forwarded-For</code> hanya bila koneksi berasal dari <code>SENTRIX_TRUSTED_PROXIES</code> (menolak spoofing dari peer tak tepercaya), dilengkapi pembatasan laju berlapis per <code>(clientIP + emailHash)</code> dan per <code>emailHash</code> pada <code>auth_handlers.go</code> serta aktivasi paksa <code>SENTRIX_AUTH_REQUIRE_ENCRYPTION=true</code>.</li>
+          <li><strong>Terimplementasi (SEC-02 · Fixed) — Proxy-Aware Client IP &amp; Per-Email Login Throttling</strong>: <code>ExtractClientIP</code> pada <code>http/middleware.go</code> mengekstrak IP klien asli secara right-to-left dari <code>X-Forwarded-For</code> hanya bila koneksi berasal dari <code>PROVIO_TRUSTED_PROXIES</code> (menolak spoofing dari peer tak tepercaya), dilengkapi pembatasan laju berlapis per <code>(clientIP + emailHash)</code> dan per <code>emailHash</code> pada <code>auth_handlers.go</code> serta aktivasi paksa <code>PROVIO_AUTH_REQUIRE_ENCRYPTION=true</code>.</li>
         </ul>
       </section>
 
@@ -675,7 +675,7 @@
         </div>
         <ul>
           <li><strong>Verifikasi HMAC-SHA256 Konstan pada Webhook Shopee</strong>: <code>providers/shopee/signer.go#L55-L70</code> memverifikasi header <code>Authorization</code> menggunakan <code>hmac.Equal</code> atas <code>callbackURL + "|" + rawBody</code>, diikuti deduplikasi idempoten pada tabel <code>inbox_events</code> sebelum menulis ke <code>outbox_events</code>.</li>
-          <li><strong>Tanda Tangan Partner Gateway Loopa</strong>: Komunikasi antar-layanan ke <code>sentrix-providers (:8078)</code> menggunakan tanda tangan HMAC-SHA256 dan batas ukuran respons <code>maxPartnerResponseBytes = 12 MiB</code>.</li>
+          <li><strong>Tanda Tangan Partner Gateway Loopa</strong>: Komunikasi antar-layanan ke <code>PROVIO-providers (:8078)</code> menggunakan tanda tangan HMAC-SHA256 dan batas ukuran respons <code>maxPartnerResponseBytes = 12 MiB</code>.</li>
           <li><strong>Rekomendasi</strong>: Tambahkan validasi umur <code>timestamp</code> payload webhook Shopee (tolak bila selisih waktu &gt; 300 detik) dan tambahkan workflow CI untuk <code>go mod verify</code>, <code>npm ci --ignore-scripts</code>, serta pembuatan SBOM CycloneDX.</li>
         </ul>
       </section>
@@ -709,7 +709,7 @@
         <div class="callout">
           <strong>Telah Diremediasi (SEC-01 · Fixed):</strong><br />
           Pada <code>services/api/internal/application/channelintegration/loopa_service.go</code>, <code>http/loopa_handlers.go</code>, dan <code>integrations-view.tsx</code>,
-          nilai <code>provider_base_url</code> kini <strong>dikunci eksklusif dari variabel environment server (<code>LOOPA_SENTRIX_PROVIDER_URL</code>)</strong> dan mengabaikan input URL dari pengguna maupun database tenant.
+          nilai <code>provider_base_url</code> kini <strong>dikunci eksklusif dari variabel environment server (<code>LOOPA_PROVIO_PROVIDER_URL</code>)</strong> dan mengabaikan input URL dari pengguna maupun database tenant.
         </div>
         <ul>
           <li><strong>Status Saat Ini</strong>: Seluruh endpoint outbound ke Shopee, Loopa, TikTok Shop, dan Tokopedia menggunakan base URL resmi yang dikontrol ketat melalui variabel environment server.</li>
@@ -779,7 +779,7 @@
               <th style="width:14%">Kode Kontrol</th>
               <th style="width:24%">Nama Kontrol</th>
               <th style="width:14%">Status</th>
-              <th>Implementasi pada SENTRIX &amp; Tindakan Lanjutan</th>
+              <th>Implementasi pada PROVIO &amp; Tindakan Lanjutan</th>
             </tr>
           </thead>
           <tbody>
@@ -829,7 +829,7 @@
               <td><code>A.5.34</code></td>
               <td>Privacy &amp; Protection of PII (UU No. 27/2022 PDP)</td>
               <td><span class="badge b-ok">Memenuhi</span></td>
-              <td>Telah diimplementasikan pada <code>postgres/pii_retention.go</code> &amp; migrasi <code>0041_orders_pii_retention.up.sql</code>: pesanan final berusia &gt;90 hari (<code>SENTRIX_PII_RETENTION_DAYS=90</code>) otomatis menyamarkan <code>buyer_username</code> menjadi pseudonim deterministik per-tenant (<code>usr-&lt;12hex&gt;</code>) dan membersihkan seluruh field alamat/telepon/email dari <code>orders.raw_payload</code>, ditambah live masking pada respons API <code>GET /api/v1/orders</code>.</td>
+              <td>Telah diimplementasikan pada <code>postgres/pii_retention.go</code> &amp; migrasi <code>0041_orders_pii_retention.up.sql</code>: pesanan final berusia &gt;90 hari (<code>PROVIO_PII_RETENTION_DAYS=90</code>) otomatis menyamarkan <code>buyer_username</code> menjadi pseudonim deterministik per-tenant (<code>usr-&lt;12hex&gt;</code>) dan membersihkan seluruh field alamat/telepon/email dari <code>orders.raw_payload</code>, ditambah live masking pada respons API <code>GET /api/v1/orders</code>.</td>
             </tr>
           </tbody>
         </table>
@@ -868,7 +868,7 @@
         <div class="sec-head">
           <div>
             <h3><span class="sec-num">A.8</span> ISO 27001:2022 Annex A.8 — Technological Controls</h3>
-            <p class="sec-sub">Pemetaan mendalam 34 kontrol teknologi ISO 27001:2022 terhadap implementasi kode sumber SENTRIX.</p>
+            <p class="sec-sub">Pemetaan mendalam 34 kontrol teknologi ISO 27001:2022 terhadap implementasi kode sumber PROVIO.</p>
           </div>
           <span class="score-pill">89% Compliant</span>
         </div>
@@ -910,7 +910,7 @@
               <td><code>A.8.9</code></td>
               <td>Configuration Management</td>
               <td><span class="badge b-ok">Memenuhi</span></td>
-              <td><code>.env.example</code> terdokumentasi, <code>.env</code> diabaikan oleh <code>.gitignore</code>, dan fatal startup guard (<code>runtimeguard</code>) aktif pada <code>cmd/api</code> &amp; <code>cmd/worker</code> untuk menolak <code>SENTRIX_COOKIE_SECURE=false</code>, <code>SENTRIX_AUTH_REQUIRE_ENCRYPTION=false</code>, maupun PostgreSQL non-TLS saat berjalan di mode produksi.</td>
+              <td><code>.env.example</code> terdokumentasi, <code>.env</code> diabaikan oleh <code>.gitignore</code>, dan fatal startup guard (<code>runtimeguard</code>) aktif pada <code>cmd/api</code> &amp; <code>cmd/worker</code> untuk menolak <code>PROVIO_COOKIE_SECURE=false</code>, <code>PROVIO_AUTH_REQUIRE_ENCRYPTION=false</code>, maupun PostgreSQL non-TLS saat berjalan di mode produksi.</td>
             </tr>
             <tr>
               <td><code>A.8.11 / A.8.12</code></td>
@@ -952,7 +952,7 @@
               <td><code>A.8.31 / A.8.32</code></td>
               <td>Separation of Environments &amp; Change Management</td>
               <td><span class="badge b-ok">Memenuhi</span></td>
-              <td>Dukungan eksplisit lingkungan `STAGING` vs `PRODUCTION` pada kredensial Shopee (`DualAppConfig`), sandbox tenant terpisah (`Sentrix Local Sandbox`), dan migrasi SQL berurutan bernomor `0001..0040`.</td>
+              <td>Dukungan eksplisit lingkungan `STAGING` vs `PRODUCTION` pada kredensial Shopee (`DualAppConfig`), sandbox tenant terpisah (`PROVIO Local Sandbox`), dan migrasi SQL berurutan bernomor `0001..0040`.</td>
             </tr>
           </tbody>
         </table>
@@ -984,14 +984,14 @@
               <td><span class="badge b-ok">Remediated</span></td>
               <td>OWASP A10<br />ISO A.8.20, A.5.23</td>
               <td><strong>SSRF Guard pada URL Konfigurasi Loopa &amp; HTTP Client</strong><br /><code>channelintegration/loopa_service.go</code><br /><code>netguard/ssrf.go</code></td>
-              <td><strong>Selesai</strong>: <code>SaveLoopaConfig</code> dan seluruh HTTP client outbound (<code>netguard</code>) memblokir CIDR IMDS cloud/link-local/CGNAT/RFC1918/multicast (<code>Dialer.Control</code> anti-DNS-rebinding) serta menerapkan host allowlist (<code>LOOPA_ALLOWED_HOSTS</code>) dan kuncian <code>LOOPA_SENTRIX_PROVIDER_URL</code>.</td>
+              <td><strong>Selesai</strong>: <code>SaveLoopaConfig</code> dan seluruh HTTP client outbound (<code>netguard</code>) memblokir CIDR IMDS cloud/link-local/CGNAT/RFC1918/multicast (<code>Dialer.Control</code> anti-DNS-rebinding) serta menerapkan host allowlist (<code>LOOPA_ALLOWED_HOSTS</code>) dan kuncian <code>LOOPA_PROVIO_PROVIDER_URL</code>.</td>
             </tr>
             <tr>
               <td><code>SEC-02</code></td>
               <td><span class="badge b-ok">Remediated</span></td>
               <td>OWASP A07<br />ISO A.8.5, A.8.16</td>
               <td><strong>Trusted Proxy IP, Per-Email Login Throttle &amp; Wajib Enkripsi</strong><br /><code>http/middleware.go</code><br /><code>http/auth_handlers.go</code><br /><code>auth_payload_encryption.go</code></td>
-              <td><strong>Selesai</strong>: Ekstraksi IP klien <code>SENTRIX_TRUSTED_PROXIES</code> (right-to-left anti-spoof), pembatasan laju login berlapis per <code>(IP + emailHash)</code> dan per <code>emailHash</code>, serta pemaksaan aktif <code>SENTRIX_AUTH_REQUIRE_ENCRYPTION=true</code> secara default.</td>
+              <td><strong>Selesai</strong>: Ekstraksi IP klien <code>PROVIO_TRUSTED_PROXIES</code> (right-to-left anti-spoof), pembatasan laju login berlapis per <code>(IP + emailHash)</code> dan per <code>emailHash</code>, serta pemaksaan aktif <code>PROVIO_AUTH_REQUIRE_ENCRYPTION=true</code> secara default.</td>
             </tr>
             <tr>
               <td><code>SEC-03</code></td>
@@ -1019,7 +1019,7 @@
               <td><span class="badge b-ok">Remediated</span></td>
               <td>OWASP A02, A05<br />ISO A.8.24, A.8.9</td>
               <td><strong>Guard Startup Produksi untuk TLS DB &amp; Secure Cookie</strong><br /><code>runtimeguard/prodguard.go</code><br /><code>cmd/api/main.go</code>, <code>cmd/worker/main.go</code></td>
-              <td><strong>Selesai</strong>: Fatal guard startup pada mode produksi menolak boot apabila <code>SENTRIX_COOKIE_SECURE=false</code>, <code>SENTRIX_AUTH_REQUIRE_ENCRYPTION=false</code>, atau <code>SENTRIX_DATABASE_URL</code> tidak memakai TLS (<code>sslmode=require</code> / <code>verify-ca</code> / <code>verify-full</code>).</td>
+              <td><strong>Selesai</strong>: Fatal guard startup pada mode produksi menolak boot apabila <code>PROVIO_COOKIE_SECURE=false</code>, <code>PROVIO_AUTH_REQUIRE_ENCRYPTION=false</code>, atau <code>PROVIO_DATABASE_URL</code> tidak memakai TLS (<code>sslmode=require</code> / <code>verify-ca</code> / <code>verify-full</code>).</td>
             </tr>
             <tr>
               <td><code>SEC-07</code></td>
@@ -1062,7 +1062,7 @@
             <h4>Hardening Kritis Pra-Rilis</h4>
             <ul>
               <li><strong>Selesai</strong>: SSRF IP/CIDR blocklist &amp; host allowlist pada <code>SaveLoopaConfig</code> dan HTTP client outbound (<code>SEC-01</code>).</li>
-              <li><strong>Selesai</strong>: Ekstraksi IP klien trusted proxy + per-email login throttling serta aktivasi paksa <code>SENTRIX_AUTH_REQUIRE_ENCRYPTION=true</code> (<code>SEC-02</code>).</li>
+              <li><strong>Selesai</strong>: Ekstraksi IP klien trusted proxy + per-email login throttling serta aktivasi paksa <code>PROVIO_AUTH_REQUIRE_ENCRYPTION=true</code> (<code>SEC-02</code>).</li>
               <li><strong>Selesai</strong>: Fatal guard konfigurasi produksi (wajib <code>cookie_secure=true</code> &amp; PostgreSQL TLS) (<code>SEC-06</code>).</li>
             </ul>
           </div>
@@ -1088,7 +1088,7 @@
       </section>
 
       <footer>
-        Laporan Audit Keamanan OWASP Top 10 &amp; ISO/IEC 27001:2022 · SENTRIX Omnichannel ERP &amp; PROViO Suite · Dihasilkan pada 7 Desember 2026
+        Laporan Audit Keamanan OWASP Top 10 &amp; ISO/IEC 27001:2022 · PROVIO Omnichannel ERP &amp; PROViO Suite · Dihasilkan pada 7 Desember 2026
       </footer>
     </main>
   </div>

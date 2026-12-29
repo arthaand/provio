@@ -11,7 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"sentrix/api/internal/infrastructure/providers/midtrans"
+	"PROVIO/api/internal/infrastructure/providers/midtrans"
 )
 
 // ErrGatewayDisabled is returned when Midtrans keys are not configured.
@@ -265,21 +265,23 @@ func (m *Module) applyGatewayStatus(ctx context.Context, st midtrans.Status) (st
 	outcome := midtrans.Outcome(st)
 	var final string
 	var activated bool
+	var subRefunded bool
 	var merchantName, planCode string
 	var credited int64
+	var clawedBack int64
 	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
 		var (
-			id, cur, merchantID, planID string
-			amount                      int64
-			period                      *string
-			months                      *int
-			appliedAt                   *time.Time
-			tokens                      *int64
+			id, cur, merchantID, planID, description string
+			amount                                   int64
+			period                                   *string
+			months                                   *int
+			appliedAt                                *time.Time
+			tokens                                   *int64
 		)
 		err := tx.QueryRow(ctx, `
-			SELECT id::text, status, COALESCE(merchant_id::text, ''), COALESCE(plan_id::text, ''), amount, billing_period, months, applied_at, tokens
+			SELECT id::text, status, COALESCE(merchant_id::text, ''), COALESCE(plan_id::text, ''), COALESCE(description, ''), amount, billing_period, months, applied_at, tokens
 			FROM subscribe.transactions WHERE invoice_no = $1 AND payment_provider = 'MIDTRANS' FOR UPDATE`, st.OrderID).
-			Scan(&id, &cur, &merchantID, &planID, &amount, &period, &months, &appliedAt, &tokens)
+			Scan(&id, &cur, &merchantID, &planID, &description, &amount, &period, &months, &appliedAt, &tokens)
 		if err != nil {
 			return err
 		}
@@ -305,6 +307,40 @@ func (m *Module) applyGatewayStatus(ctx context.Context, st midtrans.Status) (st
 			return err
 		}
 		final = next
+		if cur == "PAID" && next == "REFUNDED" {
+			if err := cancelAffiliateCommissionOnRefund(ctx, tx, st.OrderID); err != nil {
+				return err
+			}
+			if merchantID != "" {
+				_ = tx.QueryRow(ctx, `SELECT name FROM merchants WHERE id = $1`, merchantID).Scan(&merchantName)
+			}
+			if appliedAt != nil && tokens != nil && *tokens > 0 && merchantID != "" {
+				cb, err := clawbackRefundedTokens(ctx, tx, merchantID, *tokens, st.OrderID, "Clawback refund/chargeback Midtrans ("+st.TransactionStatus+")", "midtrans")
+				if err != nil {
+					return err
+				}
+				clawedBack = cb
+			}
+			if appliedAt != nil && planID != "" && merchantID != "" {
+				tag, err := tx.Exec(ctx, `
+					UPDATE subscribe.subscriptions
+					SET status = 'CANCELLED', updated_at = now()
+					WHERE merchant_id = $1 AND plan_id = $2 AND status IN ('ACTIVE', 'TRIAL')`, merchantID, planID)
+				if err != nil {
+					return err
+				}
+				if tag.RowsAffected() > 0 {
+					_ = tx.QueryRow(ctx, `SELECT code FROM subscribe.plans WHERE id = $1`, planID).Scan(&planCode)
+					subRefunded = true
+				}
+			}
+			return nil
+		}
+		if next == "PAID" && merchantID != "" && amount > 0 {
+			if err := recordAffiliateCommission(ctx, tx, merchantID, st.OrderID, commissionSubtotal(amount, description)); err != nil {
+				return err
+			}
+		}
 		// Token top-up: credit the wallet once.
 		if next == "PAID" && appliedAt == nil && tokens != nil && *tokens > 0 && merchantID != "" {
 			if _, err := changeTokens(ctx, tx, merchantID, *tokens, "TOPUP", st.OrderID, "Top up via Midtrans ("+st.PaymentType+")", "midtrans"); err != nil {
@@ -354,6 +390,13 @@ func (m *Module) applyGatewayStatus(ctx context.Context, st midtrans.Status) (st
 	if activated {
 		InvalidatePlanCache()
 		m.Audit(ctx, Admin{Email: "midtrans"}, "subscription.paid", merchantName, planCode+" "+st.OrderID)
+	}
+	if clawedBack > 0 {
+		m.Audit(ctx, Admin{Email: "midtrans"}, "tokens.refund", merchantName, fmt.Sprintf("-%d pesanan %s", clawedBack, st.OrderID))
+	}
+	if subRefunded {
+		InvalidatePlanCache()
+		m.Audit(ctx, Admin{Email: "midtrans"}, "subscription.refunded", merchantName, planCode+" "+st.OrderID)
 	}
 	return final, nil
 }

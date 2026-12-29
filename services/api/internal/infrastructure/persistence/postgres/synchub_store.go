@@ -12,8 +12,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"sentrix/api/internal/application/synchub"
-	"sentrix/api/internal/commerce"
+	"PROVIO/api/internal/application/synchub"
+	"PROVIO/api/internal/commerce"
 )
 
 type SyncHubStore struct {
@@ -97,7 +97,7 @@ func syncChannelCatalogTables(ctx context.Context, tx pgx.Tx, sellerID, channelA
 		        END
 		    ),
 		    COALESCE(cis.channel_reported_qty, 0),
-		    cis.sentrix_pushed_qty,
+		    cis.PROVIO_pushed_qty,
 		    pv.weight_grams,
 		    pv.image_url,
 		    pv.status
@@ -521,7 +521,7 @@ func (s *SyncHubStore) BuildProductSyncPreview(ctx context.Context, in synchub.S
 	}
 
 	var destListings map[string]destChannelProductInfo
-	if strings.TrimSpace(in.DestAccountID) != "" && route.DestinationChannel != "SENTRIX" {
+	if strings.TrimSpace(in.DestAccountID) != "" && route.DestinationChannel != "PROVIO" {
 		ids := make([]string, 0, len(candidates))
 		for _, c := range candidates {
 			ids = append(ids, c.ProductID)
@@ -599,7 +599,7 @@ func (s *SyncHubStore) EnqueueProductSyncJob(ctx context.Context, in synchub.Sta
 		return len(in.SelectedFields) == 0 || slices.Contains(in.SelectedFields, f)
 	}
 	var destListings map[string]destChannelProductInfo
-	if strings.TrimSpace(in.DestAccountID) != "" && route.DestinationChannel != "SENTRIX" {
+	if strings.TrimSpace(in.DestAccountID) != "" && route.DestinationChannel != "PROVIO" {
 		ids := make([]string, 0, len(candidates))
 		for _, c := range candidates {
 			ids = append(ids, c.ProductID)
@@ -642,7 +642,7 @@ func (s *SyncHubStore) EnqueueProductSyncJob(ctx context.Context, in synchub.Sta
 		}
 
 		provCode := route.DestinationChannel
-		if provCode == "SENTRIX" {
+		if provCode == "PROVIO" {
 			provCode = route.SourceChannel
 		}
 
@@ -816,7 +816,7 @@ func (s *SyncHubStore) ListInventorySyncRows(
 			SELECT cpm.variant_id::text, sc.code, COALESCE(ca.seller_store_id::text, ''),
 			       COALESCE(cis.channel_reported_qty, 0),
 			       COALESCE(cis.shopee_warehouse_qty, 0),
-			       COALESCE(cis.sentrix_pushed_qty, cis.channel_reported_qty, 0),
+			       COALESCE(cis.PROVIO_pushed_qty, cis.channel_reported_qty, 0),
 			       cis.captured_at
 			FROM channel_product_mappings cpm
 			JOIN channel_accounts ca ON ca.id = cpm.channel_account_id AND ca.merchant_id = cpm.merchant_id
@@ -928,13 +928,13 @@ func planProductSync(route synchub.RouteSpec, c synchub.SyncableProductRow, hasF
 
 func planProductSyncForDest(route synchub.RouteSpec, c synchub.SyncableProductRow, hasField func(string) bool, vsku *variantSKUDiff, destOverride *destChannelProductInfo) productSyncPlan {
 	srcSKU := c.MasterSKU
-	if route.SourceChannel != "SENTRIX" {
+	if route.SourceChannel != "PROVIO" {
 		if sSKU := c.ChannelSKUs[route.SourceChannel]; sSKU != "" {
 			srcSKU = sSKU
 		}
 	}
 	destSKU := c.MasterSKU
-	if route.DestinationChannel != "SENTRIX" {
+	if route.DestinationChannel != "PROVIO" {
 		if destOverride != nil {
 			if destOverride.Exists && destOverride.SKU != "" {
 				destSKU = destOverride.SKU
@@ -948,8 +948,8 @@ func planProductSyncForDest(route synchub.RouteSpec, c synchub.SyncableProductRo
 	action := "UPDATE_FIELDS"
 	hasConflict := false
 
-	destExists := route.DestinationChannel == "SENTRIX" || slices.Contains(c.MappedChannels, route.DestinationChannel)
-	if destOverride != nil && route.DestinationChannel != "SENTRIX" {
+	destExists := route.DestinationChannel == "PROVIO" || slices.Contains(c.MappedChannels, route.DestinationChannel)
+	if destOverride != nil && route.DestinationChannel != "PROVIO" {
 		destExists = destOverride.Exists
 	}
 	if !destExists {
@@ -959,7 +959,7 @@ func planProductSyncForDest(route synchub.RouteSpec, c synchub.SyncableProductRo
 	}
 
 	destTitle := c.Name
-	if route.DestinationChannel != "SENTRIX" {
+	if route.DestinationChannel != "PROVIO" {
 		if destOverride != nil {
 			if destOverride.Exists && destOverride.Title != "" {
 				destTitle = destOverride.Title
@@ -973,7 +973,7 @@ func planProductSyncForDest(route synchub.RouteSpec, c synchub.SyncableProductRo
 		}
 	}
 	srcTitle := c.Name
-	if route.SourceChannel != "SENTRIX" {
+	if route.SourceChannel != "PROVIO" {
 		if t := c.ChannelTitles[route.SourceChannel]; t != "" {
 			srcTitle = t
 		}
@@ -1009,7 +1009,7 @@ func planProductSyncForDest(route synchub.RouteSpec, c synchub.SyncableProductRo
 			diffs = append(diffs, synchub.FieldDiff{
 				Field:       "variant_sku",
 				BeforeValue: before,
-				AfterValue:  fmt.Sprintf("%d SKU variasi = SKU SENTRIX", vsku.Total),
+				AfterValue:  fmt.Sprintf("%d SKU variasi = SKU PROVIO", vsku.Total),
 				Changed:     vsku.Differing > 0,
 			})
 		}
@@ -1035,11 +1035,11 @@ func planProductSyncForDest(route synchub.RouteSpec, c synchub.SyncableProductRo
 
 	if hasField("selling_price") {
 		srcPrice := c.SellingPrice
-		if route.SourceChannel != "SENTRIX" && c.ChannelPrices[route.SourceChannel] > 0 {
+		if route.SourceChannel != "PROVIO" && c.ChannelPrices[route.SourceChannel] > 0 {
 			srcPrice = c.ChannelPrices[route.SourceChannel]
 		}
 		destPrice := c.SellingPrice
-		if route.DestinationChannel != "SENTRIX" {
+		if route.DestinationChannel != "PROVIO" {
 			if destOverride != nil {
 				destPrice = destOverride.Price
 			} else {
@@ -1091,7 +1091,7 @@ type variantSKUPlanRow struct {
 	Changed     bool   `json:"changed"`
 }
 
-// variantSKUDiff compares a product's variation SKUs in SENTRIX with the SKUs last
+// variantSKUDiff compares a product's variation SKUs in PROVIO with the SKUs last
 // read from the destination channel (channel_product_mappings.external_sku).
 type variantSKUDiff struct {
 	Total     int

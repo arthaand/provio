@@ -69,7 +69,7 @@ case $cmd in
     say "✓ /etc/provio/$DEPLOY_ENV.env diperbarui" ;;
   db)
     dump=""; for a in "$@"; do [[ -f $a ]] && dump=$a; done
-    pw=$(sed -n -E "s#^SENTRIX_DATABASE_URL=postgres://[^:]+:([^@]+)@.*#\1#p" "$ROOT/deployments/$DEPLOY_ENV/.env")
+    pw=$(sed -n -E "s#^PROVIO_DATABASE_URL=postgres://[^:]+:([^@]+)@.*#\1#p" "$ROOT/deployments/$DEPLOY_ENV/.env")
     [[ -n $pw ]] || die "password DB tidak ditemukan di deployments/$DEPLOY_ENV/.env"
     say "Role $DB_USER & database $DB_NAME"
     ssh_run "sudo -u postgres psql -v ON_ERROR_STOP=1 -q" <<SQL

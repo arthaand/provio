@@ -11,13 +11,13 @@ import (
 	"strconv"
 	"strings"
 
-	"sentrix/api/internal/application/channelintegration"
-	appidentity "sentrix/api/internal/application/identity"
-	dom "sentrix/api/internal/domain/identity"
+	"PROVIO/api/internal/application/channelintegration"
+	appidentity "PROVIO/api/internal/application/identity"
+	dom "PROVIO/api/internal/domain/identity"
 )
 
 const (
-	shopeeOAuthStateCookie = "sentrix_shopee_oauth_state"
+	shopeeOAuthStateCookie = "PROVIO_shopee_oauth_state"
 	shopeeOAuthCookiePath  = "/api/v1/integrations/shopee"
 	maxWebhookBodyBytes    = 1 << 20
 )
@@ -611,7 +611,7 @@ func (h *shopeeHandlers) renderCallbackRedirect(w http.ResponseWriter, r *http.R
 	destURL := cleanPath
 	if !h.secureCookie && !strings.HasPrefix(r.Host, "localhost") && !strings.HasPrefix(r.Host, "127.0.0.1") {
 		if _, err := r.Cookie(SessionCookieName); err != nil {
-			localOrigin := strings.TrimRight(os.Getenv("SENTRIX_LOCAL_WEB_ORIGIN"), "/")
+			localOrigin := strings.TrimRight(os.Getenv("PROVIO_LOCAL_WEB_ORIGIN"), "/")
 			if localOrigin == "" {
 				localOrigin = "http://localhost:5000"
 			}
@@ -639,13 +639,13 @@ func (h *shopeeHandlers) writeIntegrationError(w http.ResponseWriter, err error)
 			"SHOPEE_PARTNER_ID dan SHOPEE_PARTNER_KEY belum dikonfigurasi pada environment server")
 	case errors.Is(err, channelintegration.ErrLoopaNotConfigured):
 		writeError(w, http.StatusServiceUnavailable, "loopa_not_configured",
-			"Kredensial Partner Loopa (sentrix-providers) belum dikonfigurasi. Simpan Partner ID & Partner Key Loopa terlebih dahulu.")
+			"Kredensial Partner Loopa (PROVIO-providers) belum dikonfigurasi. Simpan Partner ID & Partner Key Loopa terlebih dahulu.")
 	case errors.Is(err, channelintegration.ErrLoopaStoreTaken):
 		writeError(w, http.StatusConflict, "loopa_store_already_connected",
 			"Toko Loopa ini sudah terhubung ke Store atau Seller lain (aturan 1 Channel Account = 1 Loopa Store ID)")
 	case errors.Is(err, channelintegration.ErrCredentialStoreDisabled):
 		writeError(w, http.StatusServiceUnavailable, "credential_vault_disabled",
-			"SENTRIX_CREDENTIAL_KEYS belum dikonfigurasi untuk enkripsi token")
+			"PROVIO_CREDENTIAL_KEYS belum dikonfigurasi untuk enkripsi token")
 	case errors.Is(err, channelintegration.ErrInvalidInput):
 		writeError(w, http.StatusBadRequest, "invalid_input", err.Error())
 	case errors.Is(err, channelintegration.ErrStoreNotFound):

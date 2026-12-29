@@ -31,7 +31,7 @@ func New(pool *pgxpool.Pool) *Module {
 
 func EnsureSchema(ctx context.Context, pool *pgxpool.Pool) error {
 	if _, err := pool.Exec(ctx, demandSchemaSQL); err != nil {
-		return fmt.Errorf("apply Sentrix Demand Engine schema (0050): %w", err)
+		return fmt.Errorf("apply PROVIO Demand Engine schema (0050): %w", err)
 	}
 	return nil
 }

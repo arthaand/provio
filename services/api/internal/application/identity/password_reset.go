@@ -13,15 +13,15 @@ import (
 	"time"
 	"unicode"
 
-	dom "sentrix/api/internal/domain/identity"
-	"sentrix/api/internal/domain/shared"
-	"sentrix/api/internal/ports/repositories"
+	dom "PROVIO/api/internal/domain/identity"
+	"PROVIO/api/internal/domain/shared"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 const (
 	PasswordResetTTL            = 15 * time.Minute
 	PasswordResetResendCooldown = 60 * time.Second
-	passwordResetTokenDomain    = "sentrix-password-reset-v1|"
+	passwordResetTokenDomain    = "PROVIO-password-reset-v1|"
 )
 
 var (

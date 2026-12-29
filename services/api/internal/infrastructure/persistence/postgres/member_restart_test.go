@@ -9,7 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	appidentity "sentrix/api/internal/application/identity"
+	appidentity "PROVIO/api/internal/application/identity"
 )
 
 type inviteLink struct{ token string }

@@ -1,7 +1,7 @@
--- Migration 0046: Member Email Invitations & Module-Scoped RBAC (Sentrix / Procure / Insight)
+-- Migration 0046: Member Email Invitations & Module-Scoped RBAC (PROVIO / Procure / Insight)
 
 ALTER TABLE merchant_users
-    ADD COLUMN IF NOT EXISTS allowed_modules text[] NOT NULL DEFAULT ARRAY['SENTRIX', 'PROCURE', 'INSIGHT']::text[];
+    ADD COLUMN IF NOT EXISTS allowed_modules text[] NOT NULL DEFAULT ARRAY['PROVIO', 'PROCURE', 'INSIGHT']::text[];
 
 -- Ensure non-OWNER roles never hold merchant:manage so invited users never see RBAC & Approval Settings
 DELETE FROM merchant_permissions mp

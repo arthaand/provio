@@ -3,7 +3,7 @@ package repositories
 import (
 	"context"
 
-	"sentrix/api/internal/domain/synchronization"
+	"PROVIO/api/internal/domain/synchronization"
 )
 
 // InboxRepository deduplicates events per consumer (at-least-once delivery).

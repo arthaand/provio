@@ -239,7 +239,7 @@ func (h *spreadsheetHandlers) exportXLSX(w http.ResponseWriter, r *http.Request)
 
 	sheet := strings.TrimSpace(req.SheetName)
 	if sheet == "" {
-		sheet = "SENTRIX"
+		sheet = "PROVIO"
 	}
 	if len(sheet) > 31 {
 		sheet = sheet[:31]
@@ -274,7 +274,7 @@ func (h *spreadsheetHandlers) exportXLSX(w http.ResponseWriter, r *http.Request)
 	}
 	fname := strings.TrimSpace(req.Filename)
 	if fname == "" {
-		fname = "sentrix-export.xlsx"
+		fname = "PROVIO-export.xlsx"
 	} else if !strings.HasSuffix(strings.ToLower(fname), ".xlsx") {
 		fname += ".xlsx"
 	}

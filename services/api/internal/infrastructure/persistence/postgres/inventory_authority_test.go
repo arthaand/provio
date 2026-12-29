@@ -13,9 +13,9 @@ import (
 // difference becomes one INVENTORY_MISMATCH conflict and never changes the
 // balance.
 func TestInventoryAuthority(t *testing.T) {
-	dsn := os.Getenv("SENTRIX_TEST_DATABASE_URL")
+	dsn := os.Getenv("PROVIO_TEST_DATABASE_URL")
 	if dsn == "" {
-		t.Skip("SENTRIX_TEST_DATABASE_URL not set; skipping PostgreSQL integration test")
+		t.Skip("PROVIO_TEST_DATABASE_URL not set; skipping PostgreSQL integration test")
 	}
 	ctx := context.Background()
 	pool, err := pgxpool.New(ctx, dsn)
@@ -49,7 +49,7 @@ func TestInventoryAuthority(t *testing.T) {
 		}
 		defer func() { _ = tx.Rollback(context.Background()) }()
 		for _, s := range []string{
-			`SET LOCAL sentrix.allow_ledger_purge = 'on'`,
+			`SET LOCAL PROVIO.allow_ledger_purge = 'on'`,
 			`DELETE FROM sync_conflicts WHERE merchant_id = '` + merchant + `'`,
 			`DELETE FROM inventory_ledger WHERE merchant_id = '` + merchant + `'`,
 			`DELETE FROM inventory_balances WHERE merchant_id = '` + merchant + `'`,
@@ -102,13 +102,13 @@ func TestInventoryAuthority(t *testing.T) {
 		return
 	}
 
-	// SENTRIX available = 10 - 3 = 7. The channel says 50: one open conflict.
+	// PROVIO available = 10 - 3 = 7. The channel says 50: one open conflict.
 	observe(50)
 	observe(45) // still different: same conflict, latest figure
 	if open, _, src := conflicts(); open != 1 || src != "45" {
 		t.Fatalf("want 1 open conflict with source 45, got %d (%s)", open, src)
 	}
-	// The channel matches SENTRIX again: closed automatically.
+	// The channel matches PROVIO again: closed automatically.
 	observe(7)
 	if open, resolved, _ := conflicts(); open != 0 || resolved != 1 {
 		t.Fatalf("want conflict auto-resolved, got open %d resolved %d", open, resolved)

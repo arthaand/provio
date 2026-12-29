@@ -6,7 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"sentrix/api/internal/domain/synchronization"
+	"PROVIO/api/internal/domain/synchronization"
 )
 
 // InboxStore implements repositories.InboxRepository on inbox_events.

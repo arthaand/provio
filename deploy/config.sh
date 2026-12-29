@@ -1,10 +1,10 @@
-# Deploy settings for PROViO / SENTRIX (mirrors loopa/deploy). Read by deploy.sh & server-setup.sh.
+# Deploy settings for PROViO / PROVIO (mirrors loopa/deploy). Read by deploy.sh & server-setup.sh.
 # Local overrides: deploy/config.local.sh
 
 SERVER="root@168.231.118.73"
 SSH_PORT=22
-BACKEND_ROOT="/opt/backend/provio-sentrix"   # <root>/<service>/{releases,shared,current}
-FRONTEND_ROOT="/opt/frontend/provio-sentrix"
+BACKEND_ROOT="/opt/backend/provio-PROVIO"   # <root>/<service>/{releases,shared,current}
+FRONTEND_ROOT="/opt/frontend/provio-PROVIO"
 SERVICE_USER="provio"
 KEEP_RELEASES=5
 HEALTH_TIMEOUT=90

@@ -247,7 +247,7 @@ LEFT JOIN commerce.marketplace_fee_details mfd ON mfd.order_id = o.id AND mfd.me
 LEFT JOIN commerce.offline_transactions ot ON ot.order_id = o.id AND ot.merchant_id = o.merchant_id;
 
 ALTER TABLE identity.merchant_users
-    ALTER COLUMN allowed_modules SET DEFAULT ARRAY['SENTRIX', 'COMMERCE', 'PROCURE', 'INSIGHT', 'GROWTH', 'FINANCE']::text[];
+    ALTER COLUMN allowed_modules SET DEFAULT ARRAY['PROVIO', 'COMMERCE', 'PROCURE', 'INSIGHT', 'GROWTH', 'FINANCE']::text[];
 
 UPDATE identity.merchant_users mu
 SET allowed_modules = array_append(mu.allowed_modules, 'COMMERCE')
@@ -256,6 +256,6 @@ WHERE mr.id = mu.role_id
   AND mr.merchant_id = mu.merchant_id
   AND NOT ('COMMERCE' = ANY(COALESCE(mu.allowed_modules, '{}')))
   AND (
-      'SENTRIX' = ANY(COALESCE(mu.allowed_modules, '{}'))
+      'PROVIO' = ANY(COALESCE(mu.allowed_modules, '{}'))
       OR UPPER(COALESCE(mr.code, '')) IN ('OWNER', 'BUSINESS_OWNER', 'SUPER_ADMIN', 'OPERATIONS_ADMIN', 'CHANNEL_MANAGER', 'WAREHOUSE_MANAGER')
   );

@@ -1,4 +1,4 @@
-// Enterprise Domain Types & Currency Formatters for SENTRIX
+// Enterprise Domain Types & Currency Formatters for PROVIO
 // Zero Dummy Data Policy: All operational collections initialize empty ([])
 // and reflect only real PostgreSQL API records or user-created transactions.
 

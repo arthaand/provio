@@ -64,7 +64,7 @@ deploy_backend() {
   ((DRY)) && { info "akan diunggah: $path → $SERVER:$base/releases/$RELEASE, go build $pkg di server"; return 0; }
   remote prepare "$BACKEND_ROOT" "$name" "$RELEASE"
   upload_tar "$ROOT" "$base/releases/$RELEASE/src" "$path" --exclude bin --exclude tmp --exclude .env --exclude '.env.*' \
-    --exclude '*.log' --exclude '*_test.go' --exclude "$path/api" --exclude "$path/worker" --exclude "$path/sentrixctl"
+    --exclude '*.log' --exclude '*_test.go' --exclude "$path/api" --exclude "$path/worker" --exclude "$path/PROVIOctl"
   ssh_run "echo 'src/$path' > '$base/releases/$RELEASE/.srcdir' && echo '$REVISION' > '$base/releases/$RELEASE/REVISION'"
   remote activate backend "$BACKEND_ROOT" "$name" "$RELEASE" "$SERVICE_USER" "$KEEP_RELEASES" "$HEALTH_TIMEOUT" "$port" "$pkg" \
     || FAILED+=("$name")

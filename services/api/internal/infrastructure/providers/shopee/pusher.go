@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"sentrix/api/internal/domain/synchronization"
-	"sentrix/api/internal/ports/providers"
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/domain/synchronization"
+	"PROVIO/api/internal/ports/providers"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 // Pusher implements providers.StockPusher with v2.product.update_stock.

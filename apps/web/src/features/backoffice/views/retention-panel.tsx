@@ -111,7 +111,7 @@ export function RetentionPanel() {
       description={
         q.data?.delete_enabled
           ? "Job harian MENGHAPUS riwayat yang melewati masa simpan paket. Merchant tanpa paket tidak disentuh."
-          : "Job harian hanya MENGHITUNG (dry-run). Penghapusan aktif setelah env SENTRIX_RETENTION_DELETE=true. Merchant tanpa paket tidak disentuh."
+          : "Job harian hanya MENGHITUNG (dry-run). Penghapusan aktif setelah env PROVIO_RETENTION_DELETE=true. Merchant tanpa paket tidak disentuh."
       }
       actions={
         <Button size="sm" variant="outline" onClick={preview} loading={running}>

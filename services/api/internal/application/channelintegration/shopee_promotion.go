@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"sentrix/api/internal/infrastructure/providers/shopee"
+	"PROVIO/api/internal/infrastructure/providers/shopee"
 )
 
 // Seller promotions of one connected Shopee shop.

@@ -1,6 +1,6 @@
 -- Login dengan penyedia identitas eksternal (Google OIDC).
 
--- Identitas eksternal yang ditautkan ke user SENTRIX. Ditautkan pertama kali
+-- Identitas eksternal yang ditautkan ke user PROVIO. Ditautkan pertama kali
 -- lewat email terverifikasi yang cocok dengan user yang sudah ada; setelah itu
 -- dicocokkan lewat subject (sub) yang tidak berubah. Tidak ada pendaftaran otomatis.
 CREATE TABLE user_identities (

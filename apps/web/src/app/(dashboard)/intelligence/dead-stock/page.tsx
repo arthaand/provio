@@ -425,7 +425,7 @@ export default function DeadStockAnalysisPage() {
         data={filteredItems}
         columns={columns}
         getRowId={(r) => `${r.id}-${r.warehouse}`}
-        exportFilename="sentrix-dead-stock.csv"
+        exportFilename="PROVIO-dead-stock.csv"
       />
 
       <ServerPaginationBar

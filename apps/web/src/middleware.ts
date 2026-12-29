@@ -1,12 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 // The middleware:
-// 1. Forwards the requested path to Server Components in `x-sentrix-pathname` so
+// 1. Forwards the requested path to Server Components in `x-PROVIO-pathname` so
 //    the dashboard layout can redirect unauthenticated users without rewriting host.
 // 2. Generates a cryptographic per-request CSP nonce (SEC-05 / OWASP A05) so
 //    Next.js production renders strictly with `'nonce-<b64>' 'strict-dynamic'`
 //    (eliminating `'unsafe-inline'` in `script-src` and restricting `connect-src 'self' https:`).
-const PATHNAME_HEADER = "x-sentrix-pathname";
+const PATHNAME_HEADER = "x-PROVIO-pathname";
 const NONCE_HEADER = "x-nonce";
 
 function generateCspNonce(): string {
@@ -47,7 +47,7 @@ function buildContentSecurityPolicy(nonce: string, isProd: boolean): string {
     "font-src 'self' data:",
     "connect-src 'self' https: http: ws: wss:",
     "frame-src 'self' https://app.midtrans.com https://app.sandbox.midtrans.com https://api.midtrans.com https://api.sandbox.midtrans.com",
-      "object-src 'none'",
+    "object-src 'none'",
     "frame-ancestors 'none'",
     "base-uri 'self'",
     "form-action 'self'",

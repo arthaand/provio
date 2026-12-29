@@ -7,7 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"sentrix/api/internal/application/synchub"
+	"PROVIO/api/internal/application/synchub"
 )
 
 // --- Sync Settings ---
@@ -20,9 +20,9 @@ func defaultSettingsSeed() []synchub.SyncSettingRecord {
 			AutoSyncEnabled:        false,
 			ScheduledCron:          "*/15 * * * *",
 			SyncIntervalMinutes:    15,
-			DefaultSourceOfTruth:   "SENTRIX",
-			InventorySyncRule:      "WAREHOUSE_TO_SENTRIX_TO_CHANNEL",
-			ConflictResolutionRule: "KEEP_SENTRIX",
+			DefaultSourceOfTruth:   "PROVIO",
+			InventorySyncRule:      "WAREHOUSE_TO_PROVIO_TO_CHANNEL",
+			ConflictResolutionRule: "KEEP_PROVIO",
 			SyncSellingPrice:       false,
 			MaxRetries:             5,
 			BackoffBaseSeconds:     5,
@@ -34,9 +34,9 @@ func defaultSettingsSeed() []synchub.SyncSettingRecord {
 			AutoSyncEnabled:        true,
 			ScheduledCron:          "*/15 * * * *",
 			SyncIntervalMinutes:    15,
-			DefaultSourceOfTruth:   "SENTRIX",
-			InventorySyncRule:      "WAREHOUSE_TO_SENTRIX_TO_CHANNEL",
-			ConflictResolutionRule: "KEEP_SENTRIX",
+			DefaultSourceOfTruth:   "PROVIO",
+			InventorySyncRule:      "WAREHOUSE_TO_PROVIO_TO_CHANNEL",
+			ConflictResolutionRule: "KEEP_PROVIO",
 			SyncSellingPrice:       false,
 			MaxRetries:             5,
 			BackoffBaseSeconds:     5,
@@ -48,9 +48,9 @@ func defaultSettingsSeed() []synchub.SyncSettingRecord {
 			AutoSyncEnabled:        true,
 			ScheduledCron:          "*/10 * * * *",
 			SyncIntervalMinutes:    10,
-			DefaultSourceOfTruth:   "SENTRIX",
-			InventorySyncRule:      "WAREHOUSE_TO_SENTRIX_TO_CHANNEL",
-			ConflictResolutionRule: "KEEP_SENTRIX",
+			DefaultSourceOfTruth:   "PROVIO",
+			InventorySyncRule:      "WAREHOUSE_TO_PROVIO_TO_CHANNEL",
+			ConflictResolutionRule: "KEEP_PROVIO",
 			SyncSellingPrice:       true,
 			MaxRetries:             5,
 			BackoffBaseSeconds:     3,
@@ -62,9 +62,9 @@ func defaultSettingsSeed() []synchub.SyncSettingRecord {
 			AutoSyncEnabled:        true,
 			ScheduledCron:          "*/15 * * * *",
 			SyncIntervalMinutes:    15,
-			DefaultSourceOfTruth:   "SENTRIX",
-			InventorySyncRule:      "WAREHOUSE_TO_SENTRIX_TO_CHANNEL",
-			ConflictResolutionRule: "KEEP_SENTRIX",
+			DefaultSourceOfTruth:   "PROVIO",
+			InventorySyncRule:      "WAREHOUSE_TO_PROVIO_TO_CHANNEL",
+			ConflictResolutionRule: "KEEP_PROVIO",
 			SyncSellingPrice:       false,
 			MaxRetries:             5,
 			BackoffBaseSeconds:     5,
@@ -76,9 +76,9 @@ func defaultSettingsSeed() []synchub.SyncSettingRecord {
 			AutoSyncEnabled:        true,
 			ScheduledCron:          "*/15 * * * *",
 			SyncIntervalMinutes:    15,
-			DefaultSourceOfTruth:   "SENTRIX",
-			InventorySyncRule:      "WAREHOUSE_TO_SENTRIX_TO_CHANNEL",
-			ConflictResolutionRule: "KEEP_SENTRIX",
+			DefaultSourceOfTruth:   "PROVIO",
+			InventorySyncRule:      "WAREHOUSE_TO_PROVIO_TO_CHANNEL",
+			ConflictResolutionRule: "KEEP_PROVIO",
 			SyncSellingPrice:       false,
 			MaxRetries:             5,
 			BackoffBaseSeconds:     5,
@@ -89,22 +89,22 @@ func defaultSettingsSeed() []synchub.SyncSettingRecord {
 
 func defaultFieldMappingsSeed() []synchub.SyncFieldMappingRecord {
 	return []synchub.SyncFieldMappingRecord{
-		{ChannelCode: "SHOPEE", SentrixField: "name", ChannelField: "item_name", SyncDirection: "BIDIRECTIONAL", AuthorityRule: "SENTRIX_MASTER", Enabled: true},
-		{ChannelCode: "SHOPEE", SentrixField: "description", ChannelField: "description", SyncDirection: "BIDIRECTIONAL", AuthorityRule: "SENTRIX_MASTER", Enabled: true},
-		{ChannelCode: "SHOPEE", SentrixField: "sku", ChannelField: "item_sku / model_sku", SyncDirection: "BIDIRECTIONAL", AuthorityRule: "SENTRIX_MASTER", Enabled: true},
-		{ChannelCode: "SHOPEE", SentrixField: "selling_price", ChannelField: "price_info.original_price", SyncDirection: "OUTBOUND", AuthorityRule: "MANUAL_REVIEW", Enabled: false},
-		{ChannelCode: "LOOPA", SentrixField: "name", ChannelField: "product.name", SyncDirection: "BIDIRECTIONAL", AuthorityRule: "SENTRIX_MASTER", Enabled: true},
-		{ChannelCode: "LOOPA", SentrixField: "description", ChannelField: "product.description", SyncDirection: "BIDIRECTIONAL", AuthorityRule: "SENTRIX_MASTER", Enabled: true},
-		{ChannelCode: "LOOPA", SentrixField: "sku", ChannelField: "skus[].sku_code", SyncDirection: "BIDIRECTIONAL", AuthorityRule: "SENTRIX_MASTER", Enabled: true},
-		{ChannelCode: "LOOPA", SentrixField: "selling_price", ChannelField: "skus[].price", SyncDirection: "BIDIRECTIONAL", AuthorityRule: "SENTRIX_MASTER", Enabled: true},
-		{ChannelCode: "TIKTOK", SentrixField: "name", ChannelField: "title", SyncDirection: "BIDIRECTIONAL", AuthorityRule: "SENTRIX_MASTER", Enabled: true},
-		{ChannelCode: "TIKTOK", SentrixField: "description", ChannelField: "description", SyncDirection: "BIDIRECTIONAL", AuthorityRule: "SENTRIX_MASTER", Enabled: true},
-		{ChannelCode: "TIKTOK", SentrixField: "sku", ChannelField: "skus[].seller_sku", SyncDirection: "BIDIRECTIONAL", AuthorityRule: "SENTRIX_MASTER", Enabled: true},
-		{ChannelCode: "TIKTOK", SentrixField: "selling_price", ChannelField: "skus[].price.amount", SyncDirection: "OUTBOUND", AuthorityRule: "MANUAL_REVIEW", Enabled: false},
-		{ChannelCode: "TOKOPEDIA", SentrixField: "name", ChannelField: "basic.name", SyncDirection: "BIDIRECTIONAL", AuthorityRule: "SENTRIX_MASTER", Enabled: true},
-		{ChannelCode: "TOKOPEDIA", SentrixField: "description", ChannelField: "basic.shortDesc", SyncDirection: "BIDIRECTIONAL", AuthorityRule: "SENTRIX_MASTER", Enabled: true},
-		{ChannelCode: "TOKOPEDIA", SentrixField: "sku", ChannelField: "other.sku", SyncDirection: "BIDIRECTIONAL", AuthorityRule: "SENTRIX_MASTER", Enabled: true},
-		{ChannelCode: "TOKOPEDIA", SentrixField: "selling_price", ChannelField: "price.value", SyncDirection: "OUTBOUND", AuthorityRule: "MANUAL_REVIEW", Enabled: false},
+		{ChannelCode: "SHOPEE", PROVIOField: "name", ChannelField: "item_name", SyncDirection: "BIDIRECTIONAL", AuthorityRule: "PROVIO_MASTER", Enabled: true},
+		{ChannelCode: "SHOPEE", PROVIOField: "description", ChannelField: "description", SyncDirection: "BIDIRECTIONAL", AuthorityRule: "PROVIO_MASTER", Enabled: true},
+		{ChannelCode: "SHOPEE", PROVIOField: "sku", ChannelField: "item_sku / model_sku", SyncDirection: "BIDIRECTIONAL", AuthorityRule: "PROVIO_MASTER", Enabled: true},
+		{ChannelCode: "SHOPEE", PROVIOField: "selling_price", ChannelField: "price_info.original_price", SyncDirection: "OUTBOUND", AuthorityRule: "MANUAL_REVIEW", Enabled: false},
+		{ChannelCode: "LOOPA", PROVIOField: "name", ChannelField: "product.name", SyncDirection: "BIDIRECTIONAL", AuthorityRule: "PROVIO_MASTER", Enabled: true},
+		{ChannelCode: "LOOPA", PROVIOField: "description", ChannelField: "product.description", SyncDirection: "BIDIRECTIONAL", AuthorityRule: "PROVIO_MASTER", Enabled: true},
+		{ChannelCode: "LOOPA", PROVIOField: "sku", ChannelField: "skus[].sku_code", SyncDirection: "BIDIRECTIONAL", AuthorityRule: "PROVIO_MASTER", Enabled: true},
+		{ChannelCode: "LOOPA", PROVIOField: "selling_price", ChannelField: "skus[].price", SyncDirection: "BIDIRECTIONAL", AuthorityRule: "PROVIO_MASTER", Enabled: true},
+		{ChannelCode: "TIKTOK", PROVIOField: "name", ChannelField: "title", SyncDirection: "BIDIRECTIONAL", AuthorityRule: "PROVIO_MASTER", Enabled: true},
+		{ChannelCode: "TIKTOK", PROVIOField: "description", ChannelField: "description", SyncDirection: "BIDIRECTIONAL", AuthorityRule: "PROVIO_MASTER", Enabled: true},
+		{ChannelCode: "TIKTOK", PROVIOField: "sku", ChannelField: "skus[].seller_sku", SyncDirection: "BIDIRECTIONAL", AuthorityRule: "PROVIO_MASTER", Enabled: true},
+		{ChannelCode: "TIKTOK", PROVIOField: "selling_price", ChannelField: "skus[].price.amount", SyncDirection: "OUTBOUND", AuthorityRule: "MANUAL_REVIEW", Enabled: false},
+		{ChannelCode: "TOKOPEDIA", PROVIOField: "name", ChannelField: "basic.name", SyncDirection: "BIDIRECTIONAL", AuthorityRule: "PROVIO_MASTER", Enabled: true},
+		{ChannelCode: "TOKOPEDIA", PROVIOField: "description", ChannelField: "basic.shortDesc", SyncDirection: "BIDIRECTIONAL", AuthorityRule: "PROVIO_MASTER", Enabled: true},
+		{ChannelCode: "TOKOPEDIA", PROVIOField: "sku", ChannelField: "other.sku", SyncDirection: "BIDIRECTIONAL", AuthorityRule: "PROVIO_MASTER", Enabled: true},
+		{ChannelCode: "TOKOPEDIA", PROVIOField: "selling_price", ChannelField: "price.value", SyncDirection: "OUTBOUND", AuthorityRule: "MANUAL_REVIEW", Enabled: false},
 	}
 }
 
@@ -133,10 +133,10 @@ func (s *SyncHubStore) ensureDefaultSettings(ctx context.Context, sellerID strin
 	for _, fm := range defaultFieldMappingsSeed() {
 		_, _ = s.pool.Exec(ctx, `
 			INSERT INTO sync_field_mappings
-			    (id, merchant_id, channel_code, sentrix_field, channel_field, sync_direction, authority_rule, enabled)
+			    (id, merchant_id, channel_code, PROVIO_field, channel_field, sync_direction, authority_rule, enabled)
 			VALUES (uuid_generate_v7(), $1, $2, $3, $4, $5, $6, $7)
-			ON CONFLICT (merchant_id, channel_code, sentrix_field) DO NOTHING`,
-			sellerID, fm.ChannelCode, fm.SentrixField, fm.ChannelField, fm.SyncDirection, fm.AuthorityRule, fm.Enabled,
+			ON CONFLICT (merchant_id, channel_code, PROVIO_field) DO NOTHING`,
+			sellerID, fm.ChannelCode, fm.PROVIOField, fm.ChannelField, fm.SyncDirection, fm.AuthorityRule, fm.Enabled,
 		)
 	}
 	return nil
@@ -206,10 +206,10 @@ func (s *SyncHubStore) GetSyncSettings(ctx context.Context, sellerID string) ([]
 	}
 
 	fRows, err := s.pool.Query(ctx, `
-		SELECT id::text, channel_code, sentrix_field, channel_field, sync_direction, authority_rule, enabled
+		SELECT id::text, channel_code, PROVIO_field, channel_field, sync_direction, authority_rule, enabled
 		FROM sync_field_mappings
 		WHERE merchant_id = $1
-		ORDER BY channel_code ASC, sentrix_field ASC`, sellerID)
+		ORDER BY channel_code ASC, PROVIO_field ASC`, sellerID)
 	if err != nil {
 		return settings, nil, err
 	}
@@ -218,7 +218,7 @@ func (s *SyncHubStore) GetSyncSettings(ctx context.Context, sellerID string) ([]
 	fields := []synchub.SyncFieldMappingRecord{}
 	for fRows.Next() {
 		var f synchub.SyncFieldMappingRecord
-		if err := fRows.Scan(&f.ID, &f.ChannelCode, &f.SentrixField, &f.ChannelField, &f.SyncDirection, &f.AuthorityRule, &f.Enabled); err != nil {
+		if err := fRows.Scan(&f.ID, &f.ChannelCode, &f.PROVIOField, &f.ChannelField, &f.SyncDirection, &f.AuthorityRule, &f.Enabled); err != nil {
 			return settings, nil, err
 		}
 		fields = append(fields, f)
@@ -288,15 +288,15 @@ func (s *SyncHubStore) SaveSyncSettings(
 			}
 			_, err := tx.Exec(ctx, `
 				INSERT INTO sync_field_mappings
-				    (id, merchant_id, channel_code, sentrix_field, channel_field, sync_direction, authority_rule, enabled, updated_at)
+				    (id, merchant_id, channel_code, PROVIO_field, channel_field, sync_direction, authority_rule, enabled, updated_at)
 				VALUES (uuid_generate_v7(), $1, $2, $3, $4, $5, $6, $7, now())
-				ON CONFLICT (merchant_id, channel_code, sentrix_field) DO UPDATE SET
+				ON CONFLICT (merchant_id, channel_code, PROVIO_field) DO UPDATE SET
 				    channel_field  = EXCLUDED.channel_field,
 				    sync_direction = EXCLUDED.sync_direction,
 				    authority_rule = EXCLUDED.authority_rule,
 				    enabled        = EXCLUDED.enabled,
 				    updated_at     = now()`,
-				sellerID, chCode, fm.SentrixField, fm.ChannelField,
+				sellerID, chCode, fm.PROVIOField, fm.ChannelField,
 				fm.SyncDirection, fm.AuthorityRule, fm.Enabled,
 			)
 			if err != nil {
@@ -331,4 +331,3 @@ func (s *SyncHubStore) GetChannelSetting(ctx context.Context, sellerID, channelC
 }
 
 // --- Background Worker Queue Operations ---
-

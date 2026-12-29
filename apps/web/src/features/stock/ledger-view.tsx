@@ -190,7 +190,7 @@ export function LedgerView() {
           r.reference.toLowerCase().includes(q) ||
           r.entryNo.toLowerCase().includes(q)
         }
-        exportFilename="sentrix-immutable-ledger.csv"
+        exportFilename="PROVIO-immutable-ledger.csv"
         onRowClick={(r) => setSelected(r)}
       />
 

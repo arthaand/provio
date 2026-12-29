@@ -16,13 +16,13 @@
 --      while preserving 100% FK/trigger compatibility with Central Inventory,
 --      PROViO Finance, PROViO Insight, and Demand Engine.
 --   3. Adds `COMMERCE` to `identity.merchant_users.allowed_modules` default and
---      backfills existing memberships that held `SENTRIX` or admin/channel roles.
+--      backfills existing memberships that held `PROVIO` or admin/channel roles.
 -- ============================================================================
 
 CREATE SCHEMA IF NOT EXISTS commerce;
 
--- Ensure OFFLINE_POS channel exists in sentrix.sales_channels
-INSERT INTO sentrix.sales_channels (id, code, name, category, rate_limit_per_min)
+-- Ensure OFFLINE_POS channel exists in PROVIO.sales_channels
+INSERT INTO PROVIO.sales_channels (id, code, name, category, rate_limit_per_min)
 VALUES ('01970000-0000-7000-8100-000000000008', 'OFFLINE_POS', 'Offline POS', 'POS', 1200)
 ON CONFLICT (code) DO NOTHING;
 
@@ -49,7 +49,7 @@ DO $$ BEGIN
     ALTER TABLE commerce.pos_registers
         ADD CONSTRAINT commerce_pos_registers_store_fk
         FOREIGN KEY (seller_store_id, merchant_id)
-        REFERENCES sentrix.seller_stores (id, seller_id) ON DELETE CASCADE;
+        REFERENCES PROVIO.seller_stores (id, seller_id) ON DELETE CASCADE;
 EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;
 
@@ -57,7 +57,7 @@ DO $$ BEGIN
     ALTER TABLE commerce.pos_registers
         ADD CONSTRAINT commerce_pos_registers_wh_fk
         FOREIGN KEY (warehouse_id, merchant_id)
-        REFERENCES sentrix.warehouses (id, merchant_id) ON DELETE SET NULL;
+        REFERENCES PROVIO.warehouses (id, merchant_id) ON DELETE SET NULL;
 EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;
 
@@ -89,7 +89,7 @@ DO $$ BEGIN
     ALTER TABLE commerce.customers
         ADD CONSTRAINT commerce_customers_store_fk
         FOREIGN KEY (seller_store_id, merchant_id)
-        REFERENCES sentrix.seller_stores (id, seller_id) ON DELETE SET NULL;
+        REFERENCES PROVIO.seller_stores (id, seller_id) ON DELETE SET NULL;
 EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;
 
@@ -101,7 +101,7 @@ CREATE INDEX IF NOT EXISTS commerce_customers_phone_idx
 -- 3. Offline & Mini POS Transactions Ledger (1:1 linked to canonical orders)
 CREATE TABLE IF NOT EXISTS commerce.offline_transactions (
     id                   uuid          PRIMARY KEY DEFAULT public.uuid_generate_v7(),
-    order_id             uuid          NOT NULL UNIQUE REFERENCES sentrix.orders (id) ON DELETE CASCADE,
+    order_id             uuid          NOT NULL UNIQUE REFERENCES PROVIO.orders (id) ON DELETE CASCADE,
     merchant_id          uuid          NOT NULL REFERENCES identity.merchants (id) ON DELETE CASCADE,
     seller_store_id      uuid          NULL,
     warehouse_id         uuid          NULL,
@@ -140,7 +140,7 @@ DO $$ BEGIN
     ALTER TABLE commerce.offline_transactions
         ADD CONSTRAINT commerce_offline_txn_store_fk
         FOREIGN KEY (seller_store_id, merchant_id)
-        REFERENCES sentrix.seller_stores (id, seller_id) ON DELETE SET NULL;
+        REFERENCES PROVIO.seller_stores (id, seller_id) ON DELETE SET NULL;
 EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;
 
@@ -167,7 +167,7 @@ DO $$ BEGIN
     ALTER TABLE commerce.channel_policies
         ADD CONSTRAINT commerce_channel_policies_store_fk
         FOREIGN KEY (seller_store_id, merchant_id)
-        REFERENCES sentrix.seller_stores (id, seller_id) ON DELETE CASCADE;
+        REFERENCES PROVIO.seller_stores (id, seller_id) ON DELETE CASCADE;
 EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;
 
@@ -202,22 +202,22 @@ CREATE TRIGGER commerce_audit_logs_immutable_trg
 
 -- 6. Canonical Updatable & Analytical Views in schema commerce
 CREATE OR REPLACE VIEW commerce.sales_channels AS
-    SELECT * FROM sentrix.sales_channels;
+    SELECT * FROM PROVIO.sales_channels;
 
 CREATE OR REPLACE VIEW commerce.seller_stores AS
-    SELECT * FROM sentrix.seller_stores;
+    SELECT * FROM PROVIO.seller_stores;
 
 CREATE OR REPLACE VIEW commerce.channel_accounts AS
-    SELECT * FROM sentrix.channel_accounts;
+    SELECT * FROM PROVIO.channel_accounts;
 
 CREATE OR REPLACE VIEW commerce.orders AS
-    SELECT * FROM sentrix.orders;
+    SELECT * FROM PROVIO.orders;
 
 CREATE OR REPLACE VIEW commerce.order_items AS
-    SELECT * FROM sentrix.order_items;
+    SELECT * FROM PROVIO.order_items;
 
 CREATE OR REPLACE VIEW commerce.marketplace_fee_details AS
-    SELECT * FROM sentrix.marketplace_fee_details;
+    SELECT * FROM PROVIO.marketplace_fee_details;
 
 CREATE OR REPLACE VIEW commerce.unified_sales_ledger AS
 SELECT
@@ -246,17 +246,17 @@ SELECT
     o.order_date,
     o.completed_at,
     o.created_at
-FROM sentrix.orders o
-JOIN sentrix.sales_channels sc ON sc.id = o.sales_channel_id
-LEFT JOIN sentrix.seller_stores ss ON ss.id = o.seller_store_id AND ss.seller_id = o.merchant_id
-LEFT JOIN sentrix.warehouses w ON w.id = o.warehouse_id AND w.merchant_id = o.merchant_id
-LEFT JOIN sentrix.channel_accounts ca ON ca.id = o.channel_account_id AND ca.merchant_id = o.merchant_id
-LEFT JOIN sentrix.marketplace_fee_details mfd ON mfd.order_id = o.id AND mfd.merchant_id = o.merchant_id
+FROM PROVIO.orders o
+JOIN PROVIO.sales_channels sc ON sc.id = o.sales_channel_id
+LEFT JOIN PROVIO.seller_stores ss ON ss.id = o.seller_store_id AND ss.seller_id = o.merchant_id
+LEFT JOIN PROVIO.warehouses w ON w.id = o.warehouse_id AND w.merchant_id = o.merchant_id
+LEFT JOIN PROVIO.channel_accounts ca ON ca.id = o.channel_account_id AND ca.merchant_id = o.merchant_id
+LEFT JOIN PROVIO.marketplace_fee_details mfd ON mfd.order_id = o.id AND mfd.merchant_id = o.merchant_id
 LEFT JOIN commerce.offline_transactions ot ON ot.order_id = o.id AND ot.merchant_id = o.merchant_id;
 
 -- 7. Include COMMERCE in PROViO module defaults & backfill existing memberships
 ALTER TABLE identity.merchant_users
-    ALTER COLUMN allowed_modules SET DEFAULT ARRAY['SENTRIX', 'COMMERCE', 'PROCURE', 'INSIGHT', 'GROWTH', 'FINANCE']::text[];
+    ALTER COLUMN allowed_modules SET DEFAULT ARRAY['PROVIO', 'COMMERCE', 'PROCURE', 'INSIGHT', 'GROWTH', 'FINANCE']::text[];
 
 UPDATE identity.merchant_users mu
 SET allowed_modules = array_append(mu.allowed_modules, 'COMMERCE')
@@ -265,6 +265,6 @@ WHERE mr.id = mu.role_id
   AND mr.merchant_id = mu.merchant_id
   AND NOT ('COMMERCE' = ANY(COALESCE(mu.allowed_modules, '{}')))
   AND (
-      'SENTRIX' = ANY(COALESCE(mu.allowed_modules, '{}'))
+      'PROVIO' = ANY(COALESCE(mu.allowed_modules, '{}'))
       OR UPPER(COALESCE(mr.code, '')) IN ('OWNER', 'BUSINESS_OWNER', 'SUPER_ADMIN', 'OPERATIONS_ADMIN', 'CHANNEL_MANAGER', 'WAREHOUSE_MANAGER')
   );

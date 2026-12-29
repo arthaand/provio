@@ -107,7 +107,7 @@ DO $$ BEGIN
     ALTER TABLE finance.costs
         ADD CONSTRAINT finance_costs_seller_store_fk
         FOREIGN KEY (seller_store_id, merchant_id)
-        REFERENCES sentrix.seller_stores (id, seller_id) ON DELETE CASCADE;
+        REFERENCES PROVIO.seller_stores (id, seller_id) ON DELETE CASCADE;
 EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;
 
@@ -169,7 +169,7 @@ DO $$ BEGIN
     ALTER TABLE finance.expense_entries
         ADD CONSTRAINT finance_expense_entries_store_fk
         FOREIGN KEY (seller_store_id, merchant_id)
-        REFERENCES sentrix.seller_stores (id, seller_id) ON DELETE CASCADE;
+        REFERENCES PROVIO.seller_stores (id, seller_id) ON DELETE CASCADE;
 EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;
 
@@ -194,7 +194,7 @@ CREATE INDEX IF NOT EXISTS finance_audit_logs_merchant_time_idx
 
 -- 5. Include FINANCE in PROViO module defaults & backfill existing INSIGHT / FINANCE_MANAGER members
 ALTER TABLE identity.merchant_users
-    ALTER COLUMN allowed_modules SET DEFAULT ARRAY['SENTRIX', 'PROCURE', 'INSIGHT', 'GROWTH', 'FINANCE']::text[];
+    ALTER COLUMN allowed_modules SET DEFAULT ARRAY['PROVIO', 'PROCURE', 'INSIGHT', 'GROWTH', 'FINANCE']::text[];
 
 UPDATE identity.merchant_users mu
 SET allowed_modules = array_append(mu.allowed_modules, 'FINANCE')

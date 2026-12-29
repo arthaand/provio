@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	dom "sentrix/api/internal/domain/identity"
-	"sentrix/api/internal/growth"
+	dom "PROVIO/api/internal/domain/identity"
+	"PROVIO/api/internal/growth"
 )
 
 // Promotion Engine of PROViO Growth.

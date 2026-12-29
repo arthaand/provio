@@ -5,7 +5,7 @@ import (
 	"unicode"
 )
 
-// CategoryItem represents a Loopa Category or Subcategory synced into Sentrix's product_categories table.
+// CategoryItem represents a Loopa Category or Subcategory synced into PROVIO's product_categories table.
 type CategoryItem struct {
 	ID         string `json:"id"`
 	ParentID   string `json:"parent_id,omitempty"`
@@ -594,7 +594,7 @@ var loopaKeywordRules = []subcategoryRule{
 }
 
 // ClassifyProduct resolves the most relevant Loopa root Category & Subcategory (and its exact 5-letter code)
-// from Sentrix's synced product_categories catalog.
+// from PROVIO's synced product_categories catalog.
 func ClassifyProduct(
 	productName, currentCategory, currentSubcategory, requestedCategoryID, requestedSubcategoryID string,
 	catalog []CategoryItem,

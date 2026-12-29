@@ -10,9 +10,9 @@ import (
 	"sync"
 	"time"
 
-	dom "sentrix/api/internal/domain/identity"
-	"sentrix/api/internal/domain/shared"
-	"sentrix/api/internal/ports/repositories"
+	dom "PROVIO/api/internal/domain/identity"
+	"PROVIO/api/internal/domain/shared"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 type memInvitation struct {

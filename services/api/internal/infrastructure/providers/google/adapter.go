@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	appidentity "sentrix/api/internal/application/identity"
+	appidentity "PROVIO/api/internal/application/identity"
 )
 
 // Provider adapts Client to the application's OIDCProvider port and turns

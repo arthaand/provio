@@ -1,13 +1,13 @@
--- 0050_sentrix_demand_engine.up.sql
--- PROViO Sentrix — Demand Engine (Demand Intelligence, Velocity, Forecasting,
+-- 0050_PROVIO_demand_engine.up.sql
+-- PROViO PROVIO — Demand Engine (Demand Intelligence, Velocity, Forecasting,
 -- Stock Coverage, Stockout Prediction, Reorder Point, Safety Stock, Forecast Accuracy,
 -- Demand Alert Center & PROViO Procure Replenishment Handoff).
 
-CREATE SCHEMA IF NOT EXISTS sentrix;
+CREATE SCHEMA IF NOT EXISTS PROVIO;
 CREATE SCHEMA IF NOT EXISTS procure;
 
 -- 1. Tenant-level Demand Engine Settings & Thresholds
-CREATE TABLE IF NOT EXISTS sentrix.demand_settings (
+CREATE TABLE IF NOT EXISTS PROVIO.demand_settings (
     merchant_id               uuid         PRIMARY KEY REFERENCES identity.merchants (id) ON DELETE CASCADE,
     critical_coverage_days    integer      NOT NULL DEFAULT 3  CHECK (critical_coverage_days >= 1),
     low_coverage_days         integer      NOT NULL DEFAULT 7  CHECK (low_coverage_days >= 1),
@@ -41,11 +41,11 @@ CREATE TABLE IF NOT EXISTS sentrix.demand_settings (
 );
 
 -- 2. Per-SKU / Warehouse / Category Safety Stock & Planning Overrides
-CREATE TABLE IF NOT EXISTS sentrix.demand_sku_configs (
+CREATE TABLE IF NOT EXISTS PROVIO.demand_sku_configs (
     id                    uuid         PRIMARY KEY DEFAULT public.uuid_generate_v7(),
     merchant_id           uuid         NOT NULL REFERENCES identity.merchants (id) ON DELETE CASCADE,
-    variant_id            uuid         NOT NULL REFERENCES sentrix.product_variants (id) ON DELETE CASCADE,
-    warehouse_id          uuid         NULL REFERENCES sentrix.warehouses (id) ON DELETE CASCADE,
+    variant_id            uuid         NOT NULL REFERENCES PROVIO.product_variants (id) ON DELETE CASCADE,
+    warehouse_id          uuid         NULL REFERENCES PROVIO.warehouses (id) ON DELETE CASCADE,
     safety_method         varchar(35)  NOT NULL DEFAULT 'STATISTICAL'
                           CHECK (safety_method IN ('FIXED', 'DAYS_OF_SUPPLY', 'DEMAND_VARIABILITY', 'STATISTICAL')),
     service_level_pct     numeric(5,2) NOT NULL DEFAULT 95.00,
@@ -58,18 +58,18 @@ CREATE TABLE IF NOT EXISTS sentrix.demand_sku_configs (
     updated_at            timestamptz  NOT NULL DEFAULT now(),
     CONSTRAINT demand_sku_configs_uq UNIQUE NULLS NOT DISTINCT (merchant_id, variant_id, warehouse_id)
 );
-CREATE INDEX IF NOT EXISTS demand_sku_configs_merchant_idx ON sentrix.demand_sku_configs (merchant_id, variant_id);
+CREATE INDEX IF NOT EXISTS demand_sku_configs_merchant_idx ON PROVIO.demand_sku_configs (merchant_id, variant_id);
 
 -- 3. Historical Forecast Snapshots (for Forecast Accuracy MAE/RMSE/WAPE/Bias & Auditability)
-CREATE TABLE IF NOT EXISTS sentrix.demand_forecast_snapshots (
+CREATE TABLE IF NOT EXISTS PROVIO.demand_forecast_snapshots (
     id                     uuid          PRIMARY KEY DEFAULT public.uuid_generate_v7(),
     merchant_id            uuid          NOT NULL REFERENCES identity.merchants (id) ON DELETE CASCADE,
     snapshot_date          date          NOT NULL DEFAULT CURRENT_DATE,
-    product_id             uuid          NOT NULL REFERENCES sentrix.products (id) ON DELETE CASCADE,
-    variant_id             uuid          NOT NULL REFERENCES sentrix.product_variants (id) ON DELETE CASCADE,
+    product_id             uuid          NOT NULL REFERENCES PROVIO.products (id) ON DELETE CASCADE,
+    variant_id             uuid          NOT NULL REFERENCES PROVIO.product_variants (id) ON DELETE CASCADE,
     sku                    varchar(120)  NOT NULL,
-    seller_store_id        uuid          NULL REFERENCES sentrix.seller_stores (id) ON DELETE SET NULL,
-    warehouse_id           uuid          NULL REFERENCES sentrix.warehouses (id) ON DELETE SET NULL,
+    seller_store_id        uuid          NULL REFERENCES PROVIO.seller_stores (id) ON DELETE SET NULL,
+    warehouse_id           uuid          NULL REFERENCES PROVIO.warehouses (id) ON DELETE SET NULL,
     marketplace_code       varchar(40)   NOT NULL DEFAULT 'ALL',
     historical_days        integer       NOT NULL DEFAULT 30,
     horizon_days           integer       NOT NULL CHECK (horizon_days IN (7, 14, 30, 60, 90)),
@@ -89,18 +89,18 @@ CREATE TABLE IF NOT EXISTS sentrix.demand_forecast_snapshots (
     )
 );
 CREATE INDEX IF NOT EXISTS demand_forecast_snapshots_eval_idx
-    ON sentrix.demand_forecast_snapshots (merchant_id, snapshot_date DESC, horizon_days);
+    ON PROVIO.demand_forecast_snapshots (merchant_id, snapshot_date DESC, horizon_days);
 
 -- 4. Demand Alert Center (Section 13)
-CREATE TABLE IF NOT EXISTS sentrix.demand_alerts (
+CREATE TABLE IF NOT EXISTS PROVIO.demand_alerts (
     id                 uuid         PRIMARY KEY DEFAULT public.uuid_generate_v7(),
     alert_code         varchar(40)  NOT NULL,
     merchant_id        uuid         NOT NULL REFERENCES identity.merchants (id) ON DELETE CASCADE,
-    product_id         uuid         NULL REFERENCES sentrix.products (id) ON DELETE CASCADE,
-    variant_id         uuid         NOT NULL REFERENCES sentrix.product_variants (id) ON DELETE CASCADE,
+    product_id         uuid         NULL REFERENCES PROVIO.products (id) ON DELETE CASCADE,
+    variant_id         uuid         NOT NULL REFERENCES PROVIO.product_variants (id) ON DELETE CASCADE,
     sku                varchar(120) NOT NULL,
-    seller_store_id    uuid         NULL REFERENCES sentrix.seller_stores (id) ON DELETE SET NULL,
-    warehouse_id       uuid         NULL REFERENCES sentrix.warehouses (id) ON DELETE SET NULL,
+    seller_store_id    uuid         NULL REFERENCES PROVIO.seller_stores (id) ON DELETE SET NULL,
+    warehouse_id       uuid         NULL REFERENCES PROVIO.warehouses (id) ON DELETE SET NULL,
     alert_type         varchar(40)  NOT NULL CHECK (alert_type IN (
                            'HIGH_DEMAND_INCREASE',
                            'LOW_DEMAND',
@@ -134,18 +134,18 @@ CREATE TABLE IF NOT EXISTS sentrix.demand_alerts (
     )
 );
 CREATE INDEX IF NOT EXISTS demand_alerts_merchant_status_idx
-    ON sentrix.demand_alerts (merchant_id, status, severity, triggered_at DESC);
+    ON PROVIO.demand_alerts (merchant_id, status, severity, triggered_at DESC);
 
 -- 5. Cross-Module Replenishment Recommendations to PROViO Procure (NEVER auto-creates POs!)
 CREATE TABLE IF NOT EXISTS procure.replenishment_recommendations (
     id                        uuid          PRIMARY KEY DEFAULT public.uuid_generate_v7(),
     recommendation_code       varchar(40)   NOT NULL,
     merchant_id               uuid          NOT NULL REFERENCES identity.merchants (id) ON DELETE CASCADE,
-    product_id                uuid          NOT NULL REFERENCES sentrix.products (id) ON DELETE CASCADE,
-    variant_id                uuid          NOT NULL REFERENCES sentrix.product_variants (id) ON DELETE CASCADE,
+    product_id                uuid          NOT NULL REFERENCES PROVIO.products (id) ON DELETE CASCADE,
+    variant_id                uuid          NOT NULL REFERENCES PROVIO.product_variants (id) ON DELETE CASCADE,
     sku                       varchar(120)  NOT NULL,
-    seller_store_id           uuid          NULL REFERENCES sentrix.seller_stores (id) ON DELETE SET NULL,
-    warehouse_id              uuid          NULL REFERENCES sentrix.warehouses (id) ON DELETE SET NULL,
+    seller_store_id           uuid          NULL REFERENCES PROVIO.seller_stores (id) ON DELETE SET NULL,
+    warehouse_id              uuid          NULL REFERENCES PROVIO.warehouses (id) ON DELETE SET NULL,
     supplier_id               uuid          NULL REFERENCES procure.suppliers (id) ON DELETE SET NULL,
     supplier_lead_time_days   integer       NOT NULL DEFAULT 14,
     available_stock           integer       NOT NULL DEFAULT 0,
@@ -169,7 +169,7 @@ CREATE INDEX IF NOT EXISTS procure_replenishment_recs_merchant_idx
     ON procure.replenishment_recommendations (merchant_id, status, created_at DESC);
 
 -- 6. Immutable Demand Engine Audit Trail
-CREATE TABLE IF NOT EXISTS sentrix.demand_audit_logs (
+CREATE TABLE IF NOT EXISTS PROVIO.demand_audit_logs (
     id             uuid         PRIMARY KEY DEFAULT public.uuid_generate_v7(),
     merchant_id    uuid         NOT NULL REFERENCES identity.merchants (id) ON DELETE CASCADE,
     actor_user_id  uuid         NULL,
@@ -179,4 +179,4 @@ CREATE TABLE IF NOT EXISTS sentrix.demand_audit_logs (
     payload        jsonb        NOT NULL DEFAULT '{}'::jsonb,
     created_at     timestamptz  NOT NULL DEFAULT now()
 );
-CREATE INDEX IF NOT EXISTS demand_audit_logs_merchant_idx ON sentrix.demand_audit_logs (merchant_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS demand_audit_logs_merchant_idx ON PROVIO.demand_audit_logs (merchant_id, created_at DESC);

@@ -1,5 +1,5 @@
-// Package loopa also implements SENTRIX's client for Loopa's official omnichannel
-// gateway at /Users/mac/Antigravity/loopa/integrations/sentrix-providers (:8078).
+// Package loopa also implements PROVIO's client for Loopa's official omnichannel
+// gateway at /Users/mac/Antigravity/loopa/integrations/PROVIO-providers (:8078).
 package loopa
 
 import (
@@ -19,23 +19,23 @@ import (
 	"strings"
 	"time"
 
-	"sentrix/api/internal/infrastructure/netguard"
+	"PROVIO/api/internal/infrastructure/netguard"
 )
 
 const (
-	DefaultSentrixProviderURL = "http://localhost:8078"
-	DefaultSentrixPartnerID   = "LP-SENTRIX-001"
-	maxPartnerResponseBytes   = 12 << 20
+	DefaultPROVIOProviderURL = "http://localhost:8078"
+	DefaultPROVIOPartnerID   = "LP-PROVIO-001"
+	maxPartnerResponseBytes  = 12 << 20
 )
 
 var (
-	ErrPartnerUnauthorized = errors.New("loopa sentrix-providers: partner signature or credentials rejected")
-	ErrPartnerUnavailable  = errors.New("loopa sentrix-providers: gateway unreachable or upstream unavailable")
-	ErrLoopaStoreNotFound  = errors.New("loopa sentrix-providers: store not found")
-	ErrLoopaStoreInactive  = errors.New("loopa sentrix-providers: store is not active")
+	ErrPartnerUnauthorized = errors.New("loopa PROVIO-providers: partner signature or credentials rejected")
+	ErrPartnerUnavailable  = errors.New("loopa PROVIO-providers: gateway unreachable or upstream unavailable")
+	ErrLoopaStoreNotFound  = errors.New("loopa PROVIO-providers: store not found")
+	ErrLoopaStoreInactive  = errors.New("loopa PROVIO-providers: store is not active")
 )
 
-// PartnerAppConfig holds non-leaking configuration for Loopa's sentrix-providers gateway.
+// PartnerAppConfig holds non-leaking configuration for Loopa's PROVIO-providers gateway.
 type PartnerAppConfig struct {
 	BaseURL    string
 	PartnerID  string
@@ -45,11 +45,11 @@ type PartnerAppConfig struct {
 func NewPartnerAppConfig(baseURL, partnerID, partnerKey string) PartnerAppConfig {
 	u := strings.TrimRight(strings.TrimSpace(baseURL), "/")
 	if u == "" {
-		u = DefaultSentrixProviderURL
+		u = DefaultPROVIOProviderURL
 	}
 	pid := strings.TrimSpace(partnerID)
 	if pid == "" {
-		pid = DefaultSentrixPartnerID
+		pid = DefaultPROVIOPartnerID
 	}
 	return PartnerAppConfig{
 		BaseURL:    u,
@@ -59,15 +59,15 @@ func NewPartnerAppConfig(baseURL, partnerID, partnerKey string) PartnerAppConfig
 }
 
 func LoadPartnerConfigFromEnv() PartnerAppConfig {
-	base := strings.TrimSpace(os.Getenv("LOOPA_SENTRIX_PROVIDER_URL"))
+	base := strings.TrimSpace(os.Getenv("LOOPA_PROVIO_PROVIDER_URL"))
 	if base == "" {
-		base = DefaultSentrixProviderURL
+		base = DefaultPROVIOProviderURL
 	}
-	pid := strings.TrimSpace(os.Getenv("LOOPA_SENTRIX_PARTNER_ID"))
+	pid := strings.TrimSpace(os.Getenv("LOOPA_PROVIO_PARTNER_ID"))
 	if pid == "" {
-		pid = DefaultSentrixPartnerID
+		pid = DefaultPROVIOPartnerID
 	}
-	key := strings.TrimSpace(os.Getenv("LOOPA_SENTRIX_PARTNER_KEY"))
+	key := strings.TrimSpace(os.Getenv("LOOPA_PROVIO_PARTNER_KEY"))
 	return NewPartnerAppConfig(base, pid, key)
 }
 
@@ -185,13 +185,13 @@ type CatalogProduct struct {
 	CategoryID    string       `json:"category_id,omitempty"`
 	SubcategoryID string       `json:"subcategory_id,omitempty"`
 	Condition     string       `json:"condition"`
-	HasVariant  bool         `json:"has_variant"`
-	WeightGrams int          `json:"weight_grams"`
-	Price       float64      `json:"price"`
-	Status      string       `json:"status"`
-	ImageURL    string       `json:"image_url,omitempty"`
-	SoldCount   int          `json:"sold_count"`
-	SKUs        []CatalogSKU `json:"skus"`
+	HasVariant    bool         `json:"has_variant"`
+	WeightGrams   int          `json:"weight_grams"`
+	Price         float64      `json:"price"`
+	Status        string       `json:"status"`
+	ImageURL      string       `json:"image_url,omitempty"`
+	SoldCount     int          `json:"sold_count"`
+	SKUs          []CatalogSKU `json:"skus"`
 }
 
 type StoreCatalogSnapshot struct {
@@ -239,7 +239,7 @@ type StoreOrder struct {
 	Items             []StoreOrderItem `json:"items"`
 }
 
-type SentrixProviderClient struct {
+type PROVIOProviderClient struct {
 	baseURL    string
 	partnerID  string
 	partnerKey string
@@ -247,21 +247,21 @@ type SentrixProviderClient struct {
 	nowFn      func() time.Time
 }
 
-func NewSentrixProviderClient(baseURL, partnerID, partnerKey string, httpClient *http.Client) (*SentrixProviderClient, error) {
+func NewPROVIOProviderClient(baseURL, partnerID, partnerKey string, httpClient *http.Client) (*PROVIOProviderClient, error) {
 	u := strings.TrimRight(strings.TrimSpace(baseURL), "/")
 	pid := strings.TrimSpace(partnerID)
 	key := strings.TrimSpace(partnerKey)
 	if u == "" || pid == "" || len(key) < 16 {
-		return nil, errors.New("loopa sentrix-providers: base URL, partner_id, and >=16-char partner_key are required")
+		return nil, errors.New("loopa PROVIO-providers: base URL, partner_id, and >=16-char partner_key are required")
 	}
 	pol := netguard.InternalGatewayPolicy()
 	if err := netguard.ValidateGatewayURL(u, pol); err != nil {
-		return nil, fmt.Errorf("loopa sentrix-providers: %w", err)
+		return nil, fmt.Errorf("loopa PROVIO-providers: %w", err)
 	}
 	if httpClient == nil {
 		httpClient = netguard.NewHTTPClient(20*time.Second, pol)
 	}
-	return &SentrixProviderClient{
+	return &PROVIOProviderClient{
 		baseURL:    u,
 		partnerID:  pid,
 		partnerKey: key,
@@ -281,7 +281,7 @@ func SignPartnerRequest(partnerKey, partnerID, timestamp, method, path string) s
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
-func (c *SentrixProviderClient) doJSON(ctx context.Context, method, pathWithQuery, storeToken string, reqBody any, out any) error {
+func (c *PROVIOProviderClient) doJSON(ctx context.Context, method, pathWithQuery, storeToken string, reqBody any, out any) error {
 	parsedRel, err := url.Parse(pathWithQuery)
 	if err != nil {
 		return fmt.Errorf("invalid path: %w", err)
@@ -308,11 +308,11 @@ func (c *SentrixProviderClient) doJSON(ctx context.Context, method, pathWithQuer
 	if reqBody != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	req.Header.Set("X-Sentrix-Partner-Id", c.partnerID)
-	req.Header.Set("X-Sentrix-Timestamp", ts)
-	req.Header.Set("X-Sentrix-Signature", sig)
+	req.Header.Set("X-PROVIO-Partner-Id", c.partnerID)
+	req.Header.Set("X-PROVIO-Timestamp", ts)
+	req.Header.Set("X-PROVIO-Signature", sig)
 	if strings.TrimSpace(storeToken) != "" {
-		req.Header.Set("X-Sentrix-Store-Token", strings.TrimSpace(storeToken))
+		req.Header.Set("X-PROVIO-Store-Token", strings.TrimSpace(storeToken))
 	}
 
 	resp, err := c.http.Do(req)
@@ -353,33 +353,33 @@ func (c *SentrixProviderClient) doJSON(ctx context.Context, method, pathWithQuer
 		}
 		return fmt.Errorf("%w: %s", ErrPartnerUnavailable, msg)
 	case resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusCreated:
-		return fmt.Errorf("loopa sentrix-providers HTTP %d: %s", resp.StatusCode, envelope.Meta.Message)
+		return fmt.Errorf("loopa PROVIO-providers HTTP %d: %s", resp.StatusCode, envelope.Meta.Message)
 	}
 
 	if out != nil && len(envelope.Data) > 0 {
 		if err := json.Unmarshal(envelope.Data, out); err != nil {
-			return fmt.Errorf("decode sentrix-providers data: %w", err)
+			return fmt.Errorf("decode PROVIO-providers data: %w", err)
 		}
 	}
 	return nil
 }
 
-func (c *SentrixProviderClient) GetContractStatus(ctx context.Context) (ContractStatus, error) {
+func (c *PROVIOProviderClient) GetContractStatus(ctx context.Context) (ContractStatus, error) {
 	var out ContractStatus
-	err := c.doJSON(ctx, http.MethodGet, "/api/v1/sentrix/contract", "", nil, &out)
+	err := c.doJSON(ctx, http.MethodGet, "/api/v1/PROVIO/contract", "", nil, &out)
 	return out, err
 }
 
-func (c *SentrixProviderClient) ListCategories(ctx context.Context) ([]CategoryNode, error) {
+func (c *PROVIOProviderClient) ListCategories(ctx context.Context) ([]CategoryNode, error) {
 	var out []CategoryNode
-	err := c.doJSON(ctx, http.MethodGet, "/api/v1/sentrix/categories", "", nil, &out)
+	err := c.doJSON(ctx, http.MethodGet, "/api/v1/PROVIO/categories", "", nil, &out)
 	if out == nil {
 		out = []CategoryNode{}
 	}
 	return out, err
 }
 
-func (c *SentrixProviderClient) ListStores(ctx context.Context, query, ownerEmail string, limit int) ([]DiscoveredStore, error) {
+func (c *PROVIOProviderClient) ListStores(ctx context.Context, query, ownerEmail string, limit int) ([]DiscoveredStore, error) {
 	q := url.Values{}
 	if limit > 0 {
 		q.Set("limit", strconv.Itoa(limit))
@@ -390,7 +390,7 @@ func (c *SentrixProviderClient) ListStores(ctx context.Context, query, ownerEmai
 	if strings.TrimSpace(ownerEmail) != "" {
 		q.Set("owner_email", strings.TrimSpace(ownerEmail))
 	}
-	path := "/api/v1/sentrix/stores"
+	path := "/api/v1/PROVIO/stores"
 	if enc := q.Encode(); enc != "" {
 		path += "?" + enc
 	}
@@ -402,37 +402,37 @@ func (c *SentrixProviderClient) ListStores(ctx context.Context, query, ownerEmai
 	return out, err
 }
 
-func (c *SentrixProviderClient) AuthorizeStore(ctx context.Context, storeID string) (StoreAuthGrant, error) {
+func (c *PROVIOProviderClient) AuthorizeStore(ctx context.Context, storeID string) (StoreAuthGrant, error) {
 	var out StoreAuthGrant
-	err := c.doJSON(ctx, http.MethodPost, "/api/v1/sentrix/stores/"+url.PathEscape(strings.TrimSpace(storeID))+"/authorize", "", nil, &out)
+	err := c.doJSON(ctx, http.MethodPost, "/api/v1/PROVIO/stores/"+url.PathEscape(strings.TrimSpace(storeID))+"/authorize", "", nil, &out)
 	return out, err
 }
 
-func (c *SentrixProviderClient) RefreshStoreToken(ctx context.Context, storeID, refreshToken string) (StoreAuthGrant, error) {
+func (c *PROVIOProviderClient) RefreshStoreToken(ctx context.Context, storeID, refreshToken string) (StoreAuthGrant, error) {
 	var out StoreAuthGrant
-	err := c.doJSON(ctx, http.MethodPost, "/api/v1/sentrix/stores/"+url.PathEscape(strings.TrimSpace(storeID))+"/refresh", "", map[string]string{
+	err := c.doJSON(ctx, http.MethodPost, "/api/v1/PROVIO/stores/"+url.PathEscape(strings.TrimSpace(storeID))+"/refresh", "", map[string]string{
 		"refresh_token": strings.TrimSpace(refreshToken),
 	}, &out)
 	return out, err
 }
 
-func (c *SentrixProviderClient) GetStoreCatalog(ctx context.Context, storeID, storeToken string) (StoreCatalogSnapshot, error) {
+func (c *PROVIOProviderClient) GetStoreCatalog(ctx context.Context, storeID, storeToken string) (StoreCatalogSnapshot, error) {
 	var out StoreCatalogSnapshot
-	err := c.doJSON(ctx, http.MethodGet, "/api/v1/sentrix/stores/"+url.PathEscape(strings.TrimSpace(storeID))+"/catalog", storeToken, nil, &out)
+	err := c.doJSON(ctx, http.MethodGet, "/api/v1/PROVIO/stores/"+url.PathEscape(strings.TrimSpace(storeID))+"/catalog", storeToken, nil, &out)
 	return out, err
 }
 
-func (c *SentrixProviderClient) UpdateSKUStock(ctx context.Context, storeID, skuID string, quantity int, reason, storeToken string) error {
-	return c.doJSON(ctx, http.MethodPost, "/api/v1/sentrix/stores/"+url.PathEscape(strings.TrimSpace(storeID))+"/inventory/stock", storeToken, map[string]any{
+func (c *PROVIOProviderClient) UpdateSKUStock(ctx context.Context, storeID, skuID string, quantity int, reason, storeToken string) error {
+	return c.doJSON(ctx, http.MethodPost, "/api/v1/PROVIO/stores/"+url.PathEscape(strings.TrimSpace(storeID))+"/inventory/stock", storeToken, map[string]any{
 		"sku_id":   strings.TrimSpace(skuID),
 		"quantity": quantity,
 		"reason":   reason,
 	}, nil)
 }
 
-func (c *SentrixProviderClient) ListStoreOrders(ctx context.Context, storeID, storeToken string) ([]StoreOrder, error) {
+func (c *PROVIOProviderClient) ListStoreOrders(ctx context.Context, storeID, storeToken string) ([]StoreOrder, error) {
 	var out []StoreOrder
-	err := c.doJSON(ctx, http.MethodGet, "/api/v1/sentrix/stores/"+url.PathEscape(strings.TrimSpace(storeID))+"/orders", storeToken, nil, &out)
+	err := c.doJSON(ctx, http.MethodGet, "/api/v1/PROVIO/stores/"+url.PathEscape(strings.TrimSpace(storeID))+"/orders", storeToken, nil, &out)
 	if out == nil {
 		out = []StoreOrder{}
 	}
@@ -480,8 +480,8 @@ type UpsertProductResult struct {
 	UpdatedAt time.Time      `json:"updated_at"`
 }
 
-func (c *SentrixProviderClient) UpsertStoreProduct(ctx context.Context, storeID string, in UpsertProductInput, storeToken string) (UpsertProductResult, error) {
+func (c *PROVIOProviderClient) UpsertStoreProduct(ctx context.Context, storeID string, in UpsertProductInput, storeToken string) (UpsertProductResult, error) {
 	var out UpsertProductResult
-	err := c.doJSON(ctx, http.MethodPost, "/api/v1/sentrix/stores/"+url.PathEscape(strings.TrimSpace(storeID))+"/products", storeToken, in, &out)
+	err := c.doJSON(ctx, http.MethodPost, "/api/v1/PROVIO/stores/"+url.PathEscape(strings.TrimSpace(storeID))+"/products", storeToken, in, &out)
 	return out, err
 }

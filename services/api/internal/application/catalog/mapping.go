@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"strconv"
 
-	"sentrix/api/internal/application/apperr"
-	"sentrix/api/internal/domain/mapping"
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/application/apperr"
+	"PROVIO/api/internal/domain/mapping"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 const (

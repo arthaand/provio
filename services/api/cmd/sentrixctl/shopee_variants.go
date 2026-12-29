@@ -13,11 +13,11 @@ import (
 	"sync"
 	"time"
 
-	"sentrix/api/internal/application/channelintegration"
-	"sentrix/api/internal/infrastructure/crypto"
-	"sentrix/api/internal/infrastructure/persistence/postgres"
-	"sentrix/api/internal/infrastructure/providers/loopa"
-	"sentrix/api/internal/infrastructure/providers/shopee"
+	"PROVIO/api/internal/application/channelintegration"
+	"PROVIO/api/internal/infrastructure/crypto"
+	"PROVIO/api/internal/infrastructure/persistence/postgres"
+	"PROVIO/api/internal/infrastructure/providers/loopa"
+	"PROVIO/api/internal/infrastructure/providers/shopee"
 )
 
 type sourceVariantSpec struct {
@@ -48,11 +48,11 @@ func addShopeeVariantsCLI(args []string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 
-	dsn := strings.TrimSpace(os.Getenv("SENTRIX_DATABASE_URL"))
-	activeKey := strings.TrimSpace(os.Getenv("SENTRIX_CREDENTIAL_ACTIVE_KEY"))
-	rawKeys := strings.TrimSpace(os.Getenv("SENTRIX_CREDENTIAL_KEYS"))
+	dsn := strings.TrimSpace(os.Getenv("PROVIO_DATABASE_URL"))
+	activeKey := strings.TrimSpace(os.Getenv("PROVIO_CREDENTIAL_ACTIVE_KEY"))
+	rawKeys := strings.TrimSpace(os.Getenv("PROVIO_CREDENTIAL_KEYS"))
 	if dsn == "" || activeKey == "" || rawKeys == "" {
-		return errors.New("SENTRIX_DATABASE_URL, SENTRIX_CREDENTIAL_ACTIVE_KEY, and SENTRIX_CREDENTIAL_KEYS are required")
+		return errors.New("PROVIO_DATABASE_URL, PROVIO_CREDENTIAL_ACTIVE_KEY, and PROVIO_CREDENTIAL_KEYS are required")
 	}
 	keys, err := crypto.ParseKeys(rawKeys)
 	if err != nil {
@@ -139,10 +139,10 @@ func addShopeeVariantsCLI(args []string) error {
 	}
 
 	type pendingVariant struct {
-		OptionIndex     int
-		OptionName      string
-		NeedsOptionAdd  bool
-		Spec            sourceVariantSpec
+		OptionIndex    int
+		OptionName     string
+		NeedsOptionAdd bool
+		Spec           sourceVariantSpec
 	}
 	var toAdd []pendingVariant
 	var newOptions []pendingVariant

@@ -1,4 +1,4 @@
-// Package fulfillment implements the SENTRIX Intelligent Shared-Warehouse
+// Package fulfillment implements the PROVIO Intelligent Shared-Warehouse
 // Routing & Partial Split-Fulfillment Engine without I/O.
 //
 // Core invariant: Multiple Stores can share the same Warehouse candidate pool

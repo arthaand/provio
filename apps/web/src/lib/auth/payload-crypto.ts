@@ -159,7 +159,7 @@ export async function encryptAuthPayloadEnvelope(
 
 /**
  * Encrypts `body` using a single-use ECDH P-256 + AES-256-GCM envelope and sends it
- * to `path` with `X-Sentrix-Client: web`. Automatically refreshes the server key and
+ * to `path` with `X-PROVIO-Client: web`. Automatically refreshes the server key and
  * retries once if the server rotated keys (`auth_payload_key_mismatch`).
  */
 export async function sendEncryptedAuthRequest<T = unknown>(
@@ -172,7 +172,7 @@ export async function sendEncryptedAuthRequest<T = unknown>(
     return await api<T>(path, {
       method,
       body: envelope,
-      headers: { "X-Sentrix-Client": "web" },
+      headers: { "X-PROVIO-Client": "web" },
     });
   } catch (err) {
     if (err instanceof ApiError && err.code === "auth_payload_key_mismatch") {
@@ -180,7 +180,7 @@ export async function sendEncryptedAuthRequest<T = unknown>(
       return api<T>(path, {
         method,
         body: envelope,
-        headers: { "X-Sentrix-Client": "web" },
+        headers: { "X-PROVIO-Client": "web" },
       });
     }
     throw err;

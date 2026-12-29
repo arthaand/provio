@@ -1,4 +1,4 @@
-# SENTRIX / PROViO Enterprise Database Schema (ERD) — Multi-Schema Architecture
+# PROVIO / PROViO Enterprise Database Schema (ERD) — Multi-Schema Architecture
 
 PostgreSQL (`provio-db`) menjadi **Single Source of Truth** untuk seluruh autentikasi & otorisasi, persediaan omnichannel, pesanan terpadu, pemenuhan gudang, pengadaan barang, dan profitabilitas. Redis hanya dipakai untuk caching dan token rate-limit terdistribusi.
 
@@ -14,7 +14,7 @@ SET search_path TO inventory, identity, commerce, procure, public;
 
 | Schema PostgreSQL | Modul / Area Fungsional | Cakupan Utama |
 |---|---|---|
-| **`identity`** | **Authentication, Authorization & Governance** | Akun user, OAuth SSO, OTP perangkat baru, sesi login, organisasi tenant (`merchants`), RBAC role & permission, akses per-Store & per-Modul (`SENTRIX`, `COMMERCE`, `PROCURE`, `INSIGHT`), undangan member via email, kebijakan *dual-control approval*, review akses berkala, serta `audit_logs` *append-only*. |
+| **`identity`** | **Authentication, Authorization & Governance** | Akun user, OAuth SSO, OTP perangkat baru, sesi login, organisasi tenant (`merchants`), RBAC role & permission, akses per-Store & per-Modul (`PROVIO`, `COMMERCE`, `PROCURE`, `INSIGHT`), undangan member via email, kebijakan *dual-control approval*, review akses berkala, serta `audit_logs` *append-only*. |
 | **`commerce`** | **PROViO Commerce (Stores, Integrations, Orders & POS)** | Multi-Store (`seller_stores`), koneksi marketplace & OAuth vault (`sales_channels`, `channel_accounts`, `integrations`, `integration_stores`, `integration_credentials`, `*_partner_configs`), pesanan terpadu (`orders`, `order_items`, `order_payments`, `order_status_histories`, `marketplace_fee_details`), retur (`order_returns`), *order fulfillment* (`fulfillment_orders`, `shipments`, `shipment_items`), serta Mini POS & transaksi offline (`pos_registers`, `customers`, `offline_transactions`). |
 | **`inventory`** | **PROViO Inventory (Catalog, Warehouse, Stock & Sync)** | Master katalog & pemetaan SKU, multi-gudang & bin, *Inventory Engine* & `inventory_ledger` terpartisi bulanan, *Stock Opname*, *Stock Adjustment*, *SyncHub*, *Demand Engine*, rekonsiliasi 3-arah, dan *Outbox/Inbox Event Bus*. |
 | **`procure`** | **PROViO Procure (Purchasing & Costing)** | Master pemasok (`suppliers`), *Purchase Order* (`purchase_orders`, `purchase_order_items`), biaya tambahan *landed cost* (`purchase_order_costs`), penerimaan barang / GRN (`goods_receivings`, `goods_receiving_items`), pengaturan metode HPP (`cost_settings`), dan histori perubahan HPP varian (`variant_cost_history`). |

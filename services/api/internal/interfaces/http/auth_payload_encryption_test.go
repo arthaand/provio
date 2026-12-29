@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	appidentity "sentrix/api/internal/application/identity"
-	dom "sentrix/api/internal/domain/identity"
-	"sentrix/api/internal/infrastructure/memory"
-	"sentrix/api/internal/ports/repositories"
+	appidentity "PROVIO/api/internal/application/identity"
+	dom "PROVIO/api/internal/domain/identity"
+	"PROVIO/api/internal/infrastructure/memory"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 func encryptedWebRequest(t *testing.T, method, path string, payload any) *http.Request {
@@ -28,7 +28,7 @@ func encryptedWebRequest(t *testing.T, method, path string, payload any) *http.R
 	}
 	req := httptest.NewRequest(method, path, bytes.NewReader(raw))
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Sentrix-Client", "web")
+	req.Header.Set("X-PROVIO-Client", "web")
 	return req
 }
 
@@ -48,7 +48,7 @@ func TestEncryptedLoginAndChangePasswordAndOAuthFirstPassword(t *testing.T) {
 	})
 	store.AddUser(repositories.User{
 		ID:              "00000000-0000-7000-8000-000000000020",
-		Email:           "google.seller@sentrix.local",
+		Email:           "google.seller@PROVIO.local",
 		PasswordHash:    oauthDummy,
 		Status:          repositories.StatusActive,
 		OAuthNoPassword: true,
@@ -80,10 +80,10 @@ func TestEncryptedLoginAndChangePasswordAndOAuthFirstPassword(t *testing.T) {
 		t.Fatalf("encryption-key failed: %d %s", rec.Code, rec.Body.String())
 	}
 
-	// 2. Plaintext login from browser (X-Sentrix-Client: web) is rejected
+	// 2. Plaintext login from browser (X-PROVIO-Client: web) is rejected
 	rec = httptest.NewRecorder()
 	plainLogin := jsonRequest(http.MethodPost, "/api/v1/auth/login", `{"email":"`+testEmail+`","password":"`+testPassword+`"}`)
-	plainLogin.Header.Set("X-Sentrix-Client", "web")
+	plainLogin.Header.Set("X-PROVIO-Client", "web")
 	h.ServeHTTP(rec, plainLogin)
 	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "auth_payload_not_encrypted") {
 		t.Fatalf("expected plaintext web login rejection, got %d %s", rec.Code, rec.Body.String())
@@ -119,7 +119,7 @@ func TestEncryptedLoginAndChangePasswordAndOAuthFirstPassword(t *testing.T) {
 	rec = httptest.NewRecorder()
 	replayReq := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", bytes.NewReader(replayBody))
 	replayReq.Header.Set("Content-Type", "application/json")
-	replayReq.Header.Set("X-Sentrix-Client", "web")
+	replayReq.Header.Set("X-PROVIO-Client", "web")
 	h.ServeHTTP(rec, replayReq)
 	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "auth_payload_replay") {
 		t.Fatalf("expected replay rejection, got %d %s", rec.Code, rec.Body.String())
@@ -128,7 +128,7 @@ func TestEncryptedLoginAndChangePasswordAndOAuthFirstPassword(t *testing.T) {
 	// 4. Encrypted change-password succeeds (and plaintext web change-password is rejected)
 	rec = httptest.NewRecorder()
 	plainChg := jsonRequest(http.MethodPost, "/api/v1/auth/change-password", `{"current_password":"`+testPassword+`","new_password":"updated-secure-pass-99"}`)
-	plainChg.Header.Set("X-Sentrix-Client", "web")
+	plainChg.Header.Set("X-PROVIO-Client", "web")
 	plainChg.AddCookie(sessCookie)
 	h.ServeHTTP(rec, plainChg)
 	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "auth_payload_not_encrypted") {
@@ -147,7 +147,7 @@ func TestEncryptedLoginAndChangePasswordAndOAuthFirstPassword(t *testing.T) {
 	}
 
 	// 5. OAuth-provisioned user (OAuthNoPassword: true) sets first password without current_password
-	oauthUser, _ := store.FindByEmail(context.Background(), "google.seller@sentrix.local")
+	oauthUser, _ := store.FindByEmail(context.Background(), "google.seller@PROVIO.local")
 	oauthRawTok, oauthExp, err := svc.LoginExternal(context.Background(), oauthUser, mid)
 	if err != nil {
 		t.Fatalf("LoginExternal: %v", err)
@@ -186,7 +186,7 @@ func TestEncryptedLoginAndChangePasswordAndOAuthFirstPassword(t *testing.T) {
 	// Now OAuth user can also log in via encrypted email + password!
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, encryptedWebRequest(t, http.MethodPost, "/api/v1/auth/login", map[string]string{
-		"email":    "google.seller@sentrix.local",
+		"email":    "google.seller@PROVIO.local",
 		"password": "first-oauth-local-pass-2026",
 	}))
 	if rec.Code != http.StatusOK {

@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"sentrix/api/internal/infrastructure/netguard"
+	"PROVIO/api/internal/infrastructure/netguard"
 )
 
 var (

@@ -4,7 +4,7 @@ import (
 	"context"
 	"log/slog"
 
-	syncdomain "sentrix/api/internal/domain/synchronization"
+	syncdomain "PROVIO/api/internal/domain/synchronization"
 )
 
 // Dispatcher logs each event and hands it to in-process consumers. It stands in

@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"time"
 
-	"sentrix/api/internal/infrastructure/providers/loopa"
+	"PROVIO/api/internal/infrastructure/providers/loopa"
 )
 
 var (
-	ErrLoopaNotConfigured = errors.New("loopa sentrix-providers credentials are not configured")
+	ErrLoopaNotConfigured = errors.New("loopa PROVIO-providers credentials are not configured")
 	ErrLoopaStoreTaken    = errors.New("external loopa store is already connected to another store or seller")
 )
 
@@ -43,7 +43,7 @@ func (in SaveLoopaConfigInput) String() string {
 }
 func (in SaveLoopaConfigInput) GoString() string { return in.String() }
 
-// LoopaConfigStatus is a safe, non-secret projection of Loopa sentrix-providers configuration.
+// LoopaConfigStatus is a safe, non-secret projection of Loopa PROVIO-providers configuration.
 // PartnerKey is NEVER included here.
 type LoopaConfigStatus struct {
 	Configured           bool       `json:"configured"`

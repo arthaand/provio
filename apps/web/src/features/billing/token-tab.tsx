@@ -12,6 +12,7 @@ import { formatRupiah, formatRupiahUnit } from "@/features/backoffice/api";
 import { SectionCard } from "@/features/backoffice/ui";
 
 type TokenPackage = { id: string; code: string; name: string; description: string; tokens: number; bonus: number; price: number };
+const PPN_RATE = 0.11;
 type TokenSummary = { balance: number; total_topup: number; total_used: number; used_30d: number };
 type LedgerEntry = { id: number; delta: number; balance_after: number; activity: string; reference: string; notes: string; created_at: string };
 type CheckoutResult = { invoice_no: string; snap_token: string; redirect_url: string };
@@ -141,6 +142,26 @@ export function TokenTab({
               <Button className="mt-5 w-full" disabled={!canManage || !gatewayEnabled || p.price <= 0} loading={paying === p.id} onClick={() => buy(p)}>
                 <Coins className="h-4 w-4" /> Top up
               </Button>
+              {p.price > 0 && (() => {
+                const tax = Math.round(p.price * PPN_RATE);
+                const grandTotal = p.price + tax;
+                return (
+                  <div className="mt-3 space-y-1 rounded-xl border border-black/[0.06] bg-slate-50/70 px-3 py-2 text-[11.5px] text-navy-600 tabular-nums">
+                    <div className="flex items-center justify-between gap-2">
+                      <span>Subtotal</span>
+                      <span className="font-medium text-navy-800">{formatRupiah(p.price)}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span>{t("PPN 11%", "VAT 11%")}</span>
+                      <span className="font-medium text-navy-800">{formatRupiah(tax)}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 border-t border-black/[0.06] pt-1 font-semibold text-navy-900">
+                      <span>Total</span>
+                      <span>{formatRupiah(grandTotal)}</span>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           );
         })}
@@ -165,6 +186,7 @@ export function TokenTab({
                 { value: "TOPUP", label: t("Top up", "Top up") },
                 { value: "USAGE", label: t("Pesanan diproses", "Order processed") },
                 { value: "ADJUSTMENT", label: t("Penyesuaian", "Adjustment") },
+                { value: "REFUND", label: t("Refund", "Refund") },
               ],
             },
           ]}

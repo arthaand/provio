@@ -29,9 +29,9 @@ func calcProfit(r CalcRates, c CalcCosts, ppn, price, units float64) float64 {
 
 // With the store's own averages the calculator gives the profit /finance shows.
 func TestCalculatorMatchesFinanceOnPostgres(t *testing.T) {
-	dsn := os.Getenv("SENTRIX_TEST_DATABASE_URL")
+	dsn := os.Getenv("PROVIO_TEST_DATABASE_URL")
 	if dsn == "" {
-		t.Skip("SENTRIX_TEST_DATABASE_URL not set")
+		t.Skip("PROVIO_TEST_DATABASE_URL not set")
 	}
 	ctx := context.Background()
 	pool, err := pgxpool.New(ctx, dsn)

@@ -10,18 +10,18 @@ import (
 )
 
 // Channel catalog syncs (Shopee, Loopa) report the stock each channel shows.
-// SENTRIX is the source of truth for stock, so a channel figure never changes
-// SENTRIX balances (audit F-01/F-03). A difference is recorded instead as an
+// PROVIO is the source of truth for stock, so a channel figure never changes
+// PROVIO balances (audit F-01/F-03). A difference is recorded instead as an
 // OPEN sync_conflicts row of type INVENTORY_MISMATCH, which a user reviews in
-// Sync Hub: KEEP_SENTRIX (the next push corrects the channel) or MANUAL_REVIEW
+// Sync Hub: KEEP_PROVIO (the next push corrects the channel) or MANUAL_REVIEW
 // (then correct the physical stock through a stock adjustment or opname).
 // USE_SOURCE is refused for inventory conflicts (ErrInventoryAuthority).
 
 const inventoryMismatchType = "INVENTORY_MISMATCH"
 
-// sentrixAvailable is the quantity SENTRIX pushes to channels for a variant,
+// PROVIOAvailable is the quantity PROVIO pushes to channels for a variant,
 // computed exactly like the sync engine (see InventoryPushTarget).
-func sentrixAvailable(ctx context.Context, tx pgx.Tx, merchantID, variantID string) (int, error) {
+func PROVIOAvailable(ctx context.Context, tx pgx.Tx, merchantID, variantID string) (int, error) {
 	var phys, resv, safe int
 	err := tx.QueryRow(ctx, `
 		SELECT COALESCE(SUM(GREATEST(0, ib.on_hand - ib.quarantined)), 0),
@@ -49,19 +49,19 @@ type inventoryMismatch struct {
 	ChannelAvailable int
 }
 
-// recordInventoryMismatch compares the channel's available stock with SENTRIX.
+// recordInventoryMismatch compares the channel's available stock with PROVIO.
 // Equal: any OPEN mismatch for the variant on that channel account is closed.
 // Different: the OPEN mismatch is updated with the latest figures, or created.
 func recordInventoryMismatch(ctx context.Context, tx pgx.Tx, m inventoryMismatch) error {
-	sentrix, err := sentrixAvailable(ctx, tx, m.MerchantID, m.VariantID)
+	PROVIO, err := PROVIOAvailable(ctx, tx, m.MerchantID, m.VariantID)
 	if err != nil {
-		return fmt.Errorf("sentrix available %s: %w", m.InternalSKU, err)
+		return fmt.Errorf("PROVIO available %s: %w", m.InternalSKU, err)
 	}
-	if sentrix == m.ChannelAvailable {
+	if PROVIO == m.ChannelAvailable {
 		_, err := tx.Exec(ctx, `
 			UPDATE sync_conflicts
 			SET status = 'RESOLVED', resolution_strategy = 'AUTO_MATCHED',
-			    resolution_note = 'Stok channel kembali sama dengan SENTRIX',
+			    resolution_note = 'Stok channel kembali sama dengan PROVIO',
 			    resolved_at = now(), updated_at = now()
 			WHERE merchant_id = $1 AND channel_account_id = $2 AND variant_id = $3
 			  AND conflict_type = $4 AND status IN ('OPEN', 'MANUAL_REVIEW')`,
@@ -69,15 +69,15 @@ func recordInventoryMismatch(ctx context.Context, tx pgx.Tx, m inventoryMismatch
 		return err
 	}
 
-	sv, _ := json.Marshal(sentrix)
+	sv, _ := json.Marshal(PROVIO)
 	src, _ := json.Marshal(m.ChannelAvailable)
 	detail, _ := json.Marshal(map[string]any{
-		"difference": m.ChannelAvailable - sentrix,
-		"note":       "Channel melaporkan stok berbeda dari SENTRIX. Stok SENTRIX tidak diubah.",
+		"difference": m.ChannelAvailable - PROVIO,
+		"note":       "Channel melaporkan stok berbeda dari PROVIO. Stok PROVIO tidak diubah.",
 	})
 	tag, err := tx.Exec(ctx, `
 		UPDATE sync_conflicts
-		SET sentrix_value = $5, source_value = $6, detail = $7, updated_at = now()
+		SET PROVIO_value = $5, source_value = $6, detail = $7, updated_at = now()
 		WHERE merchant_id = $1 AND channel_account_id = $2 AND variant_id = $3
 		  AND conflict_type = $4 AND status IN ('OPEN', 'MANUAL_REVIEW')`,
 		m.MerchantID, m.ChannelAccountID, m.VariantID, inventoryMismatchType, sv, src, detail)
@@ -91,7 +91,7 @@ func recordInventoryMismatch(ctx context.Context, tx pgx.Tx, m inventoryMismatch
 		INSERT INTO sync_conflicts
 		    (id, merchant_id, channel_account_id, channel_code, product_id, variant_id,
 		     internal_sku, external_sku, product_name, conflict_type, field_name,
-		     sentrix_value, source_value, detail, status)
+		     PROVIO_value, source_value, detail, status)
 		VALUES (uuid_generate_v7(), $1, $2, $3, NULLIF($4, '')::uuid, $5,
 		        $6, NULLIF($7, ''), NULLIF($8, ''), $9, 'available_stock',
 		        $10, $11, $12, 'OPEN')`,
@@ -106,7 +106,7 @@ func EnsureInventoryAuthoritySchema(ctx context.Context, pool *pgxpool.Pool) err
 	_, err := pool.Exec(ctx, `
 		ALTER TABLE sync_conflicts DROP CONSTRAINT IF EXISTS sync_conflicts_resolution_strategy_check;
 		ALTER TABLE sync_conflicts ADD CONSTRAINT sync_conflicts_resolution_strategy_check
-		    CHECK (resolution_strategy IS NULL OR resolution_strategy IN ('KEEP_SENTRIX', 'USE_SOURCE', 'MANUAL_REVIEW', 'AUTO_MATCHED'));
+		    CHECK (resolution_strategy IS NULL OR resolution_strategy IN ('KEEP_PROVIO', 'USE_SOURCE', 'MANUAL_REVIEW', 'AUTO_MATCHED'));
 		CREATE UNIQUE INDEX IF NOT EXISTS sync_conflicts_open_inventory_uq
 		    ON sync_conflicts (merchant_id, channel_account_id, variant_id)
 		    WHERE conflict_type = 'INVENTORY_MISMATCH' AND status IN ('OPEN', 'MANUAL_REVIEW');

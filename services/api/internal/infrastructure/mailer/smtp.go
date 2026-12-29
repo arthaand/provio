@@ -393,7 +393,7 @@ func buildLoginOTPHTML(toEmail, otpCode, deviceLabel, clientIP, timestampStr, fo
         <tr>
           <td style="background:#0f172a;padding:24px 36px;">
             <span style="display:inline-block;color:#ffffff;font-size:19px;font-weight:800;letter-spacing:0.4px;">PROViO</span>
-            <span style="color:#94a3b8;font-size:12px;margin-left:8px;">· Sentrix Security</span>
+            <span style="color:#94a3b8;font-size:12px;margin-left:8px;">· PROVIO Security</span>
           </td>
         </tr>
         <tr>
@@ -442,8 +442,8 @@ func buildLoginOTPHTML(toEmail, otpCode, deviceLabel, clientIP, timestampStr, fo
 
 func formatModuleBadges(mods []string) string {
 	labels := map[string]string{
-		"SENTRIX":  "PROViO Inventory (Central Inventory & Warehouse)",
-		"COMMERCE": "PROViO Commerce (Sentrix Omnichannel & Mini POS)",
+		"PROVIO":   "PROViO Inventory (Central Inventory & Warehouse)",
+		"COMMERCE": "PROViO Commerce (PROVIO Omnichannel & Mini POS)",
 		"PROCURE":  "PROViO Procure (Purchasing & HPP)",
 		"INSIGHT":  "PROViO Insight (Analytics & BI)",
 		"GROWTH":   "PROViO Growth (Marketing & Ads Automation)",

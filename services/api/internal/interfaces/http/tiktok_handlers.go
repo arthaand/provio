@@ -6,11 +6,11 @@ import (
 	"net/url"
 	"strings"
 
-	"sentrix/api/internal/application/channelintegration"
+	"PROVIO/api/internal/application/channelintegration"
 )
 
 const (
-	tiktokOAuthStateCookie = "sentrix_tiktok_oauth_state"
+	tiktokOAuthStateCookie = "PROVIO_tiktok_oauth_state"
 	tiktokOAuthCookiePath  = "/api/v1/integrations/tiktok"
 )
 

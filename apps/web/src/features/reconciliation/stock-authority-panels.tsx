@@ -43,7 +43,7 @@ function formatDay(iso: string): string {
 
 /**
  * Channel stock differences found by the Shopee and Loopa catalog syncs.
- * SENTRIX stock is never overwritten by a channel; each difference is an
+ * PROVIO stock is never overwritten by a channel; each difference is an
  * INVENTORY_MISMATCH conflict resolved in Sync Hub (audit F-01/F-03).
  */
 export function ChannelMismatchPanel() {
@@ -53,8 +53,8 @@ export function ChannelMismatchPanel() {
   });
   const items = query.data?.items ?? [];
   const top = [...items]
-    .map((c) => ({ c, sentrix: num(c.sentrix_value) ?? 0, channel: num(c.source_value) ?? 0 }))
-    .sort((a, b) => Math.abs(b.channel - b.sentrix) - Math.abs(a.channel - a.sentrix))
+    .map((c) => ({ c, PROVIO: num(c.PROVIO_value) ?? 0, channel: num(c.source_value) ?? 0 }))
+    .sort((a, b) => Math.abs(b.channel - b.PROVIO) - Math.abs(a.channel - a.PROVIO))
     .slice(0, 8);
 
   return (
@@ -97,7 +97,7 @@ export function ChannelMismatchPanel() {
               </tr>
             </thead>
             <tbody>
-              {top.map(({ c, sentrix, channel }) => (
+              {top.map(({ c, PROVIO, channel }) => (
                 <tr key={c.id} className="border-b border-[#F1F5F9] last:border-0">
                   <td className="py-1.5 pr-3">
                     <p className="font-mono font-semibold text-[#0F172A]">{c.internal_sku}</p>
@@ -111,15 +111,15 @@ export function ChannelMismatchPanel() {
                       {c.channel_code}
                     </span>
                   </td>
-                  <td className="py-1.5 pr-3 text-right font-bold text-[#0F172A]">{formatNumber(sentrix)}</td>
+                  <td className="py-1.5 pr-3 text-right font-bold text-[#0F172A]">{formatNumber(PROVIO)}</td>
                   <td className="py-1.5 pr-3 text-right font-semibold text-[#007AFF]">{formatNumber(channel)}</td>
                   <td
                     className={cn(
                       "py-1.5 text-right font-bold",
-                      channel > sentrix ? "text-[#DC2626]" : "text-[#B45309]",
+                      channel > PROVIO ? "text-[#DC2626]" : "text-[#B45309]",
                     )}
                   >
-                    {channel - sentrix > 0 ? `+${formatNumber(channel - sentrix)}` : formatNumber(channel - sentrix)}
+                    {channel - PROVIO > 0 ? `+${formatNumber(channel - PROVIO)}` : formatNumber(channel - PROVIO)}
                   </td>
                 </tr>
               ))}

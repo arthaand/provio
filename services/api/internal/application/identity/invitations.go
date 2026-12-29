@@ -13,14 +13,14 @@ import (
 	"strings"
 	"time"
 
-	dom "sentrix/api/internal/domain/identity"
-	"sentrix/api/internal/ports/repositories"
+	dom "PROVIO/api/internal/domain/identity"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 const (
 	MemberInvitationTTL   = 72 * time.Hour
 	DefaultPublicWebURL   = "http://localhost:5000"
-	invitationTokenDomain = "sentrix-member-invite-v1|"
+	invitationTokenDomain = "PROVIO-member-invite-v1|"
 )
 
 var (

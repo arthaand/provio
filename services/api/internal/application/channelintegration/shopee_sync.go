@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"sentrix/api/internal/infrastructure/providers/shopee"
+	"PROVIO/api/internal/infrastructure/providers/shopee"
 )
 
 const (
@@ -499,14 +499,14 @@ func (s *Service) fetchShopeeCatalog(ctx context.Context, client *shopee.Client,
 						vImg = info.ImageURL
 					}
 					prod.Variants = append(prod.Variants, SyncedVariantInput{
-						ModelID:       m.ModelID,
-						VariationName: m.ModelName,
-						SKU:           sku,
-						ExternalSKU:   m.ModelSKU,
-						ImageURL:      vImg,
-						Price:         m.Price,
-						OrigPrice:     m.OrigPrice,
-						WeightGrams:   info.WeightGrams,
+						ModelID:         m.ModelID,
+						VariationName:   m.ModelName,
+						SKU:             sku,
+						ExternalSKU:     m.ModelSKU,
+						ImageURL:        vImg,
+						Price:           m.Price,
+						OrigPrice:       m.OrigPrice,
+						WeightGrams:     info.WeightGrams,
 						Available:       m.Available,
 						Reserved:        m.Reserved,
 						ShopeeWarehouse: m.ShopeeWarehouse,
@@ -515,14 +515,14 @@ func (s *Service) fetchShopeeCatalog(ctx context.Context, client *shopee.Client,
 			}
 			if len(prod.Variants) == 0 {
 				prod.Variants = append(prod.Variants, SyncedVariantInput{
-					ModelID:       0,
-					VariationName: "Default",
-					SKU:           info.ItemSKU,
-					ExternalSKU:   info.ItemSKU,
-					ImageURL:      info.ImageURL,
-					Price:         info.Price,
-					OrigPrice:     info.OrigPrice,
-					WeightGrams:   info.WeightGrams,
+					ModelID:         0,
+					VariationName:   "Default",
+					SKU:             info.ItemSKU,
+					ExternalSKU:     info.ItemSKU,
+					ImageURL:        info.ImageURL,
+					Price:           info.Price,
+					OrigPrice:       info.OrigPrice,
+					WeightGrams:     info.WeightGrams,
 					Available:       info.Available,
 					Reserved:        info.Reserved,
 					ShopeeWarehouse: info.ShopeeWarehouse,

@@ -1,9 +1,9 @@
 package repository
 
 import (
+	"PROVIO/api/internal/insight/config"
+	"PROVIO/api/internal/insight/models"
 	"context"
-	"sentrix/api/internal/insight/config"
-	"sentrix/api/internal/insight/models"
 )
 
 type SalesProRepository struct {

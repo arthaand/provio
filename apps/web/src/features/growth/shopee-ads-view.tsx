@@ -139,7 +139,7 @@ function ShopeeAdsBody() {
                 <th className="px-3 py-3 text-right">Ad Revenue & ROAS</th>
                 <th className="px-3 py-3 text-right">HPP & Margin (Procure)</th>
                 <th className="px-3 py-3 text-right">Actual Ad Profit</th>
-                <th className="px-3 py-3 text-right">Stok Gudang (Sentrix)</th>
+                <th className="px-3 py-3 text-right">Stok Gudang (PROVIO)</th>
                 <th className="px-3.5 py-3">AI Signal</th>
               </tr>
             </thead>
@@ -240,7 +240,7 @@ function ShopeeAdsBody() {
                     </td>
 
                     <td className="px-3 py-3 text-right tabular-nums">
-                      {c.sentrix_available ? (
+                      {c.PROVIO_available ? (
                         <>
                           <p
                             className={cn(

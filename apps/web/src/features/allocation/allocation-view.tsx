@@ -136,7 +136,7 @@ export function AllocationView() {
             onSelect={(row) => {
               setSelectedSku(row.master_sku);
               setPicked(row);
-              // Start the simulation from the SKU's real SENTRIX stock.
+              // Start the simulation from the SKU's real PROVIO stock.
               setTotalStock(Math.max(0, row.physical_stock - row.reserved_stock));
               setSafetyStock(row.safety_stock);
             }}
@@ -300,7 +300,7 @@ export function AllocationView() {
         </div>
         <div className="flex h-4 w-full overflow-hidden rounded-full bg-[#F1F5F9]">
           <div
-            style={{ width: `${( (computed.map.get("Shopee") ?? 0) / Math.max(1, totalStock)) * 100}%` }}
+            style={{ width: `${((computed.map.get("Shopee") ?? 0) / Math.max(1, totalStock)) * 100}%` }}
             className="bg-[#007AFF]"
             title="Shopee"
           />

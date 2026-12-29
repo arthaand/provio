@@ -10,12 +10,12 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"sentrix/api/internal/application/apperr"
-	"sentrix/api/internal/application/catalog"
-	"sentrix/api/internal/application/inventory"
-	"sentrix/api/internal/domain/allocation"
-	"sentrix/api/internal/domain/mapping"
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/application/apperr"
+	"PROVIO/api/internal/application/catalog"
+	"PROVIO/api/internal/application/inventory"
+	"PROVIO/api/internal/domain/allocation"
+	"PROVIO/api/internal/domain/mapping"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 // seedMerchant creates a merchant and returns its ID. Rows are removed by the cleanup.
@@ -32,7 +32,7 @@ func seedMerchant(t *testing.T, pool *pgxpool.Pool) string {
 func purgeMerchant(t *testing.T, pool *pgxpool.Pool, id string) {
 	t.Helper()
 	err := pgx.BeginFunc(context.Background(), pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(context.Background(), `SET LOCAL sentrix.allow_ledger_purge = 'on'`); err != nil {
+		if _, err := tx.Exec(context.Background(), `SET LOCAL PROVIO.allow_ledger_purge = 'on'`); err != nil {
 			return err
 		}
 		_, err := tx.Exec(context.Background(), `DELETE FROM merchants WHERE id = $1`, id)

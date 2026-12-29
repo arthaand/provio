@@ -9,7 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	dom "sentrix/api/internal/domain/identity"
+	dom "PROVIO/api/internal/domain/identity"
 )
 
 // ------------------------------------------------------------------ plans
@@ -159,6 +159,7 @@ type MerchantRow struct {
 	OwnerEmail    string     `json:"owner_email"`
 	MemberCount   int        `json:"member_count"`
 	StoreCount    int        `json:"store_count"`
+	OrderCount    int        `json:"order_count"`
 	CreatedAt     time.Time  `json:"created_at"`
 	PlanID        *string    `json:"plan_id"`
 	PlanCode      *string    `json:"plan_code"`
@@ -182,6 +183,7 @@ func (m *Module) ListMerchants(ctx context.Context, search string) ([]MerchantRo
 		                 ORDER BY (r.code = 'OWNER') DESC, mu.created_at LIMIT 1), ''),
 		       (SELECT count(*) FROM merchant_users mu WHERE mu.merchant_id = m.id AND mu.status <> 'DISABLED'),
 		       (SELECT count(*) FROM seller_stores st WHERE st.seller_id = m.id AND st.status <> 'ARCHIVED'),
+		       (SELECT count(*) FROM orders o WHERE o.merchant_id = m.id)::int,
 		       m.created_at,
 		       p.id::text, p.code, p.name, s.billing_period,
 		       CASE WHEN s.status IN ('ACTIVE','TRIAL') AND s.expires_at < now() THEN 'EXPIRED' ELSE s.status END,
@@ -236,6 +238,65 @@ func (m *Module) SetMerchantStatus(ctx context.Context, by Admin, merchantID, st
 		_, _ = m.pool.Exec(ctx, `UPDATE sessions SET revoked_at = now() WHERE merchant_id = $1 AND revoked_at IS NULL`, merchantID)
 	}
 	m.Audit(ctx, by, "merchant.status", name, status+" "+strings.TrimSpace(reason))
+	return nil
+}
+
+// DeleteMerchant permanently removes a merchant and any orphaned users that do
+// not belong to another merchant, strictly only when it has zero orders.
+func (m *Module) DeleteMerchant(ctx context.Context, by Admin, merchantID string) error {
+	tx, err := m.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var name string
+	if err := tx.QueryRow(ctx, `SELECT name FROM merchants WHERE id = $1 FOR UPDATE`, merchantID).Scan(&name); err != nil {
+		return mapPgErr(err)
+	}
+
+	var orderCount int64
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM orders WHERE merchant_id = $1`, merchantID).Scan(&orderCount); err != nil {
+		return mapPgErr(err)
+	}
+	if orderCount > 0 {
+		return invalid("Merchant %s belum dapat dihapus karena sudah memiliki %d pesanan/order.", name, orderCount)
+	}
+
+	rows, err := tx.Query(ctx, `SELECT DISTINCT user_id FROM merchant_users WHERE merchant_id = $1`, merchantID)
+	if err != nil {
+		return mapPgErr(err)
+	}
+	var userIDs []string
+	for rows.Next() {
+		var uid string
+		if err := rows.Scan(&uid); err != nil {
+			rows.Close()
+			return mapPgErr(err)
+		}
+		userIDs = append(userIDs, uid)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return mapPgErr(err)
+	}
+
+	if _, err := tx.Exec(ctx, `DELETE FROM merchants WHERE id = $1`, merchantID); err != nil {
+		return mapPgErr(err)
+	}
+	// Clean up affiliate referral row for this deleted merchant (no FK across schemas).
+	_, _ = tx.Exec(ctx, `DELETE FROM affiliate.referrals WHERE merchant_id = $1`, merchantID)
+	if len(userIDs) > 0 {
+		_, _ = tx.Exec(ctx, `
+			DELETE FROM users u
+			WHERE u.id = ANY($1::uuid[])
+			  AND NOT EXISTS (SELECT 1 FROM merchant_users mu WHERE mu.user_id = u.id)`, userIDs)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return mapPgErr(err)
+	}
+	m.Audit(ctx, by, "merchant.delete", name, fmt.Sprintf("order_count=0 users_checked=%d", len(userIDs)))
 	return nil
 }
 
@@ -411,7 +472,15 @@ func insertTransaction(ctx context.Context, tx pgx.Tx, by Admin, in TransactionI
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
 		invoice, merchantID, planID, in.Type, strings.TrimSpace(in.Description), in.Amount, provider,
 		strings.TrimSpace(in.PaymentReference), in.Status, paidAt, nullable(by.ID))
-	return err
+	if err != nil {
+		return err
+	}
+	if in.Status == "PAID" && in.MerchantID != "" && in.Amount > 0 {
+		if err := recordAffiliateCommission(ctx, tx, in.MerchantID, invoice, commissionSubtotal(in.Amount, in.Description)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func nullable(s string) any {
@@ -461,21 +530,61 @@ func (m *Module) SetTransactionStatus(ctx context.Context, by Admin, id, status 
 		return invalid("Status transaksi tidak valid.")
 	}
 	var cur, inv string
-	if err := m.pool.QueryRow(ctx, `SELECT status, invoice_no FROM subscribe.transactions WHERE id = $1`, id).Scan(&cur, &inv); err != nil {
+	var subRefunded bool
+	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
+		var merchantID, planID, description string
+		var amount int64
+		var tokens *int64
+		if err := tx.QueryRow(ctx, `
+			SELECT status, invoice_no, COALESCE(merchant_id::text, ''), COALESCE(plan_id::text, ''), COALESCE(description, ''), amount, tokens
+			FROM subscribe.transactions WHERE id = $1 FOR UPDATE`, id).Scan(&cur, &inv, &merchantID, &planID, &description, &amount, &tokens); err != nil {
+			return err
+		}
+		allowed := false
+		for _, s := range txMoves[cur] {
+			allowed = allowed || s == status
+		}
+		if !allowed {
+			return invalid("Status %s tidak dapat diubah menjadi %s.", cur, status)
+		}
+		if _, err := tx.Exec(ctx, `
+			UPDATE subscribe.transactions SET status = $2::text, updated_at = now(),
+			       paid_at = CASE WHEN $2::text = 'PAID' THEN now() ELSE paid_at END
+			WHERE id = $1`, id, status); err != nil {
+			return err
+		}
+		if status == "PAID" && merchantID != "" && amount > 0 {
+			if err := recordAffiliateCommission(ctx, tx, merchantID, inv, commissionSubtotal(amount, description)); err != nil {
+				return err
+			}
+		}
+		if cur == "PAID" && status == "REFUNDED" {
+			if err := cancelAffiliateCommissionOnRefund(ctx, tx, inv); err != nil {
+				return err
+			}
+			if tokens != nil && *tokens > 0 && merchantID != "" {
+				if _, err := clawbackRefundedTokens(ctx, tx, merchantID, *tokens, inv, "Clawback refund transaksi oleh admin", by.Email); err != nil {
+					return err
+				}
+			}
+			if planID != "" && merchantID != "" {
+				tag, err := tx.Exec(ctx, `
+					UPDATE subscribe.subscriptions
+					SET status = 'CANCELLED', updated_at = now()
+					WHERE merchant_id = $1 AND plan_id = $2 AND status IN ('ACTIVE', 'TRIAL')`, merchantID, planID)
+				if err != nil {
+					return err
+				}
+				subRefunded = tag.RowsAffected() > 0
+			}
+		}
+		return nil
+	})
+	if err != nil {
 		return mapPgErr(err)
 	}
-	allowed := false
-	for _, s := range txMoves[cur] {
-		allowed = allowed || s == status
-	}
-	if !allowed {
-		return invalid("Status %s tidak dapat diubah menjadi %s.", cur, status)
-	}
-	if _, err := m.pool.Exec(ctx, `
-		UPDATE subscribe.transactions SET status = $2::text, updated_at = now(),
-		       paid_at = CASE WHEN $2::text = 'PAID' THEN now() ELSE paid_at END
-		WHERE id = $1`, id, status); err != nil {
-		return err
+	if subRefunded {
+		InvalidatePlanCache()
 	}
 	m.Audit(ctx, by, "transaction.status", inv, cur+" → "+status)
 	return nil

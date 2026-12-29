@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	appidentity "sentrix/api/internal/application/identity"
-	dom "sentrix/api/internal/domain/identity"
-	"sentrix/api/internal/infrastructure/memory"
-	"sentrix/api/internal/ports/repositories"
+	appidentity "PROVIO/api/internal/application/identity"
+	dom "PROVIO/api/internal/domain/identity"
+	"PROVIO/api/internal/infrastructure/memory"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 func TestRequireStoreAccess_BlocksUnauthorizedStoreIDOR(t *testing.T) {
@@ -89,7 +89,7 @@ func TestExtractClientIP_TrustedProxyAndSpoofDefense(t *testing.T) {
 		t.Fatalf("trusted proxy right-to-left XFF: got %q, want 203.0.113.42", got)
 	}
 
-	// 3. SENTRIX_TRUSTED_PROXIES=none disables XFF parsing even from 127.0.0.1.
+	// 3. PROVIO_TRUSTED_PROXIES=none disables XFF parsing even from 127.0.0.1.
 	none := ParseTrustedProxies("none")
 	if got := ExtractClientIP(rProxy, none); got != "127.0.0.1" {
 		t.Fatalf("trusted=none: got %q, want 127.0.0.1", got)
@@ -170,9 +170,9 @@ func TestLoginThrottle_PerEmailAndProxyIsolation(t *testing.T) {
 		t.Fatalf("distributed 9th attempt on same email got %d, want 429", recDist9.Code)
 	}
 
-	// 3. In production mode, SENTRIX_AUTH_REQUIRE_ENCRYPTION=false is ignored and plaintext is rejected.
-	t.Setenv("SENTRIX_ENV", "production")
-	t.Setenv("SENTRIX_AUTH_REQUIRE_ENCRYPTION", "false")
+	// 3. In production mode, PROVIO_AUTH_REQUIRE_ENCRYPTION=false is ignored and plaintext is rejected.
+	t.Setenv("PROVIO_ENV", "production")
+	t.Setenv("PROVIO_AUTH_REQUIRE_ENCRYPTION", "false")
 	plainProd := jsonRequest(http.MethodPost, "/api/v1/auth/login", loginBody("bob@example.test", testPassword, testMerchant))
 	recPlainProd := httptest.NewRecorder()
 	h.ServeHTTP(recPlainProd, plainProd)

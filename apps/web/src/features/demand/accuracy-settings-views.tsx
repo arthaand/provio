@@ -191,7 +191,7 @@ function SettingsBody() {
     onSuccess: (res) => {
       setForm(res);
       setSavedMsg("Pengaturan Demand Engine berhasil disimpan dan seluruh kalkulasi telah diperbarui.");
-      queryClient.invalidateQueries({ queryKey: ["sentrix-demand-report"] });
+      queryClient.invalidateQueries({ queryKey: ["PROVIO-demand-report"] });
     },
     onError: (err) => setSavedMsg(errorMessage(err)),
   });

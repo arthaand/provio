@@ -7,18 +7,19 @@ import (
 	"testing"
 	"time"
 
+	"PROVIO/api/internal/infrastructure/envfile"
+	"PROVIO/api/internal/insight"
+
 	"github.com/jackc/pgx/v5/pgxpool"
-	"sentrix/api/internal/infrastructure/envfile"
-	"sentrix/api/internal/insight"
 )
 
 // /finance and the e-mailed performance report (built from insight) must show
 // the same figures for the same month.
 func TestFinanceMatchesInsight(t *testing.T) {
 	envfile.LoadOptional("../../../../.env", "../../.env", ".env")
-	dsn := os.Getenv("SENTRIX_DATABASE_URL")
+	dsn := os.Getenv("PROVIO_DATABASE_URL")
 	if dsn == "" {
-		t.Skip("SENTRIX_DATABASE_URL not set; skipping live DB test")
+		t.Skip("PROVIO_DATABASE_URL not set; skipping live DB test")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()

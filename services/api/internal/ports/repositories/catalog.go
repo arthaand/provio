@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"sentrix/api/internal/domain/allocation"
-	"sentrix/api/internal/domain/mapping"
+	"PROVIO/api/internal/domain/allocation"
+	"PROVIO/api/internal/domain/mapping"
 )
 
 // ErrConflict means the write collides with existing data (for example a Shopee

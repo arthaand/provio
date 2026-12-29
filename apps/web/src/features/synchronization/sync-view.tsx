@@ -43,13 +43,13 @@ export function SyncView() {
       prev.map((j) =>
         j.id === id
           ? {
-              ...j,
-              status: "PROCESSING",
-              trigger: "RETRY",
-              attempt: "1 / 5",
-              backoffNext: "Menunggu konfirmasi marketplace...",
-              updatedAt: "Baru saja",
-            }
+            ...j,
+            status: "PROCESSING",
+            trigger: "RETRY",
+            attempt: "1 / 5",
+            backoffNext: "Menunggu konfirmasi marketplace...",
+            updatedAt: "Baru saja",
+          }
           : j,
       ),
     );
@@ -241,7 +241,7 @@ export function SyncView() {
             },
           },
         ]}
-        exportFilename="sentrix-sync-jobs.csv"
+        exportFilename="PROVIO-sync-jobs.csv"
         onRowClick={(r) => setSelected(r)}
       />
 

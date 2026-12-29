@@ -7,10 +7,10 @@ import (
 	"net/http"
 	"time"
 
-	"sentrix/api/internal/application/apperr"
-	dom "sentrix/api/internal/domain/identity"
-	"sentrix/api/internal/ports/repositories"
-	"sentrix/api/internal/reports"
+	"PROVIO/api/internal/application/apperr"
+	dom "PROVIO/api/internal/domain/identity"
+	"PROVIO/api/internal/ports/repositories"
+	"PROVIO/api/internal/reports"
 )
 
 // Settings > Laporan Email: the Business Performance Summary reports.

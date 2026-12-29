@@ -10,8 +10,10 @@ import (
 	"strings"
 	"time"
 
-	"sentrix/api/internal/backoffice"
-	"sentrix/api/internal/infrastructure/providers/midtrans"
+	"PROVIO/api/internal/affiliate"
+	appidentity "PROVIO/api/internal/application/identity"
+	"PROVIO/api/internal/backoffice"
+	"PROVIO/api/internal/infrastructure/providers/midtrans"
 )
 
 // BackofficeCookieName carries the backoffice admin session. It is scoped to
@@ -25,6 +27,8 @@ type boAdminKey struct{}
 
 type backofficeHandlers struct {
 	m            *backoffice.Module
+	identity     *appidentity.Service
+	affiliate    *affiliate.Module
 	secureCookie bool
 	acctLimiter  *TokenBucketLimiter
 	logger       *slog.Logger
@@ -67,9 +71,12 @@ func (h *backofficeHandlers) boAuth(menus ...string) func(http.HandlerFunc) http
 
 func (h *backofficeHandlers) fail(w http.ResponseWriter, err error) {
 	var ve *backoffice.ValidationError
+	var ave *affiliate.ValidationError
 	switch {
 	case errors.As(err, &ve):
 		writeError(w, http.StatusUnprocessableEntity, "validation_failed", ve.Msg)
+	case errors.As(err, &ave):
+		writeError(w, http.StatusUnprocessableEntity, "validation_failed", ave.Msg)
 	case errors.Is(err, backoffice.ErrNotFound):
 		writeError(w, http.StatusNotFound, "not_found", "Data tidak ditemukan.")
 	case errors.Is(err, backoffice.ErrConflict):
@@ -99,6 +106,8 @@ func registerBackofficeRoutes(mux *http.ServeMux, h *backofficeHandlers, loginIP
 	const p = "/api/v1/backoffice"
 	auth := h.boAuth
 	mux.Handle("POST "+p+"/auth/login", RateLimit(loginIPLimiter)(RequireEncryptedAuthPayload("Data login backoffice")(http.HandlerFunc(h.login))))
+	mux.Handle("POST "+p+"/auth/forgot-password", RateLimit(loginIPLimiter)(http.HandlerFunc(h.forgotPassword)))
+	mux.Handle("POST "+p+"/auth/reset-password", RateLimit(loginIPLimiter)(http.HandlerFunc(h.resetPassword)))
 	mux.HandleFunc("POST "+p+"/auth/logout", h.logout)
 	mux.Handle("GET "+p+"/auth/me", auth()(h.me))
 	mux.Handle("POST "+p+"/auth/change-password", RateLimit(loginIPLimiter)(auth()(h.changePassword)))
@@ -114,6 +123,7 @@ func registerBackofficeRoutes(mux *http.ServeMux, h *backofficeHandlers, loginIP
 
 	mux.Handle("GET "+p+"/merchants", auth(backoffice.MenuSubscriptions, backoffice.MenuTransactions)(h.listMerchants))
 	mux.Handle("GET "+p+"/merchants/{id}/members", auth(backoffice.MenuSubscriptions)(h.merchantMembers))
+	mux.Handle("DELETE "+p+"/merchants/{id}", auth(backoffice.MenuSubscriptions)(h.deleteMerchant))
 	mux.Handle("PUT "+p+"/merchants/{id}/status", auth(backoffice.MenuSubscriptions)(h.setMerchantStatus))
 	mux.Handle("PUT "+p+"/merchants/{id}/subscription", auth(backoffice.MenuSubscriptions)(h.assignPlan))
 	mux.Handle("DELETE "+p+"/merchants/{id}/subscription", auth(backoffice.MenuSubscriptions)(h.cancelSubscription))
@@ -153,6 +163,45 @@ func registerBackofficeRoutes(mux *http.ServeMux, h *backofficeHandlers, loginIP
 	mux.Handle("POST "+p+"/admins/{id}/reset-password", auth(backoffice.MenuRBAC)(h.resetAdminPassword))
 	mux.Handle("DELETE "+p+"/admins/{id}", auth(backoffice.MenuRBAC)(h.deleteAdmin))
 	mux.Handle("GET "+p+"/audit", auth(backoffice.MenuRBAC)(h.listAudit))
+	mux.Handle("GET "+p+"/settings/access", auth(backoffice.MenuRBAC)(h.getAccessSettings))
+	mux.Handle("PUT "+p+"/settings/access", auth(backoffice.MenuRBAC)(h.updateAccessSettings))
+
+	if h.affiliate != nil {
+		mux.Handle("GET "+p+"/affiliates/summary", auth(backoffice.MenuAffiliates)(h.affiliateSummary))
+		mux.Handle("GET "+p+"/affiliates/partners", auth(backoffice.MenuAffiliates)(h.listAffiliatePartners))
+		mux.Handle("PUT "+p+"/affiliates/partners/{id}", auth(backoffice.MenuAffiliates)(h.updateAffiliatePartner))
+		mux.Handle("GET "+p+"/affiliates/commissions", auth(backoffice.MenuAffiliates)(h.listAffiliateCommissions))
+		mux.Handle("PUT "+p+"/affiliates/commissions/{id}", auth(backoffice.MenuAffiliates)(h.updateAffiliateCommission))
+		mux.Handle("GET "+p+"/affiliates/payouts", auth(backoffice.MenuAffiliates)(h.listAffiliatePayouts))
+		mux.Handle("PUT "+p+"/affiliates/payouts/{id}", auth(backoffice.MenuAffiliates)(h.updateAffiliatePayout))
+	}
+}
+
+func (h *backofficeHandlers) getAccessSettings(w http.ResponseWriter, r *http.Request) {
+	enabled, err := h.m.InviteOnlyLoginEnabled(r.Context())
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"invite_only_login": enabled})
+}
+
+func (h *backofficeHandlers) updateAccessSettings(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		InviteOnlyLogin bool `json:"invite_only_login"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	admin := boAdminFrom(r.Context())
+	if err := h.m.SetInviteOnlyLoginEnabled(r.Context(), admin, req.InviteOnlyLogin); err != nil {
+		h.fail(w, err)
+		return
+	}
+	if h.identity != nil {
+		h.identity.SetInviteOnlyEnabled(req.InviteOnlyLogin)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"invite_only_login": req.InviteOnlyLogin})
 }
 
 // ------------------------------------------------------------------ auth
@@ -180,6 +229,41 @@ func (h *backofficeHandlers) login(w http.ResponseWriter, r *http.Request) {
 	}
 	h.setCookie(w, token, int(backoffice.SessionTTL.Seconds()))
 	writeJSON(w, http.StatusOK, map[string]any{"admin": admin, "menus": backoffice.AllMenus()})
+}
+
+func (h *backofficeHandlers) forgotPassword(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Email string `json:"email"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if err := h.m.RequestPasswordReset(r.Context(), req.Email, ClientIPFromRequest(r)); err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":      true,
+		"message": "Jika email terdaftar sebagai akun backoffice aktif, tautan reset password telah dikirim ke email tersebut.",
+	})
+}
+
+func (h *backofficeHandlers) resetPassword(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Token       string `json:"token"`
+		NewPassword string `json:"new_password"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if err := h.m.ResetPasswordWithToken(r.Context(), req.Token, req.NewPassword); err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":      true,
+		"message": "Password berhasil diperbarui. Silakan masuk dengan password baru Anda.",
+	})
 }
 
 func (h *backofficeHandlers) logout(w http.ResponseWriter, r *http.Request) {
@@ -288,6 +372,10 @@ func (h *backofficeHandlers) listMerchants(w http.ResponseWriter, r *http.Reques
 func (h *backofficeHandlers) merchantMembers(w http.ResponseWriter, r *http.Request) {
 	items, err := h.m.MerchantMembers(r.Context(), r.PathValue("id"))
 	list(h, w, items, err)
+}
+
+func (h *backofficeHandlers) deleteMerchant(w http.ResponseWriter, r *http.Request) {
+	h.ok(w, h.m.DeleteMerchant(r.Context(), boAdminFrom(r.Context()), r.PathValue("id")))
 }
 
 func (h *backofficeHandlers) setMerchantStatus(w http.ResponseWriter, r *http.Request) {
@@ -740,10 +828,10 @@ func midtransNotification(m *backoffice.Module) http.HandlerFunc {
 			// Not one of ours (e.g. a dashboard test notification): acknowledge so Midtrans stops retrying.
 			writeJSON(w, http.StatusOK, map[string]string{"status": "ignored"})
 		case errors.As(err, &ve):
-			slog.Default().Warn("midtrans notification rejected", "order_id", n.OrderID, "reason", ve.Msg)
+			slog.Default().Warn("midtrans notification rejected", "order_id", n.OrderID, "reason", ve.Msg, "client_ip", ClientIPFromRequest(r))
 			writeError(w, http.StatusForbidden, "rejected", "notification rejected")
 		default:
-			slog.Default().Error("midtrans notification failed", "order_id", n.OrderID, "err", err)
+			slog.Default().Error("midtrans notification failed", "order_id", n.OrderID, "err", err, "client_ip", ClientIPFromRequest(r))
 			writeError(w, http.StatusInternalServerError, "internal_error", "retry later") // Midtrans retries
 		}
 	}
@@ -888,12 +976,13 @@ func (h *merchantSupportHandlers) activateFreePlan(w http.ResponseWriter, r *htt
 		return
 	}
 	var req struct {
-		PlanID string `json:"plan_id"`
+		PlanID           string `json:"plan_id"`
+		ConfirmDowngrade bool   `json:"confirm_downgrade"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	if err := h.m.ActivateFreePlan(r.Context(), p.MerchantID, h.identity.UserEmail(r.Context(), p.UserID), req.PlanID); err != nil {
+	if err := h.m.ActivateFreePlan(r.Context(), p.MerchantID, h.identity.UserEmail(r.Context(), p.UserID), req.PlanID, req.ConfirmDowngrade); err != nil {
 		h.fail(w, err)
 		return
 	}
@@ -923,4 +1012,83 @@ func (h *backofficeHandlers) previewRetention(w http.ResponseWriter, r *http.Req
 	}
 	h.m.Audit(r.Context(), boAdminFrom(r.Context()), "retention.preview", "", fmt.Sprintf("%d merchant", len(runs)))
 	writeJSON(w, http.StatusOK, map[string]any{"data": runs})
+}
+
+// ------------------------------------------------------------------ affiliates
+
+func (h *backofficeHandlers) affiliateSummary(w http.ResponseWriter, r *http.Request) {
+	stats, err := h.affiliate.AdminSummary(r.Context())
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, stats)
+}
+
+func (h *backofficeHandlers) listAffiliatePartners(w http.ResponseWriter, r *http.Request) {
+	items, err := h.affiliate.AdminListPartners(r.Context())
+	list(h, w, items, err)
+}
+
+func (h *backofficeHandlers) updateAffiliatePartner(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var req struct {
+		Status        string  `json:"status"`
+		CommissionPct float64 `json:"commission_pct"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if err := h.affiliate.AdminUpdatePartner(r.Context(), id, strings.ToUpper(strings.TrimSpace(req.Status)), req.CommissionPct); err != nil {
+		h.fail(w, err)
+		return
+	}
+	h.m.Audit(r.Context(), boAdminFrom(r.Context()), "affiliate.partner.update", id, fmt.Sprintf("status=%s commission_pct=%.2f", strings.ToUpper(strings.TrimSpace(req.Status)), req.CommissionPct))
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func (h *backofficeHandlers) listAffiliateCommissions(w http.ResponseWriter, r *http.Request) {
+	items, err := h.affiliate.AdminListCommissions(r.Context())
+	list(h, w, items, err)
+}
+
+func (h *backofficeHandlers) updateAffiliateCommission(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var req struct {
+		Status string `json:"status"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	status := strings.ToUpper(strings.TrimSpace(req.Status))
+	if err := h.affiliate.AdminUpdateCommissionStatus(r.Context(), id, status); err != nil {
+		h.fail(w, err)
+		return
+	}
+	h.m.Audit(r.Context(), boAdminFrom(r.Context()), "affiliate.commission.update", id, "status="+status)
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func (h *backofficeHandlers) listAffiliatePayouts(w http.ResponseWriter, r *http.Request) {
+	items, err := h.affiliate.AdminListPayouts(r.Context())
+	list(h, w, items, err)
+}
+
+func (h *backofficeHandlers) updateAffiliatePayout(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var req struct {
+		Status string `json:"status"`
+		Notes  string `json:"notes"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	status := strings.ToUpper(strings.TrimSpace(req.Status))
+	notes := strings.TrimSpace(req.Notes)
+	if err := h.affiliate.AdminUpdatePayoutStatus(r.Context(), id, status, notes); err != nil {
+		h.fail(w, err)
+		return
+	}
+	h.m.Audit(r.Context(), boAdminFrom(r.Context()), "affiliate.payout.update", id, fmt.Sprintf("status=%s notes=%s", status, notes))
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }

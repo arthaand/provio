@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"sentrix/api/internal/ports/repositories"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 // orderStockHandlers serves the daily order stock deduction check (F-12).

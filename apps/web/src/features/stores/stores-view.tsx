@@ -16,7 +16,7 @@ import {
 import { ChannelBadge } from "@/components/ui/marketplace-icons";
 import { api, errorMessage } from "@/lib/api/client";
 import type { Page, Warehouse } from "@/lib/api/types";
-import { useCan } from "@/lib/auth/session";
+import { useCan, useSession } from "@/lib/auth/session";
 import { formatIDR } from "@/lib/enterprise/mock-data";
 import { SALES_ORDERS_QUERY_KEY, useSalesOrders } from "@/lib/enterprise/sales-orders";
 import {
@@ -24,6 +24,7 @@ import {
   type SellerStoreEntity,
   type StoreInventorySetting,
 } from "@/lib/enterprise/seller-store-context";
+import { formatStoreCode } from "@/lib/enterprise/store-code";
 import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
 
@@ -117,6 +118,7 @@ export function StoresView() {
     }
   }
 
+  const me = useSession();
   const subQuery = useQuery({
     queryKey: ["subscription"],
     queryFn: () =>
@@ -143,7 +145,7 @@ export function StoresView() {
 
   function openCreateStore() {
     setEditingStoreId(undefined);
-    setStoreCode(`STR-NEW-0${visibleStores.length + 1}`);
+    setStoreCode(formatStoreCode(me.merchant_id, visibleStores.length + 1));
     setStoreName("");
     setBrandFocus("General Merchandise");
     setPrimaryWarehouse("WH-JKT-01");
@@ -489,7 +491,7 @@ export function StoresView() {
           r.storeName.toLowerCase().includes(q) ||
           r.id.toLowerCase().includes(q)
         }
-        exportFilename="sentrix-seller-stores.csv"
+        exportFilename="PROVIO-seller-stores.csv"
         onRowClick={(r) => setDetailStore(r)}
       />
 
@@ -600,7 +602,7 @@ export function StoresView() {
                 required
                 value={storeCode}
                 onChange={(e) => setStoreCode(e.target.value)}
-                placeholder="STR-BRAND-01"
+                placeholder={formatStoreCode(me.merchant_id, visibleStores.length + 1)}
                 className="h-10 w-full rounded-xl border border-[#CBD5E1] px-3 font-mono text-[13px] uppercase"
               />
             </div>
@@ -696,7 +698,7 @@ export function StoresView() {
             </div>
           ) : mpChannel === "Loopa Store" ? (
             <div className="rounded-xl border border-[#CCE4FF] bg-[#E6F2FF] p-3.5 text-[12.5px] text-[#003D80]">
-              Toko Loopa dihubungkan melalui kontrak omnichannel <code>sentrix-providers</code> ↔{" "}
+              Toko Loopa dihubungkan melalui kontrak omnichannel <code>PROVIO-providers</code> ↔{" "}
               <code>catalog-service</code> dengan tanda tangan HMAC-SHA256 &amp; enkripsi AES-256-GCM. Klik tombol di
               bawah untuk memilih toko Loopa aktif di halaman Channel Integration.
             </div>
@@ -733,7 +735,7 @@ export function StoresView() {
               {mpChannel === "Shopee"
                 ? "Connect Shopee via OAuth 2.0"
                 : mpChannel === "Loopa Store"
-                  ? "Buka Integrasi Loopa (sentrix-providers)"
+                  ? "Buka Integrasi Loopa (PROVIO-providers)"
                   : "Validasi Kepemilikan & Hubungkan"}
             </span>
           </button>

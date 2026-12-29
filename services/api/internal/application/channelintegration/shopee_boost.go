@@ -3,7 +3,7 @@ package channelintegration
 import (
 	"context"
 
-	"sentrix/api/internal/infrastructure/providers/shopee"
+	"PROVIO/api/internal/infrastructure/providers/shopee"
 )
 
 // BoostedShopeeItems returns the items of one connected shop that are boosted now.

@@ -16,7 +16,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"sentrix/api/internal/finance"
+	"PROVIO/api/internal/finance"
 )
 
 // The profit tick notifies each subscriber of the stores they may see, naming the store,
@@ -104,7 +104,9 @@ func TestProfitTickOnPostgres(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	t.Cleanup(func() { _, _ = pool.Exec(ctx, `DELETE FROM finance.expense_entries WHERE entry_code LIKE 'PUSH-TEST-%'`) })
+	t.Cleanup(func() {
+		_, _ = pool.Exec(ctx, `DELETE FROM finance.expense_entries WHERE entry_code LIKE 'PUSH-TEST-%'`)
+	})
 
 	expense(storeB, 50000) // a store the staff may not see
 	m.RunProfitTick(ctx)

@@ -68,14 +68,14 @@ const defaultFilter: DemandFilterState = {
 
 const DemandUIContext = createContext<DemandUIContextValue>({
   isDark: false,
-  toggleTheme: () => {},
+  toggleTheme: () => { },
   filter: defaultFilter,
-  setFilter: () => {},
+  setFilter: () => { },
   report: undefined,
   isLoading: false,
   error: null,
-  refetch: () => {},
-  openSKUDrawer: () => {},
+  refetch: () => { },
+  openSKUDrawer: () => { },
 });
 
 export function useDemandEngine() {
@@ -175,7 +175,7 @@ export function DemandShell({
 
   const reportQuery = useQuery({
     queryKey: [
-      "sentrix-demand-report",
+      "PROVIO-demand-report",
       storeParam,
       filter.dateFrom,
       filter.dateTo,
@@ -211,7 +211,7 @@ export function DemandShell({
         body: { period_days: filter.days },
       }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["sentrix-demand-report"] });
+      queryClient.invalidateQueries({ queryKey: ["PROVIO-demand-report"] });
     },
   });
 
@@ -227,7 +227,7 @@ export function DemandShell({
       }),
     onSuccess: () => {
       setProcureMsg("Rekomendasi Replenishment berhasil dikirim ke antrean PROViO Procure (1 request baru dibuat).");
-      queryClient.invalidateQueries({ queryKey: ["sentrix-demand-report"] });
+      queryClient.invalidateQueries({ queryKey: ["PROVIO-demand-report"] });
       queryClient.invalidateQueries({ queryKey: ["procure-demand-replenishments"] });
     },
   });
@@ -635,7 +635,7 @@ export function DemandShell({
                 </table>
               </div>
 
-              {/* Sentrix Stock Separation & Reorder / Safety Stock Explanation */}
+              {/* PROVIO Stock Separation & Reorder / Safety Stock Explanation */}
               <div
                 className={cn(
                   "mt-4 space-y-2 rounded-xl border p-4 text-xs",
@@ -643,7 +643,7 @@ export function DemandShell({
                 )}
               >
                 <p className={cn("font-bold uppercase tracking-wider", isDark ? "text-sky-400" : "text-[#007AFF]")}>
-                  Posisi Stok Sentrix & Parameter Perencanaan
+                  Posisi Stok PROVIO & Parameter Perencanaan
                 </p>
                 <div className="grid grid-cols-3 gap-2">
                   <div>
@@ -681,7 +681,7 @@ export function DemandShell({
                     +{Math.max(10, drawerSKU.recommended_order_qty || drawerSKU.recommended_safety_stock)} unit · Estimasi{" "}
                     {fmtIDR(
                       Math.max(10, drawerSKU.recommended_order_qty || drawerSKU.recommended_safety_stock) *
-                        drawerSKU.unit_cost,
+                      drawerSKU.unit_cost,
                     )}
                   </p>
                 </div>

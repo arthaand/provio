@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"sentrix/api/internal/ports/providers"
+	"PROVIO/api/internal/ports/providers"
 )
 
 const (

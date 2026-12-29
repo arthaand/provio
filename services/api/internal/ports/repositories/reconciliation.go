@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"sentrix/api/internal/domain/allocation"
+	"PROVIO/api/internal/domain/allocation"
 )
 
 // ReconSKU is a SKU mapped to a Shopee variation.

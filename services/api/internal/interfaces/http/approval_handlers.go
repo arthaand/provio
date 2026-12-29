@@ -3,7 +3,7 @@ package httpapi
 import (
 	"net/http"
 
-	"sentrix/api/internal/application/approval"
+	"PROVIO/api/internal/application/approval"
 )
 
 // Settings > Approval: whether each module's documents need approval.
