@@ -58,6 +58,7 @@ type CatalogVariant = {
   cost_price: number;
   on_hand_qty: number;
   available_qty: number;
+  image_url?: string;
 };
 
 type PosCatalogResponse = {
@@ -104,6 +105,8 @@ export default function MiniPosPage() {
   const [storeId, setStoreId] = useState("");
   const [warehouseId, setWarehouseId] = useState("");
   const [search, setSearch] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [highlightIdx, setHighlightIdx] = useState(0);
   const [selectedCategory, setSelectedCategory] = useState("ALL");
 
   const [subChannel, setSubChannel] = useState<string>("WALK_IN");
@@ -284,17 +287,6 @@ export default function MiniPosPage() {
         category={tr("commerce.posCategory")}
         title={tr("commerce.posTitle")}
         description={tr("commerce.posDesc")}
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Link
-              href="/commerce/offline-orders"
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white px-3.5 text-[12.5px] font-semibold text-[#1E293B] hover:bg-[#F8FAFC]"
-            >
-              <Receipt className="h-4 w-4 text-[#EA580C]" />
-              <span>{tr("commerce.posHistoryBtn")}</span>
-            </Link>
-          </div>
-        }
       />
 
       {lastReceipt && (
@@ -305,9 +297,6 @@ export default function MiniPosPage() {
               Transaksi <strong className="font-mono">{lastReceipt.invoice_no}</strong> berhasil disimpan ({formatIDR(lastReceipt.buyer_paid_amount)}) — stok gudang &amp; laporan PROViO Finance telah diperbarui!
             </span>
           </div>
-          <Link href="/commerce/offline-orders" className="text-[12px] font-bold underline">
-            {tr("commerce.posViewReceipts")}
-          </Link>
         </div>
       )}
 
@@ -321,24 +310,7 @@ export default function MiniPosPage() {
         {/* LEFT: SKU Catalog Browser */}
         <div className="space-y-3.5 xl:col-span-7">
           <div className="rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-xs">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 flex items-center gap-1.5 text-[11.5px] font-bold text-[#475569]">
-                  <Store className="h-3.5 w-3.5 text-[#EA580C]" />
-                  <span>{tr("commerce.posSalesStore")}</span>
-                </label>
-                <select
-                  value={storeId}
-                  onChange={(e) => setStoreId(e.target.value)}
-                  className="h-9 w-full rounded-xl border border-[#DCE3EE] bg-white px-3 text-[12.5px] font-semibold text-[#0F172A] focus:border-[#EA580C] focus:outline-none"
-                >
-                  {stores.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.store_code} · {s.store_name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+            <div className="space-y-2.5">
               <div>
                 <label className="mb-1 flex items-center gap-1.5 text-[11.5px] font-bold text-[#475569]">
                   <Warehouse className="h-3.5 w-3.5 text-[#0284C7]" />
@@ -349,12 +321,40 @@ export default function MiniPosPage() {
                   onChange={(e) => setWarehouseId(e.target.value)}
                   className="h-9 w-full rounded-xl border border-[#DCE3EE] bg-white px-3 text-[12.5px] font-semibold text-[#0F172A] focus:border-[#EA580C] focus:outline-none"
                 >
-                  {warehouses.map((w) => (
-                    <option key={w.id} value={w.id}>
-                      {w.code} · {w.name}
+                  {warehouses.length === 0 ? (
+                    <option value="">
+                      {catalogQuery.isLoading ? "Memuat gudang..." : "Belum ada gudang aktif"}
                     </option>
-                  ))}
+                  ) : (
+                    warehouses.map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.code} · {w.name}
+                      </option>
+                    ))
+                  )}
                 </select>
+                {warehouses.length > 0 && (
+                  <div className="mt-2 flex flex-wrap items-center gap-2 text-[11.5px] text-[#64748B]">
+                    {(() => {
+                      const activeWh = warehouses.find((w) => w.id === warehouseId) ?? warehouses[0];
+                      const totalAvailable = items.reduce((sum, it) => sum + Number(it.available_qty || 0), 0);
+                      return (
+                        <>
+                          <span className="inline-flex items-center gap-1 rounded-md border border-[#BAE6FD]/70 bg-[#F0F9FF] px-2 py-0.5 font-mono font-semibold text-[#0369A1]">
+                            {activeWh.code}
+                          </span>
+                          <span className="font-semibold text-[#334155]">{activeWh.name}</span>
+                          <span className="text-[#CBD5E1]">•</span>
+                          <span className="tabular-nums">{formatNumber(items.length)} SKU</span>
+                          <span className="text-[#CBD5E1]">•</span>
+                          <span className="font-semibold text-[#0F172A] tabular-nums">
+                            {formatNumber(totalAvailable)} unit tersedia
+                          </span>
+                        </>
+                      );
+                    })()}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -364,10 +364,119 @@ export default function MiniPosPage() {
                 <input
                   type="text"
                   value={search}
-                  onChange={(e) => setSearch(e.target.value)}
+                  onFocus={() => setSearchOpen(true)}
+                  onBlur={() => {
+                    window.setTimeout(() => setSearchOpen(false), 160);
+                  }}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setSearchOpen(true);
+                    setHighlightIdx(0);
+                  }}
+                  onKeyDown={(e) => {
+                    const list = filteredItems.slice(0, 8);
+                    if (!searchOpen || list.length === 0) return;
+                    if (e.key === "ArrowDown") {
+                      e.preventDefault();
+                      setHighlightIdx((i) => Math.min(i + 1, list.length - 1));
+                    } else if (e.key === "ArrowUp") {
+                      e.preventDefault();
+                      setHighlightIdx((i) => Math.max(i - 1, 0));
+                    } else if (e.key === "Enter") {
+                      e.preventDefault();
+                      const picked = list[highlightIdx] ?? list[0];
+                      if (picked) {
+                        addCatalogItem(picked);
+                        setSearch("");
+                        setSearchOpen(false);
+                        setHighlightIdx(0);
+                      }
+                    } else if (e.key === "Escape") {
+                      setSearchOpen(false);
+                    }
+                  }}
                   placeholder={tr("commerce.posSearchPlaceholder")}
+                  aria-autocomplete="list"
+                  aria-expanded={searchOpen}
                   className="h-9 w-full rounded-xl border border-[#DCE3EE] bg-[#F8FAFC] pr-3 pl-9 text-[12.5px] text-[#0F172A] focus:border-[#EA580C] focus:bg-white focus:outline-none"
                 />
+                {searchOpen && search.trim().length > 0 && (
+                  <div
+                    role="listbox"
+                    className="absolute top-[calc(100%+6px)] right-0 left-0 z-40 max-h-80 overflow-y-auto rounded-2xl border border-[#DCE3EE] bg-white p-1.5 shadow-xl"
+                  >
+                    {catalogQuery.isFetching && filteredItems.length === 0 ? (
+                      <div className="px-3 py-4 text-center text-[12px] text-[#64748B]">
+                        Mencari SKU...
+                      </div>
+                    ) : filteredItems.length === 0 ? (
+                      <div className="px-3 py-4 text-center text-[12px] text-[#64748B]">
+                        SKU atau produk tidak ditemukan.
+                      </div>
+                    ) : (
+                      filteredItems.slice(0, 8).map((it, idx) => (
+                        <button
+                          key={it.variant_id}
+                          type="button"
+                          role="option"
+                          aria-selected={idx === highlightIdx}
+                          onMouseEnter={() => setHighlightIdx(idx)}
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            addCatalogItem(it);
+                            setSearch("");
+                            setSearchOpen(false);
+                            setHighlightIdx(0);
+                          }}
+                          className={cn(
+                            "flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition",
+                            idx === highlightIdx ? "bg-[#FFF7ED]" : "hover:bg-[#F8FAFC]",
+                          )}
+                        >
+                          {it.image_url ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={it.image_url}
+                              alt={it.product_name}
+                              loading="lazy"
+                              className="h-10 w-10 shrink-0 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] object-cover"
+                            />
+                          ) : (
+                            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-[#94A3B8]">
+                              <PackagePlus className="h-4 w-4" />
+                            </span>
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-[12.5px] font-semibold text-[#0F172A]">
+                              {it.product_name}
+                            </p>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[#64748B]">
+                              <span className="rounded bg-[#F1F5F9] px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-[#334155]">
+                                {it.sku}
+                              </span>
+                              {it.variant_name && it.variant_name !== "Default" && (
+                                <span className="truncate">{it.variant_name}</span>
+                              )}
+                            </div>
+                          </div>
+                          <div className="shrink-0 text-right">
+                            <p className="font-mono text-[12px] font-bold text-[#0F172A] tabular-nums">
+                              {it.selling_price > 0 ? formatIDR(it.selling_price) : "Set harga"}
+                            </p>
+                            <p
+                              className={cn(
+                                "text-[10.5px] font-semibold tabular-nums",
+                                it.available_qty > 0 ? "text-[#059669]" : "text-[#DC2626]",
+                              )}
+                            >
+                              {tr("commerce.posStock")}: {formatNumber(it.available_qty)}
+                            </p>
+                          </div>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -412,24 +521,39 @@ export default function MiniPosPage() {
                       inCart ? "border-[#EA580C] bg-[#FFF7ED]/50" : "border-[#EEF2F6] bg-[#FAFBFD] hover:bg-white",
                     )}
                   >
-                    <div>
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="font-mono text-[11px] font-bold text-[#64748B]">{it.sku}</span>
-                        <span
-                          className={cn(
-                            "rounded-md px-1.5 py-0.5 font-mono text-[10.5px] font-bold",
-                            it.available_qty > 0
-                              ? "bg-[#ECFDF5] text-[#059669]"
-                              : "bg-[#FEF2F2] text-[#DC2626]",
-                          )}
-                        >
-                          {tr("commerce.posStock")}: {formatNumber(it.available_qty)}
+                    <div className="flex items-start gap-2.5">
+                      {it.image_url ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={it.image_url}
+                          alt={it.product_name}
+                          loading="lazy"
+                          className="h-12 w-12 shrink-0 rounded-lg border border-[#E2E8F0] bg-white object-cover"
+                        />
+                      ) : (
+                        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-[#94A3B8]">
+                          <PackagePlus className="h-4 w-4" />
                         </span>
-                      </div>
-                      <p className="mt-1 line-clamp-2 text-[12.5px] font-bold text-[#0F172A]">{it.product_name}</p>
-                      {it.variant_name && it.variant_name !== "Default" && (
-                        <p className="text-[11px] text-[#64748B]">{it.variant_name}</p>
                       )}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="truncate font-mono text-[11px] font-bold text-[#64748B]">{it.sku}</span>
+                          <span
+                            className={cn(
+                              "shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[10.5px] font-bold",
+                              it.available_qty > 0
+                                ? "bg-[#ECFDF5] text-[#059669]"
+                                : "bg-[#FEF2F2] text-[#DC2626]",
+                            )}
+                          >
+                            {tr("commerce.posStock")}: {formatNumber(it.available_qty)}
+                          </span>
+                        </div>
+                        <p className="mt-1 line-clamp-2 text-[12.5px] font-bold text-[#0F172A]">{it.product_name}</p>
+                        {it.variant_name && it.variant_name !== "Default" && (
+                          <p className="truncate text-[11px] text-[#64748B]">{it.variant_name}</p>
+                        )}
+                      </div>
                     </div>
                     <div className="mt-2.5 flex items-center justify-between border-t border-[#EEF2F6] pt-2">
                       <div>

@@ -33,7 +33,6 @@ export const NAV_LABELS: TranslationDict = {
   "/commerce": { id: "Ringkasan Commerce", en: "Commerce Overview" },
   "/orders": { id: "Pesanan Marketplace & Terpadu", en: "Marketplace & Unified Orders" },
   "/commerce/pos": { id: "Mode Kasir Cepat (Mini POS)", en: "Quick Cashier (Mini POS)" },
-  "/commerce/offline-orders": { id: "Pesanan Manual & Offline", en: "Manual & Offline Orders" },
   "/returns": { id: "Retur Pesanan", en: "Order Returns" },
   "/stores": { id: "Toko Seller", en: "Seller Stores" },
   "/integrations": { id: "Integrasi Marketplace", en: "Marketplace Integration" },
@@ -83,7 +82,6 @@ export const NAV_LABELS: TranslationDict = {
   // SalesPro
   "/insight/salespro": { id: "Ringkasan SalesPro", en: "SalesPro Overview" },
   "/insight/salespro/sku-velocity": { id: "Kecepatan SKU", en: "SKU Velocity" },
-  "/insight/salespro/terlaris-variasi": { id: "Variasi Terlaris", en: "Best-Selling Variants" },
   "/insight/salespro/range-harga": { id: "Distribusi Harga", en: "Price Distribution" },
   "/insight/salespro/sku-performance": { id: "Performa SKU", en: "SKU Performance" },
   // OpsCore
@@ -101,8 +99,8 @@ export const NAV_LABELS: TranslationDict = {
   "/insight/riskguard": { id: "Ringkasan RiskGuard", en: "RiskGuard Overview" },
   "/insight/riskguard/returns": { id: "Risiko Retur Produk", en: "Product Return Risk" },
   "/insight/riskguard/cities": { id: "Analisis Risiko Kota", en: "City Risk Analysis" },
-  "/insight/riskguard/sales-trend": { id: "Risiko Tren Penjualan", en: "Sales Trend Risk" },
-  "/insight/riskguard/revenue-drop": { id: "Risiko Penurunan Omset", en: "Revenue Drop Risk" },
+  "/insight/riskguard/sales-trend": { id: "Tren Jual & Penurunan Omset", en: "Sales Trend & Revenue Drop" },
+  "/insight/riskguard/revenue-drop": { id: "Tren Jual & Penurunan Omset", en: "Sales Trend & Revenue Drop" },
   "/insight/riskguard/days-clustering": { id: "Segmentasi Siklus Jual", en: "Sales Cycle Segmentation" },
   // Demand Engine
   "/demand": { id: "Ringkasan Permintaan", en: "Demand Overview" },

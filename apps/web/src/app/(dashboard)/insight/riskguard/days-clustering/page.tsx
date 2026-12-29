@@ -1,711 +1,529 @@
 "use client";
+
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Download,
+  Loader2,
+  Search,
+  X,
+} from 'lucide-react';
 import { useAuth } from '@/features/insight/auth-context';
-import React, { useState, useEffect } from 'react';
 import Topbar from '@/features/insight/components/Topbar';
 
-const IconClock = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>;
-const IconChevronLeft = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>;
-const IconChevronRight = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>;
-const IconX = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>;
+type DaysClusterItem = {
+  product_name: string;
+  hari_terakhir_terjual: string;
+  profit: number;
+  return_on_cogs: number;
+  total_qty: number;
+  revenue: number;
+  total_cost: number;
+  performa_score: number;
+  margin_pct: number;
+  roas_real: number;
+  stability?: number;
+  cogs_cost?: number;
+  ad_cost: number;
+  admin_fee_nominal: number;
+  promo_nominal: number;
+  shipping_nominal: number;
+  processing_nominal: number;
+  kinerja_hari?: string;
+  kinerja_produk?: string;
+};
+
+type ClusterConfig = {
+  key: string;
+  emoji: string;
+  title: string;
+  range: string;
+  accentBar: string;
+  badgeBg: string;
+  badgeText: string;
+  cardHoverBorder: string;
+};
+
+const CLUSTERS: ClusterConfig[] = [
+  {
+    key: '🔥 Sangat Aktif (0-3 Hari)',
+    emoji: '🔥',
+    title: 'Sangat Aktif',
+    range: '0–3 Hari',
+    accentBar: '#ef4444',
+    badgeBg: '#fef2f2',
+    badgeText: '#dc2626',
+    cardHoverBorder: '#fca5a5',
+  },
+  {
+    key: '⭐ Aktif (4-7 Hari)',
+    emoji: '⭐',
+    title: 'Aktif',
+    range: '4–7 Hari',
+    accentBar: '#10b981',
+    badgeBg: '#ecfdf5',
+    badgeText: '#059669',
+    cardHoverBorder: '#6ee7b7',
+  },
+  {
+    key: '⚠️ Mulai Melambat (8-14 Hari)',
+    emoji: '⚠️',
+    title: 'Mulai Melambat',
+    range: '8–14 Hari',
+    accentBar: '#f59e0b',
+    badgeBg: '#fffbeb',
+    badgeText: '#d97706',
+    cardHoverBorder: '#fcd34d',
+  },
+  {
+    key: '🐢 Berisiko Pasif (15-30 Hari)',
+    emoji: '🐢',
+    title: 'Berisiko Pasif',
+    range: '15–30 Hari',
+    accentBar: '#f97316',
+    badgeBg: '#fff7ed',
+    badgeText: '#ea580c',
+    cardHoverBorder: '#fdba74',
+  },
+  {
+    key: '❄️ Produk Pasif (>30 Hari)',
+    emoji: '❄️',
+    title: 'Produk Pasif',
+    range: '>30 Hari',
+    accentBar: '#3b82f6',
+    badgeBg: '#eff6ff',
+    badgeText: '#2563eb',
+    cardHoverBorder: '#93c5fd',
+  },
+];
+
+const ITEMS_PER_PAGE = 5;
+
+function formatIDR(val: number): string {
+  return `Rp ${Math.round(val || 0).toLocaleString('id-ID')}`;
+}
 
 export default function ProfitOSDaysClusteringPage() {
   const { authFetch } = useAuth();
-  const [clusters, setClusters] = useState<Record<string, any>>({});
+  const [clusters, setClusters] = useState<Record<string, DaysClusterItem[]>>({});
   const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState("");
-  const [selectedProduct, setSelectedProduct] = useState<any>(null);
-  const [pages, setPages] = useState<Record<string, number>>({
-    "🔥 Sangat Aktif (0-3 Hari)": 1,
-    "⭐ Aktif (4-7 Hari)": 1,
-    "⚠️ Mulai Melambat (8-14 Hari)": 1,
-    "🐢 Berisiko Pasif (15-30 Hari)": 1,
-    "❄️ Produk Pasif (>30 Hari)": 1
-  });
+  const [searchTerm, setSearchTerm] = useState('');
+  const [selectedProduct, setSelectedProduct] = useState<DaysClusterItem | null>(null);
+  const [pages, setPages] = useState<Record<string, number>>(() =>
+    Object.fromEntries(CLUSTERS.map((c) => [c.key, 1])),
+  );
   const [isExporting, setIsExporting] = useState(false);
-  const itemsPerPage = 5;
 
   useEffect(() => {
-    // Check sessionStorage cache first
     const cachedData = sessionStorage.getItem('provio_riskguard_days_clustering_cache');
     let hasCache = false;
     if (cachedData) {
       try {
-        setClusters(JSON.parse(cachedData));
-        setLoading(false); // Instantly loaded!
-        hasCache = true;
-      } catch (e: any) {
+        const parsed = JSON.parse(cachedData);
+        if (parsed && typeof parsed === 'object') {
+          setClusters(parsed);
+          setLoading(false);
+          hasCache = true;
+        }
+      } catch (e) {
         console.error('Failed to parse cached RiskGuard days clustering:', e);
       }
     }
 
     authFetch('/api/v1/insight/riskguard/days-clustering')
-      .then(res => res.json())
-      .then(json => {
-        setClusters(json);
-        try {
-          sessionStorage.setItem('provio_riskguard_days_clustering_cache', JSON.stringify(json));
-        } catch (e: any) {
-          console.warn("Storage quota exceeded, skipping cache save.");
+      .then((res) => res.json())
+      .then((json) => {
+        if (json && typeof json === 'object') {
+          setClusters(json);
+          try {
+            sessionStorage.setItem('provio_riskguard_days_clustering_cache', JSON.stringify(json));
+          } catch {
+            console.warn('Storage quota exceeded, skipping cache save.');
+          }
         }
         setLoading(false);
       })
-      .catch(err => {
+      .catch((err) => {
         console.error(err);
         if (!hasCache) setLoading(false);
       });
-  }, []);
+  }, [authFetch]);
 
-  const handlePageChange = (cat: any, direction: any, totalPages: any) => {
-    setPages(prev => {
-      const currentPage = prev[cat] || 1;
-      let newPage = currentPage + direction;
-      if (newPage < 1) newPage = 1;
-      if (newPage > totalPages) newPage = totalPages;
-      return { ...prev, [cat]: newPage };
+  const totalProducts = useMemo(
+    () => CLUSTERS.reduce((sum, c) => sum + (clusters[c.key]?.length || 0), 0),
+    [clusters],
+  );
+
+  const handlePageChange = (catKey: string, direction: number, totalPages: number) => {
+    setPages((prev) => {
+      const currentPage = prev[catKey] || 1;
+      const newPage = Math.min(Math.max(1, currentPage + direction), totalPages);
+      return { ...prev, [catKey]: newPage };
     });
   };
 
-  if (loading) return (
-    <div style={{ padding: '40px', display: 'flex', height: '80vh', alignItems: 'center', justifyContent: 'center' }}>
-      <div className="db-loader"></div>
-    </div>
-  );
+  const handleSearchChange = (value: string) => {
+    setSearchTerm(value);
+    setPages(Object.fromEntries(CLUSTERS.map((c) => [c.key, 1])));
+  };
 
   const exportCSV = () => {
+    if (isExporting || totalProducts === 0) return;
     setIsExporting(true);
-    setTimeout(() => {
-      const headers = ["Kategori", "Nama Produk", "Hari Terakhir Terjual", "Profit", "Return on COGS (%)", "Total Terjual"];
-      const rows: any[] = [];
+    try {
+      const headers = ['Kategori', 'Nama Produk', 'Hari Terakhir Terjual', 'Profit', 'Return on COGS (%)', 'Total Terjual'];
+      const rows: string[][] = [];
       Object.entries(clusters).forEach(([clusterName, items]) => {
-        items.forEach((item: any) => {
+        if (!Array.isArray(items)) return;
+        items.forEach((item) => {
           rows.push([
-            `"${clusterName}"`,
-            `"${item.product_name.replace(/"/g, '""')}"`,
-            `"${item.hari_terakhir_terjual}"`,
-            item.profit,
-            item.return_on_cogs,
-            item.total_qty
+            `"${clusterName.replace(/"/g, '""')}"`,
+            `"${(item.product_name || '').replace(/"/g, '""')}"`,
+            `"${(item.hari_terakhir_terjual || '').replace(/"/g, '""')}"`,
+            String(item.profit ?? 0),
+            String(item.return_on_cogs ?? 0),
+            String(item.total_qty ?? 0),
           ]);
         });
       });
 
-      const content = [headers, ...rows].map(e => e.join(",")).join("\n");
-      const blob = new Blob([content], { type: 'text/csv' });
+      const content = [headers, ...rows].map((row) => row.join(',')).join('\n');
+      const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
       a.download = `Segmentasi_Hari_${new Date().toISOString().split('T')[0]}.csv`;
+      document.body.appendChild(a);
       a.click();
+      document.body.removeChild(a);
       window.URL.revokeObjectURL(url);
+    } finally {
       setIsExporting(false);
-    }, 800);
+    }
   };
-
-  const categories = [
-    "🔥 Sangat Aktif (0-3 Hari)",
-    "⭐ Aktif (4-7 Hari)",
-    "⚠️ Mulai Melambat (8-14 Hari)",
-    "🐢 Berisiko Pasif (15-30 Hari)",
-    "❄️ Produk Pasif (>30 Hari)"
-  ];
 
   return (
     <>
-      <Topbar title="Segmentasi Siklus Penjualan" subtitle="Segmentasi produk berdasarkan tingkat aktivitas dan recency (jumlah hari sejak penjualan terakhir)." />
-      <div style={{ padding: '24px', background: '#f8fafc', minHeight: '100vh', position: 'relative' }}>
-        <div className="search-actions-wrapper">
-          <input
-            type="text"
-            placeholder="Cari nama produk..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="search-input"
-          />
-          <button
-            onClick={exportCSV}
-            disabled={isExporting}
-            className="export-btn"
-          >
-            {isExporting ? (
-              <>
-                <svg className="animate-spin" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" style={{ animation: 'spin 1s linear infinite' }}>
-                  <path d="M21 12a9 9 0 1 1-6.219-8.56"></path>
-                </svg>
-                <span>Menyimpan...</span>
-              </>
-            ) : (
-              <>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                  <polyline points="7 10 12 15 17 10"></polyline>
-                  <line x1="12" y1="15" x2="12" y2="3"></line>
-                </svg>
-                <span>Download CSV</span>
-              </>
+      <Topbar
+        title="Segmentasi Siklus Penjualan"
+        subtitle="Segmentasi produk berdasarkan tingkat aktivitas dan recency (jumlah hari sejak penjualan terakhir)."
+      >
+        <button
+          type="button"
+          onClick={exportCSV}
+          disabled={loading || isExporting || totalProducts === 0}
+          className="pv-topbar-btn"
+        >
+          {isExporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+          <span>{isExporting ? 'Menyimpan...' : 'Ekspor CSV'}</span>
+        </button>
+      </Topbar>
+
+      <div className="space-y-4">
+        {/* Search & Summary Bar */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="relative w-full sm:w-80">
+            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+            <input
+              type="text"
+              placeholder="Cari nama produk..."
+              value={searchTerm}
+              onChange={(e) => handleSearchChange(e.target.value)}
+              className="w-full h-9 pl-9 pr-8 text-[13px] text-slate-800 placeholder:text-slate-400 bg-white border border-slate-200 rounded-xl shadow-2xs focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 transition-all"
+            />
+            {searchTerm && (
+              <button
+                type="button"
+                aria-label="Hapus pencarian"
+                onClick={() => handleSearchChange('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 rounded cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
             )}
-          </button>
+          </div>
+
+          {!loading && (
+            <div className="text-[12px] text-slate-500 tabular-nums">
+              Total <span className="font-semibold text-slate-800">{totalProducts.toLocaleString('id-ID')}</span> produk dalam 5 klaster
+            </div>
+          )}
         </div>
 
-        <div className="days-clustering-grid">
-          {categories.map((cat, idx) => {
-            const catData = (clusters[cat] || []).filter((item: any) => {
-              if (!searchTerm) return true;
-              return item.product_name?.toLowerCase().includes(searchTerm.toLowerCase());
-            });
+        {/* Loading State */}
+        {loading ? (
+          <div className="flex min-h-[320px] items-center justify-center rounded-2xl border border-slate-200 bg-white">
+            <div className="flex flex-col items-center gap-3 text-slate-500">
+              <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
+              <span className="text-[13px] font-medium">Memuat segmentasi siklus penjualan...</span>
+            </div>
+          </div>
+        ) : (
+          /* 5-Column Responsive Grid — minmax(0, 1fr) + min-w-0 prevents any right-edge clipping */
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3.5 items-start">
+            {CLUSTERS.map((cluster) => {
+              const query = searchTerm.trim().toLowerCase();
+              const catData = (clusters[cluster.key] || []).filter((item) => {
+                if (!query) return true;
+                return (item.product_name || '').toLowerCase().includes(query);
+              });
 
-            const currentPage = pages[cat] || 1;
-            const totalPages = Math.max(1, Math.ceil(catData.length / itemsPerPage));
-            const startIndex = (currentPage - 1) * itemsPerPage;
-            const visibleData = catData.slice(startIndex, startIndex + itemsPerPage);
+              const totalPages = Math.max(1, Math.ceil(catData.length / ITEMS_PER_PAGE));
+              const currentPage = Math.min(pages[cluster.key] || 1, totalPages);
+              const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
+              const visibleData = catData.slice(startIndex, startIndex + ITEMS_PER_PAGE);
 
-            return (
-              <div key={idx} className="cluster-column">
-                <div className="cluster-header">
-                  <span className="cluster-title">{cat.split('(')[0].trim()}</span>
-                  <span className="cluster-count">{catData.length}</span>
-                </div>
-                <div className="cluster-subtitle" style={{ fontSize: '11px', color: '#64748b', marginBottom: '16px', fontWeight: '600' }}>
-                  ({cat.split('(')[1]}
-                </div>
-                <div className="cluster-body">
-                  {visibleData.length > 0 ? (
-                    visibleData.map((item: any, i: any) => (
-                      <div
-                        key={i}
-                        className="product-card"
-                        onClick={() => setSelectedProduct(item)}
-                      >
-                        <div className="card-top">
-                          <div className="prod-name">{item.product_name}</div>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: '#f8fafc', padding: '6px 10px', borderRadius: '8px', marginBottom: '12px' }}>
-                          <IconClock />
-                          <span style={{ fontSize: '11px', fontWeight: '800', color: '#334155' }}>{item.hari_terakhir_terjual}</span>
-                        </div>
-                        <div className="card-stats">
-                          <div className="stat-item">
-                            <span className="label">Profit</span>
-                            <span className="val" style={{ color: item.profit >= 0 ? '#10b981' : '#ef4444' }}>Rp {Math.round(item.profit).toLocaleString('id-ID')}</span>
-                          </div>
-                          <div className="stat-item">
-                            <span className="label">Return on COGS</span>
-                            <span className="val">{item.return_on_cogs}%</span>
-                          </div>
-                          <div className="stat-item">
-                            <span className="label">Terjual</span>
-                            <span className="val">{item.total_qty}</span>
-                          </div>
-                        </div>
+              return (
+                <section
+                  key={cluster.key}
+                  className="min-w-0 flex flex-col rounded-2xl border border-slate-200/90 bg-slate-100/70 overflow-hidden"
+                >
+                  {/* Top Accent Line */}
+                  <div className="h-1 w-full shrink-0" style={{ backgroundColor: cluster.accentBar }} />
+
+                  {/* Column Header */}
+                  <div className="p-3.5 pb-2.5">
+                    <div className="flex items-start justify-between gap-2 min-w-0">
+                      <div className="min-w-0 flex-1">
+                        <h2 className="flex items-center gap-1.5 text-[12.5px] font-bold leading-snug text-slate-800 min-w-0">
+                          <span className="shrink-0" aria-hidden="true">
+                            {cluster.emoji}
+                          </span>
+                          <span className="truncate">{cluster.title}</span>
+                        </h2>
+                        <p className="mt-0.5 text-[11px] font-medium text-slate-500">
+                          ({cluster.range})
+                        </p>
                       </div>
-                    ))
-                  ) : (
-                    <div className="empty-state">Tidak ada produk</div>
+                      <span
+                        className="shrink-0 inline-flex items-center justify-center min-w-[28px] h-6 px-2 rounded-full text-[11.5px] font-bold tabular-nums"
+                        style={{ backgroundColor: cluster.badgeBg, color: cluster.badgeText }}
+                      >
+                        {catData.length.toLocaleString('id-ID')}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Product Cards */}
+                  <div className="px-2.5 pb-2.5 flex flex-col gap-2.5 flex-1 min-w-0">
+                    {visibleData.length > 0 ? (
+                      visibleData.map((item, i) => {
+                        const profit = Number(item.profit ?? 0);
+                        return (
+                          <button
+                            type="button"
+                            key={`${cluster.key}-${item.product_name}-${i}`}
+                            onClick={() => setSelectedProduct(item)}
+                            className="w-full min-w-0 text-left rounded-xl border border-slate-200/80 bg-white p-3 shadow-2xs transition-all hover:shadow-sm hover:-translate-y-0.5 hover:border-slate-300 cursor-pointer"
+                          >
+                            <div className="line-clamp-2 text-[12px] font-semibold leading-snug text-slate-800 break-words">
+                              {item.product_name || 'Produk Tanpa Nama'}
+                            </div>
+
+                            <div className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-lg bg-slate-50 border border-slate-100 px-2 py-1 text-[10.5px] font-semibold text-slate-600">
+                              <Clock className="h-3 w-3 shrink-0 text-slate-400" />
+                              <span className="truncate">{item.hari_terakhir_terjual || '-'}</span>
+                            </div>
+
+                            {/* Compact 2-tier stats so values never collide or push column width */}
+                            <div className="mt-2.5 pt-2 border-t border-slate-100 space-y-1.5">
+                              <div className="flex items-center justify-between gap-2 min-w-0">
+                                <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400 shrink-0">
+                                  Profit
+                                </span>
+                                <span
+                                  className={`text-[11.5px] font-bold tabular-nums truncate ${
+                                    profit >= 0 ? 'text-emerald-600' : 'text-rose-600'
+                                  }`}
+                                >
+                                  {formatIDR(profit)}
+                                </span>
+                              </div>
+                              <div className="grid grid-cols-2 gap-2 pt-0.5">
+                                <div className="min-w-0">
+                                  <div className="text-[9.5px] font-semibold uppercase tracking-wide text-slate-400 truncate">
+                                    RoC
+                                  </div>
+                                  <div className="text-[11px] font-bold text-slate-700 tabular-nums truncate">
+                                    {Number(item.return_on_cogs ?? 0)}%
+                                  </div>
+                                </div>
+                                <div className="min-w-0 text-right">
+                                  <div className="text-[9.5px] font-semibold uppercase tracking-wide text-slate-400 truncate">
+                                    Terjual
+                                  </div>
+                                  <div className="text-[11px] font-bold text-slate-700 tabular-nums truncate">
+                                    {Math.round(Number(item.total_qty ?? 0)).toLocaleString('id-ID')}
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })
+                    ) : (
+                      <div className="flex items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white/60 px-3 py-8 text-center text-[11.5px] font-medium text-slate-400">
+                        Tidak ada produk
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Column Pagination */}
+                  {catData.length > ITEMS_PER_PAGE && (
+                    <div className="mt-auto px-3 py-2.5 border-t border-slate-200/80 bg-slate-50/70 flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        aria-label="Halaman sebelumnya"
+                        onClick={() => handlePageChange(cluster.key, -1, totalPages)}
+                        disabled={currentPage <= 1}
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-blue-600 hover:text-white hover:border-blue-600 disabled:opacity-35 disabled:hover:bg-white disabled:hover:text-slate-600 disabled:hover:border-slate-200 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                      >
+                        <ChevronLeft className="h-3.5 w-3.5" />
+                      </button>
+                      <span className="text-[11.5px] font-semibold text-slate-700 tabular-nums">
+                        {currentPage} / {totalPages}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="Halaman berikutnya"
+                        onClick={() => handlePageChange(cluster.key, 1, totalPages)}
+                        disabled={currentPage >= totalPages}
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-blue-600 hover:text-white hover:border-blue-600 disabled:opacity-35 disabled:hover:bg-white disabled:hover:text-slate-600 disabled:hover:border-slate-200 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                      >
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   )}
-                </div>
+                </section>
+              );
+            })}
+          </div>
+        )}
 
-                {catData.length > itemsPerPage && (
-                  <div className="cluster-pagination">
-                    <button
-                      onClick={() => handlePageChange(cat, -1, totalPages)}
-                      disabled={currentPage === 1}
-                      className="p-btn"
-                    >
-                      <IconChevronLeft />
-                    </button>
-                    <span className="p-info">{currentPage} / {totalPages}</span>
-                    <button
-                      onClick={() => handlePageChange(cat, 1, totalPages)}
-                      disabled={currentPage >= totalPages}
-                      className="p-btn"
-                    >
-                      <IconChevronRight />
-                    </button>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-
-        {/* POPUP MODAL */}
+        {/* Detail Modal */}
         {selectedProduct && (
-          <div className="modal-backdrop" onClick={() => setSelectedProduct(null)}>
-            <div className="modal-container" onClick={(e) => e.stopPropagation()}>
-              <div className="modal-header">
-                <div>
-                  <h3 className="modal-title">{selectedProduct.product_name}</h3>
-                  <div style={{ display: 'flex', gap: '10px', marginTop: '8px', flexWrap: 'wrap' }}>
-                    <span className="badge-cat">{selectedProduct.kinerja_hari}</span>
-                    <span className="badge-prod">{selectedProduct.kinerja_produk}</span>
-
+          <div
+            className="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-900/55 backdrop-blur-[3px] p-4 sm:p-6"
+            onClick={() => setSelectedProduct(null)}
+          >
+            <div
+              className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white shadow-2xl border border-slate-200"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-4 border-b border-slate-200 bg-slate-50/90 px-5 py-4 sm:px-6">
+                <div className="min-w-0">
+                  <h3 className="text-[16px] sm:text-[18px] font-bold leading-snug text-slate-900 break-words">
+                    {selectedProduct.product_name}
+                  </h3>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {selectedProduct.kinerja_hari && (
+                      <span className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700">
+                        {selectedProduct.kinerja_hari}
+                      </span>
+                    )}
+                    {selectedProduct.kinerja_produk && (
+                      <span className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700">
+                        {selectedProduct.kinerja_produk}
+                      </span>
+                    )}
                   </div>
                 </div>
-                <button className="close-btn" onClick={() => setSelectedProduct(null)}>
-                  <IconX />
+                <button
+                  type="button"
+                  aria-label="Tutup detail"
+                  onClick={() => setSelectedProduct(null)}
+                  className="shrink-0 inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 hover:bg-rose-500 hover:text-white hover:border-rose-500 transition-colors cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
                 </button>
               </div>
 
-              <div className="modal-body">
+              <div className="p-5 sm:p-6 space-y-5">
                 {/* 3 Main Financial Metrics */}
-                <div className="main-metrics-grid">
-                  <div className="metric-box">
-                    <span className="m-label">Pendapatan Kotor</span>
-                    <span className="m-val">Rp {Math.round(selectedProduct.revenue).toLocaleString('id-ID')}</span>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 min-w-0">
+                    <div className="text-[10.5px] font-semibold uppercase tracking-wide text-slate-500">
+                      Pendapatan Kotor
+                    </div>
+                    <div className="mt-1 text-[16px] font-bold text-slate-900 tabular-nums truncate">
+                      {formatIDR(selectedProduct.revenue)}
+                    </div>
                   </div>
-                  <div className="metric-box">
-                    <span className="m-label">Total Biaya & HPP</span>
-                    <span className="m-val" style={{ color: '#ef4444' }}>Rp {Math.round(selectedProduct.total_cost).toLocaleString('id-ID')}</span>
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 min-w-0">
+                    <div className="text-[10.5px] font-semibold uppercase tracking-wide text-slate-500">
+                      Total Biaya &amp; HPP
+                    </div>
+                    <div className="mt-1 text-[16px] font-bold text-rose-600 tabular-nums truncate">
+                      {formatIDR(selectedProduct.total_cost)}
+                    </div>
                   </div>
-                  <div className="metric-box">
-                    <span className="m-label">Keuntungan Bersih (Profit)</span>
-                    <span className="m-val" style={{ color: selectedProduct.profit >= 0 ? '#10b981' : '#ef4444' }}>
-                      Rp {Math.round(selectedProduct.profit).toLocaleString('id-ID')}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="section-title">Rincian Efisiensi & Performa</div>
-                <div className="details-grid">
-                  <div className="detail-item">
-                    <span className="d-label">Total Terjual (Qty)</span>
-                    <span className="d-val">{Math.round(selectedProduct.total_qty)} Unit</span>
-                  </div>
-                  <div className="detail-item">
-                    <span className="d-label">Skor Performa</span>
-                    <span className="d-val">{selectedProduct.performa_score} / 100</span>
-                  </div>
-                  <div className="detail-item">
-                    <span className="d-label">Margin Keuntungan</span>
-                    <span className="d-val">{selectedProduct.margin_pct.toFixed(1)}%</span>
-                  </div>
-                  <div className="detail-item">
-                    <span className="d-label">Return on COGS</span>
-                    <span className="d-val">{selectedProduct.return_on_cogs}%</span>
-                  </div>
-                  <div className="detail-item">
-                    <span className="d-label">ROAS (Return on Ad Spend)</span>
-                    <span className="d-val">{selectedProduct.roas_real}x</span>
-                  </div>
-                  <div className="detail-item">
-                    <span className="d-label">Stabilitas Penjualan</span>
-                    <span className="d-val">{selectedProduct.stability?.toFixed(2) || 0}</span>
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 min-w-0">
+                    <div className="text-[10.5px] font-semibold uppercase tracking-wide text-slate-500">
+                      Keuntungan Bersih
+                    </div>
+                    <div
+                      className={`mt-1 text-[16px] font-bold tabular-nums truncate ${
+                        selectedProduct.profit >= 0 ? 'text-emerald-600' : 'text-rose-600'
+                      }`}
+                    >
+                      {formatIDR(selectedProduct.profit)}
+                    </div>
                   </div>
                 </div>
 
-                <div className="section-title" style={{ marginTop: '24px' }}>Struktur Biaya Finansial</div>
-                <div className="details-grid">
-                  <div className="detail-item">
-                    <span className="d-label">Total HPP (COGS)</span>
-                    <span className="d-val">Rp {Math.round(selectedProduct.cogs_cost || 0).toLocaleString('id-ID')}</span>
+                <div>
+                  <h4 className="mb-3 text-[12px] font-bold uppercase tracking-wider text-slate-500">
+                    Rincian Efisiensi &amp; Performa
+                  </h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {[
+                      { label: 'Total Terjual (Qty)', value: `${Math.round(selectedProduct.total_qty || 0).toLocaleString('id-ID')} Unit` },
+                      { label: 'Skor Performa', value: `${selectedProduct.performa_score ?? 0} / 100` },
+                      { label: 'Margin Keuntungan', value: `${Number(selectedProduct.margin_pct ?? 0).toFixed(1)}%` },
+                      { label: 'Return on COGS', value: `${Number(selectedProduct.return_on_cogs ?? 0)}%` },
+                      { label: 'ROAS (Return on Ad Spend)', value: `${Number(selectedProduct.roas_real ?? 0)}x` },
+                      { label: 'Stabilitas Penjualan', value: `${Number(selectedProduct.stability ?? 0).toFixed(2)}` },
+                    ].map((row) => (
+                      <div
+                        key={row.label}
+                        className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5"
+                      >
+                        <span className="text-[12px] font-medium text-slate-500">{row.label}</span>
+                        <span className="text-[12.5px] font-bold text-slate-800 tabular-nums">{row.value}</span>
+                      </div>
+                    ))}
                   </div>
-                  <div className="detail-item">
-                    <span className="d-label">Biaya Iklan</span>
-                    <span className="d-val">Rp {Math.round(selectedProduct.ad_cost).toLocaleString('id-ID')}</span>
-                  </div>
-                  <div className="detail-item">
-                    <span className="d-label">Biaya Admin Shopee</span>
-                    <span className="d-val">Rp {Math.round(selectedProduct.admin_fee_nominal).toLocaleString('id-ID')}</span>
-                  </div>
-                  <div className="detail-item">
-                    <span className="d-label">Biaya Layanan Promo</span>
-                    <span className="d-val">Rp {Math.round(selectedProduct.promo_nominal).toLocaleString('id-ID')}</span>
-                  </div>
-                  <div className="detail-item">
-                    <span className="d-label">Biaya Gratis Ongkir</span>
-                    <span className="d-val">Rp {Math.round(selectedProduct.shipping_nominal).toLocaleString('id-ID')}</span>
-                  </div>
-                  <div className="detail-item">
-                    <span className="d-label">Biaya Pemrosesan Pesanan</span>
-                    <span className="d-val">Rp {Math.round(selectedProduct.processing_nominal).toLocaleString('id-ID')}</span>
+                </div>
+
+                <div>
+                  <h4 className="mb-3 text-[12px] font-bold uppercase tracking-wider text-slate-500">
+                    Struktur Biaya Finansial
+                  </h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {[
+                      { label: 'Total HPP (COGS)', value: formatIDR(selectedProduct.cogs_cost || 0) },
+                      { label: 'Biaya Iklan', value: formatIDR(selectedProduct.ad_cost) },
+                      { label: 'Biaya Admin Shopee', value: formatIDR(selectedProduct.admin_fee_nominal) },
+                      { label: 'Biaya Layanan Promo', value: formatIDR(selectedProduct.promo_nominal) },
+                      { label: 'Biaya Gratis Ongkir', value: formatIDR(selectedProduct.shipping_nominal) },
+                      { label: 'Biaya Pemrosesan Pesanan', value: formatIDR(selectedProduct.processing_nominal) },
+                    ].map((row) => (
+                      <div
+                        key={row.label}
+                        className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5"
+                      >
+                        <span className="text-[12px] font-medium text-slate-500">{row.label}</span>
+                        <span className="text-[12.5px] font-bold text-slate-800 tabular-nums">{row.value}</span>
+                      </div>
+                    ))}
                   </div>
                 </div>
               </div>
             </div>
           </div>
         )}
-
-        <style jsx>{`
-        .cluster-column {
-            background: #f1f5f9;
-            border-radius: 20px;
-            padding: 16px;
-            min-height: 400px;
-            border: 1px solid #e2e8f0;
-            display: flex;
-            flex-direction: column;
-        }
-        .cluster-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 0 4px;
-        }
-        .cluster-title {
-            font-size: 13px;
-            font-weight: 800;
-            color: #1e293b;
-            text-transform: uppercase;
-            letter-spacing: 0.03em;
-        }
-        .cluster-count {
-            background: white;
-            padding: 4px 10px;
-            border-radius: 100px;
-            font-size: 12px;
-            font-weight: 800;
-            color: #64748b;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-        }
-        .cluster-body {
-            display: flex;
-            flex-direction: column;
-            gap: 12px;
-            flex-grow: 1;
-        }
-        .product-card {
-            background: white;
-            border-radius: 16px;
-            padding: 16px;
-            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05), 0 2px 4px -2px rgba(0,0,0,0.05);
-            border: 1px solid transparent;
-            cursor: pointer;
-            transition: all 0.2s;
-        }
-        .product-card:hover {
-            transform: translateY(-2px);
-            border-color: #6366f1;
-            box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1);
-        }
-        .card-top {
-            margin-bottom: 10px;
-        }
-        .prod-name {
-            font-size: 12px;
-            font-weight: 700;
-            color: #1e293b;
-            line-height: 1.4;
-            display: -webkit-box;
-            -webkit-line-clamp: 2;
-            -webkit-box-orient: vertical;
-            overflow: hidden;
-        }
-        .card-stats {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 6px;
-            padding-top: 10px;
-            border-top: 1px solid #f8fafc;
-        }
-        .stat-item {
-            display: flex;
-            flex-direction: column;
-            gap: 2px;
-        }
-        .stat-item .label {
-            font-size: 9px;
-            font-weight: 700;
-            color: #94a3b8;
-            text-transform: uppercase;
-        }
-        .stat-item .val {
-            font-size: 11px;
-            font-weight: 800;
-            color: #1e293b;
-        }
-        .cluster-pagination {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 12px;
-            margin-top: 20px;
-            padding-top: 16px;
-            border-top: 1px solid #e2e8f0;
-        }
-        .p-btn {
-            background: white;
-            border: 1px solid #e2e8f0;
-            width: 30px;
-            height: 30px;
-            border-radius: 8px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            cursor: pointer;
-            color: #64748b;
-            transition: all 0.2s;
-        }
-        .p-btn:hover:not(:disabled) {
-            background: #6366f1;
-            color: white;
-            border-color: #6366f1;
-        }
-        .p-btn:disabled {
-            opacity: 0.3;
-            cursor: not-allowed;
-        }
-        .p-info {
-            font-size: 12px;
-            font-weight: 800;
-            color: #1e293b;
-        }
-
-        /* MODAL STYLES */
-        .modal-backdrop {
-            position: fixed;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            background: rgba(15, 23, 42, 0.6);
-            backdrop-filter: blur(4px);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            z-index: 1000;
-            animation: fadeIn 0.2s ease-out;
-            padding: 24px;
-        }
-        .modal-container {
-            background: white;
-            border-radius: 24px;
-            width: 100%;
-            max-width: 680px;
-            max-height: 90vh;
-            overflow-y: auto;
-            box-shadow: 0 25px 50px -12px rgba(0,0,0,0.25);
-            animation: slideUp 0.2s ease-out;
-            display: flex;
-            flex-direction: column;
-        }
-        .modal-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: flex-start;
-            padding: 24px;
-            border-bottom: 1px solid #e2e8f0;
-            background: #f8fafc;
-            border-radius: 24px 24px 0 0;
-        }
-        .modal-title {
-            font-size: 18px;
-            font-weight: 800;
-            color: #1e293b;
-            line-height: 1.4;
-            margin: 0;
-        }
-        .badge-cat {
-            background: #fff1f2;
-            color: #e11d48;
-            padding: 4px 10px;
-            border-radius: 8px;
-            font-size: 11px;
-            font-weight: 800;
-            border: 1px solid #ffe4e6;
-        }
-        .badge-prod {
-            background: #e0e7ff;
-            color: #4f46e5;
-            padding: 4px 10px;
-            border-radius: 8px;
-            font-size: 11px;
-            font-weight: 800;
-            border: 1px solid #c7d2fe;
-        }
-        .badge-rfm {
-            background: #f1f5f9;
-            color: #475569;
-            padding: 4px 10px;
-            border-radius: 8px;
-            font-size: 11px;
-            font-weight: 700;
-        }
-        .close-btn {
-            background: white;
-            border: 1px solid #e2e8f0;
-            width: 36px;
-            height: 36px;
-            border-radius: 10px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            cursor: pointer;
-            color: #64748b;
-            transition: all 0.2s;
-        }
-        .close-btn:hover {
-            background: #ef4444;
-            color: white;
-            border-color: #ef4444;
-        }
-        .modal-body {
-            padding: 24px;
-        }
-        .main-metrics-grid {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 16px;
-            margin-bottom: 24px;
-        }
-        .metric-box {
-            background: #f8fafc;
-            border: 1px solid #e2e8f0;
-            padding: 16px;
-            border-radius: 16px;
-            display: flex;
-            flex-direction: column;
-            gap: 4px;
-        }
-        .m-label {
-            font-size: 11px;
-            font-weight: 700;
-            color: #64748b;
-            text-transform: uppercase;
-        }
-        .m-val {
-            font-size: 18px;
-            font-weight: 900;
-            color: #1e293b;
-        }
-        .section-title {
-            font-size: 14px;
-            font-weight: 800;
-            color: #334155;
-            margin-bottom: 16px;
-            text-transform: uppercase;
-            letter-spacing: 0.03em;
-        }
-        .details-grid {
-            display: grid;
-            grid-template-columns: repeat(2, 1fr);
-            gap: 12px;
-        }
-        .detail-item {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 12px 16px;
-            background: white;
-            border: 1px solid #e2e8f0;
-            border-radius: 12px;
-        }
-        .d-label {
-            font-size: 12px;
-            font-weight: 600;
-            color: #64748b;
-        }
-        .d-val {
-            font-size: 13px;
-            font-weight: 800;
-            color: #1e293b;
-        }
-
-        @keyframes fadeIn {
-            from { opacity: 0; }
-            to { opacity: 1; }
-        }
-        @keyframes slideUp {
-            from { transform: translateY(20px); opacity: 0; }
-            to { transform: translateY(0); opacity: 1; }
-        }
-        .empty-state {
-            text-align: center;
-            padding: 32px 16px;
-            color: #94a3b8;
-            font-size: 12px;
-            font-weight: 500;
-            background: rgba(255,255,255,0.3);
-            border-radius: 12px;
-            border: 1px dashed #cbd5e1;
-        }
-        .db-loader {
-          width: 32px;
-          height: 32px;
-          border: 3px solid #e2e8f0;
-          border-top-color: #6366f1;
-          border-radius: 50%;
-          animation: spin 1s linear infinite;
-        }
-        @keyframes spin { to { transform: rotate(360deg); } }
-
-        .search-actions-wrapper {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          margin-bottom: 24px;
-          gap: 16px;
-        }
-        .search-input {
-          padding: 12px 20px;
-          border-radius: 12px;
-          border: 1px solid #e2e8f0;
-          width: 340px;
-          font-size: 14px;
-          outline: none;
-          background: white;
-          box-shadow: 0 1px 3px rgba(0,0,0,0.05);
-        }
-        .export-btn {
-          padding: 8px 16px;
-          font-size: 13px;
-          background: white;
-          color: #64748b;
-          border: 1px solid #e2e8f0;
-          border-radius: 10px;
-          font-weight: 600;
-          cursor: pointer;
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          transition: all 0.2s ease;
-          height: 42px;
-          box-shadow: 0 2px 4px rgba(0,0,0,0.02);
-        }
-        .export-btn:disabled {
-          background: #f1f5f9;
-          color: #94a3b8;
-          cursor: not-allowed;
-        }
-
-        .days-clustering-grid {
-          display: grid;
-          grid-template-columns: repeat(5, 1fr);
-          gap: 20px;
-          align-items: start;
-        }
-
-        /* Responsive Breakpoints */
-        @media (max-width: 1200px) {
-          .days-clustering-grid {
-            grid-template-columns: repeat(3, 1fr);
-          }
-        }
-        @media (max-width: 900px) {
-          .days-clustering-grid {
-            grid-template-columns: repeat(2, 1fr);
-          }
-        }
-        @media (max-width: 640px) {
-          .days-clustering-grid {
-            grid-template-columns: 1fr;
-          }
-          .search-actions-wrapper {
-            flex-direction: column;
-            align-items: stretch;
-          }
-          .search-input {
-            width: 100%;
-          }
-          .export-btn {
-            justify-content: center;
-          }
-          .main-metrics-grid {
-            grid-template-columns: 1fr;
-          }
-          .details-grid {
-            grid-template-columns: 1fr;
-          }
-        }
-      `}</style>
       </div>
     </>
   );

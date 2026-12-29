@@ -54,8 +54,8 @@ const PAGES: Record<string, [string, string]> = {
   "/insight/riskguard": ["RiskGuard Overview", "Mitigasi risiko strategis dan pengawasan operasional."],
   "/insight/riskguard/returns": ["Product Return Risk", "Produk yang menggerus pendapatan karena tingkat refund yang tinggi."],
   "/insight/riskguard/cities": ["City Risk Analysis", "Wilayah dengan tingkat retur tinggi untuk strategi logistik per kota."],
-  "/insight/riskguard/sales-trend": ["Sales Trend Risk", "Kecepatan penjualan per kuintil untuk mendeteksi produk yang mulai menurun."],
-  "/insight/riskguard/revenue-drop": ["Revenue Drop Risk", "Produk unggulan yang mengalami penurunan pendapatan tajam."],
+  "/insight/riskguard/sales-trend": ["Sales Trend & Revenue Drop", "Pantau perubahan momentum penjualan per kuintil dan deteksi produk unggulan yang mengalami penurunan omset."],
+  "/insight/riskguard/revenue-drop": ["Sales Trend & Revenue Drop", "Pantau perubahan momentum penjualan per kuintil dan deteksi produk unggulan yang mengalami penurunan omset."],
   "/insight/riskguard/days-clustering": ["Sales Cycle Segmentation", "Segmentasi produk berdasarkan aktivitas dan jumlah hari sejak penjualan terakhir."],
   "/insight/riskguard/sla": ["SLA Alerts", "Produk dengan keterlambatan pengiriman kritis, untuk mencegah penalti marketplace."],
 };

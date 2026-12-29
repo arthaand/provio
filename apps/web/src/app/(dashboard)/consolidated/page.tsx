@@ -293,19 +293,6 @@ export default function ConsolidatedAnalyticsPage() {
         </select>
 
         <select
-          value={selectedStoreScope}
-          onChange={(e) => setSelectedStoreScope(e.target.value)}
-          className="h-9 rounded-xl border border-[#DCE3EE] bg-white px-3 text-[12.5px] font-semibold"
-        >
-          {canViewAllStores && <option value="ALL">Store: All Accessible Stores ({visibleStores.length})</option>}
-          {visibleStores.map((st) => (
-            <option key={st.id} value={st.storeCode}>
-              {st.storeCode} · {st.storeName}
-            </option>
-          ))}
-        </select>
-
-        <select
           value={channelFilter}
           onChange={(e) => setChannelFilter(e.target.value)}
           className="h-9 rounded-xl border border-[#DCE3EE] bg-white px-3 text-[12.5px] font-medium"

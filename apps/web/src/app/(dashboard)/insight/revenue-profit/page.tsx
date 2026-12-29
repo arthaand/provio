@@ -818,19 +818,6 @@ export default function RevenueProfitComparisonPage() {
               <span>Kelengkapan Data {d.data_completeness.score_pct.toFixed(0)}%</span>
             </span>
           )}
-
-          <button
-            type="button"
-            onClick={toggleDark}
-            className={cn(
-              "inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-[12px] font-medium shadow-2xs transition",
-              surface,
-            )}
-            title="Ubah mode tampilan Light / Dark"
-          >
-            {darkMode ? <Sun className="h-3.5 w-3.5 text-amber-400" /> : <Moon className="h-3.5 w-3.5 text-[#2563EB]" />}
-            <span>{darkMode ? "Light" : "Dark"}</span>
-          </button>
         </div>
       </header>
 

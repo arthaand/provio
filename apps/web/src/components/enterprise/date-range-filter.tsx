@@ -234,6 +234,7 @@ export function DateRangeSelect({
   className,
   align = "end",
   forceSheet = false,
+  hideAllOption = false,
   renderTrigger,
 }: {
   value: DateRangeValue;
@@ -244,6 +245,8 @@ export function DateRangeSelect({
   align?: "start" | "end";
   /** Always open as a mobile bottom sheet modal (ideal for bottom navigation bars). */
   forceSheet?: boolean;
+  /** Hide the "Semua Waktu" (All Time) preset option. */
+  hideAllOption?: boolean;
   /** Custom trigger element replacing the default pill button. */
   renderTrigger?: (props: { open: boolean; toggle: () => void; label: string }) => ReactNode;
 }) {
@@ -433,7 +436,7 @@ export function DateRangeSelect({
             Rentang Cepat
           </p>
           <div className="grid grid-cols-3 gap-1.5 sm:flex sm:flex-col sm:gap-0.5">
-            {PRESETS.map((p) => {
+            {(hideAllOption ? PRESETS.filter((p) => p.value !== "ALL") : PRESETS).map((p) => {
               const active = draftPreset === p.value;
               return (
                 <button

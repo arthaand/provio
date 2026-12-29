@@ -1,254 +1,630 @@
 "use client";
+
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  AlertOctagon,
+  AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Loader2,
+  Package,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
 import { useAuth } from '@/features/insight/auth-context';
-import React, { useState, useEffect } from 'react';
 import Topbar from '@/features/insight/components/Topbar';
+
+type SLARiskItem = {
+  sku_induk: string;
+  nama_produk: string;
+  total_order: number;
+  late_orders: number;
+  late_rate: number;
+  sla_status: string;
+};
+
+type RiskLevel = 'high' | 'medium' | 'safe';
+type RiskFilter = 'all' | RiskLevel;
+type SortKey = 'nama_produk' | 'total_order' | 'late_orders' | 'late_rate' | 'sla_status';
+type SortDirection = 'asc' | 'desc';
+
+const ITEMS_PER_PAGE = 10;
+
+function getRiskLevel(item: SLARiskItem): RiskLevel {
+  const status = (item.sla_status || '').toLowerCase();
+  if (status.includes('high') || item.late_rate > 20) return 'high';
+  if (status.includes('medium') || item.late_rate > 10) return 'medium';
+  return 'safe';
+}
+
+const RISK_META: Record<
+  RiskLevel,
+  {
+    label: string;
+    rank: number;
+    badgeClass: string;
+    dotClass: string;
+    barClass: string;
+  }
+> = {
+  high: {
+    label: 'Risiko Tinggi',
+    rank: 3,
+    badgeClass: 'bg-rose-50 text-rose-700 border-rose-200/80',
+    dotClass: 'bg-rose-500',
+    barClass: 'bg-rose-500',
+  },
+  medium: {
+    label: 'Risiko Sedang',
+    rank: 2,
+    badgeClass: 'bg-amber-50 text-amber-700 border-amber-200/80',
+    dotClass: 'bg-amber-500',
+    barClass: 'bg-amber-500',
+  },
+  safe: {
+    label: 'Aman',
+    rank: 1,
+    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200/80',
+    dotClass: 'bg-emerald-500',
+    barClass: 'bg-emerald-500',
+  },
+};
+
+function escapeCsvValue(value: string | number): string {
+  const text = String(value ?? '');
+  if (/[",\n\r]/.test(text)) {
+    return `"${text.replace(/"/g, '""')}"`;
+  }
+  return text;
+}
 
 export default function SLARiskPage() {
   const { authFetch } = useAuth();
-  const [data, setData] = useState<any[]>([]);
+  const [data, setData] = useState<SLARiskItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
+  const [riskFilter, setRiskFilter] = useState<RiskFilter>('all');
   const [currentPage, setCurrentPage] = useState(1);
   const [isExporting, setIsExporting] = useState(false);
-  const [sortConfig, setSortConfig] = useState({ key: 'late_rate', direction: 'desc' });
-  const itemsPerPage = 10;
+  const [sortConfig, setSortConfig] = useState<{ key: SortKey; direction: SortDirection }>({
+    key: 'late_rate',
+    direction: 'desc',
+  });
+
+  const fetchData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await authFetch('/api/v1/insight/opscore/sla-risk');
+      if (!res.ok) {
+        throw new Error(`Gagal memuat data (HTTP ${res.status})`);
+      }
+      const json = await res.json();
+      setData(Array.isArray(json) ? json : []);
+    } catch (err) {
+      console.error(err);
+      setError(err instanceof Error ? err.message : 'Terjadi kesalahan saat memuat data SLA.');
+    } finally {
+      setLoading(false);
+    }
+  }, [authFetch]);
 
   useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const res = await authFetch('/api/v1/insight/opscore/sla-risk');
-        const json = await res.json();
-        setData(Array.isArray(json) ? json : []);
-      } catch (err: any) {
-        console.error(err);
-      } finally {
-        setLoading(false);
-      }
-    };
     fetchData();
-  }, []);
+  }, [fetchData]);
 
-  const handleSort = (key: any) => {
-    let direction = 'asc';
-    if (sortConfig.key === key && sortConfig.direction === 'asc') {
-      direction = 'desc';
+  const counts = useMemo(() => {
+    let high = 0;
+    let medium = 0;
+    let safe = 0;
+    for (const item of data) {
+      const level = getRiskLevel(item);
+      if (level === 'high') high += 1;
+      else if (level === 'medium') medium += 1;
+      else safe += 1;
     }
-    setSortConfig({ key, direction });
+    return { all: data.length, high, medium, safe };
+  }, [data]);
+
+  const filteredData = useMemo(() => {
+    const query = searchTerm.trim().toLowerCase();
+    return data.filter((item) => {
+      const matchesFilter = riskFilter === 'all' || getRiskLevel(item) === riskFilter;
+      if (!matchesFilter) return false;
+      if (!query) return true;
+      const name = (item.nama_produk || '').toLowerCase();
+      const sku = (item.sku_induk || '').toLowerCase();
+      return name.includes(query) || sku.includes(query);
+    });
+  }, [data, riskFilter, searchTerm]);
+
+  const sortedData = useMemo(() => {
+    const factor = sortConfig.direction === 'asc' ? 1 : -1;
+    return [...filteredData].sort((a, b) => {
+      switch (sortConfig.key) {
+        case 'nama_produk':
+          return (a.nama_produk || '').localeCompare(b.nama_produk || '', 'id') * factor;
+        case 'sla_status':
+          return (RISK_META[getRiskLevel(a)].rank - RISK_META[getRiskLevel(b)].rank) * factor;
+        default: {
+          const av = Number(a[sortConfig.key] ?? 0);
+          const bv = Number(b[sortConfig.key] ?? 0);
+          return (av - bv) * factor;
+        }
+      }
+    });
+  }, [filteredData, sortConfig]);
+
+  const totalPages = Math.max(1, Math.ceil(sortedData.length / ITEMS_PER_PAGE));
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+  const startIdx = (safeCurrentPage - 1) * ITEMS_PER_PAGE;
+  const currentItems = sortedData.slice(startIdx, startIdx + ITEMS_PER_PAGE);
+
+  const handleSort = (key: SortKey) => {
+    setSortConfig((prev) => ({
+      key,
+      direction: prev.key === key && prev.direction === 'desc' ? 'asc' : 'desc',
+    }));
+    setCurrentPage(1);
+  };
+
+  const handleFilterChange = (next: RiskFilter) => {
+    setRiskFilter(next);
+    setCurrentPage(1);
+  };
+
+  const resetFilters = () => {
+    setSearchTerm('');
+    setRiskFilter('all');
     setCurrentPage(1);
   };
 
   const downloadCSV = () => {
-    if (!data.length) return;
+    if (!sortedData.length || isExporting) return;
     setIsExporting(true);
+    try {
+      const headers = ['SKU Induk', 'Nama Produk', 'Total Pesanan', 'Pesanan Terlambat', 'Tingkat Keterlambatan (%)', 'Status'];
+      const rows = sortedData.map((item) => {
+        const meta = RISK_META[getRiskLevel(item)];
+        return [
+          escapeCsvValue(item.sku_induk || ''),
+          escapeCsvValue(item.nama_produk || ''),
+          escapeCsvValue(item.total_order ?? 0),
+          escapeCsvValue(item.late_orders ?? 0),
+          escapeCsvValue((item.late_rate ?? 0).toFixed(2)),
+          escapeCsvValue(meta.label),
+        ].join(',');
+      });
 
-    setTimeout(() => {
-      const headers = ["SKU Induk", "Nama Produk", "Total Order", "Late Orders", "Late Rate (%)", "Status"];
-      const rows = data.map(item => [
-        item.sku_induk,
-        item.nama_produk,
-        item.total_order,
-        item.late_orders,
-        item.late_rate.toFixed(2),
-        item.sla_status
-      ]);
-
-      const csvContent = "data:text/csv;charset=utf-8,"
-        + headers.join(",") + "\n"
-        + rows.map(e => e.join(",")).join("\n");
-
-      const encodedUri = encodeURI(csvContent);
-      const link = document.createElement("a");
-      link.setAttribute("href", encodedUri);
-      link.setAttribute("download", "sla_risk_report.csv");
+      const csvContent = [headers.join(','), ...rows].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `sla_risk_report_${new Date().toISOString().slice(0, 10)}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    } finally {
       setIsExporting(false);
-    }, 800);
+    }
   };
 
-  // Filter & Sort
-  const filteredData = data.filter(item =>
-    item.nama_produk.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    item.sku_induk.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const renderSortIcon = (key: SortKey) => {
+    if (sortConfig.key !== key) {
+      return <ArrowUpDown className="h-3.5 w-3.5 text-slate-300 group-hover:text-slate-500 transition-colors" />;
+    }
+    return sortConfig.direction === 'asc' ? (
+      <ArrowUp className="h-3.5 w-3.5 text-blue-600" />
+    ) : (
+      <ArrowDown className="h-3.5 w-3.5 text-blue-600" />
+    );
+  };
 
-  const sortedData = [...filteredData].sort((a, b) => {
-    if (a[sortConfig.key] < b[sortConfig.key]) return sortConfig.direction === 'asc' ? -1 : 1;
-    if (a[sortConfig.key] > b[sortConfig.key]) return sortConfig.direction === 'asc' ? 1 : -1;
-    return 0;
-  });
+  const hasActiveFilter = searchTerm.trim().length > 0 || riskFilter !== 'all';
 
-  // Pagination
-  const totalPages = Math.ceil(sortedData.length / itemsPerPage);
-  const currentItems = sortedData.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+  const summaryCards: Array<{
+    key: RiskFilter;
+    label: string;
+    value: number;
+    hint: string;
+    icon: React.ReactNode;
+    iconBg: string;
+    valueClass: string;
+    activeRing: string;
+  }> = [
+    {
+      key: 'all',
+      label: 'Total Produk',
+      value: counts.all,
+      hint: 'Semua SKU terpantau',
+      icon: <Package className="h-4 w-4 text-slate-600" />,
+      iconBg: 'bg-slate-100',
+      valueClass: 'text-slate-900',
+      activeRing: 'ring-2 ring-slate-400/50 border-slate-300',
+    },
+    {
+      key: 'high',
+      label: 'Risiko Tinggi',
+      value: counts.high,
+      hint: '>20% terlambat',
+      icon: <AlertOctagon className="h-4 w-4 text-rose-600" />,
+      iconBg: 'bg-rose-50',
+      valueClass: 'text-rose-600',
+      activeRing: 'ring-2 ring-rose-500/30 border-rose-300',
+    },
+    {
+      key: 'medium',
+      label: 'Risiko Sedang',
+      value: counts.medium,
+      hint: '10–20% terlambat',
+      icon: <AlertTriangle className="h-4 w-4 text-amber-600" />,
+      iconBg: 'bg-amber-50',
+      valueClass: 'text-amber-600',
+      activeRing: 'ring-2 ring-amber-500/30 border-amber-300',
+    },
+    {
+      key: 'safe',
+      label: 'Aman',
+      value: counts.safe,
+      hint: '≤10% terlambat',
+      icon: <ShieldCheck className="h-4 w-4 text-emerald-600" />,
+      iconBg: 'bg-emerald-50',
+      valueClass: 'text-emerald-600',
+      activeRing: 'ring-2 ring-emerald-500/30 border-emerald-300',
+    },
+  ];
+
+  const filterTabs: Array<{ key: RiskFilter; label: string; count: number }> = [
+    { key: 'all', label: 'Semua', count: counts.all },
+    { key: 'high', label: 'Tinggi', count: counts.high },
+    { key: 'medium', label: 'Sedang', count: counts.medium },
+    { key: 'safe', label: 'Aman', count: counts.safe },
+  ];
 
   return (
     <>
-      <Topbar title="Peringatan Risiko SLA 🚨" subtitle="Deteksi produk yang sering telat kirim dan beresiko penalti." />
-      <div style={{ padding: '24px' }}>
+      <Topbar
+        title="Peringatan Risiko SLA"
+        subtitle="Deteksi produk yang sering terlambat dikirim dan berisiko terkena penalti marketplace."
+      >
+        <button
+          type="button"
+          onClick={downloadCSV}
+          disabled={loading || isExporting || sortedData.length === 0}
+          className="pv-topbar-btn"
+        >
+          {isExporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+          <span>{isExporting ? 'Menyimpan...' : 'Ekspor CSV'}</span>
+        </button>
+      </Topbar>
 
-        <div className="chart-card" style={{ padding: '0', overflow: 'hidden' }}>
-          <div style={{ padding: '20px', borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-              <input
-                type="text"
-                placeholder="Cari SKU atau Nama Produk..."
-                value={searchTerm}
-                onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
-                style={{ padding: '10px 16px', borderRadius: '10px', border: '1px solid #e2e8f0', width: '300px', fontSize: '14px' }}
-              />
+      <div className="space-y-5">
+        {/* KPI Summary Strip */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+          {summaryCards.map((card) => {
+            const isActive = riskFilter === card.key;
+            return (
               <button
-                onClick={downloadCSV}
-                disabled={isExporting}
-                style={{
-                  padding: '8px 16px',
-                  fontSize: '13px',
-                  background: isExporting ? '#f1f5f9' : 'transparent',
-                  color: isExporting ? '#94a3b8' : '#64748b',
-                  border: '1px solid #e2e8f0',
-                  borderRadius: '10px',
-                  fontWeight: '600',
-                  cursor: isExporting ? 'not-allowed' : 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  transition: 'all 0.2s ease',
-                  height: '42px'
-                }}
-                onMouseEnter={(e) => {
-                  if (!isExporting) {
-                    e.currentTarget.style.borderColor = '#2563eb';
-                    e.currentTarget.style.color = '#2563eb';
-                    e.currentTarget.style.background = '#f8fafc';
-                  }
-                }}
-                onMouseLeave={(e) => {
-                  if (!isExporting) {
-                    e.currentTarget.style.borderColor = '#e2e8f0';
-                    e.currentTarget.style.color = '#64748b';
-                    e.currentTarget.style.background = 'transparent';
-                  }
-                }}
+                key={card.key}
+                type="button"
+                onClick={() => handleFilterChange(card.key)}
+                className={`text-left bg-white rounded-2xl border p-4 transition-all hover:border-slate-300 hover:shadow-sm cursor-pointer ${
+                  isActive ? `${card.activeRing} shadow-sm` : 'border-slate-200/80'
+                }`}
               >
-                {isExporting ? (
-                  <>
-                    <svg className="animate-spin" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" style={{ animation: 'spin 1s linear infinite' }}>
-                      <path d="M21 12a9 9 0 1 1-6.219-8.56"></path>
-                    </svg>
-                    <span>Menyimpan...</span>
-                  </>
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <span className="text-[12px] font-medium text-slate-500">{card.label}</span>
+                  <span className={`inline-flex h-7 w-7 items-center justify-center rounded-lg ${card.iconBg}`}>
+                    {card.icon}
+                  </span>
+                </div>
+                {loading ? (
+                  <div className="h-7 w-14 rounded-md bg-slate-100 animate-pulse mb-1" />
                 ) : (
-                  <>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                      <polyline points="7 10 12 15 17 10"></polyline>
-                      <line x1="12" y1="15" x2="12" y2="3"></line>
-                    </svg>
-                    <span>Export CSV</span>
-                  </>
+                  <div className={`text-2xl font-bold tracking-tight tabular-nums ${card.valueClass}`}>
+                    {card.value.toLocaleString('id-ID')}
+                  </div>
                 )}
+                <div className="text-[11px] text-slate-400 mt-1">{card.hint}</div>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Main Table Card */}
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+          {/* Toolbar */}
+          <div className="px-5 py-4 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+              {/* Search */}
+              <div className="relative w-full sm:w-72">
+                <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                <input
+                  type="text"
+                  placeholder="Cari SKU atau nama produk..."
+                  value={searchTerm}
+                  onChange={(e) => {
+                    setSearchTerm(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  className="w-full h-9 pl-9 pr-8 text-[13px] text-slate-800 placeholder:text-slate-400 bg-slate-50/70 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 transition-all"
+                />
+                {searchTerm && (
+                  <button
+                    type="button"
+                    aria-label="Hapus pencarian"
+                    onClick={() => {
+                      setSearchTerm('');
+                      setCurrentPage(1);
+                    }}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 rounded"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+
+              {/* Filter Tabs */}
+              <div className="inline-flex items-center p-1 rounded-xl bg-slate-100/80 border border-slate-200/60 self-start">
+                {filterTabs.map((tab) => {
+                  const active = riskFilter === tab.key;
+                  return (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => handleFilterChange(tab.key)}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[12px] font-medium transition-all cursor-pointer ${
+                        active
+                          ? 'bg-white text-slate-900 shadow-xs'
+                          : 'text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      <span>{tab.label}</span>
+                      <span
+                        className={`text-[10.5px] tabular-nums px-1.5 py-0.2 rounded-full ${
+                          active ? 'bg-slate-100 text-slate-700 font-semibold' : 'text-slate-400'
+                        }`}
+                      >
+                        {loading ? '–' : tab.count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="text-[12px] text-slate-500 tabular-nums">
+              {loading
+                ? 'Memuat data...'
+                : sortedData.length === 0
+                  ? '0 produk'
+                  : `Menampilkan ${startIdx + 1}–${Math.min(startIdx + ITEMS_PER_PAGE, sortedData.length)} dari ${sortedData.length.toLocaleString('id-ID')} produk`}
+            </div>
+          </div>
+
+          {/* Error Banner */}
+          {error && !loading && (
+            <div className="m-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-[13px] text-rose-700">
+              <span>{error}</span>
+              <button
+                type="button"
+                onClick={fetchData}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-rose-200 text-rose-700 font-medium hover:bg-rose-100/60 transition-colors self-start sm:self-auto cursor-pointer"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Coba Lagi
               </button>
             </div>
-            <div style={{ fontSize: '13px', color: '#64748b' }}>
-              Menampilkan {currentItems.length} dari {filteredData.length} Produk
-            </div>
-          </div>
+          )}
 
-          <div style={{ overflowX: 'auto' }}>
-            <table className="sku-table">
-              <thead>
-                <tr>
-                  <th onClick={() => handleSort('nama_produk')} style={{ cursor: 'pointer' }}>
-                    Produk {sortConfig.key === 'nama_produk' && (sortConfig.direction === 'asc' ? '↑' : '↓')}
-                  </th>
-                  <th onClick={() => handleSort('total_order')} style={{ textAlign: 'center', cursor: 'pointer' }}>
-                    Total Pesanan {sortConfig.key === 'total_order' && (sortConfig.direction === 'asc' ? '↑' : '↓')}
-                  </th>
-                  <th onClick={() => handleSort('late_orders')} style={{ textAlign: 'center', cursor: 'pointer' }}>
-                    Jumlah Keterlambatan {sortConfig.key === 'late_orders' && (sortConfig.direction === 'asc' ? '↑' : '↓')}
-                  </th>
-                  <th onClick={() => handleSort('late_rate')} style={{ textAlign: 'center', cursor: 'pointer' }}>
-                    Tingkat Keterlambatan (%) {sortConfig.key === 'late_rate' && (sortConfig.direction === 'asc' ? '↑' : '↓')}
-                  </th>
-                  <th onClick={() => handleSort('sla_status')} style={{ textAlign: 'center', cursor: 'pointer', width: '150px' }}>
-                    Status {sortConfig.key === 'sla_status' && (sortConfig.direction === 'asc' ? '↑' : '↓')}
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {loading ? (
-                  <tr><td colSpan={5} style={{ textAlign: 'center', padding: '40px' }}>Memuat data SLA...</td></tr>
-                ) : currentItems.length === 0 ? (
-                  <tr><td colSpan={5} style={{ textAlign: 'center', padding: '40px' }}>Data tidak ditemukan.</td></tr>
-                ) : (
-                  currentItems.map((item, i) => (
-                    <tr key={i}>
-                      <td>
-                        <div style={{ fontWeight: '700', color: '#1e293b' }}>{item.nama_produk}</div>
-                        <div style={{ fontSize: '11px', color: '#64748b' }}>SKU: {item.sku_induk}</div>
-                      </td>
-                      <td style={{ textAlign: 'center', fontWeight: '600' }}>{item.total_order}</td>
-                      <td style={{ textAlign: 'center', color: '#ef4444', fontWeight: '700' }}>{item.late_orders}</td>
-                      <td style={{ textAlign: 'center' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', justifyContent: 'center' }}>
-                          <div style={{ width: '60px', height: '6px', background: '#f1f5f9', borderRadius: '3px', overflow: 'hidden' }}>
-                            <div style={{ width: `${Math.min(item.late_rate, 100)}%`, height: '100%', background: item.late_rate > 20 ? '#ef4444' : item.late_rate > 10 ? '#f59e0b' : '#10b981' }}></div>
+          {/* Table */}
+          {!error && (
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-left">
+                <thead>
+                  <tr className="bg-slate-50/80 border-b border-slate-200/80">
+                    <th className="py-3 pl-5 pr-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      <button
+                        type="button"
+                        onClick={() => handleSort('nama_produk')}
+                        className="group inline-flex items-center gap-1.5 hover:text-slate-800 transition-colors cursor-pointer"
+                      >
+                        <span>Produk</span>
+                        {renderSortIcon('nama_produk')}
+                      </button>
+                    </th>
+                    <th className="py-3 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => handleSort('total_order')}
+                        className="group inline-flex items-center gap-1.5 hover:text-slate-800 transition-colors cursor-pointer"
+                      >
+                        <span>Total Pesanan</span>
+                        {renderSortIcon('total_order')}
+                      </button>
+                    </th>
+                    <th className="py-3 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => handleSort('late_orders')}
+                        className="group inline-flex items-center gap-1.5 hover:text-slate-800 transition-colors cursor-pointer"
+                      >
+                        <span>Terlambat</span>
+                        {renderSortIcon('late_orders')}
+                      </button>
+                    </th>
+                    <th className="py-3 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 text-left whitespace-nowrap w-52">
+                      <button
+                        type="button"
+                        onClick={() => handleSort('late_rate')}
+                        className="group inline-flex items-center gap-1.5 hover:text-slate-800 transition-colors cursor-pointer"
+                      >
+                        <span>Tingkat Terlambat</span>
+                        {renderSortIcon('late_rate')}
+                      </button>
+                    </th>
+                    <th className="py-3 pl-3 pr-5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 text-center whitespace-nowrap w-40">
+                      <button
+                        type="button"
+                        onClick={() => handleSort('sla_status')}
+                        className="group inline-flex items-center gap-1.5 hover:text-slate-800 transition-colors cursor-pointer"
+                      >
+                        <span>Status</span>
+                        {renderSortIcon('sla_status')}
+                      </button>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {loading ? (
+                    Array.from({ length: 6 }).map((_, idx) => (
+                      <tr key={idx}>
+                        <td className="py-4 pl-5 pr-3">
+                          <div className="h-4 w-56 rounded bg-slate-100 animate-pulse mb-2" />
+                          <div className="h-3 w-28 rounded bg-slate-100 animate-pulse" />
+                        </td>
+                        <td className="py-4 px-3">
+                          <div className="h-4 w-10 rounded bg-slate-100 animate-pulse ml-auto" />
+                        </td>
+                        <td className="py-4 px-3">
+                          <div className="h-4 w-10 rounded bg-slate-100 animate-pulse ml-auto" />
+                        </td>
+                        <td className="py-4 px-3">
+                          <div className="flex items-center gap-3">
+                            <div className="h-2 w-24 rounded-full bg-slate-100 animate-pulse" />
+                            <div className="h-4 w-10 rounded bg-slate-100 animate-pulse" />
                           </div>
-                          <span style={{ fontWeight: '700', minWidth: '40px' }}>{item.late_rate.toFixed(1)}%</span>
+                        </td>
+                        <td className="py-4 pl-3 pr-5">
+                          <div className="h-6 w-24 rounded-full bg-slate-100 animate-pulse mx-auto" />
+                        </td>
+                      </tr>
+                    ))
+                  ) : currentItems.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-14 px-5 text-center">
+                        <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+                          <Search className="h-5 w-5" />
                         </div>
-                      </td>
-                      <td style={{ textAlign: 'center' }}>
-                        <span style={{
-                          padding: '4px 12px',
-                          borderRadius: '20px',
-                          fontSize: '11px',
-                          fontWeight: '700',
-                          background: item.sla_status.includes('🚨') ? '#fee2e2' : item.sla_status.includes('⚠️') ? '#fef3c7' : '#ecfdf5',
-                          color: item.sla_status.includes('🚨') ? '#ef4444' : item.sla_status.includes('⚠️') ? '#d97706' : '#10b981',
-                          border: '1px solid currentColor'
-                        }}>
-                          {item.sla_status}
-                        </span>
+                        <p className="text-[14px] font-semibold text-slate-800">
+                          {hasActiveFilter ? 'Tidak ada produk yang cocok' : 'Belum ada data risiko SLA'}
+                        </p>
+                        <p className="mt-1 text-[12.5px] text-slate-500">
+                          {hasActiveFilter
+                            ? 'Coba ubah kata kunci pencarian atau filter status.'
+                            : 'Data akan muncul setelah pesanan memiliki batas kirim dan waktu pengiriman.'}
+                        </p>
+                        {hasActiveFilter && (
+                          <button
+                            type="button"
+                            onClick={resetFilters}
+                            className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[12.5px] font-medium text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+                          >
+                            Reset Filter
+                          </button>
+                        )}
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+                  ) : (
+                    currentItems.map((item, idx) => {
+                      const level = getRiskLevel(item);
+                      const meta = RISK_META[level];
+                      const lateRate = Number(item.late_rate ?? 0);
+                      const lateOrders = Number(item.late_orders ?? 0);
+                      const totalOrders = Number(item.total_order ?? 0);
+
+                      return (
+                        <tr
+                          key={`${item.sku_induk || 'sku'}-${item.nama_produk || idx}-${idx}`}
+                          className="hover:bg-slate-50/80 transition-colors"
+                        >
+                          <td className="py-3.5 pl-5 pr-3 align-middle">
+                            <div className="max-w-md font-semibold text-[13px] leading-snug text-slate-800">
+                              {item.nama_produk || 'Produk Tanpa Nama'}
+                            </div>
+                            <div className="mt-1 inline-flex items-center rounded-md bg-slate-100/90 px-1.5 py-0.5 font-mono text-[10.5px] text-slate-500">
+                              {item.sku_induk || '-'}
+                            </div>
+                          </td>
+                          <td className="py-3.5 px-3 text-right align-middle text-[13px] font-medium text-slate-700 tabular-nums">
+                            {totalOrders.toLocaleString('id-ID')}
+                          </td>
+                          <td
+                            className={`py-3.5 px-3 text-right align-middle text-[13px] font-semibold tabular-nums ${
+                              lateOrders > 0 ? 'text-rose-600' : 'text-slate-400'
+                            }`}
+                          >
+                            {lateOrders.toLocaleString('id-ID')}
+                          </td>
+                          <td className="py-3.5 px-3 align-middle">
+                            <div className="flex items-center gap-2.5">
+                              <div className="h-2 flex-1 max-w-[100px] rounded-full bg-slate-100 overflow-hidden">
+                                <div
+                                  className={`h-full rounded-full transition-all ${meta.barClass}`}
+                                  style={{ width: `${Math.min(Math.max(lateRate, 0), 100)}%` }}
+                                />
+                              </div>
+                              <span className="min-w-[46px] text-right text-[13px] font-semibold text-slate-800 tabular-nums">
+                                {lateRate.toFixed(1)}%
+                              </span>
+                            </div>
+                          </td>
+                          <td className="py-3.5 pl-3 pr-5 text-center align-middle">
+                            <span
+                              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11.5px] font-semibold whitespace-nowrap ${meta.badgeClass}`}
+                            >
+                              <span className={`h-1.5 w-1.5 rounded-full ${meta.dotClass}`} />
+                              {meta.label}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
 
           {/* Pagination Footer */}
-          {totalPages > 1 && (
-            <div style={{ padding: '16px 20px', borderTop: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#f8fafc' }}>
-              <div style={{ fontSize: '12px', color: '#64748b' }}>
-                Halaman <b>{currentPage}</b> dari <b>{totalPages}</b>
+          {!loading && !error && totalPages > 1 && (
+            <div className="px-5 py-3.5 border-t border-slate-100 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+              <div className="text-[12px] text-slate-500 tabular-nums">
+                Halaman <span className="font-semibold text-slate-800">{safeCurrentPage}</span> dari{' '}
+                <span className="font-semibold text-slate-800">{totalPages}</span>
               </div>
-              <div style={{ display: 'flex', gap: '8px' }}>
+              <div className="flex items-center gap-2">
                 <button
-                  disabled={currentPage === 1}
-                  onClick={() => setCurrentPage(prev => prev - 1)}
-                  style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid #e2e8f0', background: currentPage === 1 ? '#f1f5f9' : 'white', cursor: currentPage === 1 ? 'not-allowed' : 'pointer', fontSize: '12px' }}
+                  type="button"
+                  disabled={safeCurrentPage <= 1}
+                  onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
+                  className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-[12px] font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer"
                 >
-                  Previous
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                  <span>Sebelumnya</span>
                 </button>
                 <button
-                  disabled={currentPage >= totalPages}
-                  onClick={() => setCurrentPage(prev => prev + 1)}
-                  style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid #e2e8f0', background: currentPage >= totalPages ? '#f1f5f9' : 'white', cursor: currentPage >= totalPages ? 'not-allowed' : 'pointer', fontSize: '12px' }}
+                  type="button"
+                  disabled={safeCurrentPage >= totalPages}
+                  onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
+                  className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-[12px] font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer"
                 >
-                  Next
+                  <span>Berikutnya</span>
+                  <ChevronRight className="h-3.5 w-3.5" />
                 </button>
               </div>
             </div>
           )}
         </div>
-        <style jsx>{`
-        @keyframes spin {
-          from { transform: rotate(0deg); }
-          to { transform: rotate(360deg); }
-        }
-      `}</style>
       </div>
     </>
   );

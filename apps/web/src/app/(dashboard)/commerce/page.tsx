@@ -275,9 +275,6 @@ export default function CommerceOverviewPage() {
           </div>
           <div className="mt-3 flex items-center justify-between border-t border-[#F1F5F9] pt-2.5 text-[12px] text-[#64748B]">
             <span>{tr("commerce.invoicesPending", { count: formatNumber(ov?.pending_tempo_orders ?? 0) })}</span>
-            <Link href="/commerce/offline-orders?status=TEMPO" className="font-semibold text-[#EA580C] hover:underline">
-              {tr("commerce.manageLink")}
-            </Link>
           </div>
         </div>
 
@@ -302,19 +299,13 @@ export default function CommerceOverviewPage() {
       </section>
 
       {/* Quick Navigation Strip Across PROViO Commerce */}
-      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {[
           {
             href: "/commerce/pos",
             title: tr("commerce.quickPosTitle"),
             desc: tr("commerce.quickPosDesc"),
             icon: Calculator,
-          },
-          {
-            href: "/commerce/offline-orders",
-            title: tr("commerce.quickOfflineTitle"),
-            desc: tr("commerce.quickOfflineDesc"),
-            icon: FileSpreadsheet,
           },
           {
             href: "/orders",

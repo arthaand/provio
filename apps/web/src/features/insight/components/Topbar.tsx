@@ -3,33 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import html2canvas from 'html2canvas';
 import { insightPageMeta } from '@/features/insight/page-meta';
-import { useSellerStores } from '@/lib/enterprise/seller-store-context';
 import { translateUI, useLocale } from '@/lib/i18n';
-
-/** Store scope of the Insight analytics; the same switch as the SENTRIX toolbar. */
-function InsightStorePicker() {
-  const { t } = useLocale();
-  const { visibleStores, selectedStoreScope, setSelectedStoreScope, canViewAllStores } = useSellerStores();
-  const stores = visibleStores.filter((st) => /^[0-9a-f-]{36}$/i.test(st.id));
-  if (stores.length === 0) return null;
-  return (
-    <label className="pv-topbar-store" title={t("Batasi analitik ke satu Seller Store", "Limit analytics to one Seller Store")}>
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M3 9l1.5-5h15L21 9" /><path d="M4 9v11h16V9" /><path d="M9 20v-6h6v6" />
-      </svg>
-      <select
-        aria-label={t("Pilih store untuk analitik Insight", "Select store for Insight analytics")}
-        value={selectedStoreScope}
-        onChange={(e) => setSelectedStoreScope(e.target.value)}
-      >
-        {canViewAllStores && <option value="ALL">{t("Semua Store", "All Stores")}</option>}
-        {stores.map((st) => (
-          <option key={st.id} value={st.storeCode}>{st.storeCode} · {st.storeName}</option>
-        ))}
-      </select>
-    </label>
-  );
-}
 
 /**
  * Page header of every PROViO Insight page, styled like the SENTRIX page header:
@@ -335,7 +309,6 @@ export default function Topbar({ title, subtitle, children, hideDownload = false
           {meta.subtitle && <p className="pv-topbar-subtitle">{translateUI(meta.subtitle, locale)}</p>}
         </div>
         <div className="pv-topbar-actions">
-          <InsightStorePicker />
           {children}
 
           {!hideDownload && (

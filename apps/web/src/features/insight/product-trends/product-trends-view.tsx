@@ -29,7 +29,6 @@ import {
 import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { StoreSelect } from "@/features/insight/heatmap/shared";
 import { api, errorMessage } from "@/lib/api/client";
 import { useSession } from "@/lib/auth/session";
 import { formatIDR } from "@/lib/enterprise/mock-data";
@@ -205,7 +204,6 @@ export function ProductTrendsView() {
               </button>
             ))}
           </div>
-          <StoreSelect />
         </div>
       </header>
 
@@ -260,20 +258,121 @@ export function ProductTrendsView() {
           </section>
 
           {/* Product Availability Intelligence */}
-          <section aria-label="Product Availability Intelligence" className={cn(CARD, "p-4")}>
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <p className="text-[13px] font-bold">Product Availability Intelligence</p>
-              <p className="text-[11.5px] text-[#7A88A8]">
-                Stok harian per varian dari ledger gudang{rep.stock_since ? ` sejak ${rep.stock_since}` : ""}. Hari varian habis tidak dihitung sebagai turunnya permintaan.
-              </p>
+          <section aria-label="Product Availability Intelligence" className={cn(CARD, "p-5")}>
+            <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+              <div>
+                <h2 className="text-[14px] font-bold text-[#0B1437]">Product Availability Intelligence</h2>
+                <p className="mt-0.5 text-[12px] text-[#64748B]">
+                  Stok harian per varian dari ledger gudang{rep.stock_since ? ` sejak ${rep.stock_since}` : ""}. Hari varian habis tidak dihitung sebagai turunnya permintaan.
+                </p>
+              </div>
+              {(classFilter === "OUT_OF_STOCK" || classFilter === "LOW_STOCK" || classFilter === "DORMANT" || classFilter === "INSUFFICIENT_DATA" || recoveryFilter === "RESTOCK") && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (classFilter === "OUT_OF_STOCK" || classFilter === "LOW_STOCK" || classFilter === "DORMANT" || classFilter === "INSUFFICIENT_DATA") {
+                      setClassFilter("");
+                    }
+                    if (recoveryFilter === "RESTOCK") setRecoveryFilter("");
+                    setPage(0);
+                  }}
+                  className="text-[11.5px] font-semibold text-[#1652F0] hover:underline"
+                >
+                  Reset filter ketersediaan
+                </button>
+              )}
             </div>
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-              <Kpi icon={PackageX} label="Out of Stock" value={formatNumber(cls("OUT_OF_STOCK"))} sub="tidak bisa dijual" tone="bg-[#FEE2E2] text-[#DC2626]" onClick={() => toggleClass("OUT_OF_STOCK")} active={classFilter === "OUT_OF_STOCK"} />
-              <Kpi icon={PackageMinus} label="Low Stock" value={formatNumber(cls("LOW_STOCK"))} sub={`termasuk ${formatNumber(o!.by_availability.PARTIAL_STOCK ?? 0)} produk dengan varian habis`} tone="bg-[#FFEDD5] text-[#EA580C]" onClick={() => toggleClass("LOW_STOCK")} active={classFilter === "LOW_STOCK"} />
-              <Kpi icon={Moon} label="Dormant" value={formatNumber(cls("DORMANT"))} sub="tersedia, tanpa penjualan" tone="bg-[#F1F5F9] text-[#475569]" onClick={() => toggleClass("DORMANT")} active={classFilter === "DORMANT"} />
-              <Kpi icon={HelpCircle} label="Insufficient Data" value={formatNumber(cls("INSUFFICIENT_DATA"))} sub="belum bisa dinilai" tone="bg-[#F8FAFC] text-[#64748B]" onClick={() => toggleClass("INSUFFICIENT_DATA")} active={classFilter === "INSUFFICIENT_DATA"} />
-              <Kpi icon={TrendingDown} label="Potential Revenue Loss" value={formatIDR(o!.lost_revenue)} sub="selama stok habis di periode ini" tone="bg-[#FEF2F2] text-[#B91C1C]" />
-              <Kpi icon={Boxes} label="Replenishment" value={formatNumber(o!.by_recovery.RESTOCK ?? 0)} sub="produk perlu diisi ulang" tone="bg-[#EAF1FF] text-[#1652F0]" onClick={() => { setRecoveryFilter((v) => (v === "RESTOCK" ? "" : "RESTOCK")); setPage(0); }} active={recoveryFilter === "RESTOCK"} />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {(
+                [
+                  {
+                    icon: PackageX,
+                    label: "Out of Stock",
+                    value: formatNumber(cls("OUT_OF_STOCK")),
+                    sub: "tidak bisa dijual saat ini",
+                    tone: "bg-[#FEE2E2] text-[#DC2626]",
+                    active: classFilter === "OUT_OF_STOCK",
+                    onClick: () => toggleClass("OUT_OF_STOCK"),
+                  },
+                  {
+                    icon: PackageMinus,
+                    label: "Low Stock",
+                    value: formatNumber(cls("LOW_STOCK")),
+                    sub: `termasuk ${formatNumber(o!.by_availability.PARTIAL_STOCK ?? 0)} produk varian habis`,
+                    tone: "bg-[#FFEDD5] text-[#EA580C]",
+                    active: classFilter === "LOW_STOCK",
+                    onClick: () => toggleClass("LOW_STOCK"),
+                  },
+                  {
+                    icon: Moon,
+                    label: "Dormant",
+                    value: formatNumber(cls("DORMANT")),
+                    sub: "tersedia, tanpa penjualan",
+                    tone: "bg-[#F1F5F9] text-[#475569]",
+                    active: classFilter === "DORMANT",
+                    onClick: () => toggleClass("DORMANT"),
+                  },
+                  {
+                    icon: HelpCircle,
+                    label: "Insufficient Data",
+                    value: formatNumber(cls("INSUFFICIENT_DATA")),
+                    sub: "data historis belum cukup",
+                    tone: "bg-[#F8FAFC] text-[#64748B]",
+                    active: classFilter === "INSUFFICIENT_DATA",
+                    onClick: () => toggleClass("INSUFFICIENT_DATA"),
+                  },
+                  {
+                    icon: TrendingDown,
+                    label: "Potential Revenue Loss",
+                    value: formatIDR(o!.lost_revenue),
+                    sub: "estimasi hilang selama stok habis",
+                    tone: "bg-[#FEF2F2] text-[#B91C1C]",
+                    active: false,
+                    onClick: undefined,
+                  },
+                  {
+                    icon: Boxes,
+                    label: "Replenishment",
+                    value: formatNumber(o!.by_recovery.RESTOCK ?? 0),
+                    sub: "produk perlu segera diisi ulang",
+                    tone: "bg-[#EAF1FF] text-[#1652F0]",
+                    active: recoveryFilter === "RESTOCK",
+                    onClick: () => {
+                      setRecoveryFilter((v) => (v === "RESTOCK" ? "" : "RESTOCK"));
+                      setPage(0);
+                    },
+                  },
+                ] as const
+              ).map((item) => {
+                const Icon = item.icon;
+                const Tag = item.onClick ? "button" : "div";
+                return (
+                  <Tag
+                    key={item.label}
+                    type={item.onClick ? "button" : undefined}
+                    onClick={item.onClick}
+                    aria-pressed={item.onClick ? item.active : undefined}
+                    className={cn(
+                      "flex h-full w-full flex-col justify-between rounded-xl border border-[#E3EAF6] bg-white p-3.5 text-left transition",
+                      item.onClick && "cursor-pointer hover:border-[#A9C2F5] hover:bg-[#FAFBFD]",
+                      item.active && "border-[#1652F0] bg-[#F5F8FF] ring-2 ring-[#1652F0]/15",
+                    )}
+                  >
+                    <div className="flex items-start justify-between gap-2.5">
+                      <span className="text-[12px] font-semibold text-[#5B6B8C]">{item.label}</span>
+                      <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-lg", item.tone)}>
+                        <Icon className="h-4 w-4" />
+                      </span>
+                    </div>
+                    <div className="mt-2">
+                      <p className="text-[20px] leading-tight font-bold tracking-tight text-[#0B1437] tabular-nums">
+                        {item.value}
+                      </p>
+                      <p className="mt-0.5 text-[11px] leading-snug text-[#7A88A8]">{item.sub}</p>
+                    </div>
+                  </Tag>
+                );
+              })}
             </div>
           </section>
 
@@ -436,29 +535,44 @@ export function ProductTrendsView() {
                 Tampilkan belum pernah terjual ({formatNumber(o!.never_sold)})
               </label>
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[1180px] text-[12.5px]">
-                <thead className="bg-[#F7F9FE] text-left text-[11px] font-bold tracking-wide text-[#5B6B8C] uppercase">
+            <div>
+              <table className="w-full table-fixed text-[11.5px]">
+                <colgroup>
+                  <col className="w-[32px]" />
+                  <col className="w-[18%]" />
+                  <col className="w-[46px]" />
+                  <col className="w-[7%]" />
+                  <col className="w-[8.5%]" />
+                  <col className="w-[6%]" />
+                  <col className="w-[7.5%]" />
+                  <col className="w-[6%]" />
+                  <col className="w-[7.5%]" />
+                  <col className="w-[6.5%]" />
+                  <col className="w-[10.5%]" />
+                  <col className="w-[10.5%]" />
+                  <col className="w-[68px]" />
+                </colgroup>
+                <thead className="bg-[#F7F9FE] text-left text-[10px] font-bold tracking-tight text-[#5B6B8C] uppercase">
                   <tr>
-                    <th className="w-9 px-3 py-2.5"><span className="sr-only">Bandingkan</span></th>
-                    <th className="px-2 py-2.5">Produk</th>
+                    <th className="px-2 py-2.5"><span className="sr-only">Bandingkan</span></th>
+                    <th className="px-1.5 py-2.5">Produk</th>
                     {([["score", "Skor"], ["growth", "Growth"], ["momentum", "Momentum"], ["margin", "Margin"]] as [SortKey, string][]).map(([k, l]) => (
-                      <th key={k} className="px-2 py-2.5">
-                        <button type="button" onClick={() => sortBy(k)} className="inline-flex items-center gap-1 uppercase hover:text-[#1652F0]">
+                      <th key={k} className="px-1.5 py-2.5">
+                        <button type="button" onClick={() => sortBy(k)} className="inline-flex items-center gap-0.5 uppercase hover:text-[#1652F0]">
                           {l}
-                          <ArrowUpDown className={cn("h-3 w-3", sort.key === k ? "text-[#1652F0]" : "opacity-40")} />
+                          <ArrowUpDown className={cn("h-2.5 w-2.5 shrink-0", sort.key === k ? "text-[#1652F0]" : "opacity-40")} />
                         </button>
                       </th>
                     ))}
-                    <th className="px-2 py-2.5">Velocity</th>
-                    <th className="px-2 py-2.5">Konversi</th>
-                    <th className="px-2 py-2.5">Persaingan</th>
-                    <th className="px-2 py-2.5">Harga</th>
-                    <th className="px-2 py-2.5">Ketersediaan</th>
-                    <th className="px-2 py-2.5">Rekomendasi</th>
-                    <th className="px-2 py-2.5">
-                      <button type="button" onClick={() => sortBy("confidence")} className="inline-flex items-center gap-1 uppercase hover:text-[#1652F0]">
-                        Keyakinan <ArrowUpDown className={cn("h-3 w-3", sort.key === "confidence" ? "text-[#1652F0]" : "opacity-40")} />
+                    <th className="px-1.5 py-2.5">Velocity</th>
+                    <th className="px-1.5 py-2.5">Konversi</th>
+                    <th className="px-1.5 py-2.5">Persaingan</th>
+                    <th className="px-1.5 py-2.5">Harga</th>
+                    <th className="px-1.5 py-2.5">Ketersediaan</th>
+                    <th className="px-1.5 py-2.5">Rekomendasi</th>
+                    <th className="px-1.5 py-2.5">
+                      <button type="button" onClick={() => sortBy("confidence")} className="inline-flex items-center gap-0.5 uppercase hover:text-[#1652F0]">
+                        Keyakinan <ArrowUpDown className={cn("h-2.5 w-2.5 shrink-0", sort.key === "confidence" ? "text-[#1652F0]" : "opacity-40")} />
                       </button>
                     </th>
                   </tr>
@@ -468,62 +582,62 @@ export function ProductTrendsView() {
                     const m = p.metrics;
                     return (
                       <tr key={p.product_id} className="cursor-pointer transition hover:bg-[#F7F9FF]" onClick={() => setOpenID(p.product_id)}>
-                        <td className="px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
+                        <td className="px-2 py-2" onClick={(e) => e.stopPropagation()}>
                           <input
                             type="checkbox"
                             aria-label={`Bandingkan ${p.name}`}
                             checked={compare.includes(p.product_id)}
                             disabled={!compare.includes(p.product_id) && compare.length >= 4}
                             onChange={() => toggleCompare(p.product_id)}
-                            className="h-4 w-4 accent-[#1652F0]"
+                            className="h-3.5 w-3.5 accent-[#1652F0]"
                           />
                         </td>
-                        <td className="max-w-[300px] px-2 py-2.5">
-                          <div className="flex items-center gap-2.5">
+                        <td className="px-1.5 py-2">
+                          <div className="flex min-w-0 items-center gap-2">
                             {p.image_url ? (
                               // eslint-disable-next-line @next/next/no-img-element
-                              <img src={p.image_url} alt="" loading="lazy" className="h-9 w-9 shrink-0 rounded-lg object-cover ring-1 ring-[#E3EAF6]" />
+                              <img src={p.image_url} alt="" loading="lazy" className="h-8 w-8 shrink-0 rounded-lg object-cover ring-1 ring-[#E3EAF6]" />
                             ) : (
-                              <span className="h-9 w-9 shrink-0 rounded-lg bg-[#EEF3FF]" />
+                              <span className="h-8 w-8 shrink-0 rounded-lg bg-[#EEF3FF]" />
                             )}
-                            <div className="min-w-0">
-                              <p className="truncate font-semibold" title={p.name}>{p.name}</p>
-                              <p className="flex items-center gap-1.5 truncate text-[11px] text-[#7A88A8]">
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-[11.5px] font-semibold" title={p.name}>{p.name}</p>
+                              <p className="flex items-center gap-1 truncate text-[10px] text-[#7A88A8]">
                                 <ClassBadge value={p.class} />
                                 <span className="truncate">{stageLabel(p.stage)} · {p.channels.join(", ") || "—"}</span>
                               </p>
                             </div>
                           </div>
                         </td>
-                        <td className="px-2 py-2.5"><ScoreRing score={p.score} size={38} /></td>
-                        <td className="px-2 py-2.5"><Delta v={m.sales_growth.value} /></td>
-                        <td className="px-2 py-2.5"><Delta v={m.demand_momentum.value} unit="%/mg" /></td>
-                        <td className="px-2 py-2.5 tabular-nums">
+                        <td className="px-1 py-2"><ScoreRing score={p.score} size={32} /></td>
+                        <td className="px-1.5 py-2"><Delta v={m.sales_growth.value} /></td>
+                        <td className="px-1.5 py-2"><Delta v={m.demand_momentum.value} unit="%/mg" /></td>
+                        <td className="px-1.5 py-2 tabular-nums">
                           {m.profit_margin.value === null ? <span className="text-[#94A3B8]">—</span> : <span className={m.profit_margin.value < 0 ? "font-semibold text-[#B91C1C]" : ""}>{num(m.profit_margin.value, 1)}%</span>}
                         </td>
-                        <td className="px-2 py-2.5 tabular-nums">
-                          {num(m.sales_velocity.value ?? 0, 2)}/hari
-                          <span className="block text-[10.5px] text-[#7A88A8]">{formatNumber(p.units)} unit</span>
+                        <td className="px-1.5 py-2 tabular-nums">
+                          <span className="block truncate">{num(m.sales_velocity.value ?? 0, 2)}/hr</span>
+                          <span className="block truncate text-[10px] text-[#7A88A8]">{formatNumber(p.units)} unit</span>
                         </td>
-                        <td className="px-2 py-2.5 tabular-nums">{metricText(m.conversion_rate, (v) => `${num(v, 1)}%`)}</td>
-                        <td className="px-2 py-2.5">{m.competition.label || <span className="text-[#94A3B8]">—</span>}</td>
-                        <td className="px-2 py-2.5"><Delta v={m.price_trend.value} /></td>
-                        <td className="px-2 py-2.5">
-                          <span className={cn("font-semibold", AVAIL_META[p.availability.status].tone)}>{AVAIL_META[p.availability.status].label}</span>
-                          <span className="block text-[10.5px] text-[#7A88A8] tabular-nums">
+                        <td className="px-1.5 py-2 tabular-nums">{metricText(m.conversion_rate, (v) => `${num(v, 1)}%`)}</td>
+                        <td className="px-1.5 py-2 break-words text-[11px] leading-tight">{m.competition.label || <span className="text-[#94A3B8]">—</span>}</td>
+                        <td className="px-1.5 py-2"><Delta v={m.price_trend.value} /></td>
+                        <td className="px-1.5 py-2">
+                          <span className={cn("block truncate text-[11px] font-semibold", AVAIL_META[p.availability.status].tone)}>{AVAIL_META[p.availability.status].label}</span>
+                          <span className="block text-[9.5px] leading-tight text-[#7A88A8] tabular-nums">
                             {formatNumber(p.stock)} unit
-                            {p.availability.variants_out > 0 ? ` · ${p.availability.variants_out}/${p.availability.variants_total} varian habis` : ""}
+                            {p.availability.variants_out > 0 ? ` · ${p.availability.variants_out}/${p.availability.variants_total} habis` : ""}
                             {p.availability.variants_out === 0 && p.availability.rate_pct !== null ? ` · ${num(p.availability.rate_pct, 0)}% hari` : ""}
                             {p.availability.lost_revenue > 0 ? ` · hilang ${formatIDR(p.availability.lost_revenue)}` : ""}
                           </span>
                         </td>
-                        <td className="px-2 py-2.5">
-                          <span className="flex flex-col items-start gap-1">
+                        <td className="px-1.5 py-2">
+                          <span className="flex flex-col items-start gap-1 overflow-hidden">
                             <ActionBadge value={p.recommendation.action} />
                             {p.recovery && <RecoveryBadge value={p.recovery.action} />}
                           </span>
                         </td>
-                        <td className="px-2 py-2.5"><ConfidencePill value={p.confidence} /></td>
+                        <td className="px-1.5 py-2"><ConfidencePill value={p.confidence} /></td>
                       </tr>
                     );
                   })}
@@ -547,11 +661,6 @@ export function ProductTrendsView() {
             </div>
           </section>
 
-          {/* 6. Market intelligence and data sources */}
-          <section className={cn(CARD, "grid gap-5 p-4 lg:grid-cols-2")}>
-            <SourceList items={rep.market} title="Market Intelligence" />
-            <SourceList items={rep.sources} title="Sumber data" />
-          </section>
           <p className="flex items-start gap-1.5 text-[11.5px] leading-relaxed text-[#7A88A8]">
             <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" />
             Skor tidak memakai omzet: pertumbuhan permintaan 35%, margin bersih 25%, risiko stok 15%, kecepatan jual 10%, konversi 10%, persaingan 5%. Data yang tidak tersedia

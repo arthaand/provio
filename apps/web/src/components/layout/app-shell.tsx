@@ -123,7 +123,6 @@ const SECTIONS: NavSection[] = [
       { href: "/commerce", label: "Commerce Overview", icon: LayoutDashboard, permission: "integrations:read", exact: true },
       { href: "/orders", label: "Marketplace & Unified Orders", icon: ClipboardList, permission: "inventory:read" },
       { href: "/commerce/pos", label: "Mode Kasir Cepat (Mini POS)", icon: Calculator, permission: "inventory:read" },
-      { href: "/commerce/offline-orders", label: "Pesanan Manual & Offline", icon: FileSpreadsheet, permission: "inventory:read" },
       { href: "/returns", label: "Order Returns", icon: Undo2, permission: "inventory:read" },
     ],
   },
@@ -215,7 +214,6 @@ const SECTIONS: NavSection[] = [
     items: [
       { href: "/insight/salespro", label: "SalesPro Overview", icon: LineChart, permission: "integrations:read", exact: true },
       { href: "/insight/salespro/sku-velocity", label: "SKU Velocity", icon: TrendingUp, permission: "integrations:read" },
-      { href: "/insight/salespro/terlaris-variasi", label: "Best-Selling Variants", icon: Trophy, permission: "integrations:read" },
       { href: "/insight/salespro/range-harga", label: "Price Distribution", icon: Tags, permission: "integrations:read" },
       { href: "/insight/salespro/sku-performance", label: "SKU Performance", icon: BarChart3, permission: "integrations:read" },
     ],
@@ -248,8 +246,7 @@ const SECTIONS: NavSection[] = [
       { href: "/insight/riskguard", label: "RiskGuard Overview", icon: ShieldAlert, permission: "integrations:read", exact: true },
       { href: "/insight/riskguard/returns", label: "Product Return Risk", icon: PackageX, permission: "integrations:read" },
       { href: "/insight/riskguard/cities", label: "City Risk Analysis", icon: MapPinned, permission: "integrations:read" },
-      { href: "/insight/riskguard/sales-trend", label: "Sales Trend Risk", icon: TrendingDown, permission: "integrations:read" },
-      { href: "/insight/riskguard/revenue-drop", label: "Revenue Drop Risk", icon: TrendingDown, permission: "integrations:read" },
+      { href: "/insight/riskguard/sales-trend", label: "Sales Trend & Revenue Drop", icon: TrendingDown, permission: "integrations:read" },
       { href: "/insight/riskguard/days-clustering", label: "Sales Cycle Segmentation", icon: Repeat, permission: "integrations:read" },
     ],
   },
@@ -515,7 +512,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       switchingTarget.kind === "dashboard"
         ? pathname === "/dashboard"
         : pathname === switchingTarget.targetHref ||
-          (!isAccountGlobalRoute && rawWorkspace.id === switchingTarget.ws.id);
+        (!isAccountGlobalRoute && rawWorkspace.id === switchingTarget.ws.id);
     if (landedOnTarget && !isPendingWorkspace) {
       const doneTimer = window.setTimeout(() => setSwitchingTarget(null), 180);
       return () => window.clearTimeout(doneTimer);

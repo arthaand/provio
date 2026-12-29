@@ -65,6 +65,13 @@ const DROP_LOG_KEY = "provio_profit_drop_log_v1";
 const DROP_LOG_LIMIT = 150;
 export const PROFIT_DROP_LOG_EVENT = "provio:profit-drop-log-updated";
 
+export type ProductAdItem = {
+  product_id?: string;
+  sku?: string;
+  product_name?: string;
+  ads?: number;
+};
+
 function shortAdProductName(name?: string): string {
   const clean = (name ?? "").replace(/\[[^\]]+\]/g, "").replace(/\s+/g, " ").trim();
   if (!clean) return "";
@@ -73,12 +80,72 @@ function shortAdProductName(name?: string): string {
 }
 
 /**
+ * Builds a stable map of productKey -> { name, ads } from /finance/product-costs items.
+ */
+export function buildProductAdSpendMap(items?: ProductAdItem[] | null): Map<string, { name: string; ads: number }> {
+  const map = new Map<string, { name: string; ads: number }>();
+  for (const item of items ?? []) {
+    const name = (item.product_name ?? "").trim();
+    const key = (item.product_id || item.sku || name).trim();
+    if (!key) continue;
+    const prev = map.get(key);
+    const ads = Math.max(0, item.ads ?? 0);
+    if (prev) {
+      prev.ads += ads;
+    } else {
+      map.set(key, { name, ads });
+    }
+  }
+  return map;
+}
+
+/**
+ * Compares per-product cumulative ad spend against the previous snapshot to build
+ * an accurate driver label. Never blames the highest cumulative product when there
+ * is no per-product baseline or when the increase came from multiple/unmapped campaigns.
+ */
+export function resolveAdIncreaseLabel(
+  prevMap: Map<string, { name: string; ads: number }> | null | undefined,
+  currMap: Map<string, { name: string; ads: number }>,
+  totalAdDiff: number,
+): string {
+  if (!prevMap || prevMap.size === 0 || !(totalAdDiff > 0)) {
+    return "Total biaya iklan toko naik";
+  }
+  const increases: { name: string; delta: number }[] = [];
+  for (const [key, curr] of currMap.entries()) {
+    const prevAds = prevMap.get(key)?.ads ?? 0;
+    const delta = Math.round(curr.ads - prevAds);
+    if (delta > 0 && curr.name) {
+      increases.push({ name: shortAdProductName(curr.name), delta });
+    }
+  }
+  if (increases.length === 0) {
+    return "Total biaya iklan toko naik";
+  }
+  increases.sort((a, b) => b.delta - a.delta);
+  const top = increases[0];
+  // Only attribute the entire store delta to a single product when it truly explains the jump.
+  if (increases.length === 1 && top.delta >= totalAdDiff * 0.85) {
+    return `Biaya iklan produk ${top.name} naik`;
+  }
+  if (top.delta >= totalAdDiff * 0.85) {
+    return `Biaya iklan produk ${top.name} naik`;
+  }
+  const detail = increases
+    .slice(0, 2)
+    .map((x) => `${x.name} +${rupiah(x.delta)}`)
+    .join(", ");
+  return `Total biaya iklan toko naik (${detail})`;
+}
+
+/**
  * Returns structured drivers explaining why operating profit dropped between two snapshots.
  */
 export function profitDropBreakdown(
   prev?: ProfitSnapshot | null,
   curr?: ProfitSnapshot | null,
-  topAdProductName?: string,
+  adDriverLabel?: string,
 ): ProfitDropDriver[] {
   if (!prev || !curr) return [];
   const refundDiff =
@@ -95,8 +162,7 @@ export function profitDropBreakdown(
   const cancelledDiff = Math.max(0, Math.round((curr.cancelled_orders ?? 0) - (prev.cancelled_orders ?? 0)));
   const salesDrop = Math.max(0, (prev.net_sales ?? 0) - (curr.net_sales ?? 0) - Math.max(0, refundDiff));
 
-  const adProd = shortAdProductName(topAdProductName);
-  const adLabel = adProd ? `Biaya iklan produk ${adProd} naik` : "Biaya iklan naik";
+  const adLabel = adDriverLabel?.trim() || "Total biaya iklan toko naik";
 
   const rawDrivers: ProfitDropDriver[] = [
     { key: "ads", label: adLabel, amount: Math.round(adDiff) },
@@ -128,14 +194,14 @@ export function profitDropBreakdown(
 
 /**
  * Explains why operating profit dropped between two snapshots of today's Finance Overview,
- * returning up to the top 2 drivers in Indonesian (e.g. "biaya iklan produk Lanyard Marvel naik Rp25.000").
+ * returning up to the top 2 drivers in Indonesian (e.g. "total biaya iklan toko naik Rp25.000").
  */
 export function profitDropReason(
   prev?: ProfitSnapshot | null,
   curr?: ProfitSnapshot | null,
-  topAdProductName?: string,
+  adDriverLabel?: string,
 ): string {
-  const drivers = profitDropBreakdown(prev, curr, topAdProductName).slice(0, 2);
+  const drivers = profitDropBreakdown(prev, curr, adDriverLabel).slice(0, 2);
   if (drivers.length === 0) return "";
   return drivers
     .map((d) => {
@@ -260,6 +326,7 @@ export function profitMessage(
   delta: number,
   choice = profitMessageChoice(),
   reason?: string,
+  orderProfit?: number,
 ): { title: string; message: string } {
   if (delta < 0) {
     const cleanReason = reason?.trim();
@@ -272,10 +339,11 @@ export function profitMessage(
     choice === RANDOM_MESSAGE
       ? PROFIT_MESSAGES[Math.floor(Math.random() * PROFIT_MESSAGES.length)]
       : (PROFIT_MESSAGES.find((x) => x.id === choice) ?? PROFIT_MESSAGES[0]);
+  const displayAmount = typeof orderProfit === "number" ? orderProfit : delta;
   const hasAmount = m.message.includes("{amount}");
   const baseBody = hasAmount
-    ? m.message.replaceAll("{amount}", rupiah(delta))
-    : `${m.message} Profit ${rupiah(delta)} masuk.`;
+    ? m.message.replaceAll("{amount}", rupiah(displayAmount))
+    : `${m.message} Profit ${rupiah(displayAmount)} masuk.`;
   const prod = shortAdProductName(reason);
   const body = prod ? `${baseBody} Dari produk ${prod}.` : baseBody;
   return { title: m.title, message: body };
@@ -480,7 +548,7 @@ function chime(a: AudioContext, up: boolean, id: string): number {
   }
 }
 
-export type SoundOptions = { choice?: string; voice?: string; style?: string; chime?: string; reason?: string };
+export type SoundOptions = { choice?: string; voice?: string; style?: string; chime?: string; reason?: string; orderProfit?: number };
 
 /**
  * Plays the sound of a profit change: the chosen chime, then the chosen message spoken
@@ -489,7 +557,7 @@ export type SoundOptions = { choice?: string; voice?: string; style?: string; ch
  */
 export function playProfitSound(up: boolean, delta = 0, opts: SoundOptions | string = {}): { title: string; message: string } {
   const o: SoundOptions = typeof opts === "string" ? { choice: opts } : opts;
-  const msg = profitMessage(up ? Math.abs(delta) || 0 : -Math.abs(delta), o.choice, o.reason);
+  const msg = profitMessage(up ? Math.abs(delta) || 0 : -Math.abs(delta), o.choice, o.reason, o.orderProfit);
   const a = audio();
   let wait = 0;
   if (a) {

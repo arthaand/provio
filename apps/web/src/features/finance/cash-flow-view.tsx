@@ -491,7 +491,7 @@ export function CashFlowView() {
           <div className="flex flex-wrap items-center gap-2">
             {data?.cache_hit && (
               <span className="hidden sm:inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-700">
-                Redis Cached
+                Cached
               </span>
             )}
             <DateRangeSelect value={dateRange} onChange={setDateRange} months={months} />

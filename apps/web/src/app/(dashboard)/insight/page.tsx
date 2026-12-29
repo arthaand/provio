@@ -94,11 +94,13 @@ export default function DashboardPage() {
   // Date Filter States
   const INSIGHT_RANGE_KEY = 'provio_insight_dashboard_range';
   const [dateRange, setDateRange] = useState<DateRangeValue>(() => {
-    if (typeof window === 'undefined') return 'ALL';
+    if (typeof window === 'undefined') return 'LAST_30_DAYS';
     try {
-      return sessionStorage.getItem(INSIGHT_RANGE_KEY) || 'ALL';
+      const saved = sessionStorage.getItem(INSIGHT_RANGE_KEY);
+      if (!saved || saved === 'ALL') return 'LAST_30_DAYS';
+      return saved;
     } catch {
-      return 'ALL';
+      return 'LAST_30_DAYS';
     }
   });
   const { t } = useLocale();
@@ -464,7 +466,7 @@ export default function DashboardPage() {
     if (val >= 1_000_000) return `Rp ${(val / 1_000_000).toFixed(1)} jt`;
     return formatIDR(val);
   };
-  const periodCaption = dateRange === 'ALL' ? t('Total akumulasi data', 'Total cumulative data') : dateRangeLabel(dateRange);
+  const periodCaption = dateRangeLabel(dateRange);
   const todayKey = toLocalDateKey(new Date());
 
   return (
@@ -476,133 +478,133 @@ export default function DashboardPage() {
           onChange={changeDateRange}
           months={availableMonths}
           align="end"
+          hideAllOption
         />
       </Topbar>
 
-      {/* Interactive Date Filter Bar */}
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '10px',
-          background: 'white',
-          border: '1px solid #e2e8f0',
-          borderRadius: '16px',
-          padding: '10px 14px',
-          marginBottom: '18px',
-          boxShadow: '0 1px 2px rgba(15, 23, 42, 0.03)',
-        }}
-      >
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px' }}>
-          {[
-            { code: 'TODAY', label: t('Hari Ini', 'Today') },
-            { code: 'YESTERDAY', label: t('Kemarin', 'Yesterday') },
-            { code: 'LAST_7_DAYS', label: t('7 Hari', '7 Days') },
-            { code: 'LAST_30_DAYS', label: t('30 Hari', '30 Days') },
-            { code: `MONTH:${currentMonthKey}`, label: t('Bulan Ini', 'This Month') },
-            { code: 'ALL', label: t('Semua Waktu', 'All Time') },
-          ].map((preset) => {
-            const active = dateRange === preset.code;
-            return (
-              <button
-                key={preset.code}
-                type="button"
-                onClick={() => changeDateRange(preset.code)}
+      <div className="db-content">
+        {/* Interactive Date Filter Bar */}
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '10px',
+            background: '#ffffff',
+            border: '1px solid #e2e8f0',
+            borderRadius: '14px',
+            padding: '10px 14px',
+            marginBottom: '18px',
+            boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)',
+          }}
+        >
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px' }}>
+            {[
+              { code: 'TODAY', label: t('Hari Ini', 'Today') },
+              { code: 'YESTERDAY', label: t('Kemarin', 'Yesterday') },
+              { code: 'LAST_7_DAYS', label: t('7 Hari', '7 Days') },
+              { code: 'LAST_30_DAYS', label: t('30 Hari', '30 Days') },
+              { code: `MONTH:${currentMonthKey}`, label: t('Bulan Ini', 'This Month') },
+            ].map((preset) => {
+              const active = dateRange === preset.code;
+              return (
+                <button
+                  key={preset.code}
+                  type="button"
+                  onClick={() => changeDateRange(preset.code)}
+                  style={{
+                    height: '32px',
+                    padding: '0 12px',
+                    borderRadius: '9px',
+                    border: active ? '1px solid #007AFF' : '1px solid #e2e8f0',
+                    background: active ? '#007AFF' : '#f8fafc',
+                    color: active ? '#ffffff' : '#334155',
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    transition: 'all 0.15s',
+                  }}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 600, color: '#475569' }}>
+              <span>{t('Dari', 'From')}</span>
+              <input
+                type="date"
+                value={customFrom}
+                max={customTo || todayKey}
+                onChange={(e) => {
+                  const f = e.target.value;
+                  setCustomFrom(f);
+                  const t = customTo || f;
+                  if (f && t && f <= t) changeDateRange(`CUSTOM:${f}:${t}`);
+                }}
                 style={{
                   height: '32px',
-                  padding: '0 12px',
-                  borderRadius: '10px',
-                  border: active ? '1px solid #007AFF' : '1px solid #e2e8f0',
-                  background: active ? '#007AFF' : '#f8fafc',
-                  color: active ? '#ffffff' : '#334155',
+                  padding: '0 10px',
+                  borderRadius: '9px',
+                  border: '1px solid #cbd5e1',
+                  fontSize: '12px',
+                  color: '#0f172a',
+                  background: '#ffffff',
+                }}
+              />
+            </label>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 600, color: '#475569' }}>
+              <span>{t('Sampai', 'To')}</span>
+              <input
+                type="date"
+                value={customTo}
+                min={customFrom || undefined}
+                max={todayKey}
+                onChange={(e) => {
+                  const t = e.target.value;
+                  setCustomTo(t);
+                  const f = customFrom || t;
+                  if (f && t && f <= t) changeDateRange(`CUSTOM:${f}:${t}`);
+                }}
+                style={{
+                  height: '32px',
+                  padding: '0 10px',
+                  borderRadius: '9px',
+                  border: '1px solid #cbd5e1',
+                  fontSize: '12px',
+                  color: '#0f172a',
+                  background: '#ffffff',
+                }}
+              />
+            </label>
+            {dateRange !== 'LAST_30_DAYS' && (
+              <button
+                type="button"
+                onClick={() => changeDateRange('LAST_30_DAYS')}
+                style={{
+                  height: '32px',
+                  padding: '0 10px',
+                  borderRadius: '9px',
+                  border: '1px solid #bfdbfe',
+                  background: '#eff6ff',
+                  color: '#007AFF',
                   fontSize: '12px',
                   fontWeight: 600,
                   cursor: 'pointer',
-                  transition: 'all 0.15s',
                 }}
               >
-                {preset.label}
+                Reset
               </button>
-            );
-          })}
+            )}
+            {refreshingRange && (
+              <span style={{ fontSize: '11.5px', fontWeight: 600, color: '#007AFF' }}>{t('Memperbarui…', 'Updating…')}</span>
+            )}
+          </div>
         </div>
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 600, color: '#475569' }}>
-            <span>{t('Dari', 'From')}</span>
-            <input
-              type="date"
-              value={customFrom}
-              max={customTo || todayKey}
-              onChange={(e) => {
-                const f = e.target.value;
-                setCustomFrom(f);
-                const t = customTo || f;
-                if (f && t && f <= t) changeDateRange(`CUSTOM:${f}:${t}`);
-              }}
-              style={{
-                height: '32px',
-                padding: '0 10px',
-                borderRadius: '9px',
-                border: '1px solid #cbd5e1',
-                fontSize: '12px',
-                color: '#0f172a',
-                background: '#ffffff',
-              }}
-            />
-          </label>
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 600, color: '#475569' }}>
-            <span>{t('Sampai', 'To')}</span>
-            <input
-              type="date"
-              value={customTo}
-              min={customFrom || undefined}
-              max={todayKey}
-              onChange={(e) => {
-                const t = e.target.value;
-                setCustomTo(t);
-                const f = customFrom || t;
-                if (f && t && f <= t) changeDateRange(`CUSTOM:${f}:${t}`);
-              }}
-              style={{
-                height: '32px',
-                padding: '0 10px',
-                borderRadius: '9px',
-                border: '1px solid #cbd5e1',
-                fontSize: '12px',
-                color: '#0f172a',
-                background: '#ffffff',
-              }}
-            />
-          </label>
-          {dateRange !== 'ALL' && (
-            <button
-              type="button"
-              onClick={() => changeDateRange('ALL')}
-              style={{
-                height: '32px',
-                padding: '0 10px',
-                borderRadius: '9px',
-                border: '1px solid #bfdbfe',
-                background: '#eff6ff',
-                color: '#007AFF',
-                fontSize: '12px',
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-            >
-              Reset
-            </button>
-          )}
-          {refreshingRange && (
-            <span style={{ fontSize: '11.5px', fontWeight: 600, color: '#007AFF' }}>{t('Memperbarui…', 'Updating…')}</span>
-          )}
-        </div>
-      </div>
-
-      <div className="db-content">
         {/* KPI Cards */}
         <div className="kpi-grid">
           {/* Card 1 */}

@@ -260,6 +260,7 @@ type CatalogVariant struct {
 	CostPrice    float64 `json:"cost_price"`
 	OnHandQty    int     `json:"on_hand_qty"`
 	AvailableQty int     `json:"available_qty"`
+	ImageURL     string  `json:"image_url,omitempty"`
 }
 
 type PosCatalogResponse struct {
@@ -837,9 +838,33 @@ func (m *Module) ListPosCatalog(ctx context.Context, sc Scope, warehouseID, sear
 			)::float8 AS sell_price,
 			COALESCE(NULLIF(pv.cost_price, 0), pc.cogs, 0)::float8 AS cost_price,
 			COALESCE(bal.on_hand_qty, 0)::int AS on_hand_qty,
-			COALESCE(bal.avail_qty, 0)::int AS avail_qty
+			COALESCE(bal.avail_qty, 0)::int AS avail_qty,
+			COALESCE(
+				NULLIF(pv.image_url, ''),
+				NULLIF(p.image_url, ''),
+				NULLIF(img.image_url, ''),
+				NULLIF(cp.image_url, ''),
+				''
+			) AS image_url
 		FROM inventory.product_variants pv
 		JOIN inventory.products p ON p.id = pv.product_id AND p.merchant_id = pv.merchant_id
+		LEFT JOIN LATERAL (
+			SELECT pi.image_url
+			FROM inventory.product_images pi
+			WHERE pi.merchant_id = pv.merchant_id
+			  AND pi.product_id = pv.product_id
+			  AND COALESCE(pi.image_url, '') <> ''
+			ORDER BY pi.is_primary DESC, pi.sort_order ASC
+			LIMIT 1
+		) img ON true
+		LEFT JOIN LATERAL (
+			SELECT cp_row.image_url
+			FROM inventory.channel_products cp_row
+			WHERE cp_row.merchant_id = pv.merchant_id
+			  AND cp_row.master_product_id = pv.product_id
+			  AND COALESCE(cp_row.image_url, '') <> ''
+			LIMIT 1
+		) cp ON true
 		LEFT JOIN LATERAL (
 			SELECT
 				SUM(b.on_hand)::int AS on_hand_qty,
@@ -882,6 +907,7 @@ func (m *Module) ListPosCatalog(ctx context.Context, sc Scope, warehouseID, sear
 		if err := rows.Scan(
 			&it.VariantID, &it.ProductID, &it.SKU, &it.ProductName, &it.VariantName,
 			&it.Category, &it.SellingPrice, &it.CostPrice, &it.OnHandQty, &it.AvailableQty,
+			&it.ImageURL,
 		); err != nil {
 			return out, err
 		}

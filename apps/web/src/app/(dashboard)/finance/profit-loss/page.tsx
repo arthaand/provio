@@ -754,27 +754,27 @@ export default function FinanceOverviewPage() {
         </div>
       )}
 
-      {/* 6 Primary Financial KPIs (3x2 Executive Grid — zero truncation) */}
-      <section className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+      {/* 6 Primary Financial KPIs (3x2 Compact Executive Grid — zero truncation) */}
+      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {/* 1. Penjualan Bersih */}
-        <div className="flex flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-xs">
+        <div className="flex flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-3.5 shadow-xs">
           <div>
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-[12.5px] font-semibold text-[#475569]">Penjualan Bersih</p>
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#BAE6FD]/70 bg-[#F0F9FF] text-[#0284C7]">
-                <TrendingUp className="h-4 w-4" />
+            <div className="flex items-center justify-between gap-2.5">
+              <p className="text-[12px] font-semibold text-[#475569]">Penjualan Bersih</p>
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#BAE6FD]/70 bg-[#F0F9FF] text-[#0284C7]">
+                <TrendingUp className="h-3.5 w-3.5" />
               </span>
             </div>
-            <div className="mt-2 flex flex-wrap items-baseline gap-2">
-              <p className="font-mono text-[24px] leading-tight font-extrabold tracking-[-0.02em] text-[#0F172A] tabular-nums">
+            <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <p className="font-mono text-[clamp(17px,1.5vw,20px)] leading-tight font-bold tracking-[-0.02em] text-[#0F172A] tabular-nums">
                 {formatIDRCompact(ov?.net_sales ?? 0)}
               </p>
-              <span className="font-mono text-[11.5px] font-medium text-[#94A3B8] tabular-nums">
+              <span className="font-mono text-[11px] font-medium text-[#94A3B8] tabular-nums">
                 {formatIDR(ov?.net_sales ?? 0)}
               </span>
             </div>
           </div>
-          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#F1F5F9] pt-2.5 text-[12px] text-[#64748B]">
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-[#F1F5F9] pt-2 text-[11px] text-[#64748B]">
             <span className="font-semibold text-[#334155] tabular-nums">
               {formatNumber(ov?.total_orders ?? 0)} pesanan
             </span>
@@ -784,119 +784,119 @@ export default function FinanceOverviewPage() {
         </div>
 
         {/* 2. Dana Escrow Cair */}
-        <div className="flex flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-xs">
+        <div className="flex flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-3.5 shadow-xs">
           <div>
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-[12.5px] font-semibold text-[#475569]">Dana Escrow Cair</p>
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#A7F3D0]/80 bg-[#ECFDF5] text-[#059669]">
-                <CheckCircle2 className="h-4 w-4" />
+            <div className="flex items-center justify-between gap-2.5">
+              <p className="text-[12px] font-semibold text-[#475569]">Dana Escrow Cair</p>
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#A7F3D0]/80 bg-[#ECFDF5] text-[#059669]">
+                <CheckCircle2 className="h-3.5 w-3.5" />
               </span>
             </div>
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <p className="font-mono text-[24px] leading-tight font-extrabold tracking-[-0.02em] text-[#0F172A] tabular-nums">
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+              <p className="font-mono text-[clamp(17px,1.5vw,20px)] leading-tight font-bold tracking-[-0.02em] text-[#0F172A] tabular-nums">
                 {formatIDRCompact(ov?.confirmed_escrow ?? 0)}
               </p>
-              <span className="inline-flex items-center rounded-md border border-[#A7F3D0] bg-[#ECFDF5] px-2 py-0.5 text-[10.5px] font-bold tracking-wide text-[#065F46]">
+              <span className="inline-flex items-center rounded-md border border-[#A7F3D0] bg-[#ECFDF5] px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-[#065F46]">
                 CONFIRMED
               </span>
             </div>
           </div>
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#F1F5F9] pt-2.5 text-[12px] text-[#64748B]">
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1.5 border-t border-[#F1F5F9] pt-2 text-[11px] text-[#64748B]">
             <span>
               <strong className="font-semibold text-[#334155] tabular-nums">
                 {formatNumber(ov?.confirmed_orders_count ?? 0)}
               </strong>{" "}
               pesanan telah cair
             </span>
-            <span className="font-mono text-[11px] text-[#94A3B8] tabular-nums">
+            <span className="font-mono text-[10.5px] text-[#94A3B8] tabular-nums">
               {formatIDR(ov?.confirmed_escrow ?? 0)}
             </span>
           </div>
         </div>
 
         {/* 3. Piutang Settlement */}
-        <div className="flex flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-xs">
+        <div className="flex flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-3.5 shadow-xs">
           <div>
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-[12.5px] font-semibold text-[#475569]">Piutang Settlement</p>
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#FDE68A] bg-[#FFFBEB] text-[#D97706]">
-                <Wallet className="h-4 w-4" />
+            <div className="flex items-center justify-between gap-2.5">
+              <p className="text-[12px] font-semibold text-[#475569]">Piutang Settlement</p>
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#FDE68A] bg-[#FFFBEB] text-[#D97706]">
+                <Wallet className="h-3.5 w-3.5" />
               </span>
             </div>
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <p className="font-mono text-[24px] leading-tight font-extrabold tracking-[-0.02em] text-[#0F172A] tabular-nums">
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+              <p className="font-mono text-[clamp(17px,1.5vw,20px)] leading-tight font-bold tracking-[-0.02em] text-[#0F172A] tabular-nums">
                 {formatIDRCompact(ov?.estimated_pending_escrow ?? 0)}
               </p>
-              <span className="inline-flex items-center rounded-md border border-[#FDE68A] bg-[#FFFBEB] px-2 py-0.5 text-[10.5px] font-bold tracking-wide text-[#B45309]">
+              <span className="inline-flex items-center rounded-md border border-[#FDE68A] bg-[#FFFBEB] px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-[#B45309]">
                 PROSES CAIR
               </span>
             </div>
           </div>
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#F1F5F9] pt-2.5 text-[12px] text-[#64748B]">
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1.5 border-t border-[#F1F5F9] pt-2 text-[11px] text-[#64748B]">
             <span>
               <strong className="font-semibold text-[#334155] tabular-nums">
                 {formatNumber(ov?.pending_settlement_orders ?? 0)}
               </strong>{" "}
               pesanan menunggu cair
             </span>
-            <span className="font-mono text-[11px] text-[#94A3B8] tabular-nums">
+            <span className="font-mono text-[10.5px] text-[#94A3B8] tabular-nums">
               {formatIDR(ov?.estimated_pending_escrow ?? 0)}
             </span>
           </div>
         </div>
 
         {/* 4. Potongan Marketplace */}
-        <div className="flex flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-xs">
+        <div className="flex flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-3.5 shadow-xs">
           <div>
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-[12.5px] font-semibold text-[#475569]">Potongan Marketplace</p>
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#FECDD3] bg-[#FFF1F2] text-[#E11D48]">
-                <Receipt className="h-4 w-4" />
+            <div className="flex items-center justify-between gap-2.5">
+              <p className="text-[12px] font-semibold text-[#475569]">Potongan Marketplace</p>
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#FECDD3] bg-[#FFF1F2] text-[#E11D48]">
+                <Receipt className="h-3.5 w-3.5" />
               </span>
             </div>
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <p className="font-mono text-[24px] leading-tight font-extrabold tracking-[-0.02em] text-[#0F172A] tabular-nums">
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+              <p className="font-mono text-[clamp(17px,1.5vw,20px)] leading-tight font-bold tracking-[-0.02em] text-[#0F172A] tabular-nums">
                 {formatIDRCompact(ov?.total_marketplace_fees ?? 0)}
               </p>
-              <span className="inline-flex items-center rounded-md border border-[#FECDD3] bg-[#FFF1F2] px-2 py-0.5 font-mono text-[11px] font-bold text-[#BE123C] tabular-nums">
+              <span className="inline-flex items-center rounded-md border border-[#FECDD3] bg-[#FFF1F2] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#BE123C] tabular-nums">
                 Take-rate {(ov?.platform_take_rate_pct ?? 0).toFixed(2)}%
               </span>
             </div>
           </div>
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#F1F5F9] pt-2.5 text-[12px] text-[#64748B]">
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1.5 border-t border-[#F1F5F9] pt-2 text-[11px] text-[#64748B]">
             <span>Komisi, layanan &amp; transaksi</span>
-            <span className="font-mono text-[11px] text-[#94A3B8] tabular-nums">
+            <span className="font-mono text-[10.5px] text-[#94A3B8] tabular-nums">
               {formatIDR(ov?.total_marketplace_fees ?? 0)}
             </span>
           </div>
         </div>
 
         {/* 5. Biaya Operasional & Iklan */}
-        <div className="flex flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-xs">
+        <div className="flex flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-3.5 shadow-xs">
           <div>
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-[12.5px] font-semibold text-[#475569]">Biaya Operasional &amp; Iklan</p>
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#C7D2FE]/80 bg-[#EEF2FF] text-[#4F46E5]">
-                <FileSpreadsheet className="h-4 w-4" />
+            <div className="flex items-center justify-between gap-2.5">
+              <p className="text-[12px] font-semibold text-[#475569]">Biaya Operasional &amp; Iklan</p>
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#C7D2FE]/80 bg-[#EEF2FF] text-[#4F46E5]">
+                <FileSpreadsheet className="h-3.5 w-3.5" />
               </span>
             </div>
-            <div className="mt-2 flex flex-wrap items-baseline gap-2">
-              <p className="font-mono text-[24px] leading-tight font-extrabold tracking-[-0.02em] text-[#0F172A] tabular-nums">
+            <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <p className="font-mono text-[clamp(17px,1.5vw,20px)] leading-tight font-bold tracking-[-0.02em] text-[#0F172A] tabular-nums">
                 {formatIDRCompact((ov?.ad_spend ?? 0) + totalOpex)}
               </p>
-              <span className="font-mono text-[11.5px] font-medium text-[#94A3B8] tabular-nums">
+              <span className="font-mono text-[11px] font-medium text-[#94A3B8] tabular-nums">
                 {formatIDR((ov?.ad_spend ?? 0) + totalOpex)}
               </span>
             </div>
           </div>
-          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#F1F5F9] pt-2.5 text-[12px] text-[#64748B]">
-            <span className="inline-flex items-center gap-1 rounded-md bg-[#F8FAFC] px-2 py-0.5 font-medium text-[#334155]">
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-[#F1F5F9] pt-2 text-[11px] text-[#64748B]">
+            <span className="inline-flex items-center gap-1 rounded-md bg-[#F8FAFC] px-1.5 py-0.5 font-medium text-[#334155]">
               <span>Iklan</span>
               <strong className="font-mono font-bold text-[#0F172A] tabular-nums">
                 {formatIDRCompact(ov?.ad_spend ?? 0)}
               </strong>
             </span>
-            <span className="inline-flex items-center gap-1 rounded-md bg-[#F8FAFC] px-2 py-0.5 font-medium text-[#334155]">
+            <span className="inline-flex items-center gap-1 rounded-md bg-[#F8FAFC] px-1.5 py-0.5 font-medium text-[#334155]">
               <span>Opex</span>
               <strong className="font-mono font-bold text-[#0F172A] tabular-nums">
                 {formatIDRCompact(totalOpex)}
@@ -908,7 +908,7 @@ export default function FinanceOverviewPage() {
         {/* 6. Laba Bersih Operasional */}
         <div
           className={cn(
-            "flex flex-col justify-between rounded-2xl border p-4 shadow-xs",
+            "flex flex-col justify-between rounded-2xl border p-3.5 shadow-xs",
             (ov?.net_operating_profit ?? 0) >= 0
               ? "border-[#A7F3D0] bg-gradient-to-br from-white via-white to-[#ECFDF5]/60"
               : "border-[#FECACA] bg-gradient-to-br from-white via-white to-[#FEF2F2]/60",
@@ -923,21 +923,21 @@ export default function FinanceOverviewPage() {
             aria-label="Lihat perubahan laba bersih operasional dan transaksi"
             className="w-full cursor-pointer rounded-lg text-left transition hover:bg-white/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#059669]"
           >
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-[12.5px] font-bold text-[#0F172A]">Laba Bersih Operasional</p>
+            <div className="flex items-center justify-between gap-2.5">
+              <p className="text-[12px] font-bold text-[#0F172A]">Laba Bersih Operasional</p>
               <span
                 className={cn(
-                  "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white shadow-xs",
+                  "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-white shadow-xs",
                   (ov?.net_operating_profit ?? 0) >= 0 ? "bg-[#059669]" : "bg-[#DC2626]",
                 )}
               >
-                <Landmark className="h-4 w-4" />
+                <Landmark className="h-3.5 w-3.5" />
               </span>
             </div>
-            <div className="mt-2 flex flex-wrap items-center gap-2">
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
               <p
                 className={cn(
-                  "font-mono text-[24px] leading-tight font-extrabold tracking-[-0.02em] tabular-nums",
+                  "font-mono text-[clamp(17px,1.5vw,20px)] leading-tight font-bold tracking-[-0.02em] tabular-nums",
                   (ov?.net_operating_profit ?? 0) >= 0 ? "text-[#059669]" : "text-[#DC2626]",
                 )}
               >
@@ -945,7 +945,7 @@ export default function FinanceOverviewPage() {
               </p>
               <span
                 className={cn(
-                  "inline-flex items-center rounded-md border px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums",
+                  "inline-flex items-center rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums",
                   (ov?.net_operating_profit ?? 0) >= 0
                     ? "border-[#A7F3D0] bg-[#ECFDF5] text-[#065F46]"
                     : "border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]",
@@ -955,13 +955,13 @@ export default function FinanceOverviewPage() {
               </span>
               <span
                 title={`Laba bersih ÷ HPP${missingSkusCount > 0 ? ". Terlalu tinggi selama ada SKU tanpa HPP" : ""}`}
-                className="inline-flex items-center rounded-md border border-[#C7D2FE] bg-[#EEF2FF] px-2 py-0.5 font-mono text-[11px] font-bold text-[#3730A3] tabular-nums"
+                className="inline-flex items-center rounded-md border border-[#C7D2FE] bg-[#EEF2FF] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#3730A3] tabular-nums"
               >
                 Return on HPP {returnOnHPP(ov?.net_operating_profit ?? 0, ov?.cogs ?? 0)}
               </span>
             </div>
           </button>
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-black/[0.06] pt-2.5 text-[12px] text-[#475569]">
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1.5 border-t border-black/[0.06] pt-2 text-[11px] text-[#475569]">
             <div className="flex flex-wrap items-center gap-1.5">
               <span>Setelah HPP, fee, iklan &amp; opex</span>
               {missingSkusCount > 0 && (
@@ -971,14 +971,14 @@ export default function FinanceOverviewPage() {
                     setHppFeedback(null);
                     setMissingDrawerOpen(true);
                   }}
-                  className="inline-flex items-center gap-1 rounded-md border border-[#FDE68A] bg-[#FFFBEB] px-1.5 py-0.5 text-[10.5px] font-bold text-[#B45309] transition hover:bg-[#FEF3C7]"
+                  className="inline-flex items-center gap-1 rounded-md border border-[#FDE68A] bg-[#FFFBEB] px-1.5 py-0.5 text-[10px] font-bold text-[#B45309] transition hover:bg-[#FEF3C7]"
                 >
-                  <AlertTriangle className="h-3 w-3" />
+                  <AlertTriangle className="h-2.5 w-2.5" />
                   <span>{formatNumber(missingSkusCount)} SKU tanpa HPP</span>
                 </button>
               )}
             </div>
-            <span className="font-mono text-[11.5px] font-semibold text-[#0F172A] tabular-nums">
+            <span className="font-mono text-[10.5px] font-semibold text-[#0F172A] tabular-nums">
               {formatIDR(ov?.net_operating_profit ?? 0)}
             </span>
           </div>

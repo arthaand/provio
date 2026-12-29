@@ -29,6 +29,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  buildProductAdSpendMap,
   claimProfitAnnouncement,
   playProfitSound,
   profitDropBreakdown,
@@ -36,7 +37,9 @@ import {
   profitMessage,
   profitSoundEnabled,
   recordProfitDropEvent,
+  resolveAdIncreaseLabel,
   setProfitSoundEnabled,
+  type ProductAdItem,
   type ProfitSnapshot,
   unlockProfitSound,
 } from "@/features/finance/profit-sound";
@@ -550,6 +553,7 @@ export function DashboardView() {
     seq: number;
   } | null>(null);
   const lastProfitRef = useRef<{ key: string; profit: number; snapshot: ProfitSnapshot } | null>(null);
+  const lastAdMapRef = useRef<{ key: string; map: Map<string, { name: string; ads: number }> } | null>(null);
   const consumedFinRefreshRef = useRef(refreshTick);
 
   useEffect(() => {
@@ -682,11 +686,13 @@ export function DashboardView() {
       }
 
       let reason = "";
+      let orderProfit: number | undefined;
       if (delta < 0) {
-        let topAdProductName = "";
-        if ((snapshot.ad_spend ?? 0) > (prev.snapshot.ad_spend ?? 0)) {
+        let adDriverLabel = "";
+        const adDiff = (snapshot.ad_spend ?? 0) - (prev.snapshot.ad_spend ?? 0);
+        if (adDiff > 0) {
           try {
-            const pc = await api<{ items?: { product_name?: string; ads?: number }[] }>(
+            const pc = await api<{ items?: ProductAdItem[] }>(
               "/finance/product-costs",
               {
                 query: {
@@ -696,16 +702,16 @@ export function DashboardView() {
                 },
               },
             );
-            const top = [...(pc?.items ?? [])]
-              .filter((x) => (x.ads ?? 0) > 0 && x.product_name)
-              .sort((a, b) => (b.ads ?? 0) - (a.ads ?? 0))[0];
-            if (top?.product_name) topAdProductName = top.product_name;
+            const currAdMap = buildProductAdSpendMap(pc?.items);
+            const prevAdMap = lastAdMapRef.current?.key === scopeKey ? lastAdMapRef.current.map : null;
+            adDriverLabel = resolveAdIncreaseLabel(prevAdMap, currAdMap, adDiff);
+            lastAdMapRef.current = { key: scopeKey, map: currAdMap };
           } catch {
             /* optional enrichment */
           }
         }
-        reason = profitDropReason(prev.snapshot, snapshot, topAdProductName);
-        const drivers = profitDropBreakdown(prev.snapshot, snapshot, topAdProductName);
+        reason = profitDropReason(prev.snapshot, snapshot, adDriverLabel);
+        const drivers = profitDropBreakdown(prev.snapshot, snapshot, adDriverLabel);
         recordProfitDropEvent({
           date: fin.period_from,
           storeScope: selectedStoreScope,
@@ -718,16 +724,25 @@ export function DashboardView() {
         });
       } else {
         try {
-          const st = await api<{ items?: { product_names?: string[] }[] }>("/finance/settlements", {
+          const st = await api<{
+            items?: { order_id?: string; product_names?: string[]; profit_contribution?: number }[];
+          }>("/finance/settlements", {
             query: {
               from: bounds.from,
               to: bounds.to,
+              status: "ALL",
+              include_profit: true,
               limit: 3,
               ...(storeQueryParam ? { store_id: storeQueryParam } : {}),
             },
           });
-          const latestProduct = (st?.items ?? []).find((x) => (x.product_names?.length ?? 0) > 0)?.product_names?.[0];
-          if (latestProduct) reason = latestProduct;
+          const latest = (st?.items ?? []).find((x) => (x.product_names?.length ?? 0) > 0);
+          if (latest?.product_names?.[0]) {
+            reason = latest.product_names[0];
+            if (typeof latest.profit_contribution === "number") {
+              orderProfit = Math.round(latest.profit_contribution);
+            }
+          }
         } catch {
           /* optional enrichment */
         }
@@ -735,8 +750,8 @@ export function DashboardView() {
 
       if (cancelled) return;
       const msg = profitSoundEnabled()
-        ? playProfitSound(delta > 0, delta, { reason: reason || undefined })
-        : profitMessage(delta, undefined, reason || undefined);
+        ? playProfitSound(delta > 0, delta, { reason: reason || undefined, orderProfit })
+        : profitMessage(delta, undefined, reason || undefined, orderProfit);
       setProfitNotice({
         id: Date.now(),
         delta,

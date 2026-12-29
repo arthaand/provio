@@ -523,9 +523,9 @@ export default function SalesProPage() {
     <>
       <Topbar title="PROViO SalesPro" subtitle="Visualisasi Kinerja & Insight Penjualan" />
 
-      <div className="db-content" style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+      <div className="db-content" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(400px, 1fr))', gap: '24px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 380px), 1fr))', gap: '20px' }}>
 
           {/* Chart 1: Revenue by Price Range */}
           <div className="chart-card">
@@ -569,7 +569,7 @@ export default function SalesProPage() {
             <div className="chart-card-header">
               <div className="chart-card-title">Distribusi Kecepatan Penjualan Produk</div>
             </div>
-            <div style={{ padding: '20px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '32px' }}>
+            <div style={{ padding: '20px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: '24px 32px' }}>
               <div style={{ position: 'relative', width: '160px', height: '160px' }}>
                 <svg width="160" height="160" viewBox="0 0 36 36" style={{ transform: 'rotate(-90deg)', transition: 'all 0.3s ease' }}>
                   {(() => {
@@ -652,184 +652,227 @@ export default function SalesProPage() {
 
         </div>
 
-        {/* 1. Moving Sales SKU Induk */}
-        <div className="chart-card">
-          <div className="chart-card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div className="chart-card-title">Velocity SKU Induk ({data.moving_sales_induk?.length || 0})</div>
-            <Link href="/insight/salespro/sku-velocity?tab=induk" style={{ fontSize: '12px', color: '#2563eb', fontWeight: '600' }}>Lihat Detail →</Link>
-          </div>
-          <div style={{ overflowX: 'auto' }}>
-            <table className="sku-table">
-              <thead>
-                <tr>
-                  <Th label="Nama Produk" tableKey="movingInduk" columnKey="nama_produk" />
-                  <Th label="Total Qty" tableKey="movingInduk" columnKey="total_qty" />
-                  <Th label="Velocity Score" tableKey="movingInduk" columnKey="velocity_score" />
-                  <Th label="Kategori" tableKey="movingInduk" columnKey="kategori" />
-                </tr>
-              </thead>
-              <tbody>
-                {paginate(getSortedData(data.moving_sales_induk, 'movingInduk'), 1)?.slice(0, 5).map((item: any, i: any) => (
-                  <tr key={i}>
-                    <td className="sku-name">{item.nama_produk}</td>
-                    <td>{item.total_qty}</td>
-                    <td>{item.velocity_score}</td>
-                    <td><Badge text={item.kategori} /></td>
+        {/* Row 1: Velocity SKU Induk & Variasi */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 460px), 1fr))', gap: '20px' }}>
+          {/* 1. Moving Sales SKU Induk */}
+          <div className="chart-card" style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+            <div className="chart-card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+              <div className="chart-card-title">Velocity SKU Induk ({data.moving_sales_induk?.length || 0})</div>
+              <Link href="/insight/salespro/sku-velocity?tab=induk" style={{ fontSize: '12px', color: '#2563eb', fontWeight: '600', whiteSpace: 'nowrap' }}>Lihat Detail →</Link>
+            </div>
+            <div>
+              <table className="sku-table" style={{ width: '100%', tableLayout: 'fixed', fontSize: '12px' }}>
+                <colgroup>
+                  <col style={{ width: '44%' }} />
+                  <col style={{ width: '16%' }} />
+                  <col style={{ width: '14%' }} />
+                  <col style={{ width: '26%' }} />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <Th label="Nama Produk" tableKey="movingInduk" columnKey="nama_produk" />
+                    <Th label="Qty" tableKey="movingInduk" columnKey="total_qty" align="right" />
+                    <Th label="Score" tableKey="movingInduk" columnKey="velocity_score" align="right" />
+                    <Th label="Kategori" tableKey="movingInduk" columnKey="kategori" />
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {paginate(getSortedData(data.moving_sales_induk, 'movingInduk'), 1)?.slice(0, 5).map((item: any, i: any) => (
+                    <tr key={i}>
+                      <td className="sku-name" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={item.nama_produk}>{item.nama_produk}</td>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{item.total_qty}</td>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{item.velocity_score}</td>
+                      <td style={{ overflow: 'hidden' }}><Badge text={item.kategori} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* 2. Moving Sales SKU Variasi */}
+          <div className="chart-card" style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+            <div className="chart-card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+              <div className="chart-card-title">Velocity SKU Variasi ({data.moving_sales_variasi?.length || 0})</div>
+              <Link href="/insight/salespro/sku-velocity?tab=variasi" style={{ fontSize: '12px', color: '#2563eb', fontWeight: '600', whiteSpace: 'nowrap' }}>Lihat Detail →</Link>
+            </div>
+            <div>
+              <table className="sku-table" style={{ width: '100%', tableLayout: 'fixed', fontSize: '12px' }}>
+                <colgroup>
+                  <col style={{ width: '36%' }} />
+                  <col style={{ width: '24%' }} />
+                  <col style={{ width: '14%' }} />
+                  <col style={{ width: '26%' }} />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <Th label="Produk" tableKey="movingVariasi" columnKey="nama_produk" />
+                    <Th label="Variasi" tableKey="movingVariasi" columnKey="nama_variasi" />
+                    <Th label="Qty" tableKey="movingVariasi" columnKey="total_qty" align="right" />
+                    <Th label="Kategori" tableKey="movingVariasi" columnKey="kategori" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {paginate(getSortedData(data.moving_sales_variasi, 'movingVariasi'), 1)?.slice(0, 5).map((item: any, i: any) => (
+                    <tr key={i}>
+                      <td className="sku-name" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={item.nama_produk}>{item.nama_produk}</td>
+                      <td style={{ color: '#64748b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={item.nama_variasi}>{item.nama_variasi}</td>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{item.total_qty}</td>
+                      <td style={{ overflow: 'hidden' }}><Badge text={item.kategori} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
 
-        {/* 2. Moving Sales SKU Variasi */}
-        <div className="chart-card">
-          <div className="chart-card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div className="chart-card-title">Velocity SKU Variasi ({data.moving_sales_variasi?.length || 0})</div>
-            <Link href="/insight/salespro/sku-velocity?tab=variasi" style={{ fontSize: '12px', color: '#2563eb', fontWeight: '600' }}>Lihat Detail →</Link>
-          </div>
-          <div style={{ overflowX: 'auto' }}>
-            <table className="sku-table">
-              <thead>
-                <tr>
-                  <Th label="Produk" tableKey="movingVariasi" columnKey="nama_produk" />
-                  <Th label="Variasi" tableKey="movingVariasi" columnKey="nama_variasi" />
-                  <Th label="Total Qty" tableKey="movingVariasi" columnKey="total_qty" />
-                  <Th label="Kategori" tableKey="movingVariasi" columnKey="kategori" />
-                </tr>
-              </thead>
-              <tbody>
-                {paginate(getSortedData(data.moving_sales_variasi, 'movingVariasi'), 1)?.slice(0, 5).map((item: any, i: any) => (
-                  <tr key={i}>
-                    <td className="sku-name">{item.nama_produk}</td>
-                    <td style={{ color: '#64748b' }}>{item.nama_variasi}</td>
-                    <td>{item.total_qty}</td>
-                    <td><Badge text={item.kategori} /></td>
+        {/* Row 2: Terlaris Variasi & Distribusi Harga */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 460px), 1fr))', gap: '20px' }}>
+          {/* 3. Terlaris Variasi */}
+          <div className="chart-card" style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+            <div className="chart-card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+              <div className="chart-card-title">Terlaris berdasarkan SKU Variasi ({data.variasi_terlaris?.length || 0})</div>
+              <Link href="/insight/salespro/terlaris-variasi" style={{ fontSize: '12px', color: '#2563eb', fontWeight: '600', whiteSpace: 'nowrap' }}>Lihat Detail →</Link>
+            </div>
+            <div>
+              <table className="sku-table" style={{ width: '100%', tableLayout: 'fixed', fontSize: '12px' }}>
+                <colgroup>
+                  <col style={{ width: '12%' }} />
+                  <col style={{ width: '44%' }} />
+                  <col style={{ width: '16%' }} />
+                  <col style={{ width: '28%' }} />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <Th label="Rank" tableKey="terlaris" columnKey="rank_variasi" />
+                    <Th label="Produk" tableKey="terlaris" columnKey="nama_produk" />
+                    <Th label="Terjual" tableKey="terlaris" columnKey="total_terjual" align="right" />
+                    <Th label="Revenue" tableKey="terlaris" columnKey="revenue" align="right" />
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {paginate(getSortedData(data.variasi_terlaris, 'terlaris'), 1)?.slice(0, 5).map((item: any, i: any) => (
+                    <tr key={i}>
+                      <td style={{ whiteSpace: 'nowrap', fontWeight: 600, color: '#64748b' }}>#{item.rank_variasi}</td>
+                      <td className="sku-name" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={item.nama_produk}>{item.nama_produk}</td>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{item.total_terjual}</td>
+                      <td style={{ textAlign: 'right', fontWeight: '600', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>Rp {item.revenue.toLocaleString('id-ID')}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* 4. Range Harga */}
+          <div className="chart-card" style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+            <div className="chart-card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+              <div className="chart-card-title">Distribusi Harga</div>
+              <Link href="/insight/salespro/range-harga" style={{ fontSize: '12px', color: '#2563eb', fontWeight: '600', whiteSpace: 'nowrap' }}>Lihat Detail →</Link>
+            </div>
+            <div>
+              <table className="sku-table" style={{ width: '100%', tableLayout: 'fixed', fontSize: '12px' }}>
+                <colgroup>
+                  <col style={{ width: '38%' }} />
+                  <col style={{ width: '38%' }} />
+                  <col style={{ width: '24%' }} />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <Th label="Range Harga" tableKey="rangeHarga" columnKey="range_harga" />
+                    <Th label="Revenue" tableKey="rangeHarga" columnKey="revenue" align="right" />
+                    <Th label="Kontribusi" tableKey="rangeHarga" columnKey="kontribusi_revenue_pct" align="right" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {getSortedData(data.range_harga, 'rangeHarga')?.slice(0, 5).map((item, i) => (
+                    <tr key={i}>
+                      <td className="sku-name" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{item.range_harga}</td>
+                      <td style={{ textAlign: 'right', fontWeight: '600', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>Rp {item.revenue.toLocaleString('id-ID')}</td>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{item.kontribusi_revenue_pct}%</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
 
-        {/* 3. Terlaris Variasi */}
-        <div className="chart-card">
-          <div className="chart-card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div className="chart-card-title">Terlaris berdasarkan SKU Variasi ({data.variasi_terlaris?.length || 0})</div>
-            <Link href="/insight/salespro/terlaris-variasi" style={{ fontSize: '12px', color: '#2563eb', fontWeight: '600' }}>Lihat Detail →</Link>
-          </div>
-          <div style={{ overflowX: 'auto' }}>
-            <table className="sku-table">
-              <thead>
-                <tr>
-                  <Th label="Rank" tableKey="terlaris" columnKey="rank_variasi" />
-                  <Th label="Produk" tableKey="terlaris" columnKey="nama_produk" />
-                  <Th label="Terjual" tableKey="terlaris" columnKey="total_terjual" />
-                  <Th label="Revenue" tableKey="terlaris" columnKey="revenue" />
-                </tr>
-              </thead>
-              <tbody>
-                {paginate(getSortedData(data.variasi_terlaris, 'terlaris'), 1)?.slice(0, 5).map((item: any, i: any) => (
-                  <tr key={i}>
-                    <td>#{item.rank_variasi}</td>
-                    <td className="sku-name">{item.nama_produk}</td>
-                    <td>{item.total_terjual}</td>
-                    <td style={{ fontWeight: '600' }}>{item.revenue.toLocaleString('id-ID')}</td>
+        {/* Row 3: Performa Produk SKU Induk & Variasi */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 460px), 1fr))', gap: '20px' }}>
+          {/* 5. Performa Induk */}
+          <div className="chart-card" style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+            <div className="chart-card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+              <div className="chart-card-title">Performa Produk SKU Induk ({data.performa_induk?.length || 0})</div>
+              <Link href="/insight/salespro/sku-performance?tab=induk" style={{ fontSize: '12px', color: '#2563eb', fontWeight: '600', whiteSpace: 'nowrap' }}>Lihat Detail →</Link>
+            </div>
+            <div>
+              <table className="sku-table" style={{ width: '100%', tableLayout: 'fixed', fontSize: '12px' }}>
+                <colgroup>
+                  <col style={{ width: '48%' }} />
+                  <col style={{ width: '26%' }} />
+                  <col style={{ width: '26%' }} />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <Th label="Produk" tableKey="performaInduk" columnKey="nama_produk" />
+                    <Th label="Revenue" tableKey="performaInduk" columnKey="revenue" align="right" />
+                    <Th label="Demand" tableKey="performaInduk" columnKey="demand_status" />
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {paginate(getSortedData(data.performa_induk, 'performaInduk'), 1)?.slice(0, 5).map((item: any, i: any) => (
+                    <tr key={i}>
+                      <td className="sku-name" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={item.nama_produk}>{item.nama_produk}</td>
+                      <td style={{ textAlign: 'right', fontWeight: '600', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>Rp {item.revenue.toLocaleString('id-ID')}</td>
+                      <td style={{ overflow: 'hidden' }}><Badge text={item.demand_status} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* 6. Performa Variasi */}
+          <div className="chart-card" style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+            <div className="chart-card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+              <div className="chart-card-title">Performa SKU Variasi ({data.performa_variasi?.length || 0})</div>
+              <Link href="/insight/salespro/sku-performance?tab=variasi" style={{ fontSize: '12px', color: '#2563eb', fontWeight: '600', whiteSpace: 'nowrap' }}>Lihat Detail →</Link>
+            </div>
+            <div>
+              <table className="sku-table" style={{ width: '100%', tableLayout: 'fixed', fontSize: '12px' }}>
+                <colgroup>
+                  <col style={{ width: '32%' }} />
+                  <col style={{ width: '20%' }} />
+                  <col style={{ width: '24%' }} />
+                  <col style={{ width: '24%' }} />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <Th label="Produk" tableKey="performaVariasi" columnKey="nama_produk" />
+                    <Th label="Variasi" tableKey="performaVariasi" columnKey="nama_variasi" />
+                    <Th label="Revenue" tableKey="performaVariasi" columnKey="revenue" align="right" />
+                    <Th label="Demand" tableKey="performaVariasi" columnKey="demand_status" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {paginate(getSortedData(data.performa_variasi, 'performaVariasi'), 1)?.slice(0, 5).map((item: any, i: any) => (
+                    <tr key={i}>
+                      <td className="sku-name" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={item.nama_produk}>{item.nama_produk}</td>
+                      <td style={{ color: '#64748b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={item.nama_variasi}>{item.nama_variasi}</td>
+                      <td style={{ textAlign: 'right', fontWeight: '600', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>Rp {item.revenue.toLocaleString('id-ID')}</td>
+                      <td style={{ overflow: 'hidden' }}><Badge text={item.demand_status} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
 
-        {/* 4. Range Harga */}
-        <div className="chart-card">
-          <div className="chart-card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div className="chart-card-title">Distribusi Harga</div>
-            <Link href="/insight/salespro/range-harga" style={{ fontSize: '12px', color: '#2563eb', fontWeight: '600' }}>Lihat Detail →</Link>
-          </div>
-          <div style={{ overflowX: 'auto' }}>
-            <table className="sku-table">
-              <thead>
-                <tr>
-                  <Th label="Range Harga" tableKey="rangeHarga" columnKey="range_harga" />
-                  <Th label="Revenue" tableKey="rangeHarga" columnKey="revenue" />
-                  <Th label="Kontribusi" tableKey="rangeHarga" columnKey="kontribusi_revenue_pct" />
-                </tr>
-              </thead>
-              <tbody>
-                {getSortedData(data.range_harga, 'rangeHarga')?.slice(0, 5).map((item, i) => (
-                  <tr key={i}>
-                    <td className="sku-name">{item.range_harga}</td>
-                    <td style={{ fontWeight: '600' }}>{item.revenue.toLocaleString('id-ID')}</td>
-                    <td>{item.kontribusi_revenue_pct}%</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        {/* 5. Performa Induk */}
-        <div className="chart-card">
-          <div className="chart-card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div className="chart-card-title">Performa Produk SKU Induk ({data.performa_induk?.length || 0})</div>
-            <Link href="/insight/salespro/sku-performance?tab=induk" style={{ fontSize: '12px', color: '#2563eb', fontWeight: '600' }}>Lihat Detail →</Link>
-          </div>
-          <div style={{ overflowX: 'auto' }}>
-            <table className="sku-table">
-              <thead>
-                <tr>
-                  <Th label="Produk" tableKey="performaInduk" columnKey="nama_produk" />
-                  <Th label="Revenue" tableKey="performaInduk" columnKey="revenue" />
-                  <Th label="Demand" tableKey="performaInduk" columnKey="demand_status" />
-                </tr>
-              </thead>
-              <tbody>
-                {paginate(getSortedData(data.performa_induk, 'performaInduk'), 1)?.slice(0, 5).map((item: any, i: any) => (
-                  <tr key={i}>
-                    <td className="sku-name">{item.nama_produk}</td>
-                    <td style={{ fontWeight: '600' }}>{item.revenue.toLocaleString('id-ID')}</td>
-                    <td><Badge text={item.demand_status} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        {/* 6. Performa Variasi */}
-        <div className="chart-card">
-          <div className="chart-card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div className="chart-card-title">Performa SKU Variasi ({data.performa_variasi?.length || 0})</div>
-            <Link href="/insight/salespro/sku-performance?tab=variasi" style={{ fontSize: '12px', color: '#2563eb', fontWeight: '600' }}>Lihat Detail →</Link>
-          </div>
-          <div style={{ overflowX: 'auto' }}>
-            <table className="sku-table">
-              <thead>
-                <tr>
-                  <Th label="Produk" tableKey="performaVariasi" columnKey="nama_produk" />
-                  <Th label="Variasi" tableKey="performaVariasi" columnKey="nama_variasi" />
-                  <Th label="Revenue" tableKey="performaVariasi" columnKey="revenue" />
-                  <Th label="Demand" tableKey="performaVariasi" columnKey="demand_status" />
-                </tr>
-              </thead>
-              <tbody>
-                {paginate(getSortedData(data.performa_variasi, 'performaVariasi'), 1)?.slice(0, 5).map((item: any, i: any) => (
-                  <tr key={i}>
-                    <td className="sku-name">{item.nama_produk}</td>
-                    <td style={{ color: '#64748b' }}>{item.nama_variasi}</td>
-                    <td style={{ fontWeight: '600' }}>{item.revenue.toLocaleString('id-ID')}</td>
-                    <td><Badge text={item.demand_status} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <div className="premium-card" style={{ padding: '40px', marginTop: '24px' }}>
-          <div style={{ marginBottom: '32px' }}>
+        <div className="premium-card" style={{ padding: '24px' }}>
+          <div style={{ marginBottom: '20px' }}>
             <h3 className="section-title">SalesPro™ Strategic Sales Insights</h3>
             <p className="section-desc">Rekomendasi optimasi strategi penetapan harga, manajemen persediaan stok, dan akselerasi volume penjualan berbasis data.</p>
           </div>

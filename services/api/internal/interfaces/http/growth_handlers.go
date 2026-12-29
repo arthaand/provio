@@ -496,6 +496,29 @@ func (h *growthHandlers) listRules(w http.ResponseWriter, r *http.Request) {
 		writeGrowthErr(w, err)
 		return
 	}
+	storeID := strings.ToLower(strings.TrimSpace(StoreIDFrom(r.Context())))
+	allowed := AllowedStoreIDsFrom(r.Context())
+	if storeID != "" || allowed != nil {
+		allowedSet := make(map[string]struct{}, len(allowed))
+		for _, id := range allowed {
+			allowedSet[strings.ToLower(strings.TrimSpace(id))] = struct{}{}
+		}
+		filtered := make([]growth.AutomationRule, 0, len(rules))
+		for _, rule := range rules {
+			if strings.EqualFold(rule.ScopeType, "STORE") {
+				sid := strings.ToLower(strings.TrimSpace(rule.ScopeID))
+				if storeID != "" {
+					if sid != storeID {
+						continue
+					}
+				} else if _, ok := allowedSet[sid]; !ok {
+					continue
+				}
+			}
+			filtered = append(filtered, rule)
+		}
+		rules = filtered
+	}
 	policy, _ := h.m.GetPolicy(r.Context(), p.MerchantID)
 	writeJSON(w, http.StatusOK, map[string]any{"rules": rules, "policy": policy})
 }

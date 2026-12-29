@@ -31,7 +31,7 @@ const EMPTY_FORM = {
 };
 
 function RulesBody() {
-  const { isDark } = useGrowthUI();
+  const { isDark, storeQueryParam } = useGrowthUI();
   const { visibleStores } = useSellerStores();
   const queryClient = useQueryClient();
   const [form, setForm] = useState(EMPTY_FORM);
@@ -40,20 +40,36 @@ function RulesBody() {
   const [isErrorMsg, setIsErrorMsg] = useState(false);
 
   const { data, isLoading, error } = useQuery({
-    queryKey: ["growth-rules"],
-    queryFn: () => api<{ rules: AutomationRule[] }>("/growth/rules"),
+    queryKey: ["growth-rules", storeQueryParam],
+    queryFn: () =>
+      api<{ rules: AutomationRule[] }>("/growth/rules", {
+        query: storeQueryParam ? { store_id: storeQueryParam } : undefined,
+      }),
+  });
+
+  const visibleRules = (data?.rules ?? []).filter((r) => {
+    if (!storeQueryParam) return true;
+    if (r.scope_type === "SELLER") return true;
+    if (r.scope_type === "STORE") return r.scope_id === storeQueryParam;
+    return true;
   });
 
   const campaignsQuery = useQuery({
-    queryKey: ["growth-campaigns-picker"],
+    queryKey: ["growth-campaigns-picker", storeQueryParam],
     enabled: editing && form.scope_type === "CAMPAIGN",
-    queryFn: () => api<{ campaigns: CampaignRow[] }>("/growth/campaigns?days=30"),
+    queryFn: () =>
+      api<{ campaigns: CampaignRow[] }>("/growth/campaigns", {
+        query: { days: 30, ...(storeQueryParam ? { store_id: storeQueryParam } : {}) },
+      }),
   });
 
   const productsQuery = useQuery({
-    queryKey: ["growth-products-picker"],
+    queryKey: ["growth-products-picker", storeQueryParam],
     enabled: editing && form.scope_type === "PRODUCT",
-    queryFn: () => api<Page<Product>>("/products", { query: { limit: 300 } }),
+    queryFn: () =>
+      api<Page<Product>>("/products", {
+        query: { limit: 300, ...(storeQueryParam ? { store_id: storeQueryParam } : {}) },
+      }),
   });
 
   const saveMut = useMutation({
@@ -99,7 +115,11 @@ function RulesBody() {
         <button
           type="button"
           onClick={() => {
-            setForm(EMPTY_FORM);
+            setForm(
+              storeQueryParam
+                ? { ...EMPTY_FORM, scope_type: "STORE", scope_id: storeQueryParam }
+                : EMPTY_FORM,
+            );
             setEditing(true);
             setMsg(null);
           }}
@@ -308,7 +328,7 @@ function RulesBody() {
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-3.5">
-          {(data?.rules ?? []).map((r) => (
+          {visibleRules.map((r) => (
             <div key={r.id} className={card}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
