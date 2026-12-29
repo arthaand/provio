@@ -80,7 +80,6 @@ export type Plan = {
   max_stores: number;
   max_orders_monthly: number;
   retention_months: number;
-  retention_months: number;
   modules: string[];
   is_active: boolean;
   sort_order: number;

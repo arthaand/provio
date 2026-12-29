@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // pbkdf2Iterations is a variable so that tests can lower it. Production keeps
@@ -27,13 +28,35 @@ const (
 )
 
 var (
-	ErrWeakPassword = errors.New("identity: password must be at least 12 characters")
+	ErrWeakPassword = errors.New("identity: password must be at least 12 characters with uppercase, lowercase, digit, and symbol")
 	ErrInvalidHash  = errors.New("identity: malformed password hash")
 )
 
+// ValidatePasswordPolicy checks the unified password rule: at least 12 runes,
+// containing uppercase (A-Z), lowercase (a-z), digit (0-9), and symbol.
+func ValidatePasswordPolicy(password string) bool {
+	if len([]rune(password)) < minPasswordLength {
+		return false
+	}
+	var up, low, dig, sym bool
+	for _, r := range password {
+		switch {
+		case unicode.IsUpper(r):
+			up = true
+		case unicode.IsLower(r):
+			low = true
+		case unicode.IsDigit(r):
+			dig = true
+		case !unicode.IsSpace(r):
+			sym = true
+		}
+	}
+	return up && low && dig && sym
+}
+
 // HashPassword returns "pbkdf2_sha256$<iterations>$<salt>$<key>" with base64 raw encoding.
 func HashPassword(password string) (string, error) {
-	if len(password) < minPasswordLength {
+	if !ValidatePasswordPolicy(password) {
 		return "", ErrWeakPassword
 	}
 	return hashPassword(password)

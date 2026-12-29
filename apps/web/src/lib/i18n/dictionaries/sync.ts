@@ -11,8 +11,8 @@ export const syncDict: TranslationDict = {
     en: "Product & Inventory Sync Dashboard",
   },
   dashDesc: {
-    id: "Sentrix menjadi pusat otoritas tunggal untuk seluruh alur sinkronisasi katalog, pemetaan SKU, rekonsiliasi stok, dan resolusi konflik lintas channel (Shopee ↔ Sentrix ↔ Loopa).",
-    en: "Single source of truth for all catalog synchronization, SKU mapping, stock reconciliation, and cross-channel conflict resolution (Shopee ↔ Sentrix ↔ Loopa).",
+    id: "PROViO menjadi pusat otoritas tunggal untuk seluruh alur sinkronisasi katalog, pemetaan SKU, rekonsiliasi stok, dan resolusi konflik lintas channel (Shopee ↔ PROViO ↔ Loopa).",
+    en: "Single source of truth for all catalog synchronization, SKU mapping, stock reconciliation, and cross-channel conflict resolution (Shopee ↔ PROViO ↔ Loopa).",
   },
   dashKpiMaster: { id: "Total Master Products", en: "Total Master Products" },
   dashKpiConnected: { id: "Total Connected Products", en: "Total Connected Products" },
@@ -28,7 +28,7 @@ export const syncDict: TranslationDict = {
   },
   prodTitle: { id: "Sinkronisasi Produk", en: "Product Synchronization" },
   prodDesc: {
-    id: "Kelola sinkronisasi informasi produk, deskripsi, gambar, atribut, varian, dan SKU secara terpusat melalui Sentrix. Pilih arah Source & Destination secara eksplisit dan tinjau perubahan sebelum dijalankan.",
+    id: "Kelola sinkronisasi informasi produk, deskripsi, gambar, atribut, varian, dan SKU secara terpusat melalui PROViO. Pilih arah Source & Destination secara eksplisit dan tinjau perubahan sebelum dijalankan.",
     en: "Manage centralized product info, descriptions, images, attributes, variants, and SKUs. Explicitly choose Source & Destination directions and review changes before running.",
   },
 
@@ -39,7 +39,7 @@ export const syncDict: TranslationDict = {
   },
   invTitle: { id: "Sinkronisasi Stok", en: "Inventory Synchronization" },
   invDesc: {
-    id: "Sentrix adalah satu-satunya pusat otoritas stok. Stok fisik gudang dihitung menggunakan rumus baku Sentrix sebelum dialokasikan ke Shopee, Loopa, atau seluruh channel.",
+    id: "PROViO adalah satu-satunya pusat otoritas stok. Stok fisik gudang dihitung menggunakan rumus baku PROViO sebelum dialokasikan ke Shopee, Loopa, atau seluruh channel.",
     en: "Central stock authority. Physical warehouse stock is calculated using standard formulas before being allocated to Shopee, Loopa, or other channels.",
   },
 
@@ -74,8 +74,8 @@ export const syncDict: TranslationDict = {
   // Sync Settings (/sync/settings)
   setTitle: { id: "Pengaturan Sinkronisasi", en: "Sync Settings" },
   setDesc: {
-    id: "Atur cara sinkronisasi produk dan stok antara Sentrix, Shopee, Loopa, TikTok Shop, dan Tokopedia.",
-    en: "Configure how products and inventory sync across Sentrix, Shopee, Loopa, TikTok Shop, and Tokopedia.",
+    id: "Atur cara sinkronisasi produk dan stok antara PROViO, Shopee, Loopa, TikTok Shop, dan Tokopedia.",
+    en: "Configure how products and inventory sync across PROViO, Shopee, Loopa, TikTok Shop, and Tokopedia.",
   },
 
   // Reports: Inventory (/reports/inventory)

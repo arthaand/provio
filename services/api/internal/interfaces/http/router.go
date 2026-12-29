@@ -180,13 +180,16 @@ func NewRouter(d Deps) http.Handler {
 
 	if d.Backoffice != nil {
 		bill := &merchantSupportHandlers{m: d.Backoffice, identity: d.Identity}
-		mux.Handle("GET /api/v1/billing/transactions", protected(dom.PermMerchantManage, bill.billingTransactions))
-		mux.Handle("POST /api/v1/billing/checkout", protected(dom.PermMerchantManage, bill.checkout))
-		mux.Handle("POST /api/v1/billing/free-plan", protected(dom.PermMerchantManage, bill.activateFreePlan))
+		ownerOnly := func(h http.HandlerFunc) http.Handler {
+			return requireAuth(audit(RequireOwnerOnly(h)))
+		}
+		mux.Handle("GET /api/v1/billing/transactions", ownerOnly(bill.billingTransactions))
+		mux.Handle("POST /api/v1/billing/checkout", ownerOnly(bill.checkout))
+		mux.Handle("POST /api/v1/billing/free-plan", ownerOnly(bill.activateFreePlan))
 		mux.Handle("GET /api/v1/billing/tokens", requireAuth(http.HandlerFunc(bill.tokenOverview)))
-		mux.Handle("GET /api/v1/billing/tokens/ledger", requireAuth(http.HandlerFunc(bill.tokenLedger)))
-		mux.Handle("POST /api/v1/billing/tokens/checkout", protected(dom.PermMerchantManage, bill.topupCheckout))
-		mux.Handle("POST /api/v1/billing/transactions/{invoice}/refresh", protected(dom.PermMerchantManage, bill.refreshPayment))
+		mux.Handle("GET /api/v1/billing/tokens/ledger", ownerOnly(bill.tokenLedger))
+		mux.Handle("POST /api/v1/billing/tokens/checkout", ownerOnly(bill.topupCheckout))
+		mux.Handle("POST /api/v1/billing/transactions/{invoice}/refresh", ownerOnly(bill.refreshPayment))
 	}
 	mux.Handle("POST /api/v1/seller/members", protected(dom.PermMerchantManage, withPlanCapacity(d.Backoffice, "users", auth.addSellerMember)))
 	mux.Handle("POST /api/v1/seller/members/{memberId}/resend-invite", protected(dom.PermMerchantManage, auth.resendSellerMemberInvite))

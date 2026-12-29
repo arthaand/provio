@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -120,12 +121,14 @@ func (m *Module) Checkout(ctx context.Context, merchantID, userID, email string,
 		}
 		pkg = &tp
 	}
-	amount := planAmount
+	subtotal := planAmount
 	var pkgID, pkgTokens any
 	if pkg != nil {
-		amount += pkg.Price
+		subtotal += pkg.Price
 		pkgID, pkgTokens = pkg.ID, pkg.Tokens+pkg.Bonus
 	}
+	taxAmount := int64(math.Round(float64(subtotal) * PPNRate))
+	amount := subtotal + taxAmount
 	var merchantName string
 	if err := m.pool.QueryRow(ctx, `SELECT name FROM merchants WHERE id = $1`, merchantID).Scan(&merchantName); err != nil {
 		return CheckoutResult{}, mapPgErr(err)
@@ -169,6 +172,7 @@ func (m *Module) Checkout(ctx context.Context, merchantID, userID, email string,
 	if pkg != nil {
 		desc += fmt.Sprintf(" + kuota %s pesanan", formatThousands(pkg.Tokens+pkg.Bonus))
 	}
+	desc += " (termasuk PPN 11%)"
 	if _, err := m.pool.Exec(ctx, `
 		INSERT INTO subscribe.transactions (invoice_no, merchant_id, plan_id, type, description, amount, payment_provider, status,
 		       billing_period, months, created_by_user, token_package_id, tokens)
@@ -188,7 +192,7 @@ func (m *Module) Checkout(ctx context.Context, merchantID, userID, email string,
 	snap, err := m.mt.CreateSnap(ctx, midtrans.SnapRequest{
 		OrderID:     res.InvoiceNo,
 		GrossAmount: amount,
-		Items:       checkoutItems(p.Code+"-"+in.BillingPeriod, planAmount, itemName, pkg),
+		Items:       checkoutItems(p.Code+"-"+in.BillingPeriod, planAmount, itemName, pkg, taxAmount),
 		Email:       email,
 		FirstName:   firstName,
 		FinishURL:   m.finishURL,
@@ -384,13 +388,19 @@ func (m *Module) ListMerchantTransactions(ctx context.Context, merchantID string
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[MerchantTransaction])
 }
 
-// checkoutItems lists the Snap line items: the plan, plus the quota add-on.
+// PPNRate is the Indonesian VAT rate (11%) added on top of checkout subtotals.
+const PPNRate = 0.11
+
+// checkoutItems lists the Snap line items: the plan, optional quota add-on, and PPN 11%.
 // Midtrans requires the items to add up to the gross amount.
-func checkoutItems(planItemID string, planAmount int64, planName string, pkg *TokenPackage) []midtrans.ItemDetail {
+func checkoutItems(planItemID string, planAmount int64, planName string, pkg *TokenPackage, taxAmount int64) []midtrans.ItemDetail {
 	items := []midtrans.ItemDetail{{ID: planItemID, Price: planAmount, Quantity: 1, Name: planName}}
 	if pkg != nil {
 		name := fmt.Sprintf("Kuota %s pesanan", formatThousands(pkg.Tokens+pkg.Bonus))
 		items = append(items, midtrans.ItemDetail{ID: pkg.Code, Price: pkg.Price, Quantity: 1, Name: name})
+	}
+	if taxAmount > 0 {
+		items = append(items, midtrans.ItemDetail{ID: "PPN-11", Price: taxAmount, Quantity: 1, Name: "PPN 11%"})
 	}
 	return items
 }

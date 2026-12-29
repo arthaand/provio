@@ -84,7 +84,7 @@ import { DashboardPeriodProvider } from "@/components/layout/dashboard-period";
 import { DateRangeSelect } from "@/components/enterprise/date-range-filter";
 import { DashboardDateProvider, useDashboardDate } from "@/features/dashboard/dashboard-date-context";
 import { PRODUCTS, ProductTile, ProvioAppIcon } from "@/components/brand/provio";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { clearTenantBrowserCache } from "@/app/providers";
 import { NotificationBell } from "@/components/layout/notification-bell";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
@@ -413,6 +413,17 @@ function workspaceFor(pathname: string): Workspace {
   return best?.ws ?? WORKSPACES.find((ws) => ws.id === "sentrix") ?? WORKSPACES[0];
 }
 
+function isOwnerOrMerchantUser(me: { is_owner?: boolean; role_code?: string }): boolean {
+  const roleCode = (me.role_code || "").toUpperCase();
+  return (
+    !!me.is_owner ||
+    roleCode === "OWNER" ||
+    roleCode === "MERCHANT" ||
+    roleCode === "MERCHANT_OWNER" ||
+    roleCode === "SELLER_OWNER"
+  );
+}
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <DashboardPeriodProvider>
@@ -498,6 +509,21 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   }, [isForbiddenSettingsRoute, isForbiddenModuleRoute, availableWorkspaces, router]);
 
   const queryClient = useQueryClient();
+  const isOwner = isOwnerOrMerchantUser(me);
+  const subQuotaQuery = useQuery({
+    queryKey: ["subscription"],
+    queryFn: () =>
+      api<{
+        has_plan: boolean;
+        plan_name: string;
+        max_orders_monthly: number;
+        used_orders_month: number;
+        orders_exceeded: boolean;
+        orders_included: boolean;
+      }>("/subscription"),
+    staleTime: 60_000,
+    enabled: isOwner,
+  });
   const [isPendingWorkspace, startWorkspaceTransition] = useTransition();
   const [switchingTarget, setSwitchingTarget] = useState<
     | { kind: "workspace"; ws: Workspace; targetHref: string }
@@ -711,7 +737,42 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 
         {/* Settings / Profile + Seller account */}
         <div className="mt-6 space-y-1 border-t border-black/[0.06] pt-3">
-          {canManage && (
+          {isOwner && !compact && subQuotaQuery.data?.has_plan && (() => {
+            const sub = subQuotaQuery.data;
+            const max = Math.max(0, sub.max_orders_monthly || 0);
+            const used = Math.max(0, sub.used_orders_month || 0);
+            const pct = max > 0 ? Math.min(100, Math.round((used / max) * 100)) : 0;
+            const barColor =
+              sub.orders_exceeded || pct >= 95
+                ? "bg-rose-500"
+                : pct >= 75
+                  ? "bg-amber-500"
+                  : "bg-[#34C759]";
+            return (
+              <Link
+                href="/billing"
+                onClick={() => setMobileOpen(false)}
+                className="mb-1 block rounded-md px-2 py-1.5 transition-colors hover:bg-black/[0.04]"
+              >
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="font-medium text-[#6E6E73]">
+                    {locale === "en" ? "Order Quota" : "Kuota Pesanan"}
+                  </span>
+                  <span className="text-[10.5px] text-[#8E8E93] tabular-nums">
+                    {used.toLocaleString("id-ID")}
+                    {max > 0 ? ` / ${max.toLocaleString("id-ID")}` : " / ∞"}
+                  </span>
+                </div>
+                <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-black/[0.06]">
+                  <div
+                    className={cn("h-full rounded-full transition-all", barColor)}
+                    style={{ width: max > 0 ? `${pct}%` : "100%" }}
+                  />
+                </div>
+              </Link>
+            );
+          })()}
+          {isOwner && (
             <Link
               href="/billing"
               onClick={() => setMobileOpen(false)}
@@ -727,68 +788,21 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
             </Link>
           )}
           {canManage ? (
-            <>
-              <Link
-                href="/settings"
-                onClick={() => setMobileOpen(false)}
-                title={compact ? (locale === "en" ? "RBAC & Approval Settings" : "Pengaturan RBAC & Persetujuan") : undefined}
-                className={cn(
-                  "flex items-center rounded-md text-[13px] transition-colors",
-                  compact ? "h-8 justify-center" : "h-7 gap-2 px-2",
-                  pathname === "/settings"
-                    ? "bg-black/[0.08] font-medium text-[#1D1D1F]"
-                    : "text-[#1D1D1F]/85 hover:bg-black/[0.04]",
-                )}
-              >
-                <Settings className="h-[15px] w-[15px] shrink-0 text-[#8E8E93]" strokeWidth={1.9} />
-                {!compact && <span>{locale === "en" ? "RBAC & Approval Settings" : "Pengaturan RBAC & Persetujuan"}</span>}
-              </Link>
-              <Link
-                href="/settings/members"
-                onClick={() => setMobileOpen(false)}
-                title={compact ? (locale === "en" ? "Member Management" : "Manajemen Member") : undefined}
-                className={cn(
-                  "flex items-center rounded-md text-[13px] transition-colors",
-                  compact ? "h-8 justify-center" : "h-7 gap-2 px-2",
-                  pathname === "/settings/members" || pathname.startsWith("/settings/members/")
-                    ? "bg-black/[0.08] font-medium text-[#1D1D1F]"
-                    : "text-[#1D1D1F]/85 hover:bg-black/[0.04]",
-                )}
-              >
-                <Users className="h-[15px] w-[15px] shrink-0 text-[#007AFF]" strokeWidth={1.9} />
-                {!compact && <span>{locale === "en" ? "Member Management" : "Manajemen Member"}</span>}
-              </Link>
-              <Link
-                href="/settings/reports"
-                onClick={() => setMobileOpen(false)}
-                title={compact ? (locale === "en" ? "Email Reports" : "Laporan Email") : undefined}
-                className={cn(
-                  "flex items-center rounded-md text-[13px] transition-colors",
-                  compact ? "h-8 justify-center" : "h-7 gap-2 px-2",
-                  pathname === "/settings/reports"
-                    ? "bg-black/[0.08] font-medium text-[#1D1D1F]"
-                    : "text-[#1D1D1F]/85 hover:bg-black/[0.04]",
-                )}
-              >
-                <Mail className="h-[15px] w-[15px] shrink-0 text-[#007AFF]" strokeWidth={1.9} />
-                {!compact && <span>{locale === "en" ? "Email Reports" : "Laporan Email"}</span>}
-              </Link>
-              <Link
-                href="/profile"
-                onClick={() => setMobileOpen(false)}
-                title={compact ? (locale === "en" ? "Profile & Change Password" : "Profil & Ubah Password") : undefined}
-                className={cn(
-                  "flex items-center rounded-md text-[13px] transition-colors",
-                  compact ? "h-8 justify-center" : "h-7 gap-2 px-2",
-                  pathname === "/profile"
-                    ? "bg-black/[0.08] font-medium text-[#1D1D1F]"
-                    : "text-[#1D1D1F]/85 hover:bg-black/[0.04]",
-                )}
-              >
-                <UserCircle className="h-[15px] w-[15px] shrink-0 text-[#8E8E93]" strokeWidth={1.9} />
-                {!compact && <span>{locale === "en" ? "Profile & Change Password" : "Profil & Ubah Password"}</span>}
-              </Link>
-            </>
+            <Link
+              href="/settings"
+              onClick={() => setMobileOpen(false)}
+              title={compact ? (locale === "en" ? "Settings" : "Pengaturan") : undefined}
+              className={cn(
+                "flex items-center rounded-md text-[13px] transition-colors",
+                compact ? "h-8 justify-center" : "h-7 gap-2 px-2",
+                pathname === "/settings" || pathname.startsWith("/settings/") || pathname === "/profile"
+                  ? "bg-black/[0.08] font-medium text-[#1D1D1F]"
+                  : "text-[#1D1D1F]/85 hover:bg-black/[0.04]",
+              )}
+            >
+              <Settings className="h-[15px] w-[15px] shrink-0 text-[#8E8E93]" strokeWidth={1.9} />
+              {!compact && <span>{locale === "en" ? "Settings" : "Pengaturan"}</span>}
+            </Link>
           ) : (
             <Link
               href="/profile"
@@ -1080,7 +1094,7 @@ function WorkspaceMark({ workspace, className }: { workspace: Workspace; classNa
   return <ProductTile product={product} className={className} />;
 }
 
-/** Header combobox that switches between the PROViO products (Sentrix, Procure, Insight). */
+/** Header combobox that switches between the PROViO products (Inventory, Procure, Insight). */
 // The toolbar's own blur keeps its menus from blurring what lies behind them, so they are solid.
 function WorkspaceSwitcher({
   workspaces,
@@ -1243,9 +1257,9 @@ function UserMenu({ loggingOut, onLogout }: { loggingOut: boolean; onLogout: () 
           <div className="border-b border-[#F1F5F9] px-3 py-2">
             <p className="truncate text-[12.5px] font-bold text-[#0F172A]">{roleLabel}</p>
             {me.email ? <p className="truncate font-mono text-[11px] font-medium text-[#007AFF]">{me.email}</p> : null}
-            <p className="truncate text-[11px] text-[#64748B]">{me.seller_name || me.merchant_name || "PT Sentrix Seller Group"}</p>
+            <p className="truncate text-[11px] text-[#64748B]">{me.seller_name || me.merchant_name || "PROViO Seller"}</p>
           </div>
-          {canManage && (
+          {isOwnerOrMerchantUser(me) && (
             <Link
               href="/billing"
               onClick={() => setOpen(false)}
@@ -1256,32 +1270,14 @@ function UserMenu({ loggingOut, onLogout }: { loggingOut: boolean; onLogout: () 
             </Link>
           )}
           {canManage ? (
-            <>
-              <Link
-                href="/settings"
-                onClick={() => setOpen(false)}
-                className="mt-1 flex items-center gap-2 rounded-lg px-3 py-2 text-[12.5px] text-[#334155] hover:bg-[#F8FAFC]"
-              >
-                <Settings className="h-4 w-4 text-[#64748B]" />
-                <span>{t("Pengaturan RBAC & Persetujuan", "RBAC & Approval Settings")}</span>
-              </Link>
-              <Link
-                href="/settings/members"
-                onClick={() => setOpen(false)}
-                className="flex items-center gap-2 rounded-lg px-3 py-2 text-[12.5px] text-[#334155] hover:bg-[#F8FAFC]"
-              >
-                <Users className="h-4 w-4 text-[#007AFF]" />
-                <span>{t("Manajemen Member", "Member Management")}</span>
-              </Link>
-              <Link
-                href="/profile"
-                onClick={() => setOpen(false)}
-                className="flex items-center gap-2 rounded-lg px-3 py-2 text-[12.5px] text-[#334155] hover:bg-[#F8FAFC]"
-              >
-                <KeyRound className="h-4 w-4 text-[#64748B]" />
-                <span>{t("Profil & Ubah Password", "Profile & Change Password")}</span>
-              </Link>
-            </>
+            <Link
+              href="/settings"
+              onClick={() => setOpen(false)}
+              className="mt-1 flex items-center gap-2 rounded-lg px-3 py-2 text-[12.5px] text-[#334155] hover:bg-[#F8FAFC]"
+            >
+              <Settings className="h-4 w-4 text-[#64748B]" />
+              <span>{t("Pengaturan", "Settings")}</span>
+            </Link>
           ) : (
             <Link
               href="/profile"
@@ -1412,7 +1408,7 @@ function SidebarSellerCard() {
   const sellerList =
     me.sellers ?? me.merchants.map((m) => ({ seller_id: m.merchant_id, name: m.name }));
   const currentSellerId = me.seller_id ?? me.merchant_id;
-  const currentSellerName = me.seller_name || me.merchant_name || "PT Sentrix Seller Group";
+  const currentSellerName = me.seller_name || me.merchant_name || "PROViO Seller";
 
   async function switchTo(sellerId: string) {
     if (sellerId === currentSellerId) {

@@ -178,6 +178,35 @@ export function MembersManagementView() {
     enabled: canManage,
   });
 
+  const subQuery = useQuery({
+    queryKey: ["subscription"],
+    queryFn: () =>
+      api<{
+        has_plan: boolean;
+        plan_name: string;
+        modules: string[];
+        max_users: number;
+        used_users: number;
+        max_stores: number;
+        used_stores: number;
+      }>("/subscription"),
+    staleTime: 60_000,
+    enabled: canManage,
+  });
+
+  const sub = subQuery.data;
+  const availableModules = useMemo(() => {
+    if (sub?.has_plan && Array.isArray(sub.modules) && sub.modules.length > 0) {
+      const allowed = new Set(sub.modules.map((m) => m.toUpperCase()));
+      return PROVIO_MODULES.filter((pm) => allowed.has(pm.code.toUpperCase()));
+    }
+    return PROVIO_MODULES;
+  }, [sub]);
+
+  const maxUsers = sub?.has_plan ? sub.max_users || 0 : 0;
+  const usedUsers = sub?.used_users ?? membersQuery.data?.items.length ?? 0;
+  const userLimitReached = maxUsers > 0 && usedUsers >= maxUsers;
+
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
   const [toast, setToast] = useState<{ tone: "ok" | "err"; msg: string } | null>(null);
@@ -365,8 +394,23 @@ export function MembersManagementView() {
         actions={
           <button
             type="button"
-            onClick={() => setInviteOpen(true)}
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 text-[12.5px] font-semibold text-white shadow-xs transition hover:bg-[#0062CC]"
+            disabled={userLimitReached}
+            title={
+              userLimitReached
+                ? `Batas ${maxUsers} user paket ${sub?.plan_name ?? ""} sudah tercapai.`
+                : undefined
+            }
+            onClick={() => {
+              const allowedCodes = availableModules.map((pm) => pm.code);
+              if (allowedCodes.length > 0) {
+                setInviteModules((prev) => {
+                  const kept = prev.filter((c) => allowedCodes.includes(c));
+                  return kept.length > 0 ? kept : [allowedCodes[0]];
+                });
+              }
+              setInviteOpen(true);
+            }}
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 text-[12.5px] font-semibold text-white shadow-xs transition hover:bg-[#0062CC] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <UserPlus className="h-4 w-4" />
             <span>Undang Member Baru</span>
@@ -390,12 +434,30 @@ export function MembersManagementView() {
         </div>
       )}
 
+      {userLimitReached && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-4 py-2.5 text-[12.5px] font-medium text-[#92400E]">
+          <span>
+            Kuota user paket <strong>{sub?.plan_name}</strong> sudah penuh ({formatNumber(usedUsers)} /{" "}
+            {formatNumber(maxUsers)} user). Upgrade paket untuk menambah member baru.
+          </span>
+        </div>
+      )}
+
       {/* KPI Summary */}
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
         <EnterpriseKpiCard
           label="Total Member"
-          value={formatNumber(counts.total)}
-          subtext={`Pada ${me.seller_name || me.merchant_name || "Seller ini"}`}
+          value={
+            maxUsers > 0
+              ? `${formatNumber(counts.total)} / ${formatNumber(maxUsers)}`
+              : formatNumber(counts.total)
+          }
+          subtext={
+            sub?.has_plan
+              ? `Paket ${sub.plan_name} · ${maxUsers > 0 ? `maks. ${formatNumber(maxUsers)} user` : "Unlimited user"}`
+              : `Pada ${me.seller_name || me.merchant_name || "Seller ini"}`
+          }
+          tone={userLimitReached ? "amber" : undefined}
           icon={<Users className="h-4 w-4" />}
         />
         <EnterpriseKpiCard
@@ -570,7 +632,7 @@ export function MembersManagementView() {
                       {/* Allowed PROViO Modules */}
                       <td className="px-4 py-3.5 align-top">
                         <div className="flex flex-wrap gap-1.5">
-                          {PROVIO_MODULES.filter((pm) => isOwner || mods.includes(pm.code)).map(
+                          {availableModules.filter((pm) => isOwner || mods.includes(pm.code)).map(
                             (pm) => {
                               const Icon = pm.icon;
                               return (
@@ -732,7 +794,7 @@ export function MembersManagementView() {
               Akses Fitur / Modul Ekosistem PROViO *
             </label>
             <div className="space-y-2">
-              {PROVIO_MODULES.map((pm) => {
+              {availableModules.map((pm) => {
                 const checked = inviteModules.includes(pm.code);
                 const Icon = pm.icon;
                 return (
@@ -898,7 +960,7 @@ export function MembersManagementView() {
                 Akses Fitur / Modul PROViO *
               </label>
               <div className="space-y-2">
-                {PROVIO_MODULES.map((pm) => {
+                {availableModules.map((pm) => {
                   const checked = editModules.includes(pm.code);
                   const Icon = pm.icon;
                   return (

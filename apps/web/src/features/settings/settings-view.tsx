@@ -11,7 +11,6 @@ import {
 } from "@/components/enterprise/enterprise-ui";
 import { useApprovalPolicies } from "@/features/settings/approval-api";
 import { ApprovalSettingsCard } from "@/features/settings/approval-settings";
-import { ChangePasswordCard } from "@/features/settings/change-password";
 import { ProfitSoundSettingsCard } from "@/features/settings/profit-sound-settings";
 import { QuarterlyAccessReviewCard } from "@/features/settings/quarterly-access-review";
 import { SettingsNav } from "@/features/settings/settings-nav";
@@ -39,7 +38,7 @@ export function SettingsView() {
 
   const approvalPolicies = useApprovalPolicies().data ?? [];
   const approvalOn = approvalPolicies.filter((p) => p.enabled).length;
-  const activeSellerName = me.seller_name || me.merchant_name || "PT Sentrix Seller Group";
+  const activeSellerName = me.seller_name || me.merchant_name || "PROViO Seller";
 
   if (!canManage) {
     return null;
@@ -51,7 +50,7 @@ export function SettingsView() {
 
       <EnterprisePageHeader
         category="SELLER GOVERNANCE · RBAC & APPROVAL SETTINGS"
-        title="RBAC & Approval Settings"
+        title="Settings"
         description="Atur alur persetujuan operasional (Dual-Control Approval), mode pengelolaan inventory Seller, matriks Role-Based Access Control, dan review akses triwulanan (ISO 27001 A.5.18)."
         actions={
           <Link
@@ -230,10 +229,9 @@ export function SettingsView() {
         </div>
       </div>
 
-      {/* Mandatory Approval Workflows + Password Security */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5">
-          <h2 className="text-[15.5px] font-bold text-[#0B132B]">Mandatory Dual-Control Approval Policies</h2>
+      {/* Mandatory Approval Workflows */}
+      <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5">
+        <h2 className="text-[15.5px] font-bold text-[#0B132B]">Mandatory Dual-Control Approval Policies</h2>
           <p className="mt-1 text-[12.5px] text-[#64748B]">
             Database constraint memastikan penyetuju berbeda dari pengaju (<code>approved_by &lt;&gt; requested_by</code>).
           </p>
@@ -253,11 +251,6 @@ export function SettingsView() {
               </li>
             ))}
           </ul>
-        </div>
-
-        <div>
-          <ChangePasswordCard />
-        </div>
       </div>
     </div>
   );

@@ -36,7 +36,6 @@ type Form = {
   max_stores: number;
   max_orders_monthly: number;
   retention_months: number;
-  retention_months: number;
   modules: string[];
   is_active: boolean;
   sort_order: number;
@@ -53,7 +52,6 @@ const empty: Form = {
   max_users: 0,
   max_stores: 0,
   max_orders_monthly: 0,
-  retention_months: 0,
   retention_months: 0,
   modules: ["SENTRIX"],
   is_active: true,
@@ -88,7 +86,6 @@ export function PlansView() {
             max_users: p.max_users,
             max_stores: p.max_stores,
             max_orders_monthly: p.max_orders_monthly,
-            retention_months: p.retention_months,
             retention_months: p.retention_months,
             modules: p.modules,
             is_active: p.is_active,
@@ -195,10 +192,6 @@ export function PlansView() {
             : {limit(p.max_orders_monthly)}
           </p>
           <p>Riwayat disimpan: {retentionLabel(p.retention_months)}</p>
-          <p>
-            Riwayat:{" "}
-            {p.retention_months ? `${p.retention_months} bln` : "selamanya"}
-          </p>
         </div>
       ),
     },
@@ -460,20 +453,6 @@ export function PlansView() {
             label="Masa simpan riwayat (bulan)"
             htmlFor="p-rt"
             hint="Pesanan selesai/batal, mutasi stok, dan log lebih tua dari ini dihapus job harian. 0 = selamanya."
-          >
-            <Input
-              id="p-rt"
-              type="number"
-              min={0}
-              max={120}
-              value={form.retention_months}
-              onChange={num("retention_months")}
-            />
-          </Field>
-          <Field
-            label="Masa simpan riwayat (bulan)"
-            htmlFor="p-rt"
-            hint={`Pesanan selesai/batal, mutasi stok, dan log lebih tua dari ini dihapus otomatis. 0 = selamanya. Sekarang: ${retentionLabel(form.retention_months)}`}
           >
             <Input
               id="p-rt"

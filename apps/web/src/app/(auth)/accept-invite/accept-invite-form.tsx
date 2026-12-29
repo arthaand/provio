@@ -20,6 +20,11 @@ import { useState } from "react";
 import { clearTenantBrowserCache } from "@/app/providers";
 import { api, errorMessage } from "@/lib/api/client";
 import type { ProvioModuleCode } from "@/lib/api/types";
+import {
+  evaluatePasswordStrength,
+  isStrongPassword,
+  PASSWORD_POLICY_ERROR,
+} from "@/lib/auth/password-policy";
 import { sendEncryptedAuthRequest } from "@/lib/auth/payload-crypto";
 import { cn } from "@/lib/utils/format";
 
@@ -182,8 +187,8 @@ export function AcceptInviteForm() {
     setSubmitErr(null);
 
     if (mustSetPassword) {
-      if (password.length < 12) {
-        setSubmitErr("Kata sandi wajib minimal 12 karakter.");
+      if (!isStrongPassword(password)) {
+        setSubmitErr(PASSWORD_POLICY_ERROR);
         return;
       }
       if (password !== confirmPassword) {
@@ -355,6 +360,21 @@ export function AcceptInviteForm() {
                   {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
+              <ul className="mt-2 grid grid-cols-1 gap-1 text-[11.5px] sm:grid-cols-2">
+                {evaluatePasswordStrength(password).rules.map((r) => (
+                  <li
+                    key={r.key}
+                    className={
+                      r.pass
+                        ? "flex items-center gap-1.5 font-medium text-emerald-700"
+                        : "flex items-center gap-1.5 text-[#64748B]"
+                    }
+                  >
+                    <span>{r.pass ? "✓" : "○"}</span>
+                    <span>{r.label}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
 
             <div>

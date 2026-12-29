@@ -1,5 +1,6 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import { Bot, Database, Loader2, Send, Sparkles, X } from "lucide-react";
 import { useState } from "react";
 import { api, errorMessage } from "@/lib/api/client";
@@ -98,6 +99,12 @@ function FormattedMessage({ content, isUser }: { content: string; isUser: boolea
 export function ProvioAIChat() {
   const { activeStore, selectedStoreScope } = useSellerStores();
   const { locale: lang, setLocale: setLang } = useLocale();
+  const subQuery = useQuery({
+    queryKey: ["subscription"],
+    queryFn: () =>
+      api<{ has_plan: boolean; plan_code: string; plan_name: string }>("/subscription"),
+    staleTime: 60_000,
+  });
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -115,6 +122,16 @@ export function ProvioAIChat() {
     selectedStoreScope !== "ALL" && selectedStoreScope !== "NONE"
       ? activeStore?.id || selectedStoreScope
       : undefined;
+
+  const sub = subQuery.data;
+  const isGrowthPlan =
+    !!sub?.has_plan &&
+    (sub.plan_code?.toUpperCase().includes("GROWTH") ||
+      sub.plan_name?.toUpperCase().includes("GROWTH"));
+
+  if (!isGrowthPlan) {
+    return null;
+  }
 
   async function sendMessage(text?: string) {
     const q = (text ?? input).trim();

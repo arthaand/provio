@@ -69,7 +69,7 @@ func (m *Module) RunRetention(ctx context.Context, apply bool, logger *slog.Logg
 		FROM subscribe.subscriptions s
 		JOIN subscribe.plans p ON p.id = s.plan_id
 		JOIN merchants mm ON mm.id = s.merchant_id
-		WHERE p.retention_months > 0 AND (cardinality($1::text[]) = 0 OR mm.id::text = ANY($1::text[]))
+		WHERE p.retention_months > 0 AND (COALESCE(cardinality($1::text[]), 0) = 0 OR mm.id::text = ANY($1::text[]))
 		ORDER BY mm.created_at`, onlyMerchants)
 	if err != nil {
 		return nil, err

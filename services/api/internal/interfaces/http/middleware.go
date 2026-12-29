@@ -233,6 +233,24 @@ func RequireAnyModule(modules ...string) func(http.Handler) http.Handler {
 	}
 }
 
+// RequireOwnerOnly allows only the Seller Owner or Merchant role (not delegated admins).
+func RequireOwnerOnly(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p, ok := PrincipalFrom(r.Context())
+		if !ok {
+			writeError(w, http.StatusUnauthorized, "unauthenticated", "authentication required")
+			return
+		}
+		role := strings.ToUpper(strings.TrimSpace(p.RoleCode()))
+		if !dom.IsOwnerRoleCode(role) && role != "MERCHANT" {
+			writeError(w, http.StatusForbidden, "owner_only",
+				"Hanya Owner atau Merchant yang dapat mengakses Langganan & Pembayaran.")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 // requireJSONForUnsafeMethods is the CSRF guard for state-changing requests.
 // Session cookies use SameSite=Strict, and a cross-site form cannot send
 // application/json without a CORS preflight, which this API does not allow.

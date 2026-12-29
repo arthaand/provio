@@ -12,7 +12,7 @@ func init() {
 }
 
 func TestPasswordRoundTrip(t *testing.T) {
-	hash, err := HashPassword("correct-horse-battery")
+	hash, err := HashPassword("Correct-Horse-1!")
 	if err != nil {
 		t.Fatalf("HashPassword: %v", err)
 	}
@@ -20,7 +20,7 @@ func TestPasswordRoundTrip(t *testing.T) {
 		t.Fatalf("unexpected hash format: %s", hash)
 	}
 
-	ok, err := VerifyPassword("correct-horse-battery", hash)
+	ok, err := VerifyPassword("Correct-Horse-1!", hash)
 	if err != nil || !ok {
 		t.Fatalf("VerifyPassword(correct) = %v, %v", ok, err)
 	}
@@ -37,8 +37,14 @@ func TestHashPasswordRejectsShortPassword(t *testing.T) {
 }
 
 func TestHashPasswordUsesUniqueSalt(t *testing.T) {
-	a, _ := HashPassword("same-password-value")
-	b, _ := HashPassword("same-password-value")
+	a, err := HashPassword("Same-Password-1!")
+	if err != nil {
+		t.Fatalf("HashPassword(a): %v", err)
+	}
+	b, err := HashPassword("Same-Password-1!")
+	if err != nil {
+		t.Fatalf("HashPassword(b): %v", err)
+	}
 	if a == b {
 		t.Fatal("two hashes of the same password must differ (random salt)")
 	}

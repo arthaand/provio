@@ -112,6 +112,12 @@ func TestRetentionAgainstDatabase(t *testing.T) {
 	if len(sns) != 2 || sns[0] != "QA-NEW-DONE" || sns[1] != "QA-OLD-SHIPPING" {
 		t.Fatalf("orders kept: %v (want new completed + old in-progress)", sns)
 	}
+	// Without a filter the run covers every merchant that has a retention plan
+	// (dry run here, so other merchants are only counted).
+	all, err := m.RunRetention(ctx, false, nil)
+	if err != nil || len(all) == 0 {
+		t.Fatalf("unfiltered run found no merchants: %v", err)
+	}
 	// Second run is a no-op (the opening balance is not compacted again).
 	runs, _ = m.RunRetention(ctx, true, nil, mid)
 	if runs[0].Counts["stock_movements"] != 0 || runs[0].Counts["orders"] != 0 {

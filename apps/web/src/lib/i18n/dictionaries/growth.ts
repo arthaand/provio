@@ -95,7 +95,7 @@ export const growthDict: TranslationDict = {
     en: "Execution History & Performance Evaluation",
   },
   executionsSub: {
-    id: "Jejak 12-tahap Execution Service (revalidasi live Insight, Procure, Sentrix & Expiration) serta pengukuran hasil kembali ke PROViO Insight.",
+    id: "Jejak 12-tahap Execution Service (revalidasi live Insight, Procure, Inventory & Expiration) serta pengukuran hasil kembali ke PROViO Insight.",
     en: "12-stage Execution Service audit trail with live revalidation and post-execution outcome tracking.",
   },
   settingsTitle: {
@@ -120,8 +120,8 @@ export const growthDict: TranslationDict = {
 
   // Growth Overview (/growth)
   ovLoading: {
-    id: "Memuat Unified Intelligence Context (Insight + Procure + Sentrix)...",
-    en: "Loading Unified Intelligence Context (Insight + Procure + Sentrix)...",
+    id: "Memuat Unified Intelligence Context (Insight + Procure + Inventory)...",
+    en: "Loading Unified Intelligence Context (Insight + Procure + Inventory)...",
   },
   ovLoadError: {
     id: "Gagal memuat PROViO Growth Overview:",
@@ -134,8 +134,8 @@ export const growthDict: TranslationDict = {
   ovBannerDescPrefix: { id: "AI menganalisis", en: "AI analyzes" },
   ovBannerDescMid: { id: "kampanye Shopee Ads (", en: "Shopee Ads campaigns (" },
   ovBannerDescSuffix: {
-    id: "terpetakan exact-ID ke HPP Procure & Gudang Sentrix). Semua perubahan wajib disetujui manusia sebelum dieksekusi.",
-    en: "mapped by exact ID to Procure COGS & Sentrix Warehouse). All changes require human approval before execution.",
+    id: "terpetakan exact-ID ke HPP Procure & Gudang PROViO). Semua perubahan wajib disetujui manusia sebelum dieksekusi.",
+    en: "mapped by exact ID to Procure COGS & PROViO Warehouse). All changes require human approval before execution.",
   },
   ovRunAiBtn: { id: "Jalankan Analisis AI", en: "Run AI Analysis" },
   ovProfitCalcBtn: { id: "Kalkulator Profit", en: "Profit Calculator" },
@@ -236,8 +236,8 @@ export const growthDict: TranslationDict = {
   ovReviewApprove: { id: "Tinjau & Setujui", en: "Review & Approve" },
   ovFlowTitle: { id: "Alur Bisnis Closed-Loop", en: "Closed-Loop Business Flow" },
   ovFlow1: {
-    id: "1. PROViO Insight + Procure + Sentrix",
-    en: "1. PROViO Insight + Procure + Sentrix",
+    id: "1. PROViO Insight + Procure + Inventory",
+    en: "1. PROViO Insight + Procure + Inventory",
   },
   ovFlow2: {
     id: "2. Unified Intelligence Context",

@@ -3,21 +3,28 @@
 import { KeyRound, Mail, ShieldCheck, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCan } from "@/lib/auth/session";
+import { useSession } from "@/lib/auth/session";
 import { cn } from "@/lib/utils/format";
 
 export function SettingsNav() {
   const pathname = usePathname();
-  const canManage = useCan("merchant:manage");
+  const me = useSession();
+  const roleCode = (me.role_code || "").toUpperCase();
+  const isOwnerOrMerchant =
+    !!me.is_owner ||
+    roleCode === "OWNER" ||
+    roleCode === "MERCHANT" ||
+    roleCode === "MERCHANT_OWNER" ||
+    roleCode === "SELLER_OWNER";
 
-  if (!canManage) {
+  if (!isOwnerOrMerchant) {
     return null;
   }
 
   const tabs = [
     {
       href: "/settings",
-      label: "RBAC & Approval Settings",
+      label: "Settings",
       subtitle: "Kebijakan approval, inventory pool & review triwulanan",
       icon: ShieldCheck,
       active: pathname === "/settings",
@@ -25,7 +32,7 @@ export function SettingsNav() {
     {
       href: "/settings/members",
       label: "Manajemen Member & Hak Akses",
-      subtitle: "Undang via email, atur role, Store & fitur Sentrix / Procure / Insight",
+      subtitle: "Undang via email, atur role, Store & fitur Inventory / Procure / Insight",
       icon: Users,
       active: pathname === "/settings/members" || pathname.startsWith("/settings/members/"),
     },

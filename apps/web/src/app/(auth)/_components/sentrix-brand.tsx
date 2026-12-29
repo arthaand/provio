@@ -65,7 +65,7 @@ export function SentrixBrand({
             isLightText ? "text-white" : "text-[#0B132B]",
           )}
         >
-          SENTRIX
+          PROViO
         </p>
         <p
           className={cn(

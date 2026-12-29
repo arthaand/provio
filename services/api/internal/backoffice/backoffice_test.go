@@ -4,14 +4,15 @@ import "testing"
 
 func TestValidatePassword(t *testing.T) {
 	for pw, ok := range map[string]bool{
-		"@kA880428":   true,
-		"Abcdef1!":    true,
-		"abcdef1!":    false, // no upper case
-		"ABCDEF1!":    false, // no lower case
-		"Abcdefg!":    false, // no digit
-		"Abcdefg1":    false, // no special
-		"Ab1!":        false, // too short
-		"Abc def1 xy": false, // space is not a special character
+		"@kA880428123": true,
+		"Abcdefgh123!": true,
+		"Abcdef1!":     false, // too short (<12)
+		"abcdef12345!": false, // no upper case
+		"ABCDEF12345!": false, // no lower case
+		"Abcdefghij!!": false, // no digit
+		"Abcdefghij12": false, // no special
+		"Ab1!":         false, // too short
+		"Abc def12 xy": false, // space is not a special character
 	} {
 		if got := ValidatePassword(pw) == nil; got != ok {
 			t.Errorf("ValidatePassword(%q) ok=%v, want %v", pw, got, ok)

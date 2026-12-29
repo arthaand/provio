@@ -11,6 +11,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, Input } from "@/components/ui/form";
 import { ApiError, errorMessage } from "@/lib/api/client";
+import {
+  evaluatePasswordStrength,
+  isStrongPassword,
+  PASSWORD_POLICY_ERROR,
+} from "@/lib/auth/password-policy";
 import { sendEncryptedAuthRequest } from "@/lib/auth/payload-crypto";
 import { useSession } from "@/lib/auth/session";
 
@@ -26,7 +31,10 @@ function buildPasswordSchema(requiresCurrentPassword: boolean) {
       current_password: requiresCurrentPassword
         ? z.string().min(1, "Password saat ini wajib diisi")
         : z.string(),
-      new_password: z.string().min(12, "Password baru minimal 12 karakter"),
+      new_password: z
+        .string()
+        .min(12, "Password baru minimal 12 karakter")
+        .refine(isStrongPassword, PASSWORD_POLICY_ERROR),
       confirm: z.string().min(1, "Konfirmasi password baru wajib diisi"),
     })
     .refine((v) => v.new_password === v.confirm, {
@@ -186,11 +194,6 @@ export function ChangePasswordCard() {
             label="Password baru"
             htmlFor="pw-new"
             error={e.new_password?.message}
-            hint={
-              newPasswordVal.length > 0
-                ? `${newPasswordVal.length}/12+ karakter ${newPasswordVal.length >= 12 ? "✓ Kuat" : "(kurang " + (12 - newPasswordVal.length) + " karakter)"}`
-                : "Minimal 12 karakter"
-            }
           >
             <PasswordInputWithToggle
               id="pw-new"
@@ -199,6 +202,21 @@ export function ChangePasswordCard() {
               invalid={!!e.new_password}
               registration={form.register("new_password")}
             />
+            <ul className="mt-2 grid grid-cols-1 gap-1 text-[11.5px] sm:grid-cols-2">
+              {evaluatePasswordStrength(newPasswordVal).rules.map((r) => (
+                <li
+                  key={r.key}
+                  className={
+                    r.pass
+                      ? "flex items-center gap-1.5 font-medium text-emerald-700"
+                      : "flex items-center gap-1.5 text-[#64748B]"
+                  }
+                >
+                  <span>{r.pass ? "✓" : "○"}</span>
+                  <span>{r.label}</span>
+                </li>
+              ))}
+            </ul>
           </Field>
 
           <Field label="Ulangi password baru" htmlFor="pw-confirm" error={e.confirm?.message}>

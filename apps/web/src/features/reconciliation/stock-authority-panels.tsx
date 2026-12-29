@@ -66,12 +66,12 @@ export function ChannelMismatchPanel() {
             {query.isLoading
               ? "Memuat…"
               : items.length === 0
-                ? "Stok channel sama dengan SENTRIX"
-                : `${formatNumber(items.length)}${items.length >= 200 ? "+" : ""} SKU berbeda dengan SENTRIX`}
+                ? "Stok channel sama dengan PROViO"
+                : `${formatNumber(items.length)}${items.length >= 200 ? "+" : ""} SKU berbeda dengan PROViO`}
           </h2>
           <p className="mt-0.5 max-w-[640px] text-[12px] text-[#64748B]">
-            Sinkronisasi katalog Shopee dan Loopa tidak lagi mengubah stok SENTRIX. Selisih dicatat di sini; pilih
-            &ldquo;Pertahankan SENTRIX&rdquo; untuk mengirim ulang stok SENTRIX ke channel, atau koreksi stok fisik
+            Sinkronisasi katalog Shopee dan Loopa tidak lagi mengubah stok PROViO. Selisih dicatat di sini; pilih
+            &ldquo;Pertahankan PROViO&rdquo; untuk mengirim ulang stok PROViO ke channel, atau koreksi stok fisik
             lewat Stock Opname.
           </p>
         </div>
@@ -91,7 +91,7 @@ export function ChannelMismatchPanel() {
               <tr className="border-b border-[#E2E8F0] text-left text-[11px] text-[#64748B]">
                 <th className="py-1.5 pr-3 font-semibold">SKU</th>
                 <th className="py-1.5 pr-3 font-semibold">Channel</th>
-                <th className="py-1.5 pr-3 text-right font-semibold">SENTRIX tersedia</th>
+                <th className="py-1.5 pr-3 text-right font-semibold">PROViO tersedia</th>
                 <th className="py-1.5 pr-3 text-right font-semibold">Channel</th>
                 <th className="py-1.5 text-right font-semibold">Selisih</th>
               </tr>
@@ -126,7 +126,7 @@ export function ChannelMismatchPanel() {
             </tbody>
           </table>
           <p className="mt-1.5 text-[11px] text-[#94A3B8]">
-            Selisih positif: channel menjual lebih banyak dari stok SENTRIX (risiko overselling).
+            Selisih positif: channel menjual lebih banyak dari stok PROViO (risiko overselling).
           </p>
         </div>
       )}
@@ -255,7 +255,7 @@ export function OrderDeductionPanel() {
           </table>
           <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-[#94A3B8]">
             <ClipboardCheck className="h-3.5 w-3.5" />
-            Unit kurang: pesanan dikirim melebihi stok SENTRIX saat itu. Periksa dengan Stock Opname.
+            Unit kurang: pesanan dikirim melebihi stok PROViO saat itu. Periksa dengan Stock Opname.
           </p>
         </div>
       ) : (

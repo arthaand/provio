@@ -47,9 +47,13 @@ type InspectResetResponse = {
 function evaluatePasswordStrength(pw: string) {
   const rules = [
     { key: "len", label: "Minimal 12 karakter", pass: pw.length >= 12 },
-    { key: "upper", label: "Huruf besar (A–Z)", pass: /[A-Z]/.test(pw) },
-    { key: "lower", label: "Huruf kecil (a–z)", pass: /[a-z]/.test(pw) },
+    {
+      key: "case",
+      label: "Huruf besar & kecil (A–z)",
+      pass: /[A-Z]/.test(pw) && /[a-z]/.test(pw),
+    },
     { key: "digit", label: "Angka (0–9)", pass: /[0-9]/.test(pw) },
+    { key: "symbol", label: "Simbol (!@#$%^&*)", pass: /[^A-Za-z0-9\s]/.test(pw) },
   ];
   const score = rules.filter((r) => r.pass).length;
   const allPassed = score === rules.length;

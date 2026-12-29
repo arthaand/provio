@@ -111,9 +111,9 @@ export function ReconciliationView() {
           diffPhysical: diffPhys,
           status: resolved ? "RESOLVED" : hasDiff ? "DISCREPANCY" : "MATCHED",
           rootCause: hasDiff
-            ? "Selisih antara stok tersedia SENTRIX (fisik - ditahan order - safety) dan stok tersedia yang dilaporkan marketplace"
-            : "Stok fisik gudang, kuota internal SENTRIX, dan stok marketplace 100% sinkron",
-          recommendedAction: hasDiff ? "Push stok SENTRIX ke marketplace" : "Tidak ada tindakan diperlukan",
+            ? "Selisih antara stok tersedia PROViO (fisik - ditahan order - safety) dan stok tersedia yang dilaporkan marketplace"
+            : "Stok fisik gudang, kuota internal PROViO, dan stok marketplace 100% sinkron",
+          recommendedAction: hasDiff ? "Push stok PROViO ke marketplace" : "Tidak ada tindakan diperlukan",
           lastReconciliation: skuItem.last_synced_at
             ? new Date(skuItem.last_synced_at).toLocaleString("id-ID")
             : "Live Sync",
@@ -432,7 +432,7 @@ export function ReconciliationView() {
         title={`Approve Reconciliation Adjustment · ${approveRow?.sku ?? ""}`}
         description={
           approveRow
-            ? `Push stok SENTRIX (${formatNumber(approveRow.internalStock)} unit) ke ${approveRow.channel} dan tandai rekonsiliasi sebagai RESOLVED?`
+            ? `Push stok PROViO (${formatNumber(approveRow.internalStock)} unit) ke ${approveRow.channel} dan tandai rekonsiliasi sebagai RESOLVED?`
             : "Setujui sinkronisasi ulang kuota internal ke marketplace dan tandai rekonsiliasi sebagai RESOLVED?"
         }
         confirmLabel={pushing ? "Mengirim ke Channel..." : "Approve & Push Stock"}

@@ -28,7 +28,7 @@ export function LoginShowcase() {
 
   return (
     <section
-      aria-label="Informasi platform SENTRIX"
+      aria-label="Informasi platform PROViO"
       className="relative flex flex-col justify-between overflow-hidden bg-gradient-to-br from-[#235DF4] via-[#3454EE] to-[#264BE2] px-7 py-8 text-white sm:px-11 sm:py-10 lg:min-h-screen xl:px-14 xl:py-11"
     >
       {/* Decorative curved gradient waves & ambient glows matching reference */}
@@ -82,7 +82,7 @@ export function LoginShowcase() {
         </div>
 
         {/* Slide Indicator Dots */}
-        <div className="mt-6 flex items-center justify-center gap-2.5" role="tablist" aria-label="Slide keunggulan SENTRIX">
+        <div className="mt-6 flex items-center justify-center gap-2.5" role="tablist" aria-label="Slide keunggulan PROViO">
           {SLIDES.map((item, idx) => {
             const active = idx === activeSlide;
             return (
@@ -135,7 +135,7 @@ function OmnichannelArtwork() {
         xmlns="http://www.w3.org/2000/svg"
         className="h-auto w-full drop-shadow-[0_20px_35px_rgba(11,27,95,0.32)]"
         role="img"
-        aria-label="Ilustrasi dashboard SENTRIX terhubung dengan gudang dan berbagai marketplace"
+        aria-label="Ilustrasi dashboard PROViO terhubung dengan gudang dan berbagai marketplace"
       >
         <defs>
           {/* Ambient radial glow */}
@@ -288,7 +288,7 @@ function OmnichannelArtwork() {
 
             {/* Left Dark Navy Sidebar */}
             <path d="M0 4C0 1.8 1.8 0 4 0H46V140H4C1.8 140 0 138.2 0 136V4Z" fill="#0D2354" />
-            {/* Mini SENTRIX Brand inside sidebar */}
+            {/* Mini PROViO Brand inside sidebar */}
             <polygon points="12,10 17,7 22,10 22,16 17,19 12,16" fill="#2B6FF8" />
             <rect x="25" y="10" width="16" height="4.5" rx="1.5" fill="#FFFFFF" opacity="0.92" />
             {/* Sidebar nav items */}

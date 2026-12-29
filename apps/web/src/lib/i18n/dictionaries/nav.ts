@@ -20,7 +20,7 @@ export const SECTION_LABELS: TranslationDict = {
 };
 
 export const SETTINGS_LABELS: TranslationDict = {
-  "/settings": { id: "Pengaturan RBAC & Persetujuan", en: "RBAC & Approval Settings" },
+  "/settings": { id: "Pengaturan", en: "Settings" },
   "/settings/members": { id: "Manajemen Member", en: "Member Management" },
   "/settings/members_full": { id: "Manajemen Member & Hak Akses", en: "Member Management & Permissions" },
   "/settings/reports": { id: "Laporan Email", en: "Email Reports" },

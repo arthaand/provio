@@ -81,7 +81,7 @@ export default function ConsolidatedAnalyticsPage() {
   const sellerFilter =
     rawSellerName && !/demo/i.test(rawSellerName)
       ? rawSellerName
-      : visibleStores[0]?.storeName || "Sentrix Seller";
+      : visibleStores[0]?.storeName || "PROViO Seller";
   const [channelFilter, setChannelFilter] = useState("ALL");
   const [warehouseFilter, setWarehouseFilter] = useState("ALL");
   const [categoryFilter, setCategoryFilter] = useState("ALL");

@@ -117,6 +117,22 @@ export function StoresView() {
     }
   }
 
+  const subQuery = useQuery({
+    queryKey: ["subscription"],
+    queryFn: () =>
+      api<{
+        has_plan: boolean;
+        plan_name: string;
+        max_stores: number;
+        used_stores: number;
+      }>("/subscription"),
+    staleTime: 60_000,
+  });
+  const sub = subQuery.data;
+  const maxStores = sub?.has_plan ? sub.max_stores || 0 : 0;
+  const usedStores = sub?.used_stores ?? visibleStores.length;
+  const storeLimitReached = maxStores > 0 && usedStores >= maxStores;
+
   const enriched = useMemo<EnrichedStoreRow[]>(() => {
     return visibleStores.map((st) => {
       const storeOrders = allOrders.filter((o) => o.sellerStoreCode === st.storeCode);
@@ -384,8 +400,14 @@ export function StoresView() {
             )}
             <button
               type="button"
+              disabled={storeLimitReached}
+              title={
+                storeLimitReached
+                  ? `Batas ${maxStores} toko paket ${sub?.plan_name ?? ""} sudah tercapai.`
+                  : undefined
+              }
               onClick={openCreateStore}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 text-[12.5px] font-semibold text-white hover:bg-[#0062CC]"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 text-[12.5px] font-semibold text-white hover:bg-[#0062CC] disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Plus className="h-4 w-4" />
               <span>{tr("omnichannel.createStore")}</span>
@@ -393,6 +415,25 @@ export function StoresView() {
           </>
         }
       />
+
+      {sub?.has_plan && (
+        <div
+          className={cn(
+            "flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-2 text-[12px] font-medium",
+            storeLimitReached
+              ? "border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]"
+              : "border-[#E2E8F0] bg-[#F8FAFC] text-[#475569]",
+          )}
+        >
+          <span>
+            Kuota toko paket <strong>{sub.plan_name}</strong>:{" "}
+            <strong className="tabular-nums">
+              {formatNumber(usedStores)} / {maxStores > 0 ? formatNumber(maxStores) : "Unlimited"}
+            </strong>
+            {storeLimitReached ? " — batas tercapai, upgrade paket untuk menambah toko." : ""}
+          </span>
+        </div>
+      )}
 
       {toast && (
         <div

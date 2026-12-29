@@ -81,7 +81,7 @@ export function LogsView() {
       const actor =
         r.actor_email ||
         (r.actor_type === "SYSTEM"
-          ? "Sentrix System"
+          ? "PROViO System"
           : r.actor_type === "PROVIDER"
             ? "Marketplace Provider"
             : "Authenticated User");

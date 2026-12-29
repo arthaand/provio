@@ -100,8 +100,8 @@ func (e *ValidationError) Error() string { return e.Msg }
 
 func invalid(format string, a ...any) error { return &ValidationError{Msg: fmt.Sprintf(format, a...)} }
 
-// ValidatePassword enforces the backoffice password policy: at least 8
-// characters with upper case, lower case, a digit and a special character.
+// ValidatePassword enforces the unified password policy: at least 12
+// characters with upper case, lower case, a digit and a symbol.
 func ValidatePassword(pw string) error {
 	if len(pw) > 128 {
 		return invalid("Password maksimal 128 karakter.")
@@ -119,8 +119,8 @@ func ValidatePassword(pw string) error {
 			spec = true
 		}
 	}
-	if len([]rune(pw)) < 8 || !up || !low || !dig || !spec {
-		return invalid("Password minimal 8 karakter dan wajib mengandung huruf besar, huruf kecil, angka, serta karakter spesial.")
+	if len([]rune(pw)) < 12 || !up || !low || !dig || !spec {
+		return invalid("Password minimal 12 karakter dan wajib mengandung huruf besar, huruf kecil, angka, serta simbol.")
 	}
 	return nil
 }

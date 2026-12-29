@@ -13,7 +13,8 @@ import {
   type TableColumn,
 } from "@/components/enterprise/enterprise-ui";
 import { api, errorMessage } from "@/lib/api/client";
-import { useCan } from "@/lib/auth/session";
+import { useSession } from "@/lib/auth/session";
+import { useLocale } from "@/lib/i18n/locale-context";
 import { cn, formatDateTime, formatNumber } from "@/lib/utils/format";
 import {
   BILLING_PERIODS,
@@ -21,6 +22,7 @@ import {
   invoiceMethod,
   periodInfo,
   periodPrice,
+  retentionLabel,
   type BillingPeriod,
 } from "@/features/backoffice/api";
 import { TokenTab } from "./token-tab";
@@ -96,13 +98,38 @@ declare global {
   }
 }
 
-const MODULE_LABEL: Record<string, string> = {
-  SENTRIX: "Inventori",
-  COMMERCE: "Commerce & pesanan",
-  PROCURE: "Procure (pembelian)",
-  INSIGHT: "Insight analitik",
-  GROWTH: "Growth (iklan & promo)",
-  FINANCE: "Finance (laba rugi)",
+const PPN_RATE = 0.11;
+
+const MODULE_LABEL: Record<string, { id: string; en: string }> = {
+  SENTRIX: { id: "Inventori", en: "Inventory" },
+  COMMERCE: { id: "Commerce & pesanan", en: "Commerce & orders" },
+  PROCURE: { id: "Procure (pembelian)", en: "Procure (purchasing)" },
+  INSIGHT: { id: "Insight analitik", en: "Insight analytics" },
+  GROWTH: { id: "Growth (iklan & promo)", en: "Growth (ads & promos)" },
+  FINANCE: { id: "Finance (laba rugi)", en: "Finance (profit & loss)" },
+};
+
+const PERIOD_UNIT_EN: Record<string, string> = {
+  bulan: "month",
+  "3 bulan": "3 months",
+  "6 bulan": "6 months",
+  tahun: "year",
+};
+
+const PERIOD_LABEL_EN: Record<string, string> = {
+  Bulanan: "Monthly",
+  "Per 3 bulan": "Quarterly",
+  "Per 6 bulan": "Semiannual",
+  Tahunan: "Yearly",
+};
+
+const RETENTION_EN = (months: number) => {
+  if (!months) return "unlimited";
+  if (months % 12 === 0) {
+    const y = months / 12;
+    return `${y} ${y === 1 ? "year" : "years"}`;
+  }
+  return `${months} ${months === 1 ? "month" : "months"}`;
 };
 
 /** Loads Midtrans snap.js once, with the merchant's client key. */
@@ -130,8 +157,16 @@ function loadSnap(src: string, clientKey: string): Promise<void> {
 }
 
 export function BillingView() {
+  const { locale, t } = useLocale();
+  const me = useSession();
+  const roleCode = (me.role_code || "").toUpperCase();
+  const canManage =
+    !!me.is_owner ||
+    roleCode === "OWNER" ||
+    roleCode === "MERCHANT" ||
+    roleCode === "MERCHANT_OWNER" ||
+    roleCode === "SELLER_OWNER";
   const qc = useQueryClient();
-  const canManage = useCan("merchant:manage");
   const params = useSearchParams();
   const [tab, setTab] = useState<"plans" | "token">(
     params.get("tab") === "token" ? "token" : "plans",
@@ -201,19 +236,31 @@ export function BillingView() {
           setNotice({
             tone: "success",
             text: isTopup
-              ? `Pembayaran ${invoiceNo} berhasil. Kuota pesanan sudah ditambahkan ke akun Anda.`
-              : `Pembayaran ${invoiceNo} berhasil. Paket Anda sudah aktif.`,
+              ? t(
+                  `Pembayaran ${invoiceNo} berhasil. Kuota pesanan sudah ditambahkan ke akun Anda.`,
+                  `Payment ${invoiceNo} succeeded. Order quota has been added to your account.`,
+                )
+              : t(
+                  `Pembayaran ${invoiceNo} berhasil. Paket Anda sudah aktif.`,
+                  `Payment ${invoiceNo} succeeded. Your plan is now active.`,
+                ),
           });
         else if (status === "PENDING") {
           if (!quiet)
             setNotice({
               tone: "info",
-              text: `${invoiceNo} menunggu pembayaran. Selesaikan sesuai instruksi Midtrans, status akan diperbarui otomatis.`,
+              text: t(
+                `${invoiceNo} menunggu pembayaran. Selesaikan sesuai instruksi Midtrans, status akan diperbarui otomatis.`,
+                `${invoiceNo} is awaiting payment. Complete the Midtrans instructions and the status will update automatically.`,
+              ),
             });
         } else if (!quiet)
           setNotice({
             tone: "warning",
-            text: `${invoiceNo}: pembayaran ${status === "CANCELLED" ? "dibatalkan/kedaluwarsa" : "gagal"}.`,
+            text: t(
+              `${invoiceNo}: pembayaran ${status === "CANCELLED" ? "dibatalkan/kedaluwarsa" : "gagal"}.`,
+              `${invoiceNo}: payment ${status === "CANCELLED" ? "cancelled/expired" : "failed"}.`,
+            ),
           });
         refreshAll();
         if (status === "PAID" && !isTopup)
@@ -277,7 +324,10 @@ export function BillingView() {
       });
       setNotice({
         tone: "success",
-        text: `Paket ${plan.name} aktif. Menu menyesuaikan paket baru…`,
+        text: t(
+          `Paket ${plan.name} aktif. Menu menyesuaikan paket baru…`,
+          `${plan.name} plan activated. Updating menus for your new plan…`,
+        ),
       });
       refreshAll();
       setTimeout(() => window.location.reload(), 1500); // menus follow the new plan
@@ -352,7 +402,7 @@ export function BillingView() {
     },
     {
       key: "amount",
-      header: "Nominal",
+      header: t("Nominal", "Amount"),
       align: "right",
       sortValue: (i) => i.amount,
       render: (i) => (
@@ -363,7 +413,7 @@ export function BillingView() {
     },
     {
       key: "method",
-      header: "Metode",
+      header: t("Metode", "Method"),
       sortValue: (i) => invoiceMethod(i),
       csvValue: (i) => invoiceMethod(i),
       render: (i) => <span className="text-[12px]">{invoiceMethod(i)}</span>,
@@ -377,7 +427,7 @@ export function BillingView() {
     },
     {
       key: "date",
-      header: "Tanggal",
+      header: t("Tanggal", "Date"),
       sortValue: (i) => i.created_at,
       csvValue: (i) => i.created_at,
       render: (i) => (
@@ -388,7 +438,7 @@ export function BillingView() {
     },
     {
       key: "actions",
-      header: "Aksi",
+      header: t("Aksi", "Actions"),
       align: "right",
       render: (i) =>
         i.status === "PENDING" && i.payment_provider === "MIDTRANS" ? (
@@ -400,14 +450,17 @@ export function BillingView() {
                   openSnap(i.snap_token, i.redirect_url, i.invoice_no)
                 }
               >
-                Lanjutkan bayar
+                {t("Lanjutkan bayar", "Continue payment")}
               </Button>
             )}
             <Button
               size="sm"
               variant="outline"
               onClick={() => checkStatus(i.invoice_no)}
-              aria-label={`Cek status ${i.invoice_no}`}
+              aria-label={t(
+                `Cek status ${i.invoice_no}`,
+                `Check status ${i.invoice_no}`,
+              )}
             >
               <RefreshCw className="h-3.5 w-3.5" />
             </Button>
@@ -419,9 +472,12 @@ export function BillingView() {
   return (
     <div>
       <EnterprisePageHeader
-        category="Akun"
-        title="Langganan & Pembayaran"
-        description="Pilih paket PROViO atau top up kuota pesanan, lalu bayar langsung melalui Midtrans: kartu, transfer bank/VA, QRIS, dan e-wallet."
+        category={t("Akun", "Account")}
+        title={t("Langganan & Pembayaran", "Subscription & Billing")}
+        description={t(
+          "Pilih paket PROViO atau top up kuota pesanan, lalu bayar langsung melalui Midtrans: kartu, transfer bank/VA, QRIS, dan e-wallet.",
+          "Choose a PROViO plan or top up order quota, then pay directly via Midtrans: cards, bank transfer/VA, QRIS, and e-wallets.",
+        )}
       />
 
       {notice && (
@@ -431,31 +487,38 @@ export function BillingView() {
       )}
       {g && !g.enabled && (
         <Alert tone="warning" className="mb-4">
-          Pembayaran online belum diaktifkan. Hubungi tim PROViO lewat menu
-          Bantuan &amp; Feedback untuk aktivasi paket.
+          {t(
+            "Pembayaran online belum diaktifkan. Hubungi tim PROViO lewat menu Bantuan & Feedback untuk aktivasi paket.",
+            "Online payments are not enabled yet. Contact the PROViO team via Help & Feedback to activate a plan.",
+          )}
         </Alert>
       )}
       {g?.enabled && !g.is_production && (
         <Alert tone="info" className="mb-4">
-          Mode sandbox Midtrans: tidak ada uang sungguhan yang ditagih.
+          {t(
+            "Mode sandbox Midtrans: tidak ada uang sungguhan yang ditagih.",
+            "Midtrans sandbox mode: no real money will be charged.",
+          )}
         </Alert>
       )}
       {!canManage && (
         <Alert tone="info" className="mb-4">
-          Hanya Owner atau admin seller yang dapat membeli atau memperpanjang
-          paket.
+          {t(
+            "Hanya Owner atau admin seller yang dapat membeli atau memperpanjang paket.",
+            "Only the Owner or seller admin can purchase or renew a plan.",
+          )}
         </Alert>
       )}
 
       <div
         className="mb-4 inline-flex rounded-xl bg-black/[0.05] p-1"
         role="tablist"
-        aria-label="Jenis pembelian"
+        aria-label={t("Jenis pembelian", "Purchase type")}
       >
         {(
           [
-            ["plans", "Paket Langganan"],
-            ["token", "Top Up Kuota Pesanan"],
+            ["plans", t("Paket Langganan", "Subscription Plans")],
+            ["token", t("Top Up Kuota Pesanan", "Order Quota Top Up")],
           ] as const
         ).map(([v, l]) => (
           <button
@@ -493,7 +556,7 @@ export function BillingView() {
 
       {tab === "plans" && (
         <>
-          <SectionCard title="Paket saat ini" className="mb-4">
+          <SectionCard title={t("Paket saat ini", "Current plan")} className="mb-4">
             {s?.has_plan ? (
               <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[13px]">
                 <span className="text-[16px] font-semibold text-navy-900">
@@ -501,14 +564,18 @@ export function BillingView() {
                 </span>
                 <BoStatus status={s.status} />
                 {currentIsFree ? (
-                  <span className="text-navy-500">Gratis</span>
+                  <span className="text-navy-500">{t("Gratis", "Free")}</span>
                 ) : (
                   <>
                     <span className="text-navy-500">
-                      {periodInfo(s.billing_period).label}
+                      {locale === "en"
+                        ? (PERIOD_LABEL_EN[periodInfo(s.billing_period).label] ??
+                            periodInfo(s.billing_period).label)
+                        : periodInfo(s.billing_period).label}
                     </span>
                     <span className="text-navy-500">
-                      Berlaku sampai {formatDateTime(s.expires_at)}
+                      {t("Berlaku sampai", "Valid until")}{" "}
+                      {formatDateTime(s.expires_at)}
                     </span>
                   </>
                 )}
@@ -518,9 +585,9 @@ export function BillingView() {
                     s.orders_exceeded && "font-semibold text-red-600",
                   )}
                 >
-                  {s.orders_included
-                    ? "Kuota gratis terpakai"
-                    : "Pesanan bulan ini"}{" "}
+                  {currentIsFree
+                    ? t("Kuota gratis terpakai", "Free quota used")
+                    : t("Pesanan bulan ini", "Orders this month")}{" "}
                   {formatNumber(s.used_orders_month)}
                   {s.max_orders_monthly > 0
                     ? ` / ${formatNumber(s.max_orders_monthly)}`
@@ -529,28 +596,32 @@ export function BillingView() {
               </div>
             ) : (
               <p className="text-[13px] text-navy-500">
-                Belum ada paket. Akun Anda saat ini dapat memakai semua modul.
+                {t(
+                  "Belum ada paket. Akun Anda saat ini dapat memakai semua modul.",
+                  "No active plan yet. Your account currently has access to all modules.",
+                )}
               </p>
             )}
             {s?.orders_exceeded &&
-              (s.orders_included ? (
+              (currentIsFree ? (
                 <Alert tone="info" className="mt-3">
-                  Kuota gratis {formatNumber(s.max_orders_monthly)} pesanan
-                  bulan ini sudah habis. Pesanan berikutnya memakai kuota
-                  pesanan hasil top up, lihat tab Top Up Kuota Pesanan.
+                  {t(
+                    `Kuota gratis ${formatNumber(s.max_orders_monthly)} pesanan bulan ini sudah habis. Pesanan berikutnya memakai kuota pesanan hasil top up, lihat tab Top Up Kuota Pesanan.`,
+                    `Your free quota of ${formatNumber(s.max_orders_monthly)} orders this month is used up. Subsequent orders use your topped-up order quota — see the Order Quota Top Up tab.`,
+                  )}
                 </Alert>
               ) : (
                 <Alert tone="warning" className="mt-3">
-                  Batas maksimum {formatNumber(s.max_orders_monthly)}{" "}
-                  pesanan/bulan paket {s.plan_name} sudah tercapai. Pesanan
-                  tetap tersinkron agar stok marketplace aman, tetapi silakan
-                  upgrade paket.
+                  {t(
+                    `Kuota ${formatNumber(s.max_orders_monthly)} pesanan/bulan paket ${s.plan_name} sudah tercapai. Pesanan tetap tersinkron agar stok marketplace aman — silakan top up kuota atau upgrade paket.`,
+                    `The ${formatNumber(s.max_orders_monthly)} orders/month quota for the ${s.plan_name} plan has been reached. Orders keep syncing to keep marketplace stock safe — please top up quota or upgrade your plan.`,
+                  )}
                 </Alert>
               ))}
           </SectionCard>
 
           <h2 className="mb-3 text-[15px] font-semibold text-navy-900">
-            Pilih paket
+            {t("Pilih paket", "Choose a plan")}
           </h2>
 
           {/* All plans in one row on desktop; stacked on phones, 2 per row on tablets. */}
@@ -591,7 +662,7 @@ export function BillingView() {
                     </div>
                     {current && (
                       <span className="rounded-full bg-[#007aff] px-2 py-0.5 text-[10.5px] font-semibold text-white">
-                        Paket Anda
+                        {t("Paket Anda", "Current plan")}
                       </span>
                     )}
                   </div>
@@ -599,7 +670,10 @@ export function BillingView() {
                     <div
                       className="mt-4 grid grid-cols-4 gap-1 rounded-xl bg-black/[0.05] p-1"
                       role="radiogroup"
-                      aria-label={`Periode paket ${p.name}`}
+                      aria-label={t(
+                        `Periode paket ${p.name}`,
+                        `Billing period for ${p.name}`,
+                      )}
                     >
                       {BILLING_PERIODS.map(({ value: v, label: l }) => {
                         const off = periodSaving(p, v);
@@ -619,7 +693,9 @@ export function BillingView() {
                                 : "text-navy-500 hover:text-navy-900",
                             )}
                           >
-                            {l}
+                            {locale === "en"
+                              ? l.replace("bln", "mo").replace("thn", "yr")
+                              : l}
                             {off > 0 && (
                               <span className="block text-[10px] font-semibold text-emerald-700">
                                 -{off}%
@@ -632,27 +708,31 @@ export function BillingView() {
                   )}
                   <p className="mt-4 text-[26px] font-bold tracking-[-0.02em] text-navy-900 tabular-nums">
                     {isFree(p) ? (
-                      <>Gratis</>
+                      <>{t("Gratis", "Free")}</>
                     ) : (
                       <>
                         {formatRupiah(price)}
                         <span className="text-[13px] font-medium text-navy-500">
-                          /{periodInfo(period).unit}
+                          /
+                          {locale === "en"
+                            ? (PERIOD_UNIT_EN[periodInfo(period).unit] ??
+                                periodInfo(period).unit)
+                            : periodInfo(period).unit}
                         </span>
                       </>
                     )}
                   </p>
                   {!isFree(p) && period !== "MONTHLY" && (
                     <p className="text-[12px] text-navy-500 tabular-nums">
-                      setara{" "}
+                      {t("setara", "equivalent to")}{" "}
                       {formatRupiah(
                         Math.round(price / periodInfo(period).months),
                       )}
-                      /bulan
+                      /{t("bulan", "month")}
                       {saving > 0 && (
                         <span className="font-medium text-emerald-700">
                           {" "}
-                          · hemat {saving}%
+                          · {t("hemat", "save")} {saving}%
                         </span>
                       )}
                     </p>
@@ -661,33 +741,51 @@ export function BillingView() {
                     <li className="flex gap-2">
                       <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                       {p.max_users
-                        ? `${formatNumber(p.max_users)} user`
-                        : "User tanpa batas"}
+                        ? t(
+                            `${formatNumber(p.max_users)} user`,
+                            `${formatNumber(p.max_users)} users`,
+                          )
+                        : t("User tanpa batas", "Unlimited users")}
                     </li>
                     <li className="flex gap-2">
                       <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                       {p.max_stores
-                        ? `${formatNumber(p.max_stores)} toko`
-                        : "Toko tanpa batas"}
+                        ? t(
+                            `${formatNumber(p.max_stores)} toko`,
+                            `${formatNumber(p.max_stores)} stores`,
+                          )
+                        : t("Toko tanpa batas", "Unlimited stores")}
                     </li>
-                    {p.retention_months > 0 && (
-                      <li className="flex gap-2">
-                        <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                        {`Riwayat data disimpan ${p.retention_months % 12 === 0 ? `${p.retention_months / 12} tahun` : `${p.retention_months} bulan`}`}
-                      </li>
-                    )}
+                    <li className="flex gap-2">
+                      <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                      {locale === "en"
+                        ? `Data history retained for ${RETENTION_EN(p.retention_months)}`
+                        : `Riwayat data disimpan ${retentionLabel(p.retention_months)}`}
+                    </li>
                     {isFree(p) && p.max_orders_monthly > 0 && (
                       <li className="flex gap-2">
                         <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                        {`Maks. ${formatNumber(p.max_orders_monthly)} pesanan/bulan`}
+                        {t(
+                          `Maks. ${formatNumber(p.max_orders_monthly)} pesanan/bulan`,
+                          `Up to ${formatNumber(p.max_orders_monthly)} orders/month`,
+                        )}
                       </li>
                     )}
                     {p.modules.map((m) => (
                       <li key={m} className="flex gap-2">
                         <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                        {MODULE_LABEL[m] ?? m}
+                        {MODULE_LABEL[m]
+                          ? MODULE_LABEL[m][locale === "en" ? "en" : "id"]
+                          : m}
                       </li>
                     ))}
+                    {(p.code.toUpperCase().includes("GROWTH") ||
+                      p.name.toUpperCase().includes("GROWTH")) && (
+                      <li className="flex gap-2 font-medium text-[#007aff]">
+                        <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#007aff]" />
+                        AI Copilot
+                      </li>
+                    )}
                   </ul>
                   {isFree(p) ? (
                     <Button
@@ -698,7 +796,9 @@ export function BillingView() {
                       onClick={() => choose(p)}
                     >
                       <Gift className="h-4 w-4" />
-                      {current ? "Paket aktif" : `Pilih paket ${p.name}`}
+                      {current
+                        ? t("Paket aktif", "Active plan")
+                        : t(`Pilih paket ${p.name}`, `Choose ${p.name}`)}
                     </Button>
                   ) : (
                     <>
@@ -707,10 +807,16 @@ export function BillingView() {
                         (quotaPackages.data?.length ?? 0) > 0 && (
                           <label className="mt-5 block">
                             <span className="mb-1 block text-[12px] font-medium text-navy-700">
-                              Tambah kuota pesanan (opsional)
+                              {t(
+                                "Tambah kuota pesanan (opsional)",
+                                "Add order quota (optional)",
+                              )}
                             </span>
                             <select
-                              aria-label={`Kuota pesanan tambahan untuk paket ${p.name}`}
+                              aria-label={t(
+                                `Kuota pesanan tambahan untuk paket ${p.name}`,
+                                `Extra order quota for ${p.name}`,
+                              )}
                               value={addOnOf[p.id] ?? ""}
                               onChange={(e) =>
                                 setAddOnOf((x) => ({
@@ -720,10 +826,16 @@ export function BillingView() {
                               }
                               className="h-9 w-full rounded-lg border border-line bg-white px-2.5 text-[12.5px] text-navy-900 focus:border-brand-500 focus:outline-none"
                             >
-                              <option value="">Tanpa kuota tambahan</option>
+                              <option value="">
+                                {t(
+                                  "Tanpa kuota tambahan",
+                                  "No extra quota",
+                                )}
+                              </option>
                               {(quotaPackages.data ?? []).map((q) => (
                                 <option key={q.id} value={q.id}>
-                                  +{formatNumber(q.tokens + q.bonus)} pesanan ·{" "}
+                                  +{formatNumber(q.tokens + q.bonus)}{" "}
+                                  {t("pesanan", "orders")} ·{" "}
                                   {formatRupiah(q.price)}
                                 </option>
                               ))}
@@ -738,19 +850,43 @@ export function BillingView() {
                       >
                         <CreditCard className="h-4 w-4" />
                         {current
-                          ? "Perpanjang"
+                          ? t("Perpanjang", "Renew")
                           : s?.has_plan
-                            ? "Ganti ke paket ini"
-                            : "Langganan"}
+                            ? t("Ganti ke paket ini", "Switch to this plan")
+                            : t("Langganan", "Subscribe")}
                       </Button>
                     </>
                   )}
-                  {!isFree(p) && addOnPkg && (
-                    <p className="mt-2 text-center text-[11.5px] text-navy-500 tabular-nums">
-                      Total {formatRupiah(price + addOnPkg.price)} (+ kuota{" "}
-                      {formatNumber(addOnPkg.tokens + addOnPkg.bonus)} pesanan)
-                    </p>
-                  )}
+                  {!isFree(p) && (() => {
+                    const subtotal = price + (addOnPkg?.price ?? 0);
+                    const tax = Math.round(subtotal * PPN_RATE);
+                    const total = subtotal + tax;
+                    return (
+                      <div className="mt-3 space-y-1 rounded-xl border border-black/[0.06] bg-slate-50/70 px-3 py-2 text-[11.5px] text-navy-600 tabular-nums">
+                        <div className="flex items-center justify-between gap-2">
+                          <span>
+                            Subtotal
+                            {addOnPkg
+                              ? ` (+ ${formatNumber(addOnPkg.tokens + addOnPkg.bonus)} ${t("pesanan", "orders")})`
+                              : ""}
+                          </span>
+                          <span className="font-medium text-navy-800">
+                            {formatRupiah(subtotal)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span>{t("PPN 11%", "VAT 11%")}</span>
+                          <span className="font-medium text-navy-800">
+                            {formatRupiah(tax)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 border-t border-black/[0.06] pt-1 font-semibold text-navy-900">
+                          <span>Total</span>
+                          <span>{formatRupiah(total)}</span>
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
               );
             })}
@@ -762,16 +898,25 @@ export function BillingView() {
         open={!!freeConfirm}
         onClose={() => setFreeConfirm(null)}
         onConfirm={() => freeConfirm && activateFree(freeConfirm)}
-        title={`Pindah ke paket ${freeConfirm?.name ?? ""}?`}
-        description={`Sisa masa aktif paket ${s?.plan_name ?? ""} akan hangus dan modul di luar paket ${freeConfirm?.name ?? ""} tidak bisa dibuka lagi.`}
-        confirmLabel="Pindah paket"
+        title={t(
+          `Pindah ke paket ${freeConfirm?.name ?? ""}?`,
+          `Switch to ${freeConfirm?.name ?? ""} plan?`,
+        )}
+        description={t(
+          `Sisa masa aktif paket ${s?.plan_name ?? ""} akan hangus dan modul di luar paket ${freeConfirm?.name ?? ""} tidak bisa dibuka lagi.`,
+          `Remaining time on your ${s?.plan_name ?? ""} plan will be forfeited and modules outside ${freeConfirm?.name ?? ""} will no longer be accessible.`,
+        )}
+        confirmLabel={t("Pindah paket", "Switch plan")}
         tone="danger"
       />
 
       {canManage && (
         <SectionCard
-          title="Riwayat pembayaran"
-          description="Invoice dari checkout Midtrans dan transaksi yang dicatat tim PROViO."
+          title={t("Riwayat pembayaran", "Payment history")}
+          description={t(
+            "Invoice dari checkout Midtrans dan transaksi yang dicatat tim PROViO.",
+            "Invoices from Midtrans checkout and transactions recorded by the PROViO team.",
+          )}
         >
           <EnterpriseDataTable
             data={invoices.data ?? []}
@@ -780,16 +925,19 @@ export function BillingView() {
             isLoading={invoices.isLoading}
             error={invoices.error}
             onRetry={() => invoices.refetch()}
-            searchPlaceholder="Cari no. invoice…"
+            searchPlaceholder={t("Cari no. invoice…", "Search invoice no.…")}
             searchMatcher={(i, q) =>
               i.invoice_no.toLowerCase().includes(q.toLowerCase())
             }
             exportFilename="riwayat-pembayaran-provio.csv"
-            emptyTitle="Belum ada pembayaran"
+            emptyTitle={t("Belum ada pembayaran", "No payments yet")}
           />
           <p className="mt-3 flex items-center gap-1.5 text-[11.5px] text-navy-500">
-            <ShieldCheck className="h-3.5 w-3.5" /> Pembayaran diproses oleh
-            Midtrans. PROViO tidak menyimpan data kartu Anda.
+            <ShieldCheck className="h-3.5 w-3.5" />{" "}
+            {t(
+              "Pembayaran diproses oleh Midtrans. PROViO tidak menyimpan data kartu Anda.",
+              "Payments are processed by Midtrans. PROViO does not store your card details.",
+            )}
           </p>
         </SectionCard>
       )}
