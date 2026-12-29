@@ -1,0 +1,132 @@
+"use client";
+
+import { Eye, EyeOff, KeyRound, Mail, ShieldCheck } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { api } from "@/lib/api/client";
+import { sendEncryptedAuthRequest } from "@/lib/auth/payload-crypto";
+import { boErrorMessage } from "@/features/backoffice/api";
+
+function safeNext(raw: string | null): string {
+  return raw && raw.startsWith("/backoffice/") && !raw.startsWith("//") && !raw.startsWith("/backoffice/login") ? raw : "/backoffice/dashboard";
+}
+
+function LoginForm() {
+  const router = useRouter();
+  const params = useSearchParams();
+  const next = safeNext(params.get("next"));
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [show, setShow] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  // Already signed in: go straight to the panel.
+  useEffect(() => {
+    api("/backoffice/auth/me")
+      .then(() => router.replace(next))
+      .catch(() => {});
+  }, [router, next]);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setLoading(true);
+    try {
+      await sendEncryptedAuthRequest("/backoffice/auth/login", { email: email.trim(), password });
+      router.replace(next);
+    } catch (err) {
+      setError(boErrorMessage(err));
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#f5f5f7] px-4 py-10">
+      <div className="pointer-events-none absolute -top-40 -right-32 h-[460px] w-[460px] rounded-full bg-[#c7d2fe] opacity-50 blur-[120px]" />
+      <div className="pointer-events-none absolute -bottom-48 -left-40 h-[520px] w-[520px] rounded-full bg-[#bfdbfe] opacity-50 blur-[130px]" />
+
+      <div className="relative z-10 w-full max-w-[420px] rounded-3xl border border-white/80 bg-white/90 p-8 shadow-[0_20px_40px_rgba(15,23,42,0.06)] backdrop-blur-2xl sm:p-10">
+        <div className="mb-7 text-center">
+          <span className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[#5856d6] to-[#007aff] text-white shadow-lg shadow-indigo-500/20">
+            <ShieldCheck className="h-7 w-7" />
+          </span>
+          <h1 className="text-[24px] font-bold tracking-[-0.025em] text-navy-900">PROViO Backoffice</h1>
+          <p className="mt-1.5 text-[13px] text-navy-500">Khusus administrator platform. Akses tercatat di audit log.</p>
+        </div>
+
+        {error && (
+          <Alert tone="error" className="mb-5">
+            {error}
+          </Alert>
+        )}
+
+        <form onSubmit={submit} className="space-y-4">
+          <div className="space-y-1.5">
+            <label htmlFor="bo-email" className="text-[11px] font-bold tracking-[0.05em] text-navy-700 uppercase">
+              Email administrator
+            </label>
+            <div className="relative">
+              <Mail className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-navy-300" />
+              <input
+                id="bo-email"
+                type="email"
+                autoComplete="username"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="admin@provio.co.id"
+                className="h-12 w-full rounded-xl border border-slate-300 bg-white pr-3 pl-10 text-[14px] text-navy-900 placeholder:text-navy-300 focus:border-[#5856d6] focus:ring-3 focus:ring-[#5856d6]/15 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor="bo-password" className="text-[11px] font-bold tracking-[0.05em] text-navy-700 uppercase">
+              Password
+            </label>
+            <div className="relative">
+              <KeyRound className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-navy-300" />
+              <input
+                id="bo-password"
+                type={show ? "text" : "password"}
+                autoComplete="current-password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                className="h-12 w-full rounded-xl border border-slate-300 bg-white pr-11 pl-10 text-[14px] text-navy-900 placeholder:text-navy-300 focus:border-[#5856d6] focus:ring-3 focus:ring-[#5856d6]/15 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setShow((s) => !s)}
+                aria-label={show ? "Sembunyikan password" : "Tampilkan password"}
+                className="absolute top-1/2 right-3 -translate-y-1/2 rounded p-1 text-navy-500 hover:text-navy-900"
+              >
+                {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
+          </div>
+
+          <Button
+            type="submit"
+            loading={loading}
+            className="mt-2 h-12 w-full rounded-xl bg-gradient-to-br from-[#5856d6] to-[#007aff] text-[14px] font-semibold shadow-md shadow-indigo-500/20 hover:opacity-95"
+          >
+            {loading ? "Memverifikasi…" : "Masuk ke Backoffice"}
+          </Button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+export default function BackofficeLoginPage() {
+  return (
+    <Suspense>
+      <LoginForm />
+    </Suspense>
+  );
+}

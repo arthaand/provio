@@ -2,6 +2,8 @@
 package main
 
 import (
+	"sentrix/api/internal/backoffice"
+	"sentrix/api/internal/infrastructure/providers/midtrans"
 	"context"
 	"errors"
 	"log/slog"
@@ -87,6 +89,11 @@ func main() {
 			logger.Error("inventory_ledger monthly partitioning (0038) failed", "err", err)
 		} else {
 			logger.Info("inventory_ledger monthly partitions ready", "partitions", parts)
+		}
+		if err := backoffice.EnsureSchema(context.Background(), pool); err != nil {
+			logger.Error("backoffice schema not applied", "err", err)
+		} else {
+			logger.Info("backoffice schema ready")
 		}
 		if err := postgres.EnsureOmnichannelProvidersSchema(context.Background(), pool); err != nil {
 			logger.Error("omnichannel providers schema not applied", "err", err)
@@ -271,6 +278,20 @@ func main() {
 		logger.Info("invite-only login guard active", "allowed_owners", allowedOwnerEmails)
 	}
 	publicWebURL := envOr("SENTRIX_PUBLIC_WEB_URL", "http://localhost:5000")
+	var backofficeMod *backoffice.Module
+	if pool != nil {
+		backofficeMod = backoffice.New(pool)
+		identitySvc.WithPlanEntitlements(backofficeMod)
+		if cfg, ok := midtrans.ConfigFromEnv(); ok {
+			backofficeMod.WithMidtrans(midtrans.New(cfg), strings.TrimRight(envOr("SENTRIX_PUBLIC_WEB_URL", "http://localhost:5000"), "/")+"/billing")
+			logger.Info("midtrans checkout enabled", "production", cfg.IsProduction)
+			if msg := cfg.ModeMismatch(); msg != "" {
+				logger.Warn("midtrans key/mode mismatch: "+msg)
+			}
+		} else {
+			logger.Warn("MIDTRANS_SERVER_KEY / MIDTRANS_CLIENT_KEY not set; online plan checkout disabled")
+		}
+	}
 	var reportsMod *reports.Module
 	var notificationsMod *notifications.Module
 	var pushMod *pushnotify.Module
@@ -357,6 +378,7 @@ func main() {
 			Push:               pushMod,
 			Reports:            reportsMod,
 			RAG:                rag.NewService(pool),
+			Backoffice:         backofficeMod,
 			DistributedLimiter: redisLim,
 			CookieSecure:       cookieSecure,
 			Logger:             logger,
@@ -371,6 +393,9 @@ func main() {
 	defer stop()
 
 	embeddedWorkers := !strings.EqualFold(strings.TrimSpace(envOr("SENTRIX_EMBEDDED_WORKERS", "true")), "false")
+	if embeddedWorkers && backofficeMod != nil {
+		backofficeMod.StartRetentionScheduler(ctx, logger)
+	}
 	if !embeddedWorkers {
 		logger.Info("embedded workers disabled (SENTRIX_EMBEDDED_WORKERS=false); background jobs delegated to cmd/worker")
 	}

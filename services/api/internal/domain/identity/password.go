@@ -36,6 +36,23 @@ func HashPassword(password string) (string, error) {
 	if len(password) < minPasswordLength {
 		return "", ErrWeakPassword
 	}
+	return hashPassword(password)
+}
+
+// HashPasswordWithPolicy hashes with the same scheme as HashPassword but leaves
+// the strength rules to the caller (the backoffice applies its own complexity
+// policy). The caller must validate password before calling it.
+func HashPasswordWithPolicy(password string, validate func(string) error) (string, error) {
+	if validate == nil {
+		return HashPassword(password)
+	}
+	if err := validate(password); err != nil {
+		return "", err
+	}
+	return hashPassword(password)
+}
+
+func hashPassword(password string) (string, error) {
 	salt := make([]byte, saltLength)
 	if _, err := rand.Read(salt); err != nil {
 		return "", fmt.Errorf("password salt: %w", err)

@@ -41,6 +41,7 @@ import {
   RefreshCw,
   Scale,
   ScrollText,
+  LifeBuoy,
   Settings,
   ShieldCheck,
   ShoppingBag,
@@ -342,10 +343,10 @@ const WORKSPACES: Workspace[] = [
     moduleCode: "COMMERCE",
     name: "PROViO Commerce",
     product: "Commerce",
-    subtitle: "Omnichannel, Orders & Mini POS",
+    subtitle: "Omnichannel, Orders, Product & Inventory Sync & Mini POS",
     icon: Store,
-    sections: ["commerce-sales", "commerce-channels"],
-    prefixes: ["/commerce", "/orders", "/returns", "/stores", "/integrations", "/channel-rules"],
+    sections: ["commerce-sales", "commerce-channels", "synchub"],
+    prefixes: ["/commerce", "/orders", "/returns", "/stores", "/integrations", "/channel-rules", "/sync"],
   },
   {
     id: "sentrix",
@@ -354,7 +355,7 @@ const WORKSPACES: Workspace[] = [
     product: "Inventory",
     subtitle: "Central Inventory & Warehouse",
     icon: Boxes,
-    sections: ["inventory", "synchub", "demand-engine", "warehouse", "reports"],
+    sections: ["inventory", "demand-engine", "warehouse", "reports"],
     prefixes: [],
   },
   {
@@ -458,7 +459,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const [loggingOut, setLoggingOut] = useState(false);
   const canManage = me.permissions.includes("merchant:manage");
   const allowedModules: ProvioModuleCode[] =
-    canManage || !me.allowed_modules || me.allowed_modules.length === 0
+    !me.allowed_modules || me.allowed_modules.length === 0
       ? ["SENTRIX", "COMMERCE", "PROCURE", "INSIGHT", "GROWTH", "FINANCE"]
       : me.allowed_modules;
   const rawWorkspace = workspaceFor(pathname);
@@ -471,7 +472,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     (ws) => allowedModules.includes(ws.moduleCode) && permittedItems(ws).length > 0,
   );
   const isAccountGlobalRoute =
-    pathname === "/dashboard" || pathname === "/profile" || pathname === "/settings" || pathname.startsWith("/settings/");
+    pathname === "/dashboard" || pathname === "/profile" || pathname === "/support" || pathname === "/billing" || pathname === "/settings" || pathname.startsWith("/settings/");
   const workspace =
     availableWorkspaces.find((ws) => ws.id === rawWorkspace.id) ??
     availableWorkspaces[0] ??
@@ -710,6 +711,21 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 
         {/* Settings / Profile + Seller account */}
         <div className="mt-6 space-y-1 border-t border-black/[0.06] pt-3">
+          {canManage && (
+            <Link
+              href="/billing"
+              onClick={() => setMobileOpen(false)}
+              title={compact ? (locale === "en" ? "Subscription & Billing" : "Langganan & Pembayaran") : undefined}
+              className={cn(
+                "flex items-center rounded-md text-[13px] transition-colors",
+                compact ? "h-8 justify-center" : "h-7 gap-2 px-2",
+                pathname === "/billing" ? "bg-black/[0.08] font-medium text-[#1D1D1F]" : "text-[#1D1D1F]/85 hover:bg-black/[0.04]",
+              )}
+            >
+              <CreditCard className="h-[15px] w-[15px] shrink-0 text-[#34C759]" strokeWidth={1.9} />
+              {!compact && <span>{locale === "en" ? "Subscription & Billing" : "Langganan & Pembayaran"}</span>}
+            </Link>
+          )}
           {canManage ? (
             <>
               <Link
@@ -790,6 +806,19 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               {!compact && <span>{locale === "en" ? "Profile & Change Password" : "Profil & Ubah Password"}</span>}
             </Link>
           )}
+          <Link
+            href="/support"
+            onClick={() => setMobileOpen(false)}
+            title={compact ? (locale === "en" ? "Help & Feedback" : "Bantuan & Feedback") : undefined}
+            className={cn(
+              "flex items-center rounded-md text-[13px] transition-colors",
+              compact ? "h-8 justify-center" : "h-7 gap-2 px-2",
+              pathname === "/support" ? "bg-black/[0.08] font-medium text-[#1D1D1F]" : "text-[#1D1D1F]/85 hover:bg-black/[0.04]",
+            )}
+          >
+            <LifeBuoy className="h-[15px] w-[15px] shrink-0 text-[#FF9500]" strokeWidth={1.9} />
+            {!compact && <span>{locale === "en" ? "Help & Feedback" : "Bantuan & Feedback"}</span>}
+          </Link>
 
           {!compact && <SidebarSellerCard />}
         </div>
@@ -1216,6 +1245,16 @@ function UserMenu({ loggingOut, onLogout }: { loggingOut: boolean; onLogout: () 
             {me.email ? <p className="truncate font-mono text-[11px] font-medium text-[#007AFF]">{me.email}</p> : null}
             <p className="truncate text-[11px] text-[#64748B]">{me.seller_name || me.merchant_name || "PT Sentrix Seller Group"}</p>
           </div>
+          {canManage && (
+            <Link
+              href="/billing"
+              onClick={() => setOpen(false)}
+              className="mt-1 flex items-center gap-2 rounded-lg px-3 py-2 text-[12.5px] text-[#334155] hover:bg-[#F8FAFC]"
+            >
+              <CreditCard className="h-4 w-4 text-[#34C759]" />
+              <span>{t("Langganan & Pembayaran", "Subscription & Billing")}</span>
+            </Link>
+          )}
           {canManage ? (
             <>
               <Link
@@ -1253,6 +1292,14 @@ function UserMenu({ loggingOut, onLogout }: { loggingOut: boolean; onLogout: () 
               <span>{t("Profil & Ubah Password", "Profile & Change Password")}</span>
             </Link>
           )}
+          <Link
+            href="/support"
+            onClick={() => setOpen(false)}
+            className="flex items-center gap-2 rounded-lg px-3 py-2 text-[12.5px] text-[#334155] hover:bg-[#F8FAFC]"
+          >
+            <LifeBuoy className="h-4 w-4 text-[#FF9500]" />
+            <span>{t("Bantuan & Feedback", "Help & Feedback")}</span>
+          </Link>
           <InstallAppItem />
           <button
             type="button"

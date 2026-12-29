@@ -20,14 +20,14 @@ const MODULE_INFO: {
   {
     code: "SENTRIX",
     name: "PROViO Inventory",
-    desc: "Central Inventory, Product & Inventory SyncHub, Warehouse, Stock Opname & Demand Engine",
+    desc: "Central Inventory, Warehouse, Stock Opname & Demand Engine",
     icon: Boxes,
     activeClass: "border-[#BFDBFE] bg-[#EFF6FF] text-[#1D4ED8]",
   },
   {
     code: "COMMERCE",
     name: "PROViO Commerce",
-    desc: "Omnichannel, Marketplace Orders, Pesanan Manual / Offline, Mode Kasir Cepat (Mini POS) & Retur",
+    desc: "Omnichannel, Marketplace Orders, Product & Inventory Sync, Pesanan Manual / Offline, Mode Kasir Cepat (Mini POS) & Retur",
     icon: Store,
     activeClass: "border-[#FED7AA] bg-[#FFF7ED] text-[#C2410C]",
   },
@@ -70,7 +70,7 @@ export function ProfileView() {
   const roleLabel = isOwner ? "Business Owner" : me.role_name || me.role_code || "Member";
   const sellerName = me.seller_name || me.merchant_name || "Organisasi Seller PROViO";
   const allowedModules: ProvioModuleCode[] =
-    isOwner || !me.allowed_modules || me.allowed_modules.length === 0
+    !me.allowed_modules || me.allowed_modules.length === 0
       ? ["SENTRIX", "COMMERCE", "PROCURE", "INSIGHT", "GROWTH", "FINANCE"]
       : me.allowed_modules;
   const storeScope = isOwner ? "ALL_STORES" : me.store_access_scope ?? "ALL_STORES";

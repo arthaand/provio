@@ -30,6 +30,7 @@ function buildContentSecurityPolicy(nonce: string, isProd: boolean): string {
       "connect-src 'self' https:",
       "worker-src 'self'", // the service worker; script-src's 'strict-dynamic' would refuse it
       "manifest-src 'self'",
+      "frame-src 'self' https://app.midtrans.com https://app.sandbox.midtrans.com https://api.midtrans.com https://api.sandbox.midtrans.com",
       "object-src 'none'",
       "frame-ancestors 'none'",
       "base-uri 'self'",
@@ -40,12 +41,13 @@ function buildContentSecurityPolicy(nonce: string, isProd: boolean): string {
   // Development mode retains 'unsafe-inline'/'unsafe-eval' and ws:/http: for Next.js Turbopack HMR.
   return [
     "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}' 'unsafe-inline' 'unsafe-eval'`,
+    `script-src 'self' 'nonce-${nonce}' 'unsafe-inline' 'unsafe-eval' https://app.sandbox.midtrans.com https://app.midtrans.com`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https: http:",
     "font-src 'self' data:",
     "connect-src 'self' https: http: ws: wss:",
-    "object-src 'none'",
+    "frame-src 'self' https://app.midtrans.com https://app.sandbox.midtrans.com https://api.midtrans.com https://api.sandbox.midtrans.com",
+      "object-src 'none'",
     "frame-ancestors 'none'",
     "base-uri 'self'",
     "form-action 'self'",

@@ -2,6 +2,11 @@
 //
 //	sentrixctl bootstrap-owner -merchant-name NAME -email EMAIL
 //	    password from SENTRIX_BOOTSTRAP_PASSWORD
+//	sentrixctl bootstrap-backoffice-admin -email EMAIL [-name NAME]
+//	    creates (or resets) a PROViO Backoffice Super Admin; password from
+//	    SENTRIX_BACKOFFICE_PASSWORD
+//	sentrixctl migrate-backoffice
+//	    applies the backoffice and subscribe schemas (also done at API startup)
 //	sentrixctl set-user -email EMAIL [-merchant ID] [-role OWNER]
 //	    creates the user or changes its password and gives it access to the
 //	    merchant; password from SENTRIX_USER_PASSWORD or typed at the prompt
@@ -60,6 +65,10 @@ func main() {
 	switch os.Args[1] {
 	case "bootstrap-owner":
 		err = bootstrapOwner(ctx, os.Args[2:])
+	case "bootstrap-backoffice-admin":
+		err = bootstrapBackofficeAdmin(ctx, os.Args[2:])
+	case "migrate-backoffice":
+		err = migrateBackoffice(ctx)
 	case "set-user":
 		err = setUser(ctx, os.Args[2:])
 	case "add-member":

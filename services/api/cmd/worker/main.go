@@ -38,6 +38,7 @@ import (
 	"sentrix/api/internal/infrastructure/providers/tokopedia"
 	"sentrix/api/internal/infrastructure/redislimiter"
 	"sentrix/api/internal/infrastructure/runtimeguard"
+	"sentrix/api/internal/backoffice"
 	"sentrix/api/internal/commerce"
 	"sentrix/api/internal/demand"
 	"sentrix/api/internal/finance"
@@ -212,6 +213,8 @@ func main() {
 
 	// 5. PROViO Insight incremental warehouse & Shopee Ads sync
 	go runInsightLoops(ctx, pool, insightMod, channelSvc != nil, logger)
+	// Plan-based data retention (dry run unless SENTRIX_RETENTION_DELETE=true).
+	backoffice.New(pool).StartRetentionScheduler(ctx, logger)
 
 	// 6. Business Performance Summary e-mails (Settings > Laporan Email), each minute
 	webURL := strings.TrimSpace(os.Getenv("SENTRIX_PUBLIC_WEB_URL"))

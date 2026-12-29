@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"sentrix/api/internal/application/approval"
+	"sentrix/api/internal/backoffice"
 	"sentrix/api/internal/application/hpp"
 	"sentrix/api/internal/application/orderreturns"
 	"sentrix/api/internal/application/stockadjustment"
@@ -59,6 +60,7 @@ type Deps struct {
 	Push               *pushnotify.Module    // Web Push of the profit; nil disables the routes
 	Reports            *reports.Module     // Settings > Laporan Email; nil disables the routes
 	RAG                *rag.Service        // AI RAG + Remote MCP routes; nil disables the routes
+	Backoffice         *backoffice.Module  // PROViO platform backoffice (/api/v1/backoffice); nil disables the routes
 	Overview           repositories.OverviewRepository
 	OrderStock         repositories.OrderStockMonitor // nil disables the order deduction check
 	Returns            *orderreturns.Service          // nil disables the returns routes
@@ -134,8 +136,26 @@ func NewRouter(d Deps) http.Handler {
 		mux.HandleFunc("GET /api/v1/auth/google/callback", g.callback)
 	}
 
+	if d.Backoffice != nil {
+		registerBackofficeRoutes(mux, &backofficeHandlers{
+			m: d.Backoffice, secureCookie: d.CookieSecure, acctLimiter: loginAcctLimiter, logger: logger,
+		}, loginIPLimiter)
+	}
+
 	requireAuth := Authenticate(d.Identity)
 	mux.Handle("GET /api/v1/me", requireAuth(http.HandlerFunc(auth.me)))
+	if d.Backoffice != nil {
+		mux.Handle("POST /api/v1/support/tickets", requireAuth(submitSupportTicket(d.Backoffice)))
+		mux.Handle("POST /api/v1/support/feedback", requireAuth(submitFeedback(d.Backoffice)))
+		sup := &merchantSupportHandlers{m: d.Backoffice, identity: d.Identity}
+		mux.Handle("GET /api/v1/support/tickets", requireAuth(http.HandlerFunc(sup.listTickets)))
+		mux.Handle("GET /api/v1/support/tickets/{id}", requireAuth(http.HandlerFunc(sup.getTicket)))
+		mux.Handle("POST /api/v1/support/tickets/{id}/reply", requireAuth(http.HandlerFunc(sup.reply)))
+		mux.Handle("GET /api/v1/subscription", requireAuth(http.HandlerFunc(sup.subscription)))
+		mux.Handle("GET /api/v1/billing/config", requireAuth(http.HandlerFunc(sup.billingConfig)))
+		mux.Handle("GET /api/v1/billing/plans", requireAuth(http.HandlerFunc(sup.billingPlans)))
+		mux.HandleFunc("POST /api/v1/payments/midtrans/notification", midtransNotification(d.Backoffice))
+	}
 	mux.Handle("GET /api/v1/seller/members", requireAuth(http.HandlerFunc(auth.sellerMembers)))
 	mux.Handle("GET /api/v1/seller/access-reviews", requireAuth(http.HandlerFunc(auth.listAccessReviews)))
 	mux.HandleFunc("POST /api/v1/auth/switch-seller", auth.switchMerchant)
@@ -158,7 +178,17 @@ func NewRouter(d Deps) http.Handler {
 		return requireAuth(audit(RequireAnyModule(modules...)(RequireStoreAccess(RequirePermission(perm)(h)))))
 	}
 
-	mux.Handle("POST /api/v1/seller/members", protected(dom.PermMerchantManage, auth.addSellerMember))
+	if d.Backoffice != nil {
+		bill := &merchantSupportHandlers{m: d.Backoffice, identity: d.Identity}
+		mux.Handle("GET /api/v1/billing/transactions", protected(dom.PermMerchantManage, bill.billingTransactions))
+		mux.Handle("POST /api/v1/billing/checkout", protected(dom.PermMerchantManage, bill.checkout))
+		mux.Handle("POST /api/v1/billing/free-plan", protected(dom.PermMerchantManage, bill.activateFreePlan))
+		mux.Handle("GET /api/v1/billing/tokens", requireAuth(http.HandlerFunc(bill.tokenOverview)))
+		mux.Handle("GET /api/v1/billing/tokens/ledger", requireAuth(http.HandlerFunc(bill.tokenLedger)))
+		mux.Handle("POST /api/v1/billing/tokens/checkout", protected(dom.PermMerchantManage, bill.topupCheckout))
+		mux.Handle("POST /api/v1/billing/transactions/{invoice}/refresh", protected(dom.PermMerchantManage, bill.refreshPayment))
+	}
+	mux.Handle("POST /api/v1/seller/members", protected(dom.PermMerchantManage, withPlanCapacity(d.Backoffice, "users", auth.addSellerMember)))
 	mux.Handle("POST /api/v1/seller/members/{memberId}/resend-invite", protected(dom.PermMerchantManage, auth.resendSellerMemberInvite))
 	mux.Handle("PUT /api/v1/seller/members/{memberId}", protected(dom.PermMerchantManage, auth.updateSellerMember))
 	mux.Handle("DELETE /api/v1/seller/members/{memberId}", protected(dom.PermMerchantManage, auth.revokeSellerMember))
@@ -450,7 +480,7 @@ func NewRouter(d Deps) http.Handler {
 		ci := &shopeeHandlers{svc: d.ChannelIntegration, identity: d.Identity, secureCookie: d.CookieSecure, logger: logger}
 		salesMods := []string{dom.ModuleCommerce, dom.ModuleSentrix}
 		mux.Handle("GET /api/v1/seller-stores", requireAuth(http.HandlerFunc(ci.listSellerStores)))
-		mux.Handle("POST /api/v1/seller-stores", protectedAnyModule(salesMods, dom.PermIntegrationsWrite, ci.createSellerStore))
+		mux.Handle("POST /api/v1/seller-stores", protectedAnyModule(salesMods, dom.PermIntegrationsWrite, withPlanCapacity(d.Backoffice, "stores", ci.createSellerStore)))
 		mux.Handle("GET /api/v1/integrations/channel-accounts", protectedAnyModule(salesMods, dom.PermIntegrationsRead, ci.listChannelAccounts))
 		mux.Handle("PUT /api/v1/integrations/channel-accounts/{accountId}", protectedAnyModule(salesMods, dom.PermIntegrationsWrite, ci.renameChannelAccount))
 		mux.Handle("POST /api/v1/integrations/channel-accounts/{accountId}/disconnect", protectedAnyModule(salesMods, dom.PermIntegrationsWrite, ci.disconnectShopeeAccount))
@@ -488,29 +518,31 @@ func NewRouter(d Deps) http.Handler {
 	}
 	if d.SyncHub != nil {
 		sh := &syncHubHandlers{svc: d.SyncHub, logger: logger}
-		mux.Handle("GET /api/v1/sync-hub/dashboard", protectedAnyModule([]string{dom.ModuleSentrix, dom.ModuleInsight}, dom.PermSyncRead, sh.dashboard))
-		mux.Handle("GET /api/v1/sync-hub/products", protectedModule(dom.ModuleSentrix, dom.PermCatalogRead, sh.listProducts))
-		mux.Handle("POST /api/v1/sync-hub/products/preview", protectedModule(dom.ModuleSentrix, dom.PermSyncRead, sh.previewProductSync))
-		mux.Handle("POST /api/v1/sync-hub/products/sync", protectedModule(dom.ModuleSentrix, dom.PermSyncRun, sh.startProductSync))
-		mux.Handle("GET /api/v1/sync-hub/inventory", protectedModule(dom.ModuleSentrix, dom.PermInventoryRead, sh.listInventory))
-		mux.Handle("POST /api/v1/sync-hub/inventory/sync", protectedModule(dom.ModuleSentrix, dom.PermSyncRun, sh.startInventorySync))
-		mux.Handle("GET /api/v1/sync-hub/sku-mappings", protectedModule(dom.ModuleSentrix, dom.PermMappingsRead, sh.listSKUMappings))
-		mux.Handle("GET /api/v1/sync-hub/sku-mappings/unmapped", protectedModule(dom.ModuleSentrix, dom.PermMappingsRead, sh.listUnmappedSKUs))
-		mux.Handle("GET /api/v1/sync-hub/sku-mappings/duplicates", protectedModule(dom.ModuleSentrix, dom.PermMappingsRead, sh.listDuplicateSKUs))
-		mux.Handle("POST /api/v1/sync-hub/sku-mappings/auto-match", protectedModule(dom.ModuleSentrix, dom.PermMappingsWrite, sh.autoMatchSKUs))
-		mux.Handle("POST /api/v1/sync-hub/sku-mappings", protectedModule(dom.ModuleSentrix, dom.PermMappingsWrite, sh.upsertSKUMapping))
-		mux.Handle("POST /api/v1/sync-hub/sku-mappings/bulk", protectedModule(dom.ModuleSentrix, dom.PermMappingsWrite, sh.bulkUpsertSKUMappings))
-		mux.Handle("DELETE /api/v1/sync-hub/sku-mappings/{mappingId}", protectedModule(dom.ModuleSentrix, dom.PermMappingsWrite, sh.deleteSKUMapping))
-		mux.Handle("GET /api/v1/sync-hub/conflicts", protectedModule(dom.ModuleSentrix, dom.PermSyncRead, sh.listConflicts))
-		mux.Handle("POST /api/v1/sync-hub/conflicts/{conflictId}/resolve", protectedModule(dom.ModuleSentrix, dom.PermSyncRun, sh.resolveConflict))
-		mux.Handle("GET /api/v1/sync-hub/quarantine", protectedModule(dom.ModuleSentrix, dom.PermSyncRead, sh.listQuarantine))
-		mux.Handle("POST /api/v1/sync-hub/quarantine/{quarantineId}/release", protectedModule(dom.ModuleSentrix, dom.PermSyncRun, sh.releaseQuarantine))
-		mux.Handle("GET /api/v1/sync-hub/jobs", protectedModule(dom.ModuleSentrix, dom.PermSyncRead, sh.listJobs))
-		mux.Handle("GET /api/v1/sync-hub/jobs/{jobId}", protectedModule(dom.ModuleSentrix, dom.PermSyncRead, sh.getJobDetail))
-		mux.Handle("POST /api/v1/sync-hub/jobs/{jobId}/control", protectedModule(dom.ModuleSentrix, dom.PermSyncRun, sh.controlJob))
-		mux.Handle("POST /api/v1/sync-hub/jobs/{jobId}/retry", protectedModule(dom.ModuleSentrix, dom.PermSyncRun, sh.retryFailedItems))
-		mux.Handle("GET /api/v1/sync-hub/settings", protectedModule(dom.ModuleSentrix, dom.PermSyncRead, sh.getSettings))
-		mux.Handle("PUT /api/v1/sync-hub/settings", protectedModule(dom.ModuleSentrix, dom.PermSyncRun, sh.saveSettings))
+		// Product & Inventory Sync lives in PROViO Commerce; Sentrix keeps API access for its own pages.
+		syncHubMods := []string{dom.ModuleCommerce, dom.ModuleSentrix}
+		mux.Handle("GET /api/v1/sync-hub/dashboard", protectedAnyModule(append(syncHubMods, dom.ModuleInsight), dom.PermSyncRead, sh.dashboard))
+		mux.Handle("GET /api/v1/sync-hub/products", protectedAnyModule(syncHubMods, dom.PermCatalogRead, sh.listProducts))
+		mux.Handle("POST /api/v1/sync-hub/products/preview", protectedAnyModule(syncHubMods, dom.PermSyncRead, sh.previewProductSync))
+		mux.Handle("POST /api/v1/sync-hub/products/sync", protectedAnyModule(syncHubMods, dom.PermSyncRun, sh.startProductSync))
+		mux.Handle("GET /api/v1/sync-hub/inventory", protectedAnyModule(syncHubMods, dom.PermInventoryRead, sh.listInventory))
+		mux.Handle("POST /api/v1/sync-hub/inventory/sync", protectedAnyModule(syncHubMods, dom.PermSyncRun, sh.startInventorySync))
+		mux.Handle("GET /api/v1/sync-hub/sku-mappings", protectedAnyModule(syncHubMods, dom.PermMappingsRead, sh.listSKUMappings))
+		mux.Handle("GET /api/v1/sync-hub/sku-mappings/unmapped", protectedAnyModule(syncHubMods, dom.PermMappingsRead, sh.listUnmappedSKUs))
+		mux.Handle("GET /api/v1/sync-hub/sku-mappings/duplicates", protectedAnyModule(syncHubMods, dom.PermMappingsRead, sh.listDuplicateSKUs))
+		mux.Handle("POST /api/v1/sync-hub/sku-mappings/auto-match", protectedAnyModule(syncHubMods, dom.PermMappingsWrite, sh.autoMatchSKUs))
+		mux.Handle("POST /api/v1/sync-hub/sku-mappings", protectedAnyModule(syncHubMods, dom.PermMappingsWrite, sh.upsertSKUMapping))
+		mux.Handle("POST /api/v1/sync-hub/sku-mappings/bulk", protectedAnyModule(syncHubMods, dom.PermMappingsWrite, sh.bulkUpsertSKUMappings))
+		mux.Handle("DELETE /api/v1/sync-hub/sku-mappings/{mappingId}", protectedAnyModule(syncHubMods, dom.PermMappingsWrite, sh.deleteSKUMapping))
+		mux.Handle("GET /api/v1/sync-hub/conflicts", protectedAnyModule(syncHubMods, dom.PermSyncRead, sh.listConflicts))
+		mux.Handle("POST /api/v1/sync-hub/conflicts/{conflictId}/resolve", protectedAnyModule(syncHubMods, dom.PermSyncRun, sh.resolveConflict))
+		mux.Handle("GET /api/v1/sync-hub/quarantine", protectedAnyModule(syncHubMods, dom.PermSyncRead, sh.listQuarantine))
+		mux.Handle("POST /api/v1/sync-hub/quarantine/{quarantineId}/release", protectedAnyModule(syncHubMods, dom.PermSyncRun, sh.releaseQuarantine))
+		mux.Handle("GET /api/v1/sync-hub/jobs", protectedAnyModule(syncHubMods, dom.PermSyncRead, sh.listJobs))
+		mux.Handle("GET /api/v1/sync-hub/jobs/{jobId}", protectedAnyModule(syncHubMods, dom.PermSyncRead, sh.getJobDetail))
+		mux.Handle("POST /api/v1/sync-hub/jobs/{jobId}/control", protectedAnyModule(syncHubMods, dom.PermSyncRun, sh.controlJob))
+		mux.Handle("POST /api/v1/sync-hub/jobs/{jobId}/retry", protectedAnyModule(syncHubMods, dom.PermSyncRun, sh.retryFailedItems))
+		mux.Handle("GET /api/v1/sync-hub/settings", protectedAnyModule(syncHubMods, dom.PermSyncRead, sh.getSettings))
+		mux.Handle("PUT /api/v1/sync-hub/settings", protectedAnyModule(syncHubMods, dom.PermSyncRun, sh.saveSettings))
 	}
 	if d.RAG != nil {
 		ah := &aiHandlers{rag: d.RAG, mux: mux}

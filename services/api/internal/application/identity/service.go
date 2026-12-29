@@ -40,6 +40,19 @@ type Service struct {
 	now                func() time.Time
 	ttl                time.Duration
 	dummyHash          string
+	plans              PlanEntitlements
+}
+
+// PlanEntitlements reports the PROViO modules a Seller's subscription plan
+// grants. hasPlan=false means the Seller is not restricted by a plan.
+type PlanEntitlements interface {
+	PlanModules(ctx context.Context, merchantID string) (modules []string, hasPlan bool, err error)
+}
+
+// WithPlanEntitlements enables subscription-plan module restrictions.
+func (s *Service) WithPlanEntitlements(p PlanEntitlements) *Service {
+	s.plans = p
+	return s
 }
 
 func NewService(
@@ -224,6 +237,13 @@ func (s *Service) Authenticate(ctx context.Context, raw string) (dom.Principal, 
 		WithAllowedModules(m.AllowedModules)
 	if strings.EqualFold(m.StoreAccessScope, string(dom.StoreScopeSelected)) {
 		p = p.WithSelectedStores(m.AllowedStores)
+	}
+	if s.plans != nil {
+		// Fail open on a lookup error: billing limits must not lock every
+		// Seller out when the database hiccups.
+		if mods, hasPlan, err := s.plans.PlanModules(ctx, sess.MerchantID); err == nil && hasPlan {
+			p = p.WithPlanModules(mods)
+		}
 	}
 	return p, nil
 }

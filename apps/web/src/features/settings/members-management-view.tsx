@@ -110,7 +110,7 @@ export const PROVIO_MODULES: {
   {
     code: "SENTRIX",
     name: "PROViO Inventory",
-    subtitle: "Central Inventory, Product & Inventory SyncHub, Warehouse, Stock Opname & Demand Engine",
+    subtitle: "Central Inventory, Warehouse, Stock Opname & Demand Engine",
     badgeBg: "bg-[#EFF6FF] border-[#BFDBFE]",
     badgeText: "text-[#1D4ED8]",
     icon: Boxes,
@@ -118,7 +118,7 @@ export const PROVIO_MODULES: {
   {
     code: "COMMERCE",
     name: "PROViO Commerce",
-    subtitle: "Omnichannel, Marketplace Orders, Pesanan Manual / Offline, Mode Kasir Cepat (Mini POS) & Returns",
+    subtitle: "Omnichannel, Marketplace Orders, Product & Inventory Sync, Pesanan Manual / Offline, Mode Kasir Cepat (Mini POS) & Returns",
     badgeBg: "bg-[#FFF7ED] border-[#FED7AA]",
     badgeText: "text-[#C2410C]",
     icon: Store,

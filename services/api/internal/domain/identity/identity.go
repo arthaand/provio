@@ -147,6 +147,10 @@ type Principal struct {
 	allowedStores     map[string]struct{}
 	allowedStoreCodes []string
 	allowedModules    map[string]struct{}
+	// planModules is the set of modules the Seller's subscription plan grants.
+	// nil means the Seller has no plan and is not restricted by one. It applies
+	// to every role, owners included.
+	planModules map[string]struct{}
 }
 
 func NewPrincipal(userID, merchantID string, perms []Permission) Principal {
@@ -336,8 +340,30 @@ func (p Principal) WithAllowedModules(modules []string) Principal {
 	return p
 }
 
+// WithPlanModules limits the Principal to the modules of the Seller's
+// subscription plan, on top of any per-member restriction.
+func (p Principal) WithPlanModules(modules []string) Principal {
+	set := make(map[string]struct{}, len(modules))
+	for _, m := range modules {
+		set[strings.ToUpper(strings.TrimSpace(m))] = struct{}{}
+	}
+	p.planModules = set
+	return p
+}
+
+func (p Principal) planAllows(module string) bool {
+	if p.planModules == nil {
+		return true
+	}
+	_, ok := p.planModules[strings.ToUpper(strings.TrimSpace(module))]
+	return ok
+}
+
 // CanAccessModule reports whether the Principal may access the given PROViO module.
 func (p Principal) CanAccessModule(module string) bool {
+	if !p.planAllows(module) {
+		return false
+	}
 	if p.IsOwner() {
 		return true
 	}
@@ -350,9 +376,6 @@ func (p Principal) CanAccessModule(module string) bool {
 
 // CanAccessAnyModule reports whether the Principal may access at least one of modules.
 func (p Principal) CanAccessAnyModule(modules ...string) bool {
-	if p.IsOwner() || len(p.allowedModules) == 0 {
-		return true
-	}
 	for _, m := range modules {
 		if p.CanAccessModule(m) {
 			return true
@@ -363,12 +386,9 @@ func (p Principal) CanAccessAnyModule(modules ...string) bool {
 
 // AllowedModules returns the Principal's permitted PROViO modules in canonical order.
 func (p Principal) AllowedModules() []string {
-	if p.IsOwner() || len(p.allowedModules) == 0 {
-		return AllModules()
-	}
-	out := make([]string, 0, 5)
+	out := make([]string, 0, 6)
 	for _, m := range AllModules() {
-		if _, ok := p.allowedModules[m]; ok {
+		if p.CanAccessModule(m) {
 			out = append(out, m)
 		}
 	}
