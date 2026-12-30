@@ -67,9 +67,6 @@ func TestProfitTickOnPostgres(t *testing.T) {
 	}}
 
 	m := New(pool, finance.New(pool), slog.New(slog.NewTextHandler(io.Discard, nil))).WithSender(sender)
-	if err := m.EnsureSchema(ctx); err != nil {
-		t.Fatal(err)
-	}
 	for who, user := range map[string]string{"owner": owner, "staff": staff} {
 		in := SubscribeInput{Endpoint: "https://push.example/push/" + who, Choice: "mie-ayam"}
 		in.Keys.P256dh, in.Keys.Auth = "p256dh-"+who, "auth-"+who

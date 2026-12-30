@@ -27,9 +27,6 @@ func TestInsightQueriesRunOnPostgres(t *testing.T) {
 	if err := EnsureSchema(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
-	if err := EnsureAdsCostSchema(ctx, New(pool)); err != nil {
-		t.Fatal(err)
-	}
 
 	const merchantID = "7f3e2a10-0000-4000-8000-00000000a11c"
 	other := "7f3e2a10-0000-4000-8000-00000000b22d"

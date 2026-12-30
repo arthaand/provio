@@ -88,16 +88,6 @@ func sqlStatusList(statuses []string) string {
 // errNoBalance marks a line whose variant has no stock balance in any warehouse.
 var errNoBalance = errors.New("variant has no stock balance")
 
-// EnsureOrderStockSchema creates the baseline table (migration 0028; idempotent).
-func EnsureOrderStockSchema(ctx context.Context, pool *pgxpool.Pool) error {
-	_, err := pool.Exec(ctx, `
-		CREATE TABLE IF NOT EXISTS commerce.order_stock_deduction_state (
-		    merchant_id   uuid        PRIMARY KEY REFERENCES identity.merchants (id) ON DELETE CASCADE,
-		    enabled_since timestamptz NOT NULL DEFAULT now()
-		)`)
-	return err
-}
-
 // Baseline returns the merchant's lifecycle start, creating it on first use.
 func (s *OrderStockStore) Baseline(ctx context.Context, merchantID string) (time.Time, error) {
 	var since time.Time

@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"PROVIO/api/internal/domain/ledger"
 	"PROVIO/api/internal/ports/repositories"
@@ -20,11 +19,6 @@ import (
 func TestCrossChannelOversellIsHeldAndVisible(t *testing.T) {
 	pool := testPool(t)
 	ctx := context.Background()
-	for _, ensure := range []func(context.Context, *pgxpool.Pool) error{EnsureOrderStockSchema, EnsureStockLifecycleSchema} {
-		if err := ensure(ctx, pool); err != nil {
-			t.Fatal(err)
-		}
-	}
 	merchant, warehouse, product, variant := newID(t), newID(t), newID(t), newID(t)
 	exec := func(sql string, args ...any) {
 		t.Helper()

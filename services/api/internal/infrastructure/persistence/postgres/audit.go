@@ -19,62 +19,6 @@ func NewAuditStore(pool *pgxpool.Pool) *AuditStore {
 	return &AuditStore{pool: pool}
 }
 
-// EnsureAuditLogImmutability installs idempotent PostgreSQL triggers that block
-// UPDATE, DELETE, and TRUNCATE on audit_logs (ISO 27001 A.8.15 / SEC-03).
-func EnsureAuditLogImmutability(ctx context.Context, pool *pgxpool.Pool) error {
-	stmts := []string{
-		`CREATE OR REPLACE FUNCTION identity.prevent_audit_logs_mutation()
-		 RETURNS trigger
-		 LANGUAGE plpgsql
-		 AS $$
-		 BEGIN
-		     -- Allow PostgreSQL FK ON DELETE SET NULL on merchant_id/actor_user_id
-		     -- while keeping every audit log row and field strictly immutable.
-		     IF TG_OP = 'UPDATE'
-		        AND pg_trigger_depth() > 1
-		        AND (to_jsonb(NEW) - 'merchant_id' - 'actor_user_id') IS NOT DISTINCT FROM (to_jsonb(OLD) - 'merchant_id' - 'actor_user_id')
-		        AND (NEW.merchant_id IS NOT DISTINCT FROM OLD.merchant_id OR NEW.merchant_id IS NULL)
-		        AND (NEW.actor_user_id IS NOT DISTINCT FROM OLD.actor_user_id OR NEW.actor_user_id IS NULL)
-		     THEN
-		         RETURN NEW;
-		     END IF;
-		     RAISE EXCEPTION 'audit_logs bersifat append-only (ISO 27001 A.8.15 / SEC-03): operasi % dilarang', TG_OP
-		         USING ERRCODE = '55000';
-		 END;
-		 $$`,
-		`DO $$
-		 BEGIN
-		     IF NOT EXISTS (
-		         SELECT 1 FROM pg_trigger
-		         WHERE tgrelid = to_regclass('identity.audit_logs')
-		           AND tgname = 'audit_logs_no_update_delete_trg'
-		     ) THEN
-		         CREATE TRIGGER audit_logs_no_update_delete_trg
-		             BEFORE UPDATE OR DELETE ON identity.audit_logs
-		             FOR EACH ROW
-		             EXECUTE FUNCTION identity.prevent_audit_logs_mutation();
-		     END IF;
-		     IF NOT EXISTS (
-		         SELECT 1 FROM pg_trigger
-		         WHERE tgrelid = to_regclass('identity.audit_logs')
-		           AND tgname = 'audit_logs_no_truncate_trg'
-		     ) THEN
-		         CREATE TRIGGER audit_logs_no_truncate_trg
-		             BEFORE TRUNCATE ON identity.audit_logs
-		             FOR EACH STATEMENT
-		             EXECUTE FUNCTION identity.prevent_audit_logs_mutation();
-		     END IF;
-		 END $$`,
-		`CREATE INDEX IF NOT EXISTS audit_logs_action_time_idx ON identity.audit_logs (action, created_at DESC)`,
-	}
-	for _, stmt := range stmts {
-		if _, err := pool.Exec(ctx, stmt); err != nil {
-			return fmt.Errorf("ensure audit_logs immutability: %w", err)
-		}
-	}
-	return nil
-}
-
 func (s *AuditStore) Record(ctx context.Context, e repositories.AuditEntry) error {
 	id, err := newUUID()
 	if err != nil {

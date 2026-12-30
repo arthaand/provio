@@ -14,10 +14,12 @@ package main
 // The PROViO connection string is read from PROVIO_DATABASE_URL.
 
 import (
+	"PROVIO/api/internal/infrastructure/persistence/migrate"
 	"context"
 	"errors"
 	"flag"
 	"fmt"
+	"log/slog"
 	"os"
 	"strings"
 	"time"
@@ -26,7 +28,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"PROVIO/api/internal/insight"
 )
 
 var provioOrderColumns = []string{
@@ -80,7 +81,7 @@ func importProvioInsight(args []string) error {
 		return fmt.Errorf("connect PROVIO: %w", err)
 	}
 	defer dst.Close()
-	if err := insight.EnsureSchema(ctx, dst); err != nil {
+	if err := migrate.ApplyOnStartup(ctx, PROVIODSN, slog.Default()); err != nil {
 		return err
 	}
 	var merchantName string

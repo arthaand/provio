@@ -6,54 +6,12 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"PROVIO/api/internal/application/purchasing"
 	"PROVIO/api/internal/domain/costing"
 	"PROVIO/api/internal/ports/repositories"
 )
 
-// Additional costs of a purchase order (import / local shipping, customs …),
-// added after the order is created. Costs marked for HPP are allocated to the
-// lines by value: units already received get an HPP adjustment at once,
-// units still to come get them in their landed cost at goods receipt.
-const purchaseCostsSchema = `
-CREATE TABLE IF NOT EXISTS procure.purchase_order_costs (
-    id             uuid          PRIMARY KEY,
-    merchant_id    uuid          NOT NULL REFERENCES identity.merchants (id) ON DELETE CASCADE,
-    po_id          uuid          NOT NULL REFERENCES procure.purchase_orders (id) ON DELETE CASCADE,
-    cost_type      varchar(30)   NOT NULL
-                   CHECK (cost_type IN ('IMPORT_SHIPPING', 'LOCAL_SHIPPING', 'CUSTOMS', 'INSURANCE', 'HANDLING', 'OTHER')),
-    description    varchar(500)  NULL,
-    vendor         varchar(200)  NULL,
-    reference      varchar(100)  NULL,
-    cost_date      date          NOT NULL,
-    amount         numeric(16,2) NOT NULL CHECK (amount > 0),
-    include_in_hpp boolean       NOT NULL DEFAULT true,
-    -- true once the cost is in an HPP (adjusted on received units or used by a
-    -- goods receipt); it can no longer be deleted then.
-    applied        boolean       NOT NULL DEFAULT false,
-    created_by     uuid          NULL REFERENCES identity.users (id) ON DELETE SET NULL,
-    created_at     timestamptz   NOT NULL DEFAULT now()
-);
-CREATE INDEX IF NOT EXISTS purchase_order_costs_po_idx ON procure.purchase_order_costs (merchant_id, po_id);
-
--- HPP history source LANDED_COST: an additional PO cost on received units.
-DO $$
-BEGIN
-    IF EXISTS (SELECT 1 FROM pg_constraint
-               WHERE conname = 'variant_cost_history_source_check'
-                 AND pg_get_constraintdef(oid) NOT LIKE '%LANDED_COST%') THEN
-        ALTER TABLE procure.variant_cost_history DROP CONSTRAINT variant_cost_history_source_check;
-        ALTER TABLE procure.variant_cost_history ADD CONSTRAINT variant_cost_history_source_check
-            CHECK (source IN ('MANUAL', 'IMPORT', 'GRN_AVERAGE', 'GRN_LAST', 'LAST_PURCHASE', 'LANDED_COST'));
-    END IF;
-END $$;`
-
-func EnsurePurchaseCostsSchema(ctx context.Context, pool *pgxpool.Pool) error {
-	_, err := pool.Exec(ctx, purchaseCostsSchema)
-	return err
-}
 
 // poCosts returns the additional costs of the given purchase orders.
 func (s *PurchasingStore) poCosts(ctx context.Context, merchantID string, poIDs []string) (map[string][]purchasing.AdditionalCost, error) {

@@ -60,23 +60,7 @@ func (s *StockStore) CreateWarehouse(ctx context.Context, merchantID, code, name
 	return w, nil
 }
 
-func (s *StockStore) ensureWarehouseDetailCols(ctx context.Context) error {
-	if s == nil || s.pool == nil {
-		return nil
-	}
-	_, err := s.pool.Exec(ctx, `
-		ALTER TABLE warehouses
-			ADD COLUMN IF NOT EXISTS warehouse_type varchar(30)  NOT NULL DEFAULT 'FULFILLMENT',
-			ADD COLUMN IF NOT EXISTS city           varchar(120) NOT NULL DEFAULT '',
-			ADD COLUMN IF NOT EXISTS address        varchar(500) NOT NULL DEFAULT '',
-			ADD COLUMN IF NOT EXISTS manager_name   varchar(120) NOT NULL DEFAULT '',
-			ADD COLUMN IF NOT EXISTS staff_count    integer      NOT NULL DEFAULT 0 CHECK (staff_count >= 0),
-			ADD COLUMN IF NOT EXISTS capacity_units integer      NOT NULL DEFAULT 0 CHECK (capacity_units >= 0)`)
-	return err
-}
-
 func (s *StockStore) ListWarehouses(ctx context.Context, merchantID string) ([]repositories.Warehouse, error) {
-	_ = s.ensureWarehouseDetailCols(ctx)
 	rows, err := s.pool.Query(ctx, `
 		SELECT w.id::text, w.code, w.name,
 		       COALESCE(w.warehouse_type, 'FULFILLMENT'),
@@ -115,9 +99,6 @@ func (s *StockStore) ListWarehouses(ctx context.Context, merchantID string) ([]r
 }
 
 func (s *StockStore) UpdateWarehouse(ctx context.Context, merchantID, warehouseID string, in repositories.WarehouseUpdateInput) (repositories.Warehouse, error) {
-	if err := s.ensureWarehouseDetailCols(ctx); err != nil {
-		return repositories.Warehouse{}, err
-	}
 	var w repositories.Warehouse
 	err := s.pool.QueryRow(ctx, `
 		UPDATE warehouses

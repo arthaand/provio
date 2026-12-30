@@ -81,6 +81,8 @@ func main() {
 		err = migrateCLI(os.Args[2:])
 	case "dlq-triage":
 		err = dlqTriageCLI(os.Args[2:])
+	case "outbox-replay":
+		err = outboxReplayCLI(os.Args[2:])
 	case "set-user":
 		err = setUser(ctx, os.Args[2:])
 	case "add-member":
@@ -137,7 +139,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: provioctl migrate|bootstrap-owner|set-user|add-member|connect-store|store-credential|migrate-enterprise [flags]")
+	fmt.Fprintln(os.Stderr, "usage: provioctl migrate|outbox-replay|dlq-triage|bootstrap-owner|set-user|add-member|connect-store|store-credential|migrate-enterprise [flags]")
 	os.Exit(2)
 }
 

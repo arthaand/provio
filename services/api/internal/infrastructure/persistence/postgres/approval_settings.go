@@ -12,33 +12,6 @@ import (
 	"PROVIO/api/internal/application/approval"
 )
 
-// Approval policies per merchant and module (Settings > Approval). Every
-// statement is idempotent; the DO block only runs its ALTER when needed.
-const approvalSettingsSchema = `
-CREATE TABLE IF NOT EXISTS identity.approval_settings (
-    merchant_id       uuid          NOT NULL REFERENCES identity.merchants (id) ON DELETE CASCADE,
-    module            varchar(40)   NOT NULL,
-    enabled           boolean       NOT NULL DEFAULT true,
-    separate_approver boolean       NOT NULL DEFAULT true,
-    threshold         numeric(16,2) NOT NULL DEFAULT 0 CHECK (threshold >= 0),
-    updated_by        uuid          NULL REFERENCES identity.users (id) ON DELETE SET NULL,
-    updated_at        timestamptz   NOT NULL DEFAULT now(),
-    PRIMARY KEY (merchant_id, module)
-);
-
--- Dual control on purchase orders is now a merchant setting enforced by the
--- application (approval_settings), so the fixed database check goes.
-DO $$
-BEGIN
-    IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'purchase_orders_dual_control_chk') THEN
-        ALTER TABLE procure.purchase_orders DROP CONSTRAINT purchase_orders_dual_control_chk;
-    END IF;
-END $$;`
-
-func EnsureApprovalSettingsSchema(ctx context.Context, pool *pgxpool.Pool) error {
-	_, err := pool.Exec(ctx, approvalSettingsSchema)
-	return err
-}
 
 type ApprovalSettingsStore struct{ pool *pgxpool.Pool }
 

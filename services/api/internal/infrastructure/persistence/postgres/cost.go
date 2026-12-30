@@ -15,15 +15,6 @@ import (
 	"PROVIO/api/internal/ports/repositories"
 )
 
-//go:embed cost_management_0032.sql
-var costManagementSchema string
-
-// EnsureCostManagementSchema applies migration 0032 (idempotent).
-func EnsureCostManagementSchema(ctx context.Context, pool *pgxpool.Pool) error {
-	_, err := pool.Exec(ctx, costManagementSchema)
-	return err
-}
-
 // CostStore determines and records HPP (product_variants.cost_price). Every
 // change goes through applyCost, which locks the variant and writes one
 // variant_cost_history row, whatever its source (manual edit, import, goods

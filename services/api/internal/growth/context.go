@@ -43,11 +43,6 @@ func (a *ShopeeAdsAdapter) SyncLiveCampaignSettings(ctx context.Context, merchan
 	if a.provider == nil {
 		return nil
 	}
-	_, _ = a.pool.Exec(ctx, `
-		ALTER TABLE insight.ads_campaigns ADD COLUMN IF NOT EXISTS daily_budget numeric(16,2) NOT NULL DEFAULT 0;
-		ALTER TABLE insight.ads_campaigns ADD COLUMN IF NOT EXISTS roas_target numeric(10,2) NOT NULL DEFAULT 0;
-		ALTER TABLE insight.ads_campaigns ADD COLUMN IF NOT EXISTS settings_synced boolean NOT NULL DEFAULT false;
-	`)
 	shops, err := a.provider.FetchShopeeCampaignSettings(ctx, merchantID)
 	if err != nil {
 		return err
@@ -87,11 +82,6 @@ func (a *ShopeeAdsAdapter) SyncLiveCampaignSettings(ctx context.Context, merchan
 // and exact product mappings (inventory.channel_products & channel_product_mappings).
 // Product matching NEVER uses product names — only exact external_product_id!
 func (a *ShopeeAdsAdapter) SyncRegistry(ctx context.Context, merchantID string) error {
-	_, _ = a.pool.Exec(ctx, `
-		ALTER TABLE insight.ads_campaigns ADD COLUMN IF NOT EXISTS daily_budget numeric(16,2) NOT NULL DEFAULT 0;
-		ALTER TABLE insight.ads_campaigns ADD COLUMN IF NOT EXISTS roas_target numeric(10,2) NOT NULL DEFAULT 0;
-		ALTER TABLE insight.ads_campaigns ADD COLUMN IF NOT EXISTS settings_synced boolean NOT NULL DEFAULT false;
-	`)
 	var syncedCnt, totalCnt int
 	_ = a.pool.QueryRow(ctx, `
 		SELECT COUNT(*) FILTER (WHERE settings_synced), COUNT(*)

@@ -243,6 +243,9 @@ func runMaintenance(ctx context.Context, d Deps) {
 				if _, err := postgres.ScrubExpiredOrderPII(mctx, d.Pool, postgres.ConfiguredPIIRetentionDays()); err != nil {
 					d.Logger.Warn("periodic orders PII retention scrub failed", "err", err)
 				}
+				if _, err := postgres.PurgeInbox(mctx, d.Pool, time.Now(), 5000); err != nil {
+					d.Logger.Warn("periodic inbox retention failed", "err", err)
+				}
 			}
 		})
 	})

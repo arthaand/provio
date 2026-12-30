@@ -28,11 +28,6 @@ func TestOrderStockLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	for _, ensure := range []func(context.Context, *pgxpool.Pool) error{EnsureOrderStockSchema, EnsureStockLifecycleSchema} {
-		if err := ensure(ctx, pool); err != nil {
-			t.Fatal(err)
-		}
-	}
 
 	const (
 		merchant  = "7f3e2a10-0000-4000-8000-00000000d5c1"

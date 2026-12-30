@@ -454,15 +454,10 @@ BEGIN
     END LOOP;
 END $$;
 
-CREATE OR REPLACE FUNCTION identity.prevent_audit_logs_mutation()
-RETURNS trigger
-LANGUAGE plpgsql
-AS $$
-BEGIN
-    RAISE EXCEPTION 'audit_logs bersifat append-only (ISO 27001 A.8.15 / SEC-03): operasi % dilarang', TG_OP
-        USING ERRCODE = '55000';
-END;
-$$;
+-- identity.prevent_audit_logs_mutation() is owned by migrations (0043, 0085):
+-- the 0085 version lets ON DELETE SET NULL clear merchant_id/actor_user_id.
+-- Redefining it here at startup used to replace that version with a stricter
+-- one, which made deleting a user or merchant fail.
 
 CREATE OR REPLACE FUNCTION inventory.inventory_ledger_append_only()
 RETURNS trigger

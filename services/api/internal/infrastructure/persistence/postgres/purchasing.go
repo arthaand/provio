@@ -78,15 +78,6 @@ func nextDocNumber(ctx context.Context, tx pgx.Tx, merchantID, table, column, pr
 // Suppliers
 // ---------------------------------------------------------------------------
 
-//go:embed supplier_profile_0033.sql
-var supplierProfileSchema string
-
-// EnsureSupplierProfileSchema applies migration 0033 (idempotent).
-func EnsureSupplierProfileSchema(ctx context.Context, pool *pgxpool.Pool) error {
-	_, err := pool.Exec(ctx, supplierProfileSchema)
-	return err
-}
-
 const supplierSelect = `
 	SELECT id::text, code, name, COALESCE(contact_person, ''), COALESCE(phone, ''), COALESCE(email, ''),
 	       COALESCE(address, ''), COALESCE(website, ''), COALESCE(product_name, ''), COALESCE(product_category, ''),
@@ -369,22 +360,6 @@ func (s *PurchasingStore) DeleteSupplier(ctx context.Context, merchantID, actorI
 // ---------------------------------------------------------------------------
 // Purchase orders
 // ---------------------------------------------------------------------------
-
-// EnsurePurchaseOrderStoreSchema applies migrations 0045 and 0056 (idempotent):
-// nullable seller_store_id and order_reference on purchase_orders.
-func EnsurePurchaseOrderStoreSchema(ctx context.Context, pool *pgxpool.Pool) error {
-	stmts := []string{
-		`ALTER TABLE procure.purchase_orders ADD COLUMN IF NOT EXISTS seller_store_id uuid REFERENCES commerce.seller_stores (id) ON DELETE SET NULL`,
-		`ALTER TABLE procure.purchase_orders ADD COLUMN IF NOT EXISTS order_reference varchar(200)`,
-		`CREATE INDEX IF NOT EXISTS purchase_orders_store_idx ON procure.purchase_orders (merchant_id, seller_store_id)`,
-	}
-	for _, stmt := range stmts {
-		if _, err := pool.Exec(ctx, stmt); err != nil {
-			return fmt.Errorf("ensure purchase order store schema: %w", err)
-		}
-	}
-	return nil
-}
 
 const poSelect = `
 	SELECT po.id::text, po.po_number,
@@ -987,23 +962,11 @@ func scanGRN(row pgx.Row) (purchasing.GoodsReceiving, error) {
 	return g, err
 }
 
-func (s *PurchasingStore) ensureGRNItemWarehouseCols(ctx context.Context) error {
-	if s == nil || s.pool == nil {
-		return nil
-	}
-	_, err := s.pool.Exec(ctx, `
-		ALTER TABLE goods_receiving_items
-			ADD COLUMN IF NOT EXISTS warehouse_id uuid,
-			ADD COLUMN IF NOT EXISTS location_id uuid`)
-	return err
-}
-
 func (s *PurchasingStore) grnLines(ctx context.Context, merchantID string, grnIDs []string) (map[string][]purchasing.GRNLine, error) {
 	out := make(map[string][]purchasing.GRNLine, len(grnIDs))
 	if len(grnIDs) == 0 {
 		return out, nil
 	}
-	_ = s.ensureGRNItemWarehouseCols(ctx)
 	rows, err := s.pool.Query(ctx, `
 		SELECT gi.grn_id::text, gi.id::text, gi.po_item_id::text, gi.variant_id::text, gi.sku, COALESCE(p.name, ''),
 		       COALESCE(NULLIF(v.variant_name, ''), v.attributes->>'variation', ''), COALESCE(gi.barcode, ''),
@@ -1110,9 +1073,6 @@ type grnPOItem struct {
 }
 
 func (s *PurchasingStore) PostGoodsReceiving(ctx context.Context, merchantID, actorID string, in purchasing.GRNInput) (purchasing.GoodsReceiving, bool, error) {
-	if err := s.ensureGRNItemWarehouseCols(ctx); err != nil {
-		return purchasing.GoodsReceiving{}, false, fmt.Errorf("ensure grn item warehouse cols: %w", err)
-	}
 	replayed := false
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		// Lock the order first: it serialises receipts of one PO, including a

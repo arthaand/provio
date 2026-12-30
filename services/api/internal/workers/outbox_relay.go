@@ -42,8 +42,10 @@ func StartOutboxRelay(ctx context.Context, pool *pgxpool.Pool, hub *synchub.Serv
 	store := postgres.NewSyncStore(pool).WithEventTypes(ledger.EventBalanceChanged)
 	forwarder := synchub.NewLedgerEventForwarder(hub)
 	relay := syncapp.NewRelay(store, messaging.Dispatcher{
-		Logger:   logger,
-		Handlers: []func(context.Context, syncdomain.Event) error{forwarder.Handle},
+		Logger: logger,
+		Handlers: []func(context.Context, syncdomain.Event) error{
+			syncapp.Once(syncapp.ConsumerLedgerForwarder, postgres.NewInboxStore(pool), forwarder.Handle),
+		},
 	}, logger)
 
 	tick := func() {

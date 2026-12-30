@@ -29,6 +29,7 @@ import (
 	"PROVIO/api/internal/demand"
 	"PROVIO/api/internal/finance"
 	"PROVIO/api/internal/growth"
+	"PROVIO/api/internal/health"
 	"PROVIO/api/internal/infrastructure/envfile"
 	"PROVIO/api/internal/infrastructure/mailer"
 	"PROVIO/api/internal/infrastructure/persistence/migrate"
@@ -86,30 +87,16 @@ func main() {
 	if !marketplaceguard.Enabled() {
 		logger.Warn("marketplace integration DISABLED: no stock/price pushes, product edits, order pulls or OAuth calls to Shopee, TikTok Shop, Tokopedia, Shopify or Loopa", "state", marketplaceguard.Describe())
 	}
-	if err := postgres.EnsureDomainSchemas(ctx, pool); err != nil {
-		logger.Error("domain schema separation (0047/0073/0074) failed", "err", err)
-	} else {
-		logger.Info("domain schemas ready", "schemas", []string{"identity", "inventory", "commerce", "procure", "insight"})
-	}
 	if parts, err := postgres.EnsureInventoryLedgerPartitions(ctx, pool); err != nil {
 		logger.Error("inventory_ledger monthly partitioning failed", "err", err)
 	} else {
 		logger.Info("inventory_ledger monthly partitions ready", "partitions", parts)
 	}
 	_ = postgres.EnsureOmnichannelProvidersSchema(ctx, pool)
-	if err := postgres.EnsureSettlementSchema(ctx, pool); err != nil {
-		logger.Error("settlement breakdown schema (0062) not applied", "err", err)
+	// The schema comes from the migrations; only data repairs run here.
+	if err := postgres.RepairData(ctx, pool); err != nil {
+		logger.Error("startup data repairs failed", "err", err)
 	}
-	_ = postgres.EnsureOrderStockSchema(ctx, pool)
-	_ = postgres.EnsureInventoryAuthoritySchema(ctx, pool)
-	_ = postgres.EnsureStockLifecycleSchema(ctx, pool)
-	_ = postgres.EnsureSyncJobStoreSchema(ctx, pool)
-	_ = insight.EnsureSchema(ctx, pool)
-	_ = growth.EnsureSchema(ctx, pool)
-	_ = demand.EnsureSchema(ctx, pool)
-	_ = reports.EnsureSchema(ctx, pool)
-	_ = postgres.EnsurePIIRetentionSchema(ctx, pool)
-	_ = postgres.EnsureAuditLogImmutability(ctx, pool)
 	_, _ = postgres.ScrubExpiredOrderPII(ctx, pool, postgres.ConfiguredPIIRetentionDays())
 
 	redisLim := redislimiter.NewFromEnv()
@@ -139,7 +126,6 @@ func main() {
 	if channelSvc != nil {
 		insightMod.SetAdsFetcher(channelSvc)
 	}
-	_ = insight.EnsureAdsCostSchema(ctx, insightMod)
 	demandMod := demand.New(pool).WithInventory(postgres.NewInventoryDirectory(pool))
 	go func() {
 		ticker := time.NewTicker(30 * time.Minute)
@@ -180,7 +166,8 @@ func main() {
 		Pool: pool, Channels: channelSvc, SyncHub: syncHubSvc, Stock: stockSvc, Insight: insightMod, Logger: logger,
 	})
 	// Plan-based data retention (dry run unless PROVIO_RETENTION_DELETE=true).
-	backoffice.New(pool).StartRetentionScheduler(ctx, logger)
+	backofficeMod := backoffice.New(pool)
+	backofficeMod.StartRetentionScheduler(ctx, logger)
 
 	// 6. Business Performance Summary e-mails (Settings > Laporan Email), each minute
 	webURL := strings.TrimSpace(os.Getenv("PROVIO_PUBLIC_WEB_URL"))
@@ -197,9 +184,7 @@ func main() {
 
 	// 7. Push notifications of today's operating profit, every 2 minutes
 	pushMod := pushnotify.New(pool, finance.New(pool), logger).WithSender(webpush.New(nil))
-	if err := pushMod.EnsureSchema(ctx); err != nil {
-		logger.Error("push notification schema failed", "err", err)
-	} else {
+	{
 		go func() {
 			t := time.NewTicker(2 * time.Minute)
 			defer t.Stop()
@@ -217,8 +202,20 @@ func main() {
 	}
 
 	// 7. Product Boost (Naikkan Produk) of the Shopee shops that switched it on, each minute
+	// Per-module health (served on /healthz/modules below).
+	moduleChecks := func() map[string]health.Checker {
+		checks := workers.CoreChecks(pool, marketplaceguard.Enabled)
+		checks["insight"], checks["pushnotify"], checks["backoffice"] = insight.Health(insightMod), pushnotify.Health(pushMod), backoffice.Health(backofficeMod)
+		return checks
+	}
 	if channelSvc != nil {
 		growthMod := growth.New(pool, channelSvc, nil).WithIntegrationSwitch(marketplaceguard.Enabled)
+		core := moduleChecks
+		moduleChecks = func() map[string]health.Checker {
+			checks := core()
+			checks["growth"] = growth.Health(growthMod)
+			return checks
+		}
 		go growthMod.RunBoostScheduler(ctx, logger, func(lctx context.Context, fn func()) { workers.WithAdvisoryLock(lctx, pool, 884211, fn) })
 	}
 
@@ -248,6 +245,15 @@ func main() {
 				return
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"status": "ok", "details": details})
+		})
+		// Health of each module; 503 when one is down.
+		mux.HandleFunc("GET /healthz/modules", func(w http.ResponseWriter, r *http.Request) {
+			rep := health.Run(r.Context(), 4*time.Second, moduleChecks())
+			w.Header().Set("Content-Type", "application/json")
+			if rep.Status == health.Down {
+				w.WriteHeader(http.StatusServiceUnavailable)
+			}
+			_ = json.NewEncoder(w).Encode(rep)
 		})
 		healthSrv = &http.Server{
 			Addr:              healthAddr,

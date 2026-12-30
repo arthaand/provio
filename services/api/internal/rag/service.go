@@ -62,32 +62,12 @@ func (s *Service) Pool() *pgxpool.Pool {
 	return s.pool
 }
 
-// EnsureGlobalSeeds idempotently populates PROViO's built-in accounting, demand, and sync playbooks.
+// EnsureGlobalSeeds idempotently populates (data only; the table comes from
+// migrations) PROViO's built-in accounting, demand, and sync playbooks.
 func (s *Service) EnsureGlobalSeeds(ctx context.Context) error {
 	var seedErr error
 	s.seedOnce.Do(func() {
-		_, _ = s.pool.Exec(ctx, `
-			CREATE TABLE IF NOT EXISTS inventory.ai_knowledge_chunks (
-				id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-				merchant_id uuid REFERENCES merchants (id) ON DELETE CASCADE,
-				source_type text NOT NULL,
-				source_id   text NOT NULL,
-				title       text NOT NULL,
-				content     text NOT NULL,
-				metadata    jsonb NOT NULL DEFAULT '{}'::jsonb,
-				embedding   text,
-				tsv         tsvector GENERATED ALWAYS AS (
-								to_tsvector('simple', coalesce(title, '') || ' ' || coalesce(content, ''))
-							) STORED,
-				updated_at  timestamptz NOT NULL DEFAULT now()
-			);
-			CREATE UNIQUE INDEX IF NOT EXISTS ai_knowledge_global_uq
-				ON inventory.ai_knowledge_chunks (source_type, source_id) WHERE merchant_id IS NULL;
-			CREATE UNIQUE INDEX IF NOT EXISTS ai_knowledge_merchant_uq
-				ON inventory.ai_knowledge_chunks (merchant_id, source_type, source_id) WHERE merchant_id IS NOT NULL;
-			CREATE INDEX IF NOT EXISTS ai_knowledge_tsv_idx
-				ON inventory.ai_knowledge_chunks USING gin (tsv);
-		`)
+		// The table is created by migration 0085.
 		seeds := []UpsertInput{
 			{
 				SourceType: "SOP_ACCOUNTING",

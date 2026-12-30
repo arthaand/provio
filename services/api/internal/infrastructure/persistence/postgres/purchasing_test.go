@@ -23,9 +23,6 @@ func newPurchaseEnv(t *testing.T) *purchaseEnv {
 	t.Helper()
 	base := newStockEnv(t)
 	e := &purchaseEnv{stockEnv: base, svc: purchasing.NewService(NewPurchasingStore(base.pool))}
-	if err := errors.Join(EnsurePurchaseCostsSchema(context.Background(), base.pool), EnsurePurchaseOrderStoreSchema(context.Background(), base.pool)); err != nil {
-		t.Fatalf("purchase schema: %v", err)
-	}
 	e.creator = seedUser(t, base.syncEnv)
 	e.approver = seedUser(t, base.syncEnv)
 	// Runs before the user cleanups (LIFO): purchase rows reference the users.

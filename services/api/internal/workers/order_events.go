@@ -176,11 +176,12 @@ func StartOrderEventRelay(ctx context.Context, pool *pgxpool.Pool, hub *synchub.
 		logger = slog.Default()
 	}
 	store := postgres.NewSyncStore(pool).WithEventTypes(order.EventOrderStatusChanged)
+	inbox := postgres.NewInboxStore(pool)
 	handlers := []func(context.Context, syncdomain.Event) error{
-		NewOrderStockReactor(postgres.NewOrderStockStore(pool), hub, logger).Handle,
+		syncapp.Once(syncapp.ConsumerOrderStock, inbox, NewOrderStockReactor(postgres.NewOrderStockStore(pool), hub, logger).Handle),
 	}
 	if insightMod != nil {
-		handlers = append(handlers, NewInsightRefreshReactor(insightMod, logger).Handle)
+		handlers = append(handlers, syncapp.Once(syncapp.ConsumerInsightRefresh, inbox, NewInsightRefreshReactor(insightMod, logger).Handle))
 	}
 	relay := syncapp.NewRelay(store, messaging.Dispatcher{Logger: logger, Handlers: handlers}, logger)
 	go every(ctx, 2*time.Second, 3*time.Second, func() {

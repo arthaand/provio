@@ -1,10 +1,12 @@
 package main
 
 import (
+	"PROVIO/api/internal/infrastructure/persistence/migrate"
 	"context"
 	"errors"
 	"flag"
 	"fmt"
+	"log/slog"
 	"os"
 	"strings"
 
@@ -33,7 +35,7 @@ func bootstrapBackofficeAdmin(ctx context.Context, args []string) error {
 		return err
 	}
 	defer pool.Close()
-	if err := backoffice.EnsureSchema(ctx, pool); err != nil {
+	if err := migrate.ApplyOnStartup(ctx, dsn, slog.Default()); err != nil {
 		return err
 	}
 	id, created, err := backoffice.New(pool).BootstrapSuperAdmin(ctx, *email, *name, password)
@@ -60,7 +62,7 @@ func migrateBackoffice(ctx context.Context) error {
 		return err
 	}
 	defer pool.Close()
-	if err := backoffice.EnsureSchema(ctx, pool); err != nil {
+	if err := migrate.ApplyOnStartup(ctx, dsn, slog.Default()); err != nil {
 		return err
 	}
 	rows, err := pool.Query(ctx, `

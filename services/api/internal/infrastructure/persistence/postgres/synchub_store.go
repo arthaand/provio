@@ -1231,9 +1231,3 @@ func (s *SyncHubStore) validateRouteAccounts(ctx context.Context, in synchub.Sta
 	}
 	return nil
 }
-
-// EnsureSyncJobStoreSchema adds sync_jobs.seller_store_id (migration 0035).
-func EnsureSyncJobStoreSchema(ctx context.Context, pool *pgxpool.Pool) error {
-	_, err := pool.Exec(ctx, `ALTER TABLE sync_jobs ADD COLUMN IF NOT EXISTS seller_store_id uuid`)
-	return err
-}

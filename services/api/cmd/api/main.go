@@ -95,111 +95,26 @@ func main() {
 		if !marketplaceguard.Enabled() {
 			logger.Warn("marketplace integration DISABLED: no stock/price pushes, product edits, order pulls or OAuth calls to Shopee, TikTok Shop, Tokopedia, Shopify or Loopa", "state", marketplaceguard.Describe())
 		}
-		if err := postgres.EnsureDomainSchemas(context.Background(), pool); err != nil {
-			logger.Error("domain schema separation (0047/0073/0074) failed", "err", err)
-		} else {
-			logger.Info("domain schemas ready", "schemas", []string{"identity", "inventory", "commerce", "procure", "insight"})
-		}
 		if parts, err := postgres.EnsureInventoryLedgerPartitions(context.Background(), pool); err != nil {
 			logger.Error("inventory_ledger monthly partitioning (0038) failed", "err", err)
 		} else {
 			logger.Info("inventory_ledger monthly partitions ready", "partitions", parts)
 		}
-		if err := backoffice.EnsureSchema(context.Background(), pool); err != nil {
-			logger.Error("backoffice schema not applied", "err", err)
-		} else {
-			logger.Info("backoffice schema ready")
-		}
 		if err := postgres.EnsureOmnichannelProvidersSchema(context.Background(), pool); err != nil {
 			logger.Error("omnichannel providers schema not applied", "err", err)
 		}
-		if err := postgres.EnsureUserPasswordSetSchema(context.Background(), pool); err != nil {
-			logger.Error("user password_set schema (0039) not applied", "err", err)
+		// The schema comes from the migrations above; only data repairs run here.
+		if err := postgres.RepairData(context.Background(), pool); err != nil {
+			logger.Error("startup data repairs failed", "err", err)
 		}
 		if err := postgres.EnsureTenantOwnershipIsolation(context.Background(), pool); err != nil {
 			logger.Error("tenant ownership isolation (0040) not applied", "err", err)
 		}
-		if err := postgres.EnsureAccessGovernanceSchema(context.Background(), pool); err != nil {
-			logger.Error("access governance schema (0042) not applied", "err", err)
-		}
-		if err := postgres.EnsureAuditLogImmutability(context.Background(), pool); err != nil {
-			logger.Error("audit_logs append-only trigger (0043) not applied", "err", err)
-		}
-		if err := postgres.EnsureLoginDeviceOTPSchema(context.Background(), pool); err != nil {
-			logger.Error("login device OTP & username schema (0044) not applied", "err", err)
-		}
-		if err := postgres.EnsurePasswordResetSchema(context.Background(), pool); err != nil {
-			logger.Error("password reset tokens schema (0053) not applied", "err", err)
-		}
-		if err := postgres.EnsureSettlementSchema(context.Background(), pool); err != nil {
-			logger.Error("settlement breakdown schema (0062) not applied", "err", err)
-		}
-		if err := postgres.EnsureOrderStockSchema(context.Background(), pool); err != nil {
-			logger.Error("order stock schema not applied", "err", err)
-		}
-		if err := postgres.EnsureInventoryAuthoritySchema(context.Background(), pool); err != nil {
-			logger.Error("inventory authority schema (0029) not applied", "err", err)
-		}
-		if err := postgres.EnsureStockLifecycleSchema(context.Background(), pool); err != nil {
-			logger.Error("stock lifecycle schema (0030) not applied", "err", err)
-		}
-		if err := postgres.EnsureStockOpnameSchema(context.Background(), pool); err != nil {
-			logger.Error("stock opname schema (0031) not applied", "err", err)
-		}
-		if err := postgres.EnsureStockAdjustmentSchema(context.Background(), pool); err != nil {
-			logger.Error("stock adjustment schema not applied", "err", err)
-		}
-		if err := postgres.EnsureCostManagementSchema(context.Background(), pool); err != nil {
-			logger.Error("cost management schema (0032) not applied", "err", err)
-		}
-		if err := postgres.EnsureSupplierProfileSchema(context.Background(), pool); err != nil {
-			logger.Error("supplier profile schema (0033) not applied", "err", err)
-		}
-		if err := postgres.EnsureApprovalSettingsSchema(context.Background(), pool); err != nil {
-			logger.Error("approval settings schema not applied", "err", err)
-		}
-		if err := postgres.EnsureSyncJobStoreSchema(context.Background(), pool); err != nil {
-			logger.Error("sync job store schema (0035) not applied", "err", err)
-		}
-		if err := postgres.EnsureChannelAccountNameSchema(context.Background(), pool); err != nil {
-			logger.Error("channel account name schema (0034) not applied", "err", err)
-		}
-		if err := postgres.EnsurePurchaseCostsSchema(context.Background(), pool); err != nil {
-			logger.Error("purchase order costs schema not applied", "err", err)
-		}
-		if err := postgres.EnsurePurchaseOrderStoreSchema(context.Background(), pool); err != nil {
-			logger.Error("purchase order store scope schema (0045) not applied", "err", err)
-		}
-		if err := finance.EnsureSchema(context.Background(), pool); err != nil {
-			logger.Error("PROViO Finance schema (0054) not applied", "err", err)
-		}
-		if err := commerce.EnsureSchema(context.Background(), pool); err != nil {
-			logger.Error("PROViO Commerce schema (0055) not applied", "err", err)
-		}
-		if err := insight.EnsureSchema(context.Background(), pool); err != nil {
-			logger.Error("PROViO Insight schema not applied", "err", err)
-		}
-		if err := growth.EnsureSchema(context.Background(), pool); err != nil {
-			logger.Error("PROViO Growth schema (0048) not applied", "err", err)
-		}
-		if err := demand.EnsureSchema(context.Background(), pool); err != nil {
-			logger.Error("PROViO PROVIO Demand Engine schema (0050) not applied", "err", err)
-		}
-		if err := reports.EnsureSchema(context.Background(), pool); err != nil {
-			logger.Error("business reports schema (0057) not applied", "err", err)
-		}
-		if err := pushnotify.New(pool, nil, logger).EnsureSchema(context.Background()); err != nil {
-			logger.Error("push notification schema not applied", "err", err)
-		}
-		if err := postgres.EnsurePIIRetentionSchema(context.Background(), pool); err != nil {
-			logger.Error("orders PII retention schema (0041) not applied", "err", err)
+		retDays := postgres.ConfiguredPIIRetentionDays()
+		if _, err := postgres.ScrubExpiredOrderPII(context.Background(), pool, retDays); err != nil {
+			logger.Warn("initial orders PII retention scrub skipped", "err", err)
 		} else {
-			retDays := postgres.ConfiguredPIIRetentionDays()
-			if _, err := postgres.ScrubExpiredOrderPII(context.Background(), pool, retDays); err != nil {
-				logger.Warn("initial orders PII retention scrub skipped", "err", err)
-			} else {
-				logger.Info("orders PII retention policy active", "retention_days", retDays)
-			}
+			logger.Info("orders PII retention policy active", "retention_days", retDays)
 		}
 	}
 
@@ -251,9 +166,6 @@ func main() {
 		if channelSvc != nil {
 			insightMod.SetAdsFetcher(channelSvc)
 		}
-		if err := insight.EnsureAdsCostSchema(context.Background(), insightMod); err != nil {
-			logger.Error("ad cost schema not applied", "err", err)
-		}
 		growthMod = growth.New(pool, channelSvc, func(merchantID, reason string) {
 			if insightMod != nil {
 				insightMod.RefreshSoon(merchantID, reason, logger)
@@ -302,13 +214,6 @@ func main() {
 		} else {
 			logger.Warn("PROVIO_CREDENTIAL_ACTIVE_KEY or PROVIO_CREDENTIAL_KEYS not set; affiliate bank encryption disabled")
 		}
-		schemaCtx, schemaCancel := context.WithTimeout(context.Background(), 10*time.Second)
-		if err := affiliateMod.EnsureSchema(schemaCtx); err != nil {
-			logger.Warn("affiliate schema init skipped", "err", err)
-		} else {
-			logger.Info("affiliate schema ready")
-		}
-		schemaCancel()
 	}
 	var backofficeMod *backoffice.Module
 	if pool != nil {

@@ -115,7 +115,7 @@ func TestShopeeAdsHourlySync(t *testing.T) {
 	}
 	t.Cleanup(pool.Close)
 	m := New(pool)
-	if err := errors.Join(EnsureSchema(ctx, pool), EnsureAdsCostSchema(ctx, m)); err != nil {
+	if err := EnsureSchema(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
 	const merchant, shop = "7f3e2a10-0000-4000-8000-00000000c33e", "7f3e2a10-0000-4000-8000-00000000c33f"

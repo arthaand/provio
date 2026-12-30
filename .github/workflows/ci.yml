@@ -43,14 +43,8 @@ jobs:
         run: |
           go build ./...
           go vet ./...
-      - name: Apply migrations
+      - name: Apply migrations (the whole schema; nothing is created at startup)
         run: PROVIO_DATABASE_URL="$DB_URL" go run ./cmd/provioctl migrate up
-      - name: Apply remaining startup DDL (until all of it lives in migrations, T2.6)
-        run: |
-          go build -o /tmp/provio-api ./cmd/api
-          PROVIO_DATABASE_URL="$DB_URL" PROVIO_API_ADDR=":5091" PROVIO_EMBEDDED_WORKERS=false /tmp/provio-api &
-          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:5091/healthz && break; sleep 1; done
-          kill %1
       - name: Test (unit, archtest, PostgreSQL integration)
         run: PROVIO_TEST_DATABASE_URL="$DB_URL" go test -count=1 ./...
 

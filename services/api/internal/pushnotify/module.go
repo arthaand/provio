@@ -20,9 +20,6 @@ import (
 	"PROVIO/api/internal/finance"
 )
 
-//go:embed schema.sql
-var schemaSQL string
-
 // subject is the contact push services see in the VAPID token: the site, never a person.
 const subject = "https://provio.co.id"
 
@@ -48,11 +45,6 @@ func New(pool *pgxpool.Pool, fin *finance.Module, logger *slog.Logger) *Module {
 func (m *Module) WithSender(s PushSender) *Module {
 	m.sender = s
 	return m
-}
-
-func (m *Module) EnsureSchema(ctx context.Context) error {
-	_, err := m.pool.Exec(ctx, schemaSQL)
-	return err
 }
 
 // Subscription is a browser that accepted notifications.

@@ -8,38 +8,10 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"PROVIO/api/internal/domain/shared"
 	"PROVIO/api/internal/ports/repositories"
 )
-
-// EnsurePasswordResetSchema applies migration 0053 idempotently on startup.
-func EnsurePasswordResetSchema(ctx context.Context, pool *pgxpool.Pool) error {
-	stmts := []string{
-		`CREATE TABLE IF NOT EXISTS identity.password_reset_tokens (
-		    id           uuid         PRIMARY KEY,
-		    user_id      uuid         NOT NULL REFERENCES identity.users (id) ON DELETE CASCADE,
-		    email        varchar(320) NOT NULL,
-		    token_hash   varchar(64)  NOT NULL UNIQUE,
-		    requested_ip varchar(64)  NOT NULL DEFAULT '',
-		    user_agent   text         NOT NULL DEFAULT '',
-		    expires_at   timestamptz  NOT NULL,
-		    used_at      timestamptz  NULL,
-		    created_at   timestamptz  NOT NULL DEFAULT now()
-		)`,
-		`CREATE INDEX IF NOT EXISTS password_reset_tokens_user_created_idx
-		 ON identity.password_reset_tokens (user_id, created_at DESC)`,
-		`CREATE INDEX IF NOT EXISTS password_reset_tokens_email_created_idx
-		 ON identity.password_reset_tokens (lower(email), created_at DESC)`,
-	}
-	for _, stmt := range stmts {
-		if _, err := pool.Exec(ctx, stmt); err != nil {
-			return fmt.Errorf("ensure password reset schema: %w", err)
-		}
-	}
-	return nil
-}
 
 // IsEmailInvited reports whether email was invited via merchant_invitations (not revoked)
 // and its corresponding merchant_users row is still ACTIVE or INVITED.

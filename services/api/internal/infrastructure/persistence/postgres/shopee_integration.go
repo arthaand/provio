@@ -1047,14 +1047,6 @@ func (s *ChannelIntegrationStore) MoveChannelAccount(ctx context.Context, seller
 	})
 }
 
-// EnsureChannelAccountNameSchema adds the name_locked flag (migration 0034).
-func EnsureChannelAccountNameSchema(ctx context.Context, pool *pgxpool.Pool) error {
-	_, err := pool.Exec(ctx, channelAccountNameSchema)
-	return err
-}
-
-const channelAccountNameSchema = `
-ALTER TABLE channel_accounts ADD COLUMN IF NOT EXISTS name_locked boolean NOT NULL DEFAULT false;`
 
 func (s *ChannelIntegrationStore) DisconnectChannelAccount(ctx context.Context, sellerID, channelAccountID string) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {

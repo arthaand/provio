@@ -11,9 +11,6 @@ import (
 func TestApprovalSettingsDrivePurchaseOrderWorkflow(t *testing.T) {
 	e := newPurchaseEnv(t)
 	ctx := context.Background()
-	if err := EnsureApprovalSettingsSchema(ctx, e.pool); err != nil {
-		t.Fatal(err)
-	}
 	t.Cleanup(func() {
 		_, _ = e.pool.Exec(context.Background(), `DELETE FROM approval_settings WHERE merchant_id = $1`, e.merchantID)
 	})

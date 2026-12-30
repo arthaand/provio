@@ -8,7 +8,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"PROVIO/api/internal/infrastructure/persistence/postgres"
 	"PROVIO/api/internal/insight"
 )
 
@@ -25,9 +24,6 @@ func TestReceivedReturnLowersCostOnPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	if err := postgres.EnsureStockLifecycleSchema(ctx, pool); err != nil {
-		t.Fatal(err)
-	}
 	var merchant, store, order, sn, variant, day string
 	var qty int
 	var cost float64

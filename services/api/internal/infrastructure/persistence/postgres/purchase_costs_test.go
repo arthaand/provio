@@ -12,9 +12,6 @@ import (
 func TestPurchaseOrderAdditionalCostsReachHPP(t *testing.T) {
 	e := newPurchaseEnv(t)
 	ctx := context.Background()
-	if err := EnsurePurchaseCostsSchema(ctx, e.pool); err != nil {
-		t.Fatal(err)
-	}
 	sup := e.supplier(t, "SUP-LC-1")
 	po, err := e.svc.CreatePurchaseOrder(ctx, e.merchantID, e.creator, purchasing.POInput{
 		SupplierID: sup.ID, WarehouseID: e.main.ID, OrderDate: "2026-12-04", ExpectedDeliveryDate: "2026-12-11",

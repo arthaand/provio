@@ -15,15 +15,6 @@ import (
 	"PROVIO/api/internal/ports/repositories"
 )
 
-//go:embed stock_opname_0031.sql
-var stockOpnameSchema string
-
-// EnsureStockOpnameSchema applies migration 0031 (idempotent).
-func EnsureStockOpnameSchema(ctx context.Context, pool *pgxpool.Pool) error {
-	_, err := pool.Exec(ctx, stockOpnameSchema)
-	return err
-}
-
 // StockOpnameStore runs physical stock counts. Counting never changes stock;
 // approval posts each counted variance once as STOCK_COUNT_ADJUSTMENT through
 // the Inventory Engine (postInTx), measured against on_hand at the moment the

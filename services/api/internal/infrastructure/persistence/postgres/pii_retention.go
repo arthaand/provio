@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"os"
 	"strconv"
 	"strings"
@@ -32,23 +33,6 @@ func ConfiguredPIIRetentionDays() int {
 		return 3650
 	}
 	return v
-}
-
-// EnsurePIIRetentionSchema applies migration 0041 idempotently on startup.
-func EnsurePIIRetentionSchema(ctx context.Context, pool *pgxpool.Pool) error {
-	stmts := []string{
-		`ALTER TABLE orders ADD COLUMN IF NOT EXISTS pii_scrubbed_at timestamptz NULL`,
-		`CREATE INDEX IF NOT EXISTS orders_pii_retention_due_idx
-		 ON orders (order_date)
-		 WHERE pii_scrubbed_at IS NULL
-		   AND order_status IN ('COMPLETED', 'CANCELLED', 'RETURNED')`,
-	}
-	for _, stmt := range stmts {
-		if _, err := pool.Exec(ctx, stmt); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // ScrubExpiredOrderPII pseudonymizes buyer_username (preserving per-tenant unique
@@ -138,17 +122,20 @@ func ScrubExpiredOrderPII(ctx context.Context, pool *pgxpool.Pool, retentionDays
 		return 0, err
 	}
 
-	// Keep PROViO Insight analytical warehouse fact_orders synchronized with pseudonymized usernames
-	// for orders beyond the retention window (if insight.fact_orders exists).
-	_, _ = pool.Exec(ctx, `
-		UPDATE insight.fact_orders fo
-		SET buyer_username = 'usr-' || substr(encode(sha256(convert_to(fo.merchant_id::text || '|' || lower(btrim(fo.buyer_username)), 'UTF8')), 'hex'), 1, 12)
-		WHERE fo.buyer_username IS NOT NULL
-		  AND btrim(fo.buyer_username) <> ''
-		  AND fo.buyer_username NOT LIKE 'usr-%'
-		  AND fo.waktu_pesanan_dibuat < (now() AT TIME ZONE 'Asia/Jakarta') - make_interval(days => $1::int)`,
-		retentionDays,
-	)
+	// The Insight read model keeps its own copy of the buyer username
+	// (insight.fact_order_lines). Copy the pseudonym of every scrubbed order so
+	// no plain username outlives the retention window there, and repeat
+	// buyers still group the same way. (It used to target insight.fact_orders,
+	// a table that no longer exists, and ignored the error.)
+	if _, err := pool.Exec(ctx, `
+		UPDATE insight.fact_order_lines f
+		SET buyer_username = o.buyer_username
+		FROM commerce.orders o
+		WHERE o.id = f.order_id
+		  AND o.pii_scrubbed_at IS NOT NULL
+		  AND f.buyer_username IS DISTINCT FROM o.buyer_username`); err != nil {
+		return tag.RowsAffected(), fmt.Errorf("pseudonymize insight order lines: %w", err)
+	}
 
 	return tag.RowsAffected(), nil
 }

@@ -427,3 +427,165 @@ func TestTypesStaySmall(t *testing.T) {
 		}
 	}
 }
+
+// moduleOf names the module a package belongs to for the module graph: a
+// business module (internal/<module>/...) or an application service
+// (internal/application/<service>/...). Layers, contracts and composition
+// packages are not modules.
+func moduleOf(pkg string) string {
+	parts := strings.Split(strings.TrimPrefix(pkg, "internal/"), "/")
+	switch parts[0] {
+	case "infrastructure", "interfaces", "ports", "domain", "contracts", "bootstrap", "workers", "health":
+		return ""
+	case "application":
+		if len(parts) < 2 || parts[1] == "apperr" { // apperr: the shared error kernel
+			return ""
+		}
+		return "application/" + parts[1]
+	}
+	return parts[0]
+}
+
+// Direct module-to-module dependencies that exist today (review R3, module
+// API). New ones go through contracts/* or events; this list only shrinks.
+var moduleEdgeBaseline = map[string]bool{
+	"application/reconciliation -> application/approval":        true,
+	"application/reconciliation -> application/inventory":       true,
+	"application/reconciliation -> application/synchronization": true,
+	"application/stockadjustment -> application/approval":       true,
+	"application/stockopname -> application/approval":           true,
+	"application/synchronization -> application/inventory":      true,
+	"finance -> insight":                        true,
+	"growth -> application/channelintegration":  true,
+	"insight -> application/channelintegration": true,
+	"pushnotify -> finance":                     true,
+	"reports -> commerce":                       true,
+	"reports -> finance":                        true,
+	"reports -> insight":                        true,
+}
+
+// The module graph stays acyclic, and no module gains a direct dependency
+// on another module (Modular · module API).
+func TestModuleGraphIsAcyclic(t *testing.T) {
+	graph := map[string]map[string]bool{}
+	for _, f := range loadFiles(t) {
+		from := moduleOf(f.pkg)
+		if from == "" {
+			continue
+		}
+		if graph[from] == nil {
+			graph[from] = map[string]bool{}
+		}
+		for _, imp := range f.imports {
+			if !strings.HasPrefix(imp, modulePath+"internal/") {
+				continue
+			}
+			to := moduleOf(strings.TrimPrefix(imp, modulePath))
+			if to == "" || to == from {
+				continue
+			}
+			graph[from][to] = true
+			if edge := from + " -> " + to; !moduleEdgeBaseline[edge] {
+				t.Errorf("new module dependency %s: use contracts/%s or an event", edge, strings.TrimPrefix(to, "application/"))
+			}
+		}
+	}
+	for edge := range moduleEdgeBaseline {
+		parts := strings.SplitN(edge, " -> ", 2)
+		if !graph[parts[0]][parts[1]] {
+			t.Logf("module dependency %s is gone: remove it from moduleEdgeBaseline", edge)
+		}
+	}
+	// Depth-first search for a cycle.
+	const (
+		visiting = 1
+		done     = 2
+	)
+	state := map[string]int{}
+	var path []string
+	var visit func(m string)
+	visit = func(m string) {
+		state[m] = visiting
+		path = append(path, m)
+		for next := range graph[m] {
+			switch state[next] {
+			case visiting:
+				t.Errorf("module cycle: %s -> %s", strings.Join(path, " -> "), next)
+			case 0:
+				visit(next)
+			}
+		}
+		path = path[:len(path)-1]
+		state[m] = done
+	}
+	mods := make([]string, 0, len(graph))
+	for m := range graph {
+		mods = append(mods, m)
+	}
+	sort.Strings(mods)
+	for _, m := range mods {
+		if state[m] == 0 {
+			visit(m)
+		}
+	}
+}
+
+// runtimeDDL matches schema changes in Go source or in the SQL files it embeds.
+var runtimeDDL = regexp.MustCompile(`(?i)\b(CREATE\s+(TABLE|UNIQUE\s+INDEX|INDEX|SCHEMA|OR\s+REPLACE\s+FUNCTION|TRIGGER|EXTENSION)|ALTER\s+TABLE|DROP\s+(TABLE|INDEX|TRIGGER))\b`)
+
+var embedDirective = regexp.MustCompile(`//go:embed ([^\n]+)`)
+
+// Files that still change the schema at runtime. Migrations own the schema
+// (0085 holds everything startup used to create); these keep mixed DDL and
+// data repairs and are split file by file. Only ever shrink this list.
+var runtimeDDLBaseline = map[string]bool{
+	// allowed: monthly ledger partitions are created ahead at runtime
+	"internal/infrastructure/persistence/postgres/ledger_partitions.go": true,
+	// debt: schema files that also seed or repair data
+	"internal/affiliate/module.go": true, "internal/backoffice/backoffice.go": true,
+	"internal/commerce/module.go": true, "internal/demand/module.go": true,
+	"internal/finance/module.go": true, "internal/growth/boost_run.go": true,
+	"internal/growth/module.go": true, "internal/growth/promotion_run.go": true,
+	"internal/insight/insight.go": true, "internal/reports/module.go": true,
+	"internal/infrastructure/persistence/postgres/access_governance.go":  true,
+	"internal/infrastructure/persistence/postgres/device_otp.go":         true,
+	"internal/infrastructure/persistence/postgres/domain_schemas.go":     true,
+	"internal/infrastructure/persistence/postgres/identity.go":           true,
+	"internal/infrastructure/persistence/postgres/inventory_mismatch.go": true,
+	"internal/infrastructure/persistence/postgres/settlement.go":         true,
+}
+
+// Schema changes belong in migrations/ (review: composition root, no runtime
+// DDL). A new file that creates or alters tables at runtime fails here.
+func TestRuntimeDDLDoesNotGrow(t *testing.T) {
+	seen := map[string]bool{}
+	for _, f := range loadFiles(t) {
+		if strings.HasPrefix(f.pkg, "internal/infrastructure/persistence/migrate") {
+			continue
+		}
+		found := runtimeDDL.MatchString(f.src)
+		for _, m := range embedDirective.FindAllStringSubmatch(f.src, -1) {
+			for _, name := range strings.Fields(m[1]) {
+				if !strings.HasSuffix(name, ".sql") {
+					continue
+				}
+				body, err := os.ReadFile(filepath.Join("..", filepath.Dir(f.path), name))
+				if err == nil && runtimeDDL.Match(body) {
+					found = true
+				}
+			}
+		}
+		if !found {
+			continue
+		}
+		seen[f.path] = true
+		if !runtimeDDLBaseline[f.path] {
+			t.Errorf("%s changes the schema at runtime: add a migration in migrations/ instead", f.path)
+		}
+	}
+	for path := range runtimeDDLBaseline {
+		if !seen[path] {
+			t.Logf("%s no longer changes the schema: remove it from runtimeDDLBaseline", path)
+		}
+	}
+}

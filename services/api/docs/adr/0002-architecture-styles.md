@@ -39,6 +39,15 @@ pedoman, modul baru meniru gaya yang paling cepat ditulis.
    paket baru di luar persistence, penambahan referensi lintas schema per modul,
    SQL di handler, dan file baru di atas 1.000 baris. Baseline hanya boleh
    mengecil.
+5. **Skema dimiliki migrasi**: setiap perubahan tabel, index, fungsi, atau
+   trigger ditulis sebagai migrasi bernomor di `services/api/migrations`, bukan
+   dijalankan modul saat startup. Database baru lengkap hanya dari migrasi
+   (0085 merekam semua yang dulu dibuat saat startup). Pengecualian: partisi
+   bulanan `inventory_ledger` dibuat di runtime. Data default dan perbaikan
+   data (seed, backfill) tetap boleh berjalan di runtime. archtest
+   `TestRuntimeDDLDoesNotGrow` menolak file baru yang mengubah skema di
+   runtime; file lama yang masih bercampur DDL + data dibekukan dan dipecah
+   bertahap.
 
 ## Konsekuensi
 
