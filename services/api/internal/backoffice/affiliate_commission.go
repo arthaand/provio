@@ -34,6 +34,19 @@ func recordAffiliateCommission(ctx context.Context, tx pgx.Tx, merchantID, invoi
 		return nil
 	}
 
+	// Serialize concurrent commission inserts for the same referred merchant so
+	// the 50x per-merchant recurring cap can never be exceeded under race conditions.
+	var referralID string
+	err := tx.QueryRow(ctx, `
+		SELECT id::text
+		FROM affiliate.referrals
+		WHERE merchant_id = $1::uuid
+		FOR UPDATE`, merchantID).Scan(&referralID)
+	if err != nil {
+		// Merchant was not referred by an affiliate: nothing to record.
+		return nil
+	}
+
 	tag, err := tx.Exec(ctx, `
 		INSERT INTO affiliate.commissions (
 			partner_id,
@@ -54,7 +67,7 @@ func recordAffiliateCommission(ctx context.Context, tx pgx.Tx, merchantID, invoi
 			'PENDING'
 		FROM affiliate.referrals r
 		JOIN affiliate.partners p ON p.id = r.partner_id
-		WHERE r.merchant_id = $1::uuid
+		WHERE r.id = $1::uuid
 		  AND p.status = 'ACTIVE'
 		  AND p.commission_pct > 0
 		  AND NOT EXISTS (
@@ -66,7 +79,7 @@ func recordAffiliateCommission(ctx context.Context, tx pgx.Tx, merchantID, invoi
 			WHERE c.referral_id = r.id
 			  AND c.status <> 'CANCELLED'
 		  ) < $4`,
-		merchantID, invoiceNo, grossAmount, maxAffiliateRecurringCommissions)
+		referralID, invoiceNo, grossAmount, maxAffiliateRecurringCommissions)
 	if err != nil {
 		return err
 	}

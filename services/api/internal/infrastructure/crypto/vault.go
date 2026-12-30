@@ -101,6 +101,21 @@ func (v *Vault) Open(keyID string, nonce, ciphertext, aad []byte) ([]byte, error
 	return out, nil
 }
 
+// OpenAny tries each AAD in order and returns the first successful decryption.
+// It lets a renamed AAD format stay readable for data sealed under the old
+// format (pass the current AAD first, legacy ones after). A wrong key or a
+// tampered ciphertext still fails for every candidate.
+func (v *Vault) OpenAny(keyID string, nonce, ciphertext []byte, aads ...[]byte) ([]byte, error) {
+	err := ErrDecrypt
+	for _, aad := range aads {
+		var out []byte
+		if out, err = v.Open(keyID, nonce, ciphertext, aad); err == nil {
+			return out, nil
+		}
+	}
+	return nil, err
+}
+
 // String never prints key material.
 func (v *Vault) String() string {
 	return fmt.Sprintf("Vault{active:%s keys:%d}", v.activeID, len(v.aeads))

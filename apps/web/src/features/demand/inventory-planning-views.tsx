@@ -50,7 +50,7 @@ const REORDER_POINT_PDF_COLUMNS = [
   { key: "safety_stock", label: "Safety Stock", section: "Stok & Perencanaan", align: "right", value: (s: SKUDemandProfile) => `${s.recommended_safety_stock.toLocaleString("id-ID")} unit` },
   { key: "reorder_point", label: "Reorder Point", section: "Stok & Perencanaan", align: "right", value: (s: SKUDemandProfile) => `${s.calculated_reorder_point.toLocaleString("id-ID")} unit` },
   { key: "projected_inventory", label: "Projected Inv Pos", section: "Stok & Perencanaan", align: "right", value: (s: SKUDemandProfile) => `${s.projected_inventory_position.toLocaleString("id-ID")} unit` },
-  { key: "replenishment", label: "Replenishment Qty", section: "Stok & Perencanaan", align: "right", value: (s: SKUDemandProfile) => isReplenishmentNeeded(s) ? `+${getDefaultReplenishmentQty(s).toLocaleString("id-ID")} unit` : "Cukup" },
+  { key: "replenishment", label: "Replenishment Qty", section: "Stok & Perencanaan", align: "right", value: (s: SKUDemandProfile) => isReplenishmentNeeded(s) ? `+${getDefaultReplenishmentQty(s).toLocaleString("id-ID")} unit` : coveredLabel(s) },
   { key: "required_date", label: "Required Order Date", section: "Stok & Perencanaan", align: "left", value: (s: SKUDemandProfile) => s.required_purchase_date || "—" },
 ] as const;
 
@@ -149,6 +149,27 @@ function getSupplierProductLinks(sku: SKUDemandProfile, suppliers: Supplier[]): 
     if (unmapped.length > 0) return Array.from(new Set(unmapped));
   }
   return [];
+}
+
+/** "1 Feb" style date for an ETA (YYYY-MM-DD); "" when absent or invalid. */
+function formatEtaShort(eta?: string) {
+  if (!eta) return "";
+  const d = new Date(`${eta}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("id-ID", { day: "numeric", month: "short" });
+}
+
+/**
+ * Label when no new order is needed. Out of stock but covered by open POs reads
+ * "Menunggu PO +60 · ETA 1 Feb" instead of "Cukup", so an empty shelf is not
+ * mistaken for a healthy one.
+ */
+function coveredLabel(sku: SKUDemandProfile) {
+  if (sku.available_stock <= 0 && sku.incoming_stock > 0) {
+    const eta = formatEtaShort(sku.incoming_eta);
+    return `Menunggu PO +${sku.incoming_stock.toLocaleString("id-ID")}${eta ? ` · ETA ${eta}` : ""}`;
+  }
+  return "Cukup";
 }
 
 function isReplenishmentNeeded(sku: SKUDemandProfile) {
@@ -2671,7 +2692,27 @@ function ReorderPointBody() {
                       {isReplenishmentNeeded(s) ? (
                         <span className="font-bold text-rose-600">+{getDefaultReplenishmentQty(s)}</span>
                       ) : (
-                        <span className="text-emerald-600">Cukup</span>
+                        s.available_stock <= 0 && s.incoming_stock > 0 ? (
+                          // Narrow column (8%): stack on two short lines so it never
+                          // spills into the Order Date column.
+                          <span
+                            className="inline-flex max-w-full flex-col items-end text-right leading-tight text-amber-600 dark:text-amber-400"
+                            title={`${coveredLabel(s)} — stok kosong; kebutuhan sudah ditutup PO yang sedang berjalan. Pastikan PO tiba tepat waktu.`}
+                          >
+                            <span className="text-[11px] font-semibold tracking-tight">Menunggu PO</span>
+                            <span className="text-[10px] font-medium opacity-90">
+                              <span className="whitespace-nowrap">+{s.incoming_stock.toLocaleString("id-ID")}</span>
+                              {formatEtaShort(s.incoming_eta) && (
+                                <>
+                                  {" · "}
+                                  <span className="whitespace-nowrap">ETA {formatEtaShort(s.incoming_eta)}</span>
+                                </>
+                              )}
+                            </span>
+                          </span>
+                        ) : (
+                          <span className="text-emerald-600">Cukup</span>
+                        )
                       )}
                     </td>
                     <td className="px-2.5 py-2 text-right align-middle font-mono text-[10.5px] tabular-nums">{s.required_purchase_date}</td>

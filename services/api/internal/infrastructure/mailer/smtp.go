@@ -9,6 +9,8 @@ import (
 	"encoding/hex"
 	"fmt"
 	"html"
+	"mime"
+	"mime/quotedprintable"
 	"net"
 	"net/smtp"
 	"os"
@@ -189,28 +191,37 @@ func (m *Mailer) SendMemberInvitation(ctx context.Context, in InviteEmailInput) 
 	return err
 }
 
-// SendPasswordResetEmail delivers a single-use 15-minute password recovery link to an authorized PROViO account.
+// SendPasswordResetEmail delivers a single-use password recovery link to an authorized PROViO account.
 func (m *Mailer) SendPasswordResetEmail(ctx context.Context, toEmail, resetURL, clientIP string, expiresAt time.Time) error {
 	if m == nil || !m.cfg.Configured() {
 		return fmt.Errorf("mailer: SMTP credentials are not configured")
 	}
+	now := time.Now()
+	mins := int(expiresAt.Sub(now).Round(time.Minute).Minutes())
+	if mins <= 0 {
+		mins = 30
+	}
 	wib := time.FixedZone("WIB", 7*3600)
-	reqAt := time.Now().In(wib).Format("02 Jan 2006 · 15:04 WIB")
+	reqAt := now.In(wib).Format("02 Jan 2006 · 15:04 WIB")
 	expStr := expiresAt.In(wib).Format("02 Jan 2006 · 15:04 WIB")
 	if strings.TrimSpace(clientIP) == "" {
 		clientIP = "-"
 	}
-	subject := "Atur Ulang Kata Sandi Akun PROViO (Berlaku 15 Menit)"
-	htmlBody := buildPasswordResetHTML(toEmail, resetURL, clientIP, reqAt, expStr, m.FromAddress())
+	subject := fmt.Sprintf("Atur Ulang Kata Sandi Akun PROViO (Berlaku %d Menit)", mins)
+	htmlBody := buildPasswordResetHTML(toEmail, resetURL, clientIP, reqAt, expStr, mins, m.FromAddress())
+	textBody := fmt.Sprintf(
+		"Halo %s,\n\nKami menerima permintaan untuk mengatur ulang kata sandi akun PROViO Anda.\nBuka tautan sekali pakai berikut untuk membuat kata sandi baru (berlaku %d menit hingga %s):\n\n%s\n\nWaktu Permintaan: %s\nAlamat IP: %s\n\nJika Anda tidak meminta pengaturan ulang kata sandi, abaikan email ini.\n\n-- PROViO (%s)",
+		toEmail, mins, expStr, resetURL, reqAt, clientIP, m.FromAddress(),
+	)
 
-	err := m.sendHTML(ctx, m.cfg.From, toEmail, subject, htmlBody)
+	err := m.sendMultipart(ctx, m.cfg.From, toEmail, subject, htmlBody, textBody)
 	if err != nil && !strings.EqualFold(m.cfg.From, m.cfg.Username) && m.cfg.Username != "" {
-		err = m.sendHTML(ctx, m.cfg.Username, toEmail, subject, htmlBody)
+		err = m.sendMultipart(ctx, m.cfg.Username, toEmail, subject, htmlBody, textBody)
 	}
 	return err
 }
 
-func buildPasswordResetHTML(toEmail, resetURL, clientIP, requestedAt, expiresAt, footerEmail string) string {
+func buildPasswordResetHTML(toEmail, resetURL, clientIP, requestedAt, expiresAt string, validMins int, footerEmail string) string {
 	return fmt.Sprintf(`<!DOCTYPE html>
 <html lang="id">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
@@ -229,7 +240,7 @@ func buildPasswordResetHTML(toEmail, resetURL, clientIP, requestedAt, expiresAt,
             <h2 style="margin:0 0 10px;color:#0f172a;font-size:20px;font-weight:700;">Atur Ulang Kata Sandi Anda</h2>
             <p style="margin:0 0 18px;color:#475569;font-size:14.5px;line-height:1.65;">
               Halo <strong>%s</strong>,<br>
-              Kami menerima permintaan untuk mengatur ulang kata sandi akun PROViO Anda. Klik tombol di bawah untuk membuat kata sandi baru (tautan ini <strong>sekali pakai</strong> dan hanya berlaku <strong>15 menit</strong>):
+              Kami menerima permintaan untuk mengatur ulang kata sandi akun PROViO Anda. Klik tombol di bawah untuk membuat kata sandi baru (tautan ini <strong>sekali pakai</strong> dan hanya berlaku <strong>%d menit</strong>):
             </p>
             <div style="text-align:center;margin:26px 0;">
               <a href="%s" style="display:inline-block;background:#007aff;color:#ffffff;text-decoration:none;font-size:14.5px;font-weight:700;padding:13px 28px;border-radius:10px;">
@@ -266,6 +277,7 @@ func buildPasswordResetHTML(toEmail, resetURL, clientIP, requestedAt, expiresAt,
 </body>
 </html>`,
 		html.EscapeString(toEmail),
+		validMins,
 		html.EscapeString(resetURL),
 		html.EscapeString(requestedAt),
 		html.EscapeString(expiresAt),
@@ -273,6 +285,10 @@ func buildPasswordResetHTML(toEmail, resetURL, clientIP, requestedAt, expiresAt,
 		html.EscapeString(resetURL),
 		html.EscapeString(footerEmail),
 	)
+}
+
+func (m *Mailer) sendMultipart(ctx context.Context, headerFromAddr, toEmail, subject, htmlBody, textBody string) error {
+	return m.deliver(ctx, headerFromAddr, toEmail, buildReportMessage(m.cfg.FromName, headerFromAddr, toEmail, subject, htmlBody, textBody))
 }
 
 func (m *Mailer) sendHTML(ctx context.Context, headerFromAddr, toEmail, subject, htmlBody string) error {
@@ -366,15 +382,19 @@ func buildMIMEMessage(fromName, fromAddr, host, toAddr, subject, htmlBody string
 		domain = fromAddr[at+1:]
 	}
 	var sb strings.Builder
-	sb.WriteString(fmt.Sprintf("From: %s <%s>\r\n", sanitizeHeader(fromName), sanitizeHeader(fromAddr)))
+	sb.WriteString(fmt.Sprintf("From: %s <%s>\r\n", mime.QEncoding.Encode("utf-8", sanitizeHeader(fromName)), sanitizeHeader(fromAddr)))
 	sb.WriteString(fmt.Sprintf("To: <%s>\r\n", sanitizeHeader(toAddr)))
-	sb.WriteString(fmt.Sprintf("Subject: %s\r\n", sanitizeHeader(subject)))
+	sb.WriteString(fmt.Sprintf("Subject: %s\r\n", mime.QEncoding.Encode("utf-8", sanitizeHeader(subject))))
 	sb.WriteString(fmt.Sprintf("Date: %s\r\n", time.Now().UTC().Format(time.RFC1123Z)))
 	sb.WriteString(fmt.Sprintf("Message-ID: <%s@%s>\r\n", hex.EncodeToString(msgIDBytes), sanitizeHeader(domain)))
 	sb.WriteString("MIME-Version: 1.0\r\n")
 	sb.WriteString("Content-Type: text/html; charset=\"UTF-8\"\r\n")
+	sb.WriteString("Content-Transfer-Encoding: quoted-printable\r\n")
 	sb.WriteString("\r\n")
-	sb.WriteString(htmlBody)
+	qp := quotedprintable.NewWriter(&sb)
+	_, _ = qp.Write([]byte(htmlBody))
+	_ = qp.Close()
+	sb.WriteString("\r\n")
 	return sb.String()
 }
 

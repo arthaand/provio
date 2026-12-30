@@ -31,6 +31,7 @@ type rawVariantCatalog struct {
 	Reserved           int
 	Committed          int
 	Incoming           int
+	IncomingETA        string // earliest expected arrival of open PO units ("YYYY-MM-DD", "" if none)
 	Damaged            int
 	Quarantined        int
 	CurrentSafetyStock int
@@ -254,11 +255,15 @@ func (m *Module) loadDemandDataBundle(ctx context.Context, merchantID string, f 
 		open_po AS (
 			SELECT
 				poi.variant_id,
-				COALESCE(SUM(GREATEST(poi.ordered_qty - poi.accepted_qty, 0)), 0)::int AS po_incoming
+				COALESCE(SUM(GREATEST(poi.ordered_qty - poi.accepted_qty, 0)), 0)::int AS po_incoming,
+				-- Earliest expected arrival among POs that still have units to receive.
+				MIN(po.expected_delivery_date) FILTER (WHERE poi.ordered_qty > poi.accepted_qty) AS po_eta
 			FROM procure.purchase_order_items poi
 			JOIN procure.purchase_orders po ON po.id = poi.po_id AND po.merchant_id = poi.merchant_id
 			WHERE poi.merchant_id = $1
-			  AND po.status IN ('DRAFT', 'APPROVED', 'ORDERED', 'PARTIALLY_RECEIVED')
+			  -- A DRAFT PO has not been approved or sent to the supplier yet, so its
+			  -- units are not on the way and must not make a SKU look covered.
+			  AND po.status IN ('APPROVED', 'ORDERED', 'PARTIALLY_RECEIVED')
 			  AND ($2 = '' OR po.warehouse_id = NULLIF($2, '')::uuid)
 			  -- A PO for one store counts for it; a PO without a store is shared.
 			  AND ($5 = '' OR po.seller_store_id IS NULL OR po.seller_store_id = NULLIF($5, '')::uuid)
@@ -314,7 +319,8 @@ func (m *Module) loadDemandDataBundle(ctx context.Context, merchantID string, f 
 			COALESCE(sup.supplier_id, ''),
 			COALESCE(sup.supplier_name, ''),
 			COALESCE(sup.lead_time_days, 0),
-			COALESCE(NULLIF(pv.image_url, ''), p.image_url, '')
+			COALESCE(NULLIF(pv.image_url, ''), p.image_url, ''),
+			COALESCE(to_char(open_po.po_eta, 'YYYY-MM-DD'), '')
 		FROM inventory.product_variants pv
 		JOIN inventory.products p ON p.id = pv.product_id AND p.merchant_id = pv.merchant_id
 		LEFT JOIN inv ON inv.variant_id = pv.id
@@ -336,6 +342,7 @@ func (m *Module) loadDemandDataBundle(ctx context.Context, merchantID string, f 
 			&vc.WarehouseID, &vc.WarehouseName, &vc.OnHand, &vc.Available, &vc.Reserved,
 			&vc.Incoming, &vc.Damaged, &vc.Quarantined, &vc.CurrentSafetyStock,
 			&vc.SupplierID, &vc.SupplierName, &vc.SupplierLeadTime, &vc.ImageURL,
+			&vc.IncomingETA,
 		); err != nil {
 			catRows.Close()
 			return nil, err

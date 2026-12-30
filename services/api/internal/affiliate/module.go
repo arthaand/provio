@@ -13,7 +13,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -27,10 +29,13 @@ import (
 var schemaSQL string
 
 const (
-	SessionTTL           = 7 * 24 * time.Hour
-	CommissionHoldPeriod = 24 * time.Hour
-	MinPayoutAmount      = int64(50_000)
-	refAlphabet          = "0123456789ABCDEFGHJKLMNPQRSTUVWXYZ"
+	SessionTTL                = 7 * 24 * time.Hour
+	PasswordResetTTL          = 30 * time.Minute
+	PasswordResetCooldown     = 60 * time.Second // min gap between reset emails per partner
+	CommissionHoldPeriod      = 24 * time.Hour
+	MaxCommissionsPerMerchant = 50
+	MinPayoutAmount           = int64(50_000)
+	refAlphabet               = "0123456789ABCDEFGHJKLMNPQRSTUVWXYZ"
 )
 
 var (
@@ -47,20 +52,53 @@ func (e *ValidationError) Error() string { return e.Msg }
 
 func invalid(msg string) error { return &ValidationError{Msg: msg} }
 
+// PaymentVerifier refreshes/verifies an invoice directly against the live
+// payment gateway (e.g. Midtrans GET /v2/{order_id}/status), applying any
+// rollback side-effects on refund/cancel and returning the settled status.
+type PaymentVerifier func(ctx context.Context, invoiceNo string) (string, error)
+
+// PasswordResetMailer sends single-use password reset links via email.
+type PasswordResetMailer interface {
+	SendPasswordResetEmail(ctx context.Context, toEmail, resetURL, clientIP string, expiresAt time.Time) error
+}
+
 type Module struct {
-	pool      *pgxpool.Pool
-	vault     *crypto.Vault
-	dummyHash string
+	pool            *pgxpool.Pool
+	vault           *crypto.Vault
+	dummyHash       string
+	mailer          PasswordResetMailer
+	webBaseURL      string
+	paymentVerifier PaymentVerifier
+	autoApproveMu   sync.Mutex
+	verifyRetryAt   map[string]time.Time
 }
 
 func New(pool *pgxpool.Pool) *Module {
 	dummy, _ := dom.HashPassword("Affiliate-Dummy-Timing-1!")
-	return &Module{pool: pool, dummyHash: dummy}
+	return &Module{
+		pool:          pool,
+		dummyHash:     dummy,
+		verifyRetryAt: make(map[string]time.Time),
+	}
 }
 
 // WithVault enables AES-256-GCM encryption at rest for affiliate bank account fields.
 func (m *Module) WithVault(v *crypto.Vault) *Module {
 	m.vault = v
+	return m
+}
+
+// WithPaymentVerifier registers a live gateway status verifier (e.g. Midtrans)
+// called before promoting matured PENDING commissions to APPROVED.
+func (m *Module) WithPaymentVerifier(fn PaymentVerifier) *Module {
+	m.paymentVerifier = fn
+	return m
+}
+
+// SetPasswordResetMailer enables email-based password reset for affiliate partners.
+func (m *Module) SetPasswordResetMailer(mailer PasswordResetMailer, webBaseURL string) *Module {
+	m.mailer = mailer
+	m.webBaseURL = strings.TrimRight(strings.TrimSpace(webBaseURL), "/")
 	return m
 }
 
@@ -184,10 +222,14 @@ type Referral struct {
 type Commission struct {
 	ID               string    `json:"id"`
 	InvoiceNo        string    `json:"invoice_no"`
+	MerchantName     string    `json:"merchant_name"`
+	CommissionSeq    int       `json:"commission_seq"`
+	MaxCommissions   int       `json:"max_commissions"`
 	GrossAmount      int64     `json:"gross_amount"`
 	CommissionPct    float64   `json:"commission_pct"`
 	CommissionAmount int64     `json:"commission_amount"`
 	Status           string    `json:"status"`
+	TransactionAt    time.Time `json:"transaction_at"`
 	CreatedAt        time.Time `json:"created_at"`
 }
 
@@ -564,6 +606,127 @@ func (m *Module) ChangePassword(ctx context.Context, partnerID, keepRawToken, cu
 	return nil
 }
 
+// RequestPasswordReset issues a single-use 30-minute reset link and sends it via SMTP.
+// It always returns nil for unknown or suspended accounts to prevent enumeration.
+func (m *Module) RequestPasswordReset(ctx context.Context, email, clientIP string) error {
+	email = strings.ToLower(strings.TrimSpace(email))
+	if email == "" || !strings.Contains(email, "@") {
+		return invalid("Format email tidak valid.")
+	}
+	if m.mailer == nil {
+		return invalid("Layanan email reset password belum dikonfigurasi.")
+	}
+
+	var partnerID, status string
+	err := m.pool.QueryRow(ctx, `SELECT id::text, status FROM affiliate.partners WHERE lower(email) = $1`, email).
+		Scan(&partnerID, &status)
+	if errors.Is(err, pgx.ErrNoRows) || status != "ACTIVE" {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+
+	rawTok, err := newSessionToken()
+	if err != nil {
+		return err
+	}
+	expiresAt := time.Now().Add(PasswordResetTTL)
+	tokHash := hashToken(rawTok)
+
+	// One reset email per partner per PasswordResetCooldown. The partner row is
+	// locked so concurrent or double-clicked requests are serialized, and a
+	// request inside the cooldown is dropped silently (same response as a sent
+	// email, so the endpoint does not reveal whether the account exists).
+	tx, err := m.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM affiliate.partners WHERE id = $1 FOR UPDATE`, partnerID); err != nil {
+		return err
+	}
+	var recent bool
+	if err := tx.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM affiliate.password_resets
+			WHERE partner_id = $1 AND used_at IS NULL AND created_at > now() - make_interval(secs => $2)
+		)`, partnerID, PasswordResetCooldown.Seconds()).Scan(&recent); err != nil {
+		return err
+	}
+	if recent {
+		return tx.Commit(ctx)
+	}
+	// Invalidate previous unused reset tokens for this partner.
+	if _, err := tx.Exec(ctx, `DELETE FROM affiliate.password_resets WHERE partner_id = $1 AND used_at IS NULL`, partnerID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO affiliate.password_resets (token_hash, partner_id, expires_at)
+		VALUES ($1, $2, $3)`, tokHash, partnerID, expiresAt); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+
+	base := m.webBaseURL
+	if base == "" {
+		base = "http://localhost:5000"
+	}
+	resetURL := fmt.Sprintf("%s/affiliate/login?reset=%s", base, url.QueryEscape(rawTok))
+	if err := m.mailer.SendPasswordResetEmail(ctx, email, resetURL, clientIP, expiresAt); err != nil {
+		// The email never left: drop the token so the cooldown does not block a retry.
+		_, _ = m.pool.Exec(context.WithoutCancel(ctx), `DELETE FROM affiliate.password_resets WHERE token_hash = $1`, tokHash)
+		return err
+	}
+	m.logAudit(ctx, partnerID, "REQUEST_PASSWORD_RESET", map[string]any{"ip": clientIP})
+	return nil
+}
+
+// ResetPasswordWithToken validates the single-use reset token, updates the
+// partner's password, marks the token used, and revokes all active sessions.
+func (m *Module) ResetPasswordWithToken(ctx context.Context, rawToken, newPassword string) error {
+	rawToken = strings.TrimSpace(rawToken)
+	if rawToken == "" {
+		return invalid("Token reset password tidak valid.")
+	}
+	if !dom.ValidatePasswordPolicy(newPassword) {
+		return invalid("Password baru minimal 12 karakter dan wajib mengandung huruf besar, huruf kecil, angka, serta simbol.")
+	}
+	pwHash, err := dom.HashPassword(newPassword)
+	if err != nil {
+		return err
+	}
+	tokHash := hashToken(rawToken)
+	var partnerID string
+	err = pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `
+			SELECT pr.partner_id::text
+			FROM affiliate.password_resets pr
+			JOIN affiliate.partners p ON p.id = pr.partner_id
+			WHERE pr.token_hash = $1 AND pr.used_at IS NULL AND pr.expires_at > now() AND p.status = 'ACTIVE'
+			FOR UPDATE OF pr`, tokHash).Scan(&partnerID); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return invalid("Tautan reset password tidak valid atau sudah kedaluwarsa.")
+			}
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE affiliate.partners SET password_hash = $2, updated_at = now() WHERE id = $1`, partnerID, pwHash); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE affiliate.password_resets SET used_at = now() WHERE token_hash = $1`, tokHash); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `DELETE FROM affiliate.sessions WHERE partner_id = $1`, partnerID)
+		return err
+	})
+	if err == nil {
+		m.logAudit(ctx, partnerID, "RESET_PASSWORD", nil)
+	}
+	return err
+}
+
 func (m *Module) RecordClick(ctx context.Context, code, ipHash, userAgent, landingPath string) error {
 	code = strings.ToUpper(strings.TrimSpace(code))
 	if code == "" {
@@ -630,31 +793,151 @@ func (m *Module) RecordReferralByCode(ctx context.Context, code, merchantID, mer
 }
 
 // AutoApproveMaturedCommissions promotes PENDING commissions older than 24
-// hours (PROViO's refund window) to APPROVED, provided the partner is ACTIVE
-// and any matching invoice in subscribe.transactions is still PAID.
+// hours (PROViO's refund window) from ACTIVE partners to APPROVED.
+//
+// Before approving:
+//   - For payment_provider = 'MIDTRANS': calls m.paymentVerifier (live Midtrans
+//     GET /v2/{invoice_no}/status via RefreshPayment). If Midtrans confirms PAID,
+//     the commission becomes APPROVED. If Midtrans reports refund/chargeback/
+//     cancel/expire/deny, RefreshPayment rolls back the transaction and the
+//     commission is marked CANCELLED. If Midtrans is unreachable/timeout/auth
+//     error, the commission stays PENDING (fail-safe) and retries later.
+//   - For manual Backoffice transactions (TRANSFER, etc.): verifies status in
+//     subscribe.transactions (PAID -> APPROVED; REFUNDED/CANCELLED/FAILED -> CANCELLED).
 func (m *Module) AutoApproveMaturedCommissions(ctx context.Context) (int64, error) {
 	if m == nil || m.pool == nil {
 		return 0, nil
 	}
-	tag, err := m.pool.Exec(ctx, `
-		UPDATE affiliate.commissions c
-		SET status = 'APPROVED'
+	m.autoApproveMu.Lock()
+	defer m.autoApproveMu.Unlock()
+
+	type candidate struct {
+		id         string
+		invoiceNo  string
+		txExists   bool
+		txProvider string
+		txStatus   string
+	}
+
+	rows, err := m.pool.Query(ctx, `
+		SELECT
+			c.id::text,
+			c.invoice_no,
+			(t.id IS NOT NULL),
+			UPPER(COALESCE(t.payment_provider, '')),
+			UPPER(COALESCE(t.status, ''))
+		FROM affiliate.commissions c
+		JOIN affiliate.partners p ON p.id = c.partner_id
+		LEFT JOIN subscribe.transactions t ON c.invoice_no <> '' AND t.invoice_no = c.invoice_no
 		WHERE c.status = 'PENDING'
 		  AND c.created_at <= now() - interval '24 hours'
-		  AND EXISTS (
-			SELECT 1 FROM affiliate.partners p
-			WHERE p.id = c.partner_id AND p.status = 'ACTIVE'
-		  )
-		  AND NOT EXISTS (
-			SELECT 1 FROM subscribe.transactions t
-			WHERE c.invoice_no <> ''
-			  AND t.invoice_no = c.invoice_no
-			  AND t.status <> 'PAID'
-		  )`)
+		  AND p.status = 'ACTIVE'
+		ORDER BY c.created_at ASC
+		LIMIT 50`)
 	if err != nil {
 		return 0, err
 	}
-	return tag.RowsAffected(), nil
+	var items []candidate
+	for rows.Next() {
+		var it candidate
+		if scanErr := rows.Scan(&it.id, &it.invoiceNo, &it.txExists, &it.txProvider, &it.txStatus); scanErr != nil {
+			rows.Close()
+			return 0, scanErr
+		}
+		items = append(items, it)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	if len(items) == 0 {
+		return 0, nil
+	}
+
+	now := time.Now()
+	var approved int64
+
+	for _, it := range items {
+		if ctx.Err() != nil {
+			break
+		}
+
+		if it.txExists && it.txProvider == "MIDTRANS" {
+			if m.paymentVerifier == nil {
+				// Fail-safe: never blindly approve a Midtrans invoice without gateway verification.
+				continue
+			}
+			if nextTry, ok := m.verifyRetryAt[it.invoiceNo]; ok && now.Before(nextTry) {
+				continue
+			}
+
+			vctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+			liveStatus, vErr := m.paymentVerifier(vctx, it.invoiceNo)
+			cancel()
+			if vErr != nil {
+				// Fail-safe on timeout / network / 401 auth error: hold as PENDING and retry later.
+				m.verifyRetryAt[it.invoiceNo] = now.Add(5 * time.Minute)
+				slog.Default().Warn("affiliate midtrans pre-approval check failed; keeping PENDING",
+					"commission_id", it.id, "invoice_no", it.invoiceNo, "err", vErr)
+				continue
+			}
+			delete(m.verifyRetryAt, it.invoiceNo)
+
+			switch strings.ToUpper(strings.TrimSpace(liveStatus)) {
+			case "PAID":
+				tag, uErr := m.pool.Exec(ctx, `
+					UPDATE affiliate.commissions
+					SET status = 'APPROVED'
+					WHERE id = $1 AND status = 'PENDING'`, it.id)
+				if uErr == nil && tag.RowsAffected() > 0 {
+					approved++
+				}
+			case "REFUNDED", "CANCELLED", "FAILED":
+				// RefreshPayment already cancels commissions on PAID->REFUNDED; ensure any
+				// cancel/expire/deny status also marks the commission CANCELLED.
+				_, _ = m.pool.Exec(ctx, `
+					UPDATE affiliate.commissions
+					SET status = 'CANCELLED'
+					WHERE id = $1 AND status = 'PENDING'`, it.id)
+			default:
+				// Still PENDING at Midtrans: hold as PENDING.
+			}
+			continue
+		}
+
+		// Manual Backoffice transaction (TRANSFER, etc.) or standalone legacy commission.
+		if it.txExists {
+			switch it.txStatus {
+			case "PAID":
+				tag, uErr := m.pool.Exec(ctx, `
+					UPDATE affiliate.commissions
+					SET status = 'APPROVED'
+					WHERE id = $1 AND status = 'PENDING'`, it.id)
+				if uErr == nil && tag.RowsAffected() > 0 {
+					approved++
+				}
+			case "REFUNDED", "CANCELLED", "FAILED":
+				_, _ = m.pool.Exec(ctx, `
+					UPDATE affiliate.commissions
+					SET status = 'CANCELLED'
+					WHERE id = $1 AND status = 'PENDING'`, it.id)
+			default:
+				// Still PENDING: leave as PENDING.
+			}
+			continue
+		}
+
+		// Commission without a subscribe.transactions row: approve once 24h hold passes.
+		tag, uErr := m.pool.Exec(ctx, `
+			UPDATE affiliate.commissions
+			SET status = 'APPROVED'
+			WHERE id = $1 AND status = 'PENDING'`, it.id)
+		if uErr == nil && tag.RowsAffected() > 0 {
+			approved++
+		}
+	}
+
+	return approved, nil
 }
 
 // StartAutoApprovalLoop runs AutoApproveMaturedCommissions at startup and every
@@ -664,7 +947,7 @@ func (m *Module) StartAutoApprovalLoop(ctx context.Context, logger *slog.Logger)
 		return
 	}
 	run := func() {
-		cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		cctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 		defer cancel()
 		n, err := m.AutoApproveMaturedCommissions(cctx)
 		if err != nil {
@@ -801,9 +1084,44 @@ func (m *Module) ListCommissions(ctx context.Context, partnerID string, limit in
 		limit = 100
 	}
 	rows, err := m.pool.Query(ctx, `
-		SELECT id::text, invoice_no, gross_amount, commission_pct::float8, commission_amount, status, created_at
-		FROM affiliate.commissions WHERE partner_id = $1
-		ORDER BY created_at DESC LIMIT $2`, partnerID, limit)
+		SELECT
+			c.id::text,
+			c.invoice_no,
+			COALESCE(NULLIF(BTRIM(m.name), ''), NULLIF(BTRIM(r.merchant_name), ''), '-'),
+			CASE
+				WHEN c.status = 'CANCELLED' THEN 0
+				WHEN c.referral_id IS NOT NULL THEN (
+					SELECT count(*)::int
+					FROM affiliate.commissions prev
+					WHERE prev.referral_id = c.referral_id
+					  AND prev.status <> 'CANCELLED'
+					  AND (prev.created_at < c.created_at OR (prev.created_at = c.created_at AND prev.id <= c.id))
+				)
+				WHEN t.merchant_id IS NOT NULL THEN (
+					SELECT count(*)::int
+					FROM affiliate.commissions prev
+					LEFT JOIN subscribe.transactions pt ON prev.invoice_no <> '' AND pt.invoice_no = prev.invoice_no
+					WHERE prev.partner_id = c.partner_id
+					  AND pt.merchant_id = t.merchant_id
+					  AND prev.status <> 'CANCELLED'
+					  AND (prev.created_at < c.created_at OR (prev.created_at = c.created_at AND prev.id <= c.id))
+				)
+				ELSE 1
+			END::int,
+			$3::int,
+			c.gross_amount,
+			c.commission_pct::float8,
+			c.commission_amount,
+			c.status,
+			COALESCE(t.paid_at, t.created_at, c.created_at),
+			c.created_at
+		FROM affiliate.commissions c
+		LEFT JOIN affiliate.referrals r ON r.id = c.referral_id
+		LEFT JOIN subscribe.transactions t ON c.invoice_no <> '' AND t.invoice_no = c.invoice_no
+		LEFT JOIN identity.merchants m ON m.id = COALESCE(r.merchant_id, t.merchant_id)
+		WHERE c.partner_id = $1
+		ORDER BY c.created_at DESC
+		LIMIT $2`, partnerID, limit, MaxCommissionsPerMerchant)
 	if err != nil {
 		return nil, err
 	}

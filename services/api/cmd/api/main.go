@@ -324,6 +324,11 @@ func main() {
 		} else {
 			logger.Warn("MIDTRANS_SERVER_KEY / MIDTRANS_CLIENT_KEY not set; online plan checkout disabled")
 		}
+		if affiliateMod != nil {
+			affiliateMod.WithPaymentVerifier(func(ctx context.Context, invoiceNo string) (string, error) {
+				return backofficeMod.RefreshPayment(ctx, "", invoiceNo)
+			})
+		}
 	}
 	var reportsMod *reports.Module
 	var notificationsMod *notifications.Module
@@ -339,6 +344,9 @@ func main() {
 		}
 		if backofficeMod != nil {
 			backofficeMod.SetPasswordResetMailer(smtpMailer, publicWebURL)
+		}
+		if affiliateMod != nil {
+			affiliateMod.SetPasswordResetMailer(smtpMailer, publicWebURL)
 		}
 		identitySvc.WithInvitations(smtpMailer, publicWebURL)
 		if resetRepo, ok := identityRepos.users.(repositories.PasswordResetRepository); ok {

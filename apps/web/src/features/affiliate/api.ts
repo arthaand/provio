@@ -55,6 +55,19 @@ export function formatDateID(iso: string | null | undefined): string {
   }).format(d);
 }
 
+export function formatDateTimeID(iso: string | null | undefined): string {
+  if (!iso) return "-";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "-";
+  return new Intl.DateTimeFormat("id-ID", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(d);
+}
+
 export type AffiliatePartner = {
   id: string;
   email: string;
@@ -81,10 +94,14 @@ export type AffiliateReferral = {
 export type AffiliateCommission = {
   id: string;
   invoice_no: string;
+  merchant_name?: string;
+  commission_seq?: number;
+  max_commissions?: number;
   gross_amount: number;
   commission_pct: number;
   commission_amount: number;
   status: string;
+  transaction_at?: string;
   created_at: string;
 };
 

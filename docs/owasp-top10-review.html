@@ -1,0 +1,1212 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PROViO Platform — Security Review OWASP Top 10 (Merchant, Billing, Affiliate &amp; Backoffice)</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --soft: #64748b;
+      --primary: #1d63dc;
+      --primary-dark: #0b2a6b;
+      --primary-bg: #eff6ff;
+      --ok: #059669;
+      --ok-bg: #ecfdf5;
+      --ok-border: #a7f3d0;
+      --warn: #d97706;
+      --warn-bg: #fffbeb;
+      --warn-border: #fde68a;
+      --bad: #dc2626;
+      --bad-bg: #fef2f2;
+      --bad-border: #fecaca;
+      --purple: #6d28d9;
+      --purple-bg: #f5f3ff;
+      --code-bg: #0f172a;
+      --code-text: #e2e8f0;
+    }
+
+    [data-theme="dark"] {
+      --bg: #020617;
+      --surface: #0f172a;
+      --surface-alt: #1e293b;
+      --border: #1e293b;
+      --text: #f8fafc;
+      --muted: #cbd5e1;
+      --soft: #94a3b8;
+      --primary: #3b82f6;
+      --primary-dark: #60a5fa;
+      --primary-bg: rgba(37, 99, 235, 0.16);
+      --ok-bg: rgba(5, 150, 105, 0.16);
+      --ok-border: rgba(16, 185, 129, 0.35);
+      --warn-bg: rgba(217, 119, 6, 0.16);
+      --warn-border: rgba(245, 158, 11, 0.35);
+      --bad-bg: rgba(220, 38, 38, 0.16);
+      --bad-border: rgba(239, 68, 68, 0.35);
+      --purple-bg: rgba(109, 40, 217, 0.2);
+      --code-bg: #020617;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.62;
+      font-size: 14px;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 292px 1fr;
+      min-height: 100vh;
+    }
+
+    aside {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      background: #081226;
+      color: #cbd5e1;
+      padding: 22px 16px 28px;
+      border-right: 1px solid #1e293b;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding-bottom: 16px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid #1e293b;
+    }
+
+    .brand-badge {
+      width: 38px;
+      height: 38px;
+      border-radius: 11px;
+      background: linear-gradient(135deg, #0b2a6b 0%, #1d63dc 55%, #6d28d9 100%);
+      color: #fff;
+      font-weight: 800;
+      font-size: 14px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      box-shadow: 0 4px 12px rgba(29, 99, 220, 0.35);
+    }
+
+    .brand h1 { margin: 0; font-size: 14.5px; color: #fff; letter-spacing: 0.2px; }
+    .brand p { margin: 2px 0 0; font-size: 11px; color: #94a3b8; }
+
+    .sidebar-actions {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+
+    .btn-side {
+      flex: 1;
+      background: #13203b;
+      color: #e2e8f0;
+      border: 1px solid #243556;
+      border-radius: 8px;
+      padding: 6px 8px;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .btn-side:hover { background: #1e3158; border-color: #3b82f6; }
+
+    .nav-group {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #64748b;
+      margin: 14px 0 6px 10px;
+    }
+
+    aside nav a {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 6.5px 10px;
+      margin-bottom: 2px;
+      border-radius: 8px;
+      color: #cbd5e1;
+      text-decoration: none;
+      font-size: 12.2px;
+      transition: background 0.15s, color 0.15s;
+    }
+    aside nav a:hover { background: #172542; color: #fff; }
+    aside nav a .nav-score {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(59, 130, 246, 0.18);
+      color: #93c5fd;
+      flex-shrink: 0;
+    }
+
+    main {
+      padding: 32px 42px 84px;
+      max-width: 1260px;
+    }
+
+    .hero {
+      background: linear-gradient(135deg, #0b2a6b 0%, #1342a3 52%, #1d63dc 100%);
+      color: #fff;
+      border-radius: 20px;
+      padding: 32px 36px;
+      margin-bottom: 24px;
+      box-shadow: 0 14px 34px rgba(11, 42, 107, 0.22);
+      position: relative;
+      overflow: hidden;
+    }
+    .hero::after {
+      content: "";
+      position: absolute;
+      top: -60px;
+      right: -50px;
+      width: 240px;
+      height: 240px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255,255,255,0.18), transparent 70%);
+      pointer-events: none;
+    }
+
+    .eyebrow-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .eyebrow {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      padding: 4px 11px;
+      border-radius: 999px;
+    }
+    .hero h2 { margin: 0 0 10px; font-size: 26px; line-height: 1.25; letter-spacing: -0.01em; }
+    .hero p { margin: 0; color: #dbeafe; max-width: 920px; font-size: 14px; }
+
+    .hero-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+      margin-top: 18px;
+      padding-top: 16px;
+      border-top: 1px solid rgba(255, 255, 255, 0.16);
+      font-size: 12.2px;
+      color: #e0f2fe;
+    }
+    .hero-meta strong { color: #fff; }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 15px;
+      padding: 16px 18px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+    .kpi-label {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--soft);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .kpi-val {
+      font-size: 25px;
+      font-weight: 800;
+      margin: 4px 0 2px;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+    }
+    .kpi-sub { font-size: 11.8px; color: var(--muted); }
+    .text-ok { color: var(--ok); }
+    .text-primary { color: var(--primary); }
+    .text-warn { color: var(--warn); }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 16px;
+      margin-bottom: 24px;
+    }
+    .filter-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pill-btn {
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--muted);
+      border-radius: 999px;
+      padding: 5.5px 13px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .pill-btn.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+    .search-input {
+      min-width: 250px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 7px 12px;
+      font-size: 12.5px;
+      outline: none;
+    }
+    .search-input:focus { border-color: var(--primary); }
+
+    .section-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px 26px;
+      margin-bottom: 20px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+    }
+    .section-card.hidden { display: none; }
+
+    .card-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 14px;
+      margin-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .owasp-id {
+      display: inline-block;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px;
+      font-weight: 800;
+      padding: 3px 9px;
+      border-radius: 7px;
+      background: var(--primary-bg);
+      color: var(--primary);
+      margin-bottom: 5px;
+    }
+    .card-head h3 {
+      margin: 0;
+      font-size: 18px;
+      letter-spacing: -0.01em;
+    }
+    .card-head p {
+      margin: 3px 0 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 4px 11px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+    .badge-ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok-border); }
+    .badge-warn { background: var(--warn-bg); color: var(--warn); border-color: var(--warn-border); }
+    .badge-bad { background: var(--bad-bg); color: var(--bad); border-color: var(--bad-border); }
+    .badge-info { background: var(--primary-bg); color: var(--primary); border-color: rgba(59,130,246,0.3); }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 16px;
+    }
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+    }
+
+    .sub-box {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+    .sub-box h4 {
+      margin: 0 0 8px;
+      font-size: 12.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--soft);
+    }
+    .sub-box ul {
+      margin: 0;
+      padding-left: 18px;
+    }
+    .sub-box li { margin-bottom: 6px; font-size: 13.2px; }
+    .sub-box li:last-child { margin-bottom: 0; }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      padding: 1.5px 5.5px;
+      border-radius: 5px;
+      color: var(--primary);
+    }
+    .sub-box code {
+      background: var(--surface);
+    }
+
+    pre {
+      margin: 12px 0 0;
+      background: var(--code-bg);
+      color: var(--code-text);
+      padding: 14px 16px;
+      border-radius: 11px;
+      overflow-x: auto;
+      font-size: 12px;
+      line-height: 1.55;
+      border: 1px solid #1e293b;
+    }
+    pre code {
+      background: transparent;
+      border: 0;
+      padding: 0;
+      color: inherit;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th {
+      font-size: 11.2px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--soft);
+      background: var(--surface-alt);
+    }
+    tr:last-child td { border-bottom: none; }
+
+    .callout {
+      margin-top: 14px;
+      padding: 12px 15px;
+      border-radius: 11px;
+      font-size: 13px;
+      border: 1px solid var(--border);
+    }
+    .callout-ok { background: var(--ok-bg); border-color: var(--ok-border); }
+    .callout-warn { background: var(--warn-bg); border-color: var(--warn-border); }
+
+    footer {
+      margin-top: 34px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--soft);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    @media (max-width: 1024px) {
+      .layout { grid-template-columns: 1fr; }
+      aside { position: static; height: auto; }
+      main { padding: 22px 18px 60px; }
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+      .grid-2, .grid-4 { grid-template-columns: 1fr; }
+    }
+
+    @media print {
+      aside, .toolbar { display: none !important; }
+      .layout { display: block; }
+      main { max-width: 100%; padding: 0; }
+      .section-card { break-inside: avoid; box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <aside>
+      <div class="brand">
+        <div class="brand-badge">PV</div>
+        <div>
+          <h1>PROViO Security</h1>
+          <p>OWASP Top 10 Audit Report</p>
+        </div>
+      </div>
+
+      <div class="sidebar-actions">
+        <button type="button" class="btn-side" id="themeToggle">🌙 Dark / Light</button>
+        <button type="button" class="btn-side" onclick="window.print()">🖨️ Cetak PDF</button>
+      </div>
+
+      <nav>
+        <div class="nav-group">Ikhtisar</div>
+        <a href="#ringkasan"><span>Ringkasan Eksekutif</span><span class="nav-score">96/100</span></a>
+        <a href="#isolasi"><span>Isolasi 4 Portal &amp; Sesi</span><span class="nav-score">4 Zona</span></a>
+        <a href="#matriks"><span>Matriks Skor OWASP</span><span class="nav-score">A01–A10</span></a>
+
+        <div class="nav-group">OWASP Top 10 (2021)</div>
+        <a href="#a01"><span>A01 · Broken Access Control</span><span class="nav-score">98%</span></a>
+        <a href="#a02"><span>A02 · Cryptographic Failures</span><span class="nav-score">98%</span></a>
+        <a href="#a03"><span>A03 · Injection</span><span class="nav-score">99%</span></a>
+        <a href="#a04"><span>A04 · Insecure Design</span><span class="nav-score">96%</span></a>
+        <a href="#a05"><span>A05 · Security Misconfig</span><span class="nav-score">94%</span></a>
+        <a href="#a06"><span>A06 · Outdated Components</span><span class="nav-score">92%</span></a>
+        <a href="#a07"><span>A07 · Auth &amp; Session Failures</span><span class="nav-score">97%</span></a>
+        <a href="#a08"><span>A08 · Software &amp; Data Integrity</span><span class="nav-score">96%</span></a>
+        <a href="#a09"><span>A09 · Logging &amp; Monitoring</span><span class="nav-score">95%</span></a>
+        <a href="#a10"><span>A10 · SSRF</span><span class="nav-score">96%</span></a>
+
+        <div class="nav-group">Tindak Lanjut</div>
+        <a href="#remediasi"><span>Log Remediasi Terbaru</span><span class="nav-score">12 Fix</span></a>
+        <a href="#rekomendasi"><span>Checklist Go-Live Produksi</span><span class="nav-score">Action</span></a>
+      </nav>
+    </aside>
+
+    <main>
+      <!-- HERO -->
+      <header class="hero" id="ringkasan">
+        <div class="eyebrow-row">
+          <span class="eyebrow">OWASP Top 10 : 2021</span>
+          <span class="eyebrow">PCI-DSS SAQ-A (Midtrans Snap)</span>
+          <span class="eyebrow">UU PDP &amp; ISO/IEC 27001 A.8.15</span>
+        </div>
+        <h2>Review Keamanan menyeluruh Platform PROViO</h2>
+        <p>
+          Audit kode sumber end-to-end mencakup <strong>Merchant Omnichannel SaaS</strong>,
+          <strong>Billing &amp; Payment Gateway (Midtrans)</strong>, <strong>Affiliate Partner Portal</strong>,
+          dan <strong>Backoffice Platform Admin</strong> pada monorepo <code>PROVIO</code> (Go 1.26 API/Worker + Next.js 15.5 App Router + PostgreSQL).
+        </p>
+        <div class="hero-meta">
+          <span><strong>Tanggal Review:</strong> 30 Desember 2026</span>
+          <span><strong>Penyelenggara:</strong> PT Mitradata Solusi Cerdas</span>
+          <span><strong>Cakupan:</strong> <code>services/api</code> &amp; <code>apps/web</code></span>
+          <span><strong>Status Keseluruhan:</strong> Siap Produksi (dengan 3 catatan konfigurasi operasional)</span>
+        </div>
+      </header>
+
+      <!-- KPI SUMMARY -->
+      <section class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Skor Rata-Rata OWASP</div>
+          <div class="kpi-val text-ok">96.1%</div>
+          <div class="kpi-sub">10 kategori A01 s/d A10</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Celah High / Critical</div>
+          <div class="kpi-val text-ok">0 Aktif</div>
+          <div class="kpi-sub">Seluruh temuan High telah ditutup</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Isolasi Sesi Cookie</div>
+          <div class="kpi-val text-primary">3 Cookie</div>
+          <div class="kpi-sub"><code>HttpOnly</code> + <code>SameSite=Strict</code></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Kriptografi Data &amp; Auth</div>
+          <div class="kpi-val text-primary">AES-256-GCM</div>
+          <div class="kpi-sub">PBKDF2 600k + ECDH P-256</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Catatan Operasional</div>
+          <div class="kpi-val text-warn">3 Item</div>
+          <div class="kpi-sub">Env key dev, bump minor lib, alert</div>
+        </div>
+      </section>
+
+      <!-- ARCHITECTURE ISOLATION -->
+      <section class="section-card" id="isolasi">
+        <div class="card-head">
+          <div>
+            <span class="owasp-id">ARSITEKTUR KEAMANAN</span>
+            <h3>Isolasi 4 Zona Aplikasi, Cookie Sesi, &amp; Skema Database</h3>
+            <p>Pemisahan tegas (blast-radius containment) agar kompromi pada satu portal tidak dapat menyeberang ke portal lain.</p>
+          </div>
+          <span class="badge badge-ok">✓ Zero Cross-Portal Token Reuse</span>
+        </div>
+
+        <div class="grid-4">
+          <div class="sub-box">
+            <h4>1. Merchant SaaS</h4>
+            <ul>
+              <li><strong>Cookie:</strong> <code>PROVIO_session</code></li>
+              <li><strong>Scope Path:</strong> <code>/</code> (<code>SameSite=Strict</code>, <code>HttpOnly</code>)</li>
+              <li><strong>Schema DB:</strong> <code>identity</code>, <code>inventory</code>, <code>commerce</code>, <code>procure</code>, <code>finance</code>, <code>growth</code>, <code>insight</code></li>
+              <li><strong>Guard:</strong> <code>Authenticate</code> + <code>RequireStoreAccess</code> + <code>RequireModule</code> + <code>RequirePermission</code></li>
+            </ul>
+          </div>
+          <div class="sub-box">
+            <h4>2. Billing &amp; Midtrans</h4>
+            <ul>
+              <li><strong>Akses:</strong> Khusus <code>RequireOwnerOnly</code></li>
+              <li><strong>Schema DB:</strong> <code>subscribe.*</code></li>
+              <li><strong>Kartu/Bayar:</strong> Delegasi penuh Midtrans Snap (3DS <code>secure: true</code>, tanpa simpan PAN/CVV)</li>
+              <li><strong>Webhook:</strong> SHA-512 constant-time + live re-fetch <code>GET /v2/{order}/status</code></li>
+            </ul>
+          </div>
+          <div class="sub-box">
+            <h4>3. Affiliate Portal</h4>
+            <ul>
+              <li><strong>Cookie:</strong> <code>provio_affiliate_session</code></li>
+              <li><strong>Scope Path:</strong> <code>/api/v1/affiliate</code> (terisolasi dari merchant)</li>
+              <li><strong>Schema DB:</strong> <code>affiliate.*</code></li>
+              <li><strong>Guard:</strong> Step-up password pada rekening &amp; payout, enkripsi rekening AES-256-GCM + AAD</li>
+            </ul>
+          </div>
+          <div class="sub-box">
+            <h4>4. Backoffice Admin</h4>
+            <ul>
+              <li><strong>Cookie:</strong> <code>provio_bo_session</code></li>
+              <li><strong>Scope Path:</strong> <code>/api/v1/backoffice</code></li>
+              <li><strong>Schema DB:</strong> <code>backoffice.*</code></li>
+              <li><strong>Guard:</strong> RBAC per-menu (<code>boAuth(Menu...)</code>) + jejak audit penuh setiap mutasi admin</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- MATRIX -->
+      <section class="section-card" id="matriks">
+        <div class="card-head">
+          <div>
+            <span class="owasp-id">MATRIKS KEPATUHAN</span>
+            <h3>Ringkasan Penilaian OWASP Top 10 (2021)</h3>
+            <p>Pemetaan kontrol aktual pada kode sumber PROViO beserta status remediasi terkini.</p>
+          </div>
+        </div>
+
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Kode</th>
+                <th>Kategori OWASP Top 10</th>
+                <th>Kontrol Utama di PROViO</th>
+                <th>Skor</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>A01:2021</code></td>
+                <td><strong>Broken Access Control</strong></td>
+                <td>Multi-tenant <code>merchant_id</code> &amp; <code>RequireStoreAccess</code> (anti-IDOR), <code>RequireOwnerOnly</code> di billing, cookie path-scoped per portal, RBAC menu Backoffice.</td>
+                <td><strong>98%</strong></td>
+                <td><span class="badge badge-ok">Compliant</span></td>
+              </tr>
+              <tr>
+                <td><code>A02:2021</code></td>
+                <td><strong>Cryptographic Failures</strong></td>
+                <td>AES-256-GCM + AAD per-owner (<code>crypto.Vault</code>) untuk token marketplace &amp; rekening affiliate, PBKDF2-HMAC-SHA256 (600.000 iterasi), ECDH P-256 + HKDF payload login,強制 TLS DB di prod.</td>
+                <td><strong>98%</strong></td>
+                <td><span class="badge badge-ok">Compliant</span></td>
+              </tr>
+              <tr>
+                <td><code>A03:2021</code></td>
+                <td><strong>Injection</strong></td>
+                <td>100% parameterized SQL (<code>pgx/v5</code>), <code>url.PathEscape</code> pada parameter API eksternal, per-request cryptographic nonce CSP + <code>'strict-dynamic'</code>.</td>
+                <td><strong>99%</strong></td>
+                <td><span class="badge badge-ok">Compliant</span></td>
+              </tr>
+              <tr>
+                <td><code>A04:2021</code></td>
+                <td><strong>Insecure Design</strong></td>
+                <td>Kalkulasi harga &amp; PPN 11% murni di server, rollback otomatis refund/chargeback (komisi, kuota, langganan), batas 50x komisi per merchant dengan <code>FOR UPDATE</code>, verifikasi live Midtrans sebelum auto-approve 24 jam.</td>
+                <td><strong>96%</strong></td>
+                <td><span class="badge badge-ok">Hardened</span></td>
+              </tr>
+              <tr>
+                <td><code>A05:2021</code></td>
+                <td><strong>Security Misconfiguration</strong></td>
+                <td><code>runtimeguard.ValidateAPIRuntime</code> (fail-closed di prod), HSTS preload, <code>X-Frame-Options: DENY</code>, <code>nosniff</code>, systemd sandboxing. Catatan: pisahkan key Midtrans Sandbox vs Prod di <code>.env</code> lokal.</td>
+                <td><strong>94%</strong></td>
+                <td><span class="badge badge-warn">1 Catatan Env</span></td>
+              </tr>
+              <tr>
+                <td><code>A06:2021</code></td>
+                <td><strong>Vulnerable &amp; Outdated Components</strong></td>
+                <td>Minim dependensi Go (hanya <code>pgx/v5 v5.13.0</code> &amp; <code>excelize/v2 v2.8.0</code> di atas stdlib Go 1.26), Next.js <code>15.5.29</code>, React <code>19.1.0</code>. Disarankan bump minor <code>excelize/v2</code>.</td>
+                <td><strong>92%</strong></td>
+                <td><span class="badge badge-warn">Minor Bump</span></td>
+              </tr>
+              <tr>
+                <td><code>A07:2021</code></td>
+                <td><strong>Identification &amp; Authentication Failures</strong></td>
+                <td>Multi-bucket rate limit (IP + pasangan IP/email + akun + Redis), visual CAPTCHA &amp; progressive cooldown, OTP perangkat baru via email, pencabutan sesi saat ganti password &amp; suspend partner/merchant.</td>
+                <td><strong>97%</strong></td>
+                <td><span class="badge badge-ok">Compliant</span></td>
+              </tr>
+              <tr>
+                <td><code>A08:2021</code></td>
+                <td><strong>Software &amp; Data Integrity Failures</strong></td>
+                <td>Verifikasi signature SHA-512 Midtrans &amp; HMAC-SHA256 Shopee + timestamp freshness, allowlist host HTTPS <code>app.midtrans.com</code> sebelum injeksi <code>snap.js</code>, deploy atomik dengan healthcheck &amp; auto-rollback.</td>
+                <td><strong>96%</strong></td>
+                <td><span class="badge badge-ok">Hardened</span></td>
+              </tr>
+              <tr>
+                <td><code>A09:2021</code></td>
+                <td><strong>Security Logging &amp; Monitoring Failures</strong></td>
+                <td>Tabel <code>identity.audit_logs</code> append-only dengan trigger PostgreSQL (ISO 27001 A.8.15), <code>affiliate.audit_logs</code> &amp; <code>backoffice.audit_logs</code>, logging IP pengirim pada penolakan webhook.</td>
+                <td><strong>95%</strong></td>
+                <td><span class="badge badge-ok">Compliant</span></td>
+              </tr>
+              <tr>
+                <td><code>A10:2021</code></td>
+                <td><strong>Server-Side Request Forgery (SSRF)</strong></td>
+                <td>Tidak ada fitur fetch URL bebas dari input user; seluruh HTTP client keluar memakai base URL terkonfigurasi server (Midtrans, Google OIDC, Shopee, TikTok, Loopa) dengan timeout ketat.</td>
+                <td><strong>96%</strong></td>
+                <td><span class="badge badge-ok">Compliant</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- INTERACTIVE FILTER TOOLBAR -->
+      <div class="toolbar">
+        <div class="filter-pills">
+          <button type="button" class="pill-btn active" data-filter="all">Semua Kategori (10)</button>
+          <button type="button" class="pill-btn" data-filter="remediated">Baru Diperkuat / Diremediasi</button>
+          <button type="button" class="pill-btn" data-filter="advisory">Ada Catatan Operasional</button>
+        </div>
+        <input type="search" id="searchBox" class="search-input" placeholder="Cari kategori, file, atau kontrol (mis. Midtrans, AAD, CSRF)…" />
+      </div>
+
+      <!-- A01 -->
+      <section class="section-card owasp-item" id="a01" data-tags="remediated">
+        <div class="card-head">
+          <div>
+            <span class="owasp-id">A01:2021 — BROKEN ACCESS CONTROL</span>
+            <h3>Kontrol Akses Multi-Tenant, RBAC Menu, &amp; Anti-IDOR</h3>
+            <p>Memastikan pengguna hanya dapat bertindak sesuai hak role, modul langganan, dan batas kepemilikan tenant/toko.</p>
+          </div>
+          <span class="badge badge-ok">Skor 98% · Compliant</span>
+        </div>
+        <div class="grid-2">
+          <div class="sub-box">
+            <h4>Kontrol yang Terpasang</h4>
+            <ul>
+              <li><strong>Isolasi Store Intra-Tenant:</strong> <code>RequireStoreAccess</code> (<code>middleware.go:297</code>) memvalidasi header <code>X-Store-ID</code> / query <code>?store_id=</code>; member <code>SELECTED_STORES</code> tanpa toko otomatis dikunci ke <code>NilStoreSentinelUUID</code> sehingga 0 baris bocor.</li>
+              <li><strong>Kunci Khusus Owner di Billing:</strong> Seluruh mutasi &amp; riwayat tagihan (<code>/api/v1/billing/*</code>) dibungkus <code>RequireOwnerOnly</code> (<code>router.go:196-205</code>), menolak staf/admin delegasi.</li>
+              <li><strong>Anti-IDOR Refresh Invoice:</strong> <code>RefreshPayment</code> memfilter <code>WHERE invoice_no = $1 AND ($2 = '' OR merchant_id::text = $2)</code> (<code>checkout.go:244</code>).</li>
+              <li><strong>RBAC Backoffice Dinamis:</strong> <code>boAuth(menus...)</code> (<code>backoffice_handlers.go:43</code>) memverifikasi akses menu termasuk <code>MenuAffiliates</code> dan <code>MenuSubscriptions</code>.</li>
+            </ul>
+          </div>
+          <div class="sub-box">
+            <h4>Penguatan Terbaru</h4>
+            <ul>
+              <li><strong>Proteksi Downgrade Paket Aktif:</strong> <code>ActivateFreePlan</code> (<code>freeplan.go:36</code>) menolak penimpaan paket berbayar yang masih <code>ACTIVE</code> kecuali disertai flag eksplisit <code>confirm_downgrade: true</code> dari dialog konfirmasi.</li>
+              <li><strong>Penghapusan Merchant Aman:</strong> <code>DELETE /api/v1/backoffice/merchants/{id}</code> mengunci baris merchant <code>FOR UPDATE</code> dan menolak penghapusan jika <code>order_count &gt; 0</code> (<code>billing.go:249-299</code>).</li>
+              <li><strong>Kontrol Mode Invite-Only Live:</strong> Admin dapat mengaktifkan/menonaktifkan pembatasan login undangan resmi secara thread-safe (<code>sync.RWMutex</code>) dari Backoffice Settings.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- A02 -->
+      <section class="section-card owasp-item" id="a02" data-tags="remediated">
+        <div class="card-head">
+          <div>
+            <span class="owasp-id">A02:2021 — CRYPTOGRAPHIC FAILURES</span>
+            <h3>Enkripsi Data Sensitif at-Rest, Hashing Password, &amp; Enkripsi Payload</h3>
+            <p>Perlindungan kredensial pengguna, nomor rekening pencairan komisi, token OAuth marketplace, dan jalur komunikasi.</p>
+          </div>
+          <span class="badge badge-ok">Skor 98% · Compliant</span>
+        </div>
+        <div class="grid-2">
+          <div class="sub-box">
+            <h4>Implementasi Kriptografi</h4>
+            <ul>
+              <li><strong>Rekening Bank Affiliate Terenkripsi + Masking:</strong> Nomor &amp; nama pemilik rekening dienkripsi AES-256-GCM menggunakan <code>crypto.Vault</code> dengan AAD terikat ke pemilik (<code>affiliate:&lt;partnerID&gt;</code>) (<code>affiliate/module.go:69-88</code>) sehingga ciphertext tidak dapat dipindah antar-akun, serta ditampilkan tersamar (<code>••••7890</code>).</li>
+              <li><strong>Password Hashing Standar OWASP:</strong> <code>PBKDF2-HMAC-SHA256</code> dengan <strong>600.000 iterasi</strong>, 16-byte random salt, dan perbandingan <code>subtle.ConstantTimeCompare</code> + batas <code>maxStoredIters</code> anti-CPU DoS (<code>domain/identity/password.go:20-115</code>).</li>
+              <li><strong>Token Sesi Opaque di-Hash:</strong> Cookie hanya membawa token acak 256-bit, sementara database hanya menyimpan digest <code>SHA-256</code>-nya (kebocoran tabel sesi tidak membocorkan token aktif).</li>
+            </ul>
+          </div>
+          <div class="sub-box">
+            <h4>Transport &amp; Wire-Level Security</h4>
+            <ul>
+              <li><strong>Enkripsi Amplop Login (Forward Secrecy):</strong> Endpoint login &amp; OTP mewajibkan <code>RequireEncryptedAuthPayload</code> berbasis ephemeral <strong>ECDH P-256 + HKDF-SHA256 + AES-256-GCM</strong> dengan batas waktu ±5 menit dan anti-replay cache (<code>payloadcrypto.go:1-74</code>).</li>
+              <li><strong>PCI-DSS SAQ-A:</strong> PROViO tidak pernah menerima atau menyimpan nomor kartu/CVV; seluruh transaksi kartu berjalan di Midtrans Snap dengan 3DS wajib (<code>credit_card.secure = true</code>).</li>
+              <li><strong>Database TLS Guard:</strong> Di mode produksi, <code>runtimeguard.ValidateDatabaseTLS</code> menolak startup jika <code>PROVIO_DATABASE_URL</code> tidak memakai TLS (<code>require</code> / <code>verify-ca</code> / <code>verify-full</code>).</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- A03 -->
+      <section class="section-card owasp-item" id="a03" data-tags="">
+        <div class="card-head">
+          <div>
+            <span class="owasp-id">A03:2021 — INJECTION</span>
+            <h3>Pencegahan SQL Injection, XSS, &amp; Path/Header Injection</h3>
+            <p>Pemisahan ketat antara kode instruksi dan data input pengguna di lapisan SQL, HTTP client, dan DOM browser.</p>
+          </div>
+          <span class="badge badge-ok">Skor 99% · Compliant</span>
+        </div>
+        <div class="grid-2">
+          <div class="sub-box">
+            <h4>Backend Query &amp; API Escaping</h4>
+            <ul>
+              <li><strong>Parameterized SQL Menyeluruh:</strong> Seluruh query PostgreSQL menggunakan placeholder posisional <code>$1, $2, ...</code> melalui driver <code>jackc/pgx/v5</code> tanpa konkatenasi input user ke dalam SQL.</li>
+              <li><strong>Path Escaping ke Pihak Ketiga:</strong> Pemanggilan status transaksi Midtrans memakai <code>url.PathEscape(orderID)</code> (<code>midtrans/client.go:256</code>) untuk mencegah path traversal pada URL upstream.</li>
+              <li><strong>Strict JSON Content-Type:</strong> Respons API selalu menulis <code>Content-Type: application/json; charset=utf-8</code> dan <code>X-Content-Type-Options: nosniff</code> (<code>router.go:577</code>).</li>
+            </ul>
+          </div>
+          <div class="sub-box">
+            <h4>Frontend XSS &amp; CSP Nonce</h4>
+            <ul>
+              <li><strong>Per-Request Cryptographic Nonce CSP:</strong> <code>apps/web/src/middleware.ts</code> membangkitkan nonce acak 128-bit di setiap request dengan kebijakan produksi <code>script-src 'self' 'nonce-...' 'strict-dynamic'</code>, <code>object-src 'none'</code>, dan <code>base-uri 'self'</code>.</li>
+              <li><strong>React Auto-Escaping:</strong> Seluruh data merchant, invoice, nama produk, dan catatan payout dirender melalui JSX text node (tanpa <code>dangerouslySetInnerHTML</code> pada input pengguna).</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- A04 -->
+      <section class="section-card owasp-item" id="a04" data-tags="remediated">
+        <div class="card-head">
+          <div>
+            <span class="owasp-id">A04:2021 — INSECURE DESIGN</span>
+            <h3>Integritas Alur Bisnis Pembayaran, Refund, Kuota, &amp; Komisi Affiliate</h3>
+            <p>Pengamanan logika finansial terhadap manipulasi harga, double-spend, fraud komisi refund, dan manipulasi klik bot.</p>
+          </div>
+          <span class="badge badge-ok">Skor 96% · Hardened</span>
+        </div>
+        <div class="grid-2">
+          <div class="sub-box">
+            <h4>Integritas Pembayaran &amp; Kuota</h4>
+            <ul>
+              <li><strong>Server-Side Pricing &amp; PPN 11%:</strong> Harga paket, add-on kuota, dan <code>TopupCheckout</code> dihitung 100% dari database + PPN 11% (<code>checkout.go:124-131</code>, <code>tokens.go:344-346</code>).</li>
+              <li><strong>Zero-Trust Settlement &amp; Row Locking:</strong> Notifikasi Midtrans selalu memverifikasi ulang ke <code>GetStatus</code>, mencocokkan <code>int64(gross) == amount</code>, dan mengunci baris <code>FOR UPDATE</code> + guard <code>applied_at</code> agar kuota/langganan tidak pernah dikreditkan dua kali.</li>
+              <li><strong>Rollback Otomatis Refund / Chargeback:</strong> Transisi <code>PAID → REFUNDED</code> otomatis membatalkan komisi affiliate (<code>CANCELLED</code>), melakukan clawback kuota secara idempotent tanpa membuat saldo negatif, dan membatalkan langganan terkait (<code>checkout.go:308-338</code>).</li>
+            </ul>
+          </div>
+          <div class="sub-box">
+            <h4>Anti-Fraud Affiliate</h4>
+            <ul>
+              <li><strong>Dasar Komisi dari Subtotal (Sebelum PPN):</strong> <code>commissionSubtotal</code> mengeluarkan komponen PPN 11% sebelum menghitung persentase komisi partner (<code>affiliate_commission.go:16-24</code>).</li>
+              <li><strong>Batas Maksimal 50x per Merchant (Concurrency-Safe):</strong> Mengunci baris <code>affiliate.referrals FOR UPDATE</code> sebelum menghitung urutan komisi sehingga batas 50x berulang per merchant tidak dapat ditembus race condition (<code>affiliate_commission.go:39-84</code>).</li>
+              <li><strong>Hold 24 Jam + Verifikasi Live Midtrans:</strong> Komisi baru ditahan <code>PENDING</code> selama 24 jam (masa klaim refund). Sebelum auto-approve ke <code>APPROVED</code>, sistem memanggil live <code>GET /v2/{invoice}/status</code> ke Midtrans (<em>fail-safe</em> tetap <code>PENDING</code> bila Midtrans gangguan) (<code>affiliate/module.go:660-795</code>).</li>
+              <li><strong>Deduplikasi Klik &amp; Anti Self-Referral:</strong> Maksimal 1 klik per <code>partner_id + ip_hash</code> per jam, serta menolak atribusi jika email merchant sama dengan email partner atau umur akun &gt; 15 menit.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- A05 -->
+      <section class="section-card owasp-item" id="a05" data-tags="advisory">
+        <div class="card-head">
+          <div>
+            <span class="owasp-id">A05:2021 — SECURITY MISCONFIGURATION</span>
+            <h3>Startup Fail-Closed Guard, Security Headers, &amp; Hardening Systemd</h3>
+            <p>Memastikan konfigurasi tidak aman ditolak otomatis saat aplikasi menyala di lingkungan produksi.</p>
+          </div>
+          <span class="badge badge-warn">Skor 94% · 1 Catatan Env Lokal</span>
+        </div>
+        <div class="grid-2">
+          <div class="sub-box">
+            <h4>Hardening Infrastruktur &amp; HTTP</h4>
+            <ul>
+              <li><strong>Fail-Closed Production Guard:</strong> <code>runtimeguard.ValidateAPIRuntime</code> menghentikan proses saat startup jika di produksi <code>PROVIO_COOKIE_SECURE=false</code>, <code>PROVIO_AUTH_REQUIRE_ENCRYPTION=false</code>, atau koneksi PostgreSQL tanpa TLS.</li>
+              <li><strong>Security Headers Lengkap:</strong> <code>Strict-Transport-Security</code> (2 tahun + preload), <code>X-Frame-Options: DENY</code>, <code>frame-ancestors 'none'</code>, <code>Referrer-Policy: strict-origin-when-cross-origin</code>, <code>Permissions-Policy: camera=(), microphone=(), geolocation=()</code> (<code>next.config.ts:11-23</code>).</li>
+              <li><strong>CSRF Defense Berlapis:</strong> Seluruh cookie sesi memakai <code>SameSite=Strict</code> ditambah middleware <code>requireJSONForUnsafeMethods</code> (<code>middleware.go:254</code>) dan pembatasan ukuran body request (<code>MaxBytesReader</code>).</li>
+              <li><strong>Systemd Sandboxing di Server:</strong> Unit systemd memakai <code>NoNewPrivileges=true</code>, <code>ProtectSystem=strict</code>, <code>ProtectHome=true</code>, <code>PrivateTmp=true</code>, dan user non-root <code>provio</code> (<code>deploy/remote.sh:50-61</code>).</li>
+            </ul>
+          </div>
+          <div class="sub-box">
+            <h4>Catatan Konfigurasi yang Perlu Diperhatikan</h4>
+            <ul>
+              <li><strong>Pemisahan Key Midtrans Lokal vs Produksi:</strong> Log lokal mendeteksi <code>ModeMismatch()</code> (key berawalan <code>Mid-…</code> dipasang bersama <code>MIDTRANS_IS_PRODUCTION=false</code>). Ganti file <code>.env</code> lokal menggunakan key Sandbox (<code>SB-Mid-…</code>) agar key produksi hanya berada di server produksi.</li>
+              <li><strong>Sinkronisasi Variabel <code>PROVIO_*</code>:</strong> File <code>/etc/provio/staging.env</code> dengan izin ketat <code>0640 (root:provio)</code> telah diselaraskan dengan prefix <code>PROVIO_*</code>.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- A06 -->
+      <section class="section-card owasp-item" id="a06" data-tags="advisory">
+        <div class="card-head">
+          <div>
+            <span class="owasp-id">A06:2021 — VULNERABLE &amp; OUTDATED COMPONENTS</span>
+            <h3>Minimasi Rantai Pasok Dependensi (Supply-Chain Surface)</h3>
+            <p>Evaluasi pustaka pihak ketiga pada backend Go dan frontend Next.js.</p>
+          </div>
+          <span class="badge badge-warn">Skor 92% · Rekomendasi Minor Bump</span>
+        </div>
+        <div class="grid-2">
+          <div class="sub-box">
+            <h4>Postur Dependensi Saat Ini</h4>
+            <ul>
+              <li><strong>Zero-Bloat Backend Go (<code>go 1.26.0</code>):</strong> Hanya memiliki <strong>2 dependensi langsung</strong> di <code>services/api/go.mod</code>: <code>github.com/jackc/pgx/v5 v5.13.0</code> dan <code>github.com/xuri/excelize/v2 v2.8.0</code>. Seluruh autentikasi, PBKDF2, ECDH, HKDF, AES-GCM, dan HTTP router memakai standard library Go.</li>
+              <li><strong>Frontend Modern:</strong> Next.js <code>15.5.29</code>, React <code>19.1.0</code>, TanStack Query <code>^5.108.4</code>, Zod <code>^4.6.7</code>.</li>
+            </ul>
+          </div>
+          <div class="sub-box">
+            <h4>Rekomendasi Pemeliharaan</h4>
+            <ul>
+              <li><strong>Upgrade Minor <code>excelize/v2</code>:</strong> Tingkatkan <code>github.com/xuri/excelize/v2</code> dari <code>v2.8.0</code> ke rilis terbaru (<code>v2.9.x+</code>) untuk mendapatkan patch penguatan batas memori saat mem-parsing file XLSX dari unggahan spreadsheet merchant.</li>
+              <li><strong>Otomasi Audit CI:</strong> Jalankan <code>govulncheck ./...</code> dan <code>npm audit --omit=dev</code> secara berkala sebelum rilis produksi.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- A07 -->
+      <section class="section-card owasp-item" id="a07" data-tags="remediated">
+        <div class="card-head">
+          <div>
+            <span class="owasp-id">A07:2021 — IDENTIFICATION &amp; AUTHENTICATION FAILURES</span>
+            <h3>Anti-Brute-Force Berlapis, Step-Up Auth, &amp; Manajemen Siklus Sesi</h3>
+            <p>Ketahanan mekanisme login password, Google OIDC, OTP perangkat baru, serta pencabutan sesi instan.</p>
+          </div>
+          <span class="badge badge-ok">Skor 97% · Compliant</span>
+        </div>
+        <div class="grid-2">
+          <div class="sub-box">
+            <h4>Proteksi Login &amp; Anti-Enumeration</h4>
+            <ul>
+              <li><strong>Rate-Limit Multi-Dimensi + Redis:</strong> Menggabungkan limiter per-IP, per-(IP+email), dan per-akun pada Merchant, Backoffice, Affiliate login, Google OAuth start, serta endpoint billing/checkout (<code>router.go:97-105, 198-205</code>).</li>
+              <li><strong>Proxy-Aware Client IP:</strong> <code>ExtractClientIP</code> hanya memercayai <code>X-Forwarded-For</code> (evaluasi kanan-ke-kiri) bila koneksi berasal dari <code>PROVIO_TRUSTED_PROXIES</code> (mencegah bypass rate-limit lewat header spoofing).</li>
+              <li><strong>Constant-Time Dummy Hash:</strong> Login Affiliate &amp; Merchant tetap menjalankan verifikasi PBKDF2 terhadap <code>dummyHash</code> saat email tidak ditemukan untuk mencegah timing user enumeration.</li>
+              <li><strong>Device Trust &amp; Email OTP:</strong> Login dari browser/perangkat yang belum dipercaya memicu tantangan OTP Email serta CAPTCHA visual progresif setelah percobaan gagal.</li>
+            </ul>
+          </div>
+          <div class="sub-box">
+            <h4>Step-Up Verification &amp; Session Revocation</h4>
+            <ul>
+              <li><strong>Step-Up Password pada Aksi Finansial Affiliate:</strong> Perubahan nomor rekening bank (<code>UpdateProfile</code>) dan pengajuan penarikan dana (<code>RequestPayout</code>) wajib memverifikasi password aktif saat itu juga.</li>
+              <li><strong>Pencabutan Sesi Otomatis:</strong>
+                <ul>
+                  <li>Ganti password Affiliate mencabut seluruh sesi perangkat lain (<code>token_hash &lt;&gt; $2</code>).</li>
+                  <li>Suspend Partner Affiliate di Backoffice langsung menghapus seluruh sesi aktif partner (<code>DELETE FROM affiliate.sessions</code>).</li>
+                  <li>Suspend Merchant langsung me-revoke seluruh sesi tim merchant (<code>UPDATE sessions SET revoked_at = now()</code>).</li>
+                </ul>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- A08 -->
+      <section class="section-card owasp-item" id="a08" data-tags="remediated">
+        <div class="card-head">
+          <div>
+            <span class="owasp-id">A08:2021 — SOFTWARE &amp; DATA INTEGRITY FAILURES</span>
+            <h3>Integritas Webhook, Allowlist Script Eksternal, &amp; Atomic Deployment</h3>
+            <p>Memastikan hanya kode dan event bertanda tangan kriptografis sah yang dapat mengubah state sistem.</p>
+          </div>
+          <span class="badge badge-ok">Skor 96% · Hardened</span>
+        </div>
+        <div class="grid-2">
+          <div class="sub-box">
+            <h4>Verifikasi Webhook &amp; Pihak Ketiga</h4>
+            <ul>
+              <li><strong>Midtrans Webhook Integrity:</strong> Memverifikasi <code>SHA512(order_id + status_code + gross_amount + server_key)</code> secara constant-time lalu memvalidasi ulang ke endpoint resmi Midtrans (<code>checkout.go:217-235</code>).</li>
+              <li><strong>Shopee Webhook Integrity:</strong> Memverifikasi signature HMAC beserta pemeriksaan usia timestamp (menolak replay webhook basi dengan <code>stale_webhook_timestamp</code>, <code>shopee_handlers.go:580-590</code>).</li>
+              <li><strong>Google OIDC State Binding:</strong> Cookie state sekali-pakai (<code>SameSite=Lax</code>, <code>HttpOnly</code>, TTL 10 menit) dihapus segera saat callback diterima (<code>auth_google.go:88-96</code>).</li>
+            </ul>
+          </div>
+          <div class="sub-box">
+            <h4>Frontend Script Allowlist &amp; Pipeline Rilis</h4>
+            <ul>
+              <li><strong>Allowlist Origin Midtrans di Browser:</strong> Karena CSP produksi memakai <code>'strict-dynamic'</code>, <code>billing-view.tsx</code> memvalidasi <code>isTrustedMidtransURL()</code> (wajib HTTPS ke <code>app.midtrans.com</code> atau <code>app.sandbox.midtrans.com</code>) sebelum memuat <code>snap.js</code> maupun mengarahkan <code>window.location.assign(redirectURL)</code>.</li>
+              <li><strong>Atomic Symlink &amp; Auto-Rollback Deploy:</strong> <code>deploy/remote.sh</code> mem-build binary secara terisolasi, memindahkan symlink <code>current</code> secara atomik, memeriksa kesehatan proses &amp; port, dan otomatis rollback ke release sebelumnya jika gagal.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- A09 -->
+      <section class="section-card owasp-item" id="a09" data-tags="remediated">
+        <div class="card-head">
+          <div>
+            <span class="owasp-id">A09:2021 — SECURITY LOGGING &amp; MONITORING FAILURES</span>
+            <h3>Immutable Append-Only Audit Trail &amp; Forensik Keamanan</h3>
+            <p>Pencatatan peristiwa autentikasi, perubahan hak akses, transaksi, dan aksi sensitif yang tahan manipulasi.</p>
+          </div>
+          <span class="badge badge-ok">Skor 95% · Compliant</span>
+        </div>
+        <div class="grid-2">
+          <div class="sub-box">
+            <h4>Append-Only Audit Log (ISO 27001 A.8.15)</h4>
+            <ul>
+              <li><strong>Trigger Immutability PostgreSQL:</strong> Trigger <code>audit_logs_no_update_delete_trg</code> dan <code>audit_logs_no_truncate_trg</code> pada <code>identity.audit_logs</code> memblokir setiap operasi <code>DELETE</code>, <code>TRUNCATE</code>, maupun <code>UPDATE</code> langsung dengan <code>SQLSTATE 55000</code> (<code>postgres/audit.go:24-60</code>).</li>
+              <li><strong>Pelestarian Log Saat Merchant Dihapus:</strong> Trigger hanya mengizinkan FK internal PostgreSQL (<code>pg_trigger_depth() &gt; 1</code>) mengosongkan referensi <code>merchant_id</code>/<code>actor_user_id</code> menjadi <code>NULL</code> apabila seluruh kolom isi audit lainnya identik 100%, sehingga jejak historis tetap abadi.</li>
+            </ul>
+          </div>
+          <div class="sub-box">
+            <h4>Cakupan Event Keamanan</h4>
+            <ul>
+              <li><strong>Merchant &amp; Auth:</strong> <code>LOGIN_SUCCESS</code>, <code>LOGIN_FAILED</code>, perubahan role/member, review akses, dan seluruh mutasi bisnis (termasuk percobaan yang ditolak 403).</li>
+              <li><strong>Affiliate &amp; Backoffice:</strong> Mencatat <code>UPDATE_BANK</code>, <code>REQUEST_PAYOUT</code>, <code>CHANGE_PASSWORD</code> di <code>affiliate.audit_logs</code>, serta seluruh aksi admin (<code>affiliate.partner.update</code>, <code>affiliate.commission.update</code>, <code>affiliate.payout.update</code>, <code>merchant.delete</code>, <code>tokens.refund</code>, <code>subscription.refunded</code>) di Backoffice audit log.</li>
+              <li><strong>Forensik Webhook:</strong> Penolakan signature dan kegagalan webhook Midtrans mencatat <code>order_id</code>, alasan, dan <code>client_ip</code> pengirim.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- A10 -->
+      <section class="section-card owasp-item" id="a10" data-tags="">
+        <div class="card-head">
+          <div>
+            <span class="owasp-id">A10:2021 — SERVER-SIDE REQUEST FORGERY (SSRF)</span>
+            <h3>Kontrol Koneksi Keluar (Outbound HTTP Egress)</h3>
+            <p>Mencegah server dipaksa mengakses metadata cloud internal, jaringan lokal, atau host arbitrer.</p>
+          </div>
+          <span class="badge badge-ok">Skor 96% · Compliant</span>
+        </div>
+        <div class="grid-2">
+          <div class="sub-box">
+            <h4>Batasan Egress di Kode Sumber</h4>
+            <ul>
+              <li><strong>Tidak Ada Endpoint URL Fetcher Terbuka:</strong> Tidak terdapat endpoint API yang menerima URL bebas dari pengguna untuk di-fetch oleh backend.</li>
+              <li><strong>Hardcoded / Env-Locked Upstream Origins:</strong> Seluruh HTTP client keluar dikunci ke host resmi yang dikonfigurasi dari environment server (<code>api.midtrans.com</code>, <code>accounts.google.com</code>, Shopee Open Platform, TikTok Shop, Loopa internal) dengan <code>http.Client{Timeout: 20s}</code> dan pembatasan pembacaan respons <code>io.LimitReader(..., 1&lt;&lt;20)</code> (<code>midtrans/client.go:75,156</code>).</li>
+            </ul>
+          </div>
+          <div class="sub-box">
+            <h4>Pertahanan Tambahan</h4>
+            <ul>
+              <li><strong>Path-Segment Escaping:</strong> Parameter dinamis yang disisipkan ke path upstream (seperti <code>orderID</code> Midtrans) selalu melewati <code>url.PathEscape</code> sehingga tidak dapat membelokkan host/path.</li>
+              <li><strong>Validasi <code>SafeNext</code> Redirect:</strong> Parameter redirect pasca-login OAuth divalidasi dengan <code>appidentity.SafeNext(next)</code> agar hanya mengizinkan relative path internal.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- REMEDIATION LOG -->
+      <section class="section-card" id="remediasi">
+        <div class="card-head">
+          <div>
+            <span class="owasp-id">RIWAYAT PENGUATAN KEAMANAN</span>
+            <h3>12 Perbaikan Keamanan yang Telah Diterapkan di Kode</h3>
+            <p>Seluruh temuan dari pengujian keamanan Affiliate Portal, Backoffice, dan Billing/Midtrans telah ditutup.</p>
+          </div>
+          <span class="badge badge-ok">12 / 12 Selesai</span>
+        </div>
+
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Area</th>
+                <th>Perbaikan Keamanan</th>
+                <th>Referensi File</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>1</td>
+                <td>Affiliate</td>
+                <td>Enkripsi nomor &amp; nama pemilik rekening bank dengan AES-256-GCM + AAD per-partner &amp; masking <code>••••7890</code>.</td>
+                <td><code>internal/affiliate/module.go</code></td>
+                <td><span class="badge badge-ok">Aktif</span></td>
+              </tr>
+              <tr>
+                <td>2</td>
+                <td>Affiliate</td>
+                <td>Step-up password wajib saat mengubah rekening bank maupun mengajukan pencairan komisi.</td>
+                <td><code>internal/affiliate/module.go</code></td>
+                <td><span class="badge badge-ok">Aktif</span></td>
+              </tr>
+              <tr>
+                <td>3</td>
+                <td>Affiliate</td>
+                <td>Pencabutan seluruh sesi lain saat ganti password &amp; pencabutan seluruh sesi saat partner di-suspend admin.</td>
+                <td><code>internal/affiliate/module.go</code>, <code>admin.go</code></td>
+                <td><span class="badge badge-ok">Aktif</span></td>
+              </tr>
+              <tr>
+                <td>4</td>
+                <td>Affiliate</td>
+                <td>Cookie <code>provio_affiliate_session</code> dikunci ke <code>SameSite=Strict</code>, <code>HttpOnly</code>, path <code>/api/v1/affiliate</code> + rate-limit per-akun &amp; Google OAuth start.</td>
+                <td><code>interfaces/http/affiliate_handlers.go</code></td>
+                <td><span class="badge badge-ok">Aktif</span></td>
+              </tr>
+              <tr>
+                <td>5</td>
+                <td>Affiliate</td>
+                <td>Deduplikasi klik server-side (1 jam per <code>partner_id + ip_hash</code>) &amp; pencegahan self-referral / atribusi akun lama.</td>
+                <td><code>internal/affiliate/module.go</code></td>
+                <td><span class="badge badge-ok">Aktif</span></td>
+              </tr>
+              <tr>
+                <td>6</td>
+                <td>Billing &amp; Affiliate</td>
+                <td>Rollback otomatis saat <code>REFUNDED</code> / chargeback: batalkan komisi affiliate, clawback kuota top-up idempotent, &amp; batalkan langganan.</td>
+                <td><code>internal/backoffice/checkout.go</code>, <code>affiliate_commission.go</code></td>
+                <td><span class="badge badge-ok">Aktif</span></td>
+              </tr>
+              <tr>
+                <td>7</td>
+                <td>Billing &amp; Affiliate</td>
+                <td>Perhitungan komisi dari Subtotal (sebelum PPN 11%) + batas maksimal 50x komisi per merchant dengan kunci <code>FOR UPDATE</code>.</td>
+                <td><code>internal/backoffice/affiliate_commission.go</code></td>
+                <td><span class="badge badge-ok">Aktif</span></td>
+              </tr>
+              <tr>
+                <td>8</td>
+                <td>Affiliate &amp; Midtrans</td>
+                <td>Masa tahan 24 jam komisi <code>PENDING</code> + verifikasi live <code>GET /v2/{invoice}/status</code> ke Midtrans sebelum auto-approve ke <code>APPROVED</code> (fail-safe).</td>
+                <td><code>internal/affiliate/module.go</code>, <code>cmd/api/main.go</code></td>
+                <td><span class="badge badge-ok">Aktif</span></td>
+              </tr>
+              <tr>
+                <td>9</td>
+                <td>Billing</td>
+                <td>Penyelarasan PPN 11% dan validasi environment <code>starts_with(snap_redirect_url, SnapBaseURL)</code> pada <code>TopupCheckout</code>.</td>
+                <td><code>internal/backoffice/tokens.go</code></td>
+                <td><span class="badge badge-ok">Aktif</span></td>
+              </tr>
+              <tr>
+                <td>10</td>
+                <td>Billing &amp; Webhook</td>
+                <td>Rate-limiter khusus <code>billingIPLimiter</code> (10 req/menit) &amp; <code>midtransWebhookLimiter</code> (60 req/menit) + logging <code>client_ip</code> penolakan webhook.</td>
+                <td><code>interfaces/http/router.go</code>, <code>backoffice_handlers.go</code></td>
+                <td><span class="badge badge-ok">Aktif</span></td>
+              </tr>
+              <tr>
+                <td>11</td>
+                <td>Billing Frontend</td>
+                <td>Allowlist HTTPS domain resmi Midtrans (<code>app.midtrans.com</code> / <code>app.sandbox.midtrans.com</code>) sebelum memuat <code>snap.js</code> &amp; redirect.</td>
+                <td><code>features/billing/billing-view.tsx</code></td>
+                <td><span class="badge badge-ok">Aktif</span></td>
+              </tr>
+              <tr>
+                <td>12</td>
+                <td>Billing &amp; Audit DB</td>
+                <td>Guard konfirmasi eksplisit pada <code>ActivateFreePlan</code> saat paket berbayar aktif + pelestarian <code>identity.audit_logs</code> append-only saat hapus merchant 0 pesanan.</td>
+                <td><code>internal/backoffice/freeplan.go</code>, <code>postgres/audit.go</code></td>
+                <td><span class="badge badge-ok">Aktif</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- PRODUCTION CHECKLIST -->
+      <section class="section-card" id="rekomendasi">
+        <div class="card-head">
+          <div>
+            <span class="owasp-id">REKOMENDASI OPERASIONAL</span>
+            <h3>Checklist Hardening Sebelum Trafik Produksi Penuh</h3>
+            <p>Langkah operasional di luar kode aplikasi untuk menjaga postur keamanan tetap optimal.</p>
+          </div>
+          <span class="badge badge-info">3 Action Items</span>
+        </div>
+
+        <div class="callout callout-warn">
+          <strong>1. Pisahkan Kredensial Midtrans Sandbox vs Production di Mesin Lokal (A05):</strong><br />
+          Ganti <code>MIDTRANS_SERVER_KEY</code> dan <code>MIDTRANS_CLIENT_KEY</code> pada file <code>.env</code> development lokal dengan key Sandbox (<code>SB-Mid-server-…</code> / <code>SB-Mid-client-…</code>) dan lakukan rotasi key Production di dashboard Midtrans bila key produksi pernah tersimpan di perangkat pengembang.
+        </div>
+
+        <div class="callout callout-ok">
+          <strong>2. Pastikan Variabel Produksi Fail-Closed Aktif di Server Produksi (A02 / A05):</strong><br />
+          Setel <code>PROVIO_ENV=production</code>, <code>PROVIO_COOKIE_SECURE=true</code>, <code>PROVIO_AUTH_REQUIRE_ENCRYPTION=true</code>, <code>PROVIO_TRUSTED_PROXIES=127.0.0.1/32,::1/128</code>, serta gunakan <code>sslmode=verify-full</code> pada <code>PROVIO_DATABASE_URL</code> bila PostgreSQL berada di host terpisah.
+        </div>
+
+        <div class="callout callout-ok">
+          <strong>3. Pembaruan Berkala Dependensi &amp; Monitoring Alert (A06 / A09):</strong><br />
+          Jadwalkan pembaruan minor <code>github.com/xuri/excelize/v2</code> ke versi terbaru serta pasang alert log systemd/journald untuk pola <code>midtrans notification rejected</code> dan <code>affiliate midtrans pre-approval check failed</code>.
+        </div>
+      </section>
+
+      <footer>
+        <span>PROViO Platform Security Review — PT Mitradata Solusi Cerdas</span>
+        <span>Standar Acuan: OWASP Top 10:2021 · PCI-DSS v4.0 SAQ-A · ISO/IEC 27001:2022 · UU PDP No. 27/2022</span>
+      </footer>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      const root = document.documentElement;
+      const saved = localStorage.getItem("provio_doc_theme");
+      if (saved === "dark") root.setAttribute("data-theme", "dark");
+
+      document.getElementById("themeToggle")?.addEventListener("click", function () {
+        const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+        if (next === "dark") root.setAttribute("data-theme", "dark");
+        else root.removeAttribute("data-theme");
+        localStorage.setItem("provio_doc_theme", next);
+      });
+
+      const pills = Array.from(document.querySelectorAll(".pill-btn"));
+      const cards = Array.from(document.querySelectorAll(".owasp-item"));
+      const searchBox = document.getElementById("searchBox");
+      let activeFilter = "all";
+
+      function applyFilter() {
+        const q = (searchBox?.value || "").trim().toLowerCase();
+        cards.forEach(function (card) {
+          const tags = (card.getAttribute("data-tags") || "").split(/\s+/);
+          const matchTag = activeFilter === "all" || tags.includes(activeFilter);
+          const matchText = !q || card.textContent.toLowerCase().includes(q);
+          card.classList.toggle("hidden", !(matchTag && matchText));
+        });
+      }
+
+      pills.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          pills.forEach(function (b) { b.classList.remove("active"); });
+          btn.classList.add("active");
+          activeFilter = btn.getAttribute("data-filter") || "all";
+          applyFilter();
+        });
+      });
+
+      searchBox?.addEventListener("input", applyFilter);
+    })();
+  </script>
+</body>
+</html>

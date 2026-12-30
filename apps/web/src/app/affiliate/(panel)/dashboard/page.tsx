@@ -31,11 +31,16 @@ function StatusBadge({ status }: { status: string }) {
   const cls =
     s === "SUBSCRIBED" || s === "APPROVED" || s === "PAID"
       ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-      : s === "PENDING" || s === "REQUESTED" || s === "PROCESSING" || s === "REGISTERED"
+      : s === "PENDING" ||
+          s === "REQUESTED" ||
+          s === "PROCESSING" ||
+          s === "REGISTERED"
         ? "bg-amber-50 text-amber-700 border-amber-200"
         : "bg-rose-50 text-rose-700 border-rose-200";
   return (
-    <span className={`inline-flex shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold sm:text-[11px] ${cls}`}>
+    <span
+      className={`inline-flex shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold sm:text-[11px] ${cls}`}
+    >
       {s}
     </span>
   );
@@ -50,7 +55,9 @@ export default function AffiliateDashboardPage() {
 
   useEffect(() => {
     setChartLoading(true);
-    aff<AffiliateDashboardResponse>("/dashboard", { query: { days: String(days) } })
+    aff<AffiliateDashboardResponse>("/dashboard", {
+      query: { days: String(days) },
+    })
       .then(setData)
       .catch((err) => setError(affErrorMessage(err)))
       .finally(() => setChartLoading(false));
@@ -76,7 +83,11 @@ export default function AffiliateDashboardPage() {
     );
   }
   if (!data) {
-    return <div className="text-sm text-slate-500">Memuat ringkasan dashboard...</div>;
+    return (
+      <div className="text-sm text-slate-500">
+        Memuat ringkasan dashboard...
+      </div>
+    );
   }
 
   const { partner, stats } = data;
@@ -92,7 +103,7 @@ export default function AffiliateDashboardPage() {
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-semibold text-blue-700">
+              <span className="text-[11px] font-semibold text-brand-600">
                 {greeting.text}
               </span>
               <span className="text-slate-300">•</span>
@@ -114,7 +125,7 @@ export default function AffiliateDashboardPage() {
           <div className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
             Rate Komisi
           </div>
-          <div className="mt-0.5 text-lg font-extrabold text-blue-700">
+          <div className="mt-0.5 text-lg font-extrabold text-brand-600">
             {partner.commission_pct}%
           </div>
           <div className="text-[11px] text-slate-500">
@@ -129,7 +140,7 @@ export default function AffiliateDashboardPage() {
       </div>
 
       {/* Referral link hero card */}
-      <div className="rounded-2xl bg-gradient-to-br from-[#0B2A6B] via-[#1342A3] to-[#1D63DC] p-4 text-white shadow-md sm:p-6">
+      <div className="rounded-2xl bg-gradient-to-br from-[#0062cc] via-[#007aff] to-[#40a0ff] p-4 text-white shadow-md sm:p-6">
         <div className="flex flex-col gap-3.5 md:flex-row md:items-center md:justify-between">
           <div className="min-w-0 flex-1">
             <div className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-sky-100 backdrop-blur sm:text-[11px]">
@@ -142,9 +153,13 @@ export default function AffiliateDashboardPage() {
               <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0">
                 <button
                   onClick={copyLink}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-white px-3.5 py-2.5 text-xs font-semibold text-[#0B2A6B] shadow-sm transition hover:bg-blue-50 active:scale-[0.98] sm:py-2"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#ffffff] px-3.5 py-2.5 text-xs font-semibold text-[#0062cc] shadow-sm transition hover:bg-[#eef6ff] active:scale-[0.98] sm:py-2"
                 >
-                  {copied ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
+                  {copied ? (
+                    <Check className="h-4 w-4 text-emerald-600" />
+                  ) : (
+                    <Copy className="h-4 w-4" />
+                  )}
                   {copied ? "Disalin!" : "Salin Link"}
                 </button>
                 <Link
@@ -192,13 +207,15 @@ export default function AffiliateDashboardPage() {
           <div className="mt-2 text-xl font-bold text-slate-900 sm:text-2xl">
             {new Intl.NumberFormat("id-ID").format(stats.total_clicks ?? 0)}
           </div>
-          <div className="mt-1 truncate text-[11px] text-slate-500">Kunjungan link</div>
+          <div className="mt-1 truncate text-[11px] text-slate-500">
+            Kunjungan link
+          </div>
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-4 lg:order-2">
           <div className="flex items-center justify-between text-[11px] font-medium text-slate-500 sm:text-xs">
             <span>Total Referral</span>
-            <Users className="h-4 w-4 text-indigo-500" />
+            <Users className="h-4 w-4 text-brand-500" />
           </div>
           <div className="mt-2 text-xl font-bold text-slate-900 sm:text-2xl">
             {stats.total_referrals}
@@ -214,23 +231,27 @@ export default function AffiliateDashboardPage() {
         <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-4 lg:order-3">
           <div className="flex items-center justify-between text-[11px] font-medium text-slate-500 sm:text-xs">
             <span>Total Komisi</span>
-            <BadgePercent className="h-4 w-4 text-violet-500" />
+            <BadgePercent className="h-4 w-4 text-brand-500" />
           </div>
           <div className="mt-2 truncate text-lg font-bold text-slate-900 sm:text-2xl lg:text-xl">
             {formatIDR(stats.total_commission)}
           </div>
-          <div className="mt-1 truncate text-[11px] text-slate-500">Akumulasi non-batal</div>
+          <div className="mt-1 truncate text-[11px] text-slate-500">
+            Akumulasi non-batal
+          </div>
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-4 lg:order-4">
           <div className="flex items-center justify-between text-[11px] font-medium text-slate-500 sm:text-xs">
             <span>Total Pencairan</span>
-            <Send className="h-4 w-4 text-blue-600" />
+            <Send className="h-4 w-4 text-brand-500" />
           </div>
           <div className="mt-2 truncate text-lg font-bold text-slate-900 sm:text-2xl lg:text-xl">
             {formatIDR(stats.total_paid_out)}
           </div>
-          <div className="mt-1 truncate text-[11px] text-slate-500">Sudah ditransfer</div>
+          <div className="mt-1 truncate text-[11px] text-slate-500">
+            Sudah ditransfer
+          </div>
         </div>
       </div>
 
@@ -238,19 +259,22 @@ export default function AffiliateDashboardPage() {
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 items-center gap-2.5">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#2563EB] sm:h-9 sm:w-9">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-500 sm:h-9 sm:w-9">
               <TrendingUp className="h-4 w-4" />
             </div>
             <div className="min-w-0">
               <h2 className="truncate text-sm font-bold text-slate-900">
-                <span className="sm:hidden">Tren Klik, Referral &amp; Komisi</span>
+                <span className="sm:hidden">
+                  Tren Klik, Referral &amp; Komisi
+                </span>
                 <span className="hidden sm:inline">
                   PROViO Affiliate · Tren Klik, Referral &amp; Komisi
                 </span>
               </h2>
               <p className="truncate text-[11px] text-slate-500">
                 {days} hari terakhir ({stats.daily_trend?.[0]?.date ?? "-"} s/d{" "}
-                {stats.daily_trend?.[stats.daily_trend.length - 1]?.date ?? "-"})
+                {stats.daily_trend?.[stats.daily_trend.length - 1]?.date ?? "-"}
+                )
               </p>
             </div>
           </div>
@@ -261,9 +285,9 @@ export default function AffiliateDashboardPage() {
                 key={d}
                 type="button"
                 onClick={() => setDays(d)}
-                className={`rounded-lg px-2.5 py-1 transition ${
+                className={`min-h-9 min-w-11 rounded-lg px-3 py-1.5 transition sm:min-h-0 sm:min-w-0 sm:px-2.5 sm:py-1 ${
                   days === d
-                    ? "bg-white text-blue-700 shadow-sm"
+                    ? "bg-white text-brand-600 shadow-sm"
                     : "text-slate-500 hover:text-slate-800"
                 }`}
               >
@@ -281,19 +305,19 @@ export default function AffiliateDashboardPage() {
         <div className="mt-3 flex flex-wrap gap-1.5 border-t border-slate-100 pt-2.5 text-[11px] sm:gap-2">
           <Link
             href="/affiliate/referrals"
-            className="rounded-lg bg-slate-50 px-2.5 py-1 font-medium text-slate-700 transition hover:bg-slate-100"
+            className="inline-flex min-h-9 items-center rounded-lg bg-slate-50 px-3 py-1.5 font-medium text-slate-700 transition hover:bg-slate-100 sm:min-h-0 sm:px-2.5 sm:py-1"
           >
             Referral ({stats.total_referrals})
           </Link>
           <Link
             href="/affiliate/commissions"
-            className="rounded-lg bg-slate-50 px-2.5 py-1 font-medium text-slate-700 transition hover:bg-slate-100"
+            className="inline-flex min-h-9 items-center rounded-lg bg-slate-50 px-3 py-1.5 font-medium text-slate-700 transition hover:bg-slate-100 sm:min-h-0 sm:px-2.5 sm:py-1"
           >
             Komisi ({formatIDR(stats.total_commission)})
           </Link>
           <Link
             href="/affiliate/payouts"
-            className="rounded-lg bg-slate-50 px-2.5 py-1 font-medium text-slate-700 transition hover:bg-slate-100"
+            className="inline-flex min-h-9 items-center rounded-lg bg-slate-50 px-3 py-1.5 font-medium text-slate-700 transition hover:bg-slate-100 sm:min-h-0 sm:px-2.5 sm:py-1"
           >
             Pencairan ({formatIDR(stats.available_balance)})
           </Link>
@@ -304,10 +328,12 @@ export default function AffiliateDashboardPage() {
       <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-2">
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-slate-900">Referral Terbaru</h2>
+            <h2 className="text-sm font-semibold text-slate-900">
+              Referral Terbaru
+            </h2>
             <Link
               href="/affiliate/referrals"
-              className="text-xs font-medium text-indigo-600 hover:underline"
+              className="-my-2 -mr-2 inline-flex min-h-9 items-center px-2 text-xs font-medium text-brand-500 hover:underline"
             >
               Lihat semua
             </Link>
@@ -319,7 +345,10 @@ export default function AffiliateDashboardPage() {
           ) : (
             <div className="divide-y divide-slate-100">
               {stats.recent_referrals.map((r) => (
-                <div key={r.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                <div
+                  key={r.id}
+                  className="flex items-center justify-between gap-3 py-2.5 text-sm"
+                >
                   <div className="min-w-0">
                     <div className="truncate text-sm font-medium text-slate-900">
                       {r.merchant_name}
@@ -337,10 +366,12 @@ export default function AffiliateDashboardPage() {
 
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-slate-900">Komisi Terbaru</h2>
+            <h2 className="text-sm font-semibold text-slate-900">
+              Komisi Terbaru
+            </h2>
             <Link
               href="/affiliate/commissions"
-              className="text-xs font-medium text-indigo-600 hover:underline"
+              className="-my-2 -mr-2 inline-flex min-h-9 items-center px-2 text-xs font-medium text-brand-500 hover:underline"
             >
               Lihat semua
             </Link>
@@ -352,13 +383,28 @@ export default function AffiliateDashboardPage() {
           ) : (
             <div className="divide-y divide-slate-100">
               {stats.recent_commissions.map((c) => (
-                <div key={c.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                <div
+                  key={c.id}
+                  className="flex items-center justify-between gap-3 py-2.5 text-sm"
+                >
                   <div className="min-w-0">
-                    <div className="truncate text-sm font-semibold text-slate-900">
-                      {formatIDR(c.commission_amount)}
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate text-sm font-semibold text-slate-900">
+                        {formatIDR(c.commission_amount)}
+                      </span>
+                      {(c.commission_seq ?? 0) > 0 &&
+                        c.status !== "CANCELLED" && (
+                          <span className="shrink-0 rounded-full border border-brand-200 bg-brand-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-brand-600 tabular-nums">
+                            Ke-{c.commission_seq}/{c.max_commissions || 50}
+                          </span>
+                        )}
                     </div>
                     <div className="truncate text-xs text-slate-500">
-                      {c.invoice_no || "Transaksi"} • {formatDateID(c.created_at)}
+                      {c.merchant_name && c.merchant_name !== "-"
+                        ? `${c.merchant_name} • `
+                        : ""}
+                      {c.invoice_no || "Transaksi"} •{" "}
+                      {formatDateID(c.transaction_at || c.created_at)}
                     </div>
                   </div>
                   <StatusBadge status={c.status} />

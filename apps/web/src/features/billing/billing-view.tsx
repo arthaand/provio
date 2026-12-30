@@ -183,6 +183,14 @@ function loadSnap(src: string, clientKey: string): Promise<void> {
   });
 }
 
+const QUOTA_TAB = "kuota";
+const LEGACY_QUOTA_TAB = "token";
+type BillingTab = "plans" | typeof QUOTA_TAB;
+
+function tabFromParam(v: string | null): BillingTab {
+  return v === QUOTA_TAB || v === LEGACY_QUOTA_TAB ? QUOTA_TAB : "plans";
+}
+
 export function BillingView() {
   const { locale, t } = useLocale();
   const me = useSession();
@@ -196,8 +204,10 @@ export function BillingView() {
   const qc = useQueryClient();
   const router = useRouter();
   const params = useSearchParams();
-  const [tab, setTab] = useState<"plans" | "token">(
-    params.get("tab") === "token" ? "token" : "plans",
+  // "kuota" is the order-quota tab; "token" is its former name, still accepted
+  // for old links (e.g. Midtrans return URLs of earlier top-up invoices).
+  const [tab, setTab] = useState<BillingTab>(() =>
+    tabFromParam(params.get("tab")),
   );
   // Each plan card has its own billing period and optional quota add-on.
   const [periodOf, setPeriodOf] = useState<Record<string, BillingPeriod>>({});
@@ -233,7 +243,10 @@ export function BillingView() {
       }>("/billing/tokens"),
   });
   const quotaPackages = { data: tokenOverviewQuery.data?.packages };
-  const topupBalance = Math.max(0, tokenOverviewQuery.data?.summary?.balance ?? 0);
+  const topupBalance = Math.max(
+    0,
+    tokenOverviewQuery.data?.summary?.balance ?? 0,
+  );
   const plans = useQuery({
     queryKey: ["billing", "plans"],
     queryFn: async () =>
@@ -271,13 +284,13 @@ export function BillingView() {
             tone: "success",
             text: isTopup
               ? t(
-                `Pembayaran ${invoiceNo} berhasil. Kuota pesanan sudah ditambahkan ke akun Anda.`,
-                `Payment ${invoiceNo} succeeded. Order quota has been added to your account.`,
-              )
+                  `Pembayaran ${invoiceNo} berhasil. Kuota pesanan sudah ditambahkan ke akun Anda.`,
+                  `Payment ${invoiceNo} succeeded. Order quota has been added to your account.`,
+                )
               : t(
-                `Pembayaran ${invoiceNo} berhasil. Paket Anda sudah aktif.`,
-                `Payment ${invoiceNo} succeeded. Your plan is now active.`,
-              ),
+                  `Pembayaran ${invoiceNo} berhasil. Paket Anda sudah aktif.`,
+                  `Payment ${invoiceNo} succeeded. Your plan is now active.`,
+                ),
           });
         else if (status === "PENDING") {
           if (!quiet)
@@ -314,11 +327,22 @@ export function BillingView() {
       cleanParams.delete("order_id");
       cleanParams.delete("status_code");
       cleanParams.delete("transaction_status");
+      if (cleanParams.get("tab") === LEGACY_QUOTA_TAB)
+        cleanParams.set("tab", QUOTA_TAB);
       const qs = cleanParams.toString();
       router.replace(qs ? `/billing?${qs}` : "/billing", { scroll: false });
       void checkStatus(order);
     }
   }, [params, canManage, checkStatus, router]);
+
+  // Old link ?tab=token: show the quota tab and rewrite the address to ?tab=kuota.
+  useEffect(() => {
+    if (params.get("tab") !== LEGACY_QUOTA_TAB || params.get("order_id"))
+      return;
+    const next = new URLSearchParams(params.toString());
+    next.set("tab", QUOTA_TAB);
+    router.replace(`/billing?${next.toString()}`, { scroll: false });
+  }, [params, router]);
 
   async function openSnap(
     token: string,
@@ -424,11 +448,11 @@ export function BillingView() {
   const periodSaving = (p: PublicPlan, period: BillingPeriod) =>
     p.price_monthly > 0
       ? Math.round(
-        (1 -
-          periodPrice(p, period) /
-          (p.price_monthly * periodInfo(period).months)) *
-        100,
-      )
+          (1 -
+            periodPrice(p, period) /
+              (p.price_monthly * periodInfo(period).months)) *
+            100,
+        )
       : 0;
 
   const columns: TableColumn<Invoice>[] = [
@@ -565,7 +589,7 @@ export function BillingView() {
         {(
           [
             ["plans", t("Paket Langganan", "Subscription Plans")],
-            ["token", t("Top Up Kuota Pesanan", "Order Quota Top Up")],
+            [QUOTA_TAB, t("Top Up Kuota Pesanan", "Order Quota Top Up")],
           ] as const
         ).map(([v, l]) => (
           <button
@@ -577,7 +601,7 @@ export function BillingView() {
               window.history.replaceState(
                 null,
                 "",
-                v === "token" ? "/billing?tab=token" : "/billing",
+                v === QUOTA_TAB ? `/billing?tab=${QUOTA_TAB}` : "/billing",
               );
             }}
             className={cn(
@@ -592,7 +616,7 @@ export function BillingView() {
         ))}
       </div>
 
-      {tab === "token" && (
+      {tab === QUOTA_TAB && (
         <TokenTab
           canManage={canManage}
           gatewayEnabled={!!g?.enabled}
@@ -603,128 +627,151 @@ export function BillingView() {
 
       {tab === "plans" && (
         <>
-          {mounted && s?.has_plan ? (() => {
-            const planMax = Math.max(0, s.max_orders_monthly || 0);
-            const totalQuota = planMax > 0 ? planMax + topupBalance : 0;
-            const used = Math.max(0, s.used_orders_month || 0);
-            const pct = totalQuota > 0 ? Math.min(100, Math.round((used / totalQuota) * 100)) : 0;
-            const visualPct = totalQuota > 0 ? (used > 0 ? Math.max(3, pct) : 0) : 100;
-            const barColor =
-              pct >= 95 || (totalQuota > 0 && used >= totalQuota)
-                ? "#EF4444"
-                : pct >= 75
-                  ? "#F59E0B"
-                  : "#34C759";
-            const periodLabel = locale === "en"
-              ? (PERIOD_LABEL_EN[periodInfo(s.billing_period).label] ??
-                periodInfo(s.billing_period).label)
-              : periodInfo(s.billing_period).label;
+          {mounted && s?.has_plan ? (
+            (() => {
+              const planMax = Math.max(0, s.max_orders_monthly || 0);
+              const totalQuota = planMax > 0 ? planMax + topupBalance : 0;
+              const used = Math.max(0, s.used_orders_month || 0);
+              const pct =
+                totalQuota > 0
+                  ? Math.min(100, Math.round((used / totalQuota) * 100))
+                  : 0;
+              const visualPct =
+                totalQuota > 0 ? (used > 0 ? Math.max(3, pct) : 0) : 100;
+              const barColor =
+                pct >= 95 || (totalQuota > 0 && used >= totalQuota)
+                  ? "#EF4444"
+                  : pct >= 75
+                    ? "#F59E0B"
+                    : "#34C759";
+              const periodLabel =
+                locale === "en"
+                  ? (PERIOD_LABEL_EN[periodInfo(s.billing_period).label] ??
+                    periodInfo(s.billing_period).label)
+                  : periodInfo(s.billing_period).label;
 
-            return (
-              <div className="mb-6 overflow-hidden rounded-2xl border border-[#BFDBFE]/80 bg-gradient-to-br from-white via-[#F8FBFF] to-[#EFF6FF]/75 p-5 shadow-xs">
-                <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-                  {/* Left: Active Plan Identity */}
-                  <div className="flex items-start gap-3.5">
-                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#007AFF] to-[#2563EB] text-white shadow-sm">
-                      <Crown className="h-5 w-5" />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-[11px] font-semibold tracking-wider text-[#007AFF] uppercase">
-                        {t("Paket Anda saat ini", "Your current plan")}
-                      </p>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-2">
-                        <h2 className="text-[20px] font-bold tracking-[-0.02em] text-navy-900">
-                          {s.plan_name}
-                        </h2>
-                        <BoStatus status={s.status} />
-                        <span className="rounded-full border border-black/[0.08] bg-white px-2.5 py-0.5 text-[11px] font-semibold text-navy-600">
-                          {currentIsFree ? t("Gratis", "Free") : periodLabel}
-                        </span>
-                      </div>
-                      {!currentIsFree && (
-                        <p className="mt-1.5 inline-flex items-center gap-1.5 text-[12px] text-navy-500">
-                          <Calendar className="h-3.5 w-3.5 text-navy-400" />
-                          <span>
-                            {t("Berlaku sampai", "Valid until")}{" "}
-                            <strong className="font-semibold text-navy-700">
-                              {formatDateTime(s.expires_at)}
-                            </strong>
-                          </span>
+              return (
+                <div className="mb-6 overflow-hidden rounded-2xl border border-[#BFDBFE]/80 bg-gradient-to-br from-white via-[#F8FBFF] to-[#EFF6FF]/75 p-5 shadow-xs">
+                  <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+                    {/* Left: Active Plan Identity */}
+                    <div className="flex items-start gap-3.5">
+                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#007AFF] to-[#2563EB] text-white shadow-sm">
+                        <Crown className="h-5 w-5" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-semibold tracking-wider text-[#007AFF] uppercase">
+                          {t("Paket Anda saat ini", "Your current plan")}
                         </p>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Right: Combined Order Quota Progress */}
-                  <div className="flex flex-col gap-3 rounded-xl border border-black/[0.06] bg-white/90 p-3.5 sm:flex-row sm:items-center lg:min-w-[360px]">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2 text-[11.5px]">
-                        <span className="font-semibold text-navy-600">
-                          {currentIsFree
-                            ? t("Kuota gratis terpakai", "Free quota used")
-                            : t("Kuota pesanan bulan ini", "Order quota this month")}
-                        </span>
-                        <span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[10.5px] font-bold text-navy-700 tabular-nums">
-                          {totalQuota > 0 ? `${pct}%` : "∞"}
-                        </span>
-                      </div>
-                      <div
-                        className="mt-2 h-2 w-full overflow-hidden rounded-full"
-                        style={{ backgroundColor: "rgba(15, 23, 42, 0.08)" }}
-                      >
-                        <div
-                          className="h-full rounded-full transition-all"
-                          style={{ width: `${visualPct}%`, backgroundColor: barColor }}
-                        />
-                      </div>
-                      <p className="mt-1.5 text-[12px] text-navy-700 tabular-nums">
-                        <strong className="font-bold text-navy-900">
-                          {formatNumber(used)}
-                        </strong>
-                        <span className="text-navy-400">
-                          {totalQuota > 0 ? ` / ${formatNumber(totalQuota)}` : " / Unlimited"}
-                        </span>
-                        {planMax > 0 && topupBalance > 0 && (
-                          <span className="ml-1.5 text-[11px] text-navy-400">
-                            ({formatNumber(planMax)} free + {formatNumber(topupBalance)} top up)
+                        <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                          <h2 className="text-[20px] font-bold tracking-[-0.02em] text-navy-900">
+                            {s.plan_name}
+                          </h2>
+                          <BoStatus status={s.status} />
+                          <span className="rounded-full border border-black/[0.08] bg-white px-2.5 py-0.5 text-[11px] font-semibold text-navy-600">
+                            {currentIsFree ? t("Gratis", "Free") : periodLabel}
                           </span>
+                        </div>
+                        {!currentIsFree && (
+                          <p className="mt-1.5 inline-flex items-center gap-1.5 text-[12px] text-navy-500">
+                            <Calendar className="h-3.5 w-3.5 text-navy-400" />
+                            <span>
+                              {t("Berlaku sampai", "Valid until")}{" "}
+                              <strong className="font-semibold text-navy-700">
+                                {formatDateTime(s.expires_at)}
+                              </strong>
+                            </span>
+                          </p>
                         )}
-                      </p>
+                      </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setTab("token");
-                        window.history.replaceState(null, "", "/billing?tab=token");
-                      }}
-                      className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] px-3 text-[12px] font-semibold text-[#007AFF] transition hover:bg-[#DBEAFE] cursor-pointer"
-                    >
-                      <Coins className="h-3.5 w-3.5" />
-                      <span>{t("Top Up", "Top Up")}</span>
-                    </button>
-                  </div>
-                </div>
 
-                {s.orders_exceeded &&
-                  (currentIsFree ? (
-                    <Alert tone="info" className="mt-4">
-                      {t(
-                        `Kuota gratis ${formatNumber(s.max_orders_monthly)} pesanan bulan ini sudah habis. Pesanan berikutnya memakai kuota pesanan hasil top up, lihat tab Top Up Kuota Pesanan.`,
-                        `Your free quota of ${formatNumber(s.max_orders_monthly)} orders this month is used up. Subsequent orders use your topped-up order quota — see the Order Quota Top Up tab.`,
-                      )}
-                    </Alert>
-                  ) : (
-                    <Alert tone="warning" className="mt-4">
-                      {t(
-                        `Kuota ${formatNumber(s.max_orders_monthly)} pesanan/bulan paket ${s.plan_name} sudah tercapai. Pesanan tetap tersinkron agar stok marketplace aman — silakan top up kuota atau upgrade paket.`,
-                        `The ${formatNumber(s.max_orders_monthly)} orders/month quota for the ${s.plan_name} plan has been reached. Orders keep syncing to keep marketplace stock safe — please top up quota or upgrade your plan.`,
-                      )}
-                    </Alert>
-                  ))}
-              </div>
-            );
-          })() : (
-            <SectionCard title={t("Paket saat ini", "Current plan")} className="mb-6">
+                    {/* Right: Combined Order Quota Progress */}
+                    <div className="flex flex-col gap-3 rounded-xl border border-black/[0.06] bg-white/90 p-3.5 sm:flex-row sm:items-center lg:min-w-[360px]">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2 text-[11.5px]">
+                          <span className="font-semibold text-navy-600">
+                            {currentIsFree
+                              ? t("Kuota gratis terpakai", "Free quota used")
+                              : t(
+                                  "Kuota pesanan bulan ini",
+                                  "Order quota this month",
+                                )}
+                          </span>
+                          <span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[10.5px] font-bold text-navy-700 tabular-nums">
+                            {totalQuota > 0 ? `${pct}%` : "∞"}
+                          </span>
+                        </div>
+                        <div
+                          className="mt-2 h-2 w-full overflow-hidden rounded-full"
+                          style={{ backgroundColor: "rgba(15, 23, 42, 0.08)" }}
+                        >
+                          <div
+                            className="h-full rounded-full transition-all"
+                            style={{
+                              width: `${visualPct}%`,
+                              backgroundColor: barColor,
+                            }}
+                          />
+                        </div>
+                        <p className="mt-1.5 text-[12px] text-navy-700 tabular-nums">
+                          <strong className="font-bold text-navy-900">
+                            {formatNumber(used)}
+                          </strong>
+                          <span className="text-navy-400">
+                            {totalQuota > 0
+                              ? ` / ${formatNumber(totalQuota)}`
+                              : " / Unlimited"}
+                          </span>
+                          {planMax > 0 && topupBalance > 0 && (
+                            <span className="ml-1.5 text-[11px] text-navy-400">
+                              ({formatNumber(planMax)} free +{" "}
+                              {formatNumber(topupBalance)} top up)
+                            </span>
+                          )}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTab(QUOTA_TAB);
+                          window.history.replaceState(
+                            null,
+                            "",
+                            `/billing?tab=${QUOTA_TAB}`,
+                          );
+                        }}
+                        className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] px-3 text-[12px] font-semibold text-[#007AFF] transition hover:bg-[#DBEAFE] cursor-pointer"
+                      >
+                        <Coins className="h-3.5 w-3.5" />
+                        <span>{t("Top Up", "Top Up")}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {s.orders_exceeded &&
+                    (currentIsFree ? (
+                      <Alert tone="info" className="mt-4">
+                        {t(
+                          `Kuota gratis ${formatNumber(s.max_orders_monthly)} pesanan bulan ini sudah habis. Pesanan berikutnya memakai kuota pesanan hasil top up, lihat tab Top Up Kuota Pesanan.`,
+                          `Your free quota of ${formatNumber(s.max_orders_monthly)} orders this month is used up. Subsequent orders use your topped-up order quota — see the Order Quota Top Up tab.`,
+                        )}
+                      </Alert>
+                    ) : (
+                      <Alert tone="warning" className="mt-4">
+                        {t(
+                          `Kuota ${formatNumber(s.max_orders_monthly)} pesanan/bulan paket ${s.plan_name} sudah tercapai. Pesanan tetap tersinkron agar stok marketplace aman — silakan top up kuota atau upgrade paket.`,
+                          `The ${formatNumber(s.max_orders_monthly)} orders/month quota for the ${s.plan_name} plan has been reached. Orders keep syncing to keep marketplace stock safe — please top up quota or upgrade your plan.`,
+                        )}
+                      </Alert>
+                    ))}
+                </div>
+              );
+            })()
+          ) : (
+            <SectionCard
+              title={t("Paket saat ini", "Current plan")}
+              className="mb-6"
+            >
               <p className="text-[13px] text-navy-500">
                 {t(
                   "Belum ada paket. Akun Anda saat ini dapat memakai semua modul.",
@@ -857,18 +904,18 @@ export function BillingView() {
                       <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                       {p.max_users
                         ? t(
-                          `${formatNumber(p.max_users)} user`,
-                          `${formatNumber(p.max_users)} users`,
-                        )
+                            `${formatNumber(p.max_users)} user`,
+                            `${formatNumber(p.max_users)} users`,
+                          )
                         : t("User tanpa batas", "Unlimited users")}
                     </li>
                     <li className="flex gap-2">
                       <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                       {p.max_stores
                         ? t(
-                          `${formatNumber(p.max_stores)} toko`,
-                          `${formatNumber(p.max_stores)} stores`,
-                        )
+                            `${formatNumber(p.max_stores)} toko`,
+                            `${formatNumber(p.max_stores)} stores`,
+                          )
                         : t("Toko tanpa batas", "Unlimited stores")}
                     </li>
                     <li className="flex gap-2">
@@ -896,11 +943,11 @@ export function BillingView() {
                     ))}
                     {(p.code.toUpperCase().includes("ENTERPRISE") ||
                       p.name.toUpperCase().includes("ENTERPRISE")) && (
-                        <li className="flex gap-2 font-medium text-[#007aff]">
-                          <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#007aff]" />
-                          AI Copilot
-                        </li>
-                      )}
+                      <li className="flex gap-2 font-medium text-[#007aff]">
+                        <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#007aff]" />
+                        AI Copilot
+                      </li>
+                    )}
                   </ul>
                   {isFree(p) ? (
                     <Button
@@ -942,10 +989,7 @@ export function BillingView() {
                               className="h-9 w-full rounded-lg border border-line bg-white px-2.5 text-[12.5px] text-navy-900 focus:border-brand-500 focus:outline-none"
                             >
                               <option value="">
-                                {t(
-                                  "Tanpa kuota tambahan",
-                                  "No extra quota",
-                                )}
+                                {t("Tanpa kuota tambahan", "No extra quota")}
                               </option>
                               {(quotaPackages.data ?? []).map((q) => (
                                 <option key={q.id} value={q.id}>
@@ -972,36 +1016,37 @@ export function BillingView() {
                       </Button>
                     </>
                   )}
-                  {!isFree(p) && (() => {
-                    const subtotal = price + (addOnPkg?.price ?? 0);
-                    const tax = Math.round(subtotal * PPN_RATE);
-                    const total = subtotal + tax;
-                    return (
-                      <div className="mt-3 space-y-1 rounded-xl border border-black/[0.06] bg-slate-50/70 px-3 py-2 text-[11.5px] text-navy-600 tabular-nums">
-                        <div className="flex items-center justify-between gap-2">
-                          <span>
-                            Subtotal
-                            {addOnPkg
-                              ? ` (+ ${formatNumber(addOnPkg.tokens + addOnPkg.bonus)} ${t("pesanan", "orders")})`
-                              : ""}
-                          </span>
-                          <span className="font-medium text-navy-800">
-                            {formatRupiah(subtotal)}
-                          </span>
+                  {!isFree(p) &&
+                    (() => {
+                      const subtotal = price + (addOnPkg?.price ?? 0);
+                      const tax = Math.round(subtotal * PPN_RATE);
+                      const total = subtotal + tax;
+                      return (
+                        <div className="mt-3 space-y-1 rounded-xl border border-black/[0.06] bg-slate-50/70 px-3 py-2 text-[11.5px] text-navy-600 tabular-nums">
+                          <div className="flex items-center justify-between gap-2">
+                            <span>
+                              Subtotal
+                              {addOnPkg
+                                ? ` (+ ${formatNumber(addOnPkg.tokens + addOnPkg.bonus)} ${t("pesanan", "orders")})`
+                                : ""}
+                            </span>
+                            <span className="font-medium text-navy-800">
+                              {formatRupiah(subtotal)}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span>{t("PPN 11%", "VAT 11%")}</span>
+                            <span className="font-medium text-navy-800">
+                              {formatRupiah(tax)}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2 border-t border-black/[0.06] pt-1 font-semibold text-navy-900">
+                            <span>Total</span>
+                            <span>{formatRupiah(total)}</span>
+                          </div>
                         </div>
-                        <div className="flex items-center justify-between gap-2">
-                          <span>{t("PPN 11%", "VAT 11%")}</span>
-                          <span className="font-medium text-navy-800">
-                            {formatRupiah(tax)}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between gap-2 border-t border-black/[0.06] pt-1 font-semibold text-navy-900">
-                          <span>Total</span>
-                          <span>{formatRupiah(total)}</span>
-                        </div>
-                      </div>
-                    );
-                  })()}
+                      );
+                    })()}
                 </div>
               );
             })}

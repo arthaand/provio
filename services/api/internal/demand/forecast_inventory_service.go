@@ -829,6 +829,7 @@ func buildDemandReport(b *rawDemandBundle) *DemandEngineReport {
 			ReservedStock:          vc.Reserved,
 			CommittedStock:         vc.Committed,
 			IncomingStock:          vc.Incoming,
+			IncomingETA:            vc.IncomingETA,
 			DamagedStock:           vc.Damaged,
 			QuarantinedStock:       vc.Quarantined,
 			StockCoverageDays:      covDays,

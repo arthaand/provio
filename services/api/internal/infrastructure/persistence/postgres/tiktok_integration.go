@@ -20,6 +20,12 @@ func tiktokAppSecretAAD(sellerID string, version int) []byte {
 	return []byte(fmt.Sprintf("PROVIO-tiktok-app-secret|%s|%d", sellerID, version))
 }
 
+// Data sealed before the sentrix -> PROVIO rename (commit f2feff2) used the
+// "sentrix-" AAD prefix. Reads try the current AAD first, then this one.
+func legacyTiktokAppSecretAAD(sellerID string, version int) []byte {
+	return []byte(fmt.Sprintf("sentrix-tiktok-app-secret|%s|%d", sellerID, version))
+}
+
 var (
 	tiktokSchemaOnce sync.Once
 	tiktokSchemaErr  error
@@ -105,7 +111,7 @@ func (s *ShopeeIntegrationStore) GetTikTokPartnerConfig(ctx context.Context, sel
 	}
 	out.UpdatedAt = &updatedAt
 	if len(cipherBytes) > 0 && keyID != nil && out.SecretVersion > 0 {
-		plain, err := s.creds.vault.Open(*keyID, nonceBytes, cipherBytes, tiktokAppSecretAAD(sellerID, out.SecretVersion))
+		plain, err := s.creds.vault.OpenAny(*keyID, nonceBytes, cipherBytes, tiktokAppSecretAAD(sellerID, out.SecretVersion), legacyTiktokAppSecretAAD(sellerID, out.SecretVersion))
 		if err != nil {
 			return channelintegration.SellerTikTokConfig{}, false, fmt.Errorf("decrypt tiktok app secret: %w", err)
 		}

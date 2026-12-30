@@ -21,6 +21,12 @@ func loopaPartnerKeyAAD(sellerID string, version int) []byte {
 	return []byte(fmt.Sprintf("PROVIO-loopa-partner-key|%s|%d", sellerID, version))
 }
 
+// Data sealed before the sentrix -> PROVIO rename (commit f2feff2) used the
+// "sentrix-" AAD prefix. Reads try the current AAD first, then this one.
+func legacyLoopaPartnerKeyAAD(sellerID string, version int) []byte {
+	return []byte(fmt.Sprintf("sentrix-loopa-partner-key|%s|%d", sellerID, version))
+}
+
 // ListGlobalChannelOwners returns external_store_id (lower-cased) -> owning merchant_id
 // across all CONNECTED channel_accounts so a store connected to Seller A is never
 // offered as an available choice to Seller B.
@@ -92,7 +98,7 @@ func (s *ShopeeIntegrationStore) GetLoopaPartnerConfig(ctx context.Context, sell
 	}
 	out.UpdatedAt = &updatedAt
 	if len(cipherBytes) > 0 && keyID != nil && out.KeyVersion > 0 {
-		plain, err := s.creds.vault.Open(*keyID, nonceBytes, cipherBytes, loopaPartnerKeyAAD(sellerID, out.KeyVersion))
+		plain, err := s.creds.vault.OpenAny(*keyID, nonceBytes, cipherBytes, loopaPartnerKeyAAD(sellerID, out.KeyVersion), legacyLoopaPartnerKeyAAD(sellerID, out.KeyVersion))
 		if err != nil {
 			return channelintegration.SellerLoopaConfig{}, false, fmt.Errorf("decrypt loopa partner key: %w", err)
 		}

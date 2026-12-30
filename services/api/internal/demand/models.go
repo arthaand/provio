@@ -178,6 +178,7 @@ type SKUDemandProfile struct {
 	ReservedStock     int     `json:"reserved_stock"`
 	CommittedStock    int     `json:"committed_stock"`
 	IncomingStock     int     `json:"incoming_stock"`
+	IncomingETA       string  `json:"incoming_eta,omitempty"` // earliest open-PO arrival, YYYY-MM-DD
 	DamagedStock      int     `json:"damaged_stock"`
 	QuarantinedStock  int     `json:"quarantined_stock"`
 	StockCoverageDays float64 `json:"stock_coverage_days"`

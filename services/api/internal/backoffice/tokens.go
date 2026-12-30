@@ -373,7 +373,7 @@ func (m *Module) TopupCheckout(ctx context.Context, merchantID, userID, email st
 		Items:       items,
 		Email:       email,
 		FirstName:   firstName,
-		FinishURL:   m.finishURL + "?tab=token",
+		FinishURL:   m.finishURL + "?tab=kuota",
 		ExpiryHours: 24,
 	})
 	if err != nil {

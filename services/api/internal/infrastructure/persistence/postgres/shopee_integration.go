@@ -40,6 +40,12 @@ func partnerKeyAAD(sellerID, env string, version int) []byte {
 	return []byte(fmt.Sprintf("PROVIO-shopee-partner-key|%s|%s|%d", sellerID, env, version))
 }
 
+// Data sealed before the sentrix -> PROVIO rename (commit f2feff2) used the
+// "sentrix-" AAD prefix. Reads try the current AAD first, then this one.
+func legacyPartnerKeyAAD(sellerID, env string, version int) []byte {
+	return []byte(fmt.Sprintf("sentrix-shopee-partner-key|%s|%s|%d", sellerID, env, version))
+}
+
 func (s *ShopeeIntegrationStore) GetPartnerConfig(ctx context.Context, sellerID string) (channelintegration.SellerPartnerConfig, bool, error) {
 	if s.creds == nil || s.creds.vault == nil {
 		return channelintegration.SellerPartnerConfig{}, false, channelintegration.ErrCredentialStoreDisabled
@@ -105,14 +111,14 @@ func (s *ShopeeIntegrationStore) GetPartnerConfig(ctx context.Context, sellerID 
 	out.UpdatedAt = &updatedAt
 
 	if len(stagingCipher) > 0 && stagingKeyID != nil && out.StagingKeyVersion > 0 {
-		plain, err := s.creds.vault.Open(*stagingKeyID, stagingNonce, stagingCipher, partnerKeyAAD(sellerID, "STAGING", out.StagingKeyVersion))
+		plain, err := s.creds.vault.OpenAny(*stagingKeyID, stagingNonce, stagingCipher, partnerKeyAAD(sellerID, "STAGING", out.StagingKeyVersion), legacyPartnerKeyAAD(sellerID, "STAGING", out.StagingKeyVersion))
 		if err != nil {
 			return channelintegration.SellerPartnerConfig{}, false, fmt.Errorf("decrypt staging partner key: %w", err)
 		}
 		out.StagingPartnerKey = string(plain)
 	}
 	if len(prodCipher) > 0 && prodKeyID != nil && out.ProductionKeyVersion > 0 {
-		plain, err := s.creds.vault.Open(*prodKeyID, prodNonce, prodCipher, partnerKeyAAD(sellerID, "PRODUCTION", out.ProductionKeyVersion))
+		plain, err := s.creds.vault.OpenAny(*prodKeyID, prodNonce, prodCipher, partnerKeyAAD(sellerID, "PRODUCTION", out.ProductionKeyVersion), legacyPartnerKeyAAD(sellerID, "PRODUCTION", out.ProductionKeyVersion))
 		if err != nil {
 			return channelintegration.SellerPartnerConfig{}, false, fmt.Errorf("decrypt production partner key: %w", err)
 		}

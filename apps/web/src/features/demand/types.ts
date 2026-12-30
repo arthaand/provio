@@ -128,6 +128,8 @@ export type SKUDemandProfile = {
   reserved_stock: number;
   committed_stock: number;
   incoming_stock: number;
+  /** Earliest expected arrival of open (non-draft) PO units, YYYY-MM-DD. */
+  incoming_eta?: string;
   damaged_stock: number;
   quarantined_stock: number;
   stock_coverage_days: number;

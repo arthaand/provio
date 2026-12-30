@@ -7,6 +7,7 @@ import {
   formatDateID,
   type AffiliateReferral,
 } from "@/features/affiliate/api";
+import { Pagination, usePaged } from "@/features/affiliate/pagination";
 
 export default function AffiliateReferralsPage() {
   const [items, setItems] = useState<AffiliateReferral[]>([]);
@@ -14,11 +15,12 @@ export default function AffiliateReferralsPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    aff<{ data: AffiliateReferral[] }>("/referrals")
+    aff<{ data: AffiliateReferral[] }>("/referrals?limit=200")
       .then((res) => setItems(res.data || []))
       .catch((err) => setError(affErrorMessage(err)))
       .finally(() => setLoading(false));
   }, []);
+  const paged = usePaged(items);
 
   return (
     <div className="space-y-5">
@@ -36,7 +38,45 @@ export default function AffiliateReferralsPage() {
       )}
 
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-        <div className="overflow-x-auto">
+        {/* Phones: one row per referral with name, date and status. */}
+        <ul className="divide-y divide-slate-100 md:hidden">
+          {loading ? (
+            <li className="px-4 py-8 text-center text-sm text-slate-400">
+              Memuat data referral...
+            </li>
+          ) : items.length === 0 ? (
+            <li className="px-4 py-10 text-center text-sm text-slate-400">
+              Belum ada referral yang terdaftar.
+            </li>
+          ) : (
+            paged.rows.map((r) => (
+              <li
+                key={r.id}
+                className="flex items-center justify-between gap-3 px-4 py-3.5"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-slate-900">
+                    {r.merchant_name}
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    Daftar {formatDateID(r.created_at)}
+                  </p>
+                </div>
+                <span
+                  className={`inline-flex shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                    r.status === "SUBSCRIBED"
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                      : "border-amber-200 bg-amber-50 text-amber-700"
+                  }`}
+                >
+                  {r.status}
+                </span>
+              </li>
+            ))
+          )}
+        </ul>
+
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
               <tr>
@@ -48,20 +88,28 @@ export default function AffiliateReferralsPage() {
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={3} className="px-4 py-8 text-center text-slate-400">
+                  <td
+                    colSpan={3}
+                    className="px-4 py-8 text-center text-slate-400"
+                  >
                     Memuat data referral...
                   </td>
                 </tr>
               ) : items.length === 0 ? (
                 <tr>
-                  <td colSpan={3} className="px-4 py-10 text-center text-slate-400">
+                  <td
+                    colSpan={3}
+                    className="px-4 py-10 text-center text-slate-400"
+                  >
                     Belum ada referral yang terdaftar.
                   </td>
                 </tr>
               ) : (
-                items.map((r) => (
+                paged.rows.map((r) => (
                   <tr key={r.id} className="hover:bg-slate-50/60">
-                    <td className="px-4 py-3 font-medium text-slate-900">{r.merchant_name}</td>
+                    <td className="px-4 py-3 font-medium text-slate-900">
+                      {r.merchant_name}
+                    </td>
                     <td className="px-4 py-3">
                       <span
                         className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
@@ -73,13 +121,21 @@ export default function AffiliateReferralsPage() {
                         {r.status}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-slate-500">{formatDateID(r.created_at)}</td>
+                    <td className="px-4 py-3 text-slate-500">
+                      {formatDateID(r.created_at)}
+                    </td>
                   </tr>
                 ))
               )}
             </tbody>
           </table>
         </div>
+        <Pagination
+          page={paged.page}
+          pages={paged.pages}
+          total={paged.total}
+          onPage={paged.setPage}
+        />
       </div>
     </div>
   );

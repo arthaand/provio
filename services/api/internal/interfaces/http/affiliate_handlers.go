@@ -131,6 +131,41 @@ func (h *affiliateHandlers) logout(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
+func (h *affiliateHandlers) forgotPassword(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Email string `json:"email"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if err := h.m.RequestPasswordReset(r.Context(), req.Email, ClientIPFromRequest(r)); err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":      true,
+		"message": "Jika email terdaftar sebagai akun affiliate aktif, tautan reset password telah dikirim ke email tersebut.",
+	})
+}
+
+func (h *affiliateHandlers) resetPassword(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Token       string `json:"token"`
+		NewPassword string `json:"new_password"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if err := h.m.ResetPasswordWithToken(r.Context(), req.Token, req.NewPassword); err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":      true,
+		"message": "Password berhasil diperbarui. Silakan masuk dengan password baru Anda.",
+	})
+}
+
 func (h *affiliateHandlers) me(w http.ResponseWriter, r *http.Request) {
 	p := affiliatePartnerFrom(r.Context())
 	writeJSON(w, http.StatusOK, map[string]any{"partner": p, "min_payout_amount": affiliate.MinPayoutAmount})
@@ -272,6 +307,8 @@ func registerAffiliateRoutes(mux *http.ServeMux, h *affiliateHandlers, ipLimiter
 	mux.Handle("POST /api/v1/affiliate/click", RateLimit(ipLimiter)(http.HandlerFunc(h.recordClick)))
 	mux.Handle("POST /api/v1/affiliate/auth/register", RateLimit(ipLimiter)(http.HandlerFunc(h.register)))
 	mux.Handle("POST /api/v1/affiliate/auth/login", RateLimit(ipLimiter)(http.HandlerFunc(h.login)))
+	mux.Handle("POST /api/v1/affiliate/auth/forgot-password", RateLimit(ipLimiter)(http.HandlerFunc(h.forgotPassword)))
+	mux.Handle("POST /api/v1/affiliate/auth/reset-password", RateLimit(ipLimiter)(http.HandlerFunc(h.resetPassword)))
 	mux.HandleFunc("POST /api/v1/affiliate/auth/logout", h.logout)
 
 	mux.Handle("GET /api/v1/affiliate/me", h.auth(h.me))

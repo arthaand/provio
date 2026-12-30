@@ -114,8 +114,15 @@ export async function api<T>(path: string, opts: Options = {}): Promise<T> {
 
   if (!res.ok) {
     const err = (data as { error?: Record<string, unknown> & { code?: string; message?: string; issues?: ApiIssue[] } } | null)?.error;
-    // Backoffice calls handle their own 401 (redirect to /backoffice/login).
-    if (res.status === 401 && typeof window !== "undefined" && !path.startsWith("/auth/") && !path.startsWith("/backoffice/")) {
+    // Backoffice and affiliate calls handle their own 401 (redirect to
+    // /backoffice/login or /affiliate/login), never the merchant login.
+    if (
+      res.status === 401 &&
+      typeof window !== "undefined" &&
+      !path.startsWith("/auth/") &&
+      !path.startsWith("/backoffice/") &&
+      !path.startsWith("/affiliate/")
+    ) {
       const next = encodeURIComponent(window.location.pathname);
       window.location.assign(`/login?next=${next}`);
     }

@@ -88,3 +88,30 @@ func TestParseKeysAndValidation(t *testing.T) {
 		t.Fatal("vault leaked key material")
 	}
 }
+
+func TestOpenAnyReadsLegacyAAD(t *testing.T) {
+	key := make([]byte, 32)
+	for i := range key {
+		key[i] = byte(i + 1)
+	}
+	v, err := NewVault("k1", map[string][]byte{"k1": key})
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy := []byte("sentrix-shopee-partner-key|seller|STAGING|1")
+	current := []byte("PROVIO-shopee-partner-key|seller|STAGING|1")
+	kid, nonce, ct, err := v.Seal([]byte("secret"), legacy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := v.Open(kid, nonce, ct, current); err == nil {
+		t.Fatal("current AAD must not open data sealed with the legacy AAD")
+	}
+	got, err := v.OpenAny(kid, nonce, ct, current, legacy)
+	if err != nil || string(got) != "secret" {
+		t.Fatalf("OpenAny = %q, %v", got, err)
+	}
+	if _, err := v.OpenAny(kid, nonce, ct, current, []byte("other")); err == nil {
+		t.Fatal("OpenAny must fail when no AAD matches")
+	}
+}

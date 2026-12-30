@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { cn } from "@/lib/utils/format";
-import { PROVIOBrand } from "./PROVIO-brand";
+import { PROVIOBrand } from "./sentrix-brand";
 
 const SLIDES = [
   {

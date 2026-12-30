@@ -35,6 +35,12 @@ func credentialAAD(merchantID, storeID string, version int) []byte {
 	return []byte(fmt.Sprintf("PROVIO-credential|%s|%s|%d", merchantID, storeID, version))
 }
 
+// Data sealed before the sentrix -> PROVIO rename (commit f2feff2) used the
+// "sentrix-" AAD prefix. Reads try the current AAD first, then this one.
+func legacyCredentialAAD(merchantID, storeID string, version int) []byte {
+	return []byte(fmt.Sprintf("sentrix-credential|%s|%s|%d", merchantID, storeID, version))
+}
+
 func (s *CredentialStore) SaveShopCredential(ctx context.Context, merchantID, storeID string, c providers.ShopCredential) error {
 	plain, err := json.Marshal(credentialPayload{AccessToken: c.AccessToken, RefreshToken: c.RefreshToken})
 	if err != nil {
@@ -99,7 +105,7 @@ func (s *CredentialStore) GetShopCredential(ctx context.Context, merchantID, sto
 		return providers.ShopCredential{}, fmt.Errorf("query credential: %w", err)
 	}
 
-	plain, err := s.vault.Open(keyID, nonce, ciphertext, credentialAAD(merchantID, storeID, version))
+	plain, err := s.vault.OpenAny(keyID, nonce, ciphertext, credentialAAD(merchantID, storeID, version), legacyCredentialAAD(merchantID, storeID, version))
 	if err != nil {
 		return providers.ShopCredential{}, fmt.Errorf("decrypt credential version %d: %w", version, err)
 	}

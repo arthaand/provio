@@ -76,7 +76,9 @@ export default function AffiliateProfilePage() {
     setError("");
     setSuccess("");
     if (bankChanged && !bankPassword) {
-      setError("Masukkan password saat ini untuk menyimpan perubahan rekening bank.");
+      setError(
+        "Masukkan password saat ini untuk menyimpan perubahan rekening bank.",
+      );
       return;
     }
     setSaving(true);
@@ -148,34 +150,36 @@ export default function AffiliateProfilePage() {
       <div>
         <h1 className="text-2xl font-bold text-slate-900">Pengaturan Akun</h1>
         <p className="mt-1 text-sm text-slate-500">
-          Kelola informasi profil, rekening pencairan komisi, dan keamanan password akun Anda.
+          Kelola informasi profil, rekening pencairan komisi, dan keamanan
+          password akun Anda.
         </p>
       </div>
 
       {/* Tabs */}
-      <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1">
+      <div className="grid w-full grid-cols-2 rounded-xl border border-slate-200 bg-slate-100 p-1 sm:inline-grid sm:w-auto">
         <button
           type="button"
           onClick={() => setTab("profile")}
-          className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition ${
+          className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap transition sm:px-4 ${
             tab === "profile"
-              ? "bg-white text-indigo-700 shadow-sm ring-1 ring-slate-200/70"
+              ? "bg-white text-brand-600 shadow-sm ring-1 ring-slate-200/70"
               : "text-slate-600 hover:text-slate-900"
           }`}
         >
-          <User className="h-4 w-4" />
-          Profil & Rekening Bank
+          <User className="h-4 w-4 shrink-0" />
+          <span className="sm:hidden">Profil & Bank</span>
+          <span className="hidden sm:inline">Profil & Rekening Bank</span>
         </button>
         <button
           type="button"
           onClick={() => setTab("password")}
-          className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition ${
+          className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap transition sm:px-4 ${
             tab === "password"
-              ? "bg-white text-indigo-700 shadow-sm ring-1 ring-slate-200/70"
+              ? "bg-white text-brand-600 shadow-sm ring-1 ring-slate-200/70"
               : "text-slate-600 hover:text-slate-900"
           }`}
         >
-          <Lock className="h-4 w-4" />
+          <Lock className="h-4 w-4 shrink-0" />
           Ganti Password
         </button>
       </div>
@@ -198,7 +202,9 @@ export default function AffiliateProfilePage() {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-500">Email</label>
+              <label className="mb-1 block text-xs font-medium text-slate-500">
+                Email
+              </label>
               <input
                 disabled
                 value={email}
@@ -212,7 +218,7 @@ export default function AffiliateProfilePage() {
               <input
                 disabled
                 value={referralCode}
-                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-sm font-semibold text-indigo-700"
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-sm font-semibold text-brand-600"
               />
             </div>
           </div>
@@ -226,7 +232,7 @@ export default function AffiliateProfilePage() {
                 required
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
               />
             </div>
             <div>
@@ -236,7 +242,7 @@ export default function AffiliateProfilePage() {
               <input
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
               />
             </div>
           </div>
@@ -254,7 +260,7 @@ export default function AffiliateProfilePage() {
                   placeholder="BCA / Mandiri / BNI / BRI"
                   value={bankName}
                   onChange={(e) => setBankName(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
                 />
               </div>
               <div>
@@ -265,7 +271,7 @@ export default function AffiliateProfilePage() {
                   placeholder="1234567890"
                   value={bankNo}
                   onChange={(e) => setBankNo(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
                 />
               </div>
             </div>
@@ -277,7 +283,7 @@ export default function AffiliateProfilePage() {
                 placeholder="Sesuai buku tabungan"
                 value={bankHolder}
                 onChange={(e) => setBankHolder(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
               />
             </div>
 
@@ -302,7 +308,11 @@ export default function AffiliateProfilePage() {
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
                     aria-label="Toggle password verifikasi rekening"
                   >
-                    {showBankPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    {showBankPw ? (
+                      <EyeOff className="h-4 w-4" />
+                    ) : (
+                      <Eye className="h-4 w-4" />
+                    )}
                   </button>
                 </div>
               </div>
@@ -313,7 +323,7 @@ export default function AffiliateProfilePage() {
             <button
               type="submit"
               disabled={saving}
-              className="rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-60"
+              className="rounded-lg bg-brand-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-600 disabled:opacity-60"
             >
               {saving ? "Menyimpan..." : "Simpan Perubahan"}
             </button>
@@ -325,7 +335,9 @@ export default function AffiliateProfilePage() {
           className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
         >
           <div>
-            <h2 className="text-sm font-semibold text-slate-900">Keamanan & Ganti Password</h2>
+            <h2 className="text-sm font-semibold text-slate-900">
+              Keamanan & Ganti Password
+            </h2>
             <p className="mt-0.5 text-xs text-slate-500">
               Gunakan kata sandi kuat untuk menjaga keamanan akun partner Anda.
             </p>
@@ -353,7 +365,7 @@ export default function AffiliateProfilePage() {
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
                 placeholder="Masukkan password saat ini"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 pr-10 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 pr-10 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
               />
               <button
                 type="button"
@@ -361,7 +373,11 @@ export default function AffiliateProfilePage() {
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
                 aria-label="Toggle password saat ini"
               >
-                {showCurrent ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                {showCurrent ? (
+                  <EyeOff className="h-4 w-4" />
+                ) : (
+                  <Eye className="h-4 w-4" />
+                )}
               </button>
             </div>
           </div>
@@ -378,7 +394,7 @@ export default function AffiliateProfilePage() {
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   placeholder="Minimal 12 karakter"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 pr-10 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 pr-10 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
                 />
                 <button
                   type="button"
@@ -386,7 +402,11 @@ export default function AffiliateProfilePage() {
                   className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
                   aria-label="Toggle password baru"
                 >
-                  {showNew ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  {showNew ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
                 </button>
               </div>
             </div>
@@ -400,7 +420,7 @@ export default function AffiliateProfilePage() {
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="Ulangi password baru"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
               />
             </div>
           </div>
@@ -416,7 +436,9 @@ export default function AffiliateProfilePage() {
                         ? "bg-amber-500"
                         : "bg-rose-400"
                   }`}
-                  style={{ width: `${(strength.score / strength.rules.length) * 100}%` }}
+                  style={{
+                    width: `${(strength.score / strength.rules.length) * 100}%`,
+                  }}
                 />
               </div>
               <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">

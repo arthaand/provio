@@ -236,3 +236,20 @@ CREATE TABLE IF NOT EXISTS subscribe.retention_runs (
     ran_at        timestamptz  NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS subscribe_retention_runs_ran_idx ON subscribe.retention_runs (ran_at DESC);
+
+-- Migrate legacy 'SENTRIX' module code to 'PROVIO' (Inventory) idempotently on startup.
+UPDATE subscribe.plans
+SET modules = array_replace(modules, 'SENTRIX', 'PROVIO'), updated_at = now()
+WHERE 'SENTRIX' = ANY(modules);
+
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'identity' AND table_name = 'merchant_users' AND column_name = 'allowed_modules'
+    ) THEN
+        UPDATE identity.merchant_users
+        SET allowed_modules = array_replace(allowed_modules, 'SENTRIX', 'PROVIO')
+        WHERE 'SENTRIX' = ANY(allowed_modules);
+    END IF;
+END $$;
