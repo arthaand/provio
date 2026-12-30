@@ -170,10 +170,12 @@ func registerBackofficeRoutes(mux *http.ServeMux, h *backofficeHandlers, loginIP
 		mux.Handle("GET "+p+"/affiliates/summary", auth(backoffice.MenuAffiliates)(h.affiliateSummary))
 		mux.Handle("GET "+p+"/affiliates/partners", auth(backoffice.MenuAffiliates)(h.listAffiliatePartners))
 		mux.Handle("PUT "+p+"/affiliates/partners/{id}", auth(backoffice.MenuAffiliates)(h.updateAffiliatePartner))
+		mux.Handle("POST "+p+"/affiliates/partners/{id}/reveal-bank", auth(backoffice.MenuAffiliates)(h.revealAffiliatePartnerBank))
 		mux.Handle("GET "+p+"/affiliates/commissions", auth(backoffice.MenuAffiliates)(h.listAffiliateCommissions))
 		mux.Handle("PUT "+p+"/affiliates/commissions/{id}", auth(backoffice.MenuAffiliates)(h.updateAffiliateCommission))
 		mux.Handle("GET "+p+"/affiliates/payouts", auth(backoffice.MenuAffiliates)(h.listAffiliatePayouts))
 		mux.Handle("PUT "+p+"/affiliates/payouts/{id}", auth(backoffice.MenuAffiliates)(h.updateAffiliatePayout))
+		mux.Handle("POST "+p+"/affiliates/payouts/{id}/reveal-bank", auth(backoffice.MenuAffiliates)(h.revealAffiliatePayoutBank))
 	}
 }
 
@@ -1091,4 +1093,26 @@ func (h *backofficeHandlers) updateAffiliatePayout(w http.ResponseWriter, r *htt
 	}
 	h.m.Audit(r.Context(), boAdminFrom(r.Context()), "affiliate.payout.update", id, fmt.Sprintf("status=%s notes=%s", status, notes))
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func (h *backofficeHandlers) revealAffiliatePartnerBank(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	res, err := h.affiliate.AdminRevealPartnerBank(r.Context(), id)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	h.m.Audit(r.Context(), boAdminFrom(r.Context()), "affiliate.partner.reveal_bank", id, "bank="+res.BankName)
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (h *backofficeHandlers) revealAffiliatePayoutBank(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	res, err := h.affiliate.AdminRevealPayoutBank(r.Context(), id)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	h.m.Audit(r.Context(), boAdminFrom(r.Context()), "affiliate.payout.reveal_bank", id, "bank="+res.BankName)
+	writeJSON(w, http.StatusOK, res)
 }

@@ -39,6 +39,7 @@ import (
 	"PROVIO/api/internal/infrastructure/persistence/postgres"
 	"PROVIO/api/internal/infrastructure/providers/loopa"
 	"PROVIO/api/internal/infrastructure/providers/shopee"
+	"PROVIO/api/internal/infrastructure/providers/shopify"
 	"PROVIO/api/internal/infrastructure/providers/tiktok"
 	"PROVIO/api/internal/infrastructure/providers/tokopedia"
 	"PROVIO/api/internal/infrastructure/redislimiter"
@@ -130,6 +131,7 @@ func main() {
 			synchub.NewLoopaChannelAdapter(channelSvc),
 			synchub.NewTikTokShopChannelAdapter(tiktok.NewClient(tiktok.LoadConfigFromEnv()), mpAuth),
 			synchub.NewTokopediaChannelAdapter(tokopedia.NewClient(tokopedia.LoadConfigFromEnv()), mpAuth),
+			synchub.NewShopifyChannelAdapter(shopify.NewClient(shopify.LoadConfigFromEnv()), mpAuth),
 		},
 		logger,
 	)
@@ -173,7 +175,7 @@ func main() {
 	defer syncHubSvc.StopWorker()
 	logger.Info("synchub async workers started",
 		"concurrency", concurrency,
-		"channels", []string{"SHOPEE", "LOOPA", "TIKTOK", "TOKOPEDIA"},
+		"channels", []string{"SHOPEE", "LOOPA", "TIKTOK", "TOKOPEDIA", "SHOPIFY"},
 	)
 
 	// 2. Legacy transactional outbox relay (when Shopee direct pusher credentials exist)
@@ -336,7 +338,7 @@ func buildWorkerIntegrations(logger *slog.Logger, pool *pgxpool.Pool) (*channeli
 
 	loopaCfg := loopa.LoadPartnerConfigFromEnv()
 	repo := postgres.NewShopeeIntegrationStore(pool, postgres.NewOAuthStore(pool), credStore)
-	svc := channelintegration.NewService(shopeeCfg, repo, provider, logger).WithLoopaSupport(loopaCfg, repo, nil).WithTikTokSupport(repo)
+	svc := channelintegration.NewService(shopeeCfg, repo, provider, logger).WithLoopaSupport(loopaCfg, repo, nil).WithTikTokSupport(repo).WithShopifySupport(repo)
 	return svc, credStore, shopeeClient
 }
 

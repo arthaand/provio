@@ -285,6 +285,17 @@ func (h *affiliateHandlers) requestPayout(w http.ResponseWriter, r *http.Request
 	writeJSON(w, http.StatusCreated, map[string]any{"payout": out})
 }
 
+func (h *affiliateHandlers) revealPayoutBank(w http.ResponseWriter, r *http.Request) {
+	p := affiliatePartnerFrom(r.Context())
+	id := strings.TrimSpace(r.PathValue("id"))
+	res, err := h.m.RevealPayoutBank(r.Context(), p.ID, id)
+	if err != nil {
+		h.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
 func (h *affiliateHandlers) recordClick(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		ReferralCode string `json:"referral_code"`
@@ -319,4 +330,5 @@ func registerAffiliateRoutes(mux *http.ServeMux, h *affiliateHandlers, ipLimiter
 	mux.Handle("GET /api/v1/affiliate/commissions", h.auth(h.listCommissions))
 	mux.Handle("GET /api/v1/affiliate/payouts", h.auth(h.listPayouts))
 	mux.Handle("POST /api/v1/affiliate/payouts", h.auth(h.requestPayout))
+	mux.Handle("POST /api/v1/affiliate/payouts/{id}/reveal-bank", h.auth(h.revealPayoutBank))
 }

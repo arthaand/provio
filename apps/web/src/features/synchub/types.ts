@@ -5,14 +5,17 @@ export type ProductSyncRoutePattern =
   | "LOOPA_TO_PROVIO_TO_LOOPA"
   | "SHOPEE_TO_PROVIO_TO_TIKTOK"
   | "SHOPEE_TO_PROVIO_TO_TOKOPEDIA"
+  | "SHOPEE_TO_PROVIO_TO_SHOPIFY"
   | "SHOPEE_TO_PROVIO"
   | "LOOPA_TO_PROVIO"
   | "TIKTOK_TO_PROVIO"
   | "TOKOPEDIA_TO_PROVIO"
+  | "SHOPIFY_TO_PROVIO"
   | "PROVIO_TO_SHOPEE"
   | "PROVIO_TO_LOOPA"
   | "PROVIO_TO_TIKTOK"
-  | "PROVIO_TO_TOKOPEDIA";
+  | "PROVIO_TO_TOKOPEDIA"
+  | "PROVIO_TO_SHOPIFY";
 
 export type InventorySyncRoutePattern =
   | "SHOPEE_TO_PROVIO_TO_LOOPA"
@@ -20,6 +23,7 @@ export type InventorySyncRoutePattern =
   | "PROVIO_TO_LOOPA"
   | "PROVIO_TO_TIKTOK"
   | "PROVIO_TO_TOKOPEDIA"
+  | "PROVIO_TO_SHOPIFY"
   | "PROVIO_TO_ALL_CHANNELS";
 
 export const PRODUCT_SYNC_ROUTES: Array<{
@@ -79,6 +83,14 @@ export const PRODUCT_SYNC_ROUTES: Array<{
       summary: "Tarik katalog Shopee ke Master PROVIO, lalu perbarui produk terpetakan di Tokopedia.",
     },
     {
+      value: "SHOPEE_TO_PROVIO_TO_SHOPIFY",
+      label: "Shopee → PROVIO → Shopify",
+      source: "SHOPEE",
+      via: "PROVIO",
+      destination: "SHOPIFY",
+      summary: "Tarik katalog Shopee ke Master PROVIO, lalu perbarui produk terpetakan di toko Shopify.",
+    },
+    {
       value: "SHOPEE_TO_PROVIO",
       label: "Shopee → PROVIO",
       source: "SHOPEE",
@@ -111,6 +123,14 @@ export const PRODUCT_SYNC_ROUTES: Array<{
       summary: "Tarik & sinkronkan listing Tokopedia Seller API ke Master Product PROVIO.",
     },
     {
+      value: "SHOPIFY_TO_PROVIO",
+      label: "Shopify → PROVIO",
+      source: "SHOPIFY",
+      via: "PROVIO",
+      destination: "PROVIO",
+      summary: "Tarik & sinkronkan produk dan varian dari Shopify Admin API ke Master Product PROVIO.",
+    },
+    {
       value: "PROVIO_TO_SHOPEE",
       label: "PROVIO → Shopee",
       source: "PROVIO",
@@ -141,6 +161,14 @@ export const PRODUCT_SYNC_ROUTES: Array<{
       via: "PROVIO",
       destination: "TOKOPEDIA",
       summary: "Kirim pembaruan produk, SKU, dan harga dari Master PROVIO ke Tokopedia.",
+    },
+    {
+      value: "PROVIO_TO_SHOPIFY",
+      label: "PROVIO → Shopify",
+      source: "PROVIO",
+      via: "PROVIO",
+      destination: "SHOPIFY",
+      summary: "Kirim pembaruan produk, SKU, dan harga dari Master PROVIO ke toko Shopify.",
     },
   ];
 
@@ -444,6 +472,8 @@ export function formatRouteLabel(pattern: string): string {
       return "Shopee → PROVIO → TikTok Shop";
     case "SHOPEE_TO_PROVIO_TO_TOKOPEDIA":
       return "Shopee → PROVIO → Tokopedia";
+    case "SHOPEE_TO_PROVIO_TO_SHOPIFY":
+      return "Shopee → PROVIO → Shopify";
     case "SHOPEE_TO_PROVIO":
       return "Shopee → PROVIO";
     case "LOOPA_TO_PROVIO":
@@ -452,6 +482,8 @@ export function formatRouteLabel(pattern: string): string {
       return "TikTok Shop → PROVIO";
     case "TOKOPEDIA_TO_PROVIO":
       return "Tokopedia → PROVIO";
+    case "SHOPIFY_TO_PROVIO":
+      return "Shopify → PROVIO";
     case "PROVIO_TO_SHOPEE":
       return "PROVIO → Shopee";
     case "PROVIO_TO_LOOPA":
@@ -460,6 +492,8 @@ export function formatRouteLabel(pattern: string): string {
       return "PROVIO → TikTok Shop";
     case "PROVIO_TO_TOKOPEDIA":
       return "PROVIO → Tokopedia";
+    case "PROVIO_TO_SHOPIFY":
+      return "PROVIO → Shopify";
     case "PROVIO_TO_ALL_CHANNELS":
       return "PROVIO → All Channels";
     default:

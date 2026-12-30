@@ -425,6 +425,8 @@ func subChannelLabel(code, fallback string) string {
 		return "Tokopedia"
 	case "LAZADA":
 		return "Lazada"
+	case "SHOPIFY":
+		return "Shopify"
 	default:
 		if fallback != "" {
 			return fallback

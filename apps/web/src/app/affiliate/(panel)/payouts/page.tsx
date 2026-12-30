@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
-import { Eye, EyeOff, ShieldCheck } from "lucide-react";
+import { Eye, EyeOff, Loader2, ShieldCheck } from "lucide-react";
 import {
   aff,
   affErrorMessage,
@@ -33,10 +33,41 @@ export default function AffiliatePayoutsPage() {
   const [amount, setAmount] = useState("50000");
   const [currentPassword, setCurrentPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
+  const [showActiveBank, setShowActiveBank] = useState(false);
+  const [revealedPayoutBanks, setRevealedPayoutBanks] = useState<Record<string, string>>({});
+  const [revealingPayoutId, setRevealingPayoutId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const paged = usePaged(payouts);
+
+  async function togglePayoutBank(payoutId: string) {
+    if (revealedPayoutBanks[payoutId]) {
+      setRevealedPayoutBanks((prev) => {
+        const next = { ...prev };
+        delete next[payoutId];
+        return next;
+      });
+      return;
+    }
+    setRevealingPayoutId(payoutId);
+    try {
+      const res = await aff<{ bank_account_no: string }>(
+        `/payouts/${payoutId}/reveal-bank`,
+        { method: "POST" },
+      );
+      if (res.bank_account_no) {
+        setRevealedPayoutBanks((prev) => ({
+          ...prev,
+          [payoutId]: res.bank_account_no,
+        }));
+      }
+    } catch (err) {
+      setError(affErrorMessage(err));
+    } finally {
+      setRevealingPayoutId((curr) => (curr === payoutId ? null : curr));
+    }
+  }
 
   async function loadAll() {
     try {
@@ -139,8 +170,33 @@ export default function AffiliatePayoutsPage() {
               <div className="font-semibold text-slate-800">
                 {dash?.partner.bank_name}
               </div>
-              <div className="font-mono">
-                {maskAccountNo(dash?.partner.bank_account_no ?? "")}
+              <div className="mt-0.5 flex items-center gap-1.5">
+                <span className="font-mono text-slate-700">
+                  {showActiveBank
+                    ? (dash?.partner.bank_account_no ?? "")
+                    : maskAccountNo(dash?.partner.bank_account_no ?? "")}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowActiveBank((v) => !v)}
+                  title={
+                    showActiveBank
+                      ? "Sembunyikan nomor rekening"
+                      : "Tampilkan nomor rekening"
+                  }
+                  aria-label={
+                    showActiveBank
+                      ? "Sembunyikan nomor rekening"
+                      : "Tampilkan nomor rekening"
+                  }
+                  className="inline-flex h-5 w-5 items-center justify-center rounded text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-700"
+                >
+                  {showActiveBank ? (
+                    <EyeOff className="h-3.5 w-3.5 text-brand-600" />
+                  ) : (
+                    <Eye className="h-3.5 w-3.5" />
+                  )}
+                </button>
               </div>
               <div>a.n. {dash?.partner.bank_account_holder}</div>
             </div>
@@ -211,30 +267,64 @@ export default function AffiliatePayoutsPage() {
                 Belum ada riwayat penarikan dana.
               </li>
             ) : (
-              paged.rows.map((p) => (
-                <li
-                  key={p.id}
-                  className="flex items-start justify-between gap-3 px-4 py-3.5"
-                >
-                  <div className="min-w-0 space-y-0.5">
-                    <p className="text-base font-semibold text-slate-900 tabular-nums">
-                      {formatIDR(p.amount)}
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      {formatDateID(p.requested_at)}
-                    </p>
-                    <p className="truncate text-xs text-slate-600">
-                      {p.bank_name} ·{" "}
-                      <span className="font-mono">{p.bank_account_no}</span>
-                    </p>
-                  </div>
-                  <span
-                    className={`inline-flex shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${payoutStatusClass(p.status)}`}
+              paged.rows.map((p) => {
+                const revealedNo = revealedPayoutBanks[p.id];
+                const isRevealing = revealingPayoutId === p.id;
+                return (
+                  <li
+                    key={p.id}
+                    className="flex items-start justify-between gap-3 px-4 py-3.5"
                   >
-                    {p.status}
-                  </span>
-                </li>
-              ))
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="text-base font-semibold text-slate-900 tabular-nums">
+                        {formatIDR(p.amount)}
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        {formatDateID(p.requested_at)}
+                      </p>
+                      <div className="flex items-center gap-1 text-xs text-slate-600">
+                        <span className="truncate">
+                          {p.bank_name} ·{" "}
+                          <span className="font-mono">
+                            {revealedNo ?? p.bank_account_no}
+                          </span>
+                        </span>
+                        {p.bank_account_no && (
+                          <button
+                            type="button"
+                            disabled={isRevealing}
+                            onClick={() => void togglePayoutBank(p.id)}
+                            title={
+                              revealedNo
+                                ? "Sembunyikan nomor rekening"
+                                : "Tampilkan nomor rekening"
+                            }
+                            aria-label={
+                              revealedNo
+                                ? "Sembunyikan nomor rekening"
+                                : "Tampilkan nomor rekening"
+                            }
+                            className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-700 disabled:opacity-50"
+                          >
+                            {isRevealing ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : revealedNo ? (
+                              <EyeOff className="h-3.5 w-3.5 text-brand-600" />
+                            ) : (
+                              <Eye className="h-3.5 w-3.5" />
+                            )}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <span
+                      className={`inline-flex shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${payoutStatusClass(p.status)}`}
+                    >
+                      {p.status}
+                    </span>
+                  </li>
+                );
+              })
             )}
           </ul>
 
@@ -259,29 +349,68 @@ export default function AffiliatePayoutsPage() {
                     </td>
                   </tr>
                 ) : (
-                  paged.rows.map((p) => (
-                    <tr key={p.id} className="hover:bg-slate-50/60">
-                      <td className="px-4 py-3 text-slate-600">
-                        {formatDateID(p.requested_at)}
-                      </td>
-                      <td className="px-4 py-3 text-xs text-slate-600">
-                        <div className="font-medium text-slate-800">
-                          {p.bank_name}
-                        </div>
-                        <div className="font-mono">{p.bank_account_no}</div>
-                      </td>
-                      <td className="px-4 py-3 text-right font-semibold text-slate-900">
-                        {formatIDR(p.amount)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${payoutStatusClass(p.status)}`}
-                        >
-                          {p.status}
-                        </span>
-                      </td>
-                    </tr>
-                  ))
+                  paged.rows.map((p) => {
+                    const revealedNo = revealedPayoutBanks[p.id];
+                    const isRevealing = revealingPayoutId === p.id;
+                    return (
+                      <tr key={p.id} className="hover:bg-slate-50/60">
+                        <td className="px-4 py-3 text-slate-600">
+                          {formatDateID(p.requested_at)}
+                        </td>
+                        <td className="px-4 py-3 text-xs text-slate-600">
+                          <div className="font-medium text-slate-800">
+                            {p.bank_name}
+                          </div>
+                          <div className="mt-0.5 flex items-center gap-1">
+                            <span className="font-mono text-slate-700">
+                              {revealedNo ?? p.bank_account_no}
+                            </span>
+                            {p.bank_account_no && (
+                              <button
+                                type="button"
+                                disabled={isRevealing}
+                                onClick={() => void togglePayoutBank(p.id)}
+                                title={
+                                  revealedNo
+                                    ? "Sembunyikan nomor rekening"
+                                    : "Tampilkan nomor rekening"
+                                }
+                                aria-label={
+                                  revealedNo
+                                    ? "Sembunyikan nomor rekening"
+                                    : "Tampilkan nomor rekening"
+                                }
+                                className="inline-flex h-5 w-5 items-center justify-center rounded text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-700 disabled:opacity-50"
+                              >
+                                {isRevealing ? (
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                ) : revealedNo ? (
+                                  <EyeOff className="h-3.5 w-3.5 text-brand-600" />
+                                ) : (
+                                  <Eye className="h-3.5 w-3.5" />
+                                )}
+                              </button>
+                            )}
+                          </div>
+                          {p.bank_account_holder && (
+                            <div className="text-[11px] text-slate-400">
+                              a.n. {p.bank_account_holder}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-right font-semibold text-slate-900">
+                          {formatIDR(p.amount)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${payoutStatusClass(p.status)}`}
+                          >
+                            {p.status}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>

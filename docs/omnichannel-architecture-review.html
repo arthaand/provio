@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Review Arsitektur Omnichannel</title>
+<meta name="description" content="Review struktur database, tabel, fitur, dan kode PROViO untuk kesiapan omnichannel (Shopee, TikTok Shop &amp; Tokopedia, Shopify, Loopa) beserta rekomendasi dan roadmap." />
+<style>
+:root{
+  --bg:#f7f8fa;--surface:#fff;--surface-2:#f1f3f7;--border:#e3e7ee;
+  --text:#0f172a;--muted:#475569;--soft:#64748b;--accent:#1d4ed8;--accent-bg:#eef3ff;
+  --crit:#b91c1c;--crit-bg:#fdeeee;--high:#b45309;--high-bg:#fdf4e6;
+  --med:#1d4ed8;--med-bg:#eef3ff;--low:#047857;--low-bg:#e9f8f1;
+  --code-bg:#f1f3f7;--code-text:#0f172a;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0d1117;--surface:#151b23;--surface-2:#1c232d;--border:#2a3340;
+    --text:#e6edf3;--muted:#b3bfcc;--soft:#8b98a7;--accent:#7aa2ff;--accent-bg:#1a2540;
+    --crit:#ff8a8a;--crit-bg:#3a1a1c;--high:#f5b45c;--high-bg:#33261a;
+    --med:#7aa2ff;--med-bg:#1a2540;--low:#5fd3a5;--low-bg:#15302a;
+    --code-bg:#1c232d;--code-text:#e6edf3;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0d1117;--surface:#151b23;--surface-2:#1c232d;--border:#2a3340;
+  --text:#e6edf3;--muted:#b3bfcc;--soft:#8b98a7;--accent:#7aa2ff;--accent-bg:#1a2540;
+  --crit:#ff8a8a;--crit-bg:#3a1a1c;--high:#f5b45c;--high-bg:#33261a;
+  --med:#7aa2ff;--med-bg:#1a2540;--low:#5fd3a5;--low-bg:#15302a;
+  --code-bg:#1c232d;--code-text:#e6edf3;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif}
+.wrap{max-width:1040px;margin:0 auto;padding:40px 16px 80px}
+header.top{border-bottom:1px solid var(--border);padding-bottom:24px;margin-bottom:28px}
+.eyebrow{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);font-weight:700}
+h1{font-size:30px;line-height:1.2;margin:8px 0 10px;letter-spacing:-.02em}
+h2{font-size:22px;margin:48px 0 12px;letter-spacing:-.01em;scroll-margin-top:16px}
+h3{font-size:16.5px;margin:0 0 6px}
+p{margin:0 0 12px}
+.meta{color:var(--soft);font-size:13.5px}
+.lead{font-size:16.5px;color:var(--muted);max-width:780px}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.86em;background:var(--code-bg);color:var(--code-text);padding:1px 5px;border-radius:4px;word-break:break-word}
+pre{background:var(--code-bg);color:var(--code-text);padding:12px 14px;border-radius:8px;overflow-x:auto;font-size:12.5px;line-height:1.55;margin:8px 0 12px}
+pre code{background:none;padding:0}
+nav.toc{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px 18px;margin:0 0 8px}
+nav.toc ol{margin:0;padding-left:20px;columns:2;column-gap:32px}
+nav.toc li{margin:2px 0;break-inside:avoid}
+nav.toc a{color:var(--accent);text-decoration:none}
+.verdict{background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--high);border-radius:10px;padding:18px 20px;margin:20px 0}
+.verdict strong{color:var(--text)}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.stat{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px 16px}
+.stat .n{font-size:26px;font-weight:700;letter-spacing:-.02em}
+.stat .l{font-size:13px;color:var(--soft)}
+table{width:100%;border-collapse:collapse;background:var(--surface);border:1px solid var(--border);border-radius:10px;overflow:hidden;font-size:14px;margin:8px 0 16px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--border);vertical-align:top}
+th{background:var(--surface-2);font-size:12.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--soft)}
+tr:last-child td{border-bottom:0}
+.tbl{overflow-x:auto}
+.pill{display:inline-block;font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:999px;letter-spacing:.03em;white-space:nowrap}
+.p-crit{color:var(--crit);background:var(--crit-bg)}
+.p-high{color:var(--high);background:var(--high-bg)}
+.p-med{color:var(--med);background:var(--med-bg)}
+.p-low{color:var(--low);background:var(--low-bg)}
+.finding{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px 18px;margin:12px 0}
+.finding .hd{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin-bottom:6px}
+.finding .id{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;color:var(--soft)}
+.finding dl{margin:8px 0 0;display:grid;grid-template-columns:120px 1fr;gap:6px 14px}
+.finding dt{font-size:12.5px;color:var(--soft);font-weight:600;text-transform:uppercase;letter-spacing:.04em;padding-top:2px}
+.finding dd{margin:0}
+.good{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px 16px}
+.good h3{color:var(--low)}
+ul{margin:4px 0 12px;padding-left:20px}
+li{margin:3px 0}
+.flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 16px}
+.flow .box{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:8px 12px;font-size:13.5px}
+.flow .box b{display:block;font-size:12px;color:var(--soft);font-weight:600}
+.flow .arr{color:var(--soft)}
+.phase{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px 18px;margin:12px 0}
+.phase h3 span{color:var(--soft);font-weight:500;font-size:14px}
+.note{font-size:13.5px;color:var(--soft)}
+footer{margin-top:56px;padding-top:16px;border-top:1px solid var(--border);color:var(--soft);font-size:13px}
+@media (max-width:640px){
+  h1{font-size:24px} nav.toc ol{columns:1}
+  .finding dl{grid-template-columns:1fr} .finding dt{padding-top:6px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <div class="eyebrow">PROViO · Review Arsitektur</div>
+  <h1>Kesiapan Omnichannel: Database, Tabel, Fitur &amp; Kode</h1>
+  <p class="lead">Review terhadap struktur PostgreSQL, tabel per schema, alur fitur integrasi, dan kode Go/Next.js untuk menilai apakah PROViO sudah layak sebagai platform omnichannel multi-tenant (Shopee, TikTok Shop &amp; Tokopedia, Shopify, Loopa), beserta rekomendasi perbaikan.</p>
+  <p class="meta">Tanggal: 30 Desember 2026 · Basis: branch <code>main</code> (termasuk perubahan Shopify yang belum di-commit) + database dev lokal (read-only)</p>
+</header>
+
+<nav class="toc" aria-label="Daftar isi">
+  <ol>
+    <li><a href="#ringkasan">Ringkasan eksekutif</a></li>
+    <li><a href="#cakupan">Cakupan &amp; metode</a></li>
+    <li><a href="#baik">Yang sudah proper</a></li>
+    <li><a href="#temuan-kritis">Temuan kritis</a></li>
+    <li><a href="#temuan-tinggi">Temuan prioritas tinggi</a></li>
+    <li><a href="#temuan-sedang">Temuan sedang &amp; rendah</a></li>
+    <li><a href="#target">Model data target</a></li>
+    <li><a href="#roadmap">Roadmap perbaikan</a></li>
+    <li><a href="#lampiran">Lampiran: inventaris tabel</a></li>
+  </ol>
+</nav>
+
+<!-- ============ 1 ============ -->
+<h2 id="ringkasan">1. Ringkasan eksekutif</h2>
+
+<div class="verdict">
+  <p><strong>Kesimpulan: fondasi inventori sudah proper, tapi lapisan omnichannel belum siap produksi untuk banyak channel.</strong></p>
+  <p style="margin:0">Inventory core (ledger immutable, reservasi, isolasi tenant lewat FK komposit, idempotensi) dirancang dengan baik dan berjalan untuk Shopee. Namun integrasi channel di luar Shopee masih setengah jadi. Pesanan TikTok/Tokopedia sama sekali tidak masuk, dan pesanan Shopify hanya masuk lewat sync manual atau webhook, sehingga stok tidak direservasi dan <em>overselling</em> bisa terjadi. Model data channel juga terduplikasi di beberapa tabel paralel, dan ada dua pipeline sync stok yang berjalan bersamaan dengan aturan alokasi yang berbeda.</p>
+</div>
+
+<div class="grid">
+  <div class="stat"><div class="n">4</div><div class="l">temuan kritis (risiko oversell, korupsi data pesanan, penulisan lintas tenant)</div></div>
+  <div class="stat"><div class="n">8</div><div class="l">temuan prioritas tinggi</div></div>
+  <div class="stat"><div class="n">41 / 90</div><div class="l">tabel di schema <code>inventory</code> + <code>commerce</code> kosong di DB dev; sebagian besar duplikat atau tidak dipakai kode</div></div>
+  <div class="stat"><div class="n">3.419</div><div class="l">event outbox <code>PENDING</code> yang tidak pernah diproses (sejak 6 Des)</div></div>
+</div>
+
+<h3 style="margin-top:24px">Penilaian per area</h3>
+<div class="tbl"><table>
+  <thead><tr><th>Area</th><th>Status</th><th>Catatan singkat</th></tr></thead>
+  <tbody>
+    <tr><td>Inventory core &amp; ledger</td><td><span class="pill p-low">Proper</span></td><td>Ledger append-only, reservasi → commit/release, idempotency key, partisi bulanan.</td></tr>
+    <tr><td>Isolasi multi-tenant</td><td><span class="pill p-high">Perlu perbaikan</span></td><td>FK komposit bagus, tapi ada fallback token global dari env dan unique key pesanan yang lintas tenant.</td></tr>
+    <tr><td>Model channel &amp; koneksi toko</td><td><span class="pill p-high">Perlu perbaikan</span></td><td>Toko yang terhubung tersimpan di 4 tabel paralel; kode channel TikTok ganda.</td></tr>
+    <tr><td>Mapping produk/SKU</td><td><span class="pill p-high">Perlu perbaikan</span></td><td>3 tabel mapping berisi data identik (20.030 baris masing-masing) + 3 tabel mapping lain yang tidak terpakai.</td></tr>
+    <tr><td>Ingestion pesanan</td><td><span class="pill p-crit">Belum proper</span></td><td>Hanya Shopee &amp; Loopa yang di-poll otomatis. TikTok/Tokopedia tidak ada API pesanan sama sekali.</td></tr>
+    <tr><td>State machine status pesanan</td><td><span class="pill p-high">Perlu perbaikan</span></td><td>Domain normalizer + <code>CanTransition</code> ada tapi tidak dipakai; status ditimpa tanpa syarat.</td></tr>
+    <tr><td>Sync stok ke channel</td><td><span class="pill p-high">Perlu perbaikan</span></td><td>Dua pipeline paralel, dua tabel aturan alokasi, rate limit per channel (bukan per toko).</td></tr>
+    <tr><td>Fulfillment, bundle, multi-lokasi</td><td><span class="pill p-med">Belum dibangun</span></td><td>Tabel &amp; domain router ada, tapi tidak tersambung ke alur pesanan.</td></tr>
+    <tr><td>Keamanan kredensial</td><td><span class="pill p-low">Proper</span></td><td>Vault AES-256-GCM dengan AAD, verifikasi HMAC OAuth/webhook, state OAuth ditandatangani.</td></tr>
+  </tbody>
+</table></div>
+
+<!-- ============ 2 ============ -->
+<h2 id="cakupan">2. Cakupan &amp; metode</h2>
+<ul>
+  <li><strong>Database:</strong> katalog PostgreSQL dev dibaca langsung secara read-only (tabel, kolom, constraint, index, jumlah baris), lalu dibandingkan dengan 76 file migrasi di <code>services/api/migrations</code> dan dokumen <code>services/api/docs/erd.md</code>.</li>
+  <li><strong>Kode backend:</strong> <code>application/channelintegration</code>, <code>application/synchub</code>, <code>application/synchronization</code>, <code>infrastructure/providers/{shopee,tiktok,tokopedia,shopify,loopa}</code>, <code>infrastructure/persistence/postgres</code>, <code>domain/{order,mapping,allocation,fulfillment,ledger}</code>, <code>cmd/worker</code>.</li>
+  <li><strong>Data operasional:</strong> isi DLQ, konflik sync, outbox, dan volume tabel sync dipakai sebagai bukti perilaku nyata.</li>
+  <li><strong>Batasan:</strong> jumlah baris berasal dari DB dev dengan 4 merchant, jadi "tabel kosong" belum tentu berarti fitur mati. Status tiap tabel sudah dicek silang dengan referensinya di kode (lihat <a href="#lampiran">lampiran</a>). Klaim tentang API eksternal (TikTok, Tokopedia, Shopify) perlu diverifikasi ulang ke dokumentasi resmi partner sebelum implementasi.</li>
+</ul>
+
+<!-- ============ 3 ============ -->
+<h2 id="baik">3. Yang sudah proper</h2>
+<div class="grid">
+  <div class="good"><h3>Ledger &amp; reservasi</h3><p><code>inventory_ledger</code> dijaga trigger append-only. Koreksi lewat reversal. Siklus <code>SALES_RESERVATION → SALES_COMMIT / RESERVATION_RELEASE</code> di <code>order_stock.go</code> idempoten per (order, varian) dan tidak bergantung channel.</p></div>
+  <div class="good"><h3>Isolasi tenant di level FK</h3><p>Hampir semua relasi memakai FK komposit <code>(id, merchant_id)</code>, sehingga baris anak tidak bisa menunjuk ke induk milik tenant lain.</p></div>
+  <div class="good"><h3>Rumus stok jelas</h3><p>Available = max(0, on_hand − reserved − safety). Bucket damaged/quarantined/locked dipisah, dan nilai negatif dicegah oleh CHECK di <code>inventory_balances</code>.</p></div>
+  <div class="good"><h3>Queue yang aman konkurensi</h3><p>Klaim job memakai <code>FOR UPDATE SKIP LOCKED</code>, ada leader lock lewat advisory lock, dan quarantine + DLQ + tabel konflik sudah tersedia.</p></div>
+  <div class="good"><h3>Vault kredensial</h3><p>Token dienkripsi AES-256-GCM dengan AAD per seller/versi. Secret partner bersifat write-only ke browser. OAuth state ditandatangani dan HMAC webhook Shopify diverifikasi.</p></div>
+  <div class="good"><h3>Rincian fee marketplace</h3><p><code>marketplace_fee_details</code> memisahkan komisi, biaya layanan, ongkir, voucher, dan escrow per pesanan, sebuah fondasi yang baik untuk profit per channel.</p></div>
+</div>
+
+<!-- ============ 4 ============ -->
+<h2 id="temuan-kritis">4. Temuan kritis</h2>
+
+<div class="finding">
+  <div class="hd"><span class="pill p-crit">KRITIS</span><span class="id">C1</span><h3>Pesanan TikTok Shop / Tokopedia tidak pernah masuk; pesanan Shopify tidak di-poll otomatis</h3></div>
+  <dl>
+    <dt>Bukti</dt><dd>Client <code>providers/tiktok/client.go</code> hanya punya <code>SearchProducts</code>, <code>UpdateInventory</code>, <code>PartialEditProduct</code>, dan token, tanpa endpoint pesanan. <code>SyncTikTokAccount</code> (<code>tiktok_service.go:397</code>) hanya menarik katalog. Poller realtime <code>SyncConnectedOrdersRealtime</code> (<code>loopa_service.go:694</code>) hanya memproses Shopee dan Loopa. Pesanan Shopify hanya masuk saat sync manual atau webhook.</dd>
+    <dt>Dampak</dt><dd>Penjualan di TikTok/Tokopedia (dan Shopify di antara dua sync) tidak membuat reservasi, sehingga stok yang dipublikasikan ke Shopee tetap tinggi dan barang yang sama bisa terjual dua kali. Ini bertentangan dengan tujuan utama omnichannel.</dd>
+    <dt>Rekomendasi</dt><dd>Tambahkan <code>SearchOrders</code>/<code>GetOrderDetail</code> TikTok Shop API dan webhook order status. Jadikan poller berbasis registry adapter (<code>OrderSource</code> per channel), bukan if-else per channel. Sampai itu siap, tandai channel tanpa ingestion pesanan sebagai "hanya katalog" di UI dan jangan izinkan alokasi <code>FULL_SHARED</code> ke channel tersebut.</dd>
+  </dl>
+</div>
+
+<div class="finding">
+  <div class="hd"><span class="pill p-crit">KRITIS</span><span class="id">C2</span><h3>Kunci unik pesanan Shopify bertabrakan antar toko</h3></div>
+  <dl>
+    <dt>Bukti</dt><dd><code>shopify_service.go:638</code> memakai <code>ord.Name</code> (mis. <code>#1001</code>) sebagai <code>external_order_sn</code>. Unique index <code>orders_external_sn_uq</code> = <code>(sales_channel_id, external_order_sn)</code> berlaku global, dan upsert <code>shopify_integration.go:568</code> memakai <code>ON CONFLICT … DO UPDATE</code> tanpa memeriksa <code>merchant_id</code> atau <code>channel_account_id</code>.</dd>
+    <dt>Dampak</dt><dd>Nomor <code>#1001</code> ada di setiap toko Shopify. Untuk dua toko milik merchant yang sama, pesanan toko kedua <strong>menimpa</strong> pesanan toko pertama (item dihapus lalu ditulis ulang). Untuk toko milik merchant lain, update melanggar FK komposit sehingga seluruh transaksi sync Shopify merchant itu gagal.</dd>
+    <dt>Rekomendasi</dt><dd>Pakai <code>ord.ID</code> (ID numerik global) sebagai kunci eksternal dan simpan <code>Name</code> di kolom tampilan terpisah. Ubah unique key menjadi <code>(channel_account_id, external_order_id)</code> untuk semua channel, lalu tambahkan <code>WHERE orders.merchant_id = EXCLUDED.merchant_id</code> pada klausa <code>DO UPDATE</code> sebagai pengaman. Periksa juga apakah nomor pesanan Loopa unik secara global.</dd>
+  </dl>
+</div>
+
+<div class="finding">
+  <div class="hd"><span class="pill p-crit">KRITIS</span><span class="id">C3</span><h3>Fallback token global dari environment saat kredensial tenant kosong</h3></div>
+  <dl>
+    <dt>Bukti</dt><dd><code>marketplace_auth.go:80–97</code>: jika access token akun kosong, resolver memakai <code>TIKTOK_ACCESS_TOKEN</code>, <code>TIKTOK_SHOP_CIPHER</code>, <code>TOKOPEDIA_ACCESS_TOKEN</code>, atau <code>SHOPIFY_ACCESS_TOKEN</code> dari env.</dd>
+    <dt>Dampak</dt><dd>Di deployment multi-tenant, push stok/harga merchant mana pun yang kredensialnya hilang atau gagal didekripsi akan dikirim ke <strong>satu toko milik pemilik token env</strong>. Akibatnya terjadi penulisan lintas tenant dan stok toko tersebut tertimpa.</dd>
+    <dt>Rekomendasi</dt><dd>Hapus fallback env di jalur produksi. Jika masih dibutuhkan untuk demo, batasi dengan flag eksplisit <code>PROVIO_ENV=development</code> <em>dan</em> merchant ID tertentu. Kredensial kosong harus menghasilkan <code>ErrChannelNotConnected</code>, lalu akun ditandai <code>EXPIRED</code>.</dd>
+  </dl>
+</div>
+
+<div class="finding">
+  <div class="hd"><span class="pill p-crit">KRITIS</span><span class="id">C4</span><h3>Dua pipeline sync stok paralel; outbox menumpuk tanpa konsumen</h3></div>
+  <dl>
+    <dt>Bukti</dt><dd>Relay outbox lama hanya dinyalakan jika kredensial Shopee direct ada (<code>cmd/worker/main.go:182</code>). Saat ini ada 3.419 event <code>InventoryBalanceChanged</code> berstatus <code>PENDING</code> dengan <code>attempts = 0</code> sejak 6 Des. Pipeline lama membaca aturan dari <code>inventory_allocations</code> (<code>sync.go:715</code>), sedangkan SyncHub membaca <code>commerce.channel_allocation_rules</code> (<code>channel_rules_loader.go</code>). Selain itu ada <code>stock_allocations</code> yang didokumentasikan di ERD tapi tidak dipakai kode sama sekali.</dd>
+    <dt>Dampak</dt><dd>Jumlah stok yang dikirim ke channel bergantung pada pipeline mana yang jalan, sehingga hasilnya tidak deterministik. Tabel outbox tumbuh tanpa batas, dan event untuk channel non-Shopee tidak pernah dikonsumsi.</dd>
+    <dt>Rekomendasi</dt><dd>Tetapkan SyncHub sebagai satu-satunya pipeline. Relay outbox harus selalu berjalan dan meneruskan event ke SyncHub (bukan langsung ke pusher Shopee). Gabungkan aturan alokasi ke satu tabel, migrasikan data <code>inventory_allocations</code>, lalu hapus <code>stock_allocations</code>. Tandai event lama sebagai <code>DEAD</code> setelah dipastikan stok terkini sudah dipush.</dd>
+  </dl>
+</div>
+
+<!-- ============ 5 ============ -->
+<h2 id="temuan-tinggi">5. Temuan prioritas tinggi</h2>
+
+<div class="finding">
+  <div class="hd"><span class="pill p-high">TINGGI</span><span class="id">H1</span><h3>Runtime DDL membuat tabel duplikat di schema yang salah</h3></div>
+  <dl>
+    <dt>Bukti</dt><dd><code>tiktok_integration.go:40</code> dan <code>shopify_integration.go:36</code> menjalankan <code>CREATE TABLE IF NOT EXISTS</code> tanpa prefiks schema. Karena <code>search_path</code> diawali <code>inventory</code>, setelah migrasi 0074 memindahkan tabel ke <code>commerce</code>, tabel baru terbentuk lagi di <code>inventory</code>. Hasilnya <code>tiktok_partner_configs</code> kini ada di <strong>dua</strong> schema, dan <code>shopify_partner_configs</code> hanya ada di <code>inventory</code> tanpa file migrasi. Ada 11 file Go lain yang juga menjalankan DDL saat runtime.</dd>
+    <dt>Dampak</dt><dd>Query tanpa prefiks membaca salinan di <code>inventory</code>, sehingga konfigurasi yang pernah disimpan di <code>commerce</code> menjadi tidak terlihat. Skema produksi juga bergeser dari migrasi (<em>schema drift</em>), dan rollback tidak bisa diprediksi.</dd>
+    <dt>Rekomendasi</dt><dd>Pindahkan semua DDL ke migrasi bernomor (mis. <code>0077_shopify_partner_configs</code>, <code>0078_drop_inventory_tiktok_partner_configs</code>). Selalu tulis nama tabel lengkap dengan schema (<code>commerce.xxx</code>) dan hapus blok <code>ensure*Schema</code>.</dd>
+  </dl>
+</div>
+
+<div class="finding">
+  <div class="hd"><span class="pill p-high">TINGGI</span><span class="id">H2</span><h3>Kode channel ganda: <code>TIKTOK</code> vs <code>TIKTOK_SHOP</code></h3></div>
+  <dl>
+    <dt>Bukti</dt><dd><code>sales_channels</code> berisi dua baris TikTok (limit 240 vs 600/menit), begitu juga <code>integration_providers</code>. Adapter SyncHub memakai <code>"TIKTOK"</code>, OAuth service memakai <code>"TIKTOK_SHOP"</code>, CHECK <code>channel_allocation_rules</code> hanya menerima <code>TIKTOK_SHOP</code>, dan <code>sync_settings</code> punya baris <code>TIKTOK</code>. Kode menambal perbedaan ini dengan <code>OR ($3 = 'TIKTOK' AND sc.code = 'TIKTOK_SHOP')</code> dan pengecekan ganda di frontend.</dd>
+    <dt>Dampak</dt><dd>Aturan alokasi yang dibuat untuk <code>TIKTOK_SHOP</code> bisa tidak cocok dengan job SyncHub <code>TIKTOK</code>. Laporan per channel juga terbelah, dan rate limit yang dipakai berbeda tergantung jalur kode.</dd>
+    <dt>Rekomendasi</dt><dd>Tetapkan satu kode kanonik (<code>TIKTOK_SHOP</code>). Migrasikan semua FK ke baris itu, nonaktifkan baris <code>TIKTOK</code>, lalu definisikan kode channel sebagai konstanta Go bersama (<code>domain/channel</code>) plus tipe union di TypeScript.</dd>
+  </dl>
+</div>
+
+<div class="finding">
+  <div class="hd"><span class="pill p-high">TINGGI</span><span class="id">H3</span><h3>Toko terhubung direpresentasikan di empat tabel paralel</h3></div>
+  <dl>
+    <dt>Bukti</dt><dd><code>commerce.channel_accounts</code>, <code>commerce.channel_connections</code> (hanya diisi trigger, 0 referensi di kode), <code>commerce.integration_stores</code> (+ <code>integrations</code>), dan <code>inventory.inventory_channels</code> yang dipakai <code>sync_jobs</code> dan <code>inventory_sync_states</code> dengan kunci teks <code>internal_sku</code>/<code>warehouse_code</code>, bukan FK. Data channel-spesifik juga dijejalkan ke <code>account_identifier</code> dengan prefiks <code>cipher:</code>, <code>shop_id:</code>, atau <code>shopify:</code>.</dd>
+    <dt>Dampak</dt><dd>Status koneksi bisa berbeda antar tabel, dan disconnect atau rename harus menyentuh banyak tempat. Unique key <code>(sales_channel_id, account_identifier)</code> juga rapuh karena nilainya bisa berganti (mis. shop cipher).</dd>
+    <dt>Rekomendasi</dt><dd>Jadikan <code>channel_accounts</code> satu-satunya entitas "toko di channel", dengan kolom eksplisit <code>external_shop_id</code>, <code>region</code>, <code>shop_cipher</code>, <code>shop_domain</code>, dan <code>metadata jsonb</code>. Kredensial tetap direferensikan lewat <code>integration_stores</code>. Ganti <code>inventory_channels</code> dengan FK ke <code>channel_accounts</code>, lalu hapus <code>channel_connections</code> beserta triggernya.</dd>
+  </dl>
+</div>
+
+<div class="finding">
+  <div class="hd"><span class="pill p-high">TINGGI</span><span class="id">H4</span><h3>Mapping SKU disimpan tiga kali, ditambah tiga tabel mapping mati</h3></div>
+  <dl>
+    <dt>Bukti</dt><dd><code>channel_product_variants</code>, <code>channel_product_mappings</code>, dan <code>channel_sku_mappings</code> masing-masing berisi 20.030 baris dengan kunci identik <code>(channel_account_id, external_product_id, external_variant_id)</code>. <code>external_product/variant/sku_mappings</code> kosong. Constraint <code>UNIQUE (channel_account_id, master_variant_id)</code> di <code>channel_sku_mappings</code> membatasi satu varian hanya ke satu listing per toko.</dd>
+    <dt>Dampak</dt><dd>Lookup pesanan Shopify memakai <code>channel_product_mappings</code>, sedangkan bagian lain memakai <code>channel_sku_mappings</code>, sehingga hasil resolve SKU bisa berbeda. Kasus nyata di marketplace, yaitu satu barang dijual di beberapa listing (duplikat listing, listing promo), tidak bisa dipetakan.</dd>
+    <dt>Rekomendasi</dt><dd>Gabungkan menjadi dua tabel: <code>channel_listings</code> (produk) dan <code>channel_listing_variants</code> (varian + <code>master_variant_id</code> + status mapping + <code>inventory_item_id</code>/<code>location_id</code> channel). Izinkan banyak listing per varian, dan sediakan view kompatibilitas selama migrasi.</dd>
+  </dl>
+</div>
+
+<div class="finding">
+  <div class="hd"><span class="pill p-high">TINGGI</span><span class="id">H5</span><h3>State machine status pesanan tidak ditegakkan</h3></div>
+  <dl>
+    <dt>Bukti</dt><dd><code>domain/order/normalizer.go</code> punya <code>NormalizeStatus</code> dan <code>CanTransition</code> untuk Shopee/TikTok/Tokopedia/Shopify, tapi tidak dipanggil di kode produksi. Upsert Shopee (<code>shopee_sync.go:462</code>) dan Shopify menimpa <code>order_status = EXCLUDED.order_status</code> tanpa syarat. Mapping Shopify sendiri (<code>mapShopifyOrderStatus</code>) menerjemahkan <code>fulfilled → COMPLETED</code> (seharusnya <code>SHIPPED</code>) dan mengabaikan <code>partially_refunded</code>. CHECK <code>orders.order_status</code> berisi daftar status Shopee.</dd>
+    <dt>Dampak</dt><dd>Event yang datang tidak berurutan (webhook terlambat, poll ulang) bisa memundurkan status, misalnya dari <code>SHIPPED</code> ke <code>READY_TO_SHIP</code>, sehingga siklus stok (commit/release) kacau. Refund parsial juga tidak memicu retur.</dd>
+    <dt>Rekomendasi</dt><dd>Semua adapter wajib memakai <code>order.NormalizeStatus</code>. Upsert hanya boleh mengubah status jika <code>CanTransition(old,new)</code> bernilai true dan <code>external_update_time</code> lebih baru (tambahkan kolomnya). Catat setiap transisi di <code>order_status_histories</code>, yang tabelnya sudah ada tapi masih kosong.</dd>
+  </dl>
+</div>
+
+<div class="finding">
+  <div class="hd"><span class="pill p-high">TINGGI</span><span class="id">H6</span><h3>Sync katalog dan pesanan tanpa paginasi</h3></div>
+  <dl>
+    <dt>Bukti</dt><dd>TikTok: <code>SearchProducts(ctx, auth, 50, "")</code> di <code>tiktok_service.go:438</code> dan <code>tiktok_tokopedia_adapters.go:63</code> (page token selalu kosong). Shopify: <code>ListProducts(…, 250)</code> di baris 553 dan <code>ListOrders(…, 250)</code> di baris 632, tanpa mengikuti header <code>Link</code>.</dd>
+    <dt>Dampak</dt><dd>Toko dengan lebih dari 50 produk TikTok atau 250 produk/pesanan Shopify hanya tersinkron sebagian. SKU sisanya tampil "belum terpetakan" dan masuk DLQ, mirip pola yang sudah terlihat di DLQ Shopee.</dd>
+    <dt>Rekomendasi</dt><dd>Iterasi <code>next_page_token</code> (TikTok) dan cursor <code>page_info</code> (Shopify) dengan batas halaman dan checkpoint. Untuk katalog besar Shopify, pertimbangkan GraphQL Bulk Operations.</dd>
+  </dl>
+</div>
+
+<div class="finding">
+  <div class="hd"><span class="pill p-high">TINGGI</span><span class="id">H7</span><h3>Webhook Shopify menjalankan full sync secara sinkron</h3></div>
+  <dl>
+    <dt>Bukti</dt><dd><code>shopify_service.go:754</code>: setiap webhook <code>orders/*</code>, <code>products/*</code>, atau <code>inventory_levels/*</code> memanggil <code>SyncShopifyAccount(…, 14)</code> di dalam request HTTP, yang menarik 250 produk dan pesanan 14 hari. Tidak ada deduplikasi <code>X-Shopify-Webhook-Id</code>. Belum ada endpoint webhook TikTok.</dd>
+    <dt>Dampak</dt><dd>Shopify mengharapkan respons cepat (beberapa detik). Burst pesanan bisa memicu timeout dan retry beruntun, menambah beban API, dan berisiko langganan webhook dicabut.</dd>
+    <dt>Rekomendasi</dt><dd>Webhook cukup memverifikasi HMAC, menyimpan event ke <code>channel_order_events</code> (sudah ada, dengan unique <code>external_event_id</code>), lalu membalas 200. Worker kemudian memproses payload secara incremental (hanya pesanan atau varian terkait), seperti pola webhook Shopee yang sudah ada.</dd>
+  </dl>
+</div>
+
+<div class="finding">
+  <div class="hd"><span class="pill p-high">TINGGI</span><span class="id">H8</span><h3>DLQ menumpuk karena error permanen terus di-retry</h3></div>
+  <dl>
+    <dt>Bukti</dt><dd>Ada 951 item DLQ Shopee berstatus <code>OPEN</code>: 689 "product status is abnormal" (listing diblokir atau dihapus), 113 "application credentials are not configured", dan sisanya SKU belum terpetakan. Ada juga 847 item DLQ Loopa karena gateway tidak terjangkau. Semuanya terkumpul sejak 4 Des.</dd>
+    <dt>Dampak</dt><dd>Kuota API terbuang, error yang benar-benar baru tenggelam, dan pengguna tidak mendapat tindakan yang jelas.</dd>
+    <dt>Rekomendasi</dt><dd>Klasifikasikan error per adapter (<code>Retryable</code>, <code>Permanent</code>, <code>AuthExpired</code>, <code>Unmapped</code>). Error permanen langsung menandai mapping <code>PAUSED</code> beserta alasannya. <code>AuthExpired</code> menandai akun <code>EXPIRED</code> dan menghentikan job. Pasang circuit breaker per akun untuk gateway yang down.</dd>
+  </dl>
+</div>
+
+<!-- ============ 6 ============ -->
+<h2 id="temuan-sedang">6. Temuan sedang &amp; rendah</h2>
+<div class="tbl"><table>
+  <thead><tr><th style="width:70px">ID</th><th style="width:90px">Level</th><th>Temuan</th><th>Rekomendasi</th></tr></thead>
+  <tbody>
+    <tr><td>M1</td><td><span class="pill p-med">Sedang</span></td><td>Tabel kanonik masih berbentuk Shopee: CHECK <code>orders.order_status</code> = status Shopee; <code>marketplace_fee_details</code> punya <code>voucher_from_shopee</code>, <code>coins</code>, <code>ads_topup_fee</code>; CHECK <code>sync_settings.default_source_of_truth</code> hanya PROVIO/SHOPEE/LOOPA; DTO <code>SyncedProductInput</code> memakai <code>ItemID/ModelID int64</code>.</td><td>Status kanonik netral (PENDING_PAYMENT, AWAITING_FULFILLMENT, SHIPPED, DELIVERED, COMPLETED, CANCELLED, RETURNED) + <code>external_status</code>. Fee per pesanan sebagai baris <code>(fee_type, amount)</code>. Simpan ID eksternal sebagai <code>text</code>.</td></tr>
+    <tr><td>M2</td><td><span class="pill p-med">Sedang</span></td><td>Rate limiter SyncHub berkunci kode channel (<code>engine.go:850</code>), bukan per toko/aplikasi.</td><td>Kunci bucket <code>channel:account_id</code> (limit per toko), ditambah bucket <code>channel:app</code> untuk limit aplikasi, agar satu tenant besar tidak memperlambat tenant lain.</td></tr>
+    <tr><td>M3</td><td><span class="pill p-med">Sedang</span></td><td>Push stok Shopify melakukan 3 panggilan API per SKU (GetVariant, ListLocations, SetInventoryLevel) dan memilih lokasi aktif pertama. Admin REST API sudah berstatus legacy.</td><td>Simpan <code>inventory_item_id</code> dan <code>location_id</code> di mapping, petakan gudang PROViO ke lokasi Shopify, lalu pakai GraphQL <code>inventorySetQuantities</code> secara batch.</td></tr>
+    <tr><td>M4</td><td><span class="pill p-med">Sedang</span></td><td>Push stok TikTok tidak mengirim <code>warehouse_id</code> (<code>tiktok_tokopedia_adapters.go:149</code>).</td><td>Tarik daftar gudang toko TikTok, simpan mapping gudang, lalu kirim kuantitas per gudang. Verifikasi aturan wajib/opsional di dokumentasi API 202309.</td></tr>
+    <tr><td>M5</td><td><span class="pill p-med">Sedang</span></td><td>Bundle/kit tidak didukung: <code>product_bundles</code> tidak direferensikan kode. Pesanan bundle tidak memotong stok komponen.</td><td>Pecah bundle menjadi komponen saat reservasi. Available bundle = min(available komponen ÷ qty).</td></tr>
+    <tr><td>M6</td><td><span class="pill p-med">Sedang</span></td><td>Fulfillment belum tersambung: <code>fulfillment_orders</code>, <code>shipments</code>, <code>order_payments</code>, dan <code>order_status_histories</code> kosong, dan <code>domain/fulfillment.RouteOrder</code> hanya dipakai tes.</td><td>Hubungkan routing gudang (<code>store_warehouses.priority_rank</code>) ke reservasi agar pesanan multi-gudang memotong stok di gudang yang benar.</td></tr>
+    <tr><td>M7</td><td><span class="pill p-med">Sedang</span></td><td>Order puller memproses semua merchant secara serial di bawah satu advisory lock dengan timeout 4 menit.</td><td>Pecah menjadi job per akun channel di queue (SKIP LOCKED), sehingga bisa paralel dan satu toko lambat tidak menahan yang lain.</td></tr>
+    <tr><td>M8</td><td><span class="pill p-med">Sedang</span></td><td><code>sync_job_items</code> berisi 260 ribu baris / 216 MB hanya dalam 24 hari di DB dev.</td><td>Terapkan retensi (mis. 30 hari detail, agregat harian permanen) atau partisi bulanan seperti ledger.</td></tr>
+    <tr><td>M9</td><td><span class="pill p-med">Sedang</span></td><td>Penamaan kolom tenant tidak konsisten (<code>merchant_id</code> vs <code>seller_id</code>). FK <code>order_returns</code> tidak komposit.</td><td>Standarkan ke <code>merchant_id</code> untuk tabel baru, dan tambahkan FK komposit di <code>order_returns</code>.</td></tr>
+    <tr><td>L1</td><td><span class="pill p-low">Rendah</span></td><td>Konfigurasi aplikasi partner (app key/secret) disimpan per seller.</td><td>Untuk SaaS, idealnya satu aplikasi tingkat platform per channel. Pertahankan konfigurasi per seller hanya sebagai override (aplikasi custom/self-hosted).</td></tr>
+    <tr><td>L2</td><td><span class="pill p-low">Rendah</span></td><td>Client Tokopedia memakai Tokopedia Open API lama (<code>fs_id</code>), padahal UI kini menyatukan "TikTok Shop &amp; Tokopedia".</td><td>Konfirmasi ke TikTok Partner Center apakah toko Tokopedia sudah dilayani TikTok Shop API. Jika ya, satukan adapter dan pensiunkan client lama.</td></tr>
+    <tr><td>L3</td><td><span class="pill p-low">Rendah</span></td><td><code>docs/erd.md</code> sudah usang (tabel pesanan/integrasi masih tercatat di schema <code>inventory</code>, padahal sudah dipindah ke <code>commerce</code> di 0074).</td><td>Generate ERD dari katalog DB secara otomatis di CI.</td></tr>
+  </tbody>
+</table></div>
+
+<!-- ============ 7 ============ -->
+<h2 id="target">7. Model data target</h2>
+<p>Usulan konsolidasi tanpa big-bang. Setiap langkah bisa dimigrasikan dengan view kompatibilitas agar kode lama tetap berjalan selama transisi.</p>
+
+<div class="tbl"><table>
+  <thead><tr><th>Konsep</th><th>Sekarang</th><th>Target</th></tr></thead>
+  <tbody>
+    <tr><td>Channel</td><td><code>sales_channels</code> + <code>integration_providers</code>, kode ganda</td><td><code>commerce.channels</code> (kode kanonik tunggal, kapabilitas: orders, stock, price, webhook)</td></tr>
+    <tr><td>Toko di channel</td><td><code>channel_accounts</code>, <code>channel_connections</code>, <code>integration_stores</code>, <code>inventory_channels</code></td><td><code>commerce.channel_accounts</code> (external_shop_id, region, shop_domain, metadata) → <code>integration_credentials</code></td></tr>
+    <tr><td>Lokasi channel</td><td>tidak ada (lokasi Shopify dipilih acak, gudang TikTok tidak dikirim)</td><td><code>commerce.channel_locations</code> (channel_account_id, external_location_id, warehouse_id)</td></tr>
+    <tr><td>Listing &amp; mapping</td><td>3 tabel aktif + 3 tabel mati</td><td><code>inventory.channel_listings</code> + <code>inventory.channel_listing_variants</code> (banyak listing per varian, <code>inventory_item_id</code>, status, alasan pause)</td></tr>
+    <tr><td>Aturan alokasi</td><td><code>inventory_allocations</code>, <code>channel_allocation_rules</code>, <code>stock_allocations</code></td><td><code>commerce.channel_allocation_rules</code> saja (scope global/kategori/SKU, per channel_account)</td></tr>
+    <tr><td>Pesanan</td><td>unique <code>(sales_channel_id, external_order_sn)</code>, status Shopee</td><td>unique <code>(channel_account_id, external_order_id)</code>, + <code>external_order_no</code>, <code>external_update_time</code>, status kanonik netral</td></tr>
+    <tr><td>Item pesanan</td><td>hapus-lalu-tulis-ulang, tanpa ID baris eksternal</td><td><code>external_line_id</code> + unique <code>(order_id, external_line_id)</code>, upsert</td></tr>
+    <tr><td>Event pesanan</td><td><code>channel_order_events</code> (Shopee saja)</td><td>Sama, dipakai semua channel (webhook + poll), diproses worker</td></tr>
+    <tr><td>Reservasi</td><td><code>stock_reservations</code> + <code>inventory_reservations</code> (mati)</td><td><code>stock_reservations</code> saja</td></tr>
+  </tbody>
+</table></div>
+
+<h3>Alur target (satu pipeline)</h3>
+<div class="flow" aria-label="Alur data target">
+  <div class="box"><b>Masuk</b>Webhook / poll per akun</div><span class="arr">→</span>
+  <div class="box"><b>commerce</b>channel_order_events</div><span class="arr">→</span>
+  <div class="box"><b>Normalizer</b>status + CanTransition</div><span class="arr">→</span>
+  <div class="box"><b>commerce</b>orders / order_items</div><span class="arr">→</span>
+  <div class="box"><b>Inventory core</b>reserve / commit / release</div><span class="arr">→</span>
+  <div class="box"><b>outbox</b>BalanceChanged</div><span class="arr">→</span>
+  <div class="box"><b>SyncHub</b>alokasi → push per akun (rate limit per toko)</div>
+</div>
+<p class="note">Setiap channel cukup mengimplementasikan interface adapter: <code>OrderSource</code> (list/get/webhook parse), <code>CatalogSource</code> (paginated), <code>StockSink</code> (batch, per lokasi), <code>PriceSink</code>, dan <code>ErrorClassifier</code>. Engine tidak boleh lagi memiliki cabang <code>if channel == "SHOPEE"</code>.</p>
+
+<!-- ============ 8 ============ -->
+<h2 id="roadmap">8. Roadmap perbaikan</h2>
+
+<div class="phase">
+  <h3>Fase 0: Hotfix keamanan &amp; integritas data <span>· ±1 minggu</span></h3>
+  <ul>
+    <li>C2: kunci pesanan Shopify memakai <code>ord.ID</code>, ditambah guard <code>merchant_id</code> di semua <code>ON CONFLICT</code> pesanan.</li>
+    <li>C3: hapus fallback token env di resolver marketplace.</li>
+    <li>H1: pindahkan DDL Shopify/TikTok ke migrasi, pakai nama ber-schema, dan hapus tabel duplikat <code>inventory.tiktok_partner_configs</code>.</li>
+    <li>C4 (sementara): jalankan relay outbox tanpa syarat dan bersihkan 3.419 event basi.</li>
+  </ul>
+</div>
+<div class="phase">
+  <h3>Fase 1: Lengkapi siklus pesanan semua channel <span>· 2–4 minggu</span></h3>
+  <ul>
+    <li>C1: API pesanan dan webhook TikTok Shop (termasuk Tokopedia jika sudah lewat API yang sama), plus poll otomatis Shopify.</li>
+    <li>H5: pakai normalizer + <code>CanTransition</code>, kolom <code>external_update_time</code>, dan isi <code>order_status_histories</code>.</li>
+    <li>H6 / H7: paginasi penuh, dan webhook Shopify dibuat async lewat <code>channel_order_events</code>.</li>
+    <li>H2: satukan kode channel ke <code>TIKTOK_SHOP</code>.</li>
+    <li>Tes kontrak per adapter dengan fixture payload resmi, plus tes "oversell" lintas channel (2 pesanan bersamaan di 2 channel untuk stok 1).</li>
+  </ul>
+</div>
+<div class="phase">
+  <h3>Fase 2: Konsolidasi model data <span>· 3–6 minggu</span></h3>
+  <ul>
+    <li>H3 / H4: satu entitas toko channel dan dua tabel listing, dengan view kompatibilitas lalu penghapusan tabel lama.</li>
+    <li>C4 (final): satu pipeline SyncHub dan satu tabel aturan alokasi.</li>
+    <li>M1: status kanonik netral dan baris fee generik.</li>
+    <li>Hapus tabel mati (lihat lampiran) setelah dipastikan tidak ada pembaca.</li>
+  </ul>
+</div>
+<div class="phase">
+  <h3>Fase 3: Skala &amp; fitur lanjutan <span>· berkelanjutan</span></h3>
+  <ul>
+    <li>M2 / M7: rate limit per toko dan job puller per akun.</li>
+    <li>M3 / M4: mapping lokasi channel, GraphQL Shopify batch, dan push TikTok per gudang.</li>
+    <li>M5 / M6: bundle/kit dan routing fulfillment multi-gudang.</li>
+    <li>H8 / M8: klasifikasi error, circuit breaker, serta retensi atau partisi tabel sync.</li>
+  </ul>
+</div>
+
+<!-- ============ 9 ============ -->
+<h2 id="lampiran">9. Lampiran: inventaris tabel</h2>
+
+<h3>Ukuran schema (DB dev)</h3>
+<div class="tbl"><table>
+  <thead><tr><th>Schema</th><th>Tabel</th><th>View</th><th>Catatan</th></tr></thead>
+  <tbody>
+    <tr><td><code>inventory</code></td><td>79*</td><td>5</td><td>Katalog, ledger, sync, mapping, demand. Termasuk partisi ledger.</td></tr>
+    <tr><td><code>commerce</code></td><td>31</td><td>2</td><td>Toko, integrasi, pesanan, retur, POS.</td></tr>
+    <tr><td><code>finance</code></td><td>28</td><td>0</td><td>Biaya, wallet, aset, liabilitas.</td></tr>
+    <tr><td><code>identity</code></td><td>23</td><td>5</td><td>User, sesi, RBAC, audit.</td></tr>
+    <tr><td><code>growth</code></td><td>22</td><td>0</td><td>Ads automation, boost, promosi.</td></tr>
+    <tr><td><code>insight</code></td><td>14</td><td>7</td><td>Data warehouse analitik.</td></tr>
+    <tr><td><code>backoffice</code> / <code>affiliate</code> / <code>subscribe</code> / <code>procure</code></td><td>11 / 8 / 7 / 9</td><td>0 / 0 / 0 / 3</td><td>Area non-omnichannel.</td></tr>
+  </tbody>
+</table></div>
+<p class="note">* Termasuk tabel partisi bulanan <code>inventory_ledger_YYYY_MM</code>. Tanpa partisi, <code>inventory</code> + <code>commerce</code> berisi 90 tabel.</p>
+
+<h3>Tabel kosong &amp; status pemakaian di kode</h3>
+<div class="tbl"><table>
+  <thead><tr><th>Kategori</th><th>Tabel</th><th>Saran</th></tr></thead>
+  <tbody>
+    <tr><td>Tidak direferensikan kode sama sekali</td><td><code>inventory_items</code>, <code>inventory_reservations</code>, <code>stock_allocations</code>, <code>dead_letter_events</code>, <code>product_bundles</code>, <code>order_status_histories</code>, <code>channel_connections</code> (hanya trigger)</td><td>Hapus, atau hidupkan sesuai rekomendasi (bundle, histori status).</td></tr>
+    <tr><td>Duplikat dari tabel aktif</td><td><code>external_product_mappings</code>, <code>external_variant_mappings</code>, <code>external_sku_mappings</code>, <code>stock_movements</code> (vs ledger), <code>sync_logs</code>/<code>sync_attempts</code> (vs <code>sync_job_items</code>), <code>inventory.tiktok_partner_configs</code></td><td>Konsolidasi (Fase 2).</td></tr>
+    <tr><td>Fitur dibangun tapi belum tersambung</td><td><code>fulfillment_orders</code>, <code>shipments</code>, <code>shipment_items</code>, <code>order_payments</code>, <code>channel_order_events</code> (Shopee saja), <code>reconciliation_*</code>, <code>inventory_transfers</code></td><td>Sambungkan ke alur pesanan atau tandai eksperimental.</td></tr>
+    <tr><td>Fitur valid, belum dipakai tenant dev</td><td><code>stock_opnames</code>, <code>stock_adjustments</code>, <code>channel_allocation_rules</code>, <code>channel_policies</code>, <code>customers</code>, <code>offline_transactions</code>, <code>pos_registers</code></td><td>Pertahankan.</td></tr>
+  </tbody>
+</table></div>
+
+<h3>Kondisi operasional saat review</h3>
+<div class="tbl"><table>
+  <thead><tr><th>Objek</th><th>Nilai</th></tr></thead>
+  <tbody>
+    <tr><td>Akun channel</td><td>Shopee: 2 terhubung, 1 terputus · Loopa: 3 terputus · TikTok/Shopify/Tokopedia: 0</td></tr>
+    <tr><td>Pesanan</td><td>Shopee 5.650 · Loopa 27</td></tr>
+    <tr><td>Outbox</td><td>3.419 PENDING (attempts 0) · 185 PUBLISHED</td></tr>
+    <tr><td>DLQ sync</td><td>Shopee 951 OPEN · Loopa 847 OPEN</td></tr>
+    <tr><td>Konflik sync</td><td>42 OPEN · 16 RESOLVED · quarantine aktif 20</td></tr>
+    <tr><td>Item pesanan tanpa varian</td><td>16 dari 6.974</td></tr>
+  </tbody>
+</table></div>
+
+<footer>
+  Dokumen ini disusun dari pembacaan kode dan katalog database secara read-only. Tidak ada data atau skema yang diubah selama review. Nomor baris merujuk ke kondisi file per 30 Desember 2026.
+</footer>
+
+</div>
+</body>
+</html>

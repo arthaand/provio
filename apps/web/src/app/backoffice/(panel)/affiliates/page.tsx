@@ -4,8 +4,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   Ban,
+  Check,
   CheckCircle2,
   Coins,
+  Copy,
+  Eye,
+  EyeOff,
   Handshake,
   Loader2,
   MousePointerClick,
@@ -41,6 +45,9 @@ type PartnerRow = {
   phone: string;
   referral_code: string;
   commission_pct: number;
+  bank_name: string;
+  bank_account_no: string;
+  bank_account_holder: string;
   status: "ACTIVE" | "SUSPENDED";
   total_clicks: number;
   total_referrals: number;
@@ -48,6 +55,12 @@ type PartnerRow = {
   total_paid_out: number;
   last_login_at: string | null;
   created_at: string;
+};
+
+type RevealedBank = {
+  bank_name: string;
+  bank_account_no: string;
+  bank_account_holder: string;
 };
 
 type CommissionRow = {
@@ -60,7 +73,7 @@ type CommissionRow = {
   gross_amount: number;
   commission_pct: number;
   commission_amount: number;
-  status: "PENDING" | "APPROVED" | "PAID" | "CANCELLED";
+  status: "PENDING" | "APPROVED" | "CANCELLED";
   created_at: string;
 };
 
@@ -88,8 +101,7 @@ const PARTNER_STATUS_STYLE: Record<string, string> = {
 
 const COMMISSION_STATUS_STYLE: Record<string, string> = {
   PENDING: "bg-amber-50 text-amber-700 border-amber-200",
-  APPROVED: "bg-blue-50 text-blue-700 border-blue-200",
-  PAID: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  APPROVED: "bg-emerald-50 text-emerald-700 border-emerald-200",
   CANCELLED: "bg-slate-100 text-slate-600 border-slate-200",
 };
 
@@ -123,6 +135,46 @@ export default function BackofficeAffiliatesPage() {
   const [pctDraft, setPctDraft] = useState<Record<string, string>>({});
   const [payoutDraft, setPayoutDraft] = useState<Record<string, { status: string; notes: string }>>({});
   const [suspendTarget, setSuspendTarget] = useState<{ partner: PartnerRow; nextPct: number } | null>(null);
+  const [revealedBanks, setRevealedBanks] = useState<Record<string, string>>({});
+  const [revealingKey, setRevealingKey] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  async function toggleBankReveal(scope: "partners" | "payouts", id: string) {
+    const key = `${scope}:${id}`;
+    if (revealedBanks[key]) {
+      setRevealedBanks((prev) => {
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+      return;
+    }
+    setRevealingKey(key);
+    try {
+      const res = await bo<RevealedBank>(`/affiliates/${scope}/${id}/reveal-bank`, {
+        method: "POST",
+      });
+      if (res.bank_account_no) {
+        setRevealedBanks((prev) => ({ ...prev, [key]: res.bank_account_no }));
+      }
+    } catch (err) {
+      setNotice({ tone: "error", text: boErrorMessage(err) });
+    } finally {
+      setRevealingKey((curr) => (curr === key ? null : curr));
+    }
+  }
+
+  async function copyAccountNo(key: string, accountNo: string) {
+    try {
+      await navigator.clipboard.writeText(accountNo);
+      setCopiedKey(key);
+      window.setTimeout(() => {
+        setCopiedKey((curr) => (curr === key ? null : curr));
+      }, 1600);
+    } catch {
+      // Ignore clipboard permission errors
+    }
+  }
 
   const summaryQ = useQuery({
     queryKey: ["backoffice", "affiliates", "summary"],
@@ -145,6 +197,7 @@ export default function BackofficeAffiliatesPage() {
   });
 
   const invalidateAll = () => {
+    setRevealedBanks({});
     void qc.invalidateQueries({ queryKey: ["backoffice", "affiliates"] });
   };
 
@@ -220,7 +273,9 @@ export default function BackofficeAffiliatesPage() {
       (p) =>
         p.full_name.toLowerCase().includes(q) ||
         p.email.toLowerCase().includes(q) ||
-        p.referral_code.toLowerCase().includes(q),
+        p.referral_code.toLowerCase().includes(q) ||
+        p.bank_name.toLowerCase().includes(q) ||
+        p.bank_account_holder.toLowerCase().includes(q),
     );
   }, [partnersQ.data?.data, search]);
 
@@ -248,7 +303,8 @@ export default function BackofficeAffiliatesPage() {
       return (
         p.partner_name.toLowerCase().includes(q) ||
         p.partner_email.toLowerCase().includes(q) ||
-        p.bank_name.toLowerCase().includes(q)
+        p.bank_name.toLowerCase().includes(q) ||
+        p.bank_account_holder.toLowerCase().includes(q)
       );
     });
   }, [payoutsQ.data?.data, payoutFilter, search]);
@@ -351,7 +407,7 @@ export default function BackofficeAffiliatesPage() {
 
       <SectionCard
         title="Manajemen Affiliate"
-        description="Nomor rekening pencairan disamarkan demi keamanan data partner."
+        description="Nomor rekening disamarkan secara default. Klik ikon mata pada kolom Rekening untuk menampilkan atau menyembunyikan nomor rekening lengkap."
       >
         <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="inline-flex rounded-xl bg-slate-100 p-1">
@@ -365,7 +421,10 @@ export default function BackofficeAffiliatesPage() {
               <button
                 key={key}
                 type="button"
-                onClick={() => setTab(key)}
+                onClick={() => {
+                  setTab(key);
+                  setRevealedBanks({});
+                }}
                 className={cn(
                   "flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-[12.5px] font-semibold transition",
                   tab === key
@@ -396,7 +455,6 @@ export default function BackofficeAffiliatesPage() {
                 <option value="ALL">Semua Status</option>
                 <option value="PENDING">PENDING</option>
                 <option value="APPROVED">APPROVED</option>
-                <option value="PAID">PAID</option>
                 <option value="CANCELLED">CANCELLED</option>
               </select>
             )}
@@ -428,11 +486,12 @@ export default function BackofficeAffiliatesPage() {
 
         {tab === "partners" && (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[820px] text-left text-[12.5px]">
+            <table className="w-full min-w-[940px] text-left text-[12.5px]">
               <thead>
                 <tr className="border-b border-slate-200 text-[11px] font-semibold tracking-wider text-navy-500 uppercase">
                   <th className="pb-2.5 pr-3">Partner</th>
                   <th className="pb-2.5 pr-3">Kode</th>
+                  <th className="pb-2.5 pr-3">Rekening</th>
                   <th className="pb-2.5 pr-3 text-right">Klik</th>
                   <th className="pb-2.5 pr-3 text-right">Referral</th>
                   <th className="pb-2.5 pr-3 text-right">Komisi</th>
@@ -444,13 +503,13 @@ export default function BackofficeAffiliatesPage() {
               <tbody className="divide-y divide-slate-100">
                 {partnersQ.isLoading ? (
                   <tr>
-                    <td colSpan={8} className="py-8 text-center text-navy-400">
+                    <td colSpan={9} className="py-8 text-center text-navy-400">
                       Memuat data partner…
                     </td>
                   </tr>
                 ) : partners.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="py-8 text-center text-navy-400">
+                    <td colSpan={9} className="py-8 text-center text-navy-400">
                       Belum ada partner affiliate.
                     </td>
                   </tr>
@@ -460,6 +519,10 @@ export default function BackofficeAffiliatesPage() {
                     const nextPct = Number(draftPct);
                     const pctChanged = Number.isFinite(nextPct) && nextPct !== p.commission_pct;
                     const busy = updatePartner.isPending && updatePartner.variables?.id === p.id;
+                    const bankKey = `partners:${p.id}`;
+                    const revealedNo = revealedBanks[bankKey];
+                    const isRevealing = revealingKey === bankKey;
+                    const hasBank = Boolean(p.bank_name || p.bank_account_no);
                     return (
                       <tr key={p.id} className="hover:bg-slate-50/70">
                         <td className="py-3 pr-3">
@@ -473,6 +536,64 @@ export default function BackofficeAffiliatesPage() {
                           <code className="rounded bg-slate-100 px-1.5 py-0.5 text-[11.5px] font-semibold text-navy-800">
                             {p.referral_code}
                           </code>
+                        </td>
+                        <td className="py-3 pr-3">
+                          {!hasBank ? (
+                            <span className="text-[11.5px] text-navy-400">Belum diisi</span>
+                          ) : (
+                            <div>
+                              <p className="font-medium text-navy-900">{p.bank_name || "—"}</p>
+                              <div className="mt-0.5 flex items-center gap-1">
+                                <span className="font-mono text-[11.5px] text-navy-700">
+                                  {revealedNo ?? (p.bank_account_no || "—")}
+                                </span>
+                                {p.bank_account_no && (
+                                  <button
+                                    type="button"
+                                    disabled={isRevealing}
+                                    onClick={() => void toggleBankReveal("partners", p.id)}
+                                    title={
+                                      revealedNo
+                                        ? "Sembunyikan nomor rekening"
+                                        : "Tampilkan nomor rekening"
+                                    }
+                                    aria-label={
+                                      revealedNo
+                                        ? "Sembunyikan nomor rekening"
+                                        : "Tampilkan nomor rekening"
+                                    }
+                                    className="inline-flex h-5 w-5 items-center justify-center rounded-md text-navy-400 transition hover:bg-slate-200/70 hover:text-navy-800 disabled:opacity-50"
+                                  >
+                                    {isRevealing ? (
+                                      <Loader2 className="h-3 w-3 animate-spin" />
+                                    ) : revealedNo ? (
+                                      <EyeOff className="h-3.5 w-3.5 text-indigo-600" />
+                                    ) : (
+                                      <Eye className="h-3.5 w-3.5" />
+                                    )}
+                                  </button>
+                                )}
+                                {revealedNo && (
+                                  <button
+                                    type="button"
+                                    onClick={() => void copyAccountNo(bankKey, revealedNo)}
+                                    title="Salin nomor rekening"
+                                    aria-label="Salin nomor rekening"
+                                    className="inline-flex h-5 w-5 items-center justify-center rounded-md text-navy-400 transition hover:bg-slate-200/70 hover:text-navy-800"
+                                  >
+                                    {copiedKey === bankKey ? (
+                                      <Check className="h-3 w-3 text-emerald-600" />
+                                    ) : (
+                                      <Copy className="h-3 w-3" />
+                                    )}
+                                  </button>
+                                )}
+                              </div>
+                              <p className="text-[11px] text-navy-400">
+                                a.n. {p.bank_account_holder || "—"}
+                              </p>
+                            </div>
+                          )}
                         </td>
                         <td className="py-3 pr-3 text-right tabular-nums text-navy-700">
                           {fmtNum(p.total_clicks)}
@@ -635,7 +756,6 @@ export default function BackofficeAffiliatesPage() {
                         >
                           <option value="PENDING">PENDING</option>
                           <option value="APPROVED">APPROVED</option>
-                          <option value="PAID">PAID</option>
                           <option value="CANCELLED">CANCELLED</option>
                         </select>
                       </td>
@@ -679,6 +799,9 @@ export default function BackofficeAffiliatesPage() {
                     const draft = payoutDraft[py.id] ?? { status: py.status, notes: py.notes ?? "" };
                     const changed = draft.status !== py.status || draft.notes !== (py.notes ?? "");
                     const busy = updatePayout.isPending && updatePayout.variables?.id === py.id;
+                    const bankKey = `payouts:${py.id}`;
+                    const revealedNo = revealedBanks[bankKey];
+                    const isRevealing = revealingKey === bankKey;
                     return (
                       <tr key={py.id} className="hover:bg-slate-50/70">
                         <td className="py-3 pr-3 whitespace-nowrap text-navy-500">
@@ -695,9 +818,52 @@ export default function BackofficeAffiliatesPage() {
                         </td>
                         <td className="py-3 pr-3">
                           <p className="font-medium text-navy-900">{py.bank_name || "—"}</p>
-                          <p className="font-mono text-[11.5px] text-navy-600">
-                            {py.bank_account_no || "—"}
-                          </p>
+                          <div className="mt-0.5 flex items-center gap-1">
+                            <span className="font-mono text-[11.5px] text-navy-700">
+                              {revealedNo ?? (py.bank_account_no || "—")}
+                            </span>
+                            {py.bank_account_no && (
+                              <button
+                                type="button"
+                                disabled={isRevealing}
+                                onClick={() => void toggleBankReveal("payouts", py.id)}
+                                title={
+                                  revealedNo
+                                    ? "Sembunyikan nomor rekening"
+                                    : "Tampilkan nomor rekening"
+                                }
+                                aria-label={
+                                  revealedNo
+                                    ? "Sembunyikan nomor rekening"
+                                    : "Tampilkan nomor rekening"
+                                }
+                                className="inline-flex h-5 w-5 items-center justify-center rounded-md text-navy-400 transition hover:bg-slate-200/70 hover:text-navy-800 disabled:opacity-50"
+                              >
+                                {isRevealing ? (
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                ) : revealedNo ? (
+                                  <EyeOff className="h-3.5 w-3.5 text-indigo-600" />
+                                ) : (
+                                  <Eye className="h-3.5 w-3.5" />
+                                )}
+                              </button>
+                            )}
+                            {revealedNo && (
+                              <button
+                                type="button"
+                                onClick={() => void copyAccountNo(bankKey, revealedNo)}
+                                title="Salin nomor rekening"
+                                aria-label="Salin nomor rekening"
+                                className="inline-flex h-5 w-5 items-center justify-center rounded-md text-navy-400 transition hover:bg-slate-200/70 hover:text-navy-800"
+                              >
+                                {copiedKey === bankKey ? (
+                                  <Check className="h-3 w-3 text-emerald-600" />
+                                ) : (
+                                  <Copy className="h-3 w-3" />
+                                )}
+                              </button>
+                            )}
+                          </div>
                           <p className="text-[11px] text-navy-400">
                             a.n. {py.bank_account_holder || "—"}
                           </p>

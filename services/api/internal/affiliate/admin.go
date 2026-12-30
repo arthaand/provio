@@ -20,19 +20,28 @@ type AdminSummaryStats struct {
 }
 
 type AdminPartnerRow struct {
-	ID              string     `json:"id"`
-	Email           string     `json:"email"`
-	FullName        string     `json:"full_name"`
-	Phone           string     `json:"phone"`
-	ReferralCode    string     `json:"referral_code"`
-	CommissionPct   float64    `json:"commission_pct"`
-	Status          string     `json:"status"`
-	TotalClicks     int64      `json:"total_clicks"`
-	TotalReferrals  int64      `json:"total_referrals"`
-	TotalCommission int64      `json:"total_commission"`
-	TotalPaidOut    int64      `json:"total_paid_out"`
-	LastLoginAt     *time.Time `json:"last_login_at"`
-	CreatedAt       time.Time  `json:"created_at"`
+	ID                string     `json:"id"`
+	Email             string     `json:"email"`
+	FullName          string     `json:"full_name"`
+	Phone             string     `json:"phone"`
+	ReferralCode      string     `json:"referral_code"`
+	CommissionPct     float64    `json:"commission_pct"`
+	BankName          string     `json:"bank_name"`
+	BankAccountNo     string     `json:"bank_account_no"`
+	BankAccountHolder string     `json:"bank_account_holder"`
+	Status            string     `json:"status"`
+	TotalClicks       int64      `json:"total_clicks"`
+	TotalReferrals    int64      `json:"total_referrals"`
+	TotalCommission   int64      `json:"total_commission"`
+	TotalPaidOut      int64      `json:"total_paid_out"`
+	LastLoginAt       *time.Time `json:"last_login_at"`
+	CreatedAt         time.Time  `json:"created_at"`
+}
+
+type AdminRevealedBank struct {
+	BankName          string `json:"bank_name"`
+	BankAccountNo     string `json:"bank_account_no"`
+	BankAccountHolder string `json:"bank_account_holder"`
 }
 
 type AdminCommissionRow struct {
@@ -85,7 +94,8 @@ func (m *Module) AdminSummary(ctx context.Context) (AdminSummaryStats, error) {
 func (m *Module) AdminListPartners(ctx context.Context) ([]AdminPartnerRow, error) {
 	rows, err := m.pool.Query(ctx, `
 		SELECT
-			p.id::text, p.email, p.full_name, p.phone, p.referral_code, p.commission_pct::float8, p.status,
+			p.id::text, p.email, p.full_name, p.phone, p.referral_code, p.commission_pct::float8,
+			p.bank_name, p.bank_account_no, p.bank_account_holder, p.status,
 			COALESCE((SELECT count(*) FROM affiliate.clicks c WHERE c.partner_id = p.id), 0)::bigint,
 			COALESCE((SELECT count(*) FROM affiliate.referrals r WHERE r.partner_id = p.id), 0)::bigint,
 			COALESCE((SELECT sum(cm.commission_amount) FROM affiliate.commissions cm WHERE cm.partner_id = p.id AND cm.status <> 'CANCELLED'), 0)::bigint,
@@ -101,7 +111,51 @@ func (m *Module) AdminListPartners(ctx context.Context) ([]AdminPartnerRow, erro
 	if items == nil {
 		items = []AdminPartnerRow{}
 	}
+	for i := range items {
+		items[i].BankAccountNo = MaskAccountNo(m.openBankField(items[i].ID, items[i].BankAccountNo))
+		items[i].BankAccountHolder = m.openBankField(items[i].ID, items[i].BankAccountHolder)
+	}
 	return items, err
+}
+
+func (m *Module) AdminRevealPartnerBank(ctx context.Context, partnerID string) (AdminRevealedBank, error) {
+	var pid, bankName, bankNoStored, bankHolderStored string
+	err := m.pool.QueryRow(ctx, `
+		SELECT id::text, bank_name, bank_account_no, bank_account_holder
+		FROM affiliate.partners
+		WHERE id = $1`, partnerID).
+		Scan(&pid, &bankName, &bankNoStored, &bankHolderStored)
+	if err != nil {
+		if err == pgx.ErrNoRows {
+			return AdminRevealedBank{}, invalid("Partner affiliate tidak ditemukan.")
+		}
+		return AdminRevealedBank{}, err
+	}
+	return AdminRevealedBank{
+		BankName:          bankName,
+		BankAccountNo:     m.openBankField(pid, bankNoStored),
+		BankAccountHolder: m.openBankField(pid, bankHolderStored),
+	}, nil
+}
+
+func (m *Module) AdminRevealPayoutBank(ctx context.Context, payoutID string) (AdminRevealedBank, error) {
+	var pid, bankName, bankNoStored, bankHolderStored string
+	err := m.pool.QueryRow(ctx, `
+		SELECT partner_id::text, bank_name, bank_account_no, bank_account_holder
+		FROM affiliate.payouts
+		WHERE id = $1`, payoutID).
+		Scan(&pid, &bankName, &bankNoStored, &bankHolderStored)
+	if err != nil {
+		if err == pgx.ErrNoRows {
+			return AdminRevealedBank{}, invalid("Permintaan pencairan tidak ditemukan.")
+		}
+		return AdminRevealedBank{}, err
+	}
+	return AdminRevealedBank{
+		BankName:          bankName,
+		BankAccountNo:     m.openBankField(pid, bankNoStored),
+		BankAccountHolder: m.openBankField(pid, bankHolderStored),
+	}, nil
 }
 
 func (m *Module) AdminUpdatePartner(ctx context.Context, partnerID, status string, commissionPct float64) error {
@@ -133,7 +187,8 @@ func (m *Module) AdminListCommissions(ctx context.Context) ([]AdminCommissionRow
 		SELECT
 			cm.id::text, cm.partner_id::text, p.full_name, p.email, p.referral_code,
 			cm.invoice_no, cm.gross_amount, cm.commission_pct::float8, cm.commission_amount,
-			cm.status, cm.created_at
+			CASE WHEN cm.status = 'PAID' THEN 'APPROVED' ELSE cm.status END,
+			cm.created_at
 		FROM affiliate.commissions cm
 		JOIN affiliate.partners p ON p.id = cm.partner_id
 		ORDER BY cm.created_at DESC
@@ -149,8 +204,8 @@ func (m *Module) AdminListCommissions(ctx context.Context) ([]AdminCommissionRow
 }
 
 func (m *Module) AdminUpdateCommissionStatus(ctx context.Context, commissionID, status string) error {
-	if status != "PENDING" && status != "APPROVED" && status != "PAID" && status != "CANCELLED" {
-		return invalid("Status komisi tidak valid.")
+	if status != "PENDING" && status != "APPROVED" && status != "CANCELLED" {
+		return invalid("Status komisi harus PENDING, APPROVED, atau CANCELLED.")
 	}
 	tag, err := m.pool.Exec(ctx, `UPDATE affiliate.commissions SET status = $2 WHERE id = $1`, commissionID, status)
 	if err != nil {

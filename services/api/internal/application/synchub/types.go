@@ -81,14 +81,17 @@ const (
 	RouteLoopaToPROVIOToLoopa      = "LOOPA_TO_PROVIO_TO_LOOPA"
 	RouteShopeeToPROVIOToTikTok    = "SHOPEE_TO_PROVIO_TO_TIKTOK"
 	RouteShopeeToPROVIOToTokopedia = "SHOPEE_TO_PROVIO_TO_TOKOPEDIA"
+	RouteShopeeToPROVIOToShopify   = "SHOPEE_TO_PROVIO_TO_SHOPIFY"
 	RouteShopeeToPROVIO            = "SHOPEE_TO_PROVIO"
 	RouteLoopaToPROVIO             = "LOOPA_TO_PROVIO"
 	RouteTikTokToPROVIO            = "TIKTOK_TO_PROVIO"
 	RouteTokopediaToPROVIO         = "TOKOPEDIA_TO_PROVIO"
+	RouteShopifyToPROVIO           = "SHOPIFY_TO_PROVIO"
 	RoutePROVIOToShopee            = "PROVIO_TO_SHOPEE"
 	RoutePROVIOToLoopa             = "PROVIO_TO_LOOPA"
 	RoutePROVIOToTikTok            = "PROVIO_TO_TIKTOK"
 	RoutePROVIOToTokopedia         = "PROVIO_TO_TOKOPEDIA"
+	RoutePROVIOToShopify           = "PROVIO_TO_SHOPIFY"
 	RoutePROVIOToAllChannels       = "PROVIO_TO_ALL_CHANNELS"
 )
 
@@ -157,6 +160,15 @@ func ParseProductRoute(route string) (RouteSpec, error) {
 			InboundChannel:     "SHOPEE",
 			OutboundChannels:   []string{"TOKOPEDIA"},
 		}, nil
+	case RouteShopeeToPROVIOToShopify:
+		return RouteSpec{
+			RoutePattern:       RouteShopeeToPROVIOToShopify,
+			SourceChannel:      "SHOPEE",
+			DestinationChannel: "SHOPIFY",
+			Direction:          "BRIDGE",
+			InboundChannel:     "SHOPEE",
+			OutboundChannels:   []string{"SHOPIFY"},
+		}, nil
 	case RouteShopeeToPROVIO:
 		return RouteSpec{
 			RoutePattern:       RouteShopeeToPROVIO,
@@ -189,6 +201,14 @@ func ParseProductRoute(route string) (RouteSpec, error) {
 			Direction:          "INBOUND",
 			InboundChannel:     "TOKOPEDIA",
 		}, nil
+	case RouteShopifyToPROVIO:
+		return RouteSpec{
+			RoutePattern:       RouteShopifyToPROVIO,
+			SourceChannel:      "SHOPIFY",
+			DestinationChannel: "PROVIO",
+			Direction:          "INBOUND",
+			InboundChannel:     "SHOPIFY",
+		}, nil
 	case RoutePROVIOToShopee:
 		return RouteSpec{
 			RoutePattern:       RoutePROVIOToShopee,
@@ -220,6 +240,14 @@ func ParseProductRoute(route string) (RouteSpec, error) {
 			DestinationChannel: "TOKOPEDIA",
 			Direction:          "OUTBOUND",
 			OutboundChannels:   []string{"TOKOPEDIA"},
+		}, nil
+	case RoutePROVIOToShopify:
+		return RouteSpec{
+			RoutePattern:       RoutePROVIOToShopify,
+			SourceChannel:      "PROVIO",
+			DestinationChannel: "SHOPIFY",
+			Direction:          "OUTBOUND",
+			OutboundChannels:   []string{"SHOPIFY"},
 		}, nil
 	default:
 		return RouteSpec{}, fmt.Errorf("%w: %s", ErrInvalidRoute, route)
@@ -269,13 +297,21 @@ func ParseInventoryRoute(route string) (RouteSpec, error) {
 			Direction:          "OUTBOUND",
 			OutboundChannels:   []string{"TOKOPEDIA"},
 		}, nil
+	case RoutePROVIOToShopify:
+		return RouteSpec{
+			RoutePattern:       RoutePROVIOToShopify,
+			SourceChannel:      "PROVIO",
+			DestinationChannel: "SHOPIFY",
+			Direction:          "OUTBOUND",
+			OutboundChannels:   []string{"SHOPIFY"},
+		}, nil
 	case RoutePROVIOToAllChannels, "PROVIO_TO_ALL":
 		return RouteSpec{
 			RoutePattern:       RoutePROVIOToAllChannels,
 			SourceChannel:      "PROVIO",
 			DestinationChannel: "ALL_CHANNELS",
 			Direction:          "OUTBOUND",
-			OutboundChannels:   []string{"SHOPEE", "LOOPA", "TIKTOK", "TOKOPEDIA"},
+			OutboundChannels:   []string{"SHOPEE", "LOOPA", "TIKTOK", "TOKOPEDIA", "SHOPIFY"},
 		}, nil
 	default:
 		return RouteSpec{}, fmt.Errorf("%w: %s", ErrInvalidRoute, route)

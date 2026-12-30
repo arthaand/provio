@@ -98,7 +98,7 @@ export function LanguageSwitcher({ className }: { className?: string }) {
             aria-pressed={active}
             onClick={() => setLocale(opt.value)}
             className={cn(
-              "inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 transition-all duration-200",
+              "inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 leading-none transition-all duration-200",
               active
                 ? "bg-gradient-to-r from-[#007AFF] to-[#5856D6] text-white shadow-[0_2px_8px_-1px_rgba(0,122,255,0.45)]"
                 : "text-[#3B82F6] hover:bg-[#007AFF]/10 hover:text-[#0051B3]",
@@ -107,7 +107,7 @@ export function LanguageSwitcher({ className }: { className?: string }) {
             <span className="text-[11px] leading-none" aria-hidden="true">
               {opt.flag}
             </span>
-            <span>{opt.label}</span>
+            <span className="leading-none">{opt.label}</span>
           </button>
         );
       })}

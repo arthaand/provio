@@ -6,6 +6,7 @@ import {
   Check,
   Database,
   FileLock2,
+  Handshake,
   KeyRound,
   LayoutDashboard,
   Link2,
@@ -22,7 +23,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { PRODUCTS, ProductTile, ProvioAppIcon, ProvioWordmark } from "@/components/brand/provio";
-import { LoopaBadge, ShopeeBadge } from "@/components/ui/marketplace-icons";
+import { ShopeeBadge, ShopifyBadge, TikTokBadge, TokopediaBadge } from "@/components/ui/marketplace-icons";
 import { LanguageSwitcher, useLocale } from "@/lib/i18n/locale-context";
 import { cn } from "@/lib/utils/format";
 
@@ -261,10 +262,10 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
     <div className="mac-wallpaper min-h-screen overflow-x-clip text-[#1D1D1F]">
       {/* Navigation */}
       <header className="sticky top-0 z-40 border-b border-black/[0.06] bg-white/60 backdrop-blur-2xl backdrop-saturate-150">
-        <nav className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6" aria-label={t("Navigasi utama", "Main navigation")}>
-          <Link href="/" className="flex items-center gap-2" aria-label="PROViO">
-            <ProvioAppIcon className="h-7 w-7 drop-shadow-none" priority />
-            <ProvioWordmark className="w-[92px]" />
+        <nav className="mx-auto flex h-13 max-w-6xl items-center justify-between gap-1.5 px-2.5 sm:h-14 sm:gap-4 sm:px-6" aria-label={t("Navigasi utama", "Main navigation")}>
+          <Link href="/" className="flex shrink-0 items-center gap-1.5 sm:gap-2" aria-label="PROViO">
+            <ProvioAppIcon className="h-5 w-5 shrink-0 drop-shadow-none sm:h-7 sm:w-7" priority />
+            <ProvioWordmark className="w-[58px] min-[390px]:w-[68px] sm:w-[92px]" />
           </Link>
           <div className="hidden items-center gap-5 text-[13.5px] font-medium text-black/60 lg:flex">
             {navItems.map((n) =>
@@ -279,22 +280,38 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
               ),
             )}
           </div>
-          <div className="flex items-center gap-2">
-            <LanguageSwitcher />
+          <div className="flex shrink-0 items-center gap-1 min-[390px]:gap-1.5 sm:gap-2">
+            <Link
+              href="/affiliate/login"
+              className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-blue-200/90 bg-blue-50/95 px-2 text-[10px] leading-none font-semibold tracking-[-0.01em] text-[#1342A3] shadow-[0_1px_2px_rgba(19,66,163,0.06)] transition active:scale-[0.99] hover:border-blue-300 hover:bg-blue-100 min-[400px]:px-2.5 min-[400px]:text-[10.5px] sm:h-8 sm:gap-1.5 sm:px-3 sm:text-[12px] lg:hidden"
+            >
+              <Handshake className="hidden h-3 w-3 shrink-0 min-[410px]:block sm:h-3.5 sm:w-3.5" />
+              <span className="leading-none">Affiliate Program</span>
+            </Link>
+            <LanguageSwitcher className="h-7 shrink-0 text-[10px] [&>svg]:hidden sm:h-8 sm:text-[11px] sm:[&>svg]:block [&_button]:h-[22px] [&_button]:gap-0.5 [&_button]:px-1 [&_button]:py-0 min-[390px]:[&_button]:px-1.5 sm:[&_button]:h-6 sm:[&_button]:gap-1 sm:[&_button]:px-2" />
             {!signedIn && (
               <Link
                 href="/register"
-                className="hidden h-9 items-center rounded-lg px-3 text-[14px] font-semibold text-[#1D1D1F] transition hover:bg-black/[0.05] sm:inline-flex"
+                className="hidden h-9 items-center whitespace-nowrap rounded-lg px-3 text-[14px] font-semibold text-[#1D1D1F] transition hover:bg-black/[0.05] md:inline-flex"
               >
                 {t("Daftar", "Sign Up")}
               </Link>
             )}
             <Link
               href={primary.href}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#007AFF] px-3.5 text-[14px] font-semibold text-white shadow-xs transition hover:bg-[#0070EB]"
+              className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#007AFF] px-2.5 text-[11.5px] leading-none font-semibold text-white shadow-xs transition hover:bg-[#0070EB] sm:h-9 sm:gap-1.5 sm:px-3.5 sm:text-[14px]"
             >
-              {signedIn ? t("Buka Dashboard", "Open Dashboard") : t("Masuk", "Sign In")}
-              <ArrowRight className="h-4 w-4" />
+              <span>
+                {signedIn ? (
+                  <>
+                    <span className="sm:hidden">Dashboard</span>
+                    <span className="hidden sm:inline">{t("Buka Dashboard", "Open Dashboard")}</span>
+                  </>
+                ) : (
+                  t("Masuk", "Sign In")
+                )}
+              </span>
+              <ArrowRight className="hidden h-3.5 w-3.5 shrink-0 min-[410px]:block sm:h-4 sm:w-4" />
             </Link>
           </div>
         </nav>
@@ -355,10 +372,16 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
         <section className="px-4 py-10 sm:px-6 sm:py-16">
           <div className={cn(glassCard, "mx-auto grid max-w-6xl items-center gap-10 overflow-hidden p-6 sm:p-10 lg:grid-cols-[1.1fr_0.9fr] lg:gap-14")}>
             <div>
-              <p className="inline-flex items-center gap-2 rounded-full border border-[#007AFF]/20 bg-[#EBF4FF] px-3 py-1 text-[11px] font-semibold tracking-[0.12em] text-[#007AFF] uppercase">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                {t("Mobile View · Real-Time Profit", "Mobile View · Real-Time Profit")}
-              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="inline-flex items-center gap-2 rounded-full border border-[#007AFF]/20 bg-[#EBF4FF] px-3 py-1 text-[11px] font-semibold tracking-[0.12em] text-[#007AFF] uppercase">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                  {t("Mobile View · Real-Time Profit", "Mobile View · Real-Time Profit")}
+                </p>
+                <span className="provio-attention-badge inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-500 px-3.5 py-1 text-[12px] font-bold text-white shadow-[0_6px_16px_-6px_rgba(16,185,129,0.7)]">
+                  <Sparkles className="provio-attention-icon h-3.5 w-3.5 text-white" aria-hidden="true" />
+                  {t("Gratis 2.000 pesanan/bulan", "Free 2,000 orders/month")}
+                </span>
+              </div>
               <h2 className="mt-4 text-[28px] leading-[1.12] font-bold tracking-[-0.03em] text-[#1D1D1F] sm:text-[36px]">
                 {t(
                   "Pantau profit bisnis real-time langsung dari HP Anda",
@@ -367,12 +390,13 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
               </h2>
               <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-[#6E6E73]">
                 {t(
-                  "Semua metrik utama — Omzet Bersih, Laba Bersih, Pesanan, Biaya Iklan + PPN 11%, grafik tren harian, sampai transaksi profit produk — dirancang nyaman dan cepat di layar ponsel.",
-                  "All key metrics — Net Revenue, Net Profit, Orders, Ad Spend + 11% VAT, daily trend chart, and live product profit transactions — designed crisp and fast for mobile screens.",
+                  "Semua metrik utama — Omzet Bersih, Laba Bersih, Pesanan, Biaya Iklan + PPN 11%, grafik tren harian, sampai transaksi profit produk — dirancang nyaman dan cepat di layar ponsel. Mulai langsung dengan kuota Gratis 2.000 pesanan/bulan.",
+                  "All key metrics — Net Revenue, Net Profit, Orders, Ad Spend + 11% VAT, daily trend chart, and live product profit transactions — designed crisp and fast for mobile screens. Start right away with Free 2,000 orders/month.",
                 )}
               </p>
               <ul className="mt-6 grid grid-cols-1 gap-2.5 text-[14px] text-[#3A3A3C] sm:grid-cols-2">
                 {[
+                  t("Gratis 2.000 pesanan/bulan", "Free 2,000 orders/month"),
                   t("Omzet & Laba Bersih real-time", "Real-time Revenue & Net Profit"),
                   t("Biaya iklan + PPN 11% otomatis", "Ad spend + 11% VAT automatically"),
                   t("Grafik tren harian interaktif", "Interactive daily trend chart"),
@@ -592,27 +616,29 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
 
         {/* Integrations */}
         <section id="integrasi" className="scroll-mt-20 px-4 py-20 sm:px-6">
-          <div className={cn(glassCard, "mx-auto grid max-w-6xl items-center gap-8 p-8 sm:p-10 lg:grid-cols-[1fr_auto]")}>
-            <div>
+          <div className={cn(glassCard, "mx-auto max-w-6xl p-6 sm:p-10")}>
+            <div className="text-center">
               <p className="text-[12px] font-semibold tracking-[0.16em] text-[#007AFF] uppercase">{t("Integrasi", "Integrations")}</p>
               <h2 className="mt-2 text-[26px] leading-tight font-bold tracking-[-0.025em] sm:text-[32px]">
                 {t("Terhubung langsung dengan marketplace Anda", "Directly connected to your marketplaces")}
               </h2>
-              <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-[#6E6E73]">
+              <p className="mx-auto mt-3 max-w-2xl text-[15px] leading-relaxed text-[#6E6E73]">
                 {t(
-                  "Integrasi resmi Shopee Open Platform dan Loopa Marketplace untuk katalog, stok, pesanan, dan rincian penghasilan, dengan kredensial yang tersimpan terenkripsi.",
-                  "Official Shopee Open Platform and Loopa Marketplace integrations for catalogs, stock, orders, and settlement breakdowns with encrypted credentials.",
+                  "Integrasi resmi Shopee Open Platform, TikTok Shop & Tokopedia Partner Center, dan Shopify untuk katalog, stok, pesanan, dan rincian penghasilan, dengan kredensial yang tersimpan terenkripsi.",
+                  "Official Shopee Open Platform, TikTok Shop & Tokopedia Partner Center, and Shopify integrations for catalogs, stock, orders, and settlement breakdowns with encrypted credentials.",
                 )}
               </p>
             </div>
-            <div className="flex flex-wrap items-center justify-center gap-4">
+            <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
               {[
                 { name: "Shopee", Badge: ShopeeBadge },
-                { name: "Loopa", Badge: LoopaBadge },
+                { name: "TikTok Shop", Badge: TikTokBadge },
+                { name: "Tokopedia", Badge: TokopediaBadge },
+                { name: "Shopify", Badge: ShopifyBadge },
               ].map(({ name, Badge }) => (
                 <div
                   key={name}
-                  className="flex w-36 flex-col items-center rounded-2xl border border-white/80 bg-white/70 px-4 py-5 shadow-xs"
+                  className="flex min-w-0 flex-col items-center rounded-2xl border border-white/80 bg-white/70 px-3 py-5 text-center shadow-xs transition hover:-translate-y-0.5 hover:shadow-md sm:px-4"
                 >
                   <Badge className="h-12 w-12" />
                   <p className="mt-3 text-[15px] font-semibold">{name}</p>

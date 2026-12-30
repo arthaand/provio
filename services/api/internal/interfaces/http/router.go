@@ -526,10 +526,19 @@ func NewRouter(d Deps) http.Handler {
 		mux.Handle("POST /api/v1/integrations/tiktok/accounts/{accountId}/refresh", protectedAnyModule(salesMods, dom.PermIntegrationsWrite, ci.refreshTikTokToken))
 		mux.Handle("POST /api/v1/integrations/tiktok/accounts/{accountId}/sync", protectedAnyModule(salesMods, dom.PermIntegrationsWrite, ci.syncTikTokAccount))
 		mux.Handle("POST /api/v1/integrations/tiktok/accounts/{accountId}/disconnect", protectedAnyModule(salesMods, dom.PermIntegrationsWrite, ci.disconnectShopeeAccount))
+		mux.Handle("GET /api/v1/integrations/shopify/config", protectedAnyModule(salesMods, dom.PermIntegrationsRead, ci.shopifyConfig))
+		mux.Handle("PUT /api/v1/integrations/shopify/config", protectedAnyModule(salesMods, dom.PermIntegrationsWrite, ci.saveShopifyConfig))
+		mux.Handle("POST /api/v1/integrations/shopify/connect", protectedAnyModule(salesMods, dom.PermIntegrationsWrite, ci.connectShopifyCustomApp))
+		mux.Handle("POST /api/v1/integrations/shopify/authorize", protectedAnyModule(salesMods, dom.PermIntegrationsWrite, ci.startShopifyAuthorize))
+		mux.Handle("POST /api/v1/integrations/shopify/exchange", protectedAnyModule(salesMods, dom.PermIntegrationsWrite, ci.exchangeShopifyCode))
+		mux.HandleFunc("GET /api/v1/integrations/shopify/callback", ci.shopifyCallback)
+		mux.Handle("POST /api/v1/integrations/shopify/accounts/{accountId}/sync", protectedAnyModule(salesMods, dom.PermIntegrationsWrite, ci.syncShopifyAccount))
+		mux.Handle("POST /api/v1/integrations/shopify/accounts/{accountId}/disconnect", protectedAnyModule(salesMods, dom.PermIntegrationsWrite, ci.disconnectShopeeAccount))
 		mux.Handle("GET /api/v1/integrations/mappings", protectedAnyModule([]string{dom.ModuleCommerce, dom.ModulePROVIO, dom.ModuleProcure, dom.ModuleInsight}, dom.PermIntegrationsRead, ci.listChannelMappings))
 		mux.Handle("GET /api/v1/orders", protectedAnyModule(salesMods, dom.PermIntegrationsRead, ci.listUnifiedOrders))
 		mux.Handle("GET /api/v1/sales/orders", protectedAnyModule([]string{dom.ModuleCommerce, dom.ModulePROVIO, dom.ModuleProcure, dom.ModuleInsight, dom.ModuleFinance}, dom.PermIntegrationsRead, ci.listSalesOrders))
 		mux.HandleFunc("POST /api/v1/webhooks/shopee", ci.shopeeWebhook)
+		mux.HandleFunc("POST /api/v1/webhooks/shopify", ci.shopifyWebhook)
 	}
 	if d.SyncHub != nil {
 		sh := &syncHubHandlers{svc: d.SyncHub, logger: logger}

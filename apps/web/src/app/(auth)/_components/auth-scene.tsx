@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Handshake, Tag } from "lucide-react";
 import { PRODUCTS, ProductTile, ProvioAppIcon, ProvioWordmark } from "@/components/brand/provio";
-import { LanguageSwitcher } from "@/lib/i18n/locale-context";
+import { LanguageSwitcher, useLocale } from "@/lib/i18n/locale-context";
 import { MenuBarClock } from "./lock-clock";
 
 /** Centered brand block shown at the top of every auth card. */
@@ -26,47 +26,79 @@ export function ProvioBrandHeader({
   );
 }
 
-/** macOS menu bar: brand on the left, date and time on the right. */
+/** macOS menu bar: single-row glass toolbar on both mobile and desktop. */
 function MenuBar() {
+  const { t } = useLocale();
+  const pricingLabel = t("Harga", "Pricing");
+
   return (
-    <div className="mac-toolbar fixed inset-x-0 top-0 z-20 flex h-7 items-center justify-between border-b border-black/[0.06] px-4 text-[12.5px] text-[#1D1D1F]">
-      <div className="flex items-center gap-4">
+    <header className="mac-toolbar fixed inset-x-0 top-0 z-20 border-b border-black/[0.07] text-[#1D1D1F]">
+      {/* Mobile layout (< 640px): PROViO | Affiliate Program · Tanggal · Language */}
+      <div className="flex h-9 items-center justify-between gap-1.5 px-2.5 sm:hidden">
         <Link
           href="/"
-          className="inline-flex items-center gap-1.5 font-bold transition hover:opacity-80"
+          className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[12.5px] font-bold leading-none tracking-[-0.015em] text-[#1D1D1F] transition hover:opacity-80"
           aria-label="Kembali ke beranda PROViO"
         >
-          <ProvioAppIcon className="h-3.5 w-3.5 drop-shadow-none" />
-          PROViO
+          <ProvioAppIcon className="h-[18px] w-[18px] shrink-0 drop-shadow-none" />
+          <span>PROViO</span>
         </Link>
-        <span className="hidden font-medium text-black/60 sm:inline">Business Solutions</span>
-        {PRODUCTS.map((p) => (
-          <span key={p.name} className="hidden text-black/45 md:inline">
-            {p.name}
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          <Link
+            href="/affiliate/login"
+            className="inline-flex h-[22px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-blue-200/90 bg-blue-50/95 px-2 text-[10px] leading-none font-semibold tracking-[-0.01em] text-[#1342A3] shadow-[0_1px_2px_rgba(19,66,163,0.06)] transition active:scale-[0.99] hover:border-blue-300 hover:bg-blue-100 min-[400px]:px-2.5 min-[400px]:text-[10.5px]"
+          >
+            <Handshake className="hidden h-3 w-3 shrink-0 min-[390px]:block" />
+            <span className="leading-none">Affiliate Program</span>
+          </Link>
+          <span className="shrink-0 whitespace-nowrap text-[10.5px] leading-none font-medium tracking-[-0.01em] text-[#3A3A3C]">
+            <MenuBarClock compact />
           </span>
-        ))}
+          <LanguageSwitcher className="h-[22px] shrink-0 text-[10px] [&>svg]:hidden [&_button]:h-[18px] [&_button]:gap-0.5 [&_button]:px-1.5 [&_button]:py-0" />
+        </div>
       </div>
-      <div className="flex items-center gap-2 sm:gap-3">
-        <Link
-          href="/pricing"
-          className="inline-flex h-5 items-center gap-1 rounded-full border border-slate-200/90 bg-white/80 px-2 text-[10.5px] font-semibold text-slate-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-[#1342A3]"
-        >
-          <Tag className="h-3 w-3 shrink-0" />
-          <span>Harga</span>
-        </Link>
-        <Link
-          href="/affiliate/login"
-          className="inline-flex h-5 items-center gap-1 rounded-full border border-blue-200/80 bg-blue-50/90 px-2 text-[10.5px] font-semibold text-[#1342A3] transition hover:border-blue-300 hover:bg-blue-100"
-        >
-          <Handshake className="h-3 w-3 shrink-0" />
-          <span>Affiliate Program</span>
-        </Link>
-        <LanguageSwitcher className="h-5 text-[10px]" />
-        <span className="font-medium">
-          <MenuBarClock />
-        </span>
+
+      {/* Tablet & Desktop layout (>= 640px): single-row macOS menu bar */}
+      <div className="hidden h-8 items-center justify-between gap-3 px-4 text-[12.5px] sm:flex">
+        <div className="flex min-w-0 shrink-0 items-center gap-3.5">
+          <Link
+            href="/"
+            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap font-bold leading-none tracking-[-0.01em] transition hover:opacity-80"
+            aria-label="Kembali ke beranda PROViO"
+          >
+            <ProvioAppIcon className="h-3.5 w-3.5 shrink-0 drop-shadow-none" />
+            <span>PROViO</span>
+          </Link>
+          <span className="hidden whitespace-nowrap font-medium text-black/60 md:inline">Business Solutions</span>
+          {PRODUCTS.map((p) => (
+            <span key={p.name} className="hidden whitespace-nowrap text-black/45 xl:inline">
+              {p.name}
+            </span>
+          ))}
+        </div>
+        <div className="flex shrink-0 items-center gap-2.5">
+          <Link
+            href="/pricing"
+            className="inline-flex h-[22px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-slate-200/90 bg-white/85 px-2.5 text-[11px] leading-none font-semibold tracking-[-0.01em] text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition hover:border-blue-300 hover:bg-blue-50 hover:text-[#1342A3]"
+          >
+            <Tag className="h-3 w-3 shrink-0" />
+            <span className="leading-none">{pricingLabel}</span>
+          </Link>
+          <Link
+            href="/affiliate/login"
+            className="inline-flex h-[22px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-blue-200/90 bg-blue-50/95 px-2.5 text-[11px] leading-none font-semibold tracking-[-0.01em] text-[#1342A3] shadow-[0_1px_2px_rgba(19,66,163,0.06)] transition hover:border-blue-300 hover:bg-blue-100"
+          >
+            <Handshake className="h-3 w-3 shrink-0" />
+            <span className="leading-none">Affiliate Program</span>
+          </Link>
+          <LanguageSwitcher className="h-[22px] shrink-0 text-[10.5px] [&_button]:h-[18px] [&_button]:px-2 [&_button]:py-0" />
+          <span className="shrink-0 whitespace-nowrap font-medium">
+            <MenuBarClock />
+          </span>
+        </div>
       </div>
-    </div>
+    </header>
   );
 }
 
@@ -190,7 +222,7 @@ export function AuthScene({
       <main className="mac-wallpaper relative flex min-h-screen flex-col overflow-x-hidden">
         <MenuBar />
         {/* Phones / tablets: brand, login card, products. Desktop: brand + products | card. */}
-        <div className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-6 px-4 pt-11 pb-6 sm:gap-8 sm:px-8 sm:pt-14 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-14 lg:px-10 lg:pt-12">
+        <div className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-6 px-4 pt-13 pb-6 sm:gap-8 sm:px-8 sm:pt-14 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-14 lg:px-10 lg:pt-13">
           <div className="order-1 lg:hidden">
             <BrandBlockCompact />
           </div>
@@ -210,7 +242,7 @@ export function AuthScene({
   }
 
   return (
-    <main className="mac-wallpaper relative flex min-h-screen flex-col items-center overflow-x-hidden px-4 pt-12 pb-5">
+    <main className="mac-wallpaper relative flex min-h-screen flex-col items-center overflow-x-hidden px-4 pt-13 pb-5 sm:pt-12">
       <MenuBar />
       <section aria-label={label} className="flex w-full flex-1 items-center justify-center py-5">
         <div className={cardCls}>{children}</div>

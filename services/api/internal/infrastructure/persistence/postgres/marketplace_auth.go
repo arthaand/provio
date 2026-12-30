@@ -59,7 +59,7 @@ func (s *MarketplaceAuthStore) ResolveMarketplaceAccountAuth(
 	}
 
 	if externalStoreID == "" {
-		externalStoreID = strings.TrimPrefix(strings.TrimPrefix(accountIdent, "shop_id:"), "store_id:")
+		externalStoreID = strings.TrimPrefix(strings.TrimPrefix(strings.TrimPrefix(accountIdent, "shop_id:"), "store_id:"), "shopify:")
 	}
 
 	out := synchub.MarketplaceAccountAuth{
@@ -88,22 +88,31 @@ func (s *MarketplaceAuthStore) ResolveMarketplaceAccountAuth(
 		if out.AccessToken == "" {
 			out.AccessToken = strings.TrimSpace(os.Getenv("TOKOPEDIA_ACCESS_TOKEN"))
 		}
+	} else if ch == "SHOPIFY" {
+		if strings.HasPrefix(accountIdent, "shopify:") {
+			out.ExternalShopID = strings.TrimSpace(strings.TrimPrefix(accountIdent, "shopify:"))
+		}
+		if out.AccessToken == "" {
+			out.AccessToken = strings.TrimSpace(os.Getenv("SHOPIFY_ACCESS_TOKEN"))
+		}
 	}
 
 	return out, nil
 }
 
-// EnsureOmnichannelProvidersSchema ensures TIKTOK and TOKOPEDIA rows exist in
+// EnsureOmnichannelProvidersSchema ensures TIKTOK, TOKOPEDIA, and SHOPIFY rows exist in
 // integration_providers and sales_channels idempotently.
 func EnsureOmnichannelProvidersSchema(ctx context.Context, pool *pgxpool.Pool) error {
 	stmts := []string{
 		`INSERT INTO integration_providers (id, code, name, status)
 		 VALUES (uuid_generate_v7(), 'TIKTOK', 'TikTok Shop', 'ACTIVE'),
-		        (uuid_generate_v7(), 'TOKOPEDIA', 'Tokopedia', 'ACTIVE')
+		        (uuid_generate_v7(), 'TOKOPEDIA', 'Tokopedia', 'ACTIVE'),
+		        (uuid_generate_v7(), 'SHOPIFY', 'Shopify Admin API', 'ACTIVE')
 		 ON CONFLICT (code) DO NOTHING`,
 		`INSERT INTO sales_channels (id, code, name, category, rate_limit_per_min)
 		 VALUES (uuid_generate_v7(), 'TIKTOK', 'TikTok Shop', 'MARKETPLACE', 240),
-		        (uuid_generate_v7(), 'TOKOPEDIA', 'Tokopedia', 'MARKETPLACE', 180)
+		        (uuid_generate_v7(), 'TOKOPEDIA', 'Tokopedia', 'MARKETPLACE', 180),
+		        (uuid_generate_v7(), 'SHOPIFY', 'Shopify', 'WEBSTORE', 240)
 		 ON CONFLICT (code) DO NOTHING`,
 	}
 	for _, q := range stmts {

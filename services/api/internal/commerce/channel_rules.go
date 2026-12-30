@@ -815,6 +815,7 @@ func (m *Module) SimulateChannelAllocation(
 		{"TIKTOK_SHOP", "TikTok Shop"},
 		{"LOOPA", "Loopa"},
 		{"TOKOPEDIA", "Tokopedia"},
+		{"SHOPIFY", "Shopify"},
 	}
 
 	for _, ch := range channels {

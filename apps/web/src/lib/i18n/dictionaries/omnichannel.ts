@@ -52,17 +52,18 @@ export const omnichannelDict: TranslationDict = {
 
   // Integrations (/integrations)
   intCategory: {
-    id: "CHANNEL INTEGRATION SERVICE · SHOPEE, LOOPA & TIKTOK SHOP HUB",
-    en: "CHANNEL INTEGRATION SERVICE · SHOPEE, LOOPA & TIKTOK SHOP HUB",
+    id: "CHANNEL INTEGRATION SERVICE · SHOPEE, TIKTOK SHOP & SHOPIFY HUB",
+    en: "CHANNEL INTEGRATION SERVICE · SHOPEE, TIKTOK SHOP & SHOPIFY HUB",
   },
   intTitle: { id: "Channel Integration", en: "Channel Integration" },
   intDesc: {
-    id: "Hubungkan akun toko Shopee (Open Platform v2), Loopa (PROVIO-providers -> catalog-service), dan TikTok Shop ke masing-masing Seller Store dengan kredensial terenkripsi AES-256-GCM.",
-    en: "Connect Shopee (Open Platform v2), Loopa (PROVIO-providers -> catalog-service), and TikTok Shop accounts to each Seller Store with AES-256-GCM encrypted credentials.",
+    id: "Hubungkan akun toko Shopee (Open Platform v2), TikTok Shop, dan Shopify ke masing-masing Seller Store dengan kredensial terenkripsi AES-256-GCM.",
+    en: "Connect Shopee (Open Platform v2), TikTok Shop, and Shopify stores to each Seller Store with AES-256-GCM encrypted credentials.",
   },
   connectLoopa: { id: "Connect Loopa", en: "Connect Loopa" },
   connectShopee: { id: "Connect Shopee", en: "Connect Shopee" },
   connectTiktok: { id: "Connect TikTok Shop", en: "Connect TikTok Shop" },
+  connectShopify: { id: "Connect Shopify", en: "Connect Shopify" },
   kpiSellerStores: { id: "Seller Stores", en: "Seller Stores" },
   kpiSellerStoresSub: { id: "One Seller → Multiple Stores", en: "One Seller → Multiple Stores" },
   kpiConnectedAccounts: {
@@ -70,8 +71,8 @@ export const omnichannelDict: TranslationDict = {
     en: "Connected Channel Accounts",
   },
   kpiConnectedAccountsSub: {
-    id: "Shopee, Loopa & TikTok Shop",
-    en: "Shopee, Loopa & TikTok Shop",
+    id: "Shopee, TikTok Shop & Shopify",
+    en: "Shopee, TikTok Shop & Shopify",
   },
   kpiShopeeEnv: { id: "Shopee Environment", en: "Shopee Environment" },
   kpiTokenSecurity: { id: "Token Security", en: "Token Security" },
@@ -90,6 +91,7 @@ export const omnichannelDict: TranslationDict = {
   checkLoopaConn: { id: "Cek Koneksi Loopa", en: "Verify Loopa Connection" },
   connectLoopaStore: { id: "Connect Loopa Store", en: "Connect Loopa Store" },
   configureTiktok: { id: "Konfigurasi App TikTok", en: "Configure TikTok App" },
+  configureShopify: { id: "Konfigurasi App Shopify", en: "Configure Shopify App" },
   accountsSectionTitle: {
     id: "Channel Account & External Shop Identity",
     en: "Channel Account & External Shop Identity",

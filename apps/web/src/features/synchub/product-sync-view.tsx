@@ -17,6 +17,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { ProvioAppIcon } from "@/components/brand/provio";
 import {
   DetailDrawer,
   EnterprisePageHeader,
@@ -40,6 +41,20 @@ import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
 
 const STORE_KEY = "provio_sync_store";
+const SHOW_LOOPA_SYNC = false;
+
+const SYNC_ENDPOINTS: Array<{ code: string; label: string; channelBadge?: string }> = [
+  { code: "SHOPEE", label: "Shopee", channelBadge: "Shopee" },
+  { code: "PROVIO", label: "PROViO Master" },
+  { code: "TIKTOK", label: "TikTok Shop", channelBadge: "TikTok Shop" },
+  { code: "SHOPIFY", label: "Shopify", channelBadge: "Shopify" },
+  { code: "TOKOPEDIA", label: "Tokopedia", channelBadge: "Tokopedia" },
+  ...(SHOW_LOOPA_SYNC ? [{ code: "LOOPA", label: "Loopa", channelBadge: "Loopa" }] : []),
+];
+
+const VISIBLE_SYNC_ROUTES = PRODUCT_SYNC_ROUTES.filter(
+  (r) => SHOW_LOOPA_SYNC || (r.source !== "LOOPA" && r.destination !== "LOOPA"),
+);
 
 export function ProductSyncView() {
   const { tr } = useLocale();
@@ -50,7 +65,7 @@ export function ProductSyncView() {
   const storeKey = `${STORE_KEY}:${me.merchant_id}`;
 
   // A. Source & Destination Selection
-  const [routePattern, setRoutePattern] = useState<ProductSyncRoutePattern>("SHOPEE_TO_PROVIO_TO_LOOPA");
+  const [routePattern, setRoutePattern] = useState<ProductSyncRoutePattern>("SHOPEE_TO_PROVIO");
 
   // 0. Store scope & cross-store Transfer/Copy mode:
   // - SINGLE: source & destination belong to the same Seller Store.
@@ -109,7 +124,10 @@ export function ProductSyncView() {
     queryFn: () => api<{ items: ApiChannelAccount[] }>("/integrations/channel-accounts", { query: { store_id: "" } }),
   });
   const connectedAccounts = useMemo(
-    () => (accountsQuery.data?.items ?? []).filter((a) => a.connection_status === "CONNECTED"),
+    () =>
+      (accountsQuery.data?.items ?? []).filter(
+        (a) => a.connection_status === "CONNECTED" && (SHOW_LOOPA_SYNC || a.channel_code !== "LOOPA"),
+      ),
     [accountsQuery.data],
   );
   const dbStores = useMemo(
@@ -128,9 +146,12 @@ export function ProductSyncView() {
     const s = (srcChannel || "").toUpperCase();
     const d = (dstChannel || "").toUpperCase();
     if (s === "SHOPEE" && d === "SHOPEE") return "SHOPEE_TO_PROVIO_TO_SHOPEE";
-    if (s === "SHOPEE" && d === "LOOPA") return "SHOPEE_TO_PROVIO_TO_LOOPA";
-    if (s === "LOOPA" && d === "SHOPEE") return "LOOPA_TO_PROVIO_TO_SHOPEE";
-    if (s === "LOOPA" && d === "LOOPA") return "LOOPA_TO_PROVIO_TO_LOOPA";
+    if (s === "SHOPEE" && (d === "TIKTOK" || d === "TIKTOK_SHOP")) return "SHOPEE_TO_PROVIO_TO_TIKTOK";
+    if (s === "SHOPEE" && d === "SHOPIFY") return "SHOPEE_TO_PROVIO_TO_SHOPIFY";
+    if (s === "SHOPEE" && d === "TOKOPEDIA") return "SHOPEE_TO_PROVIO_TO_TOKOPEDIA";
+    if (SHOW_LOOPA_SYNC && s === "SHOPEE" && d === "LOOPA") return "SHOPEE_TO_PROVIO_TO_LOOPA";
+    if (SHOW_LOOPA_SYNC && s === "LOOPA" && d === "SHOPEE") return "LOOPA_TO_PROVIO_TO_SHOPEE";
+    if (SHOW_LOOPA_SYNC && s === "LOOPA" && d === "LOOPA") return "LOOPA_TO_PROVIO_TO_LOOPA";
     return null;
   }
 
@@ -145,7 +166,7 @@ export function ProductSyncView() {
       if (src !== storeId) setStoreIdState(src);
       const other = dbStores.find((st) => st.id !== src)?.id || src;
       setDestStoreId((prev) => prev || other);
-      if (routePattern !== "SHOPEE_TO_PROVIO_TO_SHOPEE" && routePattern !== "SHOPEE_TO_PROVIO_TO_LOOPA" && routePattern !== "LOOPA_TO_PROVIO_TO_SHOPEE" && routePattern !== "LOOPA_TO_PROVIO_TO_LOOPA") {
+      if (!routePattern.includes("_TO_PROVIO_TO_")) {
         setRoutePattern("SHOPEE_TO_PROVIO_TO_SHOPEE");
       }
     }
@@ -170,17 +191,29 @@ export function ProductSyncView() {
   }
 
   const selectedRouteMeta =
-    PRODUCT_SYNC_ROUTES.find((r) => r.value === routePattern) ?? PRODUCT_SYNC_ROUTES[0];
+    VISIBLE_SYNC_ROUTES.find((r) => r.value === routePattern) ?? VISIBLE_SYNC_ROUTES[0];
+
+  const matchesChannel = (accChannel: string, targetChannel: string) => {
+    const a = accChannel.toUpperCase();
+    const t = targetChannel.toUpperCase();
+    if (t === "TIKTOK" || t === "TIKTOK_SHOP") return a === "TIKTOK" || a === "TIKTOK_SHOP";
+    return a === t;
+  };
 
   // Accounts per channel (SINGLE mode scopes both sides to storeId; TRANSFER mode allows any store -> any destination store).
-  const transferableChannel = (ch: string) => ch === "SHOPEE" || ch === "LOOPA";
+  const transferableChannel = (ch: string) =>
+    ch === "SHOPEE" ||
+    ch === "TIKTOK" ||
+    ch === "TIKTOK_SHOP" ||
+    ch === "SHOPIFY" ||
+    ch === "TOKOPEDIA" ||
+    (SHOW_LOOPA_SYNC && ch === "LOOPA");
   const accountsFor = (channel: string, targetStoreId: string) =>
-    connectedAccounts.filter((a) => a.channel_code === channel && (!targetStoreId || a.seller_store_id === targetStoreId));
+    connectedAccounts.filter(
+      (a) => matchesChannel(a.channel_code, channel) && (!targetStoreId || a.seller_store_id === targetStoreId),
+    );
   const sourceChannel = selectedRouteMeta.source !== "PROVIO" ? selectedRouteMeta.source : "";
-  const destChannel =
-    selectedRouteMeta.destination === "SHOPEE" || selectedRouteMeta.destination === "LOOPA"
-      ? selectedRouteMeta.destination
-      : "";
+  const destChannel = selectedRouteMeta.destination !== "PROVIO" ? selectedRouteMeta.destination : "";
 
   const transferSourceOptions = useMemo(
     () => connectedAccounts.filter((a) => transferableChannel(a.channel_code) && (!storeId || a.seller_store_id === storeId)),
@@ -604,7 +637,7 @@ export function ProductSyncView() {
             </h2>
             <p className="text-[12px] text-[#64748B]">
               {syncMode === "TRANSFER"
-                ? "Salin produk dari satu toko ke toko berbeda (mis. Minio Shopee → Diamonic Mall Shopee atau ke Loopa). Produk yang belum ada di tujuan akan otomatis dibuat."
+                ? "Salin produk dari satu toko ke toko berbeda (mis. Minio Shopee → Diamonic Mall Shopee atau ke Shopify / TikTok Shop)."
                 : "Pilih Seller Store untuk sinkronisasi rutin di dalam satu toko, atau gunakan mode Transfer / Copy Antar Toko untuk menyalin katalog ke toko berbeda."}
             </p>
           </div>
@@ -820,43 +853,143 @@ export function ProductSyncView() {
         )}
       </div>
 
-      {/* A. Explicit Source & Destination Selection */}
+      {/* A. Simplified Source & Destination Selection */}
       <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-[14.5px] font-bold text-[#0F172A]">
-              1. Source & Destination Selection (Wajib via PROVIO Central Hub)
+              1. Source &amp; Destination Selection (Wajib via PROVIO Central Hub)
             </h2>
-            <p className="text-[12px] text-[#64748B]">{selectedRouteMeta.summary}</p>
+            <p className="mt-0.5 text-[12px] text-[#64748B]">
+              Pilih sumber dan tujuan sinkronisasi — seluruh data produk otomatis divalidasi melalui Master PROViO.
+            </p>
           </div>
-          <span className="rounded-lg bg-[#E6F2FF] px-3 py-1 font-mono text-[11.5px] font-bold text-[#007AFF]">
-            Source: {selectedRouteMeta.source} → Hub: PROVIO → Destination: {selectedRouteMeta.destination}
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-3 py-1 text-[11.5px] font-bold text-[#007AFF]">
+            {selectedRouteMeta.label}
           </span>
         </div>
 
-        <div className="mt-3.5 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-          {PRODUCT_SYNC_ROUTES.map((rt) => {
-            const active = routePattern === rt.value;
-            return (
-              <button
-                key={rt.value}
-                type="button"
-                onClick={() => setRoutePattern(rt.value)}
-                className={cn(
-                  "flex flex-col items-start rounded-xl border p-3.5 text-left transition",
-                  active
-                    ? "border-[#007AFF] bg-[#E6F2FF]/70 shadow-[0_0_0_1px_#007AFF]"
-                    : "border-[#E2E8F0] bg-white hover:border-[#94A3B8]",
-                )}
-              >
-                <div className="flex items-center gap-1.5 text-[13px] font-extrabold text-[#0F172A]">
-                  <span>{rt.label}</span>
-                </div>
-                <p className="mt-1 text-[11.5px] text-[#64748B]">{rt.summary}</p>
-              </button>
+        {(() => {
+          const validSources = SYNC_ENDPOINTS.filter((ep) =>
+            VISIBLE_SYNC_ROUTES.some((r) => r.source === ep.code),
+          );
+          const routesFromSource = VISIBLE_SYNC_ROUTES.filter(
+            (r) => r.source === selectedRouteMeta.source,
+          );
+          const validDestinations = SYNC_ENDPOINTS.filter((ep) =>
+            routesFromSource.some((r) => r.destination === ep.code),
+          );
+
+          function handleSelectSource(srcCode: string) {
+            const keepDest = VISIBLE_SYNC_ROUTES.find(
+              (r) => r.source === srcCode && r.destination === selectedRouteMeta.destination,
             );
-          })}
-        </div>
+            if (keepDest) {
+              setRoutePattern(keepDest.value);
+              return;
+            }
+            const firstForSource = VISIBLE_SYNC_ROUTES.find((r) => r.source === srcCode);
+            if (firstForSource) {
+              setRoutePattern(firstForSource.value);
+            }
+          }
+
+          function handleSelectDestination(dstCode: string) {
+            const matched = VISIBLE_SYNC_ROUTES.find(
+              (r) => r.source === selectedRouteMeta.source && r.destination === dstCode,
+            );
+            if (matched) {
+              setRoutePattern(matched.value);
+            }
+          }
+
+          return (
+            <div className="mt-4 space-y-3">
+              <div className="grid gap-3 lg:grid-cols-[1fr_auto_1fr] lg:items-stretch">
+                {/* Step 1A: Source Picker */}
+                <div className="rounded-xl border border-[#E6ECF5] bg-[#F8FAFC] p-3.5">
+                  <p className="text-[11px] font-bold tracking-wider text-[#64748B] uppercase">
+                    Dari (Sumber Data)
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {validSources.map((ep) => {
+                      const active = selectedRouteMeta.source === ep.code;
+                      return (
+                        <button
+                          key={ep.code}
+                          type="button"
+                          onClick={() => handleSelectSource(ep.code)}
+                          className={cn(
+                            "inline-flex h-9 cursor-pointer items-center gap-2 rounded-xl border px-3 text-[12.5px] font-semibold transition",
+                            active
+                              ? "border-[#007AFF] bg-[#007AFF] text-white shadow-xs"
+                              : "border-[#DCE3EE] bg-white text-[#1E293B] hover:border-[#94A3B8] hover:bg-white",
+                          )}
+                        >
+                          {ep.channelBadge ? (
+                            <ChannelBadge channel={ep.channelBadge} className="h-4.5 w-4.5 rounded-md" />
+                          ) : (
+                            <ProvioAppIcon className="h-4.5 w-4.5 drop-shadow-none" />
+                          )}
+                          <span>{ep.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Center Hub Indicator */}
+                <div className="flex items-center justify-center">
+                  <div className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE3EE] bg-[#F8FAFC] px-3 py-1.5 text-[11px] font-bold text-[#334155]">
+                    <ArrowRight className="h-3.5 w-3.5 text-[#007AFF]" />
+                    <ProvioAppIcon className="h-4 w-4 drop-shadow-none" />
+                    <span>PROViO Hub</span>
+                    <ArrowRight className="h-3.5 w-3.5 text-[#007AFF]" />
+                  </div>
+                </div>
+
+                {/* Step 1B: Destination Picker */}
+                <div className="rounded-xl border border-[#E6ECF5] bg-[#F8FAFC] p-3.5">
+                  <p className="text-[11px] font-bold tracking-wider text-[#64748B] uppercase">
+                    Ke (Tujuan Sinkronisasi)
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {validDestinations.map((ep) => {
+                      const active = selectedRouteMeta.destination === ep.code;
+                      return (
+                        <button
+                          key={ep.code}
+                          type="button"
+                          onClick={() => handleSelectDestination(ep.code)}
+                          className={cn(
+                            "inline-flex h-9 cursor-pointer items-center gap-2 rounded-xl border px-3 text-[12.5px] font-semibold transition",
+                            active
+                              ? "border-[#007AFF] bg-[#007AFF] text-white shadow-xs"
+                              : "border-[#DCE3EE] bg-white text-[#1E293B] hover:border-[#94A3B8] hover:bg-white",
+                          )}
+                        >
+                          {ep.channelBadge ? (
+                            <ChannelBadge channel={ep.channelBadge} className="h-4.5 w-4.5 rounded-md" />
+                          ) : (
+                            <ProvioAppIcon className="h-4.5 w-4.5 drop-shadow-none" />
+                          )}
+                          <span>{ep.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EEF2F7] bg-[#FAFBFD] px-3.5 py-2 text-[12px] text-[#475569]">
+                <span>{selectedRouteMeta.summary}</span>
+                <span className="font-mono text-[11px] font-semibold text-[#007AFF]">
+                  {selectedRouteMeta.source} → PROVIO → {selectedRouteMeta.destination}
+                </span>
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
       {/* B. Synchronization Scope & Field Checkboxes */}
@@ -974,7 +1107,10 @@ export function ProductSyncView() {
             >
               <option value="">Semua Channel</option>
               <option value="SHOPEE">Shopee</option>
-              <option value="LOOPA">Loopa</option>
+              <option value="TIKTOK">TikTok Shop</option>
+              <option value="SHOPIFY">Shopify</option>
+              <option value="TOKOPEDIA">Tokopedia</option>
+              {SHOW_LOOPA_SYNC && <option value="LOOPA">Loopa</option>}
               <option value="UNSYNCED">Belum Tersinkronisasi</option>
             </select>
           </div>
@@ -1005,7 +1141,7 @@ export function ProductSyncView() {
             <thead>
               <tr className="border-b border-[#E6ECF5] bg-[#F8FAFC] text-[11px] font-bold tracking-wider text-[#64748B] uppercase">
                 {scope === "SELECTIVE" && <th className="w-10 px-3 py-2.5 text-center">Pilih</th>}
-                <th className="px-3.5 py-2.5">Master Product & SKU Induk (Loopa Format)</th>
+                <th className="px-3.5 py-2.5">Master Product &amp; SKU Induk</th>
                 <th className="px-3.5 py-2.5">Kategori</th>
                 <th className="px-3.5 py-2.5 text-right">Varian</th>
                 <th className="px-3.5 py-2.5 text-right">Selling Price</th>

@@ -1154,6 +1154,29 @@ func (m *Module) ListPayouts(ctx context.Context, partnerID string, limit int) (
 	return items, err
 }
 
+func (m *Module) RevealPayoutBank(ctx context.Context, partnerID, payoutID string) (AdminRevealedBank, error) {
+	var bankName, bankNoStored, bankHolderStored string
+	err := m.pool.QueryRow(ctx, `
+		SELECT bank_name, bank_account_no, bank_account_holder
+		FROM affiliate.payouts
+		WHERE id = $1 AND partner_id = $2`, payoutID, partnerID).
+		Scan(&bankName, &bankNoStored, &bankHolderStored)
+	if err != nil {
+		if err == pgx.ErrNoRows {
+			return AdminRevealedBank{}, invalid("Data penarikan tidak ditemukan.")
+		}
+		return AdminRevealedBank{}, err
+	}
+	m.logAudit(ctx, partnerID, "REVEAL_PAYOUT_BANK", map[string]any{
+		"payout_id": payoutID,
+	})
+	return AdminRevealedBank{
+		BankName:          bankName,
+		BankAccountNo:     m.openBankField(partnerID, bankNoStored),
+		BankAccountHolder: m.openBankField(partnerID, bankHolderStored),
+	}, nil
+}
+
 func (m *Module) RequestPayout(ctx context.Context, partnerID string, amount int64, currentPassword string) (Payout, error) {
 	if amount < MinPayoutAmount {
 		return Payout{}, invalid(fmt.Sprintf("Minimal penarikan dana Rp %d.", MinPayoutAmount))

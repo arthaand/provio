@@ -101,6 +101,15 @@ export function TikTokBadge({ className }: { className?: string }) {
   );
 }
 
+export function TikTokTokopediaBadge({ className }: { className?: string }) {
+  return (
+    <span className="inline-flex shrink-0 items-center -space-x-1.5" aria-label="TikTok Shop & Tokopedia">
+      <TikTokBadge className={cn("relative z-10 ring-2 ring-white", className)} />
+      <TokopediaBadge className={cn("ring-2 ring-white", className)} />
+    </span>
+  );
+}
+
 export function LazadaBadge({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 32 32" fill="none" className={cn("h-6 w-6 shrink-0", className)} aria-hidden="true">
@@ -150,6 +159,7 @@ export function OfflinePosBadge({ className }: { className?: string }) {
 export function ChannelBadge({ channel, className }: { channel: string; className?: string }) {
   const norm = channel.toUpperCase();
   if (norm.includes("SHOPEE")) return <ShopeeBadge className={className} />;
+  if (norm.includes("TIKTOK") && norm.includes("TOKOPEDIA")) return <TikTokTokopediaBadge className={className} />;
   if (norm.includes("TOKOPEDIA")) return <TokopediaBadge className={className} />;
   if (norm.includes("TIKTOK")) return <TikTokBadge className={className} />;
   if (norm.includes("LAZADA")) return <LazadaBadge className={className} />;

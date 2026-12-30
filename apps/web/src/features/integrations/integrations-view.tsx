@@ -4,12 +4,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CheckCircle2,
   Database,
+  Eye,
+  EyeOff,
   ExternalLink,
   KeyRound,
   Lock,
   Pencil,
   Plug,
-  Plus,
   RefreshCw,
   Settings2,
   ShieldCheck,
@@ -134,8 +135,22 @@ type TikTokConfigStatus = {
   updated_at?: string;
 };
 
+type ShopifyConfigStatus = {
+  configured: boolean;
+  config_source: string;
+  client_id: string;
+  client_secret_configured: boolean;
+  secret_version: number;
+  scopes: string;
+  api_version: string;
+  oauth_callback_url: string;
+  webhook_url: string;
+  updated_at?: string;
+};
+
 /** Store picker value that creates a new Seller Store before Shopee OAuth. */
 const NEW_STORE = "__new__";
+const SHOW_LOOPA_INTEGRATION = false;
 
 const OAUTH_ERROR_LABELS: Record<string, string> = {
   access_denied: "Otorisasi dibatalkan pada halaman Shopee Open Platform.",
@@ -236,6 +251,53 @@ function TikTokCallbackBanner() {
   );
 }
 
+const SHOPIFY_ERROR_LABELS: Record<string, string> = {
+  access_denied: "Otorisasi dibatalkan pada halaman admin Shopify.",
+  missing_code: "Response otorisasi Shopify tidak menyertakan authorization code.",
+  invalid_state: "Parameter state atau HMAC OAuth Shopify tidak valid atau kedaluwarsa. Silakan ulangi.",
+  shop_already_connected: "Toko Shopify ini sudah terhubung ke Store atau Seller lain.",
+  store_limit_reached: "Kuota koneksi marketplace pada Store ini telah penuh.",
+  store_unavailable: "Store tujuan tidak ditemukan atau sedang nonaktif.",
+  not_configured: "Client ID dan Client Secret Shopify Partner App belum dikonfigurasi.",
+  token_exchange_failed: "Gagal menukarkan authorization code ke Shopify Admin API.",
+};
+
+function ShopifyCallbackBanner() {
+  const searchParams = useSearchParams();
+  const [dismissed, setDismissed] = useState(false);
+
+  if (dismissed) return null;
+
+  const connectedShop = searchParams.get("shopify_connected");
+  const errCode = searchParams.get("shopify_error");
+  if (!connectedShop && !errCode) return null;
+
+  return (
+    <div
+      className={cn(
+        "flex items-center justify-between rounded-xl border px-4 py-3 text-[13px] font-medium",
+        connectedShop
+          ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#166534]"
+          : "border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]",
+      )}
+    >
+      <div className="flex items-center gap-2">
+        <CheckCircle2 className="h-4 w-4 shrink-0" />
+        {connectedShop ? (
+          <span>
+            Toko Shopify <strong>{connectedShop}</strong> berhasil dihubungkan dan Admin API token disimpan terenkripsi AES-256-GCM!
+          </span>
+        ) : (
+          <span>{SHOPIFY_ERROR_LABELS[errCode ?? ""] ?? `Otorisasi Shopify gagal (${errCode}).`}</span>
+        )}
+      </div>
+      <button type="button" onClick={() => setDismissed(true)} className="ml-3 text-xs underline">
+        Tutup
+      </button>
+    </div>
+  );
+}
+
 export function IntegrationsView() {
   const { tr } = useLocale();
   const me = useSession();
@@ -308,7 +370,30 @@ export function IntegrationsView() {
   const [tiktokManualCode, setTiktokManualCode] = useState("");
   const [startingTiktokOAuth, setStartingTiktokOAuth] = useState(false);
   const [exchangingTiktok, setExchangingTiktok] = useState(false);
-  const [activeIntegrationTab, setActiveIntegrationTab] = useState<"SHOPEE" | "LOOPA" | "TIKTOK">("SHOPEE");
+
+  // Shopify Admin API (Custom App Token + Partner App OAuth 2.0) states
+  const [shopifyConfigDrawerOpen, setShopifyConfigDrawerOpen] = useState(false);
+  const [shopifyConnectOpen, setShopifyConnectOpen] = useState(false);
+  const [shopifyConnectMode, setShopifyConnectMode] = useState<"CUSTOM_APP" | "OAUTH">("CUSTOM_APP");
+  const [shopifyConnectStoreId, setShopifyConnectStoreId] = useState("");
+  const [shopifyShopDomain, setShopifyShopDomain] = useState("");
+  const [shopifyAccessToken, setShopifyAccessToken] = useState("");
+  const [showShopifyToken, setShowShopifyToken] = useState(false);
+  const [shopifyClientIdInput, setShopifyClientIdInput] = useState("");
+  const [shopifyClientSecretInput, setShopifyClientSecretInput] = useState("");
+  const [shopifyScopesInput, setShopifyScopesInput] = useState(
+    "read_products,write_products,read_inventory,write_inventory,read_orders,read_locations",
+  );
+  const [shopifyApiVersionInput, setShopifyApiVersionInput] = useState("2024-10");
+  const [shopifyCallbackUrlInput, setShopifyCallbackUrlInput] = useState("");
+  const [shopifyRedirectUrl, setShopifyRedirectUrl] = useState("");
+  const [shopifyManualCode, setShopifyManualCode] = useState("");
+  const [savingShopifyCfg, setSavingShopifyCfg] = useState(false);
+  const [connectingShopify, setConnectingShopify] = useState(false);
+  const [startingShopifyOAuth, setStartingShopifyOAuth] = useState(false);
+  const [exchangingShopify, setExchangingShopify] = useState(false);
+
+  const [activeIntegrationTab, setActiveIntegrationTab] = useState<"SHOPEE" | "LOOPA" | "TIKTOK" | "SHOPIFY">("SHOPEE");
   const [accountViewMode, setAccountViewMode] = useState<"GROUPED" | "TABLE">("GROUPED");
   const [accountSearch, setAccountSearch] = useState("");
 
@@ -323,12 +408,18 @@ export function IntegrationsView() {
   const loopaConfigQuery = useQuery({
     queryKey: ["loopa-config"],
     queryFn: () => api<LoopaConfigStatus>("/integrations/loopa/config"),
-    enabled: canRead,
+    enabled: SHOW_LOOPA_INTEGRATION && canRead,
   });
 
   const tiktokConfigQuery = useQuery({
     queryKey: ["tiktok-config"],
     queryFn: () => api<TikTokConfigStatus>("/integrations/tiktok/config"),
+    enabled: canRead,
+  });
+
+  const shopifyConfigQuery = useQuery({
+    queryKey: ["shopify-config"],
+    queryFn: () => api<ShopifyConfigStatus>("/integrations/shopify/config"),
     enabled: canRead,
   });
 
@@ -338,7 +429,11 @@ export function IntegrationsView() {
       api<{ items: LoopaStoreChoice[] }>("/integrations/loopa/stores", {
         query: { owner_email: me.email || "" },
       }),
-    enabled: canRead && loopaConnectOpen && Boolean(loopaConfigQuery.data?.configured),
+    enabled:
+      SHOW_LOOPA_INTEGRATION &&
+      canRead &&
+      loopaConnectOpen &&
+      Boolean(loopaConfigQuery.data?.configured),
   });
 
   const accountsQuery = useQuery({
@@ -350,7 +445,13 @@ export function IntegrationsView() {
     enabled: canRead,
   });
 
-  const accounts = useMemo(() => accountsQuery.data?.items ?? [], [accountsQuery.data]);
+  const accounts = useMemo(
+    () =>
+      (accountsQuery.data?.items ?? []).filter(
+        (a) => SHOW_LOOPA_INTEGRATION || a.channel_code !== "LOOPA",
+      ),
+    [accountsQuery.data],
+  );
   const shopeeConfig = shopeeConfigQuery.data;
   const loopaConfig = loopaConfigQuery.data;
   const loopaStores = useMemo(() => loopaStoresQuery.data?.items ?? [], [loopaStoresQuery.data]);
@@ -511,9 +612,11 @@ export function IntegrationsView() {
       const endpoint =
         acc.channel_code === "LOOPA"
           ? `/integrations/loopa/accounts/${encodeURIComponent(acc.id)}/sync`
-          : isTikTok
-            ? `/integrations/tiktok/accounts/${encodeURIComponent(acc.id)}/sync`
-            : `/integrations/shopee/accounts/${encodeURIComponent(acc.id)}/sync`;
+          : acc.channel_code === "SHOPIFY"
+            ? `/integrations/shopify/accounts/${encodeURIComponent(acc.id)}/sync`
+            : isTikTok
+              ? `/integrations/tiktok/accounts/${encodeURIComponent(acc.id)}/sync`
+              : `/integrations/shopee/accounts/${encodeURIComponent(acc.id)}/sync`;
       const res = await api<{
         shop_name: string;
         products_synced: number;
@@ -730,6 +833,17 @@ export function IntegrationsView() {
       setTiktokConnectOpen(true);
       return;
     }
+    if (ch === "SHOPIFY") {
+      setShopifyConnectStoreId(acc.seller_store_id || activeStore?.id || visibleStores[0]?.id || NEW_STORE);
+      const dom = acc.account_identifier.replace(/^shopify:/, "") || acc.external_shop_id || "";
+      setShopifyShopDomain(dom);
+      setShopifyAccessToken("");
+      setShopifyRedirectUrl(
+        shopifyConfigQuery.data?.oauth_callback_url || `${window.location.origin}/api/v1/integrations/shopify/callback`,
+      );
+      setShopifyConnectOpen(true);
+      return;
+    }
     setSelectedChannel("SHOPEE");
     setSelectedStoreId(acc.seller_store_id || "");
     setConnectRedirectUrl(
@@ -917,7 +1031,9 @@ export function IntegrationsView() {
           <p className="text-[11px] text-[#64748B]">
             {r.access_expires_at
               ? `Access exp: ${new Date(r.access_expires_at).toLocaleString("id-ID")}`
-              : "Menunggu otorisasi"}
+              : r.channel_code === "SHOPIFY" && r.has_encrypted_token
+                ? "Admin API Token (Non-Expiring)"
+                : "Menunggu otorisasi"}
           </p>
         </div>
       ),
@@ -930,6 +1046,7 @@ export function IntegrationsView() {
         <div className="inline-flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
           {(r.channel_code === "SHOPEE" ||
             r.channel_code === "LOOPA" ||
+            r.channel_code === "SHOPIFY" ||
             r.channel_code === "TIKTOK_SHOP" ||
             r.channel_code === "TIKTOK") &&
             r.connection_status === "CONNECTED" &&
@@ -1001,33 +1118,15 @@ export function IntegrationsView() {
         title={tr("omnichannel.intTitle")}
         description={tr("omnichannel.intDesc")}
         actions={
-          canWrite ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setLoopaConnectOpen(true)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#7C3AED] px-4 text-[12.5px] font-semibold text-white hover:bg-[#6D28D9]"
-              >
-                <Plug className="h-4 w-4" />
-                <span>{tr("omnichannel.connectLoopa")}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedChannel("SHOPEE");
-                  setConnectRedirectUrl(
-                    shopeeConfig?.oauth_callback_url ??
-                    "http://localhost:5000/api/v1/integrations/shopee/callback",
-                  );
-                  setSelectedStoreId("");
-                  setConnectOpen(true);
-                }}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#EE4D2D] px-4 text-[12.5px] font-semibold text-white hover:bg-[#D73211]"
-              >
-                <Plus className="h-4 w-4" />
-                <span>{tr("omnichannel.connectShopee")}</span>
-              </button>
-            </div>
+          canWrite && SHOW_LOOPA_INTEGRATION ? (
+            <button
+              type="button"
+              onClick={() => setLoopaConnectOpen(true)}
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#7C3AED] px-4 text-[12.5px] font-semibold text-white hover:bg-[#6D28D9]"
+            >
+              <Plug className="h-4 w-4" />
+              <span>{tr("omnichannel.connectLoopa")}</span>
+            </button>
           ) : undefined
         }
       />
@@ -1035,6 +1134,7 @@ export function IntegrationsView() {
       <Suspense fallback={null}>
         <ShopeeCallbackBanner />
         <TikTokCallbackBanner />
+        <ShopifyCallbackBanner />
       </Suspense>
 
       {toast && (
@@ -1095,23 +1195,36 @@ export function IntegrationsView() {
             configured: Boolean(shopeeConfig?.configured),
             count: accounts.filter((a) => a.channel_code === "SHOPEE" && a.connection_status === "CONNECTED").length,
           },
-          {
-            id: "LOOPA" as const,
-            label: "Loopa Marketplace",
-            channel: "Loopa",
-            configured: Boolean(loopaConfig?.configured),
-            count: accounts.filter((a) => a.channel_code === "LOOPA" && a.connection_status === "CONNECTED").length,
-          },
+          ...(SHOW_LOOPA_INTEGRATION
+            ? [
+                {
+                  id: "LOOPA" as const,
+                  label: "Loopa Marketplace",
+                  channel: "Loopa",
+                  configured: Boolean(loopaConfig?.configured),
+                  count: accounts.filter(
+                    (a) => a.channel_code === "LOOPA" && a.connection_status === "CONNECTED",
+                  ).length,
+                },
+              ]
+            : []),
           {
             id: "TIKTOK" as const,
-            label: "TikTok Shop",
-            channel: "TikTok Shop",
+            label: "TikTok Shop & Tokopedia",
+            channel: "TikTok Shop Tokopedia",
             configured: Boolean(tiktokConfigQuery.data?.configured),
             count: accounts.filter(
               (a) =>
                 (a.channel_code === "TIKTOK_SHOP" || a.channel_code === "TIKTOK") &&
                 a.connection_status === "CONNECTED",
             ).length,
+          },
+          {
+            id: "SHOPIFY" as const,
+            label: "Shopify",
+            channel: "Shopify",
+            configured: Boolean(shopifyConfigQuery.data?.configured ?? true),
+            count: accounts.filter((a) => a.channel_code === "SHOPIFY" && a.connection_status === "CONNECTED").length,
           },
         ].map((tab) => {
           const active = activeIntegrationTab === tab.id;
@@ -1348,7 +1461,7 @@ export function IntegrationsView() {
       )}
 
       {/* Loopa Omnichannel Integration Card (integrations/PROVIO-providers -> catalog-service) */}
-      {activeIntegrationTab === "LOOPA" && (
+      {SHOW_LOOPA_INTEGRATION && activeIntegrationTab === "LOOPA" && (
         <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5 shadow-xs">
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#EEF2F7] pb-4">
             <div className="flex items-center gap-3">
@@ -1482,11 +1595,11 @@ export function IntegrationsView() {
         <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5 shadow-xs">
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#EEF2F7] pb-4">
             <div className="flex items-center gap-3">
-              <ChannelBadge channel="TikTok Shop" className="h-10 w-10 rounded-xl" />
+              <ChannelBadge channel="TikTok Shop Tokopedia" className="h-10 w-10 rounded-xl" />
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="text-[15px] font-bold text-[#0F172A]">
-                    TikTok Shop Partner Center — Open API v202309
+                    TikTok Shop & Tokopedia Partner Center — Open API v202309
                   </h2>
                   <EnterpriseStatusBadge
                     status={tiktokConfigQuery.data?.configured ? "CONNECTED" : "PENDING"}
@@ -1573,6 +1686,110 @@ export function IntegrationsView() {
               </p>
               <p className="mt-0.5 truncate font-mono text-[11px] text-[#64748B]">
                 {tiktokConfigQuery.data?.oauth_callback_url || "/api/v1/integrations/tiktok/callback"}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Shopify Admin API (Custom App & OAuth 2.0) Card */}
+      {activeIntegrationTab === "SHOPIFY" && (
+        <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5 shadow-xs">
+          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#EEF2F7] pb-4">
+            <div className="flex items-center gap-3">
+              <ChannelBadge channel="Shopify" className="h-10 w-10 rounded-xl" />
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-[15px] font-bold text-[#0F172A]">
+                    Shopify Admin API — Custom App &amp; OAuth 2.0 ({shopifyConfigQuery.data?.api_version || "2024-10"})
+                  </h2>
+                  <EnterpriseStatusBadge
+                    status="CONNECTED"
+                    label={
+                      shopifyConfigQuery.data?.config_source === "DATABASE"
+                        ? "Partner OAuth + Custom App Ready (AES-256-GCM)"
+                        : shopifyConfigQuery.data?.config_source === "ENVIRONMENT"
+                          ? "Env OAuth + Custom App Ready"
+                          : "Custom App Ready (shpat_)"
+                    }
+                  />
+                </div>
+                <p className="mt-0.5 text-[12.5px] text-[#64748B]">
+                  Hubungkan toko <code>*.myshopify.com</code> secara instan menggunakan <strong>Admin API Access Token</strong>{" "}
+                  (<code>shpat_...</code>) atau otorisasi <strong>OAuth 2.0</strong> untuk sinkronisasi produk, SKU, stok lokasi gudang, dan pesanan.
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {canWrite && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const sc = shopifyConfigQuery.data;
+                    setShopifyClientIdInput(sc?.client_id ?? "");
+                    setShopifyClientSecretInput("");
+                    setShopifyScopesInput(
+                      sc?.scopes ||
+                        "read_products,write_products,read_inventory,write_inventory,read_orders,read_locations",
+                    );
+                    setShopifyApiVersionInput(sc?.api_version || "2024-10");
+                    setShopifyCallbackUrlInput(
+                      sc?.oauth_callback_url || `${window.location.origin}/api/v1/integrations/shopify/callback`,
+                    );
+                    setShopifyConfigDrawerOpen(true);
+                  }}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white px-3.5 text-[12.5px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+                >
+                  <Settings2 className="h-3.5 w-3.5 text-[#5E8E3E]" />
+                  <span>{tr("omnichannel.configureShopify")}</span>
+                </button>
+              )}
+              {canWrite && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShopifyConnectStoreId(activeStore?.id || visibleStores[0]?.id || NEW_STORE);
+                    setShopifyRedirectUrl(
+                      shopifyConfigQuery.data?.oauth_callback_url ||
+                        `${window.location.origin}/api/v1/integrations/shopify/callback`,
+                    );
+                    setShopifyConnectOpen(true);
+                  }}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#5E8E3E] px-3.5 text-[12.5px] font-semibold text-white hover:bg-[#4E7A32]"
+                >
+                  <Plug className="h-3.5 w-3.5" />
+                  <span>Connect Shopify Store</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            <div className="rounded-xl border border-[#EEF2F7] bg-[#FAFBFD] p-3">
+              <p className="text-[11px] font-semibold text-[#64748B] uppercase">Metode Koneksi</p>
+              <p className="mt-1 text-[12.5px] font-bold text-[#0F172A]">
+                Custom App Token &amp; OAuth 2.0
+              </p>
+              <p className="mt-0.5 font-mono text-[11px] text-[#64748B]">
+                Client ID: {shopifyConfigQuery.data?.client_id || "Opsional (Custom App siap)"}
+              </p>
+            </div>
+            <div className="rounded-xl border border-[#EEF2F7] bg-[#FAFBFD] p-3">
+              <p className="text-[11px] font-semibold text-[#64748B] uppercase">Keamanan Token &amp; Secret</p>
+              <p className="mt-1 font-mono text-[12.5px] font-bold text-[#059669]">
+                {shopifyConfigQuery.data?.client_secret_configured
+                  ? `AES-256-GCM Active (v${shopifyConfigQuery.data.secret_version || 1})`
+                  : "AES-256-GCM Vault Ready"}
+              </p>
+              <p className="mt-0.5 text-[11px] text-[#64748B]">Validasi domain *.myshopify.com &amp; HMAC-SHA256</p>
+            </div>
+            <div className="rounded-xl border border-[#EEF2F7] bg-[#FAFBFD] p-3">
+              <p className="text-[11px] font-semibold text-[#64748B] uppercase">Webhook &amp; OAuth Callback</p>
+              <p className="mt-1 truncate font-mono text-[11.5px] font-semibold text-[#0F172A]">
+                {shopifyConfigQuery.data?.webhook_url || "/api/v1/webhooks/shopify"}
+              </p>
+              <p className="mt-0.5 truncate font-mono text-[11px] text-[#64748B]">
+                {shopifyConfigQuery.data?.oauth_callback_url || "/api/v1/integrations/shopify/callback"}
               </p>
             </div>
           </div>
@@ -1685,7 +1902,10 @@ export function IntegrationsView() {
                       {grp.items.map((r) => {
                         const isTikTok = r.channel_code === "TIKTOK_SHOP" || r.channel_code === "TIKTOK";
                         const canSync =
-                          (r.channel_code === "SHOPEE" || r.channel_code === "LOOPA" || isTikTok) &&
+                          (r.channel_code === "SHOPEE" ||
+                            r.channel_code === "LOOPA" ||
+                            r.channel_code === "SHOPIFY" ||
+                            isTikTok) &&
                           r.connection_status === "CONNECTED" &&
                           canWrite;
                         return (
@@ -1728,7 +1948,9 @@ export function IntegrationsView() {
                               <p className="text-[#64748B]">
                                 {r.access_expires_at
                                   ? `Exp: ${new Date(r.access_expires_at).toLocaleString("id-ID")}`
-                                  : "Menunggu otorisasi"}
+                                  : r.channel_code === "SHOPIFY" && r.has_encrypted_token
+                                    ? "Token Aktif (Non-Expiring)"
+                                    : "Menunggu otorisasi"}
                               </p>
                             </div>
 
@@ -1798,7 +2020,7 @@ export function IntegrationsView() {
             data={accounts}
             columns={columns}
             getRowId={(r) => r.id}
-            searchPlaceholder="Cari nama toko Shopee / Loopa / TikTok Shop, shop_id / store_id, atau kode Store..."
+            searchPlaceholder="Cari nama toko Shopee / TikTok Shop / Shopify, shop_id, atau kode Store..."
             searchMatcher={(r, q) =>
               r.shop_name.toLowerCase().includes(q) ||
               r.account_identifier.toLowerCase().includes(q) ||
@@ -2122,7 +2344,7 @@ export function IntegrationsView() {
 
       {/* Loopa Partner Configuration Drawer */}
       <DetailDrawer
-        open={loopaConfigDrawerOpen}
+        open={SHOW_LOOPA_INTEGRATION && loopaConfigDrawerOpen}
         onClose={() => setLoopaConfigDrawerOpen(false)}
         title="Konfigurasi Partner Loopa (PROVIO-providers)"
         subtitle="Disimpan ke tabel loopa_partner_configs di PostgreSQL dengan enkripsi AEAD AES-256-GCM"
@@ -2188,7 +2410,7 @@ export function IntegrationsView() {
 
       {/* Connect Loopa Store Drawer */}
       <DetailDrawer
-        open={loopaConnectOpen}
+        open={SHOW_LOOPA_INTEGRATION && loopaConnectOpen}
         onClose={() => setLoopaConnectOpen(false)}
         title="Connect Loopa Store (PROVIO-providers)"
         subtitle="Pilih Seller Store PROVIO dan pilih toko Loopa aktif yang terdeteksi dari seller-service & catalog-service"
@@ -2542,7 +2764,7 @@ export function IntegrationsView() {
                 className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-[13px] focus:border-[#007AFF] focus:outline-none"
               />
               <p className="mt-1 text-[11.5px] text-[#64748B]">
-                Nama ini tampil di PROVIO (Orders, Insight, SKU Mapping). Nama toko di Shopee/Loopa tidak ikut
+                Nama ini tampil di PROVIO (Orders, Insight, SKU Mapping). Nama toko di marketplace tidak ikut
                 berubah, dan nama ini tetap dipakai walaupun akun di-connect ulang.
               </p>
             </div>
@@ -2582,7 +2804,7 @@ export function IntegrationsView() {
                 </p>
               ) : (
                 <p className="mt-1 text-[11.5px] text-[#64748B]">
-                  Kelompokkan akun Shopee & Loopa dari brand yang sama dalam satu Store agar order dan laporannya
+                  Kelompokkan akun Shopee, TikTok Shop &amp; Shopify dari brand yang sama dalam satu Store agar order dan laporannya
                   menyatu.
                 </p>
               )}
@@ -2831,6 +3053,420 @@ export function IntegrationsView() {
               </button>
             </div>
           </div>
+        </div>
+      </DetailDrawer>
+
+      {/* Shopify Partner App (OAuth 2.0 & Webhook) Config Drawer */}
+      <DetailDrawer
+        open={shopifyConfigDrawerOpen}
+        onClose={() => setShopifyConfigDrawerOpen(false)}
+        title="Konfigurasi Shopify Partner App (OAuth 2.0 & Webhook)"
+        subtitle="Opsional jika menggunakan Custom App Token (shpat_...). Client Secret disimpan terenkripsi AES-256-GCM."
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setSavingShopifyCfg(true);
+            try {
+              await api<ShopifyConfigStatus>("/integrations/shopify/config", {
+                method: "PUT",
+                body: {
+                  client_id: shopifyClientIdInput.trim(),
+                  client_secret: shopifyClientSecretInput.trim(),
+                  scopes: shopifyScopesInput.trim(),
+                  api_version: shopifyApiVersionInput.trim() || "2024-10",
+                  oauth_callback_url: shopifyCallbackUrlInput.trim(),
+                },
+              });
+              await queryClient.invalidateQueries({ queryKey: ["shopify-config"] });
+              setShopifyClientSecretInput("");
+              setShopifyConfigDrawerOpen(false);
+              setToast({ tone: "ok", msg: "Konfigurasi aplikasi Shopify berhasil dienkripsi dan disimpan." });
+            } catch (err) {
+              setToast({ tone: "err", msg: errorMessage(err) });
+            } finally {
+              setSavingShopifyCfg(false);
+            }
+          }}
+          className="space-y-4"
+        >
+          <div>
+            <label className="mb-1 block text-[12px] font-semibold">Client ID (API Key) *</label>
+            <input
+              required
+              value={shopifyClientIdInput}
+              onChange={(e) => setShopifyClientIdInput(e.target.value)}
+              placeholder="Contoh: a1b2c3d4e5f67890abcdef1234567890"
+              className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 font-mono text-[13px]"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-[12px] font-semibold">
+              Client Secret {shopifyConfigQuery.data?.client_secret_configured ? "(kosongkan untuk pertahankan yang ada)" : "*"}
+            </label>
+            <input
+              type="password"
+              required={!shopifyConfigQuery.data?.client_secret_configured}
+              value={shopifyClientSecretInput}
+              onChange={(e) => setShopifyClientSecretInput(e.target.value)}
+              placeholder="shpss_..."
+              className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 font-mono text-[13px]"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-[12px] font-semibold">Admin API Scopes</label>
+            <input
+              value={shopifyScopesInput}
+              onChange={(e) => setShopifyScopesInput(e.target.value)}
+              placeholder="read_products,write_products,read_inventory,write_inventory,read_orders,read_locations"
+              className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 font-mono text-[12px]"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
+            <div>
+              <label className="mb-1 block text-[12px] font-semibold">API Version</label>
+              <input
+                value={shopifyApiVersionInput}
+                onChange={(e) => setShopifyApiVersionInput(e.target.value)}
+                placeholder="2024-10"
+                className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 font-mono text-[12.5px]"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[12px] font-semibold">Webhook Path</label>
+              <input
+                readOnly
+                value="/api/v1/webhooks/shopify"
+                className="h-10 w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 font-mono text-[12px] text-[#64748B]"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="mb-1 block text-[12px] font-semibold">OAuth Callback URL</label>
+            <input
+              type="url"
+              value={shopifyCallbackUrlInput}
+              onChange={(e) => setShopifyCallbackUrlInput(e.target.value)}
+              placeholder="https://provio.co.id/api/v1/integrations/shopify/callback"
+              className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 font-mono text-[12px]"
+            />
+          </div>
+          <div className="flex gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setShopifyConfigDrawerOpen(false)}
+              className="h-10 flex-1 rounded-xl border border-[#DCE3EE] bg-white text-[12.5px] font-semibold text-[#334155]"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={savingShopifyCfg}
+              className="h-10 flex-1 rounded-xl bg-[#5E8E3E] text-[12.5px] font-semibold text-white hover:bg-[#4E7A32] disabled:opacity-60"
+            >
+              {savingShopifyCfg ? "Menyimpan..." : "Simpan Konfigurasi"}
+            </button>
+          </div>
+        </form>
+      </DetailDrawer>
+
+      {/* Connect Shopify Store Drawer */}
+      <DetailDrawer
+        open={shopifyConnectOpen}
+        onClose={() => setShopifyConnectOpen(false)}
+        title="Connect Shopify Store"
+        subtitle="Hubungkan toko *.myshopify.com melalui Custom App Token (shpat_) atau OAuth 2.0"
+      >
+        <div className="space-y-4">
+          {/* Mode toggle */}
+          <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-[#DCE3EE] bg-[#F8FAFC] p-1 text-[12px] font-semibold">
+            <button
+              type="button"
+              onClick={() => setShopifyConnectMode("CUSTOM_APP")}
+              className={cn(
+                "rounded-lg py-2 transition cursor-pointer",
+                shopifyConnectMode === "CUSTOM_APP"
+                  ? "bg-[#5E8E3E] text-white shadow-2xs"
+                  : "text-[#475569] hover:text-[#0F172A]",
+              )}
+            >
+              Custom App Token (Instan)
+            </button>
+            <button
+              type="button"
+              onClick={() => setShopifyConnectMode("OAUTH")}
+              className={cn(
+                "rounded-lg py-2 transition cursor-pointer",
+                shopifyConnectMode === "OAUTH"
+                  ? "bg-[#5E8E3E] text-white shadow-2xs"
+                  : "text-[#475569] hover:text-[#0F172A]",
+              )}
+            >
+              OAuth 2.0 (Partner App)
+            </button>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-[12px] font-semibold">Seller Store Tujuan *</label>
+            <select
+              value={shopifyConnectStoreId}
+              onChange={(e) => setShopifyConnectStoreId(e.target.value)}
+              className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-[13px]"
+            >
+              {visibleStores.map((st) => (
+                <option key={st.id} value={st.id}>
+                  {st.storeCode} — {st.storeName} ({st.marketplaces.length}/{st.maxMarketplaceConnections} kanal)
+                </option>
+              ))}
+              <option value={NEW_STORE}>+ Buat Seller Store Baru...</option>
+            </select>
+          </div>
+
+          {(shopifyConnectStoreId === NEW_STORE || visibleStores.length === 0) && (
+            <div className="grid grid-cols-2 gap-2.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+              <div>
+                <label className="mb-1 block text-[11.5px] font-semibold">Kode Store *</label>
+                <input
+                  value={inlineStoreCode}
+                  onChange={(e) => setInlineStoreCode(e.target.value.toUpperCase())}
+                  placeholder="STR-01"
+                  className="h-9 w-full rounded-lg border border-[#CBD5E1] bg-white px-2.5 font-mono text-[12.5px]"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11.5px] font-semibold">Nama Store *</label>
+                <input
+                  value={inlineStoreName}
+                  onChange={(e) => setInlineStoreName(e.target.value)}
+                  placeholder="Nama Brand / Toko"
+                  className="h-9 w-full rounded-lg border border-[#CBD5E1] bg-white px-2.5 text-[12.5px]"
+                />
+              </div>
+            </div>
+          )}
+
+          <div>
+            <label className="mb-1 block text-[12px] font-semibold">Domain Toko Shopify *</label>
+            <input
+              value={shopifyShopDomain}
+              onChange={(e) => setShopifyShopDomain(e.target.value)}
+              placeholder="namatoko.myshopify.com"
+              className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 font-mono text-[13px]"
+            />
+            <p className="mt-1 text-[11px] text-[#64748B]">
+              Masukkan subdomain Shopify resmi (contoh: <code>brand-anda.myshopify.com</code>).
+            </p>
+          </div>
+
+          {shopifyConnectMode === "CUSTOM_APP" ? (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setConnectingShopify(true);
+                try {
+                  let targetStoreId =
+                    shopifyConnectStoreId === NEW_STORE || visibleStores.length === 0
+                      ? ""
+                      : shopifyConnectStoreId;
+                  if (!targetStoreId) {
+                    if (!inlineStoreCode.trim() || !inlineStoreName.trim()) {
+                      setToast({ tone: "err", msg: "Isi Kode Store dan Nama Store baru terlebih dahulu." });
+                      return;
+                    }
+                    const created = await createSellerStoreAsync({
+                      storeCode: inlineStoreCode,
+                      storeName: inlineStoreName,
+                      brandFocus: "General",
+                      primaryWarehouse: "",
+                      inventoryMode: "CENTRALIZED",
+                      maxMarketplaceConnections: 15,
+                    });
+                    if (!created.ok || !created.store) {
+                      setToast({ tone: "err", msg: created.error ?? "Gagal membuat Seller Store." });
+                      return;
+                    }
+                    targetStoreId = created.store.id;
+                  }
+
+                  const acc = await api<ApiChannelAccount>("/integrations/shopify/connect", {
+                    method: "POST",
+                    body: {
+                      seller_store_id: targetStoreId,
+                      shop_domain: shopifyShopDomain.trim(),
+                      access_token: shopifyAccessToken.trim(),
+                    },
+                  });
+                  await refreshStores();
+                  await queryClient.invalidateQueries({ queryKey: ["channel-accounts"] });
+                  await queryClient.invalidateQueries({ queryKey: ["sync-hub-dashboard"] });
+                  setShopifyAccessToken("");
+                  setShopifyConnectOpen(false);
+                  setActiveIntegrationTab("SHOPIFY");
+                  setToast({
+                    tone: "ok",
+                    msg: `Toko Shopify "${acc.shop_name}" (${acc.account_identifier}) berhasil diverifikasi & dihubungkan!`,
+                  });
+                } catch (err) {
+                  setToast({ tone: "err", msg: errorMessage(err) });
+                } finally {
+                  setConnectingShopify(false);
+                }
+              }}
+              className="space-y-4"
+            >
+              <div>
+                <label className="mb-1 block text-[12px] font-semibold">
+                  Admin API Access Token (<code>shpat_...</code>) *
+                </label>
+                <div className="relative">
+                  <input
+                    type={showShopifyToken ? "text" : "password"}
+                    required
+                    value={shopifyAccessToken}
+                    onChange={(e) => setShopifyAccessToken(e.target.value)}
+                    placeholder="shpat_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+                    className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white pr-10 pl-3 font-mono text-[12.5px]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowShopifyToken((v) => !v)}
+                    aria-label={showShopifyToken ? "Sembunyikan token" : "Tampilkan token"}
+                    className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-1 text-[#64748B] hover:text-[#0F172A]"
+                  >
+                    {showShopifyToken ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-[#DCFCE7] bg-[#F0FDF4]/80 p-3 text-[11.5px] leading-relaxed text-[#14532D]">
+                <p className="font-bold">Cara mendapatkan Admin API Access Token di Shopify:</p>
+                <ol className="mt-1 list-decimal space-y-0.5 pl-4">
+                  <li>Buka <strong>Shopify Admin → Settings → Apps and sales channels → Develop apps</strong>.</li>
+                  <li>Klik <strong>Create an app</strong>, lalu aktifkan Admin API scopes: <code>read_products</code>, <code>write_products</code>, <code>read_inventory</code>, <code>write_inventory</code>, <code>read_orders</code>, <code>read_locations</code>.</li>
+                  <li>Klik <strong>Install app</strong> dan salin <strong>Admin API access token</strong> (<code>shpat_...</code>).</li>
+                </ol>
+              </div>
+
+              <button
+                type="submit"
+                disabled={connectingShopify || !shopifyShopDomain.trim() || !shopifyAccessToken.trim()}
+                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-[#5E8E3E] px-4 text-[13px] font-semibold text-white hover:bg-[#4E7A32] disabled:opacity-60"
+              >
+                <Plug className="h-4 w-4" />
+                <span>{connectingShopify ? "Memverifikasi ke Shopify..." : "Verifikasi & Hubungkan Toko Shopify"}</span>
+              </button>
+            </form>
+          ) : (
+            <div className="space-y-4">
+              <div>
+                <label className="mb-1 block text-[12px] font-semibold">Redirect URL</label>
+                <input
+                  type="url"
+                  value={shopifyRedirectUrl}
+                  onChange={(e) => setShopifyRedirectUrl(e.target.value)}
+                  className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 font-mono text-[12px]"
+                />
+              </div>
+              <button
+                type="button"
+                disabled={startingShopifyOAuth || !shopifyShopDomain.trim()}
+                onClick={async () => {
+                  setStartingShopifyOAuth(true);
+                  try {
+                    let targetStoreId =
+                      shopifyConnectStoreId === NEW_STORE || visibleStores.length === 0
+                        ? ""
+                        : shopifyConnectStoreId;
+                    if (!targetStoreId) {
+                      if (!inlineStoreCode.trim() || !inlineStoreName.trim()) {
+                        setToast({ tone: "err", msg: "Isi Kode Store dan Nama Store baru terlebih dahulu." });
+                        setStartingShopifyOAuth(false);
+                        return;
+                      }
+                      const created = await createSellerStoreAsync({
+                        storeCode: inlineStoreCode,
+                        storeName: inlineStoreName,
+                        brandFocus: "General",
+                        primaryWarehouse: "",
+                        inventoryMode: "CENTRALIZED",
+                        maxMarketplaceConnections: 15,
+                      });
+                      if (!created.ok || !created.store) {
+                        setToast({ tone: "err", msg: created.error ?? "Gagal membuat Seller Store." });
+                        setStartingShopifyOAuth(false);
+                        return;
+                      }
+                      targetStoreId = created.store.id;
+                    }
+                    const res = await api<{ authorization_url: string }>("/integrations/shopify/authorize", {
+                      method: "POST",
+                      body: {
+                        seller_store_id: targetStoreId,
+                        shop_domain: shopifyShopDomain.trim(),
+                        return_path: "/integrations",
+                        redirect_url: shopifyRedirectUrl.trim(),
+                      },
+                    });
+                    window.location.assign(res.authorization_url);
+                  } catch (err) {
+                    setToast({ tone: "err", msg: errorMessage(err) });
+                    setStartingShopifyOAuth(false);
+                  }
+                }}
+                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-[#5E8E3E] px-4 text-[13px] font-semibold text-white hover:bg-[#4E7A32] disabled:opacity-60"
+              >
+                <ExternalLink className="h-4 w-4" />
+                <span>{startingShopifyOAuth ? "Mengarahkan ke Shopify..." : "Lanjutkan Otorisasi OAuth Shopify"}</span>
+              </button>
+
+              <div className="border-t border-[#E2E8F0] pt-4">
+                <p className="text-[12px] font-semibold text-[#334155]">Atau tukar Authorization Code secara manual:</p>
+                <div className="mt-2 flex gap-2">
+                  <input
+                    value={shopifyManualCode}
+                    onChange={(e) => setShopifyManualCode(e.target.value)}
+                    placeholder="Tempel code dari callback URL Shopify"
+                    className="h-9 flex-1 rounded-lg border border-[#CBD5E1] bg-white px-3 font-mono text-[12px]"
+                  />
+                  <button
+                    type="button"
+                    disabled={
+                      exchangingShopify ||
+                      !shopifyManualCode.trim() ||
+                      !shopifyShopDomain.trim() ||
+                      !shopifyConnectStoreId ||
+                      shopifyConnectStoreId === NEW_STORE
+                    }
+                    onClick={async () => {
+                      setExchangingShopify(true);
+                      try {
+                        const acc = await api<ApiChannelAccount>("/integrations/shopify/exchange", {
+                          method: "POST",
+                          body: {
+                            seller_store_id: shopifyConnectStoreId,
+                            shop_domain: shopifyShopDomain.trim(),
+                            code: shopifyManualCode.trim(),
+                          },
+                        });
+                        await refreshStores();
+                        await queryClient.invalidateQueries({ queryKey: ["channel-accounts"] });
+                        setShopifyConnectOpen(false);
+                        setActiveIntegrationTab("SHOPIFY");
+                        setToast({ tone: "ok", msg: `Toko Shopify "${acc.shop_name}" berhasil dihubungkan!` });
+                      } catch (err) {
+                        setToast({ tone: "err", msg: errorMessage(err) });
+                      } finally {
+                        setExchangingShopify(false);
+                      }
+                    }}
+                    className="h-9 rounded-lg bg-[#007AFF] px-3 text-[12px] font-semibold text-white hover:bg-[#0062CC] disabled:opacity-60"
+                  >
+                    {exchangingShopify ? "Memproses..." : "Tukar Code"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </DetailDrawer>
     </div>

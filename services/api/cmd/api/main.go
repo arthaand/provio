@@ -40,6 +40,7 @@ import (
 	"PROVIO/api/internal/infrastructure/providers/google"
 	"PROVIO/api/internal/infrastructure/providers/loopa"
 	"PROVIO/api/internal/infrastructure/providers/shopee"
+	"PROVIO/api/internal/infrastructure/providers/shopify"
 	"PROVIO/api/internal/infrastructure/providers/tiktok"
 	"PROVIO/api/internal/infrastructure/providers/tokopedia"
 	"PROVIO/api/internal/infrastructure/redislimiter"
@@ -258,13 +259,14 @@ func main() {
 				synchub.NewLoopaChannelAdapter(channelSvc),
 				synchub.NewTikTokShopChannelAdapter(tiktok.NewClient(tiktok.LoadConfigFromEnv()), mpAuth),
 				synchub.NewTokopediaChannelAdapter(tokopedia.NewClient(tokopedia.LoadConfigFromEnv()), mpAuth),
+				synchub.NewShopifyChannelAdapter(shopify.NewClient(shopify.LoadConfigFromEnv()), mpAuth),
 			},
 			logger,
 		)
 		if redisLim != nil {
 			syncHubSvc.SetDistributedLimiter(redisLim)
 		}
-		logger.Info("stores: postgresql", "synchub_channels", []string{"SHOPEE", "LOOPA", "TIKTOK", "TOKOPEDIA"})
+		logger.Info("stores: postgresql", "synchub_channels", []string{"SHOPEE", "LOOPA", "TIKTOK", "TOKOPEDIA", "SHOPIFY"})
 	}
 
 	identitySvc, err := appidentity.NewService(identityRepos.users, identityRepos.memberships, identityRepos.sessions,
@@ -839,7 +841,7 @@ func buildChannelIntegration(logger *slog.Logger, pool *pgxpool.Pool) (*channeli
 
 	loopaCfg := loopa.LoadPartnerConfigFromEnv()
 	repo := postgres.NewShopeeIntegrationStore(pool, postgres.NewOAuthStore(pool), credStore)
-	return channelintegration.NewService(shopeeCfg, repo, provider, logger).WithLoopaSupport(loopaCfg, repo, nil).WithTikTokSupport(repo), credStore
+	return channelintegration.NewService(shopeeCfg, repo, provider, logger).WithLoopaSupport(loopaCfg, repo, nil).WithTikTokSupport(repo).WithShopifySupport(repo), credStore
 }
 
 // ensureInventorySyncHardening applies idempotent P0/P1 database hardening indexes (migration 0021).

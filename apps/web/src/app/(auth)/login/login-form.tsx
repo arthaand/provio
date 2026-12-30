@@ -110,17 +110,6 @@ function GoogleMark() {
   );
 }
 
-function MicrosoftMark() {
-  return (
-    <svg viewBox="0 0 21 21" className="h-[15px] w-[15px] shrink-0" aria-hidden="true">
-      <rect x="1" y="1" width="9" height="9" fill="#F25022" />
-      <rect x="11" y="1" width="9" height="9" fill="#7FBA00" />
-      <rect x="1" y="11" width="9" height="9" fill="#00A4EF" />
-      <rect x="11" y="11" width="9" height="9" fill="#FFB900" />
-    </svg>
-  );
-}
-
 export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
   const { locale, t } = useLocale();
   const isEN = locale === "en";
@@ -394,16 +383,6 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
     setRedirectingGoogle(true);
     const qs = new URLSearchParams({ next });
     window.location.assign(`/api/v1/auth/google/start?${qs.toString()}`);
-  }
-
-  function signInWithMicrosoft() {
-    setServerError(null);
-    setProviderNotice(
-      t(
-        "Integrasi Single Sign-On Microsoft belum diaktifkan untuk organisasi ini. Silakan masuk dengan email atau Google.",
-        "Microsoft Single Sign-On is not enabled for this organization yet. Please sign in with email or Google.",
-      ),
-    );
   }
 
   const busy = isSubmitting || redirectingGoogle || verifyingOtp || resendingOtp;
@@ -734,33 +713,20 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
       </div>
 
       {/* Single sign-on */}
-      <div className="grid grid-cols-2 gap-2">
-        <button
-          type="button"
-          onClick={signInWithGoogle}
-          disabled={busy}
-          className={secondaryBtn}
-          aria-label={t("Lanjutkan dengan Google", "Continue with Google")}
-        >
-          {redirectingGoogle ? (
-            <LoaderCircle className="h-4 w-4 animate-spin text-[#007AFF]" aria-hidden="true" />
-          ) : (
-            <GoogleMark />
-          )}
-          <span>Google</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={signInWithMicrosoft}
-          disabled={busy}
-          className={secondaryBtn}
-          aria-label={t("Lanjutkan dengan Microsoft", "Continue with Microsoft")}
-        >
-          <MicrosoftMark />
-          <span>Microsoft</span>
-        </button>
-      </div>
+      <button
+        type="button"
+        onClick={signInWithGoogle}
+        disabled={busy}
+        className={secondaryBtn}
+        aria-label={t("Lanjutkan dengan Google", "Continue with Google")}
+      >
+        {redirectingGoogle ? (
+          <LoaderCircle className="h-4 w-4 animate-spin text-[#007AFF]" aria-hidden="true" />
+        ) : (
+          <GoogleMark />
+        )}
+        <span>{t("Masuk dengan Google", "Continue with Google")}</span>
+      </button>
 
       <p className="mt-5 text-center text-[12.5px] text-[#6E6E73]">
         {t("Belum punya akun?", "Don't have an account?")}{" "}

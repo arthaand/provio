@@ -50,6 +50,7 @@ CREATE TABLE IF NOT EXISTS affiliate.commissions (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS affiliate_commissions_partner_idx ON affiliate.commissions (partner_id, created_at DESC);
+UPDATE affiliate.commissions SET status = 'APPROVED' WHERE status = 'PAID';
 
 CREATE TABLE IF NOT EXISTS affiliate.payouts (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

@@ -86,11 +86,12 @@ type Service struct {
 	cfg        shopee.AppConfig
 	repo       Repository
 	provider   ShopeeProvider // optional test double; when nil or LiveShopeeProvider, per-seller DB config builds its own client
-	loopaCfg   loopa.PartnerAppConfig
-	loopaRepo  LoopaRepository
-	loopaProv  LoopaProvider
-	tiktokRepo TikTokRepository
-	logger     *slog.Logger
+	loopaCfg    loopa.PartnerAppConfig
+	loopaRepo   LoopaRepository
+	loopaProv   LoopaProvider
+	tiktokRepo  TikTokRepository
+	shopifyRepo ShopifyRepository
+	logger      *slog.Logger
 	now        func() time.Time
 }
 
