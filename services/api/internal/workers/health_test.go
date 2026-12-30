@@ -71,7 +71,7 @@ func TestHealthReportsOversold(t *testing.T) {
 	if inv := byModule["inventory"]; inv.Status != health.Degraded || !strings.Contains(inv.Reason, "oversell") {
 		t.Fatalf("inventory health = %+v", inv)
 	}
-	if len(rep.Modules) != 3 || byModule["commerce"].Status == health.Down || byModule["synchub"].Status == health.Down {
+	if len(rep.Modules) != 4 || byModule["commerce"].Status == health.Down || byModule["synchub"].Status == health.Down {
 		t.Fatalf("core health = %+v", rep)
 	}
 }

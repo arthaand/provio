@@ -34,6 +34,12 @@ const (
 	BatchFull BatchMode = "FULL"
 )
 
+// FallbackEvery is the interval of the scheduled batch. It is the fallback:
+// orders, order lines, payouts, the catalog, cost prices and purchase costs
+// all publish events that refresh the merchant at once (migrations 0083,
+// 0086, 0088). It was 2 minutes while polling was the main path.
+const FallbackEvery = 15 * time.Minute
+
 const (
 	factJob = "fact_order_lines"
 	// fullRefreshEvery forces a full rebuild so changes that do not touch
@@ -206,8 +212,29 @@ func loadDimProducts(ctx context.Context, tx pgx.Tx, merchantID string, stats *B
 	return nil
 }
 
+// productChangedOrders selects the orders with a line of a variant whose
+// dim_products row this run changed (loadDimProducts sets loaded_at = now(),
+// the transaction's start, only on a real change). A renamed product or a new
+// category reaches the lines of past orders at once (ProductChanged events
+// trigger the run) instead of at the next full refresh.
+// Lines are matched the way factInsertSQL matches them: by variant, by
+// product, or by SKU for lines without a variant.
+const productChangedOrders = `
+	SELECT oi.order_id FROM insight.dim_products d
+	JOIN order_items oi ON oi.merchant_id = d.merchant_id AND oi.variant_id = d.variant_id
+	WHERE d.merchant_id = $1 AND d.loaded_at = now()
+	UNION
+	SELECT oi.order_id FROM insight.dim_products d
+	JOIN order_items oi ON oi.merchant_id = d.merchant_id AND oi.product_id = d.product_id
+	WHERE d.merchant_id = $1 AND d.loaded_at = now()
+	UNION
+	SELECT oi.order_id FROM insight.dim_products d
+	JOIN order_items oi ON oi.merchant_id = d.merchant_id AND oi.variant_id IS NULL AND oi.internal_sku = d.sku
+	WHERE d.merchant_id = $1 AND d.loaded_at = now()`
+
 // loadFactOrderLines rebuilds the order lines of every order changed since the
-// watermark (all orders on a full refresh).
+// watermark, and of the orders of products changed in this run (all orders on
+// a full refresh).
 func loadFactOrderLines(ctx context.Context, tx pgx.Tx, merchantID string, mode BatchMode, stats *BatchStats) error {
 	var (
 		watermark *time.Time
@@ -246,6 +273,7 @@ func loadFactOrderLines(ctx context.Context, tx pgx.Tx, merchantID string, mode 
 			DELETE FROM insight.fact_order_lines f
 			WHERE f.merchant_id = $1
 			  AND (f.order_id IN (SELECT o.id FROM orders o WHERE o.merchant_id = $1 AND o.updated_at > $2)
+			       OR f.order_id IN (`+productChangedOrders+`)
 			       OR NOT EXISTS (SELECT 1 FROM orders o WHERE o.id = f.order_id))`, merchantID, since)
 		if err != nil {
 			return err
@@ -254,7 +282,8 @@ func loadFactOrderLines(ctx context.Context, tx pgx.Tx, merchantID string, mode 
 	}
 
 	if err := tx.QueryRow(ctx, `
-		SELECT count(*) FROM orders WHERE merchant_id = $1 AND ($2::timestamptz IS NULL OR updated_at > $2)`,
+		SELECT count(*) FROM orders WHERE merchant_id = $1
+		  AND ($2::timestamptz IS NULL OR updated_at > $2 OR id IN (`+productChangedOrders+`))`,
 		merchantID, since).Scan(&stats.OrdersReloaded); err != nil {
 		return err
 	}
@@ -371,7 +400,7 @@ LEFT JOIN LATERAL (
 ) pv ON true
 LEFT JOIN products p ON p.id = COALESCE(oi.product_id, pv.product_id) AND p.merchant_id = o.merchant_id
 WHERE o.merchant_id = $1
-  AND ($2::timestamptz IS NULL OR o.updated_at > $2)`
+  AND ($2::timestamptz IS NULL OR o.updated_at > $2 OR o.id IN (` + productChangedOrders + `))`
 
 // loadProductCosts keeps insight.product_cost in line with the variant cost
 // price (or the latest purchase order unit cost). Rows of the removed Product
@@ -597,7 +626,7 @@ type BatchStatus struct {
 
 // Status reports recent runs, orders waiting for the next run and data completeness.
 func (m *Module) Status(ctx context.Context, merchantID string) (BatchStatus, error) {
-	st := BatchStatus{LastRuns: []BatchResult{}, ScheduleMinute: 2, FullEveryHours: int(fullRefreshEvery / time.Hour)}
+	st := BatchStatus{LastRuns: []BatchResult{}, ScheduleMinute: int(FallbackEvery / time.Minute), FullEveryHours: int(fullRefreshEvery / time.Hour)}
 	rows, err := m.pool.Query(ctx, `
 		SELECT mode, trigger, status, started_at, finished_at, stats, COALESCE(error, '')
 		FROM insight.batch_runs WHERE merchant_id = $1

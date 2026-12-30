@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -279,10 +280,24 @@ func (h *financeHandlers) settlements(w http.ResponseWriter, r *http.Request) {
 			limit,
 			offset,
 		)
+	} else if raw := strings.TrimSpace(q.Get("order_ids")); raw != "" {
+		// Profit per order is what the orders page shows; a member can have it turned off.
+		if !p.CanUseFeature(dom.FeatureOrderProfit) {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "profit pesanan tidak diaktifkan untuk akun ini"})
+			return
+		}
+		ids, ok := settlementOrderIDs(raw)
+		if !ok {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "order_ids tidak valid (maks 200 UUID)"})
+			return
+		}
+		res, err = h.m.ListSettlementsWithProfit(r.Context(), h.scopeFrom(r, p), q.Get("from"), q.Get("to"), "", "", 0, 0, ids)
 	} else {
 		listSettlements := h.m.ListSettlements
 		if strings.EqualFold(q.Get("include_profit"), "true") {
-			listSettlements = h.m.ListSettlementsWithProfit
+			listSettlements = func(ctx context.Context, sc finance.Scope, from, to, ver, search string, limit, offset int) (finance.SettlementPage, error) {
+				return h.m.ListSettlementsWithProfit(ctx, sc, from, to, ver, search, limit, offset, nil)
+			}
 		}
 		res, err = listSettlements(
 			r.Context(),
@@ -300,6 +315,28 @@ func (h *financeHandlers) settlements(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
+}
+
+var settlementIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
+// settlementOrderIDs parses a comma-separated list of at most 200 order UUIDs.
+func settlementOrderIDs(raw string) ([]string, bool) {
+	parts := strings.Split(raw, ",")
+	if len(parts) > 200 {
+		return nil, false
+	}
+	ids := make([]string, 0, len(parts))
+	for _, s := range parts {
+		s = strings.TrimSpace(s)
+		if s == "" {
+			continue
+		}
+		if !settlementIDPattern.MatchString(s) {
+			return nil, false
+		}
+		ids = append(ids, s)
+	}
+	return ids, len(ids) > 0
 }
 
 // ---- Seller balance and reconciliation (finance.wallet_transactions) ---------

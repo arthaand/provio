@@ -730,15 +730,26 @@ func (s *SyncStore) MarkFailed(ctx context.Context, id string, nextAttempt time.
 // runs in one transaction: if push fails, the events stay pending.
 func (s *SyncStore) DrainStaleBalanceEvents(ctx context.Context, before time.Time, limit int,
 	push func(ctx context.Context, merchantID string, variantIDs []string) error) (int, error) {
+	return s.DrainCoalesced(ctx, "InventoryBalanceChanged", before, limit, push)
+}
+
+// DrainCoalesced takes the pending events of one type that occurred before
+// `before`, merges their variant_id payloads per merchant into pushes of at
+// most 500 variants, and marks the events published in the same transaction.
+// It is for streams whose consumer acts on "these variants changed", where a
+// burst (a catalog import maps thousands of listings at once) must become a
+// few jobs per merchant instead of one job per event.
+func (s *SyncStore) DrainCoalesced(ctx context.Context, eventType string, before time.Time, limit int,
+	push func(ctx context.Context, merchantID string, variantIDs []string) error) (int, error) {
 	drained := 0
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
 			SELECT id::text, COALESCE(merchant_id::text, ''), COALESCE(payload ->> 'variant_id', '')
 			FROM outbox_events
-			WHERE status = 'PENDING' AND event_type = 'InventoryBalanceChanged' AND occurred_at < $1
+			WHERE status = 'PENDING' AND event_type = $3 AND occurred_at < $1
 			ORDER BY occurred_at
 			LIMIT $2
-			FOR UPDATE SKIP LOCKED`, before, limit)
+			FOR UPDATE SKIP LOCKED`, before, limit, eventType)
 		if err != nil {
 			return fmt.Errorf("select stale outbox events: %w", err)
 		}

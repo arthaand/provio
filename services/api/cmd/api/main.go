@@ -64,8 +64,8 @@ func main() {
 		if err := bootstrap.PrepareDatabase(ctx, pool, dsn, logger); err != nil {
 			fail("database preparation failed", err)
 		}
-		// Per-tenant repairs only the API runs (default warehouse, unused
-		// sync settings).
+		// Per-tenant repairs only the API runs (default warehouse, sync jobs
+		// of tenants without stores).
 		if err := postgres.EnsureTenantOwnershipIsolation(ctx, pool); err != nil {
 			logger.Error("tenant ownership repair failed", "err", err)
 		}

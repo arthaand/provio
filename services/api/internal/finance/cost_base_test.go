@@ -86,7 +86,7 @@ func TestStoresAddUpOnPostgres(t *testing.T) {
 			t.Fatal(err)
 		}
 		rules, profit = rules+one.ConfiguredCostRulesAmt, profit+one.NetOperatingProfit
-		page, err := m.ListSettlementsWithProfit(ctx, Scope{MerchantID: merchant, StoreID: s}, from, to, "", "", 200, 0)
+		page, err := m.ListSettlementsWithProfit(ctx, Scope{MerchantID: merchant, StoreID: s}, from, to, "", "", 200, 0, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

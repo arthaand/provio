@@ -11,6 +11,7 @@ import (
 	"PROVIO/api/internal/application/channelintegration"
 	stockapp "PROVIO/api/internal/application/stock"
 	"PROVIO/api/internal/application/synchub"
+	"PROVIO/api/internal/finance"
 	"PROVIO/api/internal/infrastructure/persistence/postgres"
 	"PROVIO/api/internal/insight"
 )
@@ -32,6 +33,7 @@ type Deps struct {
 	SyncHub  *synchub.Service
 	Stock    *stockapp.Service
 	Insight  *insight.Module
+	Finance  *finance.Module
 	Logger   *slog.Logger
 }
 
@@ -51,6 +53,7 @@ func StartCore(ctx context.Context, d Deps) {
 		StartOutboxRelay(ctx, d.Pool, d.SyncHub, d.Logger)
 	}
 	StartOrderEventRelay(ctx, d.Pool, d.SyncHub, d.Insight, d.Logger)
+	StartDomainEventRelay(ctx, d.Pool, d.Insight, d.Finance, d.Logger)
 	if d.Channels != nil {
 		orderStock := postgres.NewOrderStockStore(d.Pool)
 		go runOrderSync(ctx, d, orderStock)
@@ -61,7 +64,9 @@ func StartCore(ctx context.Context, d Deps) {
 		go runMaintenance(ctx, d)
 	}
 	if d.Insight != nil {
-		go every(ctx, 15*time.Second, 2*time.Minute, func() {
+		// Fallback only: every input of the batch publishes an event that
+		// refreshes the merchant within seconds (domain and order relays).
+		go every(ctx, 15*time.Second, insight.FallbackEvery, func() {
 			bctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 			defer cancel()
 			d.Insight.RunBatchAll(bctx, insight.BatchIncremental, d.Logger)

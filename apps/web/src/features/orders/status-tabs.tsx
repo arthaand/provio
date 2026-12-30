@@ -1,0 +1,117 @@
+"use client";
+
+import { useLocale } from "@/lib/i18n";
+import { cn, formatNumber } from "@/lib/utils/format";
+
+// Order status tabs, in the order a warehouse works through them. READY_TO_SHIP
+// is split by whether the Shopee shipment is arranged; PROCESSED orders are
+// arranged and wait for the courier.
+export type OrderStatusTab =
+  | "ALL"
+  | "UNPAID"
+  | "TO_ARRANGE"
+  | "TO_PICKUP"
+  | "SHIPPED"
+  | "COMPLETED"
+  | "TO_RETURN"
+  | "CANCELLED";
+
+export const ORDER_STATUS_TABS: OrderStatusTab[] = [
+  "ALL",
+  "UNPAID",
+  "TO_ARRANGE",
+  "TO_PICKUP",
+  "SHIPPED",
+  "COMPLETED",
+  "TO_RETURN",
+  "CANCELLED",
+];
+
+type StatusRow = { canonicalStatus: string; logisticsStatus?: string };
+
+function arranged(logistics?: string): boolean {
+  const s = (logistics ?? "").toUpperCase();
+  return s !== "" && s !== "LOGISTICS_NOT_START" && s !== "LOGISTICS_READY";
+}
+
+/** Whether an order belongs to a tab. */
+export function inStatusTab(o: StatusRow, tab: OrderStatusTab): boolean {
+  switch (tab) {
+    case "ALL":
+      return true;
+    case "UNPAID":
+      return o.canonicalStatus === "UNPAID";
+    case "TO_ARRANGE":
+      return o.canonicalStatus === "READY_TO_SHIP" && !arranged(o.logisticsStatus);
+    case "TO_PICKUP":
+      return o.canonicalStatus === "PROCESSED" || (o.canonicalStatus === "READY_TO_SHIP" && arranged(o.logisticsStatus));
+    case "SHIPPED":
+      return o.canonicalStatus === "SHIPPED";
+    case "COMPLETED":
+      return o.canonicalStatus === "COMPLETED";
+    case "TO_RETURN":
+      return o.canonicalStatus === "TO_RETURN";
+    case "CANCELLED":
+      return o.canonicalStatus === "CANCELLED";
+  }
+}
+
+export function OrderStatusTabs({
+  rows,
+  value,
+  onChange,
+}: {
+  rows: StatusRow[];
+  value: OrderStatusTab;
+  onChange: (tab: OrderStatusTab) => void;
+}) {
+  const { tr } = useLocale();
+  const counts = Object.fromEntries(ORDER_STATUS_TABS.map((t) => [t, rows.filter((r) => inStatusTab(r, t)).length])) as Record<
+    OrderStatusTab,
+    number
+  >;
+  // To arrange: red (the seller must act); awaiting pickup: green (ready, the
+  // courier comes); returns: amber.
+  const urgent: OrderStatusTab[] = ["TO_ARRANGE"];
+  const ready: OrderStatusTab[] = ["TO_PICKUP"];
+  const attention: OrderStatusTab[] = ["TO_RETURN"];
+  return (
+    <div role="tablist" aria-label={tr("shipping.tabsLabel")} className="flex gap-1 overflow-x-auto border-b border-[#E2E8F0]">
+      {ORDER_STATUS_TABS.map((t) => {
+        const active = value === t;
+        const n = counts[t];
+        return (
+          <button
+            key={t}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={() => onChange(t)}
+            className={cn(
+              "-mb-px flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-[13px] font-semibold transition",
+              active ? "border-[#007AFF] text-[#007AFF]" : "border-transparent text-[#475569] hover:text-[#0F172A]",
+            )}
+          >
+            {tr(`shipping.tab_${t}`)}
+            <span
+              className={cn(
+                "min-w-[22px] rounded-full px-1.5 py-0.5 text-center text-[11px] font-bold",
+                urgent.includes(t) && n > 0
+                  ? "bg-[#DC2626] text-white shadow-[0_1px_4px_rgba(220,38,38,0.35)]"
+                  : ready.includes(t) && n > 0
+                    ? "bg-[#16A34A] text-white shadow-[0_1px_4px_rgba(22,163,74,0.35)]"
+                    : active
+                    ? "bg-[#007AFF] text-white"
+                    : attention.includes(t) && n > 0
+                      ? "bg-[#FEF3C7] text-[#92400E]"
+                      : "bg-[#F1F5F9] text-[#64748B]",
+              )}
+            >
+              {formatNumber(n)}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}

@@ -4,7 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 import {
   ArrowDownRight,
   ArrowUpRight,
-  Calculator,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -15,16 +14,15 @@ import {
   ShoppingCart,
   Trash2,
   TrendingDown,
-  X,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
 import {
   clearProfitDropLog,
   PROFIT_DROP_LOG_EVENT,
   type ProfitDropLogEntry,
   readProfitDropLog,
 } from "@/features/finance/profit-sound";
+import { ProfitBreakdownModal, returnOnHPP } from "@/features/finance/profit-breakdown-modal";
 import { api } from "@/lib/api/client";
 import { formatIDR, formatIDRCompact } from "@/lib/enterprise/mock-data";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
@@ -114,12 +112,6 @@ function cancelReasonText(rawPayload?: Record<string, unknown>): string {
   const by = String((rawPayload as { cancel_by?: unknown }).cancel_by ?? "").trim();
   if (by && reason) return `${by}: ${reason}`;
   return reason || by;
-}
-
-function returnOnHPP(profit: number, cogs: number): string {
-  if (!(cogs > 0)) return "—";
-  const pct = (profit / cogs) * 100;
-  return `${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%`;
 }
 
 function formatTimeWIB(iso: string): string {
@@ -1447,130 +1439,7 @@ export function LiveProfitTransactions({
       )}
 
       {/* Detail Rincian Profit Bersih Modal */}
-      {detailRow &&
-        typeof document !== "undefined" &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-[135] flex items-end justify-center bg-slate-950/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
-            onClick={() => setDetailRow(null)}
-          >
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-label="Rincian Profit Bersih"
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-md overflow-hidden rounded-t-3xl border border-violet-100 bg-white shadow-[0_18px_55px_rgba(49,30,100,0.28)] sm:rounded-2xl"
-            >
-              <div className="flex items-center justify-between gap-2 bg-gradient-to-r from-violet-700 via-violet-600 to-indigo-600 px-4 py-3.5 text-white">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/20 bg-white/15">
-                    <Calculator className="h-4.5 w-4.5" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-[14px] font-bold">Rincian Profit Bersih</p>
-                    <p className="truncate text-[11px] text-violet-100">
-                      Pesanan {detailRow.external_order_sn || detailRow.order_id.slice(0, 8)}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setDetailRow(null)}
-                  aria-label="Tutup rincian"
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-
-              <div className="space-y-2.5 px-4 py-3.5 text-[12.5px]">
-                {detailRow.product_names && detailRow.product_names.length > 0 && (
-                  <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-[10.5px] font-bold tracking-wide text-slate-500 uppercase">
-                        Produk ({detailRow.product_names.length})
-                      </p>
-                      {(detailRow.total_qty ?? 0) > 0 && (
-                        <span className="rounded-full bg-[#EBF4FF] px-2 py-0.5 font-mono text-[10.5px] font-bold text-[#1D4ED8] tabular-nums">
-                          Total qty: {formatNumber(detailRow.total_qty ?? 0)} unit
-                        </span>
-                      )}
-                    </div>
-                    <ul className="mt-1 max-h-28 space-y-1 overflow-y-auto pr-1">
-                      {detailRow.product_names.map((name, idx) => (
-                        <li
-                          key={`${detailRow.order_id}-modal-prod-${idx}`}
-                          className="text-[12px] leading-snug font-medium text-slate-700"
-                        >
-                          {detailRow.product_names!.length > 1 ? `${idx + 1}. ` : ""}
-                          {name}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-                <div className="flex items-center justify-between gap-3">
-                  <span className="font-semibold text-slate-600">Penjualan bersih</span>
-                  <span className="font-mono font-bold text-emerald-700 tabular-nums">
-                    {formatIDR(detailRow.net_sales ?? 0)}
-                  </span>
-                </div>
-                <div className="border-t border-dashed border-slate-200" />
-                {[
-                  ["HPP", detailRow.cogs],
-                  ["Biaya marketplace", detailRow.marketplace_fees],
-                  ["Iklan produk ini", detailRow.allocated_ad_spend],
-                  ...(detailRow.per_order_costs > 0
-                    ? [["Biaya per pesanan", detailRow.per_order_costs]]
-                    : []),
-                  [
-                    "Bagian gaji & biaya tetap",
-                    (detailRow.allocated_operating_costs ?? 0) - (detailRow.per_order_costs ?? 0),
-                  ],
-                ].map(([label, amount]) => (
-                  <div key={String(label)} className="flex items-center justify-between gap-3">
-                    <span className="flex items-center gap-1.5 text-slate-500">
-                      <span className="flex h-4 w-4 items-center justify-center rounded-full bg-rose-50 text-[11px] font-bold text-rose-500">
-                        −
-                      </span>
-                      {label}
-                    </span>
-                    <span className="font-mono font-semibold text-slate-700 tabular-nums">
-                      {formatIDR(Number(amount ?? 0))}
-                    </span>
-                  </div>
-                ))}
-              </div>
-
-              <div className="mx-4 mb-2 flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-[12px]">
-                <p className="font-bold text-slate-700">Total penghasilan</p>
-                <p className="font-mono font-bold text-slate-800 tabular-nums">
-                  {formatIDR((detailRow.net_sales ?? 0) - (detailRow.marketplace_fees ?? 0))}
-                </p>
-              </div>
-
-              <div className="mx-4 mb-4 flex items-center justify-between gap-2 rounded-xl border border-emerald-100 bg-gradient-to-r from-emerald-50 to-teal-50 px-3.5 py-3">
-                <div>
-                  <p className="text-[10px] font-extrabold tracking-[0.12em] text-emerald-800 uppercase">
-                    Profit bersih
-                  </p>
-                  <p className="mt-0.5 text-[10px] text-emerald-700">
-                    Return on HPP {returnOnHPP(detailRow.profit_contribution, detailRow.cogs)}
-                  </p>
-                </div>
-                <p
-                  className={cn(
-                    "font-mono text-[15px] font-extrabold tabular-nums",
-                    detailRow.profit_contribution >= 0 ? "text-emerald-700" : "text-rose-600",
-                  )}
-                >
-                  {formatIDR(detailRow.profit_contribution)}
-                </p>
-              </div>
-            </div>
-          </div>,
-          document.body,
-        )}
+      {detailRow && <ProfitBreakdownModal row={detailRow} onClose={() => setDetailRow(null)} />}
     </section>
   );
 }

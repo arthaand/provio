@@ -780,7 +780,10 @@ func (s *ChannelIntegrationStore) ListUnifiedOrders(ctx context.Context, sellerI
 		v.RawPayload = SanitizeOrderPayloadForDisplay(rawJSON)
 		out = append(out, v)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, attachUnifiedOrderDetails(ctx, s.pool, sellerID, out)
 }
 
 func (s *ChannelIntegrationStore) ListSalesOrders(ctx context.Context, sellerID, sellerStoreID string) ([]channelintegration.SalesOrderView, error) {

@@ -35,7 +35,7 @@ const STEPS: { icon: LucideIcon; title: string; body: string }[] = [
   {
     icon: Link2,
     title: "Hubungkan channel",
-    body: "Sambungkan toko Shopee dan Loopa. Katalog, stok, dan pesanan tertarik otomatis.",
+    body: "Sambungkan toko dari berbagai marketplace. Katalog, stok, dan pesanan ditarik otomatis.",
   },
   {
     icon: Warehouse,
@@ -227,7 +227,7 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
         {
           icon: Link2,
           title: "Connect channels",
-          body: "Link your Shopee and Loopa stores. Catalogs, stock, and orders sync automatically.",
+          body: "Connect your stores from multiple marketplaces. Catalogs, stock, and orders sync automatically.",
         },
         {
           icon: Warehouse,

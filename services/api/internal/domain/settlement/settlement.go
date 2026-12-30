@@ -33,3 +33,8 @@ const BalanceSQL = `
 		FROM commerce.order_items WHERE merchant_id = $1 AND order_id = ANY($2::uuid[]) GROUP BY order_id
 	) sold
 	WHERE mfd.order_id = sold.order_id AND mfd.merchant_id = $1`
+
+// EventSettlementReceived is published (outbox, migration 0086) when a
+// marketplace confirms what it pays out for an order. Payload: order_id,
+// escrow_amount, source_endpoint.
+const EventSettlementReceived = "SettlementReceived"

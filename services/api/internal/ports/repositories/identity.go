@@ -46,6 +46,7 @@ type Membership struct {
 	AllowedStores     []string // store codes + UUIDs for backend CanAccessStore
 	AllowedStoreCodes []string // human-readable store codes for /api/v1/me
 	AllowedModules    []string // PROVIO, PROCURE, INSIGHT
+	DeniedFeatures    []string // features turned off inside the modules (dashboard, menu:/orders, orders.profit)
 }
 
 type Session struct {
@@ -80,6 +81,7 @@ type MerchantMember struct {
 	StoreAccessScope  string     `json:"store_access_scope"`
 	AllowedStoreCodes []string   `json:"allowed_store_codes"`
 	AllowedModules    []string   `json:"allowed_modules"`
+	DeniedFeatures    []string   `json:"denied_features"`
 	InviteExpiresAt   *time.Time `json:"invite_expires_at,omitempty"`
 	CreatedAt         time.Time  `json:"created_at"`
 	LastReviewedAt    *time.Time `json:"last_access_reviewed_at,omitempty"`
@@ -93,6 +95,7 @@ type AddMemberInput struct {
 	StoreAccessScope  string
 	AllowedStoreCodes []string
 	AllowedModules    []string
+	DeniedFeatures    []string
 	InviteTokenHash   string // non-empty creates an INVITED membership awaiting email verification
 	InviteExpiresAt   time.Time
 }
@@ -105,7 +108,8 @@ type UpdateMemberInput struct {
 	StoreAccessScope  string
 	AllowedStoreCodes []string
 	AllowedModules    []string
-	Status            string // optional: ACTIVE | DISABLED
+	DeniedFeatures    []string // nil keeps the current switches
+	Status            string   // optional: ACTIVE | DISABLED
 }
 
 type InvitationDetail struct {

@@ -15,7 +15,7 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { translateUI } from "@/lib/i18n/auto-translate";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { escapeCsvCell } from "@/lib/utils/csv-sanitize";
@@ -357,6 +357,8 @@ export type TableColumn<T> = {
   sortValue?: (row: T) => string | number;
   csvValue?: (row: T) => string | number;
   render: (row: T) => React.ReactNode;
+  /** Column width (CSS), used with fitWidth tables. */
+  width?: string;
 };
 
 export type FilterDef = {
@@ -408,8 +410,13 @@ export function EnterpriseDataTable<T>({
   emptyTitle = "Tidak ada data yang cocok",
   emptyDescription = "Coba ubah kata kunci pencarian atau reset filter yang aktif.",
   toolbarRight,
+  floatingBulkBar = false,
   defaultPageSize = 10,
   onFilteredChange,
+  expandedRowId = null,
+  renderExpanded,
+  fitWidth = false,
+  mobileCard,
 }: {
   data: T[];
   columns: TableColumn<T>[];
@@ -427,8 +434,18 @@ export function EnterpriseDataTable<T>({
   emptyTitle?: string;
   emptyDescription?: string;
   toolbarRight?: React.ReactNode;
+  /** Show the bulk action bar floating at the bottom of the screen, so it stays in view while scrolling. */
+  floatingBulkBar?: boolean;
   defaultPageSize?: number;
   onFilteredChange?: (rows: T[]) => void;
+  /** Row whose detail opens inline under it (accordion); null = none. */
+  expandedRowId?: string | null;
+  /** Detail of the expanded row, rendered in a full-width row below it. */
+  renderExpanded?: (row: T) => React.ReactNode;
+  /** Fit the table to its container (no horizontal scroll; cells wrap). */
+  fitWidth?: boolean;
+  /** Below the md breakpoint, rows render as these cards instead of a table. */
+  mobileCard?: (row: T) => React.ReactNode;
 }) {
   const { locale, t } = useLocale();
   const [mounted, setMounted] = useState(false);
@@ -455,6 +472,18 @@ export function EnterpriseDataTable<T>({
   }, [data, search, searchMatcher, activeFilters, filterMatcher]);
 
   const onFilteredChangeRef = useRef(onFilteredChange);
+  // The expanded detail stays as wide as the visible part of a wide table
+  // (sticky to its left edge) instead of as wide as all its columns.
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [viewportWidth, setViewportWidth] = useState(0);
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !renderExpanded) return;
+    const ro = new ResizeObserver(() => setViewportWidth(el.clientWidth));
+    ro.observe(el);
+    setViewportWidth(el.clientWidth);
+    return () => ro.disconnect();
+  }, [renderExpanded]);
   onFilteredChangeRef.current = onFilteredChange;
   const prevFilteredKeyRef = useRef<string | null>(null);
 
@@ -605,7 +634,7 @@ export function EnterpriseDataTable<T>({
       </div>
 
       {/* Bulk Action Bar */}
-      {bulkActions.length > 0 && selectedRows.length > 0 && (
+      {bulkActions.length > 0 && selectedRows.length > 0 && !floatingBulkBar && (
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#CCE4FF] bg-[#E6F2FF] px-4 py-2.5">
           <span className="text-[12.5px] font-semibold text-[#004A99]">
             {formatNumber(selectedRows.length)} {t("item dipilih", "items selected")}
@@ -634,6 +663,47 @@ export function EnterpriseDataTable<T>({
               {t("Batalkan", "Cancel")}
             </button>
           </div>
+        </div>
+      )}
+      {/* Floating variant: one row at the bottom of the screen, actions scroll sideways. */}
+      {bulkActions.length > 0 && selectedRows.length > 0 && floatingBulkBar && (
+        <div
+          role="toolbar"
+          aria-label={t("Aksi untuk item dipilih", "Actions for selected items")}
+          className="fixed inset-x-3 bottom-[calc(84px+env(safe-area-inset-bottom))] z-40 flex items-center gap-2.5 rounded-2xl border border-[#CCE4FF] bg-[#E6F2FF]/95 py-2 pr-2 pl-3.5 shadow-[0_14px_40px_-10px_rgba(15,23,42,0.45)] backdrop-blur md:inset-x-auto md:bottom-6 md:left-1/2 md:w-max md:max-w-[calc(100vw-2rem)] md:-translate-x-1/2 lg:left-[calc(50%+130px)] lg:max-w-[calc(100vw-300px)]"
+        >
+          <span className="flex shrink-0 items-center gap-1.5 text-[12.5px] font-semibold whitespace-nowrap text-[#004A99]">
+            <span className="rounded-full bg-[#007AFF] px-2 py-0.5 text-[12px] font-bold text-white tabular-nums">
+              {formatNumber(selectedRows.length)}
+            </span>
+            <span className="hidden sm:inline">{t("item dipilih", "items selected")}</span>
+          </span>
+          <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {bulkActions.map((ba) => (
+              <button
+                key={ba.label}
+                type="button"
+                onClick={() => ba.onExecute(selectedRows, () => setSelectedIds(new Set()))}
+                className={cn(
+                  "h-8 shrink-0 rounded-lg px-3 text-[12px] font-semibold whitespace-nowrap transition",
+                  ba.tone === "danger"
+                    ? "bg-[#DC2626] text-white hover:bg-[#B91C1C]"
+                    : "bg-[#007AFF] text-white hover:bg-[#0062CC]",
+                )}
+              >
+                {translateUI(ba.label, locale)}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => setSelectedIds(new Set())}
+            aria-label={t("Batalkan pilihan", "Clear selection")}
+            title={t("Batalkan pilihan", "Clear selection")}
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#475569] hover:bg-white/80"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
       )}
 
@@ -672,8 +742,52 @@ export function EnterpriseDataTable<T>({
         </div>
       ) : (
         <>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[780px] border-collapse text-left">
+          {mobileCard && (
+            <ul className="divide-y divide-black/[0.06] md:hidden">
+              {paged.map((row) => {
+                const id = getRowId(row);
+                const checked = selectedIds.has(id);
+                const expanded = !!renderExpanded && expandedRowId === id;
+                return (
+                  <li key={id} className={cn("bg-white", expanded && "bg-[#007AFF]/[0.05]", checked && "bg-[#007AFF]/[0.08]")}>
+                    <div className="flex items-start gap-2.5 px-3 py-3">
+                      {bulkActions.length > 0 && (
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleRow(id)}
+                          aria-label={`Pilih ${id}`}
+                          className="mt-1 h-4 w-4 shrink-0 rounded border-[#CBD5E1] accent-[#007AFF]"
+                        />
+                      )}
+                      <div
+                        role={onRowClick ? "button" : undefined}
+                        tabIndex={onRowClick ? 0 : undefined}
+                        aria-expanded={renderExpanded ? expanded : undefined}
+                        onClick={onRowClick ? () => onRowClick(row) : undefined}
+                        onKeyDown={
+                          onRowClick
+                            ? (e) => {
+                                if (e.key === "Enter" || e.key === " ") {
+                                  e.preventDefault();
+                                  onRowClick(row);
+                                }
+                              }
+                            : undefined
+                        }
+                        className={cn("min-w-0 flex-1", onRowClick && "cursor-pointer")}
+                      >
+                        {mobileCard(row)}
+                      </div>
+                    </div>
+                    {expanded && <div className="bg-[#F1F5F9] px-2 py-2">{renderExpanded(row)}</div>}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <div ref={scrollRef} className={cn(fitWidth ? "overflow-x-hidden" : "overflow-x-auto", mobileCard && "hidden md:block")}>
+            <table className={cn("w-full border-collapse text-left", fitWidth ? "table-fixed" : "min-w-[780px]")}>
               <thead>
                 <tr className="border-b border-black/[0.08] bg-white text-[11.5px] font-semibold text-[#6E6E73]">
                   {bulkActions.length > 0 && (
@@ -693,6 +807,7 @@ export function EnterpriseDataTable<T>({
                     return (
                       <th
                         key={col.key}
+                        style={col.width ? { width: col.width } : undefined}
                         className={cn(
                           "px-4 py-2",
                           col.align === "right" ? "text-right" : col.align === "center" ? "text-center" : "text-left",
@@ -730,15 +845,18 @@ export function EnterpriseDataTable<T>({
                 {paged.map((row) => {
                   const id = getRowId(row);
                   const checked = selectedIds.has(id);
+                  const expanded = !!renderExpanded && expandedRowId === id;
                   return (
+                    <Fragment key={id}>
                     <tr
-                      key={id}
                       onClick={onRowClick ? () => onRowClick(row) : undefined}
+                      aria-expanded={renderExpanded ? expanded : undefined}
                       className={cn(
                         // Alternating rows, as in macOS tables.
                         "transition-colors odd:bg-white even:bg-[#F5F5F7]",
                         onRowClick ? "cursor-pointer hover:!bg-[#007AFF]/[0.07]" : "hover:!bg-black/[0.03]",
                         checked && "!bg-[#007AFF]/[0.12]",
+                        expanded && "!bg-[#007AFF]/[0.09] [&>td:first-child]:shadow-[inset_3px_0_0_#007AFF]",
                       )}
                     >
                       {bulkActions.length > 0 && (
@@ -768,6 +886,19 @@ export function EnterpriseDataTable<T>({
                         </td>
                       ))}
                     </tr>
+                    {expanded && (
+                      <tr className="bg-[#F1F5F9]">
+                        <td colSpan={columns.length + (bulkActions.length > 0 ? 1 : 0)} className="p-0">
+                          <div
+                            className="sticky left-0 px-3 py-3 sm:px-4"
+                            style={viewportWidth ? { width: viewportWidth } : undefined}
+                          >
+                            {renderExpanded(row)}
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                    </Fragment>
                   );
                 })}
               </tbody>
@@ -812,7 +943,7 @@ export function EnterpriseDataTable<T>({
                 <ChevronLeft className="h-4 w-4" />
               </button>
               <span className="px-2 font-semibold text-[#0F172A]">
-                Hal {safePage} / {totalPages}
+                {t("Hal", "Page")} {safePage} / {totalPages}
               </span>
               <button
                 type="button"
@@ -827,6 +958,8 @@ export function EnterpriseDataTable<T>({
           </div>
         </>
       )}
+      {/* Room under the last rows for the floating bulk bar. */}
+      {floatingBulkBar && bulkActions.length > 0 && selectedRows.length > 0 && <div aria-hidden className="h-20" />}
     </div>
   );
 }

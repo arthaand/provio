@@ -225,6 +225,7 @@ func (s *Store) ListMembers(_ context.Context, merchantID string) ([]repositorie
 			StoreAccessScope:  scope,
 			AllowedStoreCodes: append([]string{}, codes...),
 			AllowedModules:    append([]string{}, mods...),
+			DeniedFeatures:    append([]string{}, m.DeniedFeatures...),
 			InviteExpiresAt:   invExp,
 			CreatedAt:         time.Now().UTC(),
 		})
@@ -325,6 +326,10 @@ func (s *Store) AddMember(_ context.Context, in repositories.AddMemberInput) (re
 	if err != nil {
 		return repositories.MerchantMember{}, fmt.Errorf("%w: %v", repositories.ErrInvalidInput, err)
 	}
+	denied, err := dom.NormalizeDeniedFeatures(in.DeniedFeatures)
+	if err != nil {
+		return repositories.MerchantMember{}, fmt.Errorf("%w: %v", repositories.ErrInvalidInput, err)
+	}
 	u, exists := s.usersByMail[email]
 	if !exists {
 		uid, _ := shared.NewUUIDv7()
@@ -392,6 +397,7 @@ func (s *Store) AddMember(_ context.Context, in repositories.AddMemberInput) (re
 		AllowedStores:     append([]string{}, in.AllowedStoreCodes...),
 		AllowedStoreCodes: append([]string{}, in.AllowedStoreCodes...),
 		AllowedModules:    append([]string{}, mods...),
+		DeniedFeatures:    denied,
 	}
 	return repositories.MerchantMember{
 		UserID:            u.ID,
@@ -403,6 +409,7 @@ func (s *Store) AddMember(_ context.Context, in repositories.AddMemberInput) (re
 		StoreAccessScope:  scope,
 		AllowedStoreCodes: append([]string{}, in.AllowedStoreCodes...),
 		AllowedModules:    append([]string{}, mods...),
+		DeniedFeatures:    append([]string{}, denied...),
 		InviteExpiresAt:   invExp,
 		CreatedAt:         time.Now().UTC(),
 	}, nil
@@ -619,6 +626,16 @@ func (s *Store) UpdateMember(_ context.Context, in repositories.UpdateMemberInpu
 	if dom.IsOwnerRoleCode(code) {
 		mods = dom.AllModules()
 	}
+	denied := m.DeniedFeatures
+	if dom.IsOwnerRoleCode(code) {
+		denied = nil
+	} else if in.DeniedFeatures != nil {
+		norm, err := dom.NormalizeDeniedFeatures(in.DeniedFeatures)
+		if err != nil {
+			return repositories.MerchantMember{}, fmt.Errorf("%w: %v", repositories.ErrInvalidInput, err)
+		}
+		denied = norm
+	}
 
 	newStatus := m.Status
 	if st := strings.ToUpper(strings.TrimSpace(in.Status)); st != "" {
@@ -657,6 +674,7 @@ func (s *Store) UpdateMember(_ context.Context, in repositories.UpdateMemberInpu
 	m.AllowedStores = append([]string{}, in.AllowedStoreCodes...)
 	m.AllowedStoreCodes = append([]string{}, in.AllowedStoreCodes...)
 	m.AllowedModules = mods
+	m.DeniedFeatures = denied
 	s.memberships[key] = m
 	s.roleByKey[key] = code
 
@@ -679,6 +697,7 @@ func (s *Store) UpdateMember(_ context.Context, in repositories.UpdateMemberInpu
 		StoreAccessScope:  scope,
 		AllowedStoreCodes: append([]string{}, in.AllowedStoreCodes...),
 		AllowedModules:    append([]string{}, mods...),
+		DeniedFeatures:    append([]string{}, denied...),
 		CreatedAt:         time.Now().UTC(),
 	}, nil
 }

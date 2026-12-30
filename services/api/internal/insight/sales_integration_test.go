@@ -192,6 +192,30 @@ func TestBatchLoadsWarehouseFromUnifiedOrders(t *testing.T) {
 		t.Fatalf("reloaded order label = %q, %v", label, err)
 	}
 
+	// A product change (ProductChanged) reaches the lines of past orders in an
+	// incremental run, without waiting for the full refresh.
+	exec(`UPDATE insight.batch_watermarks SET high_watermark = now() + interval '1 hour' WHERE merchant_id = $1`, merchantID)
+	var productID string
+	if err := pool.QueryRow(ctx, `SELECT product_id::text FROM insight.fact_order_lines WHERE merchant_id = $1 AND product_id IS NOT NULL LIMIT 1`, merchantID).Scan(&productID); err != nil {
+		t.Fatal(err)
+	}
+	exec(`UPDATE products SET category = 'Kategori Baru' WHERE id = $1`, productID)
+	inc, err = m.RunBatch(ctx, merchantID, BatchIncremental, "EVENT")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stale int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM insight.fact_order_lines WHERE merchant_id = $1 AND product_id = $2 AND category IS DISTINCT FROM 'Kategori Baru'`, merchantID, productID).Scan(&stale); err != nil || stale != 0 || inc.Stats.FullRefresh || inc.Stats.LinesLoaded == 0 {
+		t.Fatalf("after a category change: %d stale lines, stats %+v, err %v", stale, inc.Stats, err)
+	}
+	// No product changed (watermark ahead, so the 2-minute overlap re-reads
+	// nothing): nothing is reloaded.
+	exec(`UPDATE insight.batch_watermarks SET high_watermark = now() + interval '1 hour' WHERE merchant_id = $1`, merchantID)
+	inc, err = m.RunBatch(ctx, merchantID, BatchIncremental, "EVENT")
+	if err != nil || inc.Stats.LinesLoaded != 0 || inc.Stats.LinesDeleted != 0 {
+		t.Fatalf("idle incremental run = %+v, %v", inc.Stats, err)
+	}
+
 	// Data quality check.
 	st, err := m.Status(ctx, merchantID)
 	if err != nil || st.DataQuality == nil {

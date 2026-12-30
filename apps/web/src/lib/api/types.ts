@@ -32,6 +32,8 @@ export type Me = {
   store_access_scope?: "ALL_STORES" | "SELECTED_STORES";
   allowed_store_codes?: string[];
   allowed_modules?: ProvioModuleCode[];
+  /** Features turned off inside the allowed modules: "dashboard", "menu:/orders", "orders.profit". */
+  denied_features?: string[];
   seller_id?: string;
   seller_name?: string;
   sellers?: SellerAccess[];

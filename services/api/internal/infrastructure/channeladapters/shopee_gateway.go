@@ -80,14 +80,17 @@ func (ShopeeGateway) Connect(cfg channelintegration.ShopeeAppConfig) (channelint
 }
 
 func newShopeeSession(client *shopee.Client, signer *shopee.Signer) *shopeeSession {
-	return &shopeeSession{c: client, signer: signer, now: time.Now}
+	return &shopeeSession{c: client, signer: signer, now: time.Now, shopeeLogistics: newShopeeLogistics(client)}
 }
 
 type shopeeSession struct {
-	c      *shopee.Client
-	signer *shopee.Signer
-	now    func() time.Time
+	c               *shopee.Client
+	signer          *shopee.Signer
+	now             func() time.Time
+	shopeeLogistics // airway bills (channelintegration.ShopeeLogisticsAPI)
 }
+
+var _ channelintegration.ShopeeLogisticsAPI = (*shopeeSession)(nil)
 
 // shopeeErr wraps a Shopee API error in the application's error type,
 // keeping the message and the cause.

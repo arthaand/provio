@@ -9,6 +9,7 @@ import { inventoryDict } from "./inventory";
 import { NAV_LABELS, SECTION_LABELS, SETTINGS_LABELS } from "./nav";
 import { omnichannelDict } from "./omnichannel";
 import { purchaseDict } from "./purchase";
+import { shippingDict } from "./shipping";
 import { syncDict } from "./sync";
 
 export { NAV_LABELS, SECTION_LABELS, SETTINGS_LABELS };
@@ -23,6 +24,7 @@ const ALL_DICTS: Record<string, TranslationDict> = {
   inventory: inventoryDict,
   omnichannel: omnichannelDict,
   purchase: purchaseDict,
+  shipping: shippingDict,
   sync: syncDict,
   section: SECTION_LABELS,
   settings: SETTINGS_LABELS,

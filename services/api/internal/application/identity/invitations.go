@@ -98,6 +98,7 @@ type InviteMemberRequest struct {
 	StoreAccessScope  string
 	AllowedStoreCodes []string
 	AllowedModules    []string
+	DeniedFeatures    []string
 }
 
 // InviteMerchantMember creates an INVITED non-Owner member and emails a verification link.
@@ -119,6 +120,7 @@ func (s *Service) InviteMerchantMember(ctx context.Context, in InviteMemberReque
 		StoreAccessScope:  in.StoreAccessScope,
 		AllowedStoreCodes: in.AllowedStoreCodes,
 		AllowedModules:    in.AllowedModules,
+		DeniedFeatures:    in.DeniedFeatures,
 		InviteTokenHash:   tokHash,
 		InviteExpiresAt:   expiresAt,
 	})

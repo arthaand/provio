@@ -8,8 +8,8 @@ import (
 	"PROVIO/api/internal/health"
 )
 
-// insightStale is how long the read model may go without any batch run (the
-// worker runs one every 2 minutes).
+// insightStale is how long the read model may go without any batch run
+// (events refresh it at once; the fallback batch runs every FallbackEvery).
 const insightStale = 30 * time.Minute
 
 // Health reports the Insight read model: batch runs and failures.

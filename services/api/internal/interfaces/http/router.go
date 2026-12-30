@@ -445,6 +445,10 @@ func NewRouter(d Deps) http.Handler {
 				))))
 			},
 		)
+		// Package labels and courier handover sheets for the orders page: the
+		// same modules and permission as GET /api/v1/orders.
+		mux.Handle("POST /api/v1/orders/shipping-labels", protectedAnyModule(
+			[]string{dom.ModuleCommerce, dom.ModulePROVIO}, dom.PermIntegrationsRead, ch.shippingLabels))
 	}
 	if d.Demand != nil {
 		dh := &demandHandlers{m: d.Demand}
@@ -538,6 +542,14 @@ func NewRouter(d Deps) http.Handler {
 		mux.Handle("POST /api/v1/integrations/shopify/accounts/{accountId}/disconnect", protectedAnyModule(salesMods, dom.PermIntegrationsWrite, ci.disconnectShopeeAccount))
 		mux.Handle("GET /api/v1/integrations/mappings", protectedAnyModule([]string{dom.ModuleCommerce, dom.ModulePROVIO, dom.ModuleProcure, dom.ModuleInsight}, dom.PermIntegrationsRead, ci.listChannelMappings))
 		mux.Handle("GET /api/v1/orders", protectedAnyModule(salesMods, dom.PermIntegrationsRead, ci.listUnifiedOrders))
+		// Marketplace airway bills (resi) of selected orders; calls Shopee, so
+		// it answers 409 while the marketplace integration is switched off.
+		awb := &airwayBillHandlers{ci: ci}
+		mux.Handle("POST /api/v1/orders/airway-bills", protectedAnyModule(salesMods, dom.PermIntegrationsRead, awb.airwayBills))
+		// Arranging a Shopee shipment (pickup / drop-off) changes the order at
+		// Shopee: it needs the write permission.
+		mux.Handle("GET /api/v1/orders/{id}/shipping-options", protectedAnyModule(salesMods, dom.PermIntegrationsWrite, awb.shippingOptions))
+		mux.Handle("POST /api/v1/orders/arrange-shipment", protectedAnyModule(salesMods, dom.PermIntegrationsWrite, awb.arrangeShipment))
 		mux.Handle("GET /api/v1/sales/orders", protectedAnyModule([]string{dom.ModuleCommerce, dom.ModulePROVIO, dom.ModuleProcure, dom.ModuleInsight, dom.ModuleFinance}, dom.PermIntegrationsRead, ci.listSalesOrders))
 		mux.HandleFunc("POST /api/v1/webhooks/shopee", ci.shopeeWebhook)
 		mux.HandleFunc("POST /api/v1/webhooks/shopify", ci.shopifyWebhook)

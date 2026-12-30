@@ -38,6 +38,11 @@ func (r *Relay) RunOnce(ctx context.Context, limit int) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	// Taken after the claim: every claimed event had committed by now.
+	claimedAt := r.now()
+	for i := range msgs {
+		msgs[i].Event.ClaimedAt = claimedAt
+	}
 	published := 0
 	for _, m := range msgs {
 		if err := r.pub.Publish(ctx, m.Event); err != nil {

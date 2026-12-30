@@ -137,7 +137,8 @@ html.dark body {
   color: #f1f5f9;
 }
 
-html.dark .mac-wallpaper {
+html.dark .mac-wallpaper,
+html.dark .lg\:mac-wallpaper {
   background:
     radial-gradient(1200px 700px at 12% 8%, rgb(30 58 138 / 0.38), transparent 60%),
     radial-gradient(1000px 800px at 88% 12%, rgb(76 29 149 / 0.32), transparent 60%),
@@ -416,6 +417,140 @@ html.dark .text-\[\#DC2626\] {
 html.dark .text-fuchsia-700,
 html.dark .text-fuchsia-600 {
   color: #e879f9 !important;
+}
+
+/* Orders, profit and shared table: light tints, chips and dark texts */
+html.dark .placeholder\:text-black\/40::placeholder {
+  color: #64748b !important;
+}
+html.dark .bg-black\/\[0\.05\] {
+  background-color: rgb(255 255 255 / 0.07) !important;
+}
+html.dark .focus\:bg-white:focus {
+  background-color: #0b1120 !important;
+}
+html.dark .bg-white\/50 {
+  background-color: rgb(255 255 255 / 0.06) !important;
+}
+html.dark .border-violet-100 {
+  border-color: rgb(139 92 246 / 0.35) !important;
+}
+html.dark .bg-\[\#F1F5F9\],
+html.dark .bg-\[\#E2E8F0\],
+html.dark .ring-\[\#F1F5F9\] {
+  background-color: #1e293b !important;
+}
+html.dark .even\:bg-\[\#F5F5F7\]:nth-child(even) {
+  background-color: #141d2e !important;
+}
+html.dark .odd\:bg-white:nth-child(odd) {
+  background-color: #111827 !important;
+}
+html.dark .bg-\[\#EDE9FE\] {
+  background-color: rgb(124 58 237 / 0.26) !important;
+}
+html.dark .bg-\[\#FEE2E2\],
+html.dark .bg-\[\#FEF2F2\] {
+  background-color: rgb(244 63 94 / 0.18) !important;
+}
+html.dark .bg-\[\#FEF3C7\],
+html.dark .bg-\[\#FFF7ED\],
+html.dark .bg-\[\#FFEDD5\],
+html.dark .bg-\[\#FFFBEB\] {
+  background-color: rgb(245 158 11 / 0.18) !important;
+}
+html.dark .bg-\[\#DCFCE7\],
+html.dark .bg-\[\#ECFDF5\] {
+  background-color: rgb(16 185 129 / 0.2) !important;
+}
+html.dark .bg-\[\#CCE4FF\],
+html.dark .bg-\[\#CCE4FF\]\/60,
+html.dark .bg-\[\#E0EDFF\],
+html.dark .bg-\[\#DBEAFE\],
+html.dark .bg-\[\#E0E7FF\] {
+  background-color: rgb(37 99 235 / 0.26) !important;
+}
+html.dark .bg-\[\#E6F2FF\]\/95 {
+  background-color: rgb(23 37 64 / 0.95) !important;
+}
+html.dark .via-\[\#E6F2FF\] {
+  --tw-gradient-via: rgb(37 99 235 / 0.22) !important;
+}
+html.dark .to-\[\#E6F2FF\] {
+  --tw-gradient-to: rgb(37 99 235 / 0.22) !important;
+}
+html.dark .border-\[\#F1F5F9\] {
+  border-color: rgb(51 65 85 / 0.6) !important;
+}
+html.dark .border-\[\#FCA5A5\],
+html.dark .border-\[\#FECACA\],
+html.dark .border-\[\#FEE2E2\],
+html.dark .border-\[\#F87171\] {
+  border-color: rgb(244 63 94 / 0.45) !important;
+}
+html.dark .border-\[\#FDBA74\],
+html.dark .border-\[\#FED7AA\],
+html.dark .border-\[\#FDE68A\] {
+  border-color: rgb(245 158 11 / 0.42) !important;
+}
+html.dark .border-\[\#CCE4FF\],
+html.dark .border-\[\#CFE0FF\] {
+  border-color: rgb(59 130 246 / 0.42) !important;
+}
+html.dark .ring-\[\#DBEAFE\] {
+  --tw-ring-color: rgb(59 130 246 / 0.4) !important;
+}
+html.dark .text-\[\#5B21B6\],
+html.dark .text-\[\#4338CA\],
+html.dark .text-\[\#7C3AED\] {
+  color: #c4b5fd !important;
+}
+html.dark .text-\[\#991B1B\] {
+  color: #fda4af !important;
+}
+html.dark .text-\[\#9A3412\],
+html.dark .text-\[\#92400E\],
+html.dark .text-\[\#C2410C\] {
+  color: #fdba74 !important;
+}
+html.dark .text-\[\#166534\],
+html.dark .text-\[\#15803D\],
+html.dark .text-\[\#047857\],
+html.dark .text-\[\#059669\] {
+  color: #4ade80 !important;
+}
+html.dark .text-\[\#1E40AF\],
+html.dark .text-\[\#004A99\],
+html.dark .text-\[\#0062CC\] {
+  color: #93c5fd !important;
+}
+html.dark .text-\[\#007AFF\] {
+  color: #4da3ff !important;
+}
+html.dark .text-\[\#3C3C43\]\/80 {
+  color: #cbd5e1 !important;
+}
+html.dark .hover\:bg-\[\#F5F3FF\]:hover {
+  background-color: rgb(124 58 237 / 0.2) !important;
+}
+html.dark .hover\:bg-\[\#FEE2E2\]:hover {
+  background-color: rgb(244 63 94 / 0.25) !important;
+}
+html.dark .hover\:bg-\[\#FEF3C7\]:hover,
+html.dark .hover\:bg-\[\#FFEDD5\]:hover {
+  background-color: rgb(245 158 11 / 0.25) !important;
+}
+html.dark .hover\:bg-black\/\[0\.03\]:hover,
+html.dark .hover\:bg-black\/\[0\.05\]:hover,
+html.dark .hover\:bg-black\/\[0\.1\]:hover {
+  background-color: rgb(255 255 255 / 0.08) !important;
+}
+html.dark .hover\:text-\[\#0F172A\]:hover,
+html.dark .hover\:text-\[\#1D1D1F\]:hover {
+  color: #ffffff !important;
+}
+html.dark .hover\:text-\[\#B91C1C\]:hover {
+  color: #fb7185 !important;
 }
 
 /* Inputs, selects, textareas & hover states in dark mode */

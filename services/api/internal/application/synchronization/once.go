@@ -14,6 +14,7 @@ const (
 	ConsumerLedgerForwarder = "synchub-ledger-forwarder"
 	ConsumerOrderStock      = "order-stock-reactor"
 	ConsumerInsightRefresh  = "insight-refresh-reactor"
+	ConsumerFinanceCache    = "finance-cache-reactor"
 )
 
 // EventHandler handles one outbox event; an error makes the relay retry it.

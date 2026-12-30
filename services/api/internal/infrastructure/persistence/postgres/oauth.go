@@ -265,8 +265,15 @@ func defaultMerchantNameFromEmail(email string) string {
 // PrimaryOwnerEmail owns Diamonic Mall (changed by migration 0058).
 const PrimaryOwnerEmail = "diamonic.mall@gmail.com"
 
-// EnsureTenantOwnershipIsolation gives every tenant a warehouse and removes sync leftovers
+// EnsureTenantOwnershipIsolation gives every tenant a warehouse and removes sync jobs
 // of tenants without stores, on every start.
+//
+// It must never touch sync settings. It once deleted the sync_settings and
+// sync_field_mappings of every tenant without a connected channel (a repeat of
+// migration 0040's one-off cleanup), so a seller whose token expired or who
+// disconnected lost their own settings at the next restart and got the
+// defaults back on reconnect. Those rows are inert while no channel is
+// connected: GetSyncSettings shows none and SaveSyncSettings refuses.
 //
 // It must never touch members. It once repeated the one-off step of migration 0040 that
 // moved everyone but the owner out of Diamonic Mall, which also threw out each member the
@@ -287,19 +294,6 @@ BEGIN
     -- 2. Purge legacy scheduler sync_jobs on tenants that have 0 stores (audit_logs stays append-only).
     DELETE FROM sync_jobs sj
     WHERE NOT EXISTS (SELECT 1 FROM seller_stores ss WHERE ss.seller_id = sj.merchant_id);
-
-    -- 3. Purge seeded sync_settings and sync_field_mappings on tenants without any connected channel.
-    DELETE FROM sync_settings ss
-    WHERE NOT EXISTS (
-        SELECT 1 FROM channel_accounts ca
-        WHERE ca.merchant_id = ss.merchant_id AND ca.connection_status = 'CONNECTED'
-    );
-
-    DELETE FROM sync_field_mappings sfm
-    WHERE NOT EXISTS (
-        SELECT 1 FROM channel_accounts ca
-        WHERE ca.merchant_id = sfm.merchant_id AND ca.connection_status = 'CONNECTED'
-    );
 END
 $$;`)
 	return err

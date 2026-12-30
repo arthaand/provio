@@ -87,3 +87,14 @@ func NextCost(m Method, stockBefore int, oldCost float64, qty int, landed float6
 	next = Round(next)
 	return next, math.Abs(next-oldCost) >= 0.005
 }
+
+// EventCostChanged is published (outbox, migration 0086) when a variant's cost
+// price changes. Payload: variant_id, old_cost, new_cost, source,
+// reference_type, reference_id.
+const EventCostChanged = "CostChanged"
+
+// EventPurchaseCostChanged is published (migration 0088), once per purchase
+// order and transaction, when a line's unit cost or variant, or the order's
+// status or date, changes. The latest purchase cost is the HPP of variants
+// without a cost price.
+const EventPurchaseCostChanged = "PurchaseCostChanged"

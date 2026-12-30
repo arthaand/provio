@@ -398,6 +398,7 @@ func (h *authHandlers) me(w http.ResponseWriter, r *http.Request) {
 		"store_access_scope":  string(p.StoreScope()),
 		"allowed_store_codes": p.AllowedStoreCodes(),
 		"allowed_modules":     p.AllowedModules(),
+		"denied_features":     p.DeniedFeatures(),
 		"seller_id":           p.MerchantID,
 		"seller_name":         sellerName,
 		"sellers":             sellers,
@@ -447,6 +448,7 @@ func (h *authHandlers) addSellerMember(w http.ResponseWriter, r *http.Request) {
 		StoreAccessScope  string   `json:"store_access_scope"`
 		AllowedStoreCodes []string `json:"allowed_store_codes"`
 		AllowedModules    []string `json:"allowed_modules"`
+		DeniedFeatures    []string `json:"denied_features"`
 	}
 	if !decodeJSONLimit(w, r, &req, maxMemberRequestBody) {
 		return
@@ -459,6 +461,7 @@ func (h *authHandlers) addSellerMember(w http.ResponseWriter, r *http.Request) {
 		StoreAccessScope:  req.StoreAccessScope,
 		AllowedStoreCodes: req.AllowedStoreCodes,
 		AllowedModules:    req.AllowedModules,
+		DeniedFeatures:    req.DeniedFeatures,
 	})
 	switch {
 	case errors.Is(err, repositories.ErrAlreadyMember):
@@ -594,6 +597,7 @@ func (h *authHandlers) updateSellerMember(w http.ResponseWriter, r *http.Request
 		StoreAccessScope  string   `json:"store_access_scope"`
 		AllowedStoreCodes []string `json:"allowed_store_codes"`
 		AllowedModules    []string `json:"allowed_modules"`
+		DeniedFeatures    []string `json:"denied_features"` // omitted keeps the current switches
 		Status            string   `json:"status"`
 	}
 	if !decodeJSONLimit(w, r, &req, maxMemberRequestBody) {
@@ -607,6 +611,7 @@ func (h *authHandlers) updateSellerMember(w http.ResponseWriter, r *http.Request
 		StoreAccessScope:  req.StoreAccessScope,
 		AllowedStoreCodes: req.AllowedStoreCodes,
 		AllowedModules:    req.AllowedModules,
+		DeniedFeatures:    req.DeniedFeatures,
 		Status:            req.Status,
 	})
 	switch {

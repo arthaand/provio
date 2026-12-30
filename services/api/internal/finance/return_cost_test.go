@@ -43,7 +43,7 @@ func TestReceivedReturnLowersCostOnPostgres(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		page, err := m.ListSettlementsWithProfit(ctx, sc, day, day, "", sn, 10, 0)
+		page, err := m.ListSettlementsWithProfit(ctx, sc, day, day, "", sn, 10, 0, nil)
 		if err != nil || len(page.Items) != 1 {
 			t.Fatalf("%d orders, %v", len(page.Items), err)
 		}

@@ -135,6 +135,39 @@ type UnifiedOrderView struct {
 	PaymentMethod string         `json:"paymentMethod"`
 	OrderDate     string         `json:"orderDate"`
 	RawPayload    map[string]any `json:"rawPayload"`
+	// Every line of the order and how it ships (unified orders page).
+	Items           []UnifiedOrderItem `json:"items"`
+	Carrier         string             `json:"carrier"`
+	PackageNumber   string             `json:"packageNumber"`
+	LogisticsStatus string             `json:"logisticsStatus"`
+	ShipBy          string             `json:"shipBy,omitempty"`
+	// Why and by whom (buyer, seller, system) a cancelled order was cancelled.
+	CancelReason string `json:"cancelReason,omitempty"`
+	CancelledBy  string `json:"cancelledBy,omitempty"`
+}
+
+// UnifiedOrderItem is one order line; ImageURL comes from the PROViO catalog.
+type UnifiedOrderItem struct {
+	SKU           string  `json:"sku"`
+	ExternalSKU   string  `json:"externalSku"`
+	ProductName   string  `json:"productName"`
+	VariationName string  `json:"variationName"`
+	Quantity      int     `json:"quantity"`
+	OriginalPrice float64 `json:"originalPrice"`
+	DealPrice     float64 `json:"dealPrice"`
+	ImageURL      string  `json:"imageUrl"`
+	// UnitCost is the HPP of one unit: the variant cost price, else the
+	// latest purchase cost (as Insight uses it); 0 when unknown.
+	UnitCost float64 `json:"unitCost"`
+	// StockLeft is the variant's available stock over all warehouses (on hand
+	// − reserved − damaged − quarantined); nil when the line has no variant.
+	StockLeft *int `json:"stockLeft,omitempty"`
+	// Stock policy from the Demand module (latest forecast): average daily
+	// demand, safety stock, reorder point and lead time; nil when unknown.
+	DailyDemand  *float64 `json:"dailyDemand,omitempty"`
+	SafetyStock  *int     `json:"safetyStock,omitempty"`
+	ReorderPoint *int     `json:"reorderPoint,omitempty"`
+	LeadTimeDays int      `json:"leadTimeDays,omitempty"`
 }
 
 // SalesOrderView is one non-cancelled order with its first item and marketplace

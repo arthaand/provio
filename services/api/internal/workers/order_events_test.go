@@ -68,7 +68,8 @@ func (f *fakeInsight) RunBatch(context.Context, string, insight.BatchMode, strin
 	return insight.BatchResult{}, f.err
 }
 
-// The Insight reactor coalesces bursts and never makes the relay retry.
+// The Insight reactor coalesces bursts; a busy or failed refresh makes the
+// relay retry the event (the event is the main path, the batch the fallback).
 func TestInsightRefreshReactor(t *testing.T) {
 	ctx := context.Background()
 	m := &fakeInsight{}
@@ -84,11 +85,41 @@ func TestInsightRefreshReactor(t *testing.T) {
 		t.Fatalf("burst must cost one refresh, got %d", m.calls)
 	}
 	m.err = insight.ErrBatchBusy
-	if err := r.Handle(ctx, orderEvent("m2", clock)); err != nil {
-		t.Fatal("busy batch must not be retried")
+	if err := r.Handle(ctx, orderEvent("m2", clock)); err == nil {
+		t.Fatal("a busy batch may have started before the change committed: the event must be retried")
 	}
 	m.err = errors.New("boom")
-	if err := r.Handle(ctx, orderEvent("m3", clock)); err != nil {
-		t.Fatal("insight failures must not block the event stream")
+	if err := r.Handle(ctx, orderEvent("m3", clock)); err == nil {
+		t.Fatal("a failed refresh must be retried")
+	}
+	m.err = nil
+	if err := r.Handle(ctx, orderEvent("m3", clock)); err != nil || m.calls != 4 {
+		t.Fatalf("the retry refreshes: calls=%d err=%v", m.calls, err)
+	}
+}
+
+// A pass that started after the event's transaction began but before it
+// committed does not see the change. Coalescing goes by the relay's claim
+// time (after the commit), so such an event still gets its own pass.
+func TestCoalescingUsesClaimTime(t *testing.T) {
+	ctx := context.Background()
+	m := &fakeInsight{}
+	r := NewInsightRefreshReactor(m, nil)
+	txStart := time.Date(2026, 12, 30, 10, 0, 0, 0, time.UTC)
+	passStart := txStart.Add(time.Second) // before the commit
+	r.now = func() time.Time { return passStart }
+	if err := r.Handle(ctx, orderEvent("m1", passStart.Add(-time.Minute))); err != nil || m.calls != 1 {
+		t.Fatalf("first pass: calls=%d err=%v", m.calls, err)
+	}
+	late := orderEvent("m1", txStart)               // occurred before the pass started...
+	late.ClaimedAt = passStart.Add(2 * time.Second) // ...but committed after it
+	r.now = func() time.Time { return late.ClaimedAt }
+	if err := r.Handle(ctx, late); err != nil || m.calls != 2 {
+		t.Fatalf("an event committed after the last pass started needs a new pass: calls=%d err=%v", m.calls, err)
+	}
+	early := orderEvent("m1", txStart)
+	early.ClaimedAt = late.ClaimedAt.Add(-time.Millisecond)
+	if err := r.Handle(ctx, early); err != nil || m.calls != 2 {
+		t.Fatalf("an event claimed before the last pass started is covered: calls=%d", m.calls)
 	}
 }

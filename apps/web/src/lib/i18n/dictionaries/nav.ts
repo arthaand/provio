@@ -31,7 +31,7 @@ export const SETTINGS_LABELS: TranslationDict = {
 export const NAV_LABELS: TranslationDict = {
   // Commerce
   "/commerce": { id: "Ringkasan Commerce", en: "Commerce Overview" },
-  "/orders": { id: "Pesanan Marketplace & Terpadu", en: "Marketplace & Unified Orders" },
+  "/orders": { id: "Pesanan Marketplace", en: "Marketplace Orders" },
   "/commerce/pos": { id: "Mode Kasir Cepat (Mini POS)", en: "Quick Cashier (Mini POS)" },
   "/returns": { id: "Retur Pesanan", en: "Order Returns" },
   "/stores": { id: "Toko Seller", en: "Seller Stores" },

@@ -17,7 +17,7 @@ import (
 // Advisory lock keys of the module schedulers (one process runs each at a time).
 const (
 	lockDemandSnapshots int64 = 884209
-	lockReports         int64 = 884210
+	lockReports         int64 = 884212 // was 884210, shared with backoffice retention: one skipped the other
 	lockBoost           int64 = 884211
 	lockPush            int64 = 884220
 )
@@ -45,7 +45,7 @@ func (m *Modules) Jobs(syncConcurrency int) []Job {
 		// Outbox relays, order polling and webhooks, maintenance, Insight batch, ads.
 		{"core loops", func(ctx context.Context) {
 			workers.StartCore(ctx, workers.Deps{
-				Pool: m.Pool, Channels: m.Channels.Service, SyncHub: m.SyncHub, Stock: m.Stock, Insight: m.Insight, Logger: m.Logger,
+				Pool: m.Pool, Channels: m.Channels.Service, SyncHub: m.SyncHub, Stock: m.Stock, Insight: m.Insight, Finance: m.Finance, Logger: m.Logger,
 			})
 		}},
 		{"demand forecast snapshots", func(ctx context.Context) {

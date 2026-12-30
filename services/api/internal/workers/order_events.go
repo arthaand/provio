@@ -3,6 +3,7 @@ package workers
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"sync"
 	"time"
@@ -11,7 +12,10 @@ import (
 
 	syncapp "PROVIO/api/internal/application/synchronization"
 	"PROVIO/api/internal/application/synchub"
+	"PROVIO/api/internal/domain/catalog"
+	"PROVIO/api/internal/domain/costing"
 	"PROVIO/api/internal/domain/order"
+	"PROVIO/api/internal/domain/settlement"
 	syncdomain "PROVIO/api/internal/domain/synchronization"
 	"PROVIO/api/internal/infrastructure/messaging"
 	"PROVIO/api/internal/infrastructure/persistence/postgres"
@@ -55,6 +59,9 @@ func NewOrderStockReactor(stock orderStockApplier, hub *synchub.Service, logger 
 
 // coalescer remembers when each merchant's last pass started. A pass covers
 // every change committed before it started, so older events need no new pass.
+// Events are compared by SeenAfter (when the relay claimed them, after their
+// commit), not by OccurredAt: a transaction's start comes before its commit,
+// and a pass started in between does not see the change.
 type coalescer struct {
 	mu        sync.Mutex
 	lastStart map[string]time.Time
@@ -80,7 +87,7 @@ func (r *OrderStockReactor) Handle(ctx context.Context, e syncdomain.Event) erro
 	if e.Type != order.EventOrderStatusChanged || e.MerchantID == "" {
 		return nil
 	}
-	if r.passes.covered(e.MerchantID, e.OccurredAt) {
+	if r.passes.covered(e.MerchantID, e.SeenAfter()) {
 		return nil // already covered by a pass that started after the event
 	}
 	start := r.now()
@@ -121,15 +128,33 @@ func (r *OrderStockReactor) alertOversell(ctx context.Context, merchantID string
 	}
 }
 
+// refreshesInsight lists the events after which the Insight read model of the
+// merchant is out of date: every input of its batch (orders and their lines,
+// payouts, the catalog, cost prices and purchase costs). With all of them
+// evented, the scheduled batch is only the fallback.
+var refreshesInsight = map[string]bool{
+	order.EventOrderStatusChanged:      true,
+	order.EventOrderChanged:            true,
+	settlement.EventSettlementReceived: true,
+	catalog.EventProductChanged:        true,
+	costing.EventCostChanged:           true,
+	costing.EventPurchaseCostChanged:   true,
+}
+
 // insightRefresher is the part of the Insight module the reactor uses.
 type insightRefresher interface {
 	RunBatch(ctx context.Context, merchantID string, mode insight.BatchMode, trigger string) (insight.BatchResult, error)
 }
 
 // InsightRefreshReactor refreshes the Insight read model of a merchant when its
-// orders change, instead of waiting for the scheduled batch (which stays as the
-// fallback). Bursts coalesce like OrderStockReactor; failures are logged, not
-// retried, so analytics never hold up stock.
+// orders, payouts, catalog or costs change, instead of waiting for the
+// scheduled batch (the fallback). Bursts coalesce like OrderStockReactor.
+//
+// A busy merchant (a batch already running, possibly started before the
+// change committed) and a failed run return an error, so the relay retries the
+// event with backoff: the event is the main path now, and dropping it would
+// leave the analytics stale until the fallback. Retries never hold up stock:
+// the inbox keeps the other consumers of the event from running again.
 type InsightRefreshReactor struct {
 	insight insightRefresher
 	logger  *slog.Logger
@@ -145,20 +170,20 @@ func NewInsightRefreshReactor(m insightRefresher, logger *slog.Logger) *InsightR
 }
 
 func (r *InsightRefreshReactor) Handle(ctx context.Context, e syncdomain.Event) error {
-	if r == nil || r.insight == nil || e.Type != order.EventOrderStatusChanged || e.MerchantID == "" {
+	if r == nil || r.insight == nil || !refreshesInsight[e.Type] || e.MerchantID == "" {
 		return nil
 	}
-	if r.passes.covered(e.MerchantID, e.OccurredAt) {
+	if r.passes.covered(e.MerchantID, e.SeenAfter()) {
 		return nil
 	}
 	start := r.now()
 	_, err := r.insight.RunBatch(ctx, e.MerchantID, insight.BatchIncremental, "EVENT")
 	switch {
 	case errors.Is(err, insight.ErrBatchBusy):
-		return nil // a running batch or the next scheduled one picks it up
+		return fmt.Errorf("insight refresh of %s: %w (retried)", e.MerchantID, err)
 	case err != nil:
-		r.logger.Warn("insight refresh from order event failed", "merchant_id", e.MerchantID, "err", err)
-		return nil
+		r.logger.Warn("insight refresh from event failed", "merchant_id", e.MerchantID, "event_type", e.Type, "err", err)
+		return fmt.Errorf("insight refresh of %s: %w", e.MerchantID, err)
 	}
 	r.passes.done(e.MerchantID, start)
 	return nil

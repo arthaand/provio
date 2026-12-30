@@ -147,6 +147,7 @@ type Principal struct {
 	allowedStores     map[string]struct{}
 	allowedStoreCodes []string
 	allowedModules    map[string]struct{}
+	deniedFeatures    []string // features turned off inside the allowed modules
 	// planModules is the set of modules the Seller's subscription plan grants.
 	// nil means the Seller has no plan and is not restricted by one. It applies
 	// to every role, owners included.

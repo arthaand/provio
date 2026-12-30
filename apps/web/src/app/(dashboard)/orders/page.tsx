@@ -1,42 +1,33 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import {
-  CheckCircle2,
-  ClipboardList,
-  Code2,
-  Lock,
-  RefreshCw,
-  RotateCcw,
-  ShieldAlert,
-  XCircle,
-} from "lucide-react";
+import { Printer, RefreshCw } from "lucide-react";
 import { useMemo, useState } from "react";
+import { EnterpriseDataTable, EnterprisePageHeader } from "@/components/enterprise/enterprise-ui";
 import {
-  DetailDrawer,
-  EnterpriseDataTable,
-  EnterpriseKpiCard,
-  EnterprisePageHeader,
-  EnterpriseStatusBadge,
-  type TableColumn,
-} from "@/components/enterprise/enterprise-ui";
-import { dateRangeMatcher, DateRangeSelect, monthsOf, type DateRangeValue } from "@/components/enterprise/date-range-filter";
-import { ChannelBadge } from "@/components/ui/marketplace-icons";
+  dateRangeBounds,
+  dateRangeMatcher,
+  DateRangeSelect,
+  monthsOf,
+  type DateRangeValue,
+} from "@/components/enterprise/date-range-filter";
 import { api } from "@/lib/api/client";
 import { useCan, useSession } from "@/lib/auth/session";
-import { formatIDR } from "@/lib/enterprise/mock-data";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
 import { useLocale } from "@/lib/i18n";
+import { openShippingPrint, type ShippingDoc } from "@/lib/print/print-job";
+import { type ArrangeShipmentsResult } from "@/features/orders/arrange-shipment-panel";
+import { orderColumns, OrderMobileCard } from "@/features/orders/order-columns";
+import { OrderDetailPanel } from "@/features/orders/order-detail-panel";
+import { FEATURE_ORDER_PROFIT, useFeature } from "@/lib/auth/features";
+import { CancelReasonCounts, cancelReasonKey } from "@/features/orders/cancel-reason-counts";
+import { OrderProfitPeriod, type ProfitPeriod } from "@/features/orders/order-profit";
+import { type ChannelFilter, matchesChannel, ReadyToShipCards } from "@/features/orders/ready-to-ship-cards";
+import { inStatusTab, OrderStatusTabs, type OrderStatusTab } from "@/features/orders/status-tabs";
+import { needsArranging, type OrderItem } from "@/features/orders/order-details";
 import { cn, formatNumber } from "@/lib/utils/format";
 
-type CanonicalOrderStatus =
-  | "UNPAID"
-  | "READY_TO_SHIP"
-  | "PROCESSED"
-  | "SHIPPED"
-  | "COMPLETED"
-  | "CANCELLED"
-  | "TO_RETURN";
+type CanonicalOrderStatus = "UNPAID" | "READY_TO_SHIP" | "PROCESSED" | "SHIPPED" | "COMPLETED" | "CANCELLED" | "TO_RETURN";
 
 type UnifiedOrderRecord = {
   id: string;
@@ -63,38 +54,39 @@ type UnifiedOrderRecord = {
   paymentMethod: string;
   orderDate: string;
   rawPayload: Record<string, unknown>;
+  items?: OrderItem[];
+  carrier?: string;
+  packageNumber?: string;
+  logisticsStatus?: string;
+  shipBy?: string;
+  cancelReason?: string;
+  cancelledBy?: string;
   history: { at: string; status: string; actor: string; note: string }[];
 };
 
-function formatOrderDateTime(raw: string): { date: string; time: string } {
-  if (!raw) return { date: "—", time: "" };
-  const d = new Date(raw);
-  if (Number.isNaN(d.getTime())) return { date: raw, time: "" };
-  const date = new Intl.DateTimeFormat("id-ID", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    timeZone: "Asia/Jakarta",
-  }).format(d);
-  const time = new Intl.DateTimeFormat("id-ID", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-    timeZone: "Asia/Jakarta",
-  }).format(d);
-  return { date, time: `${time} WIB` };
-}
+// Same limit as the API (commerce.MaxShippingLabels).
+const MAX_PRINT = 200;
+// Same limit as the API (channelintegration.MaxShipmentsPerRequest).
+const MAX_ARRANGE = 50;
 
 export default function UnifiedOrdersPage() {
-  const { tr } = useLocale();
+  const { tr, locale } = useLocale();
   const me = useSession();
   const canRead = useCan("integrations:read");
   const { activeStore, selectedStoreScope, matchesActiveStoreScope } = useSellerStores();
   const [localOverrides, setLocalOverrides] = useState<Record<string, Partial<UnifiedOrderRecord>>>({});
-  const [selected, setSelected] = useState<UnifiedOrderRecord | null>(null);
+  // The order whose detail is open inline under its row (accordion).
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   // Unified Orders opens on today's orders.
-  const [dateRange, setDateRange] = useState<DateRangeValue>("TODAY");
-  const [banner, setBanner] = useState<{ tone: "ok" | "warn"; msg: string } | null>(null);
+  // Unified Orders opens on the last 7 days.
+  const [dateRange, setDateRange] = useState<DateRangeValue>("LAST_7_DAYS");
+  const [statusTab, setStatusTab] = useState<OrderStatusTab>("ALL");
+  const [channelFilter, setChannelFilter] = useState<ChannelFilter>(null);
+  const [cancelReason, setCancelReason] = useState<string | null>(null);
+  const [banner, setBanner] = useState<{
+    tone: "ok" | "warn";
+    msg: string;
+  } | null>(null);
 
   const storeFilterParam =
     selectedStoreScope === "NONE"
@@ -132,22 +124,117 @@ export default function UnifiedOrdersPage() {
           {
             at: item.orderDate,
             status: item.canonicalStatus,
-            actor: "Shopee Open Platform v2",
-            note: `Status asli Shopee: ${item.externalStatus}`,
+            actor: item.channel,
+            note: tr("shipping.historyMarketplace", {
+              channel: item.channel,
+              status: item.externalStatus,
+            }),
           },
         ],
       };
     });
-  }, [ordersQuery.data, localOverrides]);
+  }, [ordersQuery.data, localOverrides, tr]);
 
   const availableMonths = useMemo(() => monthsOf(orders.map((o) => o.orderDate)), [orders]);
 
-  // Store scope and date range apply to the KPI cards and the table alike.
+  // Store scope, date range and the channel picked on a card apply to the tabs and the table.
   const scopedOrders = useMemo(() => {
     const inRange = dateRangeMatcher(dateRange);
-    return orders.filter((o) => matchesActiveStoreScope(o.sellerStoreCode) && inRange(o.orderDate));
-  }, [orders, matchesActiveStoreScope, dateRange]);
+    return orders.filter(
+      (o) => matchesActiveStoreScope(o.sellerStoreCode) && inRange(o.orderDate) && matchesChannel(o.channel, channelFilter),
+    );
+  }, [orders, matchesActiveStoreScope, dateRange, channelFilter]);
 
+  // Net profit per order is computed as on the dashboard, for this date range and store.
+  const profitPeriod = useMemo<ProfitPeriod>(() => {
+    const b = dateRangeBounds(dateRange);
+    const store = selectedStoreScope === "ALL" ? "ALL" : selectedStoreScope !== "NONE" ? activeStore?.id || selectedStoreScope : undefined;
+    return { ...b, store };
+  }, [dateRange, selectedStoreScope, activeStore?.id]);
+
+  // The selected store's orders of every date: what is still to ship.
+  const storeOrders = useMemo(() => orders.filter((o) => matchesActiveStoreScope(o.sellerStoreCode)), [orders, matchesActiveStoreScope]);
+
+  // The table shows the active status tab; the tab counts use scopedOrders.
+  const statusOrders = useMemo(() => scopedOrders.filter((o) => inStatusTab(o, statusTab)), [scopedOrders, statusTab]);
+  // In the Cancelled tab a reason picked from the counts narrows the table.
+  const tabOrders = useMemo(() => {
+    if (statusTab !== "CANCELLED" || !cancelReason) return statusOrders;
+    const none = tr("shipping.cancelNoReason");
+    return statusOrders.filter((o) => cancelReasonKey(o, locale, none) === cancelReason);
+  }, [statusOrders, statusTab, cancelReason, tr, locale]);
+
+  // Orders that can go to the courier now.
+  const readyToShip = useMemo(
+    () => scopedOrders.filter((o) => o.canonicalStatus === "READY_TO_SHIP" || o.canonicalStatus === "PROCESSED"),
+    [scopedOrders],
+  );
+
+  function printShipping(orderIds: string[], doc: ShippingDoc): boolean {
+    if (orderIds.length > MAX_PRINT) {
+      setBanner({
+        tone: "warn",
+        msg: tr("shipping.tooMany", { max: MAX_PRINT, count: orderIds.length }),
+      });
+      return false;
+    }
+    if (!openShippingPrint(orderIds, doc)) {
+      setBanner({ tone: "warn", msg: tr("shipping.popupBlocked") });
+      return false;
+    }
+    return true;
+  }
+
+  // Bulk arrange: Shopee orders that still need it, after an explicit confirm
+  // (the request changes the orders at Shopee).
+  function arrangeBulk(rows: UnifiedOrderRecord[], method: "PICKUP" | "DROPOFF"): boolean {
+    const ids = rows.filter(needsArranging).map((r) => r.id);
+    if (ids.length === 0) {
+      setBanner({
+        tone: "warn",
+        msg: tr("shipping.bulkArrangeResult", { ok: 0, fail: rows.length }),
+      });
+      return false;
+    }
+    if (ids.length > MAX_ARRANGE) {
+      setBanner({
+        tone: "warn",
+        msg: tr("shipping.bulkArrangeTooMany", {
+          max: MAX_ARRANGE,
+          count: ids.length,
+        }),
+      });
+      return false;
+    }
+    const label = method === "PICKUP" ? tr("shipping.methodPickup") : tr("shipping.methodDropoff");
+    if (!window.confirm(tr("shipping.bulkArrangeConfirm", { count: ids.length, method: label }))) return false;
+    void api<ArrangeShipmentsResult>("/orders/arrange-shipment", {
+      method: "POST",
+      body: { order_ids: ids, method },
+    })
+      .then((res) => {
+        const ok = res.results.filter((r) => r.ok).length;
+        const failed = res.results.filter((r) => !r.ok);
+        const detail = failed
+          .slice(0, 3)
+          .map((r) => `${r.order_sn}: ${r.detail}`)
+          .join(" · ");
+        setBanner({
+          tone: failed.length ? "warn" : "ok",
+          msg: `${tr("shipping.bulkArrangeResult", { ok, fail: failed.length + (rows.length - ids.length) })}${detail ? ` ${detail}` : ""}`,
+        });
+        void ordersQuery.refetch();
+      })
+      .catch((err: unknown) =>
+        setBanner({
+          tone: "warn",
+          msg: tr("shipping.arrangedFail", {
+            detail: err instanceof Error ? err.message : String(err),
+          }),
+        }),
+      );
+    return true;
+  }
 
   function handleCancelOrder(orderId: string) {
     const target = orders.find((o) => o.id === orderId);
@@ -160,154 +247,76 @@ export default function UnifiedOrdersPage() {
         reservationStatus: "RELEASED",
         history: [
           {
-            at: "Baru saja",
+            at: new Date().toISOString(),
             status: "CANCELLED",
-            actor: "USER / ORDER_ENGINE",
-            note: `Pesanan dibatalkan sebelum pengiriman; ${target.quantity} unit dikembalikan ke Available Stock melalui RESERVATION_RELEASE di inventory_ledger.`,
+            actor: "PROViO",
+            note: tr("shipping.historyCancelled", { qty: target.quantity }),
           },
           ...target.history,
         ],
       },
     }));
-    setSelected(null);
+    setExpandedId(null);
     setBanner({
       tone: "warn",
       msg: tr("commerce.cancelBannerMsg"),
     });
   }
 
-  const columns: TableColumn<UnifiedOrderRecord>[] = [
-    {
-      key: "externalOrderSn",
-      header: tr("commerce.colOrderSn"),
-      sortValue: (r) => r.externalOrderSn,
-      csvValue: (r) => `${r.externalOrderSn} (${r.idempotencyKey})`,
-      render: (r) => (
-        <div>
-          <p className="font-mono text-[12.5px] font-bold text-[#0F172A]">{r.externalOrderSn}</p>
-          <p className="font-mono text-[10.5px] text-[#64748B]">{r.idempotencyKey}</p>
-        </div>
-      ),
-    },
-    {
-      key: "orderDate",
-      header: tr("commerce.colOrderDate"),
-      sortValue: (r) => (r.orderDate ? new Date(r.orderDate).getTime() || 0 : 0),
-      csvValue: (r) => {
-        const dt = formatOrderDateTime(r.orderDate);
-        return dt.time ? `${dt.date} ${dt.time}` : dt.date;
-      },
-      render: (r) => {
-        const dt = formatOrderDateTime(r.orderDate);
-        return (
-          <div className="whitespace-nowrap">
-            <p className="text-[12.5px] font-semibold text-[#0F172A]">{dt.date}</p>
-            {dt.time ? <p className="font-mono text-[11px] text-[#64748B]">{dt.time}</p> : null}
-          </div>
-        );
-      },
-    },
-    {
-      key: "storeChannel",
-      header: tr("commerce.colStoreChannel"),
-      sortValue: (r) => r.sellerStoreCode,
-      csvValue: (r) => `${r.sellerStoreCode} - ${r.channel} (${r.channelAccountName})`,
-      render: (r) => (
-        <div className="flex items-center gap-2">
-          <ChannelBadge channel={r.channel} className="h-6 w-6 rounded-md" />
-          <div>
-            <div className="flex items-center gap-1.5">
-              <span className="rounded-sm bg-[#E6F2FF] px-1.5 py-0.5 font-mono text-[10.5px] font-bold text-[#007AFF]">
-                {r.sellerStoreCode}
-              </span>
-              <strong className="text-[12.5px] text-[#0F172A]">{r.channel}</strong>
-            </div>
-            <p className="text-[11px] text-[#64748B]">{r.channelAccountName}</p>
-          </div>
-        </div>
-      ),
-    },
-    {
-      key: "sku",
-      header: tr("commerce.colInternalSku"),
-      sortValue: (r) => r.sku,
-      csvValue: (r) => `${r.sku} x${r.quantity}`,
-      render: (r) => (
-        <div className="max-w-[210px]">
-          <p className="font-mono text-[12px] font-bold text-[#0F172A]">
-            {r.sku} <span className="text-[#007AFF]">×{r.quantity}</span>
-          </p>
-          <p className="truncate text-[11px] text-[#64748B]">{r.productName}</p>
-        </div>
-      ),
-    },
-    {
-      key: "statusMap",
-      header: tr("commerce.colStatusMap"),
-      sortValue: (r) => r.canonicalStatus,
-      csvValue: (r) => `${r.externalStatus} -> ${r.canonicalStatus}`,
-      render: (r) => (
-        <div>
-          <EnterpriseStatusBadge status={r.canonicalStatus} />
-          <p className="mt-0.5 font-mono text-[10.5px] text-[#64748B]">Raw: {r.externalStatus}</p>
-        </div>
-      ),
-    },
-    {
-      key: "reservation",
-      header: tr("commerce.colReservation"),
-      sortValue: (r) => r.warehouseCode,
-      csvValue: (r) => `${r.reservationStatus} @ ${r.warehouseCode}`,
-      render: (r) => (
-        <div>
-          <EnterpriseStatusBadge status={r.reservationStatus === "RESERVED" ? "ACTIVE" : r.reservationStatus} label={r.reservationStatus} />
-          <p className="mt-0.5 text-[11px] text-[#64748B]">
-            {r.warehouseCode} → {r.destinationCity}
-          </p>
-        </div>
-      ),
-    },
-    {
-      key: "amount",
-      header: tr("commerce.colEstIncome"),
-      align: "right",
-      sortValue: (r) => r.estimatedIncome ?? -1,
-      csvValue: (r) => r.estimatedIncome ?? "",
-      render: (r) =>
-        r.estimatedIncome == null ? (
-          <span className="text-[12px] text-[#94A3B8]" title="Rincian escrow Shopee belum tersedia untuk pesanan ini">
-            —
-          </span>
-        ) : (
-          <strong className="text-[#0F172A]">{formatIDR(r.estimatedIncome)}</strong>
-        ),
-    },
-  ];
+  // Four columns that fit without horizontal scrolling (cards on mobile).
+  const showProfit = useFeature(FEATURE_ORDER_PROFIT);
+  const columns = useMemo(
+    () => orderColumns(tr, locale, { cancelled: statusTab === "CANCELLED", profit: showProfit }),
+    [tr, locale, statusTab, showProfit],
+  );
 
   return (
     <div className="space-y-5">
       <EnterprisePageHeader
         category={
           activeStore
-            ? tr("commerce.ordersCategoryStore", { code: activeStore.storeCode })
+            ? tr("commerce.ordersCategoryStore", {
+                code: activeStore.storeCode,
+              })
             : tr("commerce.ordersCategoryAll")
         }
         title={tr("commerce.ordersTitle")}
         description={tr("commerce.ordersDesc")}
         actions={
-          <>
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
             <DateRangeSelect value={dateRange} onChange={setDateRange} months={availableMonths} />
-            <button
-              type="button"
-              onClick={() => void ordersQuery.refetch()}
-              disabled={ordersQuery.isFetching}
-              aria-label={tr("commerce.reloadOrders")}
-              title={lastUpdatedText ? `${tr("commerce.reloadOrders")} · ${lastUpdatedText}` : tr("commerce.reloadOrders")}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#DCE3EE] bg-white text-[#475569] transition hover:bg-[#F8FAFC] hover:text-[#0F172A] disabled:opacity-60"
-            >
-              <RefreshCw className={cn("h-4 w-4", ordersQuery.isFetching && "animate-spin")} />
-            </button>
-          </>
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  printShipping(
+                    readyToShip.map((o) => o.id),
+                    "labels",
+                  )
+                }
+                disabled={readyToShip.length === 0}
+                title={tr("shipping.printReadyTitle", { max: MAX_PRINT })}
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white px-3 text-[12.5px] font-semibold whitespace-nowrap text-[#0F172A] transition hover:bg-[#F8FAFC] disabled:opacity-50"
+              >
+                <Printer className="h-4 w-4" />
+                <span>
+                  {tr("shipping.printReady", {
+                    count: formatNumber(readyToShip.length),
+                  })}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void ordersQuery.refetch()}
+                disabled={ordersQuery.isFetching}
+                aria-label={tr("commerce.reloadOrders")}
+                title={lastUpdatedText ? `${tr("commerce.reloadOrders")} · ${lastUpdatedText}` : tr("commerce.reloadOrders")}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#DCE3EE] bg-white text-[#475569] transition hover:bg-[#F8FAFC] hover:text-[#0F172A] disabled:opacity-60"
+              >
+                <RefreshCw className={cn("h-4 w-4", ordersQuery.isFetching && "animate-spin")} />
+              </button>
+            </div>
+          </div>
         }
       />
 
@@ -315,9 +324,7 @@ export default function UnifiedOrdersPage() {
         <div
           className={cn(
             "flex items-center justify-between rounded-xl border px-4 py-2.5 text-[12.5px] font-medium",
-            banner.tone === "ok"
-              ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#166534]"
-              : "border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]",
+            banner.tone === "ok" ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#166534]" : "border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]",
           )}
         >
           <span>{banner.msg}</span>
@@ -327,170 +334,112 @@ export default function UnifiedOrdersPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-5">
-        <EnterpriseKpiCard
-          label={tr("commerce.kpiNormalized")}
-          value={formatNumber(scopedOrders.length)}
-          subtext={tr("commerce.kpiNormalizedSub")}
-          icon={<ClipboardList className="h-4 w-4" />}
-        />
-        <EnterpriseKpiCard
-          label={tr("commerce.kpiReadyToShip")}
-          value={formatNumber(scopedOrders.filter((o) => o.canonicalStatus === "READY_TO_SHIP").length)}
-          subtext={tr("commerce.kpiReadyToShipSub")}
-          icon={<RefreshCw className="h-4 w-4" />}
-        />
-        <EnterpriseKpiCard
-          label={tr("commerce.kpiActiveRes")}
-          value={formatNumber(scopedOrders.filter((o) => o.reservationStatus === "RESERVED").length)}
-          subtext={tr("commerce.kpiActiveResSub")}
-          icon={<Lock className="h-4 w-4" />}
-          tone="emerald"
-        />
-        <EnterpriseKpiCard
-          label={tr("commerce.kpiCompletedShipped")}
-          value={formatNumber(
-            scopedOrders.filter((o) => o.canonicalStatus === "COMPLETED" || o.canonicalStatus === "SHIPPED").length,
-          )}
-          subtext={tr("commerce.kpiCompletedShippedSub")}
-          icon={<CheckCircle2 className="h-4 w-4" />}
-          tone="emerald"
-        />
-        <EnterpriseKpiCard
-          label={tr("commerce.kpiReturnsCancelled")}
-          value={formatNumber(
-            scopedOrders.filter((o) => o.canonicalStatus === "TO_RETURN" || o.canonicalStatus === "CANCELLED").length,
-          )}
-          subtext={tr("commerce.kpiReturnsCancelledSub")}
-          icon={<ShieldAlert className="h-4 w-4" />}
-          tone="amber"
-        />
-      </div>
+      {/* Orders to ship, in total and per connected marketplace (all dates). */}
+      <ReadyToShipCards orders={storeOrders} active={channelFilter} onSelect={setChannelFilter} />
 
-      <EnterpriseDataTable
-        data={scopedOrders}
-        columns={columns}
-        getRowId={(r) => r.id}
-        searchPlaceholder={tr("commerce.ordersSearchPlaceholder")}
-        searchMatcher={(r, q) =>
-          r.externalOrderSn.toLowerCase().includes(q) ||
-          r.sku.toLowerCase().includes(q) ||
-          r.sellerStoreCode.toLowerCase().includes(q) ||
-          r.channel.toLowerCase().includes(q)
-        }
-        filters={[
-          {
-            key: "status",
-            label: "Canonical Status",
-            options: [
-              { value: "READY_TO_SHIP", label: "Ready to Ship" },
-              { value: "SHIPPED", label: "Shipped" },
-              { value: "COMPLETED", label: "Completed" },
-              { value: "TO_RETURN", label: "Return / Refund" },
-              { value: "CANCELLED", label: "Cancelled" },
-            ],
-          },
-          {
-            key: "channel",
-            label: "Channel",
-            options: [
-              { value: "Shopee", label: "Shopee" },
-              { value: "Tokopedia", label: "Tokopedia" },
-              { value: "TikTok Shop", label: "TikTok Shop" },
-              { value: "Lazada", label: "Lazada" },
-              { value: "Shopify", label: "Shopify" },
-            ],
-          },
-        ]}
-        filterMatcher={(r, f) => {
-          if (f.status && f.status !== "ALL" && r.canonicalStatus !== f.status) return false;
-          if (f.channel && f.channel !== "ALL" && r.channel !== f.channel) return false;
-          return true;
+      <OrderStatusTabs
+        rows={scopedOrders}
+        value={statusTab}
+        onChange={(tab) => {
+          setStatusTab(tab);
+          setCancelReason(null);
         }}
-        exportFilename="PROVIO-unified-orders.csv"
-        onRowClick={(r) => setSelected(r)}
       />
 
-      {/* Order Detail, Raw Payload & Lifecycle History Drawer */}
-      <DetailDrawer
-        open={!!selected}
-        onClose={() => setSelected(null)}
-        title={selected ? `Order ${selected.externalOrderSn}` : ""}
-        subtitle={selected ? `${selected.sellerStoreCode} · ${selected.channelAccountName} · ${selected.paymentMethod}` : ""}
-        badge={selected && <EnterpriseStatusBadge status={selected.canonicalStatus} />}
-      >
-        {selected && (
-          <div className="space-y-4">
-            <div className="grid grid-cols-3 gap-2.5 rounded-xl bg-[#F8FAFC] p-3.5 text-center text-[12px]">
-              <div>
-                <p className="text-[#64748B]">{tr("commerce.colEstIncome")}</p>
-                <p className="mt-0.5 text-[15px] font-extrabold text-[#0F172A]">
-                  {selected.estimatedIncome == null ? "—" : formatIDR(selected.estimatedIncome)}
-                </p>
-                <p className="mt-0.5 text-[10.5px] text-[#64748B]">
-                  {tr("commerce.buyerPaid")} {formatIDR(selected.buyerPaidAmount)}
-                </p>
-              </div>
-              <div>
-                <p className="text-[#64748B]">Reservation</p>
-                <p className="mt-0.5 text-[14px] font-extrabold text-[#007AFF]">{selected.reservationStatus}</p>
-              </div>
-              <div>
-                <p className="text-[#64748B]">Assigned WH</p>
-                <p className="mt-0.5 font-mono text-[14px] font-extrabold text-[#059669]">
-                  {selected.warehouseCode}
-                </p>
-              </div>
-            </div>
-
-            {selected.canonicalStatus === "READY_TO_SHIP" && (
-              <div className="flex items-center justify-between gap-2 rounded-xl border border-[#FEE2E2] bg-[#FEF2F2] p-3 text-[12px]">
-                <span className="text-[#991B1B]">
-                  {tr("commerce.cancelReleaseConfirm")}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => handleCancelOrder(selected.id)}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#DC2626] px-3 py-1.5 font-semibold text-white hover:bg-[#B91C1C]"
-                >
-                  <XCircle className="h-3.5 w-3.5" />
-                  <span>{tr("commerce.cancelReleaseBtn")}</span>
-                </button>
-              </div>
-            )}
-
-            <div>
-              <p className="mb-2 flex items-center gap-1.5 text-[12px] font-bold text-[#475569] uppercase">
-                <RotateCcw className="h-3.5 w-3.5 text-[#007AFF]" />
-                <span>{tr("commerce.orderHistoryTitle")}</span>
-              </p>
-              <ol className="space-y-2 border-l-2 border-[#CCE4FF] pl-3.5 text-[12px]">
-                {selected.history.map((h, idx) => (
-                  <li key={`${h.at}-${idx}`}>
-                    <div className="flex items-center justify-between">
-                      <strong className="text-[#0F172A]">{h.status}</strong>
-                      <span className="text-[11px] text-[#64748B]">
-                        {h.at} · {h.actor}
-                      </span>
-                    </div>
-                    <p className="text-[#475569]">{h.note}</p>
-                  </li>
-                ))}
-              </ol>
-            </div>
-
-            <div>
-              <p className="mb-1.5 flex items-center gap-1.5 text-[12px] font-bold text-[#475569] uppercase">
-                <Code2 className="h-3.5 w-3.5 text-[#007AFF]" />
-                <span>{tr("commerce.rawPayloadTitle")}</span>
-              </p>
-              <pre className="overflow-x-auto rounded-xl bg-[#0F172A] p-3.5 font-mono text-[11.5px] text-[#E2E8F0]">
-                {JSON.stringify(selected.rawPayload, null, 2)}
-              </pre>
-            </div>
-          </div>
-        )}
-      </DetailDrawer>
+      <OrderProfitPeriod value={profitPeriod}>
+        <EnterpriseDataTable
+          data={tabOrders}
+          floatingBulkBar
+          toolbarRight={
+            statusTab === "CANCELLED" ? (
+              <CancelReasonCounts orders={statusOrders} value={cancelReason} onChange={setCancelReason} />
+            ) : undefined
+          }
+          columns={columns}
+          getRowId={(r) => r.id}
+          searchPlaceholder={tr("commerce.ordersSearchPlaceholder")}
+          searchMatcher={(r, q) =>
+            r.externalOrderSn.toLowerCase().includes(q) ||
+            r.sku.toLowerCase().includes(q) ||
+            r.sellerStoreCode.toLowerCase().includes(q) ||
+            r.channel.toLowerCase().includes(q) ||
+            (r.packageNumber ?? "").toLowerCase().includes(q) ||
+            (r.items ?? []).some(
+              (it) =>
+                it.productName.toLowerCase().includes(q) ||
+                it.variationName.toLowerCase().includes(q) ||
+                it.sku.toLowerCase().includes(q) ||
+                it.externalSku.toLowerCase().includes(q),
+            )
+          }
+          bulkActions={[
+            {
+              label: tr("shipping.bulkLabels"),
+              onExecute: (rows, clear) => {
+                if (
+                  printShipping(
+                    rows.map((r) => r.id),
+                    "labels",
+                  )
+                )
+                  clear();
+              },
+            },
+            {
+              label: tr("shipping.bulkManifest"),
+              onExecute: (rows, clear) => {
+                if (
+                  printShipping(
+                    rows.map((r) => r.id),
+                    "manifest",
+                  )
+                )
+                  clear();
+              },
+            },
+            {
+              label: tr("shipping.bulkArrangePickup"),
+              onExecute: (rows, clear) => {
+                if (arrangeBulk(rows, "PICKUP")) clear();
+              },
+            },
+            {
+              label: tr("shipping.bulkArrangeDropoff"),
+              onExecute: (rows, clear) => {
+                if (arrangeBulk(rows, "DROPOFF")) clear();
+              },
+            },
+            {
+              label: tr("shipping.bulkAwb"),
+              onExecute: (rows, clear) => {
+                if (
+                  printShipping(
+                    rows.map((r) => r.id),
+                    "awb",
+                  )
+                )
+                  clear();
+              },
+            },
+          ]}
+          exportFilename="PROVIO-unified-orders.csv"
+          onRowClick={(r) => setExpandedId((cur) => (cur === r.id ? null : r.id))}
+          expandedRowId={expandedId}
+          fitWidth
+          mobileCard={(r) => <OrderMobileCard r={r} tr={tr} locale={locale} />}
+          renderExpanded={(r) => (
+            <OrderDetailPanel
+              order={r}
+              onClose={() => setExpandedId(null)}
+              onPrint={(doc) => printShipping([r.id], doc)}
+              onCancel={() => handleCancelOrder(r.id)}
+              onArranged={(res) => {
+                if (res.ok) void ordersQuery.refetch();
+              }}
+            />
+          )}
+        />
+      </OrderProfitPeriod>
     </div>
   );
 }

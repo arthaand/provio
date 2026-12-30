@@ -46,9 +46,29 @@ func TestAdsPerOrderOnPostgres(t *testing.T) {
 	}
 	spent = math.Round(spent * 1.11) // with PPN
 	m, sc := New(pool), Scope{MerchantID: merchant, StoreID: store}
-	page, err := m.ListSettlementsWithProfit(ctx, sc, day, day, "", "", 200, 0)
+	page, err := m.ListSettlementsWithProfit(ctx, sc, day, day, "", "", 200, 0, nil)
 	if err != nil || page.Total > 200 {
 		t.Skipf("%d orders, %v", page.Total, err)
+	}
+	// The orders page asks for a few orders by id: same profit as the full list.
+	pick := map[string]SettlementRow{}
+	for _, r := range page.Items {
+		if len(pick) < 5 {
+			pick[r.OrderID] = r
+		}
+	}
+	ids := make([]string, 0, len(pick))
+	for id := range pick {
+		ids = append(ids, id)
+	}
+	some, err := m.ListSettlementsWithProfit(ctx, sc, day, day, "", "", 0, 0, ids)
+	if err != nil || len(some.Items) != len(ids) {
+		t.Fatalf("by ids: %d of %d, %v", len(some.Items), len(ids), err)
+	}
+	for _, r := range some.Items {
+		if w := pick[r.OrderID]; r.ProfitContribution != w.ProfitContribution || r.AllocatedAdSpend != w.AllocatedAdSpend || r.AllocatedOpex != w.AllocatedOpex {
+			t.Errorf("%s by id: profit %v ads %v opex %v, want %v %v %v", r.ExternalOrderSN, r.ProfitContribution, r.AllocatedAdSpend, r.AllocatedOpex, w.ProfitContribution, w.AllocatedAdSpend, w.AllocatedOpex)
+		}
 	}
 	rows, err := pool.Query(ctx, `SELECT DISTINCT o.id::text FROM commerce.orders o JOIN commerce.order_items i ON i.order_id = o.id WHERE o.channel_account_id = $1 AND i.product_id = $2
 		AND (o.order_date AT TIME ZONE 'Asia/Jakarta')::date = $3::text::date AND o.order_status NOT IN ('CANCELLED', 'UNPAID')
@@ -96,7 +116,7 @@ func TestAdsPerOrderOnPostgres(t *testing.T) {
 	}
 	// The figures of a day do not depend on the period looked at.
 	d, _ := time.Parse("2006-01-02", day)
-	wide, err := m.ListSettlementsWithProfit(ctx, sc, d.AddDate(0, 0, -3).Format("2006-01-02"), day, "", "", 200, 0)
+	wide, err := m.ListSettlementsWithProfit(ctx, sc, d.AddDate(0, 0, -3).Format("2006-01-02"), day, "", "", 200, 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

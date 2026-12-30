@@ -104,6 +104,7 @@ func (s *IdentityStore) Find(ctx context.Context, userID, merchantID string) (re
 		allowedCodes   []string
 		allowedIDs     []string
 		allowedModules []string
+		deniedFeatures []string
 	)
 	err := s.pool.QueryRow(ctx, `
 		SELECT mu.user_id::text,
@@ -113,6 +114,7 @@ func (s *IdentityStore) Find(ctx context.Context, userID, merchantID string) (re
 		       mu.status,
 		       COALESCE(mu.store_access_scope, 'ALL_STORES'),
 		       COALESCE(mu.allowed_modules, ARRAY['PROVIO','COMMERCE','PROCURE','INSIGHT','GROWTH','FINANCE']::text[]),
+		       COALESCE(mu.denied_features, '{}'::text[]),
 		       COALESCE(array_agg(DISTINCT mp.permission ORDER BY mp.permission)
 		                FILTER (WHERE mp.permission IS NOT NULL), '{}'),
 		       COALESCE(array_agg(DISTINCT ss.store_code ORDER BY ss.store_code)
@@ -129,7 +131,7 @@ func (s *IdentityStore) Find(ctx context.Context, userID, merchantID string) (re
 		LEFT JOIN seller_stores ss
 		       ON ss.id = susa.store_id AND ss.seller_id = mu.merchant_id AND ss.status = 'ACTIVE'
 		WHERE mu.user_id = $1 AND mu.merchant_id = $2
-		GROUP BY mu.id, mu.user_id, mu.merchant_id, mr.code, mr.name, mu.status, mu.store_access_scope, mu.allowed_modules`,
+		GROUP BY mu.id, mu.user_id, mu.merchant_id, mr.code, mr.name, mu.status, mu.store_access_scope, mu.allowed_modules, mu.denied_features`,
 		userID, merchantID,
 	).Scan(
 		&m.UserID,
@@ -139,6 +141,7 @@ func (s *IdentityStore) Find(ctx context.Context, userID, merchantID string) (re
 		&m.Status,
 		&m.StoreAccessScope,
 		&allowedModules,
+		&deniedFeatures,
 		&perms,
 		&allowedCodes,
 		&allowedIDs,
@@ -159,6 +162,9 @@ func (s *IdentityStore) Find(ctx context.Context, userID, merchantID string) (re
 		rawPerms = append(rawPerms, dom.Permission(p))
 	}
 
+	if !dom.IsOwnerRoleCode(m.RoleCode) {
+		m.DeniedFeatures, _ = dom.NormalizeDeniedFeatures(deniedFeatures)
+	}
 	normMods, modErr := dom.NormalizeModules(allowedModules, true)
 	if modErr != nil {
 		normMods = dom.AllModules()
@@ -257,6 +263,7 @@ func (s *IdentityStore) ListMembers(ctx context.Context, merchantID string) ([]r
 		       COALESCE(array_agg(DISTINCT ss.store_code ORDER BY ss.store_code)
 		                FILTER (WHERE ss.store_code IS NOT NULL), '{}'),
 		       COALESCE(mu.allowed_modules, ARRAY['PROVIO','COMMERCE','PROCURE','INSIGHT','GROWTH','FINANCE']::text[]),
+		       COALESCE(mu.denied_features, '{}'::text[]),
 		       (SELECT max(mi.expires_at)
 		        FROM merchant_invitations mi
 		        WHERE mi.membership_id = mu.id AND mi.accepted_at IS NULL AND mi.revoked_at IS NULL),
@@ -268,7 +275,7 @@ func (s *IdentityStore) ListMembers(ctx context.Context, merchantID string) ([]r
 		LEFT JOIN seller_user_store_access susa ON susa.membership_id = mu.id AND susa.seller_id = mu.merchant_id
 		LEFT JOIN seller_stores ss ON ss.id = susa.store_id AND ss.seller_id = mu.merchant_id
 		WHERE mu.merchant_id = $1
-		GROUP BY mu.id, u.id, u.username, u.email, mr.code, mr.name, mu.status, mu.store_access_scope, mu.allowed_modules, mu.created_at, mu.last_access_reviewed_at
+		GROUP BY mu.id, u.id, u.username, u.email, mr.code, mr.name, mu.status, mu.store_access_scope, mu.allowed_modules, mu.denied_features, mu.created_at, mu.last_access_reviewed_at
 		ORDER BY CASE WHEN mr.code = 'OWNER' THEN 0 ELSE 1 END, mu.created_at ASC, u.email ASC`, merchantID)
 	if err != nil {
 		return nil, fmt.Errorf("query merchant members: %w", err)
@@ -288,6 +295,7 @@ func (s *IdentityStore) ListMembers(ctx context.Context, merchantID string) ([]r
 			&m.StoreAccessScope,
 			&m.AllowedStoreCodes,
 			&rawMods,
+			&m.DeniedFeatures,
 			&m.InviteExpiresAt,
 			&m.CreatedAt,
 			&m.LastReviewedAt,
@@ -296,6 +304,11 @@ func (s *IdentityStore) ListMembers(ctx context.Context, merchantID string) ([]r
 		}
 		if m.AllowedStoreCodes == nil {
 			m.AllowedStoreCodes = []string{}
+		}
+		if norm, fErr := dom.NormalizeDeniedFeatures(m.DeniedFeatures); fErr == nil && !dom.IsOwnerRoleCode(m.RoleCode) {
+			m.DeniedFeatures = norm
+		} else {
+			m.DeniedFeatures = []string{}
 		}
 		if dom.IsOwnerRoleCode(m.RoleCode) {
 			m.AllowedModules = dom.AllModules()

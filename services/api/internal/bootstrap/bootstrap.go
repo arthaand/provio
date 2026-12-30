@@ -74,7 +74,8 @@ func ChannelIntegration(pool *pgxpool.Pool, logger *slog.Logger) (Channels, erro
 		WithTikTokSupport(repo, channeladapters.NewTikTokGateway()).
 		WithShopifySupport(repo, channeladapters.NewShopifyGateway()).
 		WithIntegrationSwitch(marketplaceguard.Enabled).
-		WithURLPolicy(netguard.ChannelURLPolicy{})
+		WithURLPolicy(netguard.ChannelURLPolicy{}).
+		WithAirwayBillOrders(postgres.NewAirwayBillOrderStore(pool))
 	return out, nil
 }
 

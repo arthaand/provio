@@ -51,6 +51,7 @@ type Service struct {
 	*core
 	*shopeeChannel
 	*shopeeMarketing
+	*shopeeFulfilment
 	*loopaChannel
 	*tiktokChannel
 	*shopifyChannel
@@ -142,22 +143,6 @@ func (s *core) validateGatewayURL(raw string) error {
 	return p.ValidateGatewayURL(raw)
 }
 
-// WithIntegrationSwitch injects the marketplace integration switch used by
-// background order polling and webhook processing.
-func (s *Service) WithIntegrationSwitch(enabled func() bool) *Service {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.enabled = enabled
-	return s
-}
-
-func (s *core) integrationEnabled() bool {
-	s.mu.RLock()
-	fn := s.enabled
-	s.mu.RUnlock()
-	return fn == nil || fn()
-}
-
 // NewService builds the channel integration service. cfg is the server
 // Shopee app (environment); provider is a test double for Shopee OAuth and is
 // nil in production, where WithShopeeGateway supplies the Shopee API.
@@ -168,12 +153,13 @@ func NewService(cfg ShopeeAppConfig, repo Repository, provider ShopeeProvider, l
 	c := &core{repo: repo, logger: logger, now: time.Now}
 	shopee := &shopeeChannel{core: c, cfg: cfg, provider: provider}
 	return &Service{
-		core:            c,
-		shopeeChannel:   shopee,
-		shopeeMarketing: &shopeeMarketing{shopeeChannel: shopee},
-		loopaChannel:    &loopaChannel{core: c},
-		tiktokChannel:   &tiktokChannel{core: c},
-		shopifyChannel:  &shopifyChannel{core: c},
+		core:             c,
+		shopeeChannel:    shopee,
+		shopeeMarketing:  &shopeeMarketing{shopeeChannel: shopee},
+		shopeeFulfilment: &shopeeFulfilment{shopeeChannel: shopee},
+		loopaChannel:     &loopaChannel{core: c},
+		tiktokChannel:    &tiktokChannel{core: c},
+		shopifyChannel:   &shopifyChannel{core: c},
 	}
 }
 

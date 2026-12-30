@@ -29,6 +29,7 @@ import {
   EnterpriseKpiCard,
   EnterprisePageHeader,
 } from "@/components/enterprise/enterprise-ui";
+import { deniedSummary, FeatureAccessPicker } from "@/features/settings/feature-access-picker";
 import { SettingsNav } from "@/features/settings/settings-nav";
 import { api, errorMessage } from "@/lib/api/client";
 import type { ProvioModuleCode } from "@/lib/api/types";
@@ -46,6 +47,7 @@ export type MemberRow = {
   store_access_scope: "ALL_STORES" | "SELECTED_STORES";
   allowed_store_codes: string[];
   allowed_modules: ProvioModuleCode[];
+  denied_features?: string[];
   invite_expires_at?: string;
   created_at: string;
   last_access_reviewed_at?: string;
@@ -218,6 +220,7 @@ export function MembersManagementView() {
   const [inviteScope, setInviteScope] = useState<"ALL_STORES" | "SELECTED_STORES">("ALL_STORES");
   const [inviteStoreCodes, setInviteStoreCodes] = useState<string[]>([]);
   const [inviteModules, setInviteModules] = useState<ProvioModuleCode[]>(["PROVIO"]);
+  const [inviteDenied, setInviteDenied] = useState<string[]>([]);
 
   // Edit drawer state
   const [editTarget, setEditTarget] = useState<MemberRow | null>(null);
@@ -225,6 +228,7 @@ export function MembersManagementView() {
   const [editScope, setEditScope] = useState<"ALL_STORES" | "SELECTED_STORES">("ALL_STORES");
   const [editStoreCodes, setEditStoreCodes] = useState<string[]>([]);
   const [editModules, setEditModules] = useState<ProvioModuleCode[]>(["PROVIO"]);
+  const [editDenied, setEditDenied] = useState<string[]>([]);
   const [editStatus, setEditStatus] = useState<"ACTIVE" | "DISABLED">("ACTIVE");
 
   // Delete / revoke dialog state
@@ -263,6 +267,7 @@ export function MembersManagementView() {
           store_access_scope: inviteScope,
           allowed_store_codes: inviteScope === "SELECTED_STORES" ? inviteStoreCodes : [],
           allowed_modules: inviteModules,
+          denied_features: inviteDenied,
         },
       }),
     onSuccess: async (created) => {
@@ -273,6 +278,7 @@ export function MembersManagementView() {
       setInviteScope("ALL_STORES");
       setInviteStoreCodes([]);
       setInviteModules(["PROVIO"]);
+      setInviteDenied([]);
       setToast({
         tone: "ok",
         msg: `Tautan verifikasi undangan telah dikirim ke ${created.email}. Akun akan aktif setelah penerima mengklik link di email.`,
@@ -307,6 +313,7 @@ export function MembersManagementView() {
           store_access_scope: editScope,
           allowed_store_codes: editScope === "SELECTED_STORES" ? editStoreCodes : [],
           allowed_modules: editModules,
+          denied_features: editDenied,
           status: editTarget.status === "INVITED" ? undefined : editStatus,
         },
       });
@@ -352,21 +359,8 @@ export function MembersManagementView() {
         ? member.allowed_modules
         : ["PROVIO", "PROCURE", "INSIGHT", "GROWTH"],
     );
+    setEditDenied(member.denied_features ?? []);
     setEditStatus(member.status === "DISABLED" ? "DISABLED" : "ACTIVE");
-  }
-
-  function toggleModuleList(
-    current: ProvioModuleCode[],
-    mod: ProvioModuleCode,
-    setter: (next: ProvioModuleCode[]) => void,
-  ) {
-    const exists = current.includes(mod);
-    if (exists && current.length === 1) {
-      setToast({ tone: "err", msg: "Pilih minimal 1 fitur produk PROViO untuk member." });
-      return;
-    }
-    const next = exists ? current.filter((m) => m !== mod) : [...current, mod];
-    setter(next);
   }
 
   function toggleStoreList(
@@ -651,6 +645,9 @@ export function MembersManagementView() {
                             },
                           )}
                         </div>
+                        {!isOwner && deniedSummary(m.denied_features) && (
+                          <p className="mt-1 text-[10.5px] font-medium text-[#B45309]">{deniedSummary(m.denied_features)}</p>
+                        )}
                       </td>
 
                       {/* Store Scope */}
@@ -793,43 +790,15 @@ export function MembersManagementView() {
             <label className="mb-1.5 block text-[12px] font-semibold text-[#1E293B]">
               Akses Fitur / Modul Ekosistem PROViO *
             </label>
-            <div className="space-y-2">
-              {availableModules.map((pm) => {
-                const checked = inviteModules.includes(pm.code);
-                const Icon = pm.icon;
-                return (
-                  <button
-                    key={pm.code}
-                    type="button"
-                    onClick={() => toggleModuleList(inviteModules, pm.code, setInviteModules)}
-                    className={cn(
-                      "flex w-full items-start gap-3 rounded-xl border p-3 text-left transition",
-                      checked
-                        ? "border-[#007AFF] bg-[#F0F7FF] shadow-2xs"
-                        : "border-[#E2E8F0] bg-white hover:border-[#CBD5E1]",
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border",
-                        checked
-                          ? "border-[#007AFF] bg-[#007AFF] text-white"
-                          : "border-[#CBD5E1] bg-white",
-                      )}
-                    >
-                      {checked && <Check className="h-3.5 w-3.5" />}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <Icon className="h-3.5 w-3.5 text-[#007AFF]" />
-                        <span className="text-[13px] font-bold text-[#0F172A]">{pm.name}</span>
-                      </div>
-                      <p className="mt-0.5 text-[11.5px] text-[#64748B]">{pm.subtitle}</p>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+            <FeatureAccessPicker
+              modules={PROVIO_MODULES}
+              available={availableModules}
+              selected={inviteModules}
+              onSelectedChange={setInviteModules}
+              denied={inviteDenied}
+              onDeniedChange={setInviteDenied}
+              onError={(msg) => setToast({ tone: "err", msg })}
+            />
           </div>
 
           {/* Store Access Scope */}
@@ -959,43 +928,15 @@ export function MembersManagementView() {
               <label className="mb-1.5 block text-[12px] font-semibold text-[#1E293B]">
                 Akses Fitur / Modul PROViO *
               </label>
-              <div className="space-y-2">
-                {availableModules.map((pm) => {
-                  const checked = editModules.includes(pm.code);
-                  const Icon = pm.icon;
-                  return (
-                    <button
-                      key={pm.code}
-                      type="button"
-                      onClick={() => toggleModuleList(editModules, pm.code, setEditModules)}
-                      className={cn(
-                        "flex w-full items-start gap-3 rounded-xl border p-3 text-left transition",
-                        checked
-                          ? "border-[#007AFF] bg-[#F0F7FF] shadow-2xs"
-                          : "border-[#E2E8F0] bg-white hover:border-[#CBD5E1]",
-                      )}
-                    >
-                      <span
-                        className={cn(
-                          "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border",
-                          checked
-                            ? "border-[#007AFF] bg-[#007AFF] text-white"
-                            : "border-[#CBD5E1] bg-white",
-                        )}
-                      >
-                        {checked && <Check className="h-3.5 w-3.5" />}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
-                          <Icon className="h-3.5 w-3.5 text-[#007AFF]" />
-                          <span className="text-[13px] font-bold text-[#0F172A]">{pm.name}</span>
-                        </div>
-                        <p className="mt-0.5 text-[11.5px] text-[#64748B]">{pm.subtitle}</p>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+              <FeatureAccessPicker
+              modules={PROVIO_MODULES}
+              available={availableModules}
+              selected={editModules}
+              onSelectedChange={setEditModules}
+              denied={editDenied}
+              onDeniedChange={setEditDenied}
+              onError={(msg) => setToast({ tone: "err", msg })}
+            />
             </div>
 
             {/* Store Access */}

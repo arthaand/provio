@@ -13,6 +13,7 @@ import (
 	syncapp "PROVIO/api/internal/application/synchronization"
 	"PROVIO/api/internal/application/synchub"
 	"PROVIO/api/internal/domain/ledger"
+	"PROVIO/api/internal/domain/mapping"
 	syncdomain "PROVIO/api/internal/domain/synchronization"
 	"PROVIO/api/internal/infrastructure/messaging"
 	"PROVIO/api/internal/infrastructure/persistence/postgres"
@@ -30,7 +31,9 @@ const outboxStaleAfter = 10 * time.Minute
 // InventoryBalanceChanged event becomes a SyncHub inventory push, so stock
 // changes reach the channels even when the writing code path did not trigger
 // SyncHub itself. Events older than outboxStaleAfter (a stopped relay, a
-// backlog) are merged per merchant first.
+// backlog) are merged per merchant first. ListingMapped events (a listing now
+// follows a PROViO variant) are always merged per merchant: an import maps
+// thousands of listings in one go.
 func StartOutboxRelay(ctx context.Context, pool *pgxpool.Pool, hub *synchub.Service, logger *slog.Logger) {
 	if pool == nil || hub == nil {
 		return
@@ -41,6 +44,7 @@ func StartOutboxRelay(ctx context.Context, pool *pgxpool.Pool, hub *synchub.Serv
 	// This stream owns only stock events; order events have their own relay.
 	store := postgres.NewSyncStore(pool).WithEventTypes(ledger.EventBalanceChanged)
 	forwarder := synchub.NewLedgerEventForwarder(hub)
+	listings := synchub.NewListingForwarder(hub)
 	relay := syncapp.NewRelay(store, messaging.Dispatcher{
 		Logger: logger,
 		Handlers: []func(context.Context, syncdomain.Event) error{
@@ -69,6 +73,13 @@ func StartOutboxRelay(ctx context.Context, pool *pgxpool.Pool, hub *synchub.Serv
 			} else if drained > 0 {
 				logger.Info("outbox backlog merged into inventory pushes", "events", drained)
 			}
+			// ListingMapped: every pending event, merged per merchant at once.
+			mapped, err := store.DrainCoalesced(runCtx, mapping.EventListingMapped, time.Now(), 5000, listings.PushVariants)
+			if err != nil {
+				logger.Warn("listing mapped drain failed", "err", err)
+			} else if mapped > 0 {
+				logger.Info("mapped listings merged into inventory pushes", "events", mapped)
+			}
 			if _, err := relay.RunOnce(runCtx, 200); err != nil {
 				logger.Warn("outbox relay failed", "err", err)
 			}
@@ -88,7 +99,7 @@ func StartOutboxRelay(ctx context.Context, pool *pgxpool.Pool, hub *synchub.Serv
 			}
 		}
 	}()
-	logger.Info("outbox relay started (InventoryBalanceChanged -> SyncHub)", "marketplace_integration", marketplaceguard.Describe())
+	logger.Info("outbox relay started (InventoryBalanceChanged, ListingMapped -> SyncHub)", "marketplace_integration", marketplaceguard.Describe())
 }
 
 // WithAdvisoryLock runs fn only if this process wins pg_try_advisory_lock(key).

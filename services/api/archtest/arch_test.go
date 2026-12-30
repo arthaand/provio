@@ -593,3 +593,26 @@ func TestMainsStaySmall(t *testing.T) {
 		}
 	}
 }
+
+// advisoryLockKey matches the advisory lock keys of the background jobs
+// (884xxx) declared as constants.
+var advisoryLockKey = regexp.MustCompile(`(?m)^\s*(?:const\s+)?(\w+)\s+(?:int64\s+)?=\s+(884\d{3})\b`)
+
+// Two schedulers on one key skip each other's runs (reports and data
+// retention shared 884210 until round 11).
+func TestAdvisoryLockKeysAreUnique(t *testing.T) {
+	owner := map[string]string{}
+	for _, f := range loadFiles(t) {
+		for _, m := range advisoryLockKey.FindAllStringSubmatch(f.src, -1) {
+			name := f.path + ":" + m[1]
+			if prev, ok := owner[m[2]]; ok {
+				t.Errorf("advisory lock key %s is used by %s and %s", m[2], prev, name)
+				continue
+			}
+			owner[m[2]] = name
+		}
+	}
+	if len(owner) == 0 {
+		t.Fatal("no advisory lock keys found: the pattern no longer matches the code")
+	}
+}

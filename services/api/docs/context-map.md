@@ -34,7 +34,13 @@ Notasi: **U** = upstream (pemasok model), **D** = downstream (pemakai).
 | Inventory → Commerce (data gudang) | **Open host service** | `contracts/inventory.WarehouseDirectory` | Ada (contoh pertama) |
 | Procure → Inventory | Customer/Supplier | GRN memposting movement ke ledger dalam transaksi yang sama (`PostGoodsReceiving`) | Ada |
 | Identity → semua | **Shared kernel (kecil)** | `merchant_id`, principal sesi, RBAC per modul | Ada |
-| Commerce/Inventory/Procure → Insight | Conformist (ETL) | Batch inkremental `insight.RunBatchAll` membaca tabel sumber | Utang: ganti dengan event + read model |
+| Commerce → Insight, Finance (payout pesanan) | **Published events** | `SettlementReceived` (outbox, migrasi 0086; trigger `marketplace_fee_details`, juga memajukan `orders.updated_at`) → `InsightRefreshReactor` + `FinanceCacheReactor` | Ada |
+| Channel listing → SyncHub (listing baru dipetakan) | **Published events** | `ListingMapped` (outbox, migrasi 0087; trigger `channel_product_mappings`, hanya saat listing mulai mengikuti varian) → `SyncStore.DrainCoalesced` + `ListingForwarder` (satu push per merchant; berhenti saat integrasi marketplace mati) | Ada |
+| Commerce → Insight (isi pesanan) | **Published events** | `OrderChanged` (outbox, migrasi 0088; trigger `orders` untuk perubahan selain status dan `order_items`, satu per pesanan per transaksi) → `InsightRefreshReactor` | Ada |
+| Katalog → Insight (produk/varian) | **Published events** | `ProductChanged` (outbox, migrasi 0088; trigger `products` dan `product_variants`, satu per produk per transaksi) → `InsightRefreshReactor` (memuat ulang juga baris pesanan lama produk itu) | Ada |
+| Procure → Insight, Finance (harga beli PO) | **Published events** | `PurchaseCostChanged` (outbox, migrasi 0088; trigger `purchase_order_items` dan `purchase_orders`) → `InsightRefreshReactor` + `FinanceCacheReactor` | Ada |
+| Procure → Insight, Finance (HPP) | **Published events** | `CostChanged` (outbox, migrasi 0086; trigger `variant_cost_history`) → konsumen yang sama | Ada |
+| Commerce/Inventory/Procure → Insight | Conformist (ETL) | Batch inkremental `insight.RunBatchAll` membaca tabel sumber; event di atas memicu refresh segera, batch tetap sebagai cadangan | Utang: read model dibangun dari event |
 | Commerce/Inventory/Insight → Finance, Growth, Demand, Reports | **Shared database** | SQL langsung ke schema lain (dibekukan oleh `archtest` `crossSchemaBaseline`) | Utang: ganti dengan `contracts/*` atau event |
 
 ## Aturan

@@ -92,6 +92,7 @@ import { ProfitWatcher } from "@/features/finance/profit-watcher";
 import { InstallAppItem } from "@/features/pwa/pwa";
 import { api } from "@/lib/api/client";
 import type { Permission, ProvioModuleCode } from "@/lib/api/types";
+import { FEATURE_DASHBOARD, menuFeature } from "@/lib/auth/features";
 import { useCan, useSession } from "@/lib/auth/session";
 import { ProvioAIChat } from "@/components/ai/provio-ai-chat";
 import { LanguageSwitcher, NAV_LABELS, SECTION_LABELS, SETTINGS_LABELS, useLocale } from "@/lib/i18n";
@@ -99,7 +100,7 @@ import { PurchaseProvider } from "@/lib/enterprise/purchase-store";
 import { SellerStoreProvider, useSellerStores } from "@/lib/enterprise/seller-store-context";
 import { cn } from "@/lib/utils/format";
 
-type NavItem = {
+export type NavItem = {
   href: string;
   label: string;
   icon: LucideIcon;
@@ -110,19 +111,19 @@ type NavItem = {
   badge?: string;
 };
 
-type NavSection = {
+export type NavSection = {
   id: string;
   title: string;
   items: NavItem[];
 };
 
-const SECTIONS: NavSection[] = [
+export const SECTIONS: NavSection[] = [
   {
     id: "commerce-sales",
     title: "SALES & ORDERS",
     items: [
       { href: "/commerce", label: "Commerce Overview", icon: LayoutDashboard, permission: "integrations:read", exact: true },
-      { href: "/orders", label: "Marketplace & Unified Orders", icon: ClipboardList, permission: "inventory:read" },
+      { href: "/orders", label: "Marketplace Orders", icon: ClipboardList, permission: "inventory:read" },
       { href: "/commerce/pos", label: "Mode Kasir Cepat (Mini POS)", icon: Calculator, permission: "inventory:read" },
       { href: "/returns", label: "Order Returns", icon: Undo2, permission: "inventory:read" },
     ],
@@ -320,7 +321,7 @@ const SECTIONS: NavSection[] = [
 // workspace therefore follows the URL, and switching workspace opens its first page.
 type WorkspaceId = "PROVIO" | "commerce" | "procure" | "insight" | "growth" | "finance";
 
-type Workspace = {
+export type Workspace = {
   id: WorkspaceId;
   moduleCode: ProvioModuleCode;
   name: string;
@@ -337,7 +338,7 @@ type Workspace = {
 // Overview items that must not stay highlighted on their child pages.
 const EXACT_HREFS = new Set(SECTIONS.flatMap((sec) => sec.items.filter((item) => item.exact).map((item) => item.href)));
 
-const WORKSPACES: Workspace[] = [
+export const WORKSPACES: Workspace[] = [
   {
     id: "commerce",
     moduleCode: "COMMERCE",
@@ -474,11 +475,15 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       ? ["PROVIO", "COMMERCE", "PROCURE", "INSIGHT", "GROWTH", "FINANCE"]
       : me.allowed_modules;
   const rawWorkspace = workspaceFor(pathname);
+  // A menu shows when the role permits it and it is not turned off for the member.
+  const deniedFeatures = new Set(me.denied_features ?? []);
+  const canSeeItem = (item: NavItem) => me.permissions.includes(item.permission) && !deniedFeatures.has(menuFeature(item.href));
+  const dashboardAllowed = !deniedFeatures.has(FEATURE_DASHBOARD);
   const permittedItems = (ws: Workspace) =>
     ws.sections
       .map((id) => SECTIONS.find((sec) => sec.id === id))
       .filter((sec): sec is NavSection => Boolean(sec))
-      .flatMap((sec) => sec.items.filter((item) => me.permissions.includes(item.permission)));
+      .flatMap((sec) => sec.items.filter(canSeeItem));
   const availableWorkspaces = WORKSPACES.filter(
     (ws) => allowedModules.includes(ws.moduleCode) && permittedItems(ws).length > 0,
   );
@@ -497,16 +502,22 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const isForbiddenSettingsRoute = !canManage && (pathname === "/settings" || pathname.startsWith("/settings/"));
   const isForbiddenModuleRoute =
     !isAccountGlobalRoute && !availableWorkspaces.some((ws) => ws.id === rawWorkspace.id);
+  // A menu (or the dashboard) turned off for the member is closed even by its URL.
+  const routeItem = SECTIONS.flatMap((sec) => sec.items)
+    .filter((item) => isActive(item.href))
+    .sort((a, b) => b.href.length - a.href.length)[0];
+  const isForbiddenFeatureRoute =
+    (pathname === "/dashboard" && !dashboardAllowed) || (!!routeItem && deniedFeatures.has(menuFeature(routeItem.href)));
 
   useEffect(() => {
     if (isForbiddenSettingsRoute) {
       router.replace("/profile");
       return;
     }
-    if (isForbiddenModuleRoute) {
+    if (isForbiddenModuleRoute || isForbiddenFeatureRoute) {
       router.replace(availableWorkspaces[0] ? homeOf(availableWorkspaces[0]) : "/profile");
     }
-  }, [isForbiddenSettingsRoute, isForbiddenModuleRoute, availableWorkspaces, router]);
+  }, [isForbiddenSettingsRoute, isForbiddenModuleRoute, isForbiddenFeatureRoute, availableWorkspaces, router]);
 
   const queryClient = useQueryClient();
   const isOwner = isOwnerOrMerchantUser(me);
@@ -677,7 +688,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           {/* Source list */}
           <nav className="space-y-3.5" aria-label="Navigasi utama">
             {sidebarSections.map((sec) => {
-              const visible = sec.items.filter((item) => me.permissions.includes(item.permission));
+              const visible = sec.items.filter(canSeeItem);
               if (visible.length === 0) return null;
               const isOpen = openSections[sec.id] ?? true;
               return (
@@ -914,6 +925,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                 <Menu className="h-[18px] w-[18px]" />
               </button>
 
+              {dashboardAllowed && (
               <Link
                 href="/dashboard"
                 onMouseEnter={() => router.prefetch("/dashboard")}
@@ -937,6 +949,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                 )}
                 <span>Dashboard</span>
               </Link>
+              )}
 
               <h1 className="hidden max-w-[260px] truncate text-[15px] font-semibold tracking-[-0.01em] text-[#1D1D1F] md:block">
                 {pageTitle}
@@ -1012,7 +1025,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               "mx-auto w-full max-w-[1480px] px-3.5 pt-4 pb-28 sm:px-6 sm:pt-6 md:pb-6 lg:px-7",
               switchingTarget && "pointer-events-none opacity-40 transition-opacity",
             )}>
-              {isForbiddenSettingsRoute || isForbiddenModuleRoute ? (
+              {isForbiddenSettingsRoute || isForbiddenModuleRoute || isForbiddenFeatureRoute ? (
                 <div className="flex min-h-[260px] flex-col items-center justify-center rounded-2xl border border-[#E2E8F0] bg-white/80 p-8 text-center">
                   <ShieldCheck className="mb-3 h-7 w-7 text-[#007AFF]" />
                   <p className="text-[14px] font-semibold text-[#0F172A]">
@@ -1032,7 +1045,9 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           <MobileBottomDock
             pathname={pathname}
             loadingDashboard={isLoadingDashboard}
-            onOpenDashboard={() => openDashboard()}
+            onOpenDashboard={() =>
+              dashboardAllowed ? openDashboard() : router.push(availableWorkspaces[0] ? homeOf(availableWorkspaces[0]) : "/profile")
+            }
           />
         </div>
       </div>

@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useLocale } from "@/lib/i18n";
 import { cn } from "@/lib/utils/format";
 
 // Date range filter shared across PROViO modules (Dashboard, Finance, Commerce, Insight, Orders):
@@ -36,16 +37,19 @@ export function normalizeOrderDateKey(raw: string): string {
   return toLocalDateKey(d);
 }
 
-export function formatMonthLabel(ym: string): string {
+type RangeLocale = "id" | "en";
+const intlTag = (loc: RangeLocale) => (loc === "en" ? "en-GB" : "id-ID");
+
+export function formatMonthLabel(ym: string, loc: RangeLocale = "id"): string {
   const [y, m] = ym.split("-").map(Number);
   if (!y || !m) return ym;
-  return new Intl.DateTimeFormat("id-ID", { month: "long", year: "numeric" }).format(new Date(y, m - 1, 1));
+  return new Intl.DateTimeFormat(intlTag(loc), { month: "long", year: "numeric" }).format(new Date(y, m - 1, 1));
 }
 
-export function formatShortMonthLabel(ym: string): string {
+export function formatShortMonthLabel(ym: string, loc: RangeLocale = "id"): string {
   const [y, m] = ym.split("-").map(Number);
   if (!y || !m) return ym;
-  return new Intl.DateTimeFormat("id-ID", { month: "short", year: "numeric" }).format(new Date(y, m - 1, 1));
+  return new Intl.DateTimeFormat(intlTag(loc), { month: "short", year: "numeric" }).format(new Date(y, m - 1, 1));
 }
 
 /** Months (YYYY-MM, newest first) that occur in the dates, plus recent 6 calendar months. */
@@ -116,22 +120,71 @@ export function dateRangeBounds(range: DateRangeValue, now = new Date()): { from
   return { from: "", to: "" };
 }
 
-const PRESETS: { value: DateRangeValue; label: string; shortLabel: string }[] = [
-  { value: "TODAY", label: "Hari Ini", shortLabel: "Hari Ini" },
-  { value: "YESTERDAY", label: "Kemarin", shortLabel: "Kemarin" },
-  { value: "LAST_7_DAYS", label: "7 Hari Terakhir", shortLabel: "7 Hari" },
-  { value: "LAST_14_DAYS", label: "14 Hari Terakhir", shortLabel: "14 Hari" },
-  { value: "LAST_30_DAYS", label: "30 Hari Terakhir", shortLabel: "30 Hari" },
-  { value: "ALL", label: "Semua Waktu", shortLabel: "Semua" },
+type Preset = { value: DateRangeValue; label: string; shortLabel: string; labelEn: string; shortLabelEn: string };
+const PRESETS: Preset[] = [
+  { value: "TODAY", label: "Hari Ini", shortLabel: "Hari Ini", labelEn: "Today", shortLabelEn: "Today" },
+  { value: "YESTERDAY", label: "Kemarin", shortLabel: "Kemarin", labelEn: "Yesterday", shortLabelEn: "Yesterday" },
+  { value: "LAST_7_DAYS", label: "7 Hari Terakhir", shortLabel: "7 Hari", labelEn: "Last 7 Days", shortLabelEn: "7 Days" },
+  { value: "LAST_14_DAYS", label: "14 Hari Terakhir", shortLabel: "14 Hari", labelEn: "Last 14 Days", shortLabelEn: "14 Days" },
+  { value: "LAST_30_DAYS", label: "30 Hari Terakhir", shortLabel: "30 Hari", labelEn: "Last 30 Days", shortLabelEn: "30 Days" },
+  { value: "ALL", label: "Semua Waktu", shortLabel: "Semua", labelEn: "All Time", shortLabelEn: "All" },
 ];
 
-const WEEKDAYS = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"];
+// Texts of the picker in both languages.
+const TXT = {
+  id: {
+    weekdays: ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"],
+    today: "Hari Ini",
+    yesterday: "Kemarin",
+    quick: "Rentang Cepat",
+    pickMonth: "Pilih Bulan",
+    thisMonth: "Bulan Ini",
+    prevMonth: "Bulan sebelumnya",
+    nextMonth: "Bulan berikutnya",
+    tapEnd: "Ketuk tanggal akhir rentang…",
+    tapStartEnd: "Ketuk tanggal awal & akhir",
+    selected: "Rentang Terpilih",
+    days: (n: number) => `${n} hari`,
+    allTime: "Semua Waktu",
+    pickOnCalendar: "Pilih tanggal pada kalender",
+    reset30: "Reset ke 30 Hari Terakhir",
+    cancel: "Batal",
+    apply: "Terapkan Tanggal",
+    pickRange: "Pilih rentang waktu",
+    sheetTitle: "Pilih Periode Tanggal",
+    sheetSub: "Pilih rentang cepat atau ketuk kalender",
+    close: "Tutup pilihan tanggal",
+  },
+  en: {
+    weekdays: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+    today: "Today",
+    yesterday: "Yesterday",
+    quick: "Quick Ranges",
+    pickMonth: "Pick a Month",
+    thisMonth: "This Month",
+    prevMonth: "Previous month",
+    nextMonth: "Next month",
+    tapEnd: "Tap the end date…",
+    tapStartEnd: "Tap a start & end date",
+    selected: "Selected Range",
+    days: (n: number) => `${n} ${n === 1 ? "day" : "days"}`,
+    allTime: "All Time",
+    pickOnCalendar: "Pick dates on the calendar",
+    reset30: "Reset to the last 30 days",
+    cancel: "Cancel",
+    apply: "Apply Dates",
+    pickRange: "Choose a date range",
+    sheetTitle: "Choose a Date Range",
+    sheetSub: "Pick a quick range or tap the calendar",
+    close: "Close date picker",
+  },
+} as const;
 
-function formatDayLabel(key: string, withYear = true): string {
+function formatDayLabel(key: string, withYear = true, loc: RangeLocale = "id"): string {
   const [y, m, d] = key.split("-").map(Number);
   if (!y || !m || !d) return key;
   return new Intl.DateTimeFormat(
-    "id-ID",
+    intlTag(loc),
     withYear ? { day: "numeric", month: "short", year: "numeric" } : { day: "numeric", month: "short" },
   ).format(new Date(y, m - 1, d));
 }
@@ -147,31 +200,32 @@ function countInclusiveDays(from: string, to: string): number {
 }
 
 /** Human label of a range value, e.g. "Hari Ini · 15 Des 2026". */
-export function dateRangeLabel(value: DateRangeValue, now = new Date()): string {
+export function dateRangeLabel(value: DateRangeValue, now = new Date(), loc: RangeLocale = "id"): string {
   const preset = PRESETS.find((p) => p.value === value);
-  if (value === "TODAY") return `Hari Ini · ${formatDayLabel(toLocalDateKey(now), false)}`;
+  const T = TXT[loc];
+  if (value === "TODAY") return `${T.today} · ${formatDayLabel(toLocalDateKey(now), false, loc)}`;
   if (value === "YESTERDAY") {
     const d = new Date(now);
     d.setDate(now.getDate() - 1);
-    return `Kemarin · ${formatDayLabel(toLocalDateKey(d), false)}`;
+    return `${T.yesterday} · ${formatDayLabel(toLocalDateKey(d), false, loc)}`;
   }
-  if (preset) return preset.label;
-  if (value.startsWith("MONTH:")) return formatMonthLabel(value.slice(6));
+  if (preset) return loc === "en" ? preset.labelEn : preset.label;
+  if (value.startsWith("MONTH:")) return formatMonthLabel(value.slice(6), loc);
   if (value.startsWith("CUSTOM:")) {
     const [from, to] = value.slice(7).split(":");
-    if (from && to && from === to) return formatDayLabel(from);
+    if (from && to && from === to) return formatDayLabel(from, true, loc);
     const sameYear = from?.slice(0, 4) === to?.slice(0, 4);
-    return `${from ? formatDayLabel(from, !sameYear) : "…"} – ${to ? formatDayLabel(to, true) : "…"}`;
+    return `${from ? formatDayLabel(from, !sameYear, loc) : "…"} – ${to ? formatDayLabel(to, true, loc) : "…"}`;
   }
   return value;
 }
 
-function formatBoundsHint(value: DateRangeValue, now = new Date()): string {
+function formatBoundsHint(value: DateRangeValue, now = new Date(), loc: RangeLocale = "id"): string {
   if (value === "ALL" || value === "TODAY" || value === "YESTERDAY" || value.startsWith("CUSTOM:")) return "";
   const b = dateRangeBounds(value, now);
   if (!b.from || !b.to) return "";
   const sameYear = b.from.slice(0, 4) === b.to.slice(0, 4);
-  return `${formatDayLabel(b.from, !sameYear)} – ${formatDayLabel(b.to, false)}`;
+  return `${formatDayLabel(b.from, !sameYear, loc)} – ${formatDayLabel(b.to, false, loc)}`;
 }
 
 type CalendarCell = {
@@ -250,6 +304,9 @@ export function DateRangeSelect({
   /** Custom trigger element replacing the default pill button. */
   renderTrigger?: (props: { open: boolean; toggle: () => void; label: string }) => ReactNode;
 }) {
+  const { locale } = useLocale();
+  const loc: RangeLocale = locale === "en" ? "en" : "id";
+  const T = TXT[loc];
   const [open, setOpen] = useState(false);
   const [sheet, setSheet] = useState(false);
   const useSheet = forceSheet || sheet;
@@ -425,7 +482,7 @@ export function DateRangeSelect({
 
   const customValid = !!from && !!to && from <= to;
   const selectedDaysCount = customValid ? countInclusiveDays(from, to) : 0;
-  const boundsHint = formatBoundsHint(value, now);
+  const boundsHint = formatBoundsHint(value, now, loc);
 
   const panel = (
     <div className="flex flex-col gap-3.5 sm:grid sm:grid-cols-[185px_1fr] sm:gap-4">
@@ -433,7 +490,7 @@ export function DateRangeSelect({
       <div className="flex flex-col justify-between gap-3 sm:border-r sm:border-[#EEF2F7] sm:pr-3.5">
         <div>
           <p className="mb-1.5 text-[10.5px] font-bold tracking-wider text-[#94A3B8] uppercase sm:px-1.5">
-            Rentang Cepat
+            {T.quick}
           </p>
           <div className="grid grid-cols-3 gap-1.5 sm:flex sm:flex-col sm:gap-0.5">
             {(hideAllOption ? PRESETS.filter((p) => p.value !== "ALL") : PRESETS).map((p) => {
@@ -450,8 +507,8 @@ export function DateRangeSelect({
                       : "border-[#E6ECF5] bg-[#F8FAFC] text-[#334155] hover:bg-slate-100 sm:bg-transparent",
                   )}
                 >
-                  <span className="truncate sm:hidden">{p.shortLabel}</span>
-                  <span className="hidden truncate sm:inline">{p.label}</span>
+                  <span className="truncate sm:hidden">{loc === "en" ? p.shortLabelEn : p.shortLabel}</span>
+                  <span className="hidden truncate sm:inline">{loc === "en" ? p.labelEn : p.label}</span>
                   {active && <Check className="hidden h-3.5 w-3.5 shrink-0 sm:inline" />}
                 </button>
               );
@@ -462,7 +519,7 @@ export function DateRangeSelect({
         {/* Monthly Quick Selector */}
         <div>
           <p className="mb-1.5 text-[10.5px] font-bold tracking-wider text-[#94A3B8] uppercase sm:px-1.5">
-            Pilih Bulan
+            {T.pickMonth}
           </p>
           <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:grid sm:max-h-[138px] sm:grid-cols-2 sm:overflow-y-auto sm:px-0">
             {displayMonths.map((ym) => {
@@ -480,7 +537,7 @@ export function DateRangeSelect({
                       : "border-[#E6ECF5] bg-white text-[#334155] hover:border-blue-300 hover:bg-[#F8FAFC]",
                   )}
                 >
-                  {ym === currentYM ? "Bulan Ini" : formatShortMonthLabel(ym)}
+                  {ym === currentYM ? T.thisMonth : formatShortMonthLabel(ym, loc)}
                 </button>
               );
             })}
@@ -496,7 +553,7 @@ export function DateRangeSelect({
             <button
               type="button"
               onClick={() => shiftMonth(-1)}
-              aria-label="Bulan sebelumnya"
+              aria-label={T.prevMonth}
               className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#E6ECF5] bg-white text-[#334155] shadow-2xs transition hover:bg-slate-50 active:scale-95"
             >
               <ChevronLeft className="h-4 w-4" />
@@ -504,10 +561,10 @@ export function DateRangeSelect({
 
             <div className="text-center">
               <p className="text-[13px] font-bold text-[#0F172A]">
-                {formatMonthLabel(`${viewYear}-${String(viewMonth + 1).padStart(2, "0")}`)}
+                {formatMonthLabel(`${viewYear}-${String(viewMonth + 1).padStart(2, "0")}`, loc)}
               </p>
               <p className="text-[10px] font-medium text-[#64748B]">
-                {pickingEnd ? "Ketuk tanggal akhir rentang…" : "Ketuk tanggal awal & akhir"}
+                {pickingEnd ? T.tapEnd : T.tapStartEnd}
               </p>
             </div>
 
@@ -515,7 +572,7 @@ export function DateRangeSelect({
               type="button"
               disabled={!canGoNextMonth}
               onClick={() => shiftMonth(1)}
-              aria-label="Bulan berikutnya"
+              aria-label={T.nextMonth}
               className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#E6ECF5] bg-white text-[#334155] shadow-2xs transition hover:bg-slate-50 active:scale-95 disabled:opacity-35"
             >
               <ChevronRight className="h-4 w-4" />
@@ -524,7 +581,7 @@ export function DateRangeSelect({
 
           {/* Weekday Headers */}
           <div className="grid grid-cols-7 text-center text-[10.5px] font-semibold text-[#94A3B8]">
-            {WEEKDAYS.map((wd) => (
+            {T.weekdays.map((wd) => (
               <span key={wd} className="py-1">
                 {wd}
               </span>
@@ -588,22 +645,22 @@ export function DateRangeSelect({
           <div className="flex items-center justify-between gap-2 rounded-xl border border-[#EEF2F7] bg-[#F8FAFC] px-3 py-2 text-[11.5px]">
             <div className="min-w-0">
               <span className="block text-[10px] font-semibold tracking-wide text-[#94A3B8] uppercase">
-                Rentang Terpilih
+                {T.selected}
               </span>
               <span className="block truncate font-semibold text-[#0F172A]">
                 {customValid
                   ? from === to
-                    ? `${formatDayLabel(from)} (1 hari)`
-                    : `${formatDayLabel(from, from.slice(0, 4) !== to.slice(0, 4))} – ${formatDayLabel(to)} (${selectedDaysCount} hari)`
+                    ? `${formatDayLabel(from, true, loc)} (${T.days(1)})`
+                    : `${formatDayLabel(from, from.slice(0, 4) !== to.slice(0, 4), loc)} – ${formatDayLabel(to, true, loc)} (${T.days(selectedDaysCount)})`
                   : draftPreset === "ALL"
-                    ? "Semua Waktu"
-                    : "Pilih tanggal pada kalender"}
+                    ? T.allTime
+                    : T.pickOnCalendar}
               </span>
             </div>
             {(from || to) && (
               <button
                 type="button"
-                title="Reset ke 30 Hari Terakhir"
+                title={T.reset30}
                 onClick={() => chooseImmediate("LAST_30_DAYS")}
                 className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#E6ECF5] bg-white text-[#64748B] hover:text-[#0F172A]"
               >
@@ -618,7 +675,7 @@ export function DateRangeSelect({
               onClick={() => setOpen(false)}
               className="h-9 flex-1 rounded-xl border border-[#E2E8F0] bg-white px-3 text-[12.5px] font-semibold text-[#475569] transition hover:bg-slate-50 sm:h-8 sm:flex-none sm:text-[12px]"
             >
-              Batal
+              {T.cancel}
             </button>
             <button
               type="button"
@@ -634,7 +691,7 @@ export function DateRangeSelect({
               }}
               className="h-9 flex-[1.4] rounded-xl bg-[#007AFF] px-4 text-[12.5px] font-semibold text-white shadow-[0_2px_8px_rgba(0,122,255,0.28)] transition hover:bg-[#0062CC] disabled:opacity-40 sm:h-8 sm:flex-none sm:text-[12px]"
             >
-              Terapkan Tanggal
+              {T.apply}
             </button>
           </div>
         </div>
@@ -648,7 +705,7 @@ export function DateRangeSelect({
         renderTrigger({
           open,
           toggle: () => setOpen((o) => !o),
-          label: dateRangeLabel(value, now),
+          label: dateRangeLabel(value, now, loc),
         })
       ) : (
         <button
@@ -667,7 +724,7 @@ export function DateRangeSelect({
             <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#E6F2FF] text-[#007AFF] transition group-hover:bg-[#007AFF] group-hover:text-white">
               <CalendarDays className="h-3.5 w-3.5" />
             </span>
-            <span className="truncate whitespace-nowrap">{dateRangeLabel(value, now)}</span>
+            <span className="truncate whitespace-nowrap">{dateRangeLabel(value, now, loc)}</span>
             {boundsHint && (
               <span className="hidden rounded-md bg-slate-100 px-1.5 py-0.5 text-[10.5px] font-medium text-[#64748B] md:inline">
                 {boundsHint}
@@ -685,7 +742,7 @@ export function DateRangeSelect({
           <div
             ref={panelRef}
             role="dialog"
-            aria-label="Pilih rentang waktu"
+            aria-label={T.pickRange}
             style={{
               top: pos ? `${pos.top}px` : "-9999px",
               left: pos ? `${pos.left}px` : "-9999px",
@@ -709,20 +766,20 @@ export function DateRangeSelect({
               ref={panelRef}
               role="dialog"
               aria-modal="true"
-              aria-label="Pilih rentang waktu"
+              aria-label={T.pickRange}
               onClick={(e) => e.stopPropagation()}
               className="max-h-[90dvh] w-full overflow-y-auto overscroll-contain rounded-t-3xl border-t border-white/60 bg-white px-4 pt-2.5 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl"
             >
               <div className="mx-auto mb-2.5 h-1.5 w-10 rounded-full bg-slate-200" aria-hidden="true" />
               <div className="mb-3 flex items-center justify-between">
                 <div>
-                  <p className="text-[15px] font-bold text-[#0F172A]">Pilih Periode Tanggal</p>
-                  <p className="text-[11.5px] text-[#64748B]">Pilih rentang cepat atau ketuk kalender</p>
+                  <p className="text-[15px] font-bold text-[#0F172A]">{T.sheetTitle}</p>
+                  <p className="text-[11.5px] text-[#64748B]">{T.sheetSub}</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setOpen(false)}
-                  aria-label="Tutup pilihan tanggal"
+                  aria-label={T.close}
                   className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#E6ECF5] bg-[#F8FAFC] text-[#64748B] hover:text-[#0F172A]"
                 >
                   <X className="h-4 w-4" />

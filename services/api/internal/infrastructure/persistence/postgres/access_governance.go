@@ -134,6 +134,10 @@ func (s *IdentityStore) AddMember(ctx context.Context, in repositories.AddMember
 	if err != nil {
 		return repositories.MerchantMember{}, fmt.Errorf("%w: %v", repositories.ErrInvalidInput, err)
 	}
+	deniedFeatures, err := dom.NormalizeDeniedFeatures(in.DeniedFeatures)
+	if err != nil {
+		return repositories.MerchantMember{}, fmt.Errorf("%w: %v", repositories.ErrInvalidInput, err)
+	}
 
 	var out repositories.MerchantMember
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -185,15 +189,16 @@ func (s *IdentityStore) AddMember(ctx context.Context, in repositories.AddMember
 		var membershipID string
 		var createdAt time.Time
 		err = tx.QueryRow(ctx, `
-			INSERT INTO merchant_users (id, merchant_id, user_id, role_id, status, store_access_scope, allowed_modules, updated_at)
-			VALUES (uuid_generate_v7(), $1, $2, $3, $4, 'ALL_STORES', $5, now())
+			INSERT INTO merchant_users (id, merchant_id, user_id, role_id, status, store_access_scope, allowed_modules, denied_features, updated_at)
+			VALUES (uuid_generate_v7(), $1, $2, $3, $4, 'ALL_STORES', $5, $6, now())
 			ON CONFLICT (merchant_id, user_id) DO UPDATE SET
 			    role_id = EXCLUDED.role_id,
 			    status = EXCLUDED.status,
 			    allowed_modules = EXCLUDED.allowed_modules,
+			    denied_features = EXCLUDED.denied_features,
 			    updated_at = now()
 			RETURNING id::text, created_at`,
-			in.MerchantID, userID, roleID, targetStatus, allowedModules).Scan(&membershipID, &createdAt)
+			in.MerchantID, userID, roleID, targetStatus, allowedModules, deniedFeatures).Scan(&membershipID, &createdAt)
 		if err != nil {
 			return err
 		}
@@ -244,6 +249,7 @@ func (s *IdentityStore) AddMember(ctx context.Context, in repositories.AddMember
 			"store_access_scope":  scope,
 			"allowed_store_codes": appliedCodes,
 			"allowed_modules":     allowedModules,
+			"denied_features":     deniedFeatures,
 		})
 		_, _ = tx.Exec(ctx, `
 			INSERT INTO audit_logs (id, merchant_id, actor_user_id, actor_type, action, entity_type, entity_id, after_state)
@@ -260,6 +266,7 @@ func (s *IdentityStore) AddMember(ctx context.Context, in repositories.AddMember
 			StoreAccessScope:  scope,
 			AllowedStoreCodes: appliedCodes,
 			AllowedModules:    allowedModules,
+			DeniedFeatures:    deniedFeatures,
 			InviteExpiresAt:   inviteExpPtr,
 			CreatedAt:         createdAt,
 		}
@@ -573,6 +580,7 @@ func (s *IdentityStore) UpdateMember(ctx context.Context, in repositories.Update
 			prevRoleCode string
 			prevStatus   string
 			prevMods     []string
+			prevDenied   []string
 			createdAt    time.Time
 			lastReviewed *time.Time
 		)
@@ -583,6 +591,7 @@ func (s *IdentityStore) UpdateMember(ctx context.Context, in repositories.Update
 			       COALESCE(mr.code, 'STAFF'),
 			       mu.status,
 			       COALESCE(mu.allowed_modules, ARRAY['PROVIO','COMMERCE','PROCURE','INSIGHT','GROWTH','FINANCE']::text[]),
+			       COALESCE(mu.denied_features, '{}'::text[]),
 			       mu.created_at,
 			       mu.last_access_reviewed_at
 			FROM merchant_users mu
@@ -591,7 +600,7 @@ func (s *IdentityStore) UpdateMember(ctx context.Context, in repositories.Update
 			WHERE mu.merchant_id = $1 AND mu.user_id = $2
 			FOR UPDATE OF mu`,
 			in.MerchantID, in.TargetUserID).Scan(
-			&membershipID, &email, &username, &prevRoleCode, &prevStatus, &prevMods, &createdAt, &lastReviewed,
+			&membershipID, &email, &username, &prevRoleCode, &prevStatus, &prevMods, &prevDenied, &createdAt, &lastReviewed,
 		)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return repositories.ErrNotFound
@@ -643,6 +652,17 @@ func (s *IdentityStore) UpdateMember(ctx context.Context, in repositories.Update
 			appliedMods = norm
 		}
 
+		appliedDenied, _ := dom.NormalizeDeniedFeatures(prevDenied)
+		if dom.IsOwnerRoleCode(roleCode) {
+			appliedDenied = []string{}
+		} else if in.DeniedFeatures != nil {
+			norm, fErr := dom.NormalizeDeniedFeatures(in.DeniedFeatures)
+			if fErr != nil {
+				return fmt.Errorf("%w: %v", repositories.ErrInvalidInput, fErr)
+			}
+			appliedDenied = norm
+		}
+
 		nextStatus := prevStatus
 		if st := strings.ToUpper(strings.TrimSpace(in.Status)); st != "" {
 			if dom.IsOwnerRoleCode(roleCode) && st == repositories.StatusDisabled {
@@ -668,9 +688,10 @@ func (s *IdentityStore) UpdateMember(ctx context.Context, in repositories.Update
 			    store_access_scope = $4,
 			    allowed_modules = $5,
 			    status = $6,
+			    denied_features = $7,
 			    updated_at = now()
 			WHERE merchant_id = $1 AND user_id = $2`,
-			in.MerchantID, in.TargetUserID, roleID, scope, appliedMods, nextStatus); err != nil {
+			in.MerchantID, in.TargetUserID, roleID, scope, appliedMods, nextStatus, appliedDenied); err != nil {
 			return err
 		}
 
@@ -685,6 +706,7 @@ func (s *IdentityStore) UpdateMember(ctx context.Context, in repositories.Update
 			"role_code":       prevRoleCode,
 			"status":          prevStatus,
 			"allowed_modules": prevMods,
+			"denied_features": prevDenied,
 		})
 		afterJSON, _ := json.Marshal(map[string]any{
 			"role_code":           roleCode,
@@ -692,6 +714,7 @@ func (s *IdentityStore) UpdateMember(ctx context.Context, in repositories.Update
 			"store_access_scope":  scope,
 			"allowed_store_codes": appliedCodes,
 			"allowed_modules":     appliedMods,
+			"denied_features":     appliedDenied,
 			"realtime_enforced":   true,
 		})
 		var actor any
@@ -713,6 +736,7 @@ func (s *IdentityStore) UpdateMember(ctx context.Context, in repositories.Update
 			StoreAccessScope:  scope,
 			AllowedStoreCodes: appliedCodes,
 			AllowedModules:    appliedMods,
+			DeniedFeatures:    appliedDenied,
 			CreatedAt:         createdAt,
 			LastReviewedAt:    lastReviewed,
 		}

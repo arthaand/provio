@@ -259,7 +259,8 @@ func (s *Service) Authenticate(ctx context.Context, raw string) (dom.Principal, 
 	p := dom.NewPrincipal(sess.UserID, sess.MerchantID, m.Permissions).
 		WithRole(m.RoleCode, m.RoleName).
 		WithAllowedStoreCodes(m.AllowedStoreCodes).
-		WithAllowedModules(m.AllowedModules)
+		WithAllowedModules(m.AllowedModules).
+		WithDeniedFeatures(m.DeniedFeatures)
 	if strings.EqualFold(m.StoreAccessScope, string(dom.StoreScopeSelected)) {
 		p = p.WithSelectedStores(m.AllowedStores)
 	}
