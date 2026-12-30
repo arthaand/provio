@@ -182,7 +182,8 @@ type ProductView struct {
 	Variants      []VariantView
 }
 
-type MasterDataRepository interface {
+// WarehouseRepository manages warehouses, their bin locations and transfer history.
+type WarehouseRepository interface {
 	CreateWarehouse(ctx context.Context, merchantID, code, name string) (Warehouse, error)
 	UpdateWarehouse(ctx context.Context, merchantID, warehouseID string, in WarehouseUpdateInput) (Warehouse, error)
 	ListWarehouses(ctx context.Context, merchantID string) ([]Warehouse, error)
@@ -191,6 +192,10 @@ type MasterDataRepository interface {
 	CreateWarehouseLocation(ctx context.Context, merchantID string, in WarehouseLocationInput) (WarehouseLocation, error)
 	UpdateWarehouseLocation(ctx context.Context, merchantID, locationID string, in WarehouseLocationInput) (WarehouseLocation, error)
 	DeleteWarehouseLocation(ctx context.Context, merchantID, locationID string) error
+}
+
+// CatalogRepository manages categories, products, variants and their SKUs.
+type CatalogRepository interface {
 	ListCategories(ctx context.Context) ([]CategoryNode, error)
 	UpsertCategories(ctx context.Context, roots []CategoryNode) (int, error)
 	ReclassifyAndRegenerateSKUs(ctx context.Context, merchantID string) (RegenerateSKUsResult, error)
@@ -200,6 +205,12 @@ type MasterDataRepository interface {
 	GetProduct(ctx context.Context, merchantID, productID string) (ProductView, error)
 	// FindVariantBySKU returns ErrNotFound for an unknown SKU.
 	FindVariantBySKU(ctx context.Context, merchantID, sku string) (VariantView, error)
+}
+
+// MasterDataRepository composes the master data roles (interface segregation).
+type MasterDataRepository interface {
+	WarehouseRepository
+	CatalogRepository
 }
 
 // ---------------------------------------------------------------------------

@@ -71,7 +71,7 @@ func TestHPPManagement(t *testing.T) {
 			`DELETE FROM purchase_order_items WHERE merchant_id = '` + merchant + `'`,
 			`DELETE FROM purchase_orders WHERE merchant_id = '` + merchant + `'`,
 			`DELETE FROM suppliers WHERE merchant_id = '` + merchant + `'`,
-			`DELETE FROM audit_logs WHERE merchant_id = '` + merchant + `'`,
+			// audit_logs is append-only: rows stay, merchant_id is nulled by the FK.
 			`DELETE FROM outbox_events WHERE merchant_id = '` + merchant + `'`,
 			`DELETE FROM inventory_snapshots WHERE merchant_id = '` + merchant + `'`,
 			`DELETE FROM inventory_ledger WHERE merchant_id = '` + merchant + `'`,

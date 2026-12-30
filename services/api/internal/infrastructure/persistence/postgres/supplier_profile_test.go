@@ -44,7 +44,11 @@ func TestSupplierProfileRoundTrip(t *testing.T) {
 	created, err := store.CreateSupplier(ctx, merchant, "", purchasing.SupplierInput{
 		Code: "SUP-TOPI", Name: "Toko Topi", PaymentTerms: "CASH", Status: "ACTIVE",
 		Website: "https://www.tokotopi.co.id", ProductName: "Topi pramugari", ProductCategory: "Fashion Wanita",
-		ProductLinks: []string{"https://shopee.co.id/toko-topi/1", "https://tokopedia.com/topi/2"},
+		// The store persists ProductLinkDetails; the application service fills it
+		// from ProductLinks for older clients (purchasing.normalizeSupplier).
+		ProductLinkDetails: []purchasing.ProductLink{
+			{URL: "https://shopee.co.id/toko-topi/1"}, {URL: "https://tokopedia.com/topi/2"},
+		},
 	})
 	if err != nil {
 		t.Fatalf("a supplier without contact details must be saved: %v", err)
@@ -61,7 +65,7 @@ func TestSupplierProfileRoundTrip(t *testing.T) {
 
 	updated, err := store.UpdateSupplier(ctx, merchant, "", created.ID, purchasing.SupplierInput{
 		Code: "SUP-TOPI", Name: "Toko Topi", PaymentTerms: "NET_30", Status: "ACTIVE", Phone: "0812",
-		ProductLinks: []string{"https://shopee.co.id/toko-topi/3"},
+		ProductLinkDetails: []purchasing.ProductLink{{URL: "https://shopee.co.id/toko-topi/3"}},
 	})
 	if err != nil || updated.Phone != "0812" || updated.Website != "" || len(updated.ProductLinks) != 1 ||
 		updated.ProductLinks[0] != "https://shopee.co.id/toko-topi/3" || updated.ProductCategory != "" {

@@ -661,3 +661,37 @@ func (s *OrderStockStore) DailyReport(ctx context.Context, merchantID string, da
 	}
 	return rep, rows.Err()
 }
+
+// OversoldVariant is a variant whose holds exceed the stock on hand: orders
+// were taken on more units than the warehouses have (omnichannel oversell).
+type OversoldVariant struct {
+	VariantID string
+	SKU       string
+	Shortfall int // reserved − on_hand, summed over warehouses
+}
+
+// OversoldVariants returns the oversold variants among variantIDs (all
+// variants of the merchant when variantIDs is empty).
+func (s *OrderStockStore) OversoldVariants(ctx context.Context, merchantID string, variantIDs []string) ([]OversoldVariant, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT b.variant_id::text, COALESCE(pv.sku, ''), SUM(b.reserved - b.on_hand)::int
+		FROM inventory.inventory_balances b
+		LEFT JOIN inventory.product_variants pv ON pv.id = b.variant_id AND pv.merchant_id = b.merchant_id
+		WHERE b.merchant_id = $1 AND b.reserved > b.on_hand
+		  AND (cardinality($2::uuid[]) = 0 OR b.variant_id = ANY($2::uuid[]))
+		GROUP BY b.variant_id, pv.sku
+		ORDER BY 3 DESC`, merchantID, variantIDs)
+	if err != nil {
+		return nil, fmt.Errorf("query oversold variants: %w", err)
+	}
+	defer rows.Close()
+	var out []OversoldVariant
+	for rows.Next() {
+		var o OversoldVariant
+		if err := rows.Scan(&o.VariantID, &o.SKU, &o.Shortfall); err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	return out, rows.Err()
+}

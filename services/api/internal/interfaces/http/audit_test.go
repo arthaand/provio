@@ -128,7 +128,7 @@ func TestAuthEventsRecordedInAuditLog(t *testing.T) {
 	newCookie := sessionCookie(t, recSw)
 
 	// 4. Change password -> PASSWORD_CHANGED
-	if code := changePassword(t, h, newCookie, testPassword, "brand-new-strong-password-99"); code != http.StatusNoContent {
+	if code := changePassword(t, h, newCookie, testPassword, "Brand-new-strong-password-99!"); code != http.StatusNoContent {
 		t.Fatalf("expected 204 on change password, got %d", code)
 	}
 

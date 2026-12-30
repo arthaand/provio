@@ -9,6 +9,7 @@ import (
 	"PROVIO/api/internal/domain/order"
 	syncdomain "PROVIO/api/internal/domain/synchronization"
 	"PROVIO/api/internal/infrastructure/persistence/postgres"
+	"PROVIO/api/internal/insight"
 )
 
 type fakeApplier struct {
@@ -54,5 +55,40 @@ func TestOrderStockReactorCoalescesBursts(t *testing.T) {
 	stock.err = errors.New("db down")
 	if err := r.Handle(ctx, orderEvent("m3", clock)); err == nil {
 		t.Fatal("a failed pass must be retried")
+	}
+}
+
+type fakeInsight struct {
+	calls int
+	err   error
+}
+
+func (f *fakeInsight) RunBatch(context.Context, string, insight.BatchMode, string) (insight.BatchResult, error) {
+	f.calls++
+	return insight.BatchResult{}, f.err
+}
+
+// The Insight reactor coalesces bursts and never makes the relay retry.
+func TestInsightRefreshReactor(t *testing.T) {
+	ctx := context.Background()
+	m := &fakeInsight{}
+	r := NewInsightRefreshReactor(m, nil)
+	clock := time.Date(2026, 12, 30, 10, 0, 0, 0, time.UTC)
+	r.now = func() time.Time { return clock }
+	for i := 0; i < 3; i++ {
+		if err := r.Handle(ctx, orderEvent("m1", clock.Add(-time.Second))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if m.calls != 1 {
+		t.Fatalf("burst must cost one refresh, got %d", m.calls)
+	}
+	m.err = insight.ErrBatchBusy
+	if err := r.Handle(ctx, orderEvent("m2", clock)); err != nil {
+		t.Fatal("busy batch must not be retried")
+	}
+	m.err = errors.New("boom")
+	if err := r.Handle(ctx, orderEvent("m3", clock)); err != nil {
+		t.Fatal("insight failures must not block the event stream")
 	}
 }

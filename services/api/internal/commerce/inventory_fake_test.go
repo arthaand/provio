@@ -30,3 +30,14 @@ func (d testWarehouses) ActiveWarehouses(ctx context.Context, merchantID string)
 	}
 	return out, rows.Err()
 }
+
+func (d testWarehouses) ResolveWarehouse(ctx context.Context, merchantID, idOrCode string) (inventory.Warehouse, bool, error) {
+	var w inventory.Warehouse
+	err := d.pool.QueryRow(ctx, `SELECT id::text, code, name, created_at FROM inventory.warehouses
+		WHERE merchant_id = $1 AND (id::text = $2 OR UPPER(code) = UPPER($2)) LIMIT 1`, merchantID, idOrCode).
+		Scan(&w.ID, &w.Code, &w.Name, &w.CreatedAt)
+	if err != nil {
+		return inventory.Warehouse{}, false, nil
+	}
+	return w, true, nil
+}

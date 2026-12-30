@@ -16,7 +16,7 @@ import (
 	"PROVIO/api/internal/domain/shared"
 )
 
-const testPassword = "a-long-enough-password"
+const testPassword = "A-long-enough-passw0rd!"
 
 // testPool connects to PROVIO_TEST_DATABASE_URL. The test is skipped when the
 // variable is not set, so the unit test run does not require a database.
@@ -226,19 +226,19 @@ func TestAdminSetUserCreatesThenChangesPassword(t *testing.T) {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1 OR lower(email) = $2`, owner.UserID, email)
 	})
 
-	first, _ := dom.HashPassword("first-password-123")
+	first, _ := dom.HashPassword("First-password-123!")
 	userID, created, err := admin.SetUser(ctx, owner.MerchantID, email, first, "OWNER")
 	if err != nil || !created {
 		t.Fatalf("create = %s %v %v", userID, created, err)
 	}
 	store := NewIdentityStore(pool)
 	svc, _ := appidentity.NewService(store, store, store, appidentity.Config{SessionTTL: time.Hour})
-	tok, _, err := svc.Login(ctx, email, "first-password-123", "")
+	tok, _, err := svc.Login(ctx, email, "First-password-123!", "")
 	if err != nil {
 		t.Fatalf("login with first password: %v", err)
 	}
 
-	second, _ := dom.HashPassword("second-password-456")
+	second, _ := dom.HashPassword("Second-password-456!")
 	again, created, err := admin.SetUser(ctx, owner.MerchantID, strings.ToUpper(email), second, "OWNER")
 	if err != nil || created || again != userID {
 		t.Fatalf("update = %s %v %v", again, created, err)
@@ -246,10 +246,10 @@ func TestAdminSetUserCreatesThenChangesPassword(t *testing.T) {
 	if _, err := svc.Authenticate(ctx, tok); !errors.Is(err, appidentity.ErrUnauthenticated) {
 		t.Fatalf("session after password reset must be revoked: %v", err)
 	}
-	if _, _, err := svc.Login(ctx, email, "first-password-123", ""); !errors.Is(err, appidentity.ErrInvalidCredentials) {
+	if _, _, err := svc.Login(ctx, email, "First-password-123!", ""); !errors.Is(err, appidentity.ErrInvalidCredentials) {
 		t.Fatalf("old password: %v", err)
 	}
-	if _, _, err := svc.Login(ctx, email, "second-password-456", ""); err != nil {
+	if _, _, err := svc.Login(ctx, email, "Second-password-456!", ""); err != nil {
 		t.Fatalf("new password: %v", err)
 	}
 	var memberships int

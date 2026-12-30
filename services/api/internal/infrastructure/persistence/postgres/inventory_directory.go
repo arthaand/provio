@@ -2,8 +2,11 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strings"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"PROVIO/api/internal/contracts/inventory"
@@ -38,4 +41,19 @@ func (d *InventoryDirectory) ActiveWarehouses(ctx context.Context, merchantID st
 		out = append(out, w)
 	}
 	return out, rows.Err()
+}
+
+func (d *InventoryDirectory) ResolveWarehouse(ctx context.Context, merchantID, idOrCode string) (inventory.Warehouse, bool, error) {
+	var w inventory.Warehouse
+	err := d.pool.QueryRow(ctx, `
+		SELECT id::text, code, name, created_at FROM inventory.warehouses
+		WHERE merchant_id = $1 AND (id::text = $2 OR UPPER(code) = UPPER($2))
+		LIMIT 1`, merchantID, strings.TrimSpace(idOrCode)).Scan(&w.ID, &w.Code, &w.Name, &w.CreatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return inventory.Warehouse{}, false, nil
+	}
+	if err != nil {
+		return inventory.Warehouse{}, false, fmt.Errorf("resolve warehouse: %w", err)
+	}
+	return w, true, nil
 }

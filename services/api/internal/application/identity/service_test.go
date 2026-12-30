@@ -13,7 +13,7 @@ import (
 
 const (
 	testEmail    = "owner@example.test"
-	testPassword = "a-long-enough-password"
+	testPassword = "A-long-enough-passw0rd!"
 	userID       = "01970000-0000-7000-8000-000000000001"
 	merchantID   = "01970000-0000-7000-8000-0000000000aa"
 )

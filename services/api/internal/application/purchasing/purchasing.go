@@ -320,30 +320,42 @@ const (
 )
 
 // Store persists purchasing data. Each write runs in one database transaction.
-type Store interface {
+// SupplierStore persists suppliers and searches parent SKUs for their product links.
+type SupplierStore interface {
 	SearchParentSKUs(ctx context.Context, merchantID, q string, limit int) ([]ParentSKU, error)
 	ListSuppliers(ctx context.Context, merchantID string) ([]Supplier, error)
 	GetSupplier(ctx context.Context, merchantID, id string) (Supplier, error)
 	CreateSupplier(ctx context.Context, merchantID, actorID string, in SupplierInput) (Supplier, error)
 	UpdateSupplier(ctx context.Context, merchantID, actorID, id string, in SupplierInput) (Supplier, error)
 	DeleteSupplier(ctx context.Context, merchantID, actorID, id string) error
+}
 
+// PurchaseOrderStore persists purchase orders, their workflow and landed costs.
+type PurchaseOrderStore interface {
 	ListPurchaseOrders(ctx context.Context, merchantID string) ([]PurchaseOrder, error)
 	GetPurchaseOrder(ctx context.Context, merchantID, id string) (PurchaseOrder, error)
 	CreatePurchaseOrder(ctx context.Context, merchantID, actorID string, d PODraft) (PurchaseOrder, error)
 	UpdatePurchaseOrder(ctx context.Context, merchantID, actorID, id string, d PODraft) (PurchaseOrder, error)
 	TransitionPurchaseOrder(ctx context.Context, merchantID, actorID, id string, action Action, note string) (PurchaseOrder, error)
+	AddPurchaseOrderCost(ctx context.Context, merchantID, actorID, poID string, in AdditionalCostInput) (PurchaseOrder, error)
+	DeletePurchaseOrderCost(ctx context.Context, merchantID, actorID, poID, costID string) (PurchaseOrder, error)
+}
 
+// GoodsReceivingStore posts goods receivings (GRN) and their ledger movements.
+type GoodsReceivingStore interface {
 	ListGoodsReceivings(ctx context.Context, merchantID string) ([]GoodsReceiving, error)
 	GetGoodsReceiving(ctx context.Context, merchantID, id string) (GoodsReceiving, error)
 	// PostGoodsReceiving stores the GRN and its ledger movements atomically. replayed
 	// is true when a GRN with in.ID already exists; it is returned unchanged.
 	PostGoodsReceiving(ctx context.Context, merchantID, actorID string, in GRNInput) (g GoodsReceiving, replayed bool, err error)
-
 	ListLocations(ctx context.Context, merchantID string) ([]Location, error)
+}
 
-	AddPurchaseOrderCost(ctx context.Context, merchantID, actorID, poID string, in AdditionalCostInput) (PurchaseOrder, error)
-	DeletePurchaseOrderCost(ctx context.Context, merchantID, actorID, poID, costID string) (PurchaseOrder, error)
+// Store composes the purchasing persistence roles (interface segregation).
+type Store interface {
+	SupplierStore
+	PurchaseOrderStore
+	GoodsReceivingStore
 }
 
 type Service struct {

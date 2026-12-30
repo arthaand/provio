@@ -1,7 +1,8 @@
 # ADR-002: Dua gaya arsitektur dan aturan batas modul
 
 Status: diterima · 30 Desember 2026 · Konteks: review arsitektur
-(`docs/architecture-clean-ddd-modular-review.html`)
+(`docs/architecture-clean-ddd-modular-review.html`). Relasi antar-konteks dan
+pola integrasinya: [context-map.md](../context-map.md).
 
 ## Konteks
 

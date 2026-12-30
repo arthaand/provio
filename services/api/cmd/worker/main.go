@@ -22,24 +22,18 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"PROVIO/api/internal/application/channelintegration"
 	stockapp "PROVIO/api/internal/application/stock"
-	"PROVIO/api/internal/application/synchub"
 	"PROVIO/api/internal/backoffice"
+	"PROVIO/api/internal/bootstrap"
 	"PROVIO/api/internal/commerce"
 	"PROVIO/api/internal/demand"
 	"PROVIO/api/internal/finance"
 	"PROVIO/api/internal/growth"
-	"PROVIO/api/internal/infrastructure/channeladapters"
-	"PROVIO/api/internal/infrastructure/crypto"
 	"PROVIO/api/internal/infrastructure/envfile"
 	"PROVIO/api/internal/infrastructure/mailer"
-	"PROVIO/api/internal/infrastructure/netguard"
 	"PROVIO/api/internal/infrastructure/persistence/migrate"
 	"PROVIO/api/internal/infrastructure/persistence/postgres"
-	"PROVIO/api/internal/infrastructure/providers/loopa"
 	"PROVIO/api/internal/infrastructure/providers/marketplaceguard"
-	"PROVIO/api/internal/infrastructure/providers/shopee"
 	"PROVIO/api/internal/infrastructure/redislimiter"
 	"PROVIO/api/internal/infrastructure/runtimeguard"
 	"PROVIO/api/internal/insight"
@@ -127,15 +121,13 @@ func main() {
 		}
 	}
 
-	channelSvc, credStore, _ := buildWorkerIntegrations(logger, pool)
-	mpAuth := postgres.NewMarketplaceAuthStore(pool, credStore)
-
-	syncHubSvc := synchub.NewService(
-		postgres.NewSyncHubStore(pool),
-		channeladapters.Default(channelSvc, mpAuth),
-		logger,
-	)
-	syncHubSvc.WithIntegrationSwitch(marketplaceguard.Enabled)
+	channels, err := bootstrap.ChannelIntegration(pool, logger)
+	if err != nil {
+		logger.Error("channel integration", "err", err)
+		os.Exit(1)
+	}
+	channelSvc := channels.Service
+	syncHubSvc := bootstrap.SyncHub(pool, channels, logger)
 	if redisLim != nil {
 		syncHubSvc.SetDistributedLimiter(redisLim)
 	}
@@ -147,7 +139,7 @@ func main() {
 		insightMod.SetAdsFetcher(channelSvc)
 	}
 	_ = insight.EnsureAdsCostSchema(ctx, insightMod)
-	demandMod := demand.New(pool)
+	demandMod := demand.New(pool).WithInventory(postgres.NewInventoryDirectory(pool))
 	go func() {
 		ticker := time.NewTicker(30 * time.Minute)
 		defer ticker.Stop()
@@ -242,6 +234,20 @@ func main() {
 				"redis":       redisLim != nil,
 			})
 		})
+		// Backlog of every asynchronous stream (outbox per event type, webhooks,
+		// DLQ, active sync jobs). Internal port only; alert on growing ages.
+		mux.HandleFunc("GET /healthz/details", func(w http.ResponseWriter, r *http.Request) {
+			hctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+			defer cancel()
+			details, err := workers.Health(hctx, pool)
+			w.Header().Set("Content-Type", "application/json")
+			if err != nil {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				_ = json.NewEncoder(w).Encode(map[string]any{"status": "error", "error": err.Error()})
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"status": "ok", "details": details})
+		})
 		healthSrv = &http.Server{
 			Addr:              healthAddr,
 			Handler:           mux,
@@ -265,52 +271,6 @@ func main() {
 		_ = healthSrv.Shutdown(shCtx)
 		shCancel()
 	}
-}
-
-func buildWorkerIntegrations(logger *slog.Logger, pool *pgxpool.Pool) (*channelintegration.Service, *postgres.CredentialStore, *shopee.Client) {
-	var credStore *postgres.CredentialStore
-	activeKey := strings.TrimSpace(os.Getenv("PROVIO_CREDENTIAL_ACTIVE_KEY"))
-	rawKeys := strings.TrimSpace(os.Getenv("PROVIO_CREDENTIAL_KEYS"))
-	if activeKey != "" && rawKeys != "" {
-		keys, err := crypto.ParseKeys(rawKeys)
-		if err != nil {
-			logger.Error("credential vault keys", "err", err)
-			os.Exit(1)
-		}
-		vault, err := crypto.NewVault(activeKey, keys)
-		if err != nil {
-			logger.Error("credential vault", "err", err)
-			os.Exit(1)
-		}
-		credStore = postgres.NewCredentialStore(pool, vault)
-	}
-
-	shopeeCfg := shopee.LoadConfigFromEnv()
-	var (
-		provider     channelintegration.ShopeeProvider
-		shopeeClient *shopee.Client
-	)
-	if shopeeCfg.Configured() {
-		signer, err := shopee.NewSigner(shopeeCfg.PartnerID, shopeeCfg.PartnerKey())
-		if err != nil {
-			logger.Error("shopee signer", "err", err)
-			os.Exit(1)
-		}
-		client, err := shopee.NewClient(shopeeCfg.ActiveBaseURL(), nil, signer)
-		if err != nil {
-			logger.Error("shopee client", "err", err)
-			os.Exit(1)
-		}
-		shopeeClient = client
-		provider = channelintegration.LiveShopeeProvider{Client: client, Signer: signer}
-	} else if shopeeCfg.Disabled {
-		logger.Info("Shopee Open Platform integration disabled by environment (SHOPEE_ENABLED=false)")
-	}
-
-	loopaCfg := loopa.LoadPartnerConfigFromEnv()
-	repo := postgres.NewChannelIntegrationStore(pool, postgres.NewOAuthStore(pool), credStore)
-	svc := channelintegration.NewService(shopeeCfg, repo, provider, logger).WithLoopaSupport(loopaCfg, repo, nil).WithTikTokSupport(repo).WithShopifySupport(repo).WithIntegrationSwitch(marketplaceguard.Enabled).WithURLPolicy(netguard.ChannelURLPolicy{})
-	return svc, credStore, shopeeClient
 }
 
 func activeMerchantIDs(ctx context.Context, pool *pgxpool.Pool) []string {

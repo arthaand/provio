@@ -165,19 +165,13 @@ func (m *Module) loadDemandDataBundle(ctx context.Context, merchantID string, f 
 		stRows.Close()
 	}
 
-	whRows, err := m.pool.Query(ctx, `
-		SELECT id::text, code, name
-		FROM inventory.warehouses
-		WHERE merchant_id = $1 AND status = 'ACTIVE'
-		ORDER BY name ASC`, merchantID)
-	if err == nil {
-		for whRows.Next() {
-			var opt OptionItem
-			if whRows.Scan(&opt.ID, &opt.Code, &opt.Label) == nil {
-				b.Options.Warehouses = append(b.Options.Warehouses, opt)
+	if m.warehouses != nil {
+		if whs, err := m.warehouses.ActiveWarehouses(ctx, merchantID); err == nil {
+			sort.Slice(whs, func(i, j int) bool { return whs[i].Name < whs[j].Name })
+			for _, w := range whs {
+				b.Options.Warehouses = append(b.Options.Warehouses, OptionItem{ID: w.ID, Code: w.Code, Label: w.Name})
 			}
 		}
-		whRows.Close()
 	}
 
 	b.Options.Marketplaces = []string{"SHOPEE", "LOOPA", "TIKTOK_SHOP", "TOKOPEDIA"}

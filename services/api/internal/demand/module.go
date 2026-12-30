@@ -11,6 +11,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"PROVIO/api/internal/contracts/inventory"
 )
 
 //go:embed schema.sql
@@ -22,7 +24,14 @@ var (
 )
 
 type Module struct {
-	pool *pgxpool.Pool
+	pool       *pgxpool.Pool
+	warehouses inventory.WarehouseDirectory
+}
+
+// WithInventory injects the Inventory context's published contract (review R3).
+func (m *Module) WithInventory(dir inventory.WarehouseDirectory) *Module {
+	m.warehouses = dir
+	return m
 }
 
 func New(pool *pgxpool.Pool) *Module {
@@ -1110,12 +1119,14 @@ func (m *Module) resolveWarehouseFilterUUID(ctx context.Context, merchantID, raw
 	if s == "" || strings.EqualFold(s, "ALL") {
 		return ""
 	}
-	var id string
-	_ = m.pool.QueryRow(ctx, `
-		SELECT id::text FROM inventory.warehouses
-		WHERE merchant_id = $1 AND (id::text = $2 OR UPPER(code) = UPPER($2))
-		LIMIT 1`, merchantID, s).Scan(&id)
-	return id
+	if m.warehouses == nil {
+		return ""
+	}
+	w, ok, err := m.warehouses.ResolveWarehouse(ctx, merchantID, s)
+	if err != nil || !ok {
+		return ""
+	}
+	return w.ID
 }
 
 func (m *Module) recordAuditTx(ctx context.Context, tx pgx.Tx, merchantID, actorID, action, entityType, entityID string, payload any) error {

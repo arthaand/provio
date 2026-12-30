@@ -127,7 +127,7 @@ func TestEncryptedLoginAndChangePasswordAndOAuthFirstPassword(t *testing.T) {
 
 	// 4. Encrypted change-password succeeds (and plaintext web change-password is rejected)
 	rec = httptest.NewRecorder()
-	plainChg := jsonRequest(http.MethodPost, "/api/v1/auth/change-password", `{"current_password":"`+testPassword+`","new_password":"updated-secure-pass-99"}`)
+	plainChg := jsonRequest(http.MethodPost, "/api/v1/auth/change-password", `{"current_password":"`+testPassword+`","new_password":"Updated-secure-pass-99!"}`)
 	plainChg.Header.Set("X-PROVIO-Client", "web")
 	plainChg.AddCookie(sessCookie)
 	h.ServeHTTP(rec, plainChg)
@@ -138,7 +138,7 @@ func TestEncryptedLoginAndChangePasswordAndOAuthFirstPassword(t *testing.T) {
 	rec = httptest.NewRecorder()
 	encChg := encryptedWebRequest(t, http.MethodPost, "/api/v1/auth/change-password", map[string]string{
 		"current_password": testPassword,
-		"new_password":     "updated-secure-pass-99",
+		"new_password":     "Updated-secure-pass-99!",
 	})
 	encChg.AddCookie(sessCookie)
 	h.ServeHTTP(rec, encChg)
@@ -170,7 +170,7 @@ func TestEncryptedLoginAndChangePasswordAndOAuthFirstPassword(t *testing.T) {
 	rec = httptest.NewRecorder()
 	setFirstPw := encryptedWebRequest(t, http.MethodPost, "/api/v1/auth/change-password", map[string]string{
 		"current_password": "",
-		"new_password":     "first-oauth-local-pass-2026",
+		"new_password":     "First-oauth-local-pass-2026!",
 	})
 	setFirstPw.AddCookie(oauthCookie)
 	h.ServeHTTP(rec, setFirstPw)
@@ -187,7 +187,7 @@ func TestEncryptedLoginAndChangePasswordAndOAuthFirstPassword(t *testing.T) {
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, encryptedWebRequest(t, http.MethodPost, "/api/v1/auth/login", map[string]string{
 		"email":    "google.seller@PROVIO.local",
-		"password": "first-oauth-local-pass-2026",
+		"password": "First-oauth-local-pass-2026!",
 	}))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("OAuth user password login after setup failed: %d %s", rec.Code, rec.Body.String())

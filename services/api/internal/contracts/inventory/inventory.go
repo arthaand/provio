@@ -22,4 +22,6 @@ type WarehouseDirectory interface {
 	// ActiveWarehouses returns the merchant's ACTIVE warehouses by creation
 	// time, then code (the oldest one is the merchant's default warehouse).
 	ActiveWarehouses(ctx context.Context, merchantID string) ([]Warehouse, error)
+	// ResolveWarehouse finds a warehouse by ID or code (any status).
+	ResolveWarehouse(ctx context.Context, merchantID, idOrCode string) (Warehouse, bool, error)
 }

@@ -31,22 +31,20 @@ import (
 	"PROVIO/api/internal/application/stockopname"
 	syncapp "PROVIO/api/internal/application/synchronization"
 	"PROVIO/api/internal/application/synchub"
+	"PROVIO/api/internal/bootstrap"
 	"PROVIO/api/internal/commerce"
 	"PROVIO/api/internal/demand"
 	"PROVIO/api/internal/finance"
 	"PROVIO/api/internal/growth"
-	"PROVIO/api/internal/infrastructure/channeladapters"
 	"PROVIO/api/internal/infrastructure/crypto"
 	"PROVIO/api/internal/infrastructure/envfile"
 	"PROVIO/api/internal/infrastructure/mailer"
 	"PROVIO/api/internal/infrastructure/memory"
-	"PROVIO/api/internal/infrastructure/netguard"
 	"PROVIO/api/internal/infrastructure/persistence/migrate"
 	"PROVIO/api/internal/infrastructure/persistence/postgres"
 	"PROVIO/api/internal/infrastructure/providers/google"
 	"PROVIO/api/internal/infrastructure/providers/loopa"
 	"PROVIO/api/internal/infrastructure/providers/marketplaceguard"
-	"PROVIO/api/internal/infrastructure/providers/shopee"
 	"PROVIO/api/internal/infrastructure/redislimiter"
 	"PROVIO/api/internal/infrastructure/runtimeguard"
 	"PROVIO/api/internal/insight"
@@ -130,8 +128,6 @@ func main() {
 		if err := postgres.EnsurePasswordResetSchema(context.Background(), pool); err != nil {
 			logger.Error("password reset tokens schema (0053) not applied", "err", err)
 		}
-		ensureInventorySyncHardening(context.Background(), pool, logger)
-		ensureOrderFulfillmentFields(context.Background(), pool, logger)
 		if err := postgres.EnsureSettlementSchema(context.Background(), pool); err != nil {
 			logger.Error("settlement breakdown schema (0062) not applied", "err", err)
 		}
@@ -243,8 +239,12 @@ func main() {
 		stockSvc = stockapp.NewService(stockStore, stockStore)
 		purchasingSvc = purchasingapp.NewService(postgres.NewPurchasingStore(pool))
 		insightMod = insight.New(pool)
-		var credStore *postgres.CredentialStore
-		channelSvc, credStore = buildChannelIntegration(logger, pool)
+		channels, err := bootstrap.ChannelIntegration(pool, logger)
+		if err != nil {
+			logger.Error("channel integration", "err", err)
+			os.Exit(1)
+		}
+		channelSvc = channels.Service
 		if channelSvc != nil {
 			insightMod.SetAdsFetcher(channelSvc)
 		}
@@ -256,20 +256,14 @@ func main() {
 				insightMod.RefreshSoon(merchantID, reason, logger)
 			}
 		})
-		demandMod = demand.New(pool)
+		demandMod = demand.New(pool).WithInventory(postgres.NewInventoryDirectory(pool))
 		financeMod = finance.New(pool)
 		if redisLim != nil {
 			financeMod.SetCache(redisLim)
 		}
 		financeMod.WarmFinancialOverviewAsync()
 		commerceMod = commerce.New(pool).WithInventory(postgres.NewInventoryDirectory(pool))
-		mpAuth := postgres.NewMarketplaceAuthStore(pool, credStore)
-		syncHubSvc = synchub.NewService(
-			postgres.NewSyncHubStore(pool),
-			channeladapters.Default(channelSvc, mpAuth),
-			logger,
-		)
-		syncHubSvc.WithIntegrationSwitch(marketplaceguard.Enabled)
+		syncHubSvc = bootstrap.SyncHub(pool, channels, logger)
 		if redisLim != nil {
 			syncHubSvc.SetDistributedLimiter(redisLim)
 		}
@@ -574,106 +568,4 @@ func googleLogin(logger *slog.Logger, pool *pgxpool.Pool, sessions *appidentity.
 	store := postgres.NewOAuthStore(pool)
 	logger.Info("Google sign-in enabled", "redirect_url", redirect, "allowed_domains", domains)
 	return appidentity.NewGoogleLogin(google.Provider{Client: client}, store, store, postgres.NewIdentityStore(pool), sessions)
-}
-
-func buildChannelIntegration(logger *slog.Logger, pool *pgxpool.Pool) (*channelintegration.Service, *postgres.CredentialStore) {
-	var credStore *postgres.CredentialStore
-	activeKey := strings.TrimSpace(os.Getenv("PROVIO_CREDENTIAL_ACTIVE_KEY"))
-	rawKeys := strings.TrimSpace(os.Getenv("PROVIO_CREDENTIAL_KEYS"))
-	if activeKey != "" && rawKeys != "" {
-		keys, err := crypto.ParseKeys(rawKeys)
-		if err != nil {
-			logger.Error("credential vault keys", "err", err)
-			os.Exit(1)
-		}
-		vault, err := crypto.NewVault(activeKey, keys)
-		if err != nil {
-			logger.Error("credential vault", "err", err)
-			os.Exit(1)
-		}
-		credStore = postgres.NewCredentialStore(pool, vault)
-	} else {
-		logger.Warn("PROVIO_CREDENTIAL_ACTIVE_KEY or PROVIO_CREDENTIAL_KEYS not set; encrypted token storage disabled")
-	}
-
-	shopeeCfg := shopee.LoadConfigFromEnv()
-	var provider channelintegration.ShopeeProvider
-	if shopeeCfg.Configured() {
-		signer, err := shopee.NewSigner(shopeeCfg.PartnerID, shopeeCfg.PartnerKey())
-		if err != nil {
-			logger.Error("shopee signer", "err", err)
-			os.Exit(1)
-		}
-		client, err := shopee.NewClient(shopeeCfg.ActiveBaseURL(), nil, signer)
-		if err != nil {
-			logger.Error("shopee client", "err", err)
-			os.Exit(1)
-		}
-		provider = channelintegration.LiveShopeeProvider{Client: client, Signer: signer}
-		logger.Info("Shopee Open Platform integration configured",
-			"partner_id", shopeeCfg.PartnerID,
-			"env", shopeeCfg.Environment,
-			"base_url", shopeeCfg.ActiveBaseURL(),
-			"callback_url", shopeeCfg.CallbackURL)
-	} else if shopeeCfg.Disabled {
-		logger.Info("Shopee Open Platform integration disabled by environment (SHOPEE_ENABLED=false)")
-	} else {
-		logger.Info("Shopee Open Platform partner credentials not yet set; configuration inspectable, OAuth awaits SHOPEE_PARTNER_ID & SHOPEE_PARTNER_KEY")
-	}
-
-	loopaCfg := loopa.LoadPartnerConfigFromEnv()
-	repo := postgres.NewChannelIntegrationStore(pool, postgres.NewOAuthStore(pool), credStore)
-	return channelintegration.NewService(shopeeCfg, repo, provider, logger).WithLoopaSupport(loopaCfg, repo, nil).WithTikTokSupport(repo).WithShopifySupport(repo).WithIntegrationSwitch(marketplaceguard.Enabled).WithURLPolicy(netguard.ChannelURLPolicy{}), credStore
-}
-
-// ensureInventorySyncHardening applies idempotent P0/P1 database hardening indexes (migration 0021).
-func ensureInventorySyncHardening(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger) {
-	stmts := []string{
-		`ALTER TABLE sync_jobs ADD COLUMN IF NOT EXISTS locked_by text, ADD COLUMN IF NOT EXISTS locked_until timestamptz`,
-		`ALTER TABLE sync_settings ADD COLUMN IF NOT EXISTS order_pull_interval_seconds integer NOT NULL DEFAULT 45`,
-		`CREATE INDEX IF NOT EXISTS sync_jobs_stale_processing_idx ON sync_jobs (status, locked_until) WHERE status = 'PROCESSING'`,
-		`CREATE INDEX IF NOT EXISTS inventory_reservations_active_exp_idx ON inventory_reservations (status, expires_at) WHERE status = 'ACTIVE' AND expires_at IS NOT NULL`,
-		`CREATE INDEX IF NOT EXISTS orders_merchant_order_date_idx ON orders (merchant_id, order_date DESC)`,
-		`CREATE INDEX IF NOT EXISTS order_items_order_id_created_idx ON order_items (order_id, created_at ASC)`,
-		`CREATE INDEX IF NOT EXISTS marketplace_fee_details_order_id_idx ON marketplace_fee_details (order_id)`,
-	}
-	for _, stmt := range stmts {
-		if _, err := pool.Exec(ctx, stmt); err != nil {
-			logger.Warn("inventory sync hardening DDL skipped", "err", err)
-		}
-	}
-}
-
-// ensureOrderFulfillmentFields applies migration 0026 (idempotent): fulfilment and
-// settlement columns the Shopee order sync fills for PROViO Insight.
-func ensureOrderFulfillmentFields(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger) {
-	stmts := []string{
-		`ALTER TABLE orders
-		    ADD COLUMN IF NOT EXISTS ship_by_at timestamptz,
-		    ADD COLUMN IF NOT EXISTS shipped_at timestamptz,
-		    ADD COLUMN IF NOT EXISTS cancelled_at timestamptz,
-		    ADD COLUMN IF NOT EXISTS status_updated_at timestamptz,
-		    ADD COLUMN IF NOT EXISTS shipping_carrier varchar(120),
-		    ADD COLUMN IF NOT EXISTS cancel_reason varchar(300),
-		    ADD COLUMN IF NOT EXISTS cancelled_by varchar(40),
-		    ADD COLUMN IF NOT EXISTS days_to_ship integer,
-		    ADD COLUMN IF NOT EXISTS estimated_shipping_fee numeric(18,2),
-		    ADD COLUMN IF NOT EXISTS actual_shipping_fee numeric(18,2),
-		    ADD COLUMN IF NOT EXISTS weight_grams integer,
-		    ADD COLUMN IF NOT EXISTS payment_method varchar(80),
-		    ADD COLUMN IF NOT EXISTS buyer_username varchar(140)`,
-		`ALTER TABLE order_items ADD COLUMN IF NOT EXISTS weight_grams integer`,
-		`ALTER TABLE marketplace_fee_details
-		    ADD COLUMN IF NOT EXISTS voucher_from_seller numeric(18,2),
-		    ADD COLUMN IF NOT EXISTS voucher_from_shopee numeric(18,2),
-		    ADD COLUMN IF NOT EXISTS coins numeric(18,2),
-		    ADD COLUMN IF NOT EXISTS buyer_paid_shipping_fee numeric(18,2),
-		    ADD COLUMN IF NOT EXISTS reverse_shipping_fee numeric(18,2)`,
-		`CREATE INDEX IF NOT EXISTS orders_merchant_updated_idx ON orders (merchant_id, updated_at)`,
-	}
-	for _, stmt := range stmts {
-		if _, err := pool.Exec(ctx, stmt); err != nil {
-			logger.Error("order fulfilment DDL failed", "err", err)
-		}
-	}
 }

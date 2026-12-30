@@ -23,7 +23,7 @@ func TestChangePassword(t *testing.T) {
 	current := loginNoMerchant(t, h)
 	other := loginNoMerchant(t, h) // e.g. another browser
 
-	const newPassword = "a-brand-new-password"
+	const newPassword = "A-brand-new-passw0rd!"
 	if code := changePassword(t, h, nil, testPassword, newPassword); code != http.StatusUnauthorized {
 		t.Fatalf("without session = %d, want 401", code)
 	}

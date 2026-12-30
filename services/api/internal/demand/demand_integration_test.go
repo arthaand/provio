@@ -9,6 +9,7 @@ import (
 
 	"PROVIO/api/internal/infrastructure/envfile"
 
+	"PROVIO/api/internal/infrastructure/persistence/postgres"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -78,7 +79,7 @@ func TestDemandEngineLiveSmoke(t *testing.T) {
 		t.Skipf("no merchant found in identity.merchants: %v", err)
 	}
 
-	mod := New(pool)
+	mod := New(pool).WithInventory(postgres.NewInventoryDirectory(pool))
 
 	// Verify GetSettings
 	cfg, err := mod.GetSettings(ctx, merchantID)

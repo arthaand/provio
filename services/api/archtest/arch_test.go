@@ -7,6 +7,7 @@
 package archtest
 
 import (
+	"go/ast"
 	"go/parser"
 	"go/token"
 	"io/fs"
@@ -38,7 +39,9 @@ var pgxBaseline = map[string]bool{
 	"internal/infrastructure/persistence/postgres": true,
 	"internal/infrastructure/persistence/migrate":  true,
 	"internal/infrastructure/runtimeguard":         true,
-	"internal/workers":                             true,
+	// composition root: wires the pool into stores, never runs SQL itself
+	"internal/workers":   true,
+	"internal/bootstrap": true,
 	// debt: modules with inline SQL
 	"internal/affiliate": true, "internal/backoffice": true, "internal/commerce": true,
 	"internal/demand": true, "internal/finance": true, "internal/growth": true,
@@ -50,27 +53,28 @@ var pgxBaseline = map[string]bool{
 // (review R3). Cap = current count; reduce it as facades replace the queries.
 var crossSchemaBaseline = map[string]int{
 	"commerce":   19,
-	"demand":     63,
+	"demand":     82,
 	"finance":    146,
 	"growth":     217,
 	"insight":    135,
-	"reports":    67,
+	"reports":    53,
 	"backoffice": 27,
-	"pushnotify": 18,
+	"pushnotify": 4,
 	"affiliate":  7,
 }
 
-// own lists the schemas each module owns.
+// own lists what each module owns, as "schema." (the whole schema) or
+// "schema.table_prefix" (tables a module keeps in a shared schema).
 var own = map[string][]string{
-	"commerce":   {"commerce"},
-	"demand":     {"inventory"}, // demand_* tables live in inventory
-	"finance":    {"finance"},
-	"growth":     {"growth"},
-	"insight":    {"insight"},
-	"reports":    {},
-	"backoffice": {"backoffice", "subscribe"},
-	"pushnotify": {},
-	"affiliate":  {"affiliate"},
+	"commerce":   {"commerce."},
+	"demand":     {"inventory.demand_"},
+	"finance":    {"finance."},
+	"growth":     {"growth."},
+	"insight":    {"insight."},
+	"reports":    {"identity.business_report"},
+	"backoffice": {"backoffice.", "subscribe."},
+	"pushnotify": {"identity.push_", "identity.webpush_"},
+	"affiliate":  {"affiliate."},
 }
 
 // Files already over the size limit. New files must stay under it.
@@ -226,10 +230,10 @@ func TestCrossSchemaSQLDoesNotGrow(t *testing.T) {
 		if !tracked {
 			continue
 		}
-		for _, m := range schemaRef.FindAllStringSubmatch(f.src, -1) {
+		for _, ref := range schemaRef.FindAllString(f.src, -1) {
 			isOwn := false
 			for _, o := range owned {
-				if m[1] == o {
+				if strings.HasPrefix(ref, o) {
 					isOwn = true
 				}
 			}
@@ -262,5 +266,42 @@ func TestFileSize(t *testing.T) {
 		if f.lines > maxLines && !largeFileBaseline[f.path] {
 			t.Errorf("%s has %d lines (limit %d): split it by responsibility", f.path, f.lines, maxLines)
 		}
+	}
+}
+
+// maxPortMethods bounds port interfaces (review R2): bigger interfaces are
+// split into role interfaces and composed by embedding.
+const maxPortMethods = 15
+
+// Port interfaces in application and ports stay small.
+func TestPortInterfacesStaySmall(t *testing.T) {
+	for _, f := range loadFiles(t) {
+		if l := layer(f.pkg); l != "application" && l != "ports" {
+			continue
+		}
+		file, err := parser.ParseFile(token.NewFileSet(), f.path, f.src, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(file, func(n ast.Node) bool {
+			ts, ok := n.(*ast.TypeSpec)
+			if !ok {
+				return true
+			}
+			it, ok := ts.Type.(*ast.InterfaceType)
+			if !ok {
+				return true
+			}
+			methods := 0
+			for _, m := range it.Methods.List {
+				if len(m.Names) > 0 { // embedded interfaces do not count
+					methods++
+				}
+			}
+			if methods > maxPortMethods {
+				t.Errorf("%s: interface %s has %d methods (limit %d): split it into role interfaces", f.path, ts.Name.Name, methods, maxPortMethods)
+			}
+			return true
+		})
 	}
 }

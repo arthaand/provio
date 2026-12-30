@@ -50,7 +50,7 @@ func StartCore(ctx context.Context, d Deps) {
 	if d.SyncHub != nil {
 		StartOutboxRelay(ctx, d.Pool, d.SyncHub, d.Logger)
 	}
-	StartOrderEventRelay(ctx, d.Pool, d.SyncHub, d.Logger)
+	StartOrderEventRelay(ctx, d.Pool, d.SyncHub, d.Insight, d.Logger)
 	if d.Channels != nil {
 		orderStock := postgres.NewOrderStockStore(d.Pool)
 		go runOrderSync(ctx, d, orderStock)

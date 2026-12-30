@@ -2,6 +2,7 @@ package workers
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"sync"
 	"time"
@@ -14,6 +15,7 @@ import (
 	syncdomain "PROVIO/api/internal/domain/synchronization"
 	"PROVIO/api/internal/infrastructure/messaging"
 	"PROVIO/api/internal/infrastructure/persistence/postgres"
+	"PROVIO/api/internal/insight"
 )
 
 const lockOrderEventRelay int64 = 884206
@@ -21,6 +23,11 @@ const lockOrderEventRelay int64 = 884206
 // orderStockApplier is the part of the order stock lifecycle the reactor uses.
 type orderStockApplier interface {
 	Apply(ctx context.Context, merchantID string) (postgres.OrderStockResult, error)
+}
+
+// oversellChecker reports oversold variants (optional on the applier).
+type oversellChecker interface {
+	OversoldVariants(ctx context.Context, merchantID string, variantIDs []string) ([]postgres.OversoldVariant, error)
 }
 
 // OrderStockReactor consumes OrderStatusChanged events (omnichannel backbone):
@@ -35,17 +42,37 @@ type OrderStockReactor struct {
 	stock  orderStockApplier
 	hub    *synchub.Service
 	logger *slog.Logger
-
-	mu        sync.Mutex
-	lastStart map[string]time.Time
-	now       func() time.Time
+	passes *coalescer
+	now    func() time.Time
 }
 
 func NewOrderStockReactor(stock orderStockApplier, hub *synchub.Service, logger *slog.Logger) *OrderStockReactor {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &OrderStockReactor{stock: stock, hub: hub, logger: logger, lastStart: map[string]time.Time{}, now: time.Now}
+	return &OrderStockReactor{stock: stock, hub: hub, logger: logger, passes: newCoalescer(), now: time.Now}
+}
+
+// coalescer remembers when each merchant's last pass started. A pass covers
+// every change committed before it started, so older events need no new pass.
+type coalescer struct {
+	mu        sync.Mutex
+	lastStart map[string]time.Time
+}
+
+func newCoalescer() *coalescer { return &coalescer{lastStart: map[string]time.Time{}} }
+
+func (c *coalescer) covered(merchantID string, occurredAt time.Time) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	last, ok := c.lastStart[merchantID]
+	return ok && !last.Before(occurredAt)
+}
+
+func (c *coalescer) done(merchantID string, start time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.lastStart[merchantID] = start
 }
 
 // Handle is a messaging.Dispatcher handler; an error makes the relay retry.
@@ -53,10 +80,7 @@ func (r *OrderStockReactor) Handle(ctx context.Context, e syncdomain.Event) erro
 	if e.Type != order.EventOrderStatusChanged || e.MerchantID == "" {
 		return nil
 	}
-	r.mu.Lock()
-	last, seen := r.lastStart[e.MerchantID]
-	r.mu.Unlock()
-	if seen && !last.Before(e.OccurredAt) {
+	if r.passes.covered(e.MerchantID, e.OccurredAt) {
 		return nil // already covered by a pass that started after the event
 	}
 	start := r.now()
@@ -64,9 +88,7 @@ func (r *OrderStockReactor) Handle(ctx context.Context, e syncdomain.Event) erro
 	if err != nil {
 		return err
 	}
-	r.mu.Lock()
-	r.lastStart[e.MerchantID] = start
-	r.mu.Unlock()
+	r.passes.done(e.MerchantID, start)
 	if res.Changed() || res.ReturnsOpened > 0 {
 		r.logger.Info("order stock updated from order event", "merchant_id", e.MerchantID,
 			"reserved", res.Reserved, "committed", res.Committed, "released", res.Released,
@@ -75,6 +97,70 @@ func (r *OrderStockReactor) Handle(ctx context.Context, e syncdomain.Event) erro
 	if len(res.VariantIDs) > 0 && r.hub != nil {
 		r.hub.TriggerAutoInventorySync(ctx, e.MerchantID, res.VariantIDs, "ORDER_EVENT")
 	}
+	r.alertOversell(ctx, e.MerchantID, res.VariantIDs)
+	return nil
+}
+
+// alertOversell warns when the orders just held took more units than are on
+// hand: the same item sold on two channels before the push reached the second
+// one. Operators see it in logs and in /healthz/details.
+func (r *OrderStockReactor) alertOversell(ctx context.Context, merchantID string, variantIDs []string) {
+	checker, ok := r.stock.(oversellChecker)
+	if !ok || len(variantIDs) == 0 {
+		return
+	}
+	over, err := checker.OversoldVariants(ctx, merchantID, variantIDs)
+	if err != nil {
+		r.logger.Warn("oversell check failed", "merchant_id", merchantID, "err", err)
+		return
+	}
+	for _, o := range over {
+		r.logger.Warn("oversell detected: orders hold more units than on hand",
+			"event", "oversell_detected", "merchant_id", merchantID,
+			"variant_id", o.VariantID, "sku", o.SKU, "shortfall", o.Shortfall)
+	}
+}
+
+// insightRefresher is the part of the Insight module the reactor uses.
+type insightRefresher interface {
+	RunBatch(ctx context.Context, merchantID string, mode insight.BatchMode, trigger string) (insight.BatchResult, error)
+}
+
+// InsightRefreshReactor refreshes the Insight read model of a merchant when its
+// orders change, instead of waiting for the scheduled batch (which stays as the
+// fallback). Bursts coalesce like OrderStockReactor; failures are logged, not
+// retried, so analytics never hold up stock.
+type InsightRefreshReactor struct {
+	insight insightRefresher
+	logger  *slog.Logger
+	passes  *coalescer
+	now     func() time.Time
+}
+
+func NewInsightRefreshReactor(m insightRefresher, logger *slog.Logger) *InsightRefreshReactor {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	return &InsightRefreshReactor{insight: m, logger: logger, passes: newCoalescer(), now: time.Now}
+}
+
+func (r *InsightRefreshReactor) Handle(ctx context.Context, e syncdomain.Event) error {
+	if r == nil || r.insight == nil || e.Type != order.EventOrderStatusChanged || e.MerchantID == "" {
+		return nil
+	}
+	if r.passes.covered(e.MerchantID, e.OccurredAt) {
+		return nil
+	}
+	start := r.now()
+	_, err := r.insight.RunBatch(ctx, e.MerchantID, insight.BatchIncremental, "EVENT")
+	switch {
+	case errors.Is(err, insight.ErrBatchBusy):
+		return nil // a running batch or the next scheduled one picks it up
+	case err != nil:
+		r.logger.Warn("insight refresh from order event failed", "merchant_id", e.MerchantID, "err", err)
+		return nil
+	}
+	r.passes.done(e.MerchantID, start)
 	return nil
 }
 
@@ -82,7 +168,7 @@ func (r *OrderStockReactor) Handle(ctx context.Context, e syncdomain.Event) erro
 // reactor every few seconds. It always runs: stock is local and must follow
 // orders even while marketplace calls are switched off (pushes stay gated by
 // SyncHub's integration switch).
-func StartOrderEventRelay(ctx context.Context, pool *pgxpool.Pool, hub *synchub.Service, logger *slog.Logger) {
+func StartOrderEventRelay(ctx context.Context, pool *pgxpool.Pool, hub *synchub.Service, insightMod *insight.Module, logger *slog.Logger) {
 	if pool == nil {
 		return
 	}
@@ -90,11 +176,13 @@ func StartOrderEventRelay(ctx context.Context, pool *pgxpool.Pool, hub *synchub.
 		logger = slog.Default()
 	}
 	store := postgres.NewSyncStore(pool).WithEventTypes(order.EventOrderStatusChanged)
-	reactor := NewOrderStockReactor(postgres.NewOrderStockStore(pool), hub, logger)
-	relay := syncapp.NewRelay(store, messaging.Dispatcher{
-		Logger:   logger,
-		Handlers: []func(context.Context, syncdomain.Event) error{reactor.Handle},
-	}, logger)
+	handlers := []func(context.Context, syncdomain.Event) error{
+		NewOrderStockReactor(postgres.NewOrderStockStore(pool), hub, logger).Handle,
+	}
+	if insightMod != nil {
+		handlers = append(handlers, NewInsightRefreshReactor(insightMod, logger).Handle)
+	}
+	relay := syncapp.NewRelay(store, messaging.Dispatcher{Logger: logger, Handlers: handlers}, logger)
 	go every(ctx, 2*time.Second, 3*time.Second, func() {
 		rctx, cancel := context.WithTimeout(ctx, time.Minute)
 		defer cancel()
@@ -111,5 +199,5 @@ func StartOrderEventRelay(ctx context.Context, pool *pgxpool.Pool, hub *synchub.
 			}
 		})
 	})
-	logger.Info("order event relay started (OrderStatusChanged -> order stock)")
+	logger.Info("order event relay started (OrderStatusChanged -> order stock, insight)")
 }
