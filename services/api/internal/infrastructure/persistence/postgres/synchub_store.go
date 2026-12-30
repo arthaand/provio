@@ -213,7 +213,7 @@ func (s *SyncHubStore) GetDashboardSummary(ctx context.Context, sellerID, _ stri
 	channelMap := map[string]synchub.ChannelConnectionSummary{
 		"SHOPEE":    {ChannelCode: "SHOPEE", ChannelName: "Shopee", Connected: false, APIHealth: "DISCONNECTED"},
 		"LOOPA":     {ChannelCode: "LOOPA", ChannelName: "Loopa", Connected: false, APIHealth: "DISCONNECTED"},
-		"TIKTOK":    {ChannelCode: "TIKTOK", ChannelName: "TikTok Shop", Connected: false, APIHealth: "DISCONNECTED"},
+		"TIKTOK_SHOP": {ChannelCode: "TIKTOK_SHOP", ChannelName: "TikTok Shop", Connected: false, APIHealth: "DISCONNECTED"},
 		"TOKOPEDIA": {ChannelCode: "TOKOPEDIA", ChannelName: "Tokopedia", Connected: false, APIHealth: "DISCONNECTED"},
 	}
 	chRows, err := s.pool.Query(ctx, `
@@ -257,7 +257,7 @@ func (s *SyncHubStore) GetDashboardSummary(ctx context.Context, sellerID, _ stri
 	out.ChannelStatuses = []synchub.ChannelConnectionSummary{
 		channelMap["SHOPEE"],
 		channelMap["LOOPA"],
-		channelMap["TIKTOK"],
+		channelMap["TIKTOK_SHOP"],
 		channelMap["TOKOPEDIA"],
 	}
 

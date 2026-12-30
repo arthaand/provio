@@ -577,7 +577,7 @@ func NewRouter(d Deps) http.Handler {
 		mux.Handle("POST /api/v1/ai/chat", requireAuth(http.HandlerFunc(ah.chatAI)))
 	}
 
-	return withRequestID(RateLimit(d.RateLimiter)(requireJSONForUnsafeMethods(mux)))
+	return withRequestID(RateLimit(d.RateLimiter)(requireJSONForUnsafeMethods(marketplaceIntegrationGuard(mux))))
 }
 
 func healthz(w http.ResponseWriter, _ *http.Request) {

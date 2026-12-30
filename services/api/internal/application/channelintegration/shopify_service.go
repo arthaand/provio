@@ -11,9 +11,11 @@ import (
 	"math"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
+	"PROVIO/api/internal/domain/order"
 	"PROVIO/api/internal/infrastructure/providers/shopify"
 )
 
@@ -82,18 +84,20 @@ type SyncedShopifyOrderItemInput struct {
 }
 
 type SyncedShopifyOrderInput struct {
-	ExternalOrderSN string
-	ExternalStatus  string
-	CanonicalStatus string
-	OrderDate       time.Time
-	Currency        string
-	BuyerPaidAmount float64
-	BuyerMasked     string
-	ShippingCity    string
-	ShippingProv    string
-	PaymentMethod   string
-	RawPayload      []byte
-	Items           []SyncedShopifyOrderItemInput
+	ExternalOrderSN    string    // Shopify order ID (globally unique), the order key
+	ExternalOrderNo    string    // shop-scoped display name, e.g. "#1001"
+	ExternalUpdateTime time.Time // Shopify updated_at; older snapshots never overwrite newer ones
+	ExternalStatus     string
+	CanonicalStatus    string
+	OrderDate          time.Time
+	Currency           string
+	BuyerPaidAmount    float64
+	BuyerMasked        string
+	ShippingCity       string
+	ShippingProv       string
+	PaymentMethod      string
+	RawPayload         []byte
+	Items              []SyncedShopifyOrderItemInput
 }
 
 type ShopifyRepository interface {
@@ -103,6 +107,11 @@ type ShopifyRepository interface {
 	GetShopifyAccountAuth(ctx context.Context, sellerID, channelAccountID string) (integrationStoreID, sellerStoreID, shopName, shopDomain string, err error)
 	FindShopifyAccountByDomain(ctx context.Context, shopDomain string) (sellerID, channelAccountID string, found bool, err error)
 	UpsertSyncedShopifyOrders(ctx context.Context, sellerID, sellerStoreID, channelAccountID string, orders []SyncedShopifyOrderInput) (int, error)
+	// QueueShopifyOrderEvent stores a verified orders/* webhook for the worker.
+	QueueShopifyOrderEvent(ctx context.Context, merchantID, shopDomain, webhookID, orderID, topic string, updatedAt *time.Time) error
+	// GetSyncCursor / SaveSyncCursor keep the per-account incremental checkpoint.
+	GetSyncCursor(ctx context.Context, merchantID, channelAccountID, stream string) (time.Time, bool, error)
+	SaveSyncCursor(ctx context.Context, merchantID, channelAccountID, stream string, at time.Time) error
 }
 
 func (s *Service) WithShopifySupport(repo ShopifyRepository) *Service {
@@ -467,7 +476,19 @@ func (s *Service) ExchangeShopifyCode(ctx context.Context, sellerID, sellerStore
 	})
 }
 
-func mapShopifyOrderStatus(finStatus string, fulfillStatus *string, cancelledAt *time.Time) (canonical, external string) {
+// mapShopifyOrderStatus maps Shopify's financial/fulfillment status pair to the
+// canonical order status:
+//
+//	cancelled_at set                     → CANCELLED
+//	refunded/voided before fulfillment   → CANCELLED
+//	refunded after (partial) fulfillment → TO_RETURN (goods come back)
+//	pending/authorized                   → UNPAID
+//	fulfilled + closed_at set            → COMPLETED
+//	fulfilled or partial                 → SHIPPED
+//	otherwise (paid, unfulfilled)        → READY_TO_SHIP
+//
+// partially_refunded keeps the fulfillment-based status.
+func mapShopifyOrderStatus(finStatus string, fulfillStatus *string, cancelledAt, closedAt *time.Time) (canonical, external string) {
 	fin := strings.ToLower(strings.TrimSpace(finStatus))
 	ful := ""
 	if fulfillStatus != nil {
@@ -481,21 +502,25 @@ func mapShopifyOrderStatus(finStatus string, fulfillStatus *string, cancelledAt 
 		ext = "OPEN"
 	}
 	if cancelledAt != nil && !cancelledAt.IsZero() {
-		return "CANCELLED", "CANCELLED"
+		return string(order.StatusCancelled), "CANCELLED"
 	}
+	shipped := ful == "fulfilled" || ful == "partial"
 	switch fin {
 	case "refunded", "voided":
-		return "CANCELLED", ext
+		if shipped {
+			return string(order.StatusToReturn), ext
+		}
+		return string(order.StatusCancelled), ext
 	case "pending", "authorized":
-		return "UNPAID", ext
+		return string(order.StatusUnpaid), ext
 	}
-	switch ful {
-	case "fulfilled":
-		return "COMPLETED", ext
-	case "partial":
-		return "SHIPPED", ext
+	switch {
+	case ful == "fulfilled" && closedAt != nil && !closedAt.IsZero():
+		return string(order.StatusCompleted), ext
+	case shipped:
+		return string(order.StatusShipped), ext
 	default:
-		return "READY_TO_SHIP", ext
+		return string(order.StatusReadyToShip), ext
 	}
 }
 
@@ -551,7 +576,8 @@ func (s *Service) SyncShopifyAccount(ctx context.Context, sellerID, channelAccou
 	}
 
 	products, err := client.ListProducts(ctx, auth, 250)
-	if err != nil {
+	catalogTruncated := errors.Is(err, shopify.ErrPageLimitReached)
+	if err != nil && !catalogTruncated {
 		return SyncSummary{}, err
 	}
 
@@ -627,79 +653,21 @@ func (s *Service) SyncShopifyAccount(ctx context.Context, sellerID, channelAccou
 	}
 
 	var warnings []string
+	if catalogTruncated {
+		warnings = append(warnings, "Katalog Shopify melebihi batas halaman; hanya sebagian produk yang tersinkron.")
+	}
 	var ordersSynced int
 	createdMin := s.now().Add(-time.Duration(daysBack) * 24 * time.Hour)
 	ordersResp, oErr := client.ListOrders(ctx, auth, createdMin, 250)
+	if errors.Is(oErr, shopify.ErrPageLimitReached) {
+		warnings = append(warnings, "Pesanan Shopify melebihi batas halaman; hanya sebagian pesanan yang tersinkron.")
+		oErr = nil
+	}
 	if oErr != nil {
 		warnings = append(warnings, "Pesanan belum tersinkron (pastikan scope read_orders aktif): "+oErr.Error())
 	} else if len(ordersResp) > 0 {
-		ordersIn := make([]SyncedShopifyOrderInput, 0, len(ordersResp))
-		for _, ord := range ordersResp {
-			orderSN := strings.TrimSpace(ord.Name)
-			if orderSN == "" {
-				orderSN = fmt.Sprintf("SHPF-%d", ord.ID)
-			}
-			canonStatus, extStatus := mapShopifyOrderStatus(ord.FinancialStatus, ord.FulfillmentStatus, ord.CancelledAt)
-			buyerMasked := ""
-			if ord.Customer != nil {
-				full := strings.TrimSpace(ord.Customer.FirstName + " " + ord.Customer.LastName)
-				if full == "" {
-					full = ord.Customer.Email
-				}
-				buyerMasked = maskBuyerUsername(full)
-			}
-			var city, prov string
-			if ord.ShippingAddress != nil {
-				city = strings.TrimSpace(ord.ShippingAddress.City)
-				prov = strings.TrimSpace(ord.ShippingAddress.Province)
-			}
-			rawBytes, _ := json.Marshal(ord)
-
-			lineItems := make([]SyncedShopifyOrderItemInput, 0, len(ord.LineItems))
-			for _, li := range ord.LineItems {
-				unitPrice := shopify.ParseFloat(li.Price)
-				disc := shopify.ParseFloat(li.TotalDiscount)
-				qty := max(1, li.Quantity)
-				dealUnit := math.Max(0, unitPrice-(disc/float64(qty)))
-				vTitle := strings.TrimSpace(li.VariantTitle)
-				if strings.EqualFold(vTitle, "Default Title") {
-					vTitle = ""
-				}
-				var pIDStr, vIDStr string
-				if li.ProductID > 0 {
-					pIDStr = fmt.Sprintf("%d", li.ProductID)
-				}
-				if li.VariantID > 0 {
-					vIDStr = fmt.Sprintf("%d", li.VariantID)
-				}
-				lineItems = append(lineItems, SyncedShopifyOrderItemInput{
-					ProductID:      pIDStr,
-					VariantID:      vIDStr,
-					SKUCode:        strings.TrimSpace(li.SKU),
-					ProductName:    strings.TrimSpace(li.Title),
-					VariantName:    vTitle,
-					Quantity:       qty,
-					OriginalPrice:  unitPrice,
-					DealPrice:      dealUnit,
-					SellerDiscount: disc,
-				})
-			}
-
-			ordersIn = append(ordersIn, SyncedShopifyOrderInput{
-				ExternalOrderSN: orderSN,
-				ExternalStatus:  extStatus,
-				CanonicalStatus: canonStatus,
-				OrderDate:       ord.CreatedAt,
-				Currency:        strings.TrimSpace(ord.Currency),
-				BuyerPaidAmount: shopify.ParseFloat(ord.TotalPrice),
-				BuyerMasked:     buyerMasked,
-				ShippingCity:    city,
-				ShippingProv:    prov,
-				PaymentMethod:   strings.TrimSpace(ord.Gateway),
-				RawPayload:      rawBytes,
-				Items:           lineItems,
-			})
-		}
+		ordersIn, orderWarnings := buildShopifyOrderInputs(ordersResp)
+		warnings = append(warnings, orderWarnings...)
 		if cnt, upErr := shRepo.UpsertSyncedShopifyOrders(ctx, sellerID, sellerStoreID, channelAccountID, ordersIn); upErr != nil {
 			warnings = append(warnings, "Gagal menyimpan sebagian pesanan Shopify: "+upErr.Error())
 		} else {
@@ -722,8 +690,93 @@ func (s *Service) SyncShopifyAccount(ctx context.Context, sellerID, channelAccou
 	}, nil
 }
 
-// VerifyAndHandleShopifyWebhook validates X-Shopify-Hmac-Sha256 and triggers an incremental sync when matched.
-func (s *Service) VerifyAndHandleShopifyWebhook(ctx context.Context, shopDomain, topic, hmacHeader string, body []byte) error {
+// buildShopifyOrderInputs maps Shopify orders to upsert inputs. Shared by the
+// manual sync, the incremental poll and webhook processing.
+func buildShopifyOrderInputs(orders []shopify.Order) ([]SyncedShopifyOrderInput, []string) {
+	ordersIn := make([]SyncedShopifyOrderInput, 0, len(orders))
+	var warnings []string
+	for _, ord := range orders {
+		if ord.ID <= 0 {
+			warnings = append(warnings, "Pesanan Shopify tanpa ID dilewati: "+ord.Name)
+			continue
+		}
+		// The numeric order ID is unique across all Shopify shops; the name
+		// ("#1001") repeats in every shop, so it is display-only.
+		orderSN := strconv.FormatInt(ord.ID, 10)
+		orderNo := strings.TrimSpace(ord.Name)
+		canonStatus, extStatus := mapShopifyOrderStatus(ord.FinancialStatus, ord.FulfillmentStatus, ord.CancelledAt, ord.ClosedAt)
+		buyerMasked := ""
+		if ord.Customer != nil {
+			full := strings.TrimSpace(ord.Customer.FirstName + " " + ord.Customer.LastName)
+			if full == "" {
+				full = ord.Customer.Email
+			}
+			buyerMasked = maskBuyerUsername(full)
+		}
+		var city, prov string
+		if ord.ShippingAddress != nil {
+			city = strings.TrimSpace(ord.ShippingAddress.City)
+			prov = strings.TrimSpace(ord.ShippingAddress.Province)
+		}
+		rawBytes, _ := json.Marshal(ord)
+
+		lineItems := make([]SyncedShopifyOrderItemInput, 0, len(ord.LineItems))
+		for _, li := range ord.LineItems {
+			unitPrice := shopify.ParseFloat(li.Price)
+			disc := shopify.ParseFloat(li.TotalDiscount)
+			qty := max(1, li.Quantity)
+			dealUnit := math.Max(0, unitPrice-(disc/float64(qty)))
+			vTitle := strings.TrimSpace(li.VariantTitle)
+			if strings.EqualFold(vTitle, "Default Title") {
+				vTitle = ""
+			}
+			var pIDStr, vIDStr string
+			if li.ProductID > 0 {
+				pIDStr = fmt.Sprintf("%d", li.ProductID)
+			}
+			if li.VariantID > 0 {
+				vIDStr = fmt.Sprintf("%d", li.VariantID)
+			}
+			lineItems = append(lineItems, SyncedShopifyOrderItemInput{
+				ProductID:      pIDStr,
+				VariantID:      vIDStr,
+				SKUCode:        strings.TrimSpace(li.SKU),
+				ProductName:    strings.TrimSpace(li.Title),
+				VariantName:    vTitle,
+				Quantity:       qty,
+				OriginalPrice:  unitPrice,
+				DealPrice:      dealUnit,
+				SellerDiscount: disc,
+			})
+		}
+
+		ordersIn = append(ordersIn, SyncedShopifyOrderInput{
+			ExternalOrderSN:    orderSN,
+			ExternalOrderNo:    orderNo,
+			ExternalUpdateTime: ord.UpdatedAt,
+			ExternalStatus:     extStatus,
+			CanonicalStatus:    canonStatus,
+			OrderDate:          ord.CreatedAt,
+			Currency:           strings.TrimSpace(ord.Currency),
+			BuyerPaidAmount:    shopify.ParseFloat(ord.TotalPrice),
+			BuyerMasked:        buyerMasked,
+			ShippingCity:       city,
+			ShippingProv:       prov,
+			PaymentMethod:      strings.TrimSpace(ord.Gateway),
+			RawPayload:         rawBytes,
+			Items:              lineItems,
+		})
+	}
+	return ordersIn, warnings
+}
+
+// VerifyAndHandleShopifyWebhook validates X-Shopify-Hmac-Sha256 and queues
+// orders/* topics in channel_order_events; the worker fetches the order
+// (ProcessOrderEvents). The request does no Shopify API call, so it answers
+// fast, and a redelivered webhook (same X-Shopify-Webhook-Id) is a no-op.
+// products/* and inventory_levels/* are acknowledged: catalog changes come in
+// through the catalog sync.
+func (s *Service) VerifyAndHandleShopifyWebhook(ctx context.Context, shopDomain, topic, webhookID, hmacHeader string, body []byte) error {
 	s.mu.RLock()
 	shRepo := s.shopifyRepo
 	s.mu.RUnlock()
@@ -734,7 +787,7 @@ func (s *Service) VerifyAndHandleShopifyWebhook(ctx context.Context, shopDomain,
 	if err != nil {
 		return ErrInvalidInput
 	}
-	sellerID, accountID, found, err := shRepo.FindShopifyAccountByDomain(ctx, normDomain)
+	sellerID, _, found, err := shRepo.FindShopifyAccountByDomain(ctx, normDomain)
 	if err != nil || !found {
 		return ErrAccountNotFound
 	}
@@ -749,9 +802,26 @@ func (s *Service) VerifyAndHandleShopifyWebhook(ctx context.Context, shopDomain,
 	if secret == "" || !shopify.VerifyWebhookHMAC(secret, body, hmacHeader) {
 		return ErrInvalidOAuthState
 	}
-	// Trigger background refresh for order/product webhook topics.
-	if strings.HasPrefix(topic, "orders/") || strings.HasPrefix(topic, "products/") || strings.HasPrefix(topic, "inventory_levels/") {
-		_, _ = s.SyncShopifyAccount(ctx, sellerID, accountID, 14)
+	if !strings.HasPrefix(topic, "orders/") {
+		return nil
 	}
-	return nil
+	var payload struct {
+		ID        int64      `json:"id"`
+		UpdatedAt *time.Time `json:"updated_at"`
+	}
+	if err := json.Unmarshal(body, &payload); err != nil || payload.ID <= 0 {
+		return nil // nothing to act on
+	}
+	if strings.TrimSpace(webhookID) == "" {
+		// Older deliveries without the header: derive a stable key.
+		webhookID = fmt.Sprintf("%s|%d|%s", topic, payload.ID, body2key(payload.UpdatedAt))
+	}
+	return shRepo.QueueShopifyOrderEvent(ctx, sellerID, normDomain, webhookID, strconv.FormatInt(payload.ID, 10), topic, payload.UpdatedAt)
+}
+
+func body2key(t *time.Time) string {
+	if t == nil {
+		return ""
+	}
+	return t.UTC().Format(time.RFC3339Nano)
 }

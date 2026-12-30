@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"PROVIO/api/internal/infrastructure/providers/shopify"
+	"errors"
 )
 
 // ShopifyChannelAdapter adapts Shopify Admin API (2024-10) to synchub.ChannelAdapter.
@@ -45,7 +46,7 @@ func (a *ShopifyChannelAdapter) PullCatalogToStaging(ctx context.Context, seller
 		return 0, 0, err
 	}
 	products, err := a.client.ListProducts(ctx, auth, 250)
-	if err != nil {
+	if err != nil && !errors.Is(err, shopify.ErrPageLimitReached) {
 		return 0, 0, err
 	}
 	variants := 0

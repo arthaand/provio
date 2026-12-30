@@ -147,16 +147,17 @@ type SyncedLoopaOrderItemInput struct {
 }
 
 type SyncedLoopaOrderInput struct {
-	ExternalOrderSN string
-	ExternalStatus  string
-	CanonicalStatus string
-	OrderDate       time.Time
-	BuyerPaidAmount float64
-	BuyerMasked     string
-	ShippingFee     float64
-	SellerDiscount  float64
-	RawPayload      []byte
-	Items           []SyncedLoopaOrderItemInput
+	ExternalOrderSN    string
+	ExternalUpdateTime time.Time // Loopa updated_at; older snapshots never overwrite newer ones
+	ExternalStatus     string
+	CanonicalStatus    string
+	OrderDate          time.Time
+	BuyerPaidAmount    float64
+	BuyerMasked        string
+	ShippingFee        float64
+	SellerDiscount     float64
+	RawPayload         []byte
+	Items              []SyncedLoopaOrderItemInput
 }
 
 type LoopaProvider interface {

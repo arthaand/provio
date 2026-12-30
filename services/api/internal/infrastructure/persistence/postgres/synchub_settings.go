@@ -8,6 +8,8 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"PROVIO/api/internal/application/synchub"
+
+	chcode "PROVIO/api/internal/domain/channel"
 )
 
 // --- Sync Settings ---
@@ -57,7 +59,7 @@ func defaultSettingsSeed() []synchub.SyncSettingRecord {
 			RateLimitPerMinute:     600,
 		},
 		{
-			ChannelCode:            "TIKTOK",
+			ChannelCode:            "TIKTOK_SHOP",
 			SyncMode:               "SCHEDULED",
 			AutoSyncEnabled:        true,
 			ScheduledCron:          "*/15 * * * *",
@@ -97,10 +99,10 @@ func defaultFieldMappingsSeed() []synchub.SyncFieldMappingRecord {
 		{ChannelCode: "LOOPA", PROVIOField: "description", ChannelField: "product.description", SyncDirection: "BIDIRECTIONAL", AuthorityRule: "PROVIO_MASTER", Enabled: true},
 		{ChannelCode: "LOOPA", PROVIOField: "sku", ChannelField: "skus[].sku_code", SyncDirection: "BIDIRECTIONAL", AuthorityRule: "PROVIO_MASTER", Enabled: true},
 		{ChannelCode: "LOOPA", PROVIOField: "selling_price", ChannelField: "skus[].price", SyncDirection: "BIDIRECTIONAL", AuthorityRule: "PROVIO_MASTER", Enabled: true},
-		{ChannelCode: "TIKTOK", PROVIOField: "name", ChannelField: "title", SyncDirection: "BIDIRECTIONAL", AuthorityRule: "PROVIO_MASTER", Enabled: true},
-		{ChannelCode: "TIKTOK", PROVIOField: "description", ChannelField: "description", SyncDirection: "BIDIRECTIONAL", AuthorityRule: "PROVIO_MASTER", Enabled: true},
-		{ChannelCode: "TIKTOK", PROVIOField: "sku", ChannelField: "skus[].seller_sku", SyncDirection: "BIDIRECTIONAL", AuthorityRule: "PROVIO_MASTER", Enabled: true},
-		{ChannelCode: "TIKTOK", PROVIOField: "selling_price", ChannelField: "skus[].price.amount", SyncDirection: "OUTBOUND", AuthorityRule: "MANUAL_REVIEW", Enabled: false},
+		{ChannelCode: "TIKTOK_SHOP", PROVIOField: "name", ChannelField: "title", SyncDirection: "BIDIRECTIONAL", AuthorityRule: "PROVIO_MASTER", Enabled: true},
+		{ChannelCode: "TIKTOK_SHOP", PROVIOField: "description", ChannelField: "description", SyncDirection: "BIDIRECTIONAL", AuthorityRule: "PROVIO_MASTER", Enabled: true},
+		{ChannelCode: "TIKTOK_SHOP", PROVIOField: "sku", ChannelField: "skus[].seller_sku", SyncDirection: "BIDIRECTIONAL", AuthorityRule: "PROVIO_MASTER", Enabled: true},
+		{ChannelCode: "TIKTOK_SHOP", PROVIOField: "selling_price", ChannelField: "skus[].price.amount", SyncDirection: "OUTBOUND", AuthorityRule: "MANUAL_REVIEW", Enabled: false},
 		{ChannelCode: "TOKOPEDIA", PROVIOField: "name", ChannelField: "basic.name", SyncDirection: "BIDIRECTIONAL", AuthorityRule: "PROVIO_MASTER", Enabled: true},
 		{ChannelCode: "TOKOPEDIA", PROVIOField: "description", ChannelField: "basic.shortDesc", SyncDirection: "BIDIRECTIONAL", AuthorityRule: "PROVIO_MASTER", Enabled: true},
 		{ChannelCode: "TOKOPEDIA", PROVIOField: "sku", ChannelField: "other.sku", SyncDirection: "BIDIRECTIONAL", AuthorityRule: "PROVIO_MASTER", Enabled: true},
@@ -182,7 +184,7 @@ func (s *SyncHubStore) GetSyncSettings(ctx context.Context, sellerID string) ([]
 			WHEN 'GLOBAL' THEN 1
 			WHEN 'SHOPEE' THEN 2
 			WHEN 'LOOPA' THEN 3
-			WHEN 'TIKTOK' THEN 4
+			WHEN 'TIKTOK_SHOP' THEN 4
 			WHEN 'TOKOPEDIA' THEN 5
 			ELSE 6
 		END`,
@@ -246,7 +248,7 @@ func (s *SyncHubStore) SaveSyncSettings(
 			updBy = strings.TrimSpace(actorUserID)
 		}
 		for _, st := range settings {
-			chCode := strings.ToUpper(strings.TrimSpace(st.ChannelCode))
+			chCode := chcode.Normalize(st.ChannelCode)
 			if chCode != "GLOBAL" && !connected[chCode] {
 				continue
 			}
@@ -282,7 +284,7 @@ func (s *SyncHubStore) SaveSyncSettings(
 			}
 		}
 		for _, fm := range fields {
-			chCode := strings.ToUpper(strings.TrimSpace(fm.ChannelCode))
+			chCode := chcode.Normalize(fm.ChannelCode)
 			if !connected[chCode] {
 				continue
 			}

@@ -365,7 +365,7 @@ func (m *Module) GetOrderPerformance(ctx context.Context, merchantID string, q O
 		ch := channelMap[channel]
 		if ch == nil {
 			slaHrs := 48
-			if channel == "TIKTOK" {
+			if channel == "TIKTOK" || channel == "TIKTOK_SHOP" {
 				slaHrs = 48
 			} else if channel == "TOKOPEDIA" {
 				slaHrs = 24

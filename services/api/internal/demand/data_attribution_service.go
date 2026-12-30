@@ -180,7 +180,7 @@ func (m *Module) loadDemandDataBundle(ctx context.Context, merchantID string, f 
 		whRows.Close()
 	}
 
-	b.Options.Marketplaces = []string{"SHOPEE", "LOOPA", "TIKTOK", "TOKOPEDIA"}
+	b.Options.Marketplaces = []string{"SHOPEE", "LOOPA", "TIKTOK_SHOP", "TOKOPEDIA"}
 
 	// 2. Check Data Freshness across PROViO Insight, PROViO Growth (Ads), PROViO PROVIO & PROViO Procure
 	var lastOrderSync, lastAdsSync, lastInvUpd time.Time

@@ -8,16 +8,16 @@ DECLARE
 BEGIN
     PERFORM pg_advisory_xact_lock(hashtextextended('schema:domain_schemas', 0));
 
-    IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'PROVIO')
+    IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'provio')
        AND NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'inventory') THEN
         ALTER SCHEMA PROVIO RENAME TO inventory;
-    ELSIF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'PROVIO')
+    ELSIF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'provio')
           AND EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'inventory') THEN
         FOR rec IN
             SELECT c.relname
             FROM pg_class c
             JOIN pg_namespace n ON n.oid = c.relnamespace
-            WHERE n.nspname = 'PROVIO'
+            WHERE n.nspname = 'provio'
               AND c.relkind IN ('r', 'p')
               AND NOT c.relispartition
         LOOP
@@ -30,7 +30,7 @@ BEGIN
             SELECT c.relname
             FROM pg_class c
             JOIN pg_namespace n ON n.oid = c.relnamespace
-            WHERE n.nspname = 'PROVIO'
+            WHERE n.nspname = 'provio'
               AND c.relkind IN ('r', 'p')
               AND c.relispartition
         LOOP
@@ -43,7 +43,7 @@ BEGIN
             SELECT c.relname, c.relkind
             FROM pg_class c
             JOIN pg_namespace n ON n.oid = c.relnamespace
-            WHERE n.nspname = 'PROVIO'
+            WHERE n.nspname = 'provio'
               AND c.relkind IN ('v', 'm')
         LOOP
             IF to_regclass('inventory.' || quote_ident(rec.relname)) IS NULL THEN
@@ -59,7 +59,7 @@ BEGIN
             SELECT c.relname
             FROM pg_class c
             JOIN pg_namespace n ON n.oid = c.relnamespace
-            WHERE n.nspname = 'PROVIO'
+            WHERE n.nspname = 'provio'
               AND c.relkind = 'S'
         LOOP
             IF to_regclass('inventory.' || quote_ident(rec.relname)) IS NULL THEN
@@ -73,7 +73,7 @@ BEGIN
                    pg_get_function_identity_arguments(p.oid) AS args
             FROM pg_proc p
             JOIN pg_namespace n ON n.oid = p.pronamespace
-            WHERE n.nspname = 'PROVIO'
+            WHERE n.nspname = 'provio'
         LOOP
             IF to_regprocedure(format('inventory.%I(%s)', rec.proname, rec.args)) IS NULL THEN
                 EXECUTE format('ALTER FUNCTION %s SET SCHEMA inventory', rec.sig);
@@ -81,9 +81,9 @@ BEGIN
         END LOOP;
 
         SELECT (
-            (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'PROVIO')
+            (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'provio')
             +
-            (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'PROVIO')
+            (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'provio')
         ) INTO rem_cnt;
 
         IF rem_cnt = 0 THEN
@@ -541,7 +541,7 @@ BEGIN
         RETURN NEW;
     END IF;
 
-    SELECT max_marketplace_integrations INTO max_allowed
+    SELECT max_marketplace_connections INTO max_allowed
     FROM commerce.seller_stores
     WHERE id = NEW.seller_store_id AND seller_id = NEW.merchant_id;
 

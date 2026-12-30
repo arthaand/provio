@@ -51,10 +51,10 @@ const ROUTE_CHANNELS: Record<InventorySyncRoutePattern, { source: string; dest: 
   SHOPEE_TO_PROVIO_TO_LOOPA: { source: "SHOPEE", dest: ["LOOPA"] },
   PROVIO_TO_SHOPEE: { source: "", dest: ["SHOPEE"] },
   PROVIO_TO_LOOPA: { source: "", dest: ["LOOPA"] },
-  PROVIO_TO_TIKTOK: { source: "", dest: ["TIKTOK"] },
+  PROVIO_TO_TIKTOK: { source: "", dest: ["TIKTOK_SHOP"] },
   PROVIO_TO_TOKOPEDIA: { source: "", dest: ["TOKOPEDIA"] },
   PROVIO_TO_SHOPIFY: { source: "", dest: ["SHOPIFY"] },
-  PROVIO_TO_ALL_CHANNELS: { source: "", dest: ["SHOPEE", "LOOPA", "TIKTOK", "TOKOPEDIA", "SHOPIFY"] },
+  PROVIO_TO_ALL_CHANNELS: { source: "", dest: ["SHOPEE", "LOOPA", "TIKTOK_SHOP", "TOKOPEDIA", "SHOPIFY"] },
 };
 
 export function InventorySyncView() {

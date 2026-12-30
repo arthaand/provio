@@ -103,6 +103,33 @@ footer{margin-top:56px;padding-top:16px;border-top:1px solid var(--border);color
   <p class="meta">Tanggal: 30 Desember 2026 · Basis: branch <code>main</code> + perubahan Shopify yang belum di-commit · Estimasi dalam hari kerja untuk 1 engineer backend yang sudah mengenal kode ini</p>
 </header>
 
+<!-- ============ STATUS ============ -->
+<div class="verdict" style="border-left-color:var(--low)">
+  <p><strong>Status implementasi (30 Des 2026): Fase 0 selesai di working tree, belum di-commit.</strong></p>
+  <div class="tbl"><table>
+    <thead><tr><th>Task</th><th>Status</th><th>Catatan</th></tr></thead>
+    <tbody>
+      <tr><td>T0.1 Runner migrasi</td><td><span class="pill p-low">Selesai</span></td><td>Paket <code>internal/infrastructure/persistence/migrate</code> + <code>sentrixctl migrate up|status|down|baseline</code>. API dan worker menerapkan migrasi otomatis saat start (<code>PROVIO_AUTO_MIGRATE</code>). DB lama di-baseline otomatis ke 0076 jika penanda skema cocok. DB dev sudah di-baseline lalu menerapkan 0077–0079.</td></tr>
+      <tr><td>T0.2 Fallback token env</td><td><span class="pill p-low">Selesai</span></td><td>Dihapus. Opt-in hanya untuk <code>PROVIO_ENV=development</code> + <code>PROVIO_ALLOW_ENV_CHANNEL_TOKENS=true</code>. Akun tanpa kredensial ditandai <code>EXPIRED</code>, sedangkan error DB/dekripsi tidak meng-expire akun. Tokopedia tetap boleh memakai token client-credentials aplikasinya.</td></tr>
+      <tr><td>T0.3 Kunci pesanan + guard tenant</td><td><span class="pill p-low">Selesai</span></td><td>Shopify memakai <code>order.id</code>, nomor <code>#1001</code> disimpan di <code>external_order_no</code> (migrasi 0077). Guard <code>merchant_id</code> dipasang di upsert Shopee, Loopa, dan Shopify. Kunci yang bentrok dilewati dan dicatat sebagai <code>order_key_collision</code>.</td></tr>
+      <tr><td>T0.4 DDL TikTok/Shopify</td><td><span class="pill p-low">Selesai</span></td><td>Migrasi 0078, query memakai nama <code>commerce.*</code>, blok <code>ensure*Schema</code> dihapus. Salinan di schema <code>inventory</code> sudah hilang dari DB dev.</td></tr>
+      <tr><td>T0.5 Relay outbox → SyncHub</td><td><span class="pill p-low">Selesai</span></td><td><code>internal/workers.StartOutboxRelay</code> berjalan di kedua binary. Event &gt;10 menit digabung per merchant menjadi satu push, event baru mendapat satu job per event. Pipeline Shopee lama dicabut dari worker (tidak pernah membuat job <code>STOCK_PUSH</code> di DB dev).</td></tr>
+    </tbody>
+  </table></div>
+  <p style="margin:8px 0 4px"><strong>Temuan baru saat implementasi</strong></p>
+  <ul style="margin:0">
+    <li><strong>Menghubungkan toko baru gagal sejak 0047.</strong> Fungsi trigger <code>commerce.enforce_store_marketplace_limit</code> membaca kolom <code>max_marketplace_integrations</code> yang tidak ada (seharusnya <code>max_marketplace_connections</code>), dan file DDL startup menulis ulang versi rusak itu di setiap start. Diperbaiki di migrasi 0079 dan di <code>domain_schemas_0047.sql</code>.</li>
+    <li><strong>Instalasi baru dari 0001 gagal di 0075.</strong> Migrasi 0047/0073 membandingkan <code>nspname = 'PROVIO'</code>, padahal schema dibuat sebagai <code>provio</code> (sisa rename massal). Diperbaiki, dan kini 0001→0079 bisa diterapkan di DB kosong.</li>
+    <li><strong>Push SyncHub bisa hilang.</strong> Idempotency key pemicu non-langsung berbentuk <code>menit + jumlah varian</code>, sehingga dua pesanan dengan varian berbeda dalam menit yang sama berbagi key dan push kedua dibuang. Diperbaiki dengan digest set varian.</li>
+    <li>Upsert pesanan Shopee <em>sudah</em> punya guard waktu (<code>status_updated_at</code>), jadi guard status cukup menyasar Shopify, Loopa, dan TikTok.</li>
+    <li><code>supportedOutboundChannels</code> di SyncHub belum memuat <code>SHOPIFY</code>, sehingga push stok otomatis ke Shopify tidak pernah terpicu. Masuk ke pekerjaan poll Shopify di Fase 1.</li>
+    <li>DB yang dibangun murni dari migrasi masih butuh DDL startup (tabel backoffice, affiliate, finance, ads, push). Masuk ke pembersihan runtime DDL di Fase 2.</li>
+  </ul>
+  <p style="margin:8px 0 4px"><strong>Integrasi marketplace dimatikan di development</strong></p>
+  <p style="margin:0">Sakelar <code>PROVIO_MARKETPLACE_INTEGRATION</code> (paket <code>providers/marketplaceguard</code>) menahan semua panggilan ke Shopee, TikTok Shop, Tokopedia, Shopify, dan Loopa saat bernilai <code>disabled</code>, termasuk push stok/harga, edit produk, tarik pesanan, boost, sync iklan, dan OAuth. Default-nya <code>disabled</code> bila <code>PROVIO_ENV=development</code> dan <code>enabled</code> di staging/production. Guard dipasang di HTTP client setiap provider, di antrean/worker SyncHub, di loop worker, dan sebagai middleware API (respons 409 <code>marketplace_integration_disabled</code>). Selama nonaktif, event outbox tidak dikonsumsi, jadi tetap menunggu untuk digabung menjadi satu push saat integrasi diaktifkan.</p>
+  <p class="note" style="margin:8px 0 0">Migrasi 0079 dipakai untuk perbaikan trigger, jadi migrasi Fase 1 dimulai dari 0080.</p>
+</div>
+
 <nav class="toc" aria-label="Daftar isi">
   <ol>
     <li><a href="#ringkasan">Ringkasan</a></li>

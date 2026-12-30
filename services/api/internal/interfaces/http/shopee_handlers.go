@@ -14,6 +14,7 @@ import (
 	"PROVIO/api/internal/application/channelintegration"
 	appidentity "PROVIO/api/internal/application/identity"
 	dom "PROVIO/api/internal/domain/identity"
+	"PROVIO/api/internal/infrastructure/providers/marketplaceguard"
 )
 
 const (
@@ -634,6 +635,8 @@ func (h *shopeeHandlers) renderCallbackRedirect(w http.ResponseWriter, r *http.R
 
 func (h *shopeeHandlers) writeIntegrationError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, marketplaceguard.ErrDisabled):
+		writeError(w, http.StatusConflict, "marketplace_integration_disabled", marketplaceguard.ErrDisabled.Error())
 	case errors.Is(err, channelintegration.ErrNotConfigured):
 		writeError(w, http.StatusServiceUnavailable, "shopee_not_configured",
 			"SHOPEE_PARTNER_ID dan SHOPEE_PARTNER_KEY belum dikonfigurasi pada environment server")

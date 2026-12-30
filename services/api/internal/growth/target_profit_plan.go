@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	chcode "PROVIO/api/internal/domain/channel"
 )
 
 type TargetProfitPlanRequest struct {
@@ -110,18 +112,18 @@ type skuEconCandidate struct {
 	firstHalfUnits float64
 	secondHalfUnit float64
 
-	avgPrice       float64
-	unitHPP        float64
-	unitAdCost     float64
-	unitProfit     float64
-	marginPct      float64
-	roiPct         float64
-	roas           float64
-	returnRatePct  float64
-	trendPct       float64
-	dailyVelocity  float64
-	stockDays      float64
-	score          float64
+	avgPrice      float64
+	unitHPP       float64
+	unitAdCost    float64
+	unitProfit    float64
+	marginPct     float64
+	roiPct        float64
+	roas          float64
+	returnRatePct float64
+	trendPct      float64
+	dailyVelocity float64
+	stockDays     float64
+	score         float64
 }
 
 // GenerateTargetProfitPlan analyzes historical SKU-level operating profit, stock, returns,
@@ -149,7 +151,7 @@ func (m *Module) GenerateTargetProfitPlan(ctx context.Context, merchantID string
 	if req.PeriodDays != 7 && req.PeriodDays != 14 && req.PeriodDays != 30 && req.PeriodDays != 60 && req.PeriodDays != 90 {
 		req.PeriodDays = 30
 	}
-	ch := strings.ToUpper(strings.TrimSpace(req.Channel))
+	ch := chcode.Normalize(req.Channel)
 	if ch == "" {
 		ch = "ALL"
 	}

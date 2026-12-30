@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -26,50 +25,9 @@ func legacyTiktokAppSecretAAD(sellerID string, version int) []byte {
 	return []byte(fmt.Sprintf("sentrix-tiktok-app-secret|%s|%d", sellerID, version))
 }
 
-var (
-	tiktokSchemaOnce sync.Once
-	tiktokSchemaErr  error
-)
-
-func (s *ShopeeIntegrationStore) ensureTikTokSchema(ctx context.Context) error {
-	if s == nil || s.pool == nil {
-		return nil
-	}
-	tiktokSchemaOnce.Do(func() {
-		_, tiktokSchemaErr = s.pool.Exec(ctx, `
-			CREATE TABLE IF NOT EXISTS tiktok_partner_configs (
-				id                    uuid PRIMARY KEY,
-				seller_id             uuid         NOT NULL REFERENCES merchants (id) ON DELETE CASCADE,
-				app_key               varchar(120) NOT NULL DEFAULT '',
-				encrypted_app_secret  bytea,
-				secret_nonce          bytea,
-				encryption_key_id     varchar(100),
-				secret_version        integer      NOT NULL DEFAULT 0 CHECK (secret_version >= 0),
-				service_id            varchar(120) NOT NULL DEFAULT '',
-				api_base_url          varchar(500) NOT NULL DEFAULT 'https://open-api.tiktokglobalshop.com',
-				oauth_callback_url    varchar(500) NOT NULL DEFAULT '',
-				updated_by            uuid REFERENCES users (id) ON DELETE SET NULL,
-				created_at            timestamptz  NOT NULL DEFAULT now(),
-				updated_at            timestamptz  NOT NULL DEFAULT now(),
-				CONSTRAINT tiktok_partner_configs_seller_uq UNIQUE (seller_id)
-			);
-			INSERT INTO sales_channels (id, code, name, category, rate_limit_per_min, status)
-			SELECT gen_random_uuid(), 'TIKTOK_SHOP', 'TikTok Shop', 'MARKETPLACE', 600, 'ACTIVE'
-			WHERE NOT EXISTS (SELECT 1 FROM sales_channels WHERE code IN ('TIKTOK_SHOP', 'TIKTOK'));
-			INSERT INTO integration_providers (id, code, name, status)
-			SELECT gen_random_uuid(), 'TIKTOK_SHOP', 'TikTok Shop Partner Center', 'ACTIVE'
-			WHERE NOT EXISTS (SELECT 1 FROM integration_providers WHERE code IN ('TIKTOK_SHOP', 'TIKTOK'));
-		`)
-	})
-	return tiktokSchemaErr
-}
-
 func (s *ShopeeIntegrationStore) GetTikTokPartnerConfig(ctx context.Context, sellerID string) (channelintegration.SellerTikTokConfig, bool, error) {
 	if s.creds == nil || s.creds.vault == nil {
 		return channelintegration.SellerTikTokConfig{}, false, channelintegration.ErrCredentialStoreDisabled
-	}
-	if err := s.ensureTikTokSchema(ctx); err != nil {
-		return channelintegration.SellerTikTokConfig{}, false, fmt.Errorf("ensure tiktok schema: %w", err)
 	}
 	var (
 		out         channelintegration.SellerTikTokConfig
@@ -89,7 +47,7 @@ func (s *ShopeeIntegrationStore) GetTikTokPartnerConfig(ctx context.Context, sel
 		       api_base_url,
 		       oauth_callback_url,
 		       updated_at
-		FROM tiktok_partner_configs
+		FROM commerce.tiktok_partner_configs
 		WHERE seller_id = $1`, sellerID,
 	).Scan(
 		&out.SellerID,
@@ -124,9 +82,6 @@ func (s *ShopeeIntegrationStore) SaveTikTokPartnerConfig(ctx context.Context, in
 	if s.creds == nil || s.creds.vault == nil {
 		return channelintegration.SellerTikTokConfig{}, channelintegration.ErrCredentialStoreDisabled
 	}
-	if err := s.ensureTikTokSchema(ctx); err != nil {
-		return channelintegration.SellerTikTokConfig{}, fmt.Errorf("ensure tiktok schema: %w", err)
-	}
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var (
 			rowID       string
@@ -142,7 +97,7 @@ func (s *ShopeeIntegrationStore) SaveTikTokPartnerConfig(ctx context.Context, in
 		err := tx.QueryRow(ctx, `
 			SELECT id::text, app_key, encrypted_app_secret, secret_nonce, encryption_key_id, secret_version,
 			       service_id, api_base_url, oauth_callback_url
-			FROM tiktok_partner_configs
+			FROM commerce.tiktok_partner_configs
 			WHERE seller_id = $1
 			FOR UPDATE`, in.SellerID,
 		).Scan(&rowID, &appKey, &cipherBytes, &nonceBytes, &keyID, &version, &serviceID, &baseURL, &callbackURL)
@@ -183,7 +138,7 @@ func (s *ShopeeIntegrationStore) SaveTikTokPartnerConfig(ctx context.Context, in
 		}
 
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO tiktok_partner_configs
+			INSERT INTO commerce.tiktok_partner_configs
 			    (id, seller_id, app_key, encrypted_app_secret, secret_nonce, encryption_key_id, secret_version,
 			     service_id, api_base_url, oauth_callback_url, updated_by, updated_at)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now())
@@ -232,9 +187,6 @@ func (s *ShopeeIntegrationStore) SaveTikTokPartnerConfig(ctx context.Context, in
 func (s *ShopeeIntegrationStore) UpsertConnectedTikTokAccount(ctx context.Context, p channelintegration.ConnectTikTokParams) (channelintegration.ChannelAccountView, error) {
 	if s.creds == nil {
 		return channelintegration.ChannelAccountView{}, channelintegration.ErrCredentialStoreDisabled
-	}
-	if err := s.ensureTikTokSchema(ctx); err != nil {
-		return channelintegration.ChannelAccountView{}, fmt.Errorf("ensure tiktok schema: %w", err)
 	}
 	extShopID := strings.TrimSpace(p.ShopID)
 	shopCipher := strings.TrimSpace(p.ShopCipher)
@@ -365,7 +317,7 @@ func (s *ShopeeIntegrationStore) UpsertConnectedTikTokAccount(ctx context.Contex
 		}
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO inventory_channels (id, merchant_id, provider_id, integration_store_id, channel_code, status)
-			VALUES ($1, $2, $3, $4, 'TIKTOK', 'ACTIVE')
+			VALUES ($1, $2, $3, $4, 'TIKTOK_SHOP', 'ACTIVE')
 			ON CONFLICT (merchant_id, provider_id, integration_store_id)
 			DO UPDATE SET status = 'ACTIVE', updated_at = now()`,
 			invChID, p.SellerID, providerID, integrationStoreID); err != nil {

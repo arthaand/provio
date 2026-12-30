@@ -437,7 +437,7 @@ export function DemandShell({
             )}
           >
             <option value="ALL">Semua Marketplace</option>
-            {(report?.filter_options.marketplaces ?? ["SHOPEE", "LOOPA", "TIKTOK", "TOKOPEDIA"]).map((mp) => (
+            {(report?.filter_options.marketplaces ?? ["SHOPEE", "LOOPA", "TIKTOK_SHOP", "TOKOPEDIA"]).map((mp) => (
               <option key={mp} value={mp}>
                 {mp}
               </option>

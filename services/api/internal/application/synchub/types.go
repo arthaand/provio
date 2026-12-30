@@ -146,10 +146,10 @@ func ParseProductRoute(route string) (RouteSpec, error) {
 		return RouteSpec{
 			RoutePattern:       RouteShopeeToPROVIOToTikTok,
 			SourceChannel:      "SHOPEE",
-			DestinationChannel: "TIKTOK",
+			DestinationChannel: "TIKTOK_SHOP",
 			Direction:          "BRIDGE",
 			InboundChannel:     "SHOPEE",
-			OutboundChannels:   []string{"TIKTOK"},
+			OutboundChannels:   []string{"TIKTOK_SHOP"},
 		}, nil
 	case RouteShopeeToPROVIOToTokopedia:
 		return RouteSpec{
@@ -188,10 +188,10 @@ func ParseProductRoute(route string) (RouteSpec, error) {
 	case RouteTikTokToPROVIO:
 		return RouteSpec{
 			RoutePattern:       RouteTikTokToPROVIO,
-			SourceChannel:      "TIKTOK",
+			SourceChannel:      "TIKTOK_SHOP",
 			DestinationChannel: "PROVIO",
 			Direction:          "INBOUND",
-			InboundChannel:     "TIKTOK",
+			InboundChannel:     "TIKTOK_SHOP",
 		}, nil
 	case RouteTokopediaToPROVIO:
 		return RouteSpec{
@@ -229,9 +229,9 @@ func ParseProductRoute(route string) (RouteSpec, error) {
 		return RouteSpec{
 			RoutePattern:       RoutePROVIOToTikTok,
 			SourceChannel:      "PROVIO",
-			DestinationChannel: "TIKTOK",
+			DestinationChannel: "TIKTOK_SHOP",
 			Direction:          "OUTBOUND",
-			OutboundChannels:   []string{"TIKTOK"},
+			OutboundChannels:   []string{"TIKTOK_SHOP"},
 		}, nil
 	case RoutePROVIOToTokopedia:
 		return RouteSpec{
@@ -285,9 +285,9 @@ func ParseInventoryRoute(route string) (RouteSpec, error) {
 		return RouteSpec{
 			RoutePattern:       RoutePROVIOToTikTok,
 			SourceChannel:      "PROVIO",
-			DestinationChannel: "TIKTOK",
+			DestinationChannel: "TIKTOK_SHOP",
 			Direction:          "OUTBOUND",
-			OutboundChannels:   []string{"TIKTOK"},
+			OutboundChannels:   []string{"TIKTOK_SHOP"},
 		}, nil
 	case RoutePROVIOToTokopedia:
 		return RouteSpec{
@@ -311,7 +311,7 @@ func ParseInventoryRoute(route string) (RouteSpec, error) {
 			SourceChannel:      "PROVIO",
 			DestinationChannel: "ALL_CHANNELS",
 			Direction:          "OUTBOUND",
-			OutboundChannels:   []string{"SHOPEE", "LOOPA", "TIKTOK", "TOKOPEDIA", "SHOPIFY"},
+			OutboundChannels:   []string{"SHOPEE", "LOOPA", "TIKTOK_SHOP", "TOKOPEDIA", "SHOPIFY"},
 		}, nil
 	default:
 		return RouteSpec{}, fmt.Errorf("%w: %s", ErrInvalidRoute, route)

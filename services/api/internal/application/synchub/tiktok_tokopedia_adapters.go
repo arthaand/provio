@@ -9,6 +9,7 @@ import (
 
 	"PROVIO/api/internal/infrastructure/providers/tiktok"
 	"PROVIO/api/internal/infrastructure/providers/tokopedia"
+	"errors"
 )
 
 // MarketplaceAccountAuth carries resolved shop identifier & decrypted OAuth token
@@ -38,13 +39,13 @@ func NewTikTokShopChannelAdapter(client *tiktok.Client, resolver MarketplaceAuth
 	return &TikTokShopChannelAdapter{client: client, resolver: resolver}
 }
 
-func (a *TikTokShopChannelAdapter) ChannelCode() string { return "TIKTOK" }
+func (a *TikTokShopChannelAdapter) ChannelCode() string { return "TIKTOK_SHOP" }
 
 func (a *TikTokShopChannelAdapter) resolveAuth(ctx context.Context, sellerID, accountID string) (tiktok.ShopAuth, error) {
 	if a.resolver == nil {
 		return tiktok.ShopAuth{}, fmt.Errorf("tiktok credential resolver belum dikonfigurasi")
 	}
-	ma, err := a.resolver.ResolveMarketplaceAccountAuth(ctx, sellerID, "TIKTOK", accountID)
+	ma, err := a.resolver.ResolveMarketplaceAccountAuth(ctx, sellerID, "TIKTOK_SHOP", accountID)
 	if err != nil {
 		return tiktok.ShopAuth{}, err
 	}
@@ -60,8 +61,8 @@ func (a *TikTokShopChannelAdapter) PullCatalogToStaging(ctx context.Context, sel
 	if err != nil {
 		return 0, 0, err
 	}
-	res, err := a.client.SearchProducts(ctx, auth, 50, "")
-	if err != nil {
+	res, err := a.client.SearchAllProducts(ctx, auth)
+	if err != nil && !errors.Is(err, tiktok.ErrPageLimitReached) {
 		return 0, 0, err
 	}
 	variants := 0
@@ -185,7 +186,7 @@ func (a *TokopediaChannelAdapter) PullCatalogToStaging(ctx context.Context, sell
 	if err != nil {
 		return 0, 0, err
 	}
-	items, err := a.client.ListProducts(ctx, auth, 1, 50)
+	items, err := a.client.ListAllProducts(ctx, auth)
 	if err != nil {
 		return 0, 0, err
 	}

@@ -5,6 +5,10 @@
 //	PROVIOctl bootstrap-backoffice-admin -email EMAIL [-name NAME]
 //	    creates (or resets) a PROViO Backoffice Super Admin; password from
 //	    PROVIO_BACKOFFICE_PASSWORD
+//	PROVIOctl migrate up [-to N] | status | down [-steps N] | baseline -version N
+//	    applies the numbered migrations in services/api/migrations and tracks
+//	    them in public.schema_migrations (run baseline once on databases that
+//	    were migrated by hand with psql)
 //	PROVIOctl migrate-backoffice
 //	    applies the backoffice and subscribe schemas (also done at API startup)
 //	PROVIOctl set-user -email EMAIL [-merchant ID] [-role OWNER]
@@ -69,6 +73,8 @@ func main() {
 		err = bootstrapBackofficeAdmin(ctx, os.Args[2:])
 	case "migrate-backoffice":
 		err = migrateBackoffice(ctx)
+	case "migrate":
+		err = migrateCLI(os.Args[2:])
 	case "set-user":
 		err = setUser(ctx, os.Args[2:])
 	case "add-member":
@@ -125,7 +131,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: PROVIOctl bootstrap-owner|set-user|add-member|connect-store|store-credential|migrate-enterprise [flags]")
+	fmt.Fprintln(os.Stderr, "usage: PROVIOctl migrate|bootstrap-owner|set-user|add-member|connect-store|store-credential|migrate-enterprise [flags]")
 	os.Exit(2)
 }
 

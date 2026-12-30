@@ -71,7 +71,7 @@ export const PRODUCT_SYNC_ROUTES: Array<{
       label: "Shopee → PROVIO → TikTok Shop",
       source: "SHOPEE",
       via: "PROVIO",
-      destination: "TIKTOK",
+      destination: "TIKTOK_SHOP",
       summary: "Tarik katalog Shopee ke Master PROVIO, lalu perbarui produk terpetakan di TikTok Shop.",
     },
     {
@@ -109,7 +109,7 @@ export const PRODUCT_SYNC_ROUTES: Array<{
     {
       value: "TIKTOK_TO_PROVIO",
       label: "TikTok Shop → PROVIO",
-      source: "TIKTOK",
+      source: "TIKTOK_SHOP",
       via: "PROVIO",
       destination: "PROVIO",
       summary: "Tarik & sinkronkan listing TikTok Shop Open API v202309 ke Master Product PROVIO.",
@@ -151,7 +151,7 @@ export const PRODUCT_SYNC_ROUTES: Array<{
       label: "PROVIO → TikTok Shop",
       source: "PROVIO",
       via: "PROVIO",
-      destination: "TIKTOK",
+      destination: "TIKTOK_SHOP",
       summary: "Kirim pembaruan produk, SKU, dan harga dari Master PROVIO ke TikTok Shop.",
     },
     {

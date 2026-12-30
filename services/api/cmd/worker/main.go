@@ -24,20 +24,19 @@ import (
 
 	"PROVIO/api/internal/application/channelintegration"
 	stockapp "PROVIO/api/internal/application/stock"
-	syncapp "PROVIO/api/internal/application/synchronization"
 	"PROVIO/api/internal/application/synchub"
 	"PROVIO/api/internal/backoffice"
 	"PROVIO/api/internal/commerce"
 	"PROVIO/api/internal/demand"
-	syncdomain "PROVIO/api/internal/domain/synchronization"
 	"PROVIO/api/internal/finance"
 	"PROVIO/api/internal/growth"
 	"PROVIO/api/internal/infrastructure/crypto"
 	"PROVIO/api/internal/infrastructure/envfile"
 	"PROVIO/api/internal/infrastructure/mailer"
-	"PROVIO/api/internal/infrastructure/messaging"
+	"PROVIO/api/internal/infrastructure/persistence/migrate"
 	"PROVIO/api/internal/infrastructure/persistence/postgres"
 	"PROVIO/api/internal/infrastructure/providers/loopa"
+	"PROVIO/api/internal/infrastructure/providers/marketplaceguard"
 	"PROVIO/api/internal/infrastructure/providers/shopee"
 	"PROVIO/api/internal/infrastructure/providers/shopify"
 	"PROVIO/api/internal/infrastructure/providers/tiktok"
@@ -47,6 +46,7 @@ import (
 	"PROVIO/api/internal/insight"
 	"PROVIO/api/internal/pushnotify"
 	"PROVIO/api/internal/reports"
+	"PROVIO/api/internal/workers"
 )
 
 func main() {
@@ -85,6 +85,13 @@ func main() {
 	}
 	defer pool.Close()
 
+	if err := migrate.ApplyOnStartup(ctx, dsn, logger); err != nil {
+		logger.Error("database migrations failed", "err", err)
+		os.Exit(1)
+	}
+	if !marketplaceguard.Enabled() {
+		logger.Warn("marketplace integration DISABLED: no stock/price pushes, product edits, order pulls or OAuth calls to Shopee, TikTok Shop, Tokopedia, Shopify or Loopa", "state", marketplaceguard.Describe())
+	}
 	if err := postgres.EnsureDomainSchemas(ctx, pool); err != nil {
 		logger.Error("domain schema separation (0047/0073/0074) failed", "err", err)
 	} else {
@@ -121,7 +128,7 @@ func main() {
 		}
 	}
 
-	channelSvc, credStore, shopeeClient := buildWorkerIntegrations(logger, pool)
+	channelSvc, credStore, _ := buildWorkerIntegrations(logger, pool)
 	mpAuth := postgres.NewMarketplaceAuthStore(pool, credStore)
 
 	syncHubSvc := synchub.NewService(
@@ -178,30 +185,11 @@ func main() {
 		"channels", []string{"SHOPEE", "LOOPA", "TIKTOK", "TOKOPEDIA", "SHOPIFY"},
 	)
 
-	// 2. Legacy transactional outbox relay (when Shopee direct pusher credentials exist)
-	if shopeeClient != nil && credStore != nil {
-		syncStore := postgres.NewSyncStore(pool)
-		pusher := shopee.NewPusher(shopeeClient, credStore)
-		legacySyncSvc := syncapp.NewService(syncStore, pusher, syncapp.Options{Logger: logger})
-		updater := syncapp.NewChannelStockUpdater(legacySyncSvc, postgres.NewInboxStore(pool), logger)
-		relay := syncapp.NewRelay(syncStore, messaging.Dispatcher{
-			Logger:   logger,
-			Handlers: []func(context.Context, syncdomain.Event) error{updater.Handle},
-		}, logger)
-		go func() {
-			t := time.NewTicker(5 * time.Second)
-			defer t.Stop()
-			for {
-				select {
-				case <-ctx.Done():
-					return
-				case <-t.C:
-					_, _ = legacySyncSvc.RunOnce(ctx, 20)
-					_, _ = relay.RunOnce(ctx, 100)
-				}
-			}
-		}()
-	}
+	// 2. Transactional outbox relay: every InventoryBalanceChanged event becomes
+	//    a SyncHub inventory push (leader lock 884205). This replaces the legacy
+	//    Shopee-only relay + direct pusher, which only ran when Shopee
+	//    credentials were configured and bypassed SyncHub allocation rules.
+	workers.StartOutboxRelay(ctx, pool, syncHubSvc, logger)
 
 	// 3. Realtime order puller + stock deduction + auto-sync trigger (leader lock 884201)
 	if channelSvc != nil {

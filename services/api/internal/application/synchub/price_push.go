@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"PROVIO/api/internal/infrastructure/providers/marketplaceguard"
 	"PROVIO/api/internal/infrastructure/providers/shopee"
 )
 
@@ -20,6 +21,9 @@ type VariantPricePusher interface {
 
 // PushVariantPrice sets the price of one listing variant on its marketplace.
 func (s *Service) PushVariantPrice(ctx context.Context, channelCode, sellerID, channelAccountID, externalProductID, externalVariantID string, price float64) error {
+	if !marketplaceguard.Enabled() {
+		return marketplaceguard.ErrDisabled
+	}
 	a, ok := s.getAdapter(strings.ToUpper(strings.TrimSpace(channelCode)))
 	if !ok {
 		return ErrPricePushUnsupported

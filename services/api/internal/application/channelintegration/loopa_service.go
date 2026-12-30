@@ -13,6 +13,8 @@ import (
 	"PROVIO/api/internal/infrastructure/providers/shopee"
 	"PROVIO/api/internal/ports/providers"
 	"PROVIO/api/internal/ports/repositories"
+
+	"PROVIO/api/internal/infrastructure/providers/marketplaceguard"
 )
 
 func providersCred(grant loopa.StoreAuthGrant) providers.ShopCredential {
@@ -627,16 +629,17 @@ func (s *Service) syncLoopaOrders(
 			})
 		}
 		ordersIn = append(ordersIn, SyncedLoopaOrderInput{
-			ExternalOrderSN: sn,
-			ExternalStatus:  lo.Status,
-			CanonicalStatus: mapLoopaOrderStatus(lo.Status, lo.PaymentStatus, lo.FulfillmentStatus),
-			OrderDate:       lo.CreatedAt,
-			BuyerPaidAmount: lo.TotalAmount,
-			BuyerMasked:     maskBuyerUsername(lo.RecipientName),
-			ShippingFee:     lo.ShippingCost,
-			SellerDiscount:  lo.ProductDiscount + lo.VoucherDiscount,
-			RawPayload:      rawJSON,
-			Items:           items,
+			ExternalOrderSN:    sn,
+			ExternalStatus:     lo.Status,
+			CanonicalStatus:    mapLoopaOrderStatus(lo.Status, lo.PaymentStatus, lo.FulfillmentStatus),
+			OrderDate:          lo.CreatedAt,
+			ExternalUpdateTime: lo.UpdatedAt,
+			BuyerPaidAmount:    lo.TotalAmount,
+			BuyerMasked:        maskBuyerUsername(lo.RecipientName),
+			ShippingFee:        lo.ShippingCost,
+			SellerDiscount:     lo.ProductDiscount + lo.VoucherDiscount,
+			RawPayload:         rawJSON,
+			Items:              items,
 		})
 	}
 
@@ -693,7 +696,7 @@ func (s *Service) SyncLoopaOrdersOnly(ctx context.Context, sellerID, channelAcco
 // for a merchant so Unified Orders stays near-realtime even without external webhook tunnels.
 func (s *Service) SyncConnectedOrdersRealtime(ctx context.Context, sellerID string) int {
 	sellerID = strings.TrimSpace(sellerID)
-	if sellerID == "" {
+	if sellerID == "" || !marketplaceguard.Enabled() {
 		return 0
 	}
 	totalOrders := 0

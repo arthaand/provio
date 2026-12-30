@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -20,6 +21,8 @@ import (
 	"time"
 
 	"PROVIO/api/internal/infrastructure/netguard"
+
+	"PROVIO/api/internal/infrastructure/providers/marketplaceguard"
 )
 
 var tiktokCloudPolicy = netguard.PublicCloudPolicy("tiktokglobalshop.com", "tiktokapis.com", "byteoversea.com", "tiktok-shops.com", "tiktokshop.com")
@@ -109,7 +112,7 @@ func NewClient(cfg Config) *Client {
 	}
 	return &Client{
 		cfg:    cfg,
-		http:   hc,
+		http:   marketplaceguard.WrapClient(hc),
 		nowUTC: func() time.Time { return time.Now().UTC() },
 	}
 }
@@ -247,8 +250,9 @@ func (c *Client) PartialEditProduct(ctx context.Context, auth ShopAuth, productI
 }
 
 type ProductSearchResponse struct {
-	TotalCount int `json:"total_count"`
-	Products   []struct {
+	TotalCount    int    `json:"total_count"`
+	NextPageToken string `json:"next_page_token"`
+	Products      []struct {
 		ID    string `json:"id"`
 		Title string `json:"title"`
 		SKUs  []struct {
@@ -258,7 +262,34 @@ type ProductSearchResponse struct {
 	} `json:"products"`
 }
 
-// SearchProducts pulls active products from TikTok Shop via POST /product/202309/products/search.
+// MaxPages bounds paginated listings.
+const MaxPages = 200
+
+// ErrPageLimitReached is returned with the items fetched so far when a listing
+// has more than MaxPages pages.
+var ErrPageLimitReached = errors.New("tiktok: page limit reached; listing truncated")
+
+// SearchAllProducts follows next_page_token until the last page (at most
+// MaxPages pages of 100 products).
+func (c *Client) SearchAllProducts(ctx context.Context, auth ShopAuth) (ProductSearchResponse, error) {
+	var all ProductSearchResponse
+	token := ""
+	for i := 0; i < MaxPages; i++ {
+		page, err := c.SearchProducts(ctx, auth, 100, token)
+		if err != nil {
+			return all, err
+		}
+		all.TotalCount = page.TotalCount
+		all.Products = append(all.Products, page.Products...)
+		if page.NextPageToken == "" || len(page.Products) == 0 {
+			return all, nil
+		}
+		token = page.NextPageToken
+	}
+	return all, ErrPageLimitReached
+}
+
+// SearchProducts pulls one page of active products from TikTok Shop via POST /product/202309/products/search.
 func (c *Client) SearchProducts(ctx context.Context, auth ShopAuth, pageSize int, pageToken string) (ProductSearchResponse, error) {
 	if pageSize <= 0 || pageSize > 100 {
 		pageSize = 50

@@ -854,10 +854,12 @@ func (s *ShopeeIntegrationStore) UpsertSyncedLoopaOrders(
 				INSERT INTO orders
 				    (id, merchant_id, seller_store_id, sales_channel_id, channel_account_id, warehouse_id,
 				     external_order_sn, order_status, external_status, refund_status, currency,
-				     buyer_paid_amount, order_date, raw_payload, idempotency_key, customer_masked)
+				     buyer_paid_amount, order_date, raw_payload, idempotency_key, customer_masked,
+				     external_update_time)
 				VALUES ($1, $2, NULLIF($3, '')::uuid, $4, $5, $6,
 				        $7, $8, $9, 'NONE', 'IDR',
-				        $10, $11, $12, $13, NULLIF($14, ''))
+				        $10, $11, $12, $13, NULLIF($14, ''),
+				        $15)
 				ON CONFLICT (sales_channel_id, external_order_sn) DO UPDATE SET
 				    seller_store_id    = COALESCE(EXCLUDED.seller_store_id, orders.seller_store_id),
 				    channel_account_id = EXCLUDED.channel_account_id,
@@ -866,12 +868,18 @@ func (s *ShopeeIntegrationStore) UpsertSyncedLoopaOrders(
 				    buyer_paid_amount  = EXCLUDED.buyer_paid_amount,
 				    raw_payload        = EXCLUDED.raw_payload,
 				    customer_masked    = COALESCE(EXCLUDED.customer_masked, orders.customer_masked),
-				    updated_at         = now()
+				    external_update_time = COALESCE(EXCLUDED.external_update_time, orders.external_update_time),
+				    updated_at         = now()`+orderFreshTenantGuardSQL+`
 				RETURNING id::text`,
 				newOrdID, sellerID, sellerStoreID, salesChannelID, channelAccountID, whID,
 				ord.ExternalOrderSN, ord.CanonicalStatus, ord.ExternalStatus,
 				maxFloat(0, ord.BuyerPaidAmount), ordDate, rawJSON, idemKey, truncateStr(ord.BuyerMasked, 140),
+				nullTime(ord.ExternalUpdateTime),
 			).Scan(&orderID); err != nil {
+				if isOrderKeyCollision(err) {
+					warnIfOrderOwnedElsewhere(ctx, tx, salesChannelID, ord.ExternalOrderSN, sellerID, "LOOPA")
+					continue
+				}
 				return fmt.Errorf("upsert loopa order %s: %w", ord.ExternalOrderSN, err)
 			}
 			ordersCount++

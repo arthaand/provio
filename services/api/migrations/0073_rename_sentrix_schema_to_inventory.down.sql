@@ -6,7 +6,7 @@ BEGIN
     PERFORM pg_advisory_xact_lock(hashtextextended('schema:domain_schemas', 0));
 
     IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'inventory')
-       AND NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'PROVIO') THEN
+       AND NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'provio') THEN
         ALTER SCHEMA inventory RENAME TO PROVIO;
     END IF;
 END $$;

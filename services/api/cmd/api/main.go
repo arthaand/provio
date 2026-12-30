@@ -35,7 +35,10 @@ import (
 	"PROVIO/api/internal/infrastructure/envfile"
 	"PROVIO/api/internal/infrastructure/mailer"
 	"PROVIO/api/internal/infrastructure/memory"
+	"PROVIO/api/internal/infrastructure/persistence/migrate"
 	"PROVIO/api/internal/infrastructure/persistence/postgres"
+	"PROVIO/api/internal/infrastructure/providers/marketplaceguard"
+	"PROVIO/api/internal/workers"
 	"PROVIO/api/internal/rag"
 	"PROVIO/api/internal/infrastructure/providers/google"
 	"PROVIO/api/internal/infrastructure/providers/loopa"
@@ -82,6 +85,16 @@ func main() {
 	}
 
 	if pool != nil {
+		// Numbered migrations first (tracked in public.schema_migrations); a
+		// failure stops startup so a deploy rolls back instead of running new
+		// code on an old schema.
+		if err := migrate.ApplyOnStartup(context.Background(), os.Getenv("PROVIO_DATABASE_URL"), logger); err != nil {
+			logger.Error("database migrations failed", "err", err)
+			os.Exit(1)
+		}
+		if !marketplaceguard.Enabled() {
+			logger.Warn("marketplace integration DISABLED: no stock/price pushes, product edits, order pulls or OAuth calls to Shopee, TikTok Shop, Tokopedia, Shopify or Loopa", "state", marketplaceguard.Describe())
+		}
 		if err := postgres.EnsureDomainSchemas(context.Background(), pool); err != nil {
 			logger.Error("domain schema separation (0047/0073/0074) failed", "err", err)
 		} else {
@@ -454,6 +467,8 @@ func main() {
 	if embeddedWorkers && syncHubSvc != nil {
 		syncHubSvc.StartWorker(ctx, 2)
 		defer syncHubSvc.StopWorker()
+		// Outbox relay -> SyncHub (same loop as cmd/worker; leader lock 884205).
+		workers.StartOutboxRelay(ctx, pool, syncHubSvc, logger)
 	}
 
 	if embeddedWorkers && pool != nil && channelSvc != nil {

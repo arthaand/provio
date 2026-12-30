@@ -213,7 +213,7 @@ BEGIN
         JOIN pg_namespace pn ON pn.oid = parent.relnamespace
         JOIN pg_class child ON child.oid = i.inhrelid
         JOIN pg_namespace cn ON cn.oid = child.relnamespace
-        WHERE pn.nspname IN ('PROVIO', 'public')
+        WHERE pn.nspname IN ('provio', 'public')
           AND parent.relname = 'inventory_ledger'
           AND cn.nspname = 'public'
     LOOP
@@ -282,7 +282,7 @@ BEGIN
             WHERE n.nspname = 'public' AND c.relname = vw AND c.relkind = 'v'
         ) AND NOT EXISTS (
             SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-            WHERE n.nspname = 'PROVIO' AND c.relname = vw
+            WHERE n.nspname = 'provio' AND c.relname = vw
         ) THEN
             EXECUTE format('ALTER VIEW public.%I SET SCHEMA PROVIO', vw);
         END IF;

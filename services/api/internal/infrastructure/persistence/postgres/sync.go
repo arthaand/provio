@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -703,6 +704,72 @@ func (s *SyncStore) MarkFailed(ctx context.Context, id string, nextAttempt time.
 		return fmt.Errorf("mark failed: %w", err)
 	}
 	return nil
+}
+
+// DrainStaleBalanceEvents collapses InventoryBalanceChanged events still
+// pending after `before` into one push per merchant (the push reads current
+// stock, so the individual events add nothing) and marks them PUBLISHED. It
+// runs in one transaction: if push fails, the events stay pending.
+func (s *SyncStore) DrainStaleBalanceEvents(ctx context.Context, before time.Time, limit int,
+	push func(ctx context.Context, merchantID string, variantIDs []string) error) (int, error) {
+	drained := 0
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `
+			SELECT id::text, COALESCE(merchant_id::text, ''), COALESCE(payload ->> 'variant_id', '')
+			FROM outbox_events
+			WHERE status = 'PENDING' AND event_type = 'InventoryBalanceChanged' AND occurred_at < $1
+			ORDER BY occurred_at
+			LIMIT $2
+			FOR UPDATE SKIP LOCKED`, before, limit)
+		if err != nil {
+			return fmt.Errorf("select stale outbox events: %w", err)
+		}
+		var ids []string
+		byMerchant := map[string]map[string]bool{}
+		for rows.Next() {
+			var id, merchantID, variantID string
+			if err := rows.Scan(&id, &merchantID, &variantID); err != nil {
+				rows.Close()
+				return err
+			}
+			ids = append(ids, id)
+			if merchantID == "" || variantID == "" {
+				continue
+			}
+			if byMerchant[merchantID] == nil {
+				byMerchant[merchantID] = map[string]bool{}
+			}
+			byMerchant[merchantID][variantID] = true
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		if len(ids) == 0 {
+			return nil
+		}
+		for merchantID, set := range byMerchant {
+			variants := make([]string, 0, len(set))
+			for v := range set {
+				variants = append(variants, v)
+			}
+			sort.Strings(variants)
+			for start := 0; start < len(variants); start += 500 {
+				end := min(start+500, len(variants))
+				if err := push(ctx, merchantID, variants[start:end]); err != nil {
+					return err
+				}
+			}
+		}
+		if _, err := tx.Exec(ctx, `
+			UPDATE outbox_events SET status = 'PUBLISHED', published_at = now()
+			WHERE id = ANY($1::uuid[])`, ids); err != nil {
+			return fmt.Errorf("mark drained events published: %w", err)
+		}
+		drained = len(ids)
+		return nil
+	})
+	return drained, err
 }
 
 // ---------------------------------------------------------------------------

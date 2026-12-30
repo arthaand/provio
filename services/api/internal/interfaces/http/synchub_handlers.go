@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"PROVIO/api/internal/application/synchub"
+	"PROVIO/api/internal/infrastructure/providers/marketplaceguard"
 )
 
 type syncHubHandlers struct {
@@ -517,6 +518,8 @@ func (h *syncHubHandlers) writeErr(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusUnprocessableEntity, "inventory_authority_violation", err.Error())
 	case errors.Is(err, synchub.ErrChannelNotConnected):
 		writeError(w, http.StatusConflict, "channel_not_connected", err.Error())
+	case errors.Is(err, marketplaceguard.ErrDisabled):
+		writeError(w, http.StatusConflict, "marketplace_integration_disabled", marketplaceguard.ErrDisabled.Error())
 	default:
 		h.logger.Error("synchub request failed", "err", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "terjadi kesalahan pada Synchronization Hub")

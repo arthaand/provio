@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -53,7 +54,7 @@ func (s *ShopeeIntegrationStore) PendingOrderEvents(ctx context.Context, limit i
 		limit = 100
 	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT id::text, merchant_id::text, external_shop_id, order_sn, COALESCE(event_status, ''), event_update_time, attempts
+		SELECT id::text, merchant_id::text, channel_code, external_shop_id, order_sn, COALESCE(event_status, ''), event_update_time, attempts
 		FROM channel_order_events
 		WHERE status = 'PENDING'
 		ORDER BY received_at
@@ -63,7 +64,7 @@ func (s *ShopeeIntegrationStore) PendingOrderEvents(ctx context.Context, limit i
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (channelintegration.ChannelOrderEvent, error) {
 		var e channelintegration.ChannelOrderEvent
-		return e, r.Scan(&e.ID, &e.MerchantID, &e.ShopID, &e.OrderSN, &e.Status, &e.UpdateTime, &e.Attempts)
+		return e, r.Scan(&e.ID, &e.MerchantID, &e.ChannelCode, &e.ShopID, &e.OrderSN, &e.Status, &e.UpdateTime, &e.Attempts)
 	})
 }
 
@@ -92,11 +93,11 @@ func (s *ShopeeIntegrationStore) FinishOrderEvents(ctx context.Context, ids []st
 
 func (s *ShopeeIntegrationStore) OrderUpdateTimes(ctx context.Context, sellerID, channelCode string, orderSNs []string) (map[string]time.Time, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT o.external_order_sn, o.status_updated_at
+		SELECT o.external_order_sn, COALESCE(o.external_update_time, o.status_updated_at)
 		FROM orders o
 		JOIN sales_channels sc ON sc.id = o.sales_channel_id
 		WHERE o.merchant_id = $1 AND sc.code = $2 AND o.external_order_sn = ANY($3::text[])
-		  AND o.status_updated_at IS NOT NULL`, sellerID, channelCode, orderSNs)
+		  AND COALESCE(o.external_update_time, o.status_updated_at) IS NOT NULL`, sellerID, channelCode, orderSNs)
 	if err != nil {
 		return nil, fmt.Errorf("query order update times: %w", err)
 	}
@@ -111,4 +112,54 @@ func (s *ShopeeIntegrationStore) OrderUpdateTimes(ctx context.Context, sellerID,
 		out[sn] = at
 	}
 	return out, rows.Err()
+}
+
+// QueueShopifyOrderEvent queues a verified Shopify orders/* webhook. The
+// X-Shopify-Webhook-Id makes redeliveries a no-op (unique per channel).
+func (s *ShopeeIntegrationStore) QueueShopifyOrderEvent(ctx context.Context, merchantID, shopDomain, webhookID, orderID, topic string, updatedAt *time.Time) error {
+	id, err := newUUID()
+	if err != nil {
+		return err
+	}
+	_, err = s.pool.Exec(ctx, `
+		INSERT INTO channel_order_events
+		    (id, merchant_id, channel_code, external_shop_id, external_event_id, order_sn, event_status, event_update_time)
+		VALUES ($1, $2, 'SHOPIFY', $3, $4, $5, NULLIF($6, ''), $7)
+		ON CONFLICT (channel_code, external_event_id) DO NOTHING`,
+		id, merchantID, truncateStr(shopDomain, 120), truncateStr(webhookID, 200), truncateStr(orderID, 100),
+		truncateStr(topic, 40), updatedAt)
+	if err != nil {
+		return fmt.Errorf("queue shopify order event: %w", err)
+	}
+	return nil
+}
+
+// GetSyncCursor returns the checkpoint of an incremental stream.
+func (s *ShopeeIntegrationStore) GetSyncCursor(ctx context.Context, merchantID, channelAccountID, stream string) (time.Time, bool, error) {
+	var at *time.Time
+	err := s.pool.QueryRow(ctx, `
+		SELECT cursor_at FROM commerce.channel_sync_cursors
+		WHERE channel_account_id = $1 AND merchant_id = $2 AND stream = $3`,
+		channelAccountID, merchantID, stream).Scan(&at)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && at == nil) {
+		return time.Time{}, false, nil
+	}
+	if err != nil {
+		return time.Time{}, false, fmt.Errorf("read sync cursor: %w", err)
+	}
+	return *at, true, nil
+}
+
+// SaveSyncCursor stores the checkpoint; it never moves backwards.
+func (s *ShopeeIntegrationStore) SaveSyncCursor(ctx context.Context, merchantID, channelAccountID, stream string, at time.Time) error {
+	_, err := s.pool.Exec(ctx, `
+		INSERT INTO commerce.channel_sync_cursors (channel_account_id, merchant_id, stream, cursor_at)
+		VALUES ($1, $2, $3, $4)
+		ON CONFLICT (channel_account_id, stream) DO UPDATE
+		SET cursor_at = GREATEST(commerce.channel_sync_cursors.cursor_at, EXCLUDED.cursor_at), updated_at = now()`,
+		channelAccountID, merchantID, stream, at)
+	if err != nil {
+		return fmt.Errorf("save sync cursor: %w", err)
+	}
+	return nil
 }

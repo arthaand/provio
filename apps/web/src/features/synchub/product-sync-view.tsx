@@ -46,7 +46,7 @@ const SHOW_LOOPA_SYNC = false;
 const SYNC_ENDPOINTS: Array<{ code: string; label: string; channelBadge?: string }> = [
   { code: "SHOPEE", label: "Shopee", channelBadge: "Shopee" },
   { code: "PROVIO", label: "PROViO Master" },
-  { code: "TIKTOK", label: "TikTok Shop", channelBadge: "TikTok Shop" },
+  { code: "TIKTOK_SHOP", label: "TikTok Shop", channelBadge: "TikTok Shop" },
   { code: "SHOPIFY", label: "Shopify", channelBadge: "Shopify" },
   { code: "TOKOPEDIA", label: "Tokopedia", channelBadge: "Tokopedia" },
   ...(SHOW_LOOPA_SYNC ? [{ code: "LOOPA", label: "Loopa", channelBadge: "Loopa" }] : []),
@@ -1107,7 +1107,7 @@ export function ProductSyncView() {
             >
               <option value="">Semua Channel</option>
               <option value="SHOPEE">Shopee</option>
-              <option value="TIKTOK">TikTok Shop</option>
+              <option value="TIKTOK_SHOP">TikTok Shop</option>
               <option value="SHOPIFY">Shopify</option>
               <option value="TOKOPEDIA">Tokopedia</option>
               {SHOW_LOOPA_SYNC && <option value="LOOPA">Loopa</option>}

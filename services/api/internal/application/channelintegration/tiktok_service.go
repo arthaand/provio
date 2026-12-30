@@ -435,8 +435,8 @@ func (s *Service) SyncTikTokAccount(ctx context.Context, sellerID, channelAccoun
 		ShopCipher:  shopCipher,
 		AccessToken: cred.AccessToken,
 	}
-	resp, err := client.SearchProducts(ctx, auth, 50, "")
-	if err != nil {
+	resp, err := client.SearchAllProducts(ctx, auth)
+	if err != nil && !errors.Is(err, tiktok.ErrPageLimitReached) {
 		return SyncSummary{}, err
 	}
 

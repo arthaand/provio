@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"PROVIO/api/internal/infrastructure/providers/shopee"
+
+	"PROVIO/api/internal/infrastructure/providers/marketplaceguard"
 )
 
 // Order freshness (audit F-07):
@@ -31,13 +33,14 @@ const (
 
 // ChannelOrderEvent is a queued order status webhook.
 type ChannelOrderEvent struct {
-	ID         string
-	MerchantID string
-	ShopID     string
-	OrderSN    string
-	Status     string
-	UpdateTime *time.Time
-	Attempts   int
+	ID          string
+	MerchantID  string
+	ChannelCode string // SHOPEE, SHOPIFY, …
+	ShopID      string // Shopee shop_id or Shopify shop domain
+	OrderSN     string
+	Status      string
+	UpdateTime  *time.Time
+	Attempts    int
 }
 
 // OrderEventsResult reports one processing pass.
@@ -158,6 +161,11 @@ func (s *Service) SyncShopeeOrdersIncremental(ctx context.Context, sellerID stri
 // ProcessOrderEvents handles queued order status webhooks.
 func (s *Service) ProcessOrderEvents(ctx context.Context, limit int) (OrderEventsResult, error) {
 	var res OrderEventsResult
+	// Processing fetches order details from the marketplace. While the
+	// integration is switched off the events stay pending for later.
+	if !marketplaceguard.Enabled() {
+		return res, nil
+	}
 	events, err := s.repo.PendingOrderEvents(ctx, limit)
 	if err != nil || len(events) == 0 {
 		return res, err

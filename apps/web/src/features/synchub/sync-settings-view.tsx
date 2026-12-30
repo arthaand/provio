@@ -18,16 +18,16 @@ import { useCan } from "@/lib/auth/session";
 import { useLocale } from "@/lib/i18n";
 import { cn } from "@/lib/utils/format";
 
-const CHANNELS = ["GLOBAL", "SHOPEE", "LOOPA", "TIKTOK", "TOKOPEDIA"] as const;
+const CHANNELS = ["GLOBAL", "SHOPEE", "LOOPA", "TIKTOK_SHOP", "TOKOPEDIA"] as const;
 // Tabs the seller edits. GLOBAL is kept only for store-wide settings (Jadwal Tarik Pesanan).
-const STORE_TABS = ["SHOPEE", "LOOPA", "TIKTOK", "TOKOPEDIA"] as const;
+const STORE_TABS = ["SHOPEE", "LOOPA", "TIKTOK_SHOP", "TOKOPEDIA"] as const;
 type StoreScope = (typeof STORE_TABS)[number];
-const COMING_SOON_CHANNELS = new Set<StoreScope>(["TIKTOK", "TOKOPEDIA"]);
+const COMING_SOON_CHANNELS = new Set<StoreScope>(["TIKTOK_SHOP", "TOKOPEDIA"]);
 const isComingSoonChannel = (ch: StoreScope) => COMING_SOON_CHANNELS.has(ch);
 const STORE_LABEL: Record<StoreScope, string> = {
   SHOPEE: "Shopee",
   LOOPA: "Loopa",
-  TIKTOK: "TikTok Shop",
+  TIKTOK_SHOP: "TikTok Shop",
   TOKOPEDIA: "Tokopedia",
 };
 
@@ -121,10 +121,10 @@ const DEFAULT_FIELD_MAPPINGS: SyncFieldMappingRecord[] = [
   { id: "fm-lp-desc", channel_code: "LOOPA", PROVIO_field: "description", channel_field: "product.description", sync_direction: "BIDIRECTIONAL", authority_rule: "PROVIO_MASTER", enabled: true },
   { id: "fm-lp-sku", channel_code: "LOOPA", PROVIO_field: "sku", channel_field: "skus[].sku_code", sync_direction: "BIDIRECTIONAL", authority_rule: "PROVIO_MASTER", enabled: true },
   { id: "fm-lp-price", channel_code: "LOOPA", PROVIO_field: "selling_price", channel_field: "skus[].price", sync_direction: "BIDIRECTIONAL", authority_rule: "PROVIO_MASTER", enabled: true },
-  { id: "fm-tt-name", channel_code: "TIKTOK", PROVIO_field: "name", channel_field: "title", sync_direction: "BIDIRECTIONAL", authority_rule: "PROVIO_MASTER", enabled: true },
-  { id: "fm-tt-desc", channel_code: "TIKTOK", PROVIO_field: "description", channel_field: "description", sync_direction: "BIDIRECTIONAL", authority_rule: "PROVIO_MASTER", enabled: true },
-  { id: "fm-tt-sku", channel_code: "TIKTOK", PROVIO_field: "sku", channel_field: "skus[].seller_sku", sync_direction: "BIDIRECTIONAL", authority_rule: "PROVIO_MASTER", enabled: true },
-  { id: "fm-tt-price", channel_code: "TIKTOK", PROVIO_field: "selling_price", channel_field: "skus[].price.amount", sync_direction: "OUTBOUND", authority_rule: "MANUAL_REVIEW", enabled: false },
+  { id: "fm-tt-name", channel_code: "TIKTOK_SHOP", PROVIO_field: "name", channel_field: "title", sync_direction: "BIDIRECTIONAL", authority_rule: "PROVIO_MASTER", enabled: true },
+  { id: "fm-tt-desc", channel_code: "TIKTOK_SHOP", PROVIO_field: "description", channel_field: "description", sync_direction: "BIDIRECTIONAL", authority_rule: "PROVIO_MASTER", enabled: true },
+  { id: "fm-tt-sku", channel_code: "TIKTOK_SHOP", PROVIO_field: "sku", channel_field: "skus[].seller_sku", sync_direction: "BIDIRECTIONAL", authority_rule: "PROVIO_MASTER", enabled: true },
+  { id: "fm-tt-price", channel_code: "TIKTOK_SHOP", PROVIO_field: "selling_price", channel_field: "skus[].price.amount", sync_direction: "OUTBOUND", authority_rule: "MANUAL_REVIEW", enabled: false },
   { id: "fm-tp-name", channel_code: "TOKOPEDIA", PROVIO_field: "name", channel_field: "basic.name", sync_direction: "BIDIRECTIONAL", authority_rule: "PROVIO_MASTER", enabled: true },
   { id: "fm-tp-desc", channel_code: "TOKOPEDIA", PROVIO_field: "description", channel_field: "basic.shortDesc", sync_direction: "BIDIRECTIONAL", authority_rule: "PROVIO_MASTER", enabled: true },
   { id: "fm-tp-sku", channel_code: "TOKOPEDIA", PROVIO_field: "sku", channel_field: "other.sku", sync_direction: "BIDIRECTIONAL", authority_rule: "PROVIO_MASTER", enabled: true },
@@ -182,7 +182,7 @@ export function SyncSettingsView() {
     GLOBAL: defaultSettingFor("GLOBAL"),
     SHOPEE: defaultSettingFor("SHOPEE"),
     LOOPA: defaultSettingFor("LOOPA"),
-    TIKTOK: defaultSettingFor("TIKTOK"),
+    TIKTOK_SHOP: defaultSettingFor("TIKTOK_SHOP"),
     TOKOPEDIA: defaultSettingFor("TOKOPEDIA"),
   });
   const [fieldMappings, setFieldMappings] = useState<SyncFieldMappingRecord[]>(DEFAULT_FIELD_MAPPINGS);

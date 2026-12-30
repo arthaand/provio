@@ -26,6 +26,8 @@ import (
 
 	"PROVIO/api/internal/infrastructure/netguard"
 	"PROVIO/api/internal/ports/providers"
+
+	"PROVIO/api/internal/infrastructure/providers/marketplaceguard"
 )
 
 const (
@@ -55,7 +57,7 @@ func NewClient(baseURL, internalKey string, httpClient *http.Client) (*Client, e
 	if httpClient == nil {
 		httpClient = netguard.NewHTTPClient(10*time.Second, pol)
 	}
-	return &Client{baseURL: strings.TrimRight(baseURL, "/"), internalKey: internalKey, http: httpClient}, nil
+	return &Client{baseURL: strings.TrimRight(baseURL, "/"), internalKey: internalKey, http: marketplaceguard.WrapClient(httpClient)}, nil
 }
 
 // inventoryJSON holds the fields PROVIO uses from Loopa's domain.Inventory.

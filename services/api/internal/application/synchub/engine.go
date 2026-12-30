@@ -2,12 +2,18 @@ package synchub
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"log/slog"
 	"slices"
+	"sort"
 	"strings"
 	"sync"
 	"time"
+
+	chcode "PROVIO/api/internal/domain/channel"
+	"PROVIO/api/internal/infrastructure/providers/marketplaceguard"
 )
 
 type Service struct {
@@ -30,7 +36,7 @@ func NewService(store Store, adapters []ChannelAdapter, logger *slog.Logger) *Se
 	adMap := make(map[string]ChannelAdapter, len(adapters))
 	for _, a := range adapters {
 		if a != nil {
-			adMap[strings.ToUpper(strings.TrimSpace(a.ChannelCode()))] = a
+			adMap[chcode.Normalize(a.ChannelCode())] = a
 		}
 	}
 	return &Service{
@@ -48,7 +54,7 @@ func (s *Service) RegisterAdapter(a ChannelAdapter) {
 		return
 	}
 	s.mu.Lock()
-	s.adapters[strings.ToUpper(strings.TrimSpace(a.ChannelCode()))] = a
+	s.adapters[chcode.Normalize(a.ChannelCode())] = a
 	s.mu.Unlock()
 }
 
@@ -141,6 +147,9 @@ func (s *Service) PreviewProductSync(ctx context.Context, in StartProductSyncInp
 }
 
 func (s *Service) StartProductSync(ctx context.Context, in StartProductSyncInput) (SyncJobSummary, error) {
+	if !marketplaceguard.Enabled() {
+		return SyncJobSummary{}, marketplaceguard.ErrDisabled
+	}
 	if _, err := ParseProductRoute(in.RoutePattern); err != nil {
 		return SyncJobSummary{}, err
 	}
@@ -176,6 +185,9 @@ func (s *Service) ListInventory(ctx context.Context, sellerID, storeID, search, 
 }
 
 func (s *Service) StartInventorySync(ctx context.Context, in StartInventorySyncInput) (SyncJobSummary, error) {
+	if !marketplaceguard.Enabled() {
+		return SyncJobSummary{}, marketplaceguard.ErrDisabled
+	}
 	if _, err := ParseInventoryRoute(in.RoutePattern); err != nil {
 		return SyncJobSummary{}, err
 	}
@@ -205,10 +217,10 @@ func (s *Service) StartInventorySync(ctx context.Context, in StartInventorySyncI
 // effectiveChannelSyncRule resolves the active SyncMode, AutoSyncEnabled, and SyncIntervalMinutes
 // for a given channel ("SHOPEE" or "LOOPA"), falling back to "GLOBAL" when not explicitly set.
 func effectiveChannelSyncRule(settings []SyncSettingRecord, channel string) (mode string, enabled bool, intervalMin int) {
-	ch := strings.ToUpper(strings.TrimSpace(channel))
+	ch := chcode.Normalize(channel)
 	var globalRec *SyncSettingRecord
 	for i := range settings {
-		code := strings.ToUpper(strings.TrimSpace(settings[i].ChannelCode))
+		code := chcode.Normalize(settings[i].ChannelCode)
 		if code == ch {
 			m := strings.ToUpper(strings.TrimSpace(settings[i].SyncMode))
 			if m == "" {
@@ -232,10 +244,10 @@ func effectiveChannelSyncRule(settings []SyncSettingRecord, channel string) (mod
 
 // effectiveScheduledCron returns the scheduled_cron for a channel, falling back to GLOBAL.
 func effectiveScheduledCron(settings []SyncSettingRecord, channel string) string {
-	ch := strings.ToUpper(strings.TrimSpace(channel))
+	ch := chcode.Normalize(channel)
 	global := ""
 	for _, st := range settings {
-		code := strings.ToUpper(strings.TrimSpace(st.ChannelCode))
+		code := chcode.Normalize(st.ChannelCode)
 		if code == ch {
 			return st.ScheduledCron
 		}
@@ -288,10 +300,10 @@ func previousScheduledSlot(nowUTC time.Time, intervalMin int, cron string) time.
 }
 
 func effectiveSettingUpdatedAt(settings []SyncSettingRecord, channel string) time.Time {
-	ch := strings.ToUpper(strings.TrimSpace(channel))
+	ch := chcode.Normalize(channel)
 	var global time.Time
 	for _, st := range settings {
-		code := strings.ToUpper(strings.TrimSpace(st.ChannelCode))
+		code := chcode.Normalize(st.ChannelCode)
 		if code == ch {
 			return st.UpdatedAt.UTC()
 		}
@@ -303,7 +315,7 @@ func effectiveSettingUpdatedAt(settings []SyncSettingRecord, channel string) tim
 }
 
 func (s *Service) lastScheduledRun(ctx context.Context, sellerID, channel string, settings []SyncSettingRecord) time.Time {
-	ch := strings.ToUpper(strings.TrimSpace(channel))
+	ch := chcode.Normalize(channel)
 	key := sellerID + "|" + ch
 	updatedAt := effectiveSettingUpdatedAt(settings, ch)
 
@@ -320,12 +332,12 @@ func (s *Service) lastScheduledRun(ctx context.Context, sellerID, channel string
 	var latest time.Time
 	if s.store != nil {
 		if jobs, err := s.store.ListSyncJobs(ctx, sellerID, "", "INVENTORY_SYNC", 50); err == nil {
-			suffix := "_TO_" + ch
+			route := outboundRouteFor(ch)
 			for _, j := range jobs {
 				if !strings.Contains(j.InitiatedByName, "Scheduler") {
 					continue
 				}
-				if j.RoutePattern == "PROVIO_TO_ALL_CHANNELS" || strings.HasSuffix(j.RoutePattern, suffix) {
+				if j.RoutePattern == RoutePROVIOToAllChannels || j.RoutePattern == route {
 					if j.CreatedAt.After(latest) {
 						latest = j.CreatedAt.UTC()
 					}
@@ -344,7 +356,7 @@ func (s *Service) lastScheduledRun(ctx context.Context, sellerID, channel string
 }
 
 func (s *Service) markScheduledRun(sellerID, channel string, at time.Time) {
-	key := sellerID + "|" + strings.ToUpper(strings.TrimSpace(channel))
+	key := sellerID + "|" + chcode.Normalize(channel)
 	s.mu.Lock()
 	if len(s.schedRuns) > 4096 {
 		cutoff := time.Now().UTC().Add(-7 * 24 * time.Hour)
@@ -366,28 +378,62 @@ func (s *Service) markScheduledRun(sellerID, channel string, at time.Time) {
 // scheduled run to learn about stock that was added or removed in the warehouse.
 const ReasonWarehouseMovement = "WAREHOUSE_MOVEMENT"
 
-var supportedOutboundChannels = []string{"SHOPEE", "LOOPA", "TIKTOK", "TOKOPEDIA"}
+// ReasonLedgerEvent marks pushes triggered by InventoryBalanceChanged events
+// from the transactional outbox (see LedgerEventForwarder).
+const ReasonLedgerEvent = "LEDGER_EVENT"
+
+var supportedOutboundChannels = []string{chcode.Shopee, chcode.Loopa, chcode.TikTokShop, chcode.Tokopedia}
 
 func outboundRouteForChannels(channels []string) string {
 	if len(channels) == 0 {
 		return ""
 	}
 	if len(channels) == 1 {
-		return "PROVIO_TO_" + channels[0]
+		return outboundRouteFor(channels[0])
 	}
 	return RoutePROVIOToAllChannels
+}
+
+// outboundRouteFor maps a channel code to its PROVIO_TO_* route. Route names
+// predate the canonical codes (TikTok's route is PROVIO_TO_TIKTOK while its
+// code is TIKTOK_SHOP), so the mapping is explicit.
+func outboundRouteFor(code string) string {
+	switch chcode.Normalize(code) {
+	case chcode.Shopee:
+		return RoutePROVIOToShopee
+	case chcode.Loopa:
+		return RoutePROVIOToLoopa
+	case chcode.TikTokShop:
+		return RoutePROVIOToTikTok
+	case chcode.Tokopedia:
+		return RoutePROVIOToTokopedia
+	case chcode.Shopify:
+		return RoutePROVIOToShopify
+	}
+	return "PROVIO_TO_" + chcode.Normalize(code)
 }
 
 // TriggerAutoInventorySync enqueues a selective Inventory Sync job for the affected variantIDs.
 // A channel takes part when its sync is enabled and SyncMode == "AUTO", or, for
 // ReasonWarehouseMovement, SyncMode == "SCHEDULED". MANUAL channels never take part.
 func (s *Service) TriggerAutoInventorySync(ctx context.Context, sellerID string, variantIDs []string, reason string) {
-	if s == nil || sellerID == "" || len(variantIDs) == 0 {
-		return
+	if err := s.enqueueAutoInventorySync(ctx, sellerID, variantIDs, reason, ""); err != nil && s != nil && s.logger != nil {
+		s.logger.Warn("auto inventory sync skipped", "seller_id", sellerID, "reason", reason, "err", err)
+	}
+}
+
+// enqueueAutoInventorySync is TriggerAutoInventorySync with an error result and
+// an optional idempotency key (used by the outbox forwarder, keyed per event).
+// It returns nil when no channel takes part.
+func (s *Service) enqueueAutoInventorySync(ctx context.Context, sellerID string, variantIDs []string, reason, idemKey string) error {
+	// With the marketplace integration switched off (development) no push job
+	// is created at all; stock changes stay local.
+	if s == nil || sellerID == "" || len(variantIDs) == 0 || !marketplaceguard.Enabled() {
+		return nil
 	}
 	settings, _, err := s.store.GetSyncSettings(ctx, sellerID)
 	if err != nil {
-		return
+		return fmt.Errorf("read sync settings: %w", err)
 	}
 	immediate := reason == ReasonWarehouseMovement
 	pushes := func(mode string, enabled bool) bool {
@@ -403,7 +449,7 @@ func (s *Service) TriggerAutoInventorySync(ctx context.Context, sellerID string,
 	}
 	route := outboundRouteForChannels(activeChannels)
 	if route == "" {
-		return
+		return nil
 	}
 
 	dedup := make([]string, 0, len(variantIDs))
@@ -416,16 +462,23 @@ func (s *Service) TriggerAutoInventorySync(ctx context.Context, sellerID string,
 		}
 	}
 	if len(dedup) == 0 {
-		return
+		return nil
 	}
 
-	bucket := time.Now().UTC().Format("200601021504")
-	idemKey := fmt.Sprintf("auto-inv|%s|%s|%s|%d", sellerID, route, bucket, len(dedup))
-	if immediate {
+	switch {
+	case idemKey != "":
+		idemKey = fmt.Sprintf("auto-inv|%s|%s|%s", sellerID, route, idemKey)
+	case immediate:
 		// Each warehouse movement is a distinct stock change (HTTP replays are filtered
 		// out by the caller), so it gets its own job. A per-minute key would silently
 		// drop the push for a second movement made within the same minute.
 		idemKey = fmt.Sprintf("auto-inv|%s|%s|%s|%s", sellerID, route, reason, NewUUIDv7())
+	default:
+		// Collapse repeats of the same variant set within a minute. The key names
+		// the variants themselves: keying on their count dropped the push for a
+		// different variant set of the same size in the same minute.
+		bucket := time.Now().UTC().Format("200601021504")
+		idemKey = fmt.Sprintf("auto-inv|%s|%s|%s|%s", sellerID, route, bucket, variantSetKey(dedup))
 	}
 	job, err := s.StartInventorySync(ctx, StartInventorySyncInput{
 		SellerID:       sellerID,
@@ -437,20 +490,26 @@ func (s *Service) TriggerAutoInventorySync(ctx context.Context, sellerID string,
 		TriggerType:    "EVENT",
 	})
 	if err != nil {
-		if s.logger != nil {
-			s.logger.Warn("auto inventory sync skipped", "seller_id", sellerID, "route", route, "err", err)
-		}
-		return
+		return fmt.Errorf("enqueue %s: %w", route, err)
 	}
 	if s.logger != nil {
 		s.logger.Info("auto inventory sync enqueued", "job_id", job.ID, "route", route, "variants", len(dedup), "reason", reason)
 	}
+	return nil
+}
+
+// variantSetKey is a short, order-independent digest of variant IDs.
+func variantSetKey(ids []string) string {
+	sorted := append([]string(nil), ids...)
+	sort.Strings(sorted)
+	sum := sha256.Sum256([]byte(strings.Join(sorted, ",")))
+	return hex.EncodeToString(sum[:8])
 }
 
 // RunScheduledSyncTick checks Sync Settings for each channel ("SHOPEE", "LOOPA") and enqueues
 // a FULL Inventory Sync when SyncMode == "SCHEDULED" and AutoSyncEnabled == true at the configured interval.
 func (s *Service) RunScheduledSyncTick(ctx context.Context, sellerID string) {
-	if s == nil || sellerID == "" {
+	if s == nil || sellerID == "" || !marketplaceguard.Enabled() {
 		return
 	}
 	settings, _, err := s.store.GetSyncSettings(ctx, sellerID)
@@ -627,6 +686,9 @@ func (s *Service) ControlJob(ctx context.Context, sellerID, jobID, action, actor
 }
 
 func (s *Service) RetryFailedItems(ctx context.Context, sellerID, jobID, actorUserID string) (SyncJobSummary, error) {
+	if !marketplaceguard.Enabled() {
+		return SyncJobSummary{}, marketplaceguard.ErrDisabled
+	}
 	job, err := s.store.RetryFailedJobItems(ctx, sellerID, jobID, actorUserID)
 	if err == nil {
 		s.Wake()
@@ -655,7 +717,9 @@ func (s *Service) workerLoop(ctx context.Context, workerID int) {
 		default:
 		}
 
-		worked := s.processOneJob(ctx, workerID)
+		// Jobs stay queued while the marketplace integration is switched off,
+		// instead of failing into the DLQ one item at a time.
+		worked := marketplaceguard.Enabled() && s.processOneJob(ctx, workerID)
 		if worked {
 			continue
 		}
@@ -672,7 +736,7 @@ func (s *Service) workerLoop(ctx context.Context, workerID int) {
 func (s *Service) getAdapter(code string) (ChannelAdapter, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	a, ok := s.adapters[strings.ToUpper(strings.TrimSpace(code))]
+	a, ok := s.adapters[chcode.Normalize(code)]
 	return a, ok
 }
 

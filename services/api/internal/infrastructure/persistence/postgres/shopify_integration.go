@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -22,50 +21,9 @@ func shopifyClientSecretAAD(sellerID string, version int) []byte {
 	return []byte(fmt.Sprintf("PROVIO-shopify-client-secret|%s|%d", sellerID, version))
 }
 
-var (
-	shopifySchemaOnce sync.Once
-	shopifySchemaErr  error
-)
-
-func (s *ShopeeIntegrationStore) ensureShopifySchema(ctx context.Context) error {
-	if s == nil || s.pool == nil {
-		return nil
-	}
-	shopifySchemaOnce.Do(func() {
-		_, shopifySchemaErr = s.pool.Exec(ctx, `
-			CREATE TABLE IF NOT EXISTS shopify_partner_configs (
-				id                      uuid PRIMARY KEY,
-				seller_id               uuid         NOT NULL REFERENCES merchants (id) ON DELETE CASCADE,
-				client_id               varchar(160) NOT NULL DEFAULT '',
-				encrypted_client_secret bytea,
-				secret_nonce            bytea,
-				encryption_key_id       varchar(100),
-				secret_version          integer      NOT NULL DEFAULT 0 CHECK (secret_version >= 0),
-				scopes                  varchar(600) NOT NULL DEFAULT 'read_products,write_products,read_inventory,write_inventory,read_orders,read_locations',
-				api_version             varchar(32)  NOT NULL DEFAULT '2024-10',
-				oauth_callback_url      varchar(500) NOT NULL DEFAULT '',
-				updated_by              uuid REFERENCES users (id) ON DELETE SET NULL,
-				created_at              timestamptz  NOT NULL DEFAULT now(),
-				updated_at              timestamptz  NOT NULL DEFAULT now(),
-				CONSTRAINT shopify_partner_configs_seller_uq UNIQUE (seller_id)
-			);
-			INSERT INTO sales_channels (id, code, name, category, rate_limit_per_min, status)
-			SELECT gen_random_uuid(), 'SHOPIFY', 'Shopify', 'WEBSTORE', 240, 'ACTIVE'
-			WHERE NOT EXISTS (SELECT 1 FROM sales_channels WHERE code = 'SHOPIFY');
-			INSERT INTO integration_providers (id, code, name, status)
-			SELECT gen_random_uuid(), 'SHOPIFY', 'Shopify Admin API', 'ACTIVE'
-			WHERE NOT EXISTS (SELECT 1 FROM integration_providers WHERE code = 'SHOPIFY');
-		`)
-	})
-	return shopifySchemaErr
-}
-
 func (s *ShopeeIntegrationStore) GetShopifyPartnerConfig(ctx context.Context, sellerID string) (channelintegration.SellerShopifyConfig, bool, error) {
 	if s.creds == nil || s.creds.vault == nil {
 		return channelintegration.SellerShopifyConfig{}, false, channelintegration.ErrCredentialStoreDisabled
-	}
-	if err := s.ensureShopifySchema(ctx); err != nil {
-		return channelintegration.SellerShopifyConfig{}, false, fmt.Errorf("ensure shopify schema: %w", err)
 	}
 	var (
 		out         channelintegration.SellerShopifyConfig
@@ -85,7 +43,7 @@ func (s *ShopeeIntegrationStore) GetShopifyPartnerConfig(ctx context.Context, se
 		       api_version,
 		       oauth_callback_url,
 		       updated_at
-		FROM shopify_partner_configs
+		FROM commerce.shopify_partner_configs
 		WHERE seller_id = $1`, sellerID,
 	).Scan(
 		&out.SellerID,
@@ -120,9 +78,6 @@ func (s *ShopeeIntegrationStore) SaveShopifyPartnerConfig(ctx context.Context, i
 	if s.creds == nil || s.creds.vault == nil {
 		return channelintegration.SellerShopifyConfig{}, channelintegration.ErrCredentialStoreDisabled
 	}
-	if err := s.ensureShopifySchema(ctx); err != nil {
-		return channelintegration.SellerShopifyConfig{}, fmt.Errorf("ensure shopify schema: %w", err)
-	}
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var (
 			rowID       string
@@ -138,7 +93,7 @@ func (s *ShopeeIntegrationStore) SaveShopifyPartnerConfig(ctx context.Context, i
 		err := tx.QueryRow(ctx, `
 			SELECT id::text, client_id, encrypted_client_secret, secret_nonce, encryption_key_id, secret_version,
 			       scopes, api_version, oauth_callback_url
-			FROM shopify_partner_configs
+			FROM commerce.shopify_partner_configs
 			WHERE seller_id = $1
 			FOR UPDATE`, in.SellerID,
 		).Scan(&rowID, &clientID, &cipherBytes, &nonceBytes, &keyID, &version, &scopes, &apiVersion, &callbackURL)
@@ -185,7 +140,7 @@ func (s *ShopeeIntegrationStore) SaveShopifyPartnerConfig(ctx context.Context, i
 		}
 
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO shopify_partner_configs
+			INSERT INTO commerce.shopify_partner_configs
 			    (id, seller_id, client_id, encrypted_client_secret, secret_nonce, encryption_key_id, secret_version,
 			     scopes, api_version, oauth_callback_url, updated_by, updated_at)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now())
@@ -234,9 +189,6 @@ func (s *ShopeeIntegrationStore) SaveShopifyPartnerConfig(ctx context.Context, i
 func (s *ShopeeIntegrationStore) UpsertConnectedShopifyAccount(ctx context.Context, p channelintegration.ConnectShopifyParams) (channelintegration.ChannelAccountView, error) {
 	if s.creds == nil {
 		return channelintegration.ChannelAccountView{}, channelintegration.ErrCredentialStoreDisabled
-	}
-	if err := s.ensureShopifySchema(ctx); err != nil {
-		return channelintegration.ChannelAccountView{}, fmt.Errorf("ensure shopify schema: %w", err)
 	}
 	normDomain, err := shopify.NormalizeShopDomain(p.ShopDomain)
 	if err != nil {
@@ -445,9 +397,6 @@ func (s *ShopeeIntegrationStore) UpsertConnectedShopifyAccount(ctx context.Conte
 }
 
 func (s *ShopeeIntegrationStore) GetShopifyAccountAuth(ctx context.Context, sellerID, channelAccountID string) (string, string, string, string, error) {
-	if err := s.ensureShopifySchema(ctx); err != nil {
-		return "", "", "", "", err
-	}
 	var (
 		integrationStoreID string
 		sellerStoreID      string
@@ -485,9 +434,6 @@ func (s *ShopeeIntegrationStore) GetShopifyAccountAuth(ctx context.Context, sell
 }
 
 func (s *ShopeeIntegrationStore) FindShopifyAccountByDomain(ctx context.Context, shopDomain string) (string, string, bool, error) {
-	if err := s.ensureShopifySchema(ctx); err != nil {
-		return "", "", false, err
-	}
 	normDomain, err := shopify.NormalizeShopDomain(shopDomain)
 	if err != nil {
 		return "", "", false, err
@@ -520,9 +466,6 @@ func (s *ShopeeIntegrationStore) UpsertSyncedShopifyOrders(
 ) (ordersCount int, err error) {
 	if len(orders) == 0 {
 		return 0, nil
-	}
-	if err := s.ensureShopifySchema(ctx); err != nil {
-		return 0, err
 	}
 
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -560,11 +503,13 @@ func (s *ShopeeIntegrationStore) UpsertSyncedShopifyOrders(
 				    (id, merchant_id, seller_store_id, sales_channel_id, channel_account_id, warehouse_id,
 				     external_order_sn, order_status, external_status, refund_status, currency,
 				     buyer_paid_amount, order_date, raw_payload, idempotency_key,
-				     shipping_city, shipping_province, customer_masked, payment_method)
+				     shipping_city, shipping_province, customer_masked, payment_method, external_order_no,
+				     external_update_time)
 				VALUES ($1, $2, NULLIF($3, '')::uuid, $4, $5, $6,
 				        $7, $8, $9, 'NONE', $10,
 				        $11, $12, $13, $14,
-				        NULLIF($15, ''), NULLIF($16, ''), NULLIF($17, ''), NULLIF($18, ''))
+				        NULLIF($15, ''), NULLIF($16, ''), NULLIF($17, ''), NULLIF($18, ''), NULLIF($19, ''),
+				        $20)
 				ON CONFLICT (sales_channel_id, external_order_sn) DO UPDATE SET
 				    seller_store_id    = COALESCE(EXCLUDED.seller_store_id, orders.seller_store_id),
 				    channel_account_id = EXCLUDED.channel_account_id,
@@ -573,14 +518,22 @@ func (s *ShopeeIntegrationStore) UpsertSyncedShopifyOrders(
 				    buyer_paid_amount  = EXCLUDED.buyer_paid_amount,
 				    raw_payload        = EXCLUDED.raw_payload,
 				    customer_masked    = COALESCE(EXCLUDED.customer_masked, orders.customer_masked),
-				    updated_at         = now()
+				    external_order_no  = COALESCE(EXCLUDED.external_order_no, orders.external_order_no),
+				    external_update_time = COALESCE(EXCLUDED.external_update_time, orders.external_update_time),
+				    updated_at         = now()`+orderFreshTenantGuardSQL+`
 				RETURNING id::text`,
 				newOrdID, sellerID, sellerStoreID, salesChannelID, channelAccountID, whID,
 				ord.ExternalOrderSN, ord.CanonicalStatus, ord.ExternalStatus, currency,
 				maxFloat(0, ord.BuyerPaidAmount), ordDate, rawJSON, idemKey,
 				truncateStr(ord.ShippingCity, 120), truncateStr(ord.ShippingProv, 120),
 				truncateStr(ord.BuyerMasked, 140), truncateStr(ord.PaymentMethod, 80),
+				truncateStr(ord.ExternalOrderNo, 64), nullTime(ord.ExternalUpdateTime),
 			).Scan(&orderID); err != nil {
+				if isOrderKeyCollision(err) {
+					// Stale snapshot or a key owned by another merchant: skip.
+					warnIfOrderOwnedElsewhere(ctx, tx, salesChannelID, ord.ExternalOrderSN, sellerID, "SHOPIFY")
+					continue
+				}
 				return fmt.Errorf("upsert shopify order %s: %w", ord.ExternalOrderSN, err)
 			}
 			ordersCount++

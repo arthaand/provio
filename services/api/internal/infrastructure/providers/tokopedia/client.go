@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -17,6 +18,8 @@ import (
 	"time"
 
 	"PROVIO/api/internal/infrastructure/netguard"
+
+	"PROVIO/api/internal/infrastructure/providers/marketplaceguard"
 )
 
 var tokopediaCloudPolicy = netguard.PublicCloudPolicy("tokopedia.net", "tokopedia.com")
@@ -79,7 +82,7 @@ func NewClient(cfg Config) *Client {
 	if hc == nil {
 		hc = netguard.NewHTTPClient(25*time.Second, tokopediaCloudPolicy)
 	}
-	return &Client{cfg: cfg, http: hc}
+	return &Client{cfg: cfg, http: marketplaceguard.WrapClient(hc)}
 }
 
 // FetchClientToken exchanges client_id + client_secret via OAuth2 client_credentials.
@@ -256,6 +259,22 @@ type ProductInfoItem struct {
 }
 
 // ListProducts fetches shop catalog pages via GET /inventory/v1/fs/{fs_id}/product/info.
+// ListAllProducts reads pages of 50 until a short page (at most 200 pages).
+func (c *Client) ListAllProducts(ctx context.Context, auth ShopAuth) ([]ProductInfoItem, error) {
+	var all []ProductInfoItem
+	for page := 1; page <= 200; page++ {
+		items, err := c.ListProducts(ctx, auth, page, 50)
+		if err != nil {
+			return all, err
+		}
+		all = append(all, items...)
+		if len(items) < 50 {
+			return all, nil
+		}
+	}
+	return all, errors.New("tokopedia: page limit reached; listing truncated")
+}
+
 func (c *Client) ListProducts(ctx context.Context, auth ShopAuth, page, perPage int) ([]ProductInfoItem, error) {
 	if page <= 0 {
 		page = 1

@@ -114,7 +114,7 @@ const PERIOD_OPTIONS = [7, 14, 30, 60, 90];
 const CHANNEL_OPTIONS = [
   { value: "ALL", label: "All Channels" },
   { value: "SHOPEE", label: "Shopee" },
-  { value: "TIKTOK", label: "TikTok Shop" },
+  { value: "TIKTOK_SHOP", label: "TikTok Shop" },
   { value: "TOKOPEDIA", label: "Tokopedia" },
   { value: "LAZADA", label: "Lazada" },
 ];

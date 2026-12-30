@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"PROVIO/api/internal/infrastructure/netguard"
+
+	"PROVIO/api/internal/infrastructure/providers/marketplaceguard"
 )
 
 var (
@@ -73,7 +75,7 @@ func NewClient(baseURL string, httpClient *http.Client, signer *Signer) (*Client
 	}
 	return &Client{
 		baseURL: strings.TrimRight(baseURL, "/"),
-		http:    httpClient,
+		http:    marketplaceguard.WrapClient(httpClient),
 		signer:  signer,
 		now:     time.Now,
 	}, nil

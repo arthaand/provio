@@ -28,7 +28,7 @@ PROVIO/
     │   ├── crypto/                 vault AES-256-GCM untuk credential
     │   └── messaging/              publisher event (log, pengganti broker)
     ├── internal/interfaces/http/   router, middleware auth/RBAC/audit/CSRF, handler
-    ├── migrations/           0001–0009 (up/down) + tests/tenant_isolation.sql
+    ├── migrations/           NNNN_name.(up|down).sql, di-embed ke binary + tests/tenant_isolation.sql
     └── docs/                 architecture.md, erd.md, provider-verification.md
 ```
 
@@ -37,10 +37,18 @@ PROVIO/
 Prasyarat: Go 1.25+, Node 20+, PostgreSQL 15+ dengan database `provio-db`.
 
 ```bash
-# 1. Migrasi (urut 0001..0009), contoh dengan psql
-for f in services/api/migrations/000*_*.up.sql; do
-  psql "$PROVIO_DATABASE_URL" -v ON_ERROR_STOP=1 --single-transaction -f "$f"
-done
+# 1. Migrasi: API dan worker menerapkan migrasi yang tertunda otomatis saat start
+#    (dicatat di public.schema_migrations, aman dijalankan paralel lewat advisory lock).
+#    Bisa juga manual:
+cd services/api
+go run ./cmd/sentrixctl migrate status     # daftar versi dan statusnya
+go run ./cmd/sentrixctl migrate up         # terapkan yang tertunda
+go run ./cmd/sentrixctl migrate down -steps 1
+#    Database lama yang dulu dimigrasi manual dengan psql di-baseline otomatis ke
+#    0076 bila skemanya cocok; jika tidak, jalankan sekali:
+#    go run ./cmd/sentrixctl migrate baseline -version <versi terakhir yang sudah ada>
+#    Set PROVIO_AUTO_MIGRATE=false untuk mematikan migrasi otomatis saat start.
+cd ../..
 
 # 2. Variabel lingkungan (contoh lokal; jangan pakai nilai ini di production)
 export PROVIO_DATABASE_URL='postgres://USER:PASSWORD@127.0.0.1:5432/provio-db?sslmode=disable'

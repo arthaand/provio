@@ -11,7 +11,7 @@ BEGIN
         SELECT n.nspname AS schema_name, c.relname AS table_name
         FROM pg_class c
         JOIN pg_namespace n ON n.oid = c.relnamespace
-        WHERE n.nspname IN ('identity', 'procure', 'PROVIO')
+        WHERE n.nspname IN ('identity', 'procure', 'provio')
           AND c.relkind IN ('r', 'p')
           AND NOT c.relispartition
     LOOP
@@ -24,7 +24,7 @@ BEGIN
         SELECT n.nspname AS schema_name, c.relname AS part_name
         FROM pg_class c
         JOIN pg_namespace n ON n.oid = c.relnamespace
-        WHERE n.nspname IN ('identity', 'procure', 'PROVIO')
+        WHERE n.nspname IN ('identity', 'procure', 'provio')
           AND c.relispartition
     LOOP
         IF to_regclass('public.' || quote_ident(rec.part_name)) IS NULL THEN
@@ -36,7 +36,7 @@ BEGIN
         SELECT n.nspname AS schema_name, c.relname AS view_name
         FROM pg_class c
         JOIN pg_namespace n ON n.oid = c.relnamespace
-        WHERE n.nspname IN ('identity', 'procure', 'PROVIO')
+        WHERE n.nspname IN ('identity', 'procure', 'provio')
           AND c.relkind = 'v'
     LOOP
         IF to_regclass('public.' || quote_ident(rec.view_name)) IS NULL THEN
@@ -48,7 +48,7 @@ BEGIN
         SELECT n.nspname AS schema_name, p.proname AS func_name
         FROM pg_proc p
         JOIN pg_namespace n ON n.oid = p.pronamespace
-        WHERE n.nspname IN ('identity', 'procure', 'PROVIO')
+        WHERE n.nspname IN ('identity', 'procure', 'provio')
           AND p.pronargs = 0
     LOOP
         IF to_regprocedure('public.' || quote_ident(rec.func_name) || '()') IS NULL THEN

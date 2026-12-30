@@ -20,6 +20,8 @@ import (
 	"time"
 
 	"PROVIO/api/internal/infrastructure/netguard"
+
+	"PROVIO/api/internal/infrastructure/providers/marketplaceguard"
 )
 
 const (
@@ -265,7 +267,7 @@ func NewPROVIOProviderClient(baseURL, partnerID, partnerKey string, httpClient *
 		baseURL:    u,
 		partnerID:  pid,
 		partnerKey: key,
-		http:       httpClient,
+		http:       marketplaceguard.WrapClient(httpClient),
 		nowFn:      time.Now,
 	}, nil
 }

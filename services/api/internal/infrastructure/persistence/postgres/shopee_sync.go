@@ -448,14 +448,16 @@ func (s *ShopeeIntegrationStore) UpsertSyncedOrders(
 				     shipping_city, shipping_province, customer_masked,
 				     ship_by_at, shipped_at, completed_at, cancelled_at, status_updated_at,
 				     shipping_carrier, cancel_reason, cancelled_by, days_to_ship,
-				     estimated_shipping_fee, actual_shipping_fee, weight_grams, payment_method, buyer_username)
+				     estimated_shipping_fee, actual_shipping_fee, weight_grams, payment_method, buyer_username,
+				     external_update_time)
 				VALUES ($1, $2, NULLIF($3, '')::uuid, $4, $5, $6,
 				        $7, $8, $9, $10, $11,
 				        $12, $13, $14, $15,
 				        NULLIF($16, ''), NULLIF($17, ''), NULLIF($18, ''),
 				        $19, $20, $21, $22, $23,
 				        NULLIF($24, ''), NULLIF($25, ''), NULLIF($26, ''), NULLIF($27, 0),
-				        $28, $29, NULLIF($30, 0), NULLIF($31, ''), NULLIF($32, ''))
+				        $28, $29, NULLIF($30, 0), NULLIF($31, ''), NULLIF($32, ''),
+				        $23)
 				ON CONFLICT (sales_channel_id, external_order_sn) DO UPDATE SET
 				    seller_store_id   = COALESCE(EXCLUDED.seller_store_id, orders.seller_store_id),
 				    channel_account_id = EXCLUDED.channel_account_id,
@@ -473,6 +475,7 @@ func (s *ShopeeIntegrationStore) UpsertSyncedOrders(
 				    completed_at      = COALESCE(orders.completed_at, EXCLUDED.completed_at),
 				    cancelled_at      = COALESCE(orders.cancelled_at, EXCLUDED.cancelled_at),
 				    status_updated_at = COALESCE(EXCLUDED.status_updated_at, orders.status_updated_at),
+				    external_update_time = COALESCE(EXCLUDED.external_update_time, orders.external_update_time),
 				    shipping_carrier  = COALESCE(EXCLUDED.shipping_carrier, orders.shipping_carrier),
 				    cancel_reason     = COALESCE(EXCLUDED.cancel_reason, orders.cancel_reason),
 				    cancelled_by      = COALESCE(EXCLUDED.cancelled_by, orders.cancelled_by),
@@ -485,8 +488,10 @@ func (s *ShopeeIntegrationStore) UpsertSyncedOrders(
 				    updated_at        = now()
 				-- Event order guard (F-07): a snapshot older than the stored order
 				-- (Shopee update_time) never overwrites it.
-				WHERE EXCLUDED.status_updated_at IS NULL OR orders.status_updated_at IS NULL
-				   OR EXCLUDED.status_updated_at >= orders.status_updated_at
+				-- Tenant guard (C2): never rewrite another merchant's order.
+				WHERE orders.merchant_id = EXCLUDED.merchant_id
+				  AND (EXCLUDED.status_updated_at IS NULL OR orders.status_updated_at IS NULL
+				       OR EXCLUDED.status_updated_at >= orders.status_updated_at)
 				RETURNING id::text`,
 				newOrdID, sellerID, sellerStoreID, salesChannelID, channelAccountID, whID,
 				ord.ExternalOrderSN, ord.CanonicalStatus, ord.ExternalStatus,
@@ -497,7 +502,10 @@ func (s *ShopeeIntegrationStore) UpsertSyncedOrders(
 				truncateStr(ord.ShippingCarrier, 115), truncateStr(ord.CancelReason, 295), truncateStr(ord.CancelledBy, 38), ord.DaysToShip,
 				ord.EstimatedShippingFee, ord.ActualShippingFee, ord.WeightGrams, truncateStr(ord.PaymentMethod, 78), truncateStr(ord.BuyerUsername, 138),
 			).Scan(&orderID); errors.Is(err, pgx.ErrNoRows) {
-				continue // stale snapshot: the stored order is newer
+				// Either a stale snapshot (the stored order is newer) or the key
+				// belongs to another merchant; both are skipped.
+				warnIfOrderOwnedElsewhere(ctx, tx, salesChannelID, ord.ExternalOrderSN, sellerID, "SHOPEE")
+				continue
 			} else if err != nil {
 				return fmt.Errorf("upsert order %s: %w", ord.ExternalOrderSN, err)
 			}

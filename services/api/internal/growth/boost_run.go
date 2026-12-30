@@ -13,6 +13,8 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"PROVIO/api/internal/infrastructure/providers/shopee"
+
+	"PROVIO/api/internal/infrastructure/providers/marketplaceguard"
 )
 
 //go:embed boost_schema.sql
@@ -498,7 +500,9 @@ func (m *Module) RunDueBoosts(ctx context.Context, now time.Time, logger *slog.L
 		logger.Warn("boost scheduler heartbeat", "err", err)
 		return
 	}
-	if m.booster == nil {
+	// Boosting edits live Shopee listings: never while the marketplace
+	// integration is switched off (development).
+	if m.booster == nil || !marketplaceguard.Enabled() {
 		return
 	}
 	rows, err := m.pool.Query(ctx, `
