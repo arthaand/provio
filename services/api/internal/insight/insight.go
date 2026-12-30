@@ -32,7 +32,18 @@ type Module struct {
 
 	pool       *pgxpool.Pool
 	adsFetcher ShopeeAdsFetcher
+	// enabled is the marketplace integration switch (injected; nil = enabled).
+	enabled func() bool
 }
+
+// WithIntegrationSwitch injects the marketplace integration switch: while it
+// reports false, the ads sync does not call the marketplace.
+func (m *Module) WithIntegrationSwitch(enabled func() bool) *Module {
+	m.enabled = enabled
+	return m
+}
+
+func (m *Module) integrationEnabled() bool { return m.enabled == nil || m.enabled() }
 
 // New wires the PROViO Insight services on the PROVIO database pool.
 func New(pool *pgxpool.Pool) *Module {

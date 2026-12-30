@@ -26,7 +26,7 @@ Notasi: **U** = upstream (pemasok model), **D** = downstream (pemakai).
 
 | Upstream → Downstream | Pola | Published language / mekanisme | Status |
 |---|---|---|---|
-| Marketplace → Commerce | **Anti-corruption layer** | Provider client + `order.NormalizeStatus`, `mapShopifyOrderStatus`, kode `domain/channel`; webhook diantrekan di `commerce.channel_order_events` | Ada |
+| Marketplace → Commerce | **Anti-corruption layer** | Port gateway di `channelintegration` (`ShopifyGateway`, `TikTokGateway`, `LoopaGateway`); penerjemahan payload, status (`mapShopifyOrderStatus`, `mapLoopaOrderStatus`), dan error di `infrastructure/channeladapters/*_gateway.go`; `order.NormalizeStatus`, kode `domain/channel`; webhook diantrekan di `commerce.channel_order_events` | Ada (Shopee masih memakai client langsung) |
 | Commerce → Inventory (pesanan menahan stok) | **Published events** | `OrderStatusChanged` (outbox, migrasi 0083) → `workers.OrderStockReactor` → ledger (`SALES_RESERVATION`/`SALES_COMMIT`); arti status = `domain/order.StockEffectOf` | Ada |
 | Inventory → Commerce/Channels (stok ke channel) | **Published events** | `InventoryBalanceChanged` (outbox) → `synchub.LedgerEventForwarder` → push via port `synchub.ChannelAdapter`; kapabilitas `domain/channel` | Ada |
 | Inventory → Commerce (data gudang) | **Open host service** | `contracts/inventory.WarehouseDirectory` | Ada (contoh pertama) |

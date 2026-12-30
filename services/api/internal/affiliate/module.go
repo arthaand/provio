@@ -22,7 +22,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	dom "PROVIO/api/internal/domain/identity"
-	"PROVIO/api/internal/infrastructure/crypto"
 )
 
 //go:embed schema.sql
@@ -64,13 +63,20 @@ type PasswordResetMailer interface {
 
 type Module struct {
 	pool            *pgxpool.Pool
-	vault           *crypto.Vault
+	vault           FieldCipher
 	dummyHash       string
 	mailer          PasswordResetMailer
 	webBaseURL      string
 	paymentVerifier PaymentVerifier
 	autoApproveMu   sync.Mutex
 	verifyRetryAt   map[string]time.Time
+}
+
+// FieldCipher encrypts sensitive fields (bank account details) at rest. The
+// AES-256-GCM vault in infrastructure/crypto implements it.
+type FieldCipher interface {
+	Seal(plaintext, aad []byte) (keyID string, nonce, ciphertext []byte, err error)
+	Open(keyID string, nonce, ciphertext, aad []byte) ([]byte, error)
 }
 
 func New(pool *pgxpool.Pool) *Module {
@@ -83,7 +89,7 @@ func New(pool *pgxpool.Pool) *Module {
 }
 
 // WithVault enables AES-256-GCM encryption at rest for affiliate bank account fields.
-func (m *Module) WithVault(v *crypto.Vault) *Module {
+func (m *Module) WithVault(v FieldCipher) *Module {
 	m.vault = v
 	return m
 }

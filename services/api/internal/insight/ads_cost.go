@@ -12,8 +12,6 @@ import (
 
 	"PROVIO/api/internal/application/channelintegration"
 	"PROVIO/api/internal/insight/repository"
-
-	"PROVIO/api/internal/infrastructure/providers/marketplaceguard"
 )
 
 // Ad Cost: Omnichannel Marketplace Ads spend and performance pulled into the
@@ -406,7 +404,7 @@ func (m *Module) SyncShopeeAds(ctx context.Context, merchantID string, days int)
 // RunAdsSyncAll syncs Shopee Ads for every active merchant (scheduler).
 // A merchant without stored ads data gets a 90-day backfill first.
 func (m *Module) RunAdsSyncAll(ctx context.Context, logger *slog.Logger) {
-	if m.adsFetcher == nil || !marketplaceguard.Enabled() {
+	if m.adsFetcher == nil || !m.integrationEnabled() {
 		return
 	}
 	rows, err := m.pool.Query(ctx, `SELECT id::text FROM merchants WHERE status = 'ACTIVE'`)

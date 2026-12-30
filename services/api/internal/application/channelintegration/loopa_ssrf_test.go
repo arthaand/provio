@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"PROVIO/api/internal/infrastructure/netguard"
-	"PROVIO/api/internal/infrastructure/providers/loopa"
 	"PROVIO/api/internal/infrastructure/providers/shopee"
 )
 
@@ -50,14 +49,25 @@ func (r *stubLoopaRepo) UpsertSyncedLoopaOrders(context.Context, string, string,
 	return 0, nil
 }
 
-type stubLoopaProvider struct {
-	loopa.PROVIOProviderClient
+// stubLoopaGateway serves a fixed server partner app; its sessions make no calls.
+type stubLoopaGateway struct{ baseURL string }
+
+func (g stubLoopaGateway) DefaultBaseURL() string   { return g.baseURL }
+func (g stubLoopaGateway) DefaultPartnerID() string { return "LP-PROVIO-001" }
+func (g stubLoopaGateway) EnvConfig() LoopaPartnerConfig {
+	return LoopaPartnerConfig{BaseURL: g.baseURL, PartnerID: "LP-PROVIO-001"}
 }
+func (g stubLoopaGateway) Connect(LoopaPartnerConfig) (LoopaProvider, error) {
+	return idleLoopaSession{}, nil
+}
+
+// idleLoopaSession satisfies LoopaProvider; this test never calls it.
+type idleLoopaSession struct{ LoopaProvider }
 
 func TestSaveLoopaConfigBlocksSSRFAndUnapprovedHosts(t *testing.T) {
 	lRepo := &stubLoopaRepo{}
 	svc := NewService(shopee.LoadConfigFromEnv(), newMemRepo(), nil, slog.Default()).WithURLPolicy(netguard.ChannelURLPolicy{}).
-		WithLoopaSupport(loopa.NewPartnerAppConfig("http://localhost:8078", "LP-PROVIO-001", ""), lRepo, nil)
+		WithLoopaSupport(stubLoopaGateway{baseURL: "http://localhost:8078"}, lRepo, nil)
 
 	const validKey = "0123456789abcdef0123456789abcdef"
 

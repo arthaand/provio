@@ -29,7 +29,10 @@ import { cn } from "@/lib/utils/format";
 function ApprovalsBody() {
   const { isDark, storeQueryParam } = useGrowthUI();
   const queryClient = useQueryClient();
-  const canApprove = useCan("reconciliation:approve") || useCan("merchant:manage");
+  // Hooks run unconditionally: `useCan(a) || useCan(b)` skipped the second call.
+  const canApproveA = useCan("reconciliation:approve");
+  const canApproveB = useCan("merchant:manage");
+  const canApprove = canApproveA || canApproveB;
 
   const [statusFilter, setStatusFilter] = useState("PENDING");
   const [selected, setSelected] = useState<ApprovalItem | null>(null);

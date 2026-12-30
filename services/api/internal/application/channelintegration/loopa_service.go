@@ -2,19 +2,17 @@ package channelintegration
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
 
-	"PROVIO/api/internal/infrastructure/providers/loopa"
 	"PROVIO/api/internal/infrastructure/providers/shopee"
 	"PROVIO/api/internal/ports/providers"
 	"PROVIO/api/internal/ports/repositories"
 )
 
-func providersCred(grant loopa.StoreAuthGrant) providers.ShopCredential {
+func providersCred(grant LoopaGrant) providers.ShopCredential {
 	return providers.ShopCredential{
 		AccessToken:      grant.AccessToken,
 		RefreshToken:     grant.RefreshToken,
@@ -23,13 +21,53 @@ func providersCred(grant loopa.StoreAuthGrant) providers.ShopCredential {
 	}
 }
 
-func (s *Service) WithLoopaSupport(cfg loopa.PartnerAppConfig, repo LoopaRepository, testProv LoopaProvider) *Service {
+// WithLoopaSupport injects the Loopa gateway (its EnvConfig is the server
+// partner app), the repository, and an optional session for tests.
+func (s *Service) WithLoopaSupport(gw LoopaGateway, repo LoopaRepository, testProv LoopaProvider) *Service {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.loopaCfg = cfg
+	s.loopaGW = gw
+	if gw != nil {
+		s.loopaCfg = gw.EnvConfig()
+	}
 	s.loopaRepo = repo
 	s.loopaProv = testProv
 	return s
+}
+
+// loopaDefaults returns the gateway's default base URL and partner ID.
+func (s *Service) loopaDefaults() (baseURL, partnerID string) {
+	s.mu.RLock()
+	gw := s.loopaGW
+	s.mu.RUnlock()
+	if gw == nil {
+		return "", ""
+	}
+	return gw.DefaultBaseURL(), gw.DefaultPartnerID()
+}
+
+// newLoopaConfig normalizes a partner config, filling the platform defaults.
+func (s *Service) newLoopaConfig(baseURL, partnerID, partnerKey string) LoopaPartnerConfig {
+	defBase, defPID := s.loopaDefaults()
+	u := strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	if u == "" {
+		u = defBase
+	}
+	pid := strings.TrimSpace(partnerID)
+	if pid == "" {
+		pid = defPID
+	}
+	return LoopaPartnerConfig{BaseURL: u, PartnerID: pid, PartnerKey: strings.TrimSpace(partnerKey)}
+}
+
+func (s *Service) connectLoopa(cfg LoopaPartnerConfig) (LoopaProvider, error) {
+	s.mu.RLock()
+	gw := s.loopaGW
+	s.mu.RUnlock()
+	if gw == nil {
+		return nil, ErrChannelGatewayMissing
+	}
+	return gw.Connect(cfg)
 }
 
 func (s *Service) HasLoopaSupport() bool {
@@ -43,43 +81,40 @@ func (s *Service) serverLoopaBaseURL() string {
 	u := strings.TrimRight(strings.TrimSpace(s.loopaCfg.BaseURL), "/")
 	s.mu.RUnlock()
 	if u == "" {
-		return loopa.DefaultPROVIOProviderURL
+		u, _ = s.loopaDefaults()
 	}
 	return u
 }
 
-func (s *Service) resolveLoopaConfig(ctx context.Context, sellerID string) (loopa.PartnerAppConfig, LoopaProvider, string, SellerLoopaConfig, error) {
+func (s *Service) resolveLoopaConfig(ctx context.Context, sellerID string) (LoopaPartnerConfig, LoopaProvider, string, SellerLoopaConfig, error) {
 	s.mu.RLock()
 	baseCfg := s.loopaCfg
 	testProv := s.loopaProv
 	lRepo := s.loopaRepo
 	s.mu.RUnlock()
 
-	serverBaseURL := strings.TrimRight(strings.TrimSpace(baseCfg.BaseURL), "/")
-	if serverBaseURL == "" {
-		serverBaseURL = loopa.DefaultPROVIOProviderURL
-	}
+	serverBaseURL := s.serverLoopaBaseURL()
 	if baseCfg.BaseURL == "" {
-		baseCfg = loopa.NewPartnerAppConfig(serverBaseURL, loopa.DefaultPROVIOPartnerID, "")
+		baseCfg = s.newLoopaConfig(serverBaseURL, "", "")
 	}
 
 	if lRepo != nil && strings.TrimSpace(sellerID) != "" {
 		dbCfg, found, err := lRepo.GetLoopaPartnerConfig(ctx, sellerID)
 		if err != nil && !errors.Is(err, ErrCredentialStoreDisabled) {
-			return loopa.PartnerAppConfig{}, nil, "", SellerLoopaConfig{}, err
+			return LoopaPartnerConfig{}, nil, "", SellerLoopaConfig{}, err
 		}
 		if found {
 			// Security (OWASP A10 / Anti-SSRF): provider_base_url is strictly locked to the
 			// server environment variable (LOOPA_PROVIO_PROVIDER_URL), never tenant DB input.
 			dbCfg.ProviderBaseURL = serverBaseURL
-			merged := loopa.NewPartnerAppConfig(serverBaseURL, dbCfg.PartnerID, dbCfg.PartnerKey)
+			merged := s.newLoopaConfig(serverBaseURL, dbCfg.PartnerID, dbCfg.PartnerKey)
 			if testProv != nil {
 				return merged, testProv, "DATABASE", dbCfg, nil
 			}
 			if !merged.Configured() {
 				return merged, nil, "DATABASE", dbCfg, nil
 			}
-			cli, err := loopa.NewPROVIOProviderClient(merged.BaseURL, merged.PartnerID, merged.PartnerKey(), nil)
+			cli, err := s.connectLoopa(merged)
 			if err != nil {
 				return merged, nil, "DATABASE", dbCfg, err
 			}
@@ -92,7 +127,7 @@ func (s *Service) resolveLoopaConfig(ctx context.Context, sellerID string) (loop
 	if baseCfg.Configured() {
 		source = "ENVIRONMENT"
 		if prov == nil {
-			if cli, err := loopa.NewPROVIOProviderClient(baseCfg.BaseURL, baseCfg.PartnerID, baseCfg.PartnerKey(), nil); err == nil {
+			if cli, err := s.connectLoopa(baseCfg); err == nil {
 				prov = cli
 			}
 		}
@@ -110,7 +145,7 @@ func (s *Service) LoopaConfigStatus(ctx context.Context, sellerID string) (Loopa
 		ConfigSource:         source,
 		ProviderBaseURL:      cfg.BaseURL,
 		PartnerID:            cfg.PartnerID,
-		PartnerKeyConfigured: cfg.PartnerKey() != "",
+		PartnerKeyConfigured: cfg.PartnerKey != "",
 		KeyVersion:           dbRec.KeyVersion,
 		UpdatedAt:            dbRec.UpdatedAt,
 	}, nil
@@ -147,7 +182,7 @@ func (s *Service) SaveLoopaConfig(ctx context.Context, in SaveLoopaConfigInput) 
 	}
 
 	if strings.TrimSpace(in.PartnerID) == "" {
-		in.PartnerID = loopa.DefaultPROVIOPartnerID
+		_, in.PartnerID = s.loopaDefaults()
 	}
 
 	existing, found, err := lRepo.GetLoopaPartnerConfig(ctx, in.SellerID)
@@ -165,37 +200,6 @@ func (s *Service) SaveLoopaConfig(ctx context.Context, in SaveLoopaConfigInput) 
 	return s.LoopaConfigStatus(ctx, in.SellerID)
 }
 
-func mapLoopaCategoryNode(n loopa.CategoryNode) repositories.CategoryNode {
-	var pID, icon, color string
-	if n.ParentID != nil {
-		pID = strings.TrimSpace(*n.ParentID)
-	}
-	if n.Icon != nil {
-		icon = strings.TrimSpace(*n.Icon)
-	}
-	if n.Color != nil {
-		color = strings.TrimSpace(*n.Color)
-	}
-	subs := make([]repositories.CategoryNode, 0, len(n.Subcategories))
-	for _, s := range n.Subcategories {
-		subs = append(subs, mapLoopaCategoryNode(s))
-	}
-	return repositories.CategoryNode{
-		ID:            strings.TrimSpace(n.ID),
-		ParentID:      pID,
-		Code:          strings.ToUpper(strings.TrimSpace(n.Code)),
-		Name:          strings.TrimSpace(n.Name),
-		Slug:          strings.TrimSpace(n.Slug),
-		Icon:          icon,
-		Color:         color,
-		Level:         n.Level,
-		SortOrder:     n.SortOrder,
-		IsLeaf:        n.IsLeaf,
-		IsActive:      n.IsActive,
-		Subcategories: subs,
-	}
-}
-
 func (s *Service) FetchLoopaCategoryTree(ctx context.Context, sellerID string) ([]repositories.CategoryNode, error) {
 	cfg, prov, _, _, err := s.resolveLoopaConfig(ctx, sellerID)
 	if err != nil {
@@ -204,15 +208,7 @@ func (s *Service) FetchLoopaCategoryTree(ctx context.Context, sellerID string) (
 	if !cfg.Configured() || prov == nil {
 		return nil, ErrLoopaNotConfigured
 	}
-	raw, err := prov.ListCategories(ctx)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]repositories.CategoryNode, 0, len(raw))
-	for _, r := range raw {
-		out = append(out, mapLoopaCategoryNode(r))
-	}
-	return out, nil
+	return prov.ListCategories(ctx)
 }
 
 func (s *Service) ListAvailableLoopaStores(ctx context.Context, sellerID, query, ownerEmail string) ([]LoopaStoreChoice, error) {
@@ -290,7 +286,7 @@ func (s *Service) VerifyLoopaConnection(ctx context.Context, sellerID string) (L
 		ProviderBaseURL: cfg.BaseURL,
 		PartnerID:       cfg.PartnerID,
 		GrantedScopes:   []string{},
-		Upstreams:       []loopa.UpstreamHealth{},
+		Upstreams:       []LoopaUpstreamHealth{},
 		AvailableStores: []LoopaStoreChoice{},
 	}
 	if !res.Configured {
@@ -300,7 +296,7 @@ func (s *Service) VerifyLoopaConnection(ctx context.Context, sellerID string) (L
 
 	contract, err := prov.GetContractStatus(ctx)
 	if err != nil {
-		if errors.Is(err, loopa.ErrPartnerUnauthorized) {
+		if errors.Is(err, ErrLoopaPartnerUnauthorized) {
 			res.Reachable = true
 			res.SignatureValid = false
 			res.Message = fmt.Sprintf("Gateway Loopa PROVIO-providers terjangkau tetapi tanda tangan Partner ditolak: %v", err)
@@ -393,10 +389,10 @@ func (s *Service) ConnectLoopaStore(ctx context.Context, sellerID, sellerStoreID
 
 	grant, err := prov.AuthorizeStore(ctx, loopaStoreID)
 	if err != nil {
-		if errors.Is(err, loopa.ErrLoopaStoreNotFound) {
+		if errors.Is(err, ErrLoopaStoreNotFound) {
 			return ConnectLoopaResult{}, fmt.Errorf("%w: toko Loopa %s tidak ditemukan", ErrInvalidInput, loopaStoreID)
 		}
-		if errors.Is(err, loopa.ErrLoopaStoreInactive) {
+		if errors.Is(err, ErrLoopaStoreInactive) {
 			return ConnectLoopaResult{}, ErrStoreInactive
 		}
 		return ConnectLoopaResult{}, err
@@ -445,28 +441,6 @@ func (s *Service) ConnectLoopaStore(ctx context.Context, sellerID, sellerStoreID
 	}, nil
 }
 
-func mapLoopaOrderStatus(status, paymentStatus, fulfillmentStatus string) string {
-	f := strings.ToUpper(strings.TrimSpace(fulfillmentStatus))
-	p := strings.ToUpper(strings.TrimSpace(paymentStatus))
-	st := strings.ToUpper(strings.TrimSpace(status))
-	switch {
-	case f == "CANCELLED" || st == "CANCELLED":
-		return "CANCELLED"
-	case f == "RETURNED" || st == "REFUNDED" || p == "REFUNDED":
-		return "TO_RETURN"
-	case f == "COMPLETED" || st == "COMPLETED":
-		return "COMPLETED"
-	case f == "SHIPPED" || f == "DELIVERED" || st == "SHIPPED" || st == "DELIVERED":
-		return "SHIPPED"
-	case f == "PACKING" || st == "PROCESSING":
-		return "PROCESSED"
-	case f == "CONFIRMED" || st == "PAID" || p == "PAID":
-		return "READY_TO_SHIP"
-	default:
-		return "UNPAID"
-	}
-}
-
 func (s *Service) SyncLoopaAccount(ctx context.Context, sellerID, channelAccountID string) (SyncSummary, error) {
 	s.mu.RLock()
 	lRepo := s.loopaRepo
@@ -513,48 +487,9 @@ func (s *Service) SyncLoopaAccount(ctx context.Context, sellerID, channelAccount
 	}
 
 	// 1. Pull Authoritative Catalog + Inventory Ledger from Loopa catalog-service via PROVIO-providers
-	snap, err := prov.GetStoreCatalog(ctx, acc.LoopaStoreID, cred.AccessToken)
+	productsIn, err := prov.StoreCatalog(ctx, acc.LoopaStoreID, cred.AccessToken)
 	if err != nil {
 		return summary, fmt.Errorf("fetch loopa catalog: %w", err)
-	}
-
-	productsIn := make([]SyncedLoopaProductInput, 0, len(snap.Products))
-	for _, p := range snap.Products {
-		if len(p.SKUs) == 0 {
-			continue
-		}
-		prodIn := SyncedLoopaProductInput{
-			ProductID:   p.ID,
-			ProductName: p.Name,
-			ParentSKU:   p.ParentSKU,
-			BrandName:   p.Brand,
-			Category:    p.Category,
-			WeightGrams: p.WeightGrams,
-			ImageURL:    p.ImageURL,
-			Status:      p.Status,
-			Variants:    make([]SyncedLoopaVariantInput, 0, len(p.SKUs)),
-		}
-		for _, sku := range p.SKUs {
-			orig := sku.ComparePrice
-			if orig <= 0 {
-				orig = sku.Price
-			}
-			prodIn.Variants = append(prodIn.Variants, SyncedLoopaVariantInput{
-				SKUID:        sku.ID,
-				SKUCode:      sku.SKUCode,
-				VariantName:  sku.SKUName,
-				Price:        sku.Price,
-				ComparePrice: orig,
-				WeightGrams:  sku.WeightGrams,
-				OnHand:       max(0, sku.Stock.OnHand),
-				Reserved:     max(0, sku.Stock.Reserved),
-				Available:    max(0, sku.Stock.Available),
-				Damaged:      max(0, sku.Stock.DamagedQuantity),
-				Quarantined:  max(0, sku.Stock.QuarantineQuantity),
-				ImageURL:     sku.ImageURL,
-			})
-		}
-		productsIn = append(productsIn, prodIn)
 	}
 
 	if len(productsIn) > 0 {
@@ -589,54 +524,12 @@ func (s *Service) syncLoopaOrders(
 	acc StoredLoopaAccount,
 	accessToken string,
 ) (int, error) {
-	loopaOrders, err := prov.ListStoreOrders(ctx, acc.LoopaStoreID, accessToken)
+	ordersIn, err := prov.StoreOrders(ctx, acc.LoopaStoreID, accessToken)
 	if err != nil {
 		return 0, fmt.Errorf("fetch loopa orders: %w", err)
 	}
-	if len(loopaOrders) == 0 {
+	if len(ordersIn) == 0 {
 		return 0, nil
-	}
-
-	ordersIn := make([]SyncedLoopaOrderInput, 0, len(loopaOrders))
-	for _, lo := range loopaOrders {
-		sn := strings.TrimSpace(lo.StoreOrderNumber)
-		if sn == "" {
-			sn = strings.TrimSpace(lo.OrderNumber)
-		}
-		if sn == "" {
-			sn = lo.ID
-		}
-		rawJSON, _ := json.Marshal(lo)
-		items := make([]SyncedLoopaOrderItemInput, 0, len(lo.Items))
-		for _, it := range lo.Items {
-			effQty := it.Quantity - it.CancelledQuantity
-			if effQty <= 0 {
-				effQty = max(1, it.Quantity)
-			}
-			items = append(items, SyncedLoopaOrderItemInput{
-				ProductID:     it.ProductID,
-				SKUID:         it.SKUID,
-				SKUCode:       it.SKUCode,
-				ProductName:   it.ProductName,
-				VariantName:   it.VariantName,
-				Quantity:      effQty,
-				OriginalPrice: it.UnitPrice,
-				DealPrice:     it.UnitPrice,
-			})
-		}
-		ordersIn = append(ordersIn, SyncedLoopaOrderInput{
-			ExternalOrderSN:    sn,
-			ExternalStatus:     lo.Status,
-			CanonicalStatus:    mapLoopaOrderStatus(lo.Status, lo.PaymentStatus, lo.FulfillmentStatus),
-			OrderDate:          lo.CreatedAt,
-			ExternalUpdateTime: lo.UpdatedAt,
-			BuyerPaidAmount:    lo.TotalAmount,
-			BuyerMasked:        maskBuyerUsername(lo.RecipientName),
-			ShippingFee:        lo.ShippingCost,
-			SellerDiscount:     lo.ProductDiscount + lo.VoucherDiscount,
-			RawPayload:         rawJSON,
-			Items:              items,
-		})
 	}
 
 	count, err := repo.UpsertSyncedLoopaOrders(ctx, sellerID, acc.SellerStoreID, acc.ChannelAccountID, ordersIn)
@@ -794,31 +687,29 @@ func (s *Service) BuildLiveShopeeClient(ctx context.Context, sellerID, channelAc
 	return cli, shopee.ShopAuth{ShopID: acc.ExternalShopID, AccessToken: cred.AccessToken}, nil
 }
 
-func (s *Service) BuildLiveLoopaClient(ctx context.Context, sellerID, channelAccountID string) (*loopa.PROVIOProviderClient, string, providers.ShopCredential, error) {
+// LoopaAccess returns what an adapter needs to call Loopa for one connected
+// account: the partner config, the Loopa store ID and the store credential.
+func (s *Service) LoopaAccess(ctx context.Context, sellerID, channelAccountID string) (LoopaPartnerConfig, string, providers.ShopCredential, error) {
 	s.mu.RLock()
 	lRepo := s.loopaRepo
 	s.mu.RUnlock()
 	if lRepo == nil {
-		return nil, "", providers.ShopCredential{}, ErrCredentialStoreDisabled
+		return LoopaPartnerConfig{}, "", providers.ShopCredential{}, ErrCredentialStoreDisabled
 	}
 	cfg, _, _, _, err := s.resolveLoopaConfig(ctx, sellerID)
 	if err != nil {
-		return nil, "", providers.ShopCredential{}, err
+		return LoopaPartnerConfig{}, "", providers.ShopCredential{}, err
 	}
 	if !cfg.Configured() {
-		return nil, "", providers.ShopCredential{}, ErrLoopaNotConfigured
+		return LoopaPartnerConfig{}, "", providers.ShopCredential{}, ErrLoopaNotConfigured
 	}
 	acc, err := lRepo.GetLoopaAccount(ctx, sellerID, channelAccountID)
 	if err != nil {
-		return nil, "", providers.ShopCredential{}, err
+		return LoopaPartnerConfig{}, "", providers.ShopCredential{}, err
 	}
 	cred, err := s.repo.GetShopCredential(ctx, sellerID, acc.IntegrationStoreID)
 	if err != nil {
-		return nil, "", providers.ShopCredential{}, err
+		return LoopaPartnerConfig{}, "", providers.ShopCredential{}, err
 	}
-	cli, err := loopa.NewPROVIOProviderClient(cfg.BaseURL, cfg.PartnerID, cfg.PartnerKey(), nil)
-	if err != nil {
-		return nil, "", providers.ShopCredential{}, err
-	}
-	return cli, acc.LoopaStoreID, cred, nil
+	return cfg, acc.LoopaStoreID, cred, nil
 }

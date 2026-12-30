@@ -18,7 +18,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"PROVIO/api/internal/infrastructure/providers/loopa"
 	"PROVIO/api/internal/infrastructure/providers/shopee"
 	"PROVIO/api/internal/ports/providers"
 )
@@ -85,11 +84,14 @@ type Service struct {
 	cfg         shopee.AppConfig
 	repo        Repository
 	provider    ShopeeProvider // optional test double; when nil or LiveShopeeProvider, per-seller DB config builds its own client
-	loopaCfg    loopa.PartnerAppConfig
+	loopaCfg    LoopaPartnerConfig
+	loopaGW     LoopaGateway
 	loopaRepo   LoopaRepository
 	loopaProv   LoopaProvider
 	tiktokRepo  TikTokRepository
+	tiktokGW    TikTokGateway
 	shopifyRepo ShopifyRepository
+	shopifyGW   ShopifyGateway
 	logger      *slog.Logger
 	now         func() time.Time
 	// enabled is the marketplace integration switch, injected by the

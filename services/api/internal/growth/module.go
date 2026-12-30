@@ -37,7 +37,18 @@ type Module struct {
 	insightFeedback InsightFeedbackFunc
 	booster         ShopeeBooster  // nil: Product Boost only shows its ranking
 	promoter        ShopeePromoter // nil: the Promotion Engine only recommends
+	// enabled is the marketplace integration switch (injected; nil = enabled).
+	enabled func() bool
 }
+
+// WithIntegrationSwitch injects the marketplace integration switch: while it
+// reports false, scheduled boosts do not touch live listings.
+func (m *Module) WithIntegrationSwitch(enabled func() bool) *Module {
+	m.enabled = enabled
+	return m
+}
+
+func (m *Module) integrationEnabled() bool { return m.enabled == nil || m.enabled() }
 
 func New(pool *pgxpool.Pool, adsProvider ShopeeAdsLiveProvider, insightFeedback InsightFeedbackFunc) *Module {
 	booster, _ := adsProvider.(ShopeeBooster)

@@ -18,7 +18,6 @@ import (
 	"PROVIO/api/internal/infrastructure/crypto"
 	"PROVIO/api/internal/infrastructure/netguard"
 	"PROVIO/api/internal/infrastructure/persistence/postgres"
-	"PROVIO/api/internal/infrastructure/providers/loopa"
 	"PROVIO/api/internal/infrastructure/providers/marketplaceguard"
 	"PROVIO/api/internal/infrastructure/providers/shopee"
 )
@@ -76,9 +75,9 @@ func ChannelIntegration(pool *pgxpool.Pool, logger *slog.Logger) (Channels, erro
 
 	repo := postgres.NewChannelIntegrationStore(pool, postgres.NewOAuthStore(pool), out.Credentials)
 	out.Service = channelintegration.NewService(shopeeCfg, repo, provider, logger).
-		WithLoopaSupport(loopa.LoadPartnerConfigFromEnv(), repo, nil).
-		WithTikTokSupport(repo).
-		WithShopifySupport(repo).
+		WithLoopaSupport(channeladapters.NewLoopaGateway(), repo, nil).
+		WithTikTokSupport(repo, channeladapters.NewTikTokGateway()).
+		WithShopifySupport(repo, channeladapters.NewShopifyGateway()).
 		WithIntegrationSwitch(marketplaceguard.Enabled).
 		WithURLPolicy(netguard.ChannelURLPolicy{})
 	return out, nil

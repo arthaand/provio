@@ -2,13 +2,10 @@ package channelintegration
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strconv"
 	"strings"
 	"time"
-
-	"PROVIO/api/internal/infrastructure/providers/shopify"
 )
 
 // Order stream checkpoint name in commerce.channel_sync_cursors.
@@ -22,8 +19,9 @@ const shopifyPollOverlap = 10 * time.Minute
 const shopifyFirstLookback = 3 * 24 * time.Hour
 
 type shopifyAccountClient struct {
-	client        *shopify.Client
-	auth          shopify.ShopAuth
+	gw            ShopifyGateway
+	app           ShopifyAppConfig
+	auth          ShopifyShopAuth
 	sellerStoreID string
 }
 
@@ -36,10 +34,14 @@ func (s *Service) shopifyClientFor(ctx context.Context, repo ShopifyRepository, 
 	if err != nil {
 		return shopifyAccountClient{}, err
 	}
-	cfg, _, _, _ := s.resolveShopifyConfig(ctx, sellerID)
+	cfg, _, _, err := s.resolveShopifyConfig(ctx, sellerID)
+	if err != nil {
+		return shopifyAccountClient{}, err
+	}
 	return shopifyAccountClient{
-		client:        shopify.NewClient(cfg),
-		auth:          shopify.ShopAuth{ShopDomain: shopDomain, AccessToken: cred.AccessToken},
+		gw:            s.shopifyGW,
+		app:           cfg,
+		auth:          ShopifyShopAuth{ShopDomain: shopDomain, AccessToken: cred.AccessToken},
 		sellerStoreID: sellerStoreID,
 	}, nil
 }
@@ -68,12 +70,10 @@ func (s *Service) SyncShopifyOrdersIncremental(ctx context.Context, sellerID, ch
 		return 0, err
 	}
 	pollStarted := s.now()
-	orders, err := ac.client.ListOrdersUpdatedSince(ctx, ac.auth, since, 250)
-	truncated := errors.Is(err, shopify.ErrPageLimitReached)
-	if err != nil && !truncated {
+	inputs, _, truncated, err := ac.gw.OrdersUpdatedSince(ctx, ac.app, ac.auth, since)
+	if err != nil {
 		return 0, err
 	}
-	inputs, _ := buildShopifyOrderInputs(orders)
 	n := 0
 	if len(inputs) > 0 {
 		if n, err = repo.UpsertSyncedShopifyOrders(ctx, sellerID, ac.sellerStoreID, channelAccountID, inputs); err != nil {
@@ -128,14 +128,13 @@ func (s *Service) applyShopifyOrderEvents(ctx context.Context, merchantID, shopD
 	if err != nil {
 		return err
 	}
-	orders, err := ac.client.GetOrdersByIDs(ctx, ac.auth, ids)
+	inputs, _, err := ac.gw.OrdersByIDs(ctx, ac.app, ac.auth, ids)
 	if err != nil {
 		return err
 	}
-	if len(orders) == 0 {
-		return errors.New("shopify returned no order for the queued IDs")
+	if len(inputs) == 0 {
+		return fmt.Errorf("shopify returned no order for the queued IDs")
 	}
-	inputs, _ := buildShopifyOrderInputs(orders)
 	_, err = repo.UpsertSyncedShopifyOrders(ctx, sellerID, ac.sellerStoreID, accountID, inputs)
 	return err
 }

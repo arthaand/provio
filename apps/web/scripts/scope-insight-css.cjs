@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Node CommonJS build script */
 // Scopes PROViO's global CSS under .pv-scope so it cannot leak into PROVIO.
 // usage (from apps/web): node scripts/scope-insight-css.cjs . src/features/insight/styles/provio-scoped.css src/features/insight/styles/provio-globals.src.css src/features/insight/styles/provio-dashboard.src.css
 const path = require("path");

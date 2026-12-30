@@ -50,6 +50,7 @@ import (
 	"PROVIO/api/internal/application/channelintegration"
 	dom "PROVIO/api/internal/domain/identity"
 	"PROVIO/api/internal/domain/skuformat"
+	"PROVIO/api/internal/infrastructure/channeladapters"
 	"PROVIO/api/internal/infrastructure/crypto"
 	"PROVIO/api/internal/infrastructure/envfile"
 	"PROVIO/api/internal/infrastructure/persistence/postgres"
@@ -966,7 +967,7 @@ func saveLoopaPartnerToDB(ctx context.Context, args []string) error {
 	credStore := postgres.NewCredentialStore(pool, vault)
 	repo := postgres.NewChannelIntegrationStore(pool, postgres.NewOAuthStore(pool), credStore)
 	svc := newChannelService(shopee.LoadConfigFromEnv(), repo, nil, nil).
-		WithLoopaSupport(loopa.LoadPartnerConfigFromEnv(), repo, nil)
+		WithLoopaSupport(channeladapters.NewLoopaGateway(), repo, nil)
 
 	rows, err := pool.Query(ctx, `SELECT id::text FROM merchants WHERE status = 'ACTIVE' ORDER BY created_at ASC`)
 	if err != nil {
@@ -1021,7 +1022,7 @@ func verifyLoopaCLI(ctx context.Context) error {
 	credStore := postgres.NewCredentialStore(pool, vault)
 	repo := postgres.NewChannelIntegrationStore(pool, postgres.NewOAuthStore(pool), credStore)
 	svc := newChannelService(shopee.LoadConfigFromEnv(), repo, nil, nil).
-		WithLoopaSupport(loopa.LoadPartnerConfigFromEnv(), repo, nil)
+		WithLoopaSupport(channeladapters.NewLoopaGateway(), repo, nil)
 
 	var sellerID string
 	if err := pool.QueryRow(ctx, `SELECT id::text FROM merchants WHERE status = 'ACTIVE' ORDER BY created_at ASC LIMIT 1`).Scan(&sellerID); err != nil {

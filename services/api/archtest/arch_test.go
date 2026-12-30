@@ -27,10 +27,7 @@ const modulePath = "PROVIO/api/"
 // application packages still importing infrastructure directly. Follow-up:
 // split channelintegration per channel behind ports (review R1/R2).
 var appInfraBaseline = map[string]bool{
-	"internal/application/channelintegration -> internal/infrastructure/providers/loopa":   true,
-	"internal/application/channelintegration -> internal/infrastructure/providers/shopee":  true,
-	"internal/application/channelintegration -> internal/infrastructure/providers/shopify": true,
-	"internal/application/channelintegration -> internal/infrastructure/providers/tiktok":  true,
+	"internal/application/channelintegration -> internal/infrastructure/providers/shopee": true,
 }
 
 // Packages allowed to talk to PostgreSQL directly. Style-B modules are listed
@@ -81,8 +78,8 @@ var own = map[string][]string{
 const maxLines = 1000
 
 var largeFileBaseline = map[string]bool{
-	"internal/commerce/module.go": true, "internal/insight/product_trend.go": true,
-	"internal/finance/module.go": true, "internal/growth/approval_execution.go": true,
+	"internal/insight/product_trend.go": true,
+	"internal/finance/module.go":        true, "internal/growth/approval_execution.go": true,
 	"internal/insight/comparison_query.go": true, "internal/insight/repository/profitos_repo.go": true,
 	"internal/infrastructure/persistence/postgres/purchasing.go": true, "internal/finance/asset_management.go": true,
 	"internal/growth/sales_analysis.go": true, "internal/application/synchub/engine.go": true,
@@ -303,5 +300,60 @@ func TestPortInterfacesStaySmall(t *testing.T) {
 			}
 			return true
 		})
+	}
+}
+
+// Module (style B) imports of concrete infrastructure. Follow-up: payment
+// gateway port for backoffice, Growth-owned promotion DTOs + ACL for Shopee.
+var moduleInfraBaseline = map[string]bool{
+	"internal/backoffice -> internal/infrastructure/providers/midtrans": true,
+	"internal/growth -> internal/infrastructure/providers/shopee":       true,
+}
+
+// composition packages may wire concrete adapters.
+var compositionLayers = map[string]bool{"workers": true, "bootstrap": true}
+
+// Business modules reach infrastructure only through ports they define.
+func TestModulesUseInfrastructureThroughPorts(t *testing.T) {
+	core := map[string]bool{"domain": true, "application": true, "infrastructure": true, "interfaces": true, "ports": true, "contracts": true}
+	seen := map[string]bool{}
+	for _, f := range loadFiles(t) {
+		l := layer(f.pkg)
+		if core[l] || compositionLayers[l] {
+			continue
+		}
+		for _, imp := range f.imports {
+			in, ok := internalImport(imp)
+			if !ok || layer(in) != "infrastructure" {
+				continue
+			}
+			key := "internal/" + l + " -> " + in
+			seen[key] = true
+			if !moduleInfraBaseline[key] {
+				t.Errorf("%s imports %s: define a port in the module and inject the adapter from the composition root", f.path, in)
+			}
+		}
+	}
+	for key := range moduleInfraBaseline {
+		if !seen[key] {
+			t.Logf("baseline entry no longer needed, remove it: %s", key)
+		}
+	}
+}
+
+// Published contracts depend on nothing but the standard library and domain.
+func TestContractsArePure(t *testing.T) {
+	for _, f := range loadFiles(t) {
+		if layer(f.pkg) != "contracts" {
+			continue
+		}
+		for _, imp := range f.imports {
+			if in, ok := internalImport(imp); ok && layer(in) != "domain" {
+				t.Errorf("%s imports %s: contracts may only use the domain layer", f.path, in)
+			}
+			if strings.Contains(strings.Split(imp, "/")[0], ".") {
+				t.Errorf("%s imports third-party %s", f.path, imp)
+			}
+		}
 	}
 }

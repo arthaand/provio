@@ -11,10 +11,10 @@ import (
 
 	"PROVIO/api/internal/application/channelintegration"
 	"PROVIO/api/internal/growth"
+	"PROVIO/api/internal/infrastructure/channeladapters"
 	"PROVIO/api/internal/infrastructure/crypto"
 	"PROVIO/api/internal/infrastructure/envfile"
 	"PROVIO/api/internal/infrastructure/persistence/postgres"
-	"PROVIO/api/internal/infrastructure/providers/loopa"
 	"PROVIO/api/internal/infrastructure/providers/shopee"
 )
 
@@ -156,7 +156,7 @@ func TestExecuteApprovedShopeeCampaign(t *testing.T) {
 	credStore := postgres.NewCredentialStore(pool, vault)
 	repo := postgres.NewChannelIntegrationStore(pool, postgres.NewOAuthStore(pool), credStore)
 	channelSvc := channelintegration.NewService(shopee.LoadConfigFromEnv(), repo, nil, slog.Default()).
-		WithLoopaSupport(loopa.LoadPartnerConfigFromEnv(), repo, nil)
+		WithLoopaSupport(channeladapters.NewLoopaGateway(), repo, nil)
 
 	mod := growth.New(pool, channelSvc, nil)
 
@@ -199,7 +199,7 @@ func TestShopeeChangeBudgetRoundtrip(t *testing.T) {
 	credStore := postgres.NewCredentialStore(pool, vault)
 	repo := postgres.NewChannelIntegrationStore(pool, postgres.NewOAuthStore(pool), credStore)
 	channelSvc := channelintegration.NewService(shopee.LoadConfigFromEnv(), repo, nil, slog.Default()).
-		WithLoopaSupport(loopa.LoadPartnerConfigFromEnv(), repo, nil)
+		WithLoopaSupport(channeladapters.NewLoopaGateway(), repo, nil)
 
 	var merchantID string
 	if err := pool.QueryRow(ctx, `SELECT id::text FROM identity.merchants WHERE status = 'ACTIVE' ORDER BY created_at ASC LIMIT 1`).Scan(&merchantID); err != nil {
@@ -301,7 +301,7 @@ func TestInspectTatoAndRoasSpec(t *testing.T) {
 	credStore := postgres.NewCredentialStore(pool, vault)
 	repo := postgres.NewChannelIntegrationStore(pool, postgres.NewOAuthStore(pool), credStore)
 	channelSvc := channelintegration.NewService(shopee.LoadConfigFromEnv(), repo, nil, slog.Default()).
-		WithLoopaSupport(loopa.LoadPartnerConfigFromEnv(), repo, nil)
+		WithLoopaSupport(channeladapters.NewLoopaGateway(), repo, nil)
 
 	_ = growth.EnsureSchema(ctx, pool)
 	if len(list) > 0 {

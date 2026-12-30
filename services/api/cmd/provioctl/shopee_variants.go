@@ -14,9 +14,9 @@ import (
 	"time"
 
 	"PROVIO/api/internal/application/channelintegration"
+	"PROVIO/api/internal/infrastructure/channeladapters"
 	"PROVIO/api/internal/infrastructure/crypto"
 	"PROVIO/api/internal/infrastructure/persistence/postgres"
-	"PROVIO/api/internal/infrastructure/providers/loopa"
 	"PROVIO/api/internal/infrastructure/providers/shopee"
 )
 
@@ -71,7 +71,7 @@ func addShopeeVariantsCLI(args []string) error {
 	credStore := postgres.NewCredentialStore(pool, vault)
 	repo := postgres.NewChannelIntegrationStore(pool, postgres.NewOAuthStore(pool), credStore)
 	svc := newChannelService(shopee.LoadConfigFromEnv(), repo, nil, nil).
-		WithLoopaSupport(loopa.LoadPartnerConfigFromEnv(), repo, nil)
+		WithLoopaSupport(channeladapters.NewLoopaGateway(), repo, nil)
 
 	// 1. Resolve target active Shopee product mapping from PROViO DB.
 	var merchantID, channelAccountID, extProductIDStr, targetProductID string
@@ -367,7 +367,11 @@ func loadLoopaSourceVariants(
 	}
 
 	for _, acc := range loopaAccounts {
-		prov, loopaStoreID, cred, err := svc.BuildLiveLoopaClient(ctx, merchantID, acc.ID)
+		lcfg, loopaStoreID, cred, err := svc.LoopaAccess(ctx, merchantID, acc.ID)
+		if err != nil {
+			continue
+		}
+		prov, err := channeladapters.NewLoopaClient(lcfg)
 		if err != nil {
 			continue
 		}

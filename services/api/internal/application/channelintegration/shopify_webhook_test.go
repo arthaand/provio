@@ -5,10 +5,13 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
+	"errors"
+	"net/url"
 	"testing"
 	"time"
 
 	"PROVIO/api/internal/infrastructure/providers/shopee"
+	"PROVIO/api/internal/infrastructure/providers/shopify"
 )
 
 type queuedShopifyEvent struct{ merchant, shop, webhookID, orderID, topic string }
@@ -59,7 +62,7 @@ func shopifySig(secret string, body []byte) string {
 // sync); a bad signature is rejected; other topics are acknowledged.
 func TestShopifyWebhookQueuesOrderEvent(t *testing.T) {
 	repo := &fakeShopifyRepo{secret: "shpss_secret", found: true}
-	svc := NewService(shopee.AppConfig{}, newMemRepo(), nil, nil).WithShopifySupport(repo)
+	svc := NewService(shopee.AppConfig{}, newMemRepo(), nil, nil).WithShopifySupport(repo, testShopifyGateway{})
 	ctx := context.Background()
 	body := []byte(`{"id":5550001,"updated_at":"2026-12-30T10:00:00+07:00","name":"#1001"}`)
 
@@ -89,7 +92,7 @@ func TestShopifyWebhookQueuesOrderEvent(t *testing.T) {
 // never processed as Shopee.
 func TestProcessOrderEventsDispatchesPerChannel(t *testing.T) {
 	repo := newMemRepo()
-	svc := NewService(shopee.AppConfig{}, repo, nil, nil).WithShopifySupport(&fakeShopifyRepo{found: false})
+	svc := NewService(shopee.AppConfig{}, repo, nil, nil).WithShopifySupport(&fakeShopifyRepo{found: false}, testShopifyGateway{})
 	repo.events = []ChannelOrderEvent{
 		{ID: "e-shopify", MerchantID: "m1", ChannelCode: "SHOPIFY", ShopID: "toko.myshopify.com", OrderSN: "5550001"},
 		{ID: "e-unknown", MerchantID: "m1", ChannelCode: "LAZADA", ShopID: "x", OrderSN: "L-1"},
@@ -100,4 +103,44 @@ func TestProcessOrderEventsDispatchesPerChannel(t *testing.T) {
 	if repo.eventStatus["e-shopify"] != "RETRY" || repo.eventStatus["e-unknown"] != "RETRY" {
 		t.Fatalf("unexpected statuses %v", repo.eventStatus)
 	}
+}
+
+// testShopifyGateway uses the real domain and HMAC rules; API calls fail.
+type testShopifyGateway struct{}
+
+var errNoShopifyAPI = errors.New("no Shopify API in this test")
+
+func (testShopifyGateway) Defaults() (string, string) {
+	return shopify.DefaultScopes, shopify.DefaultAPIVersion
+}
+func (testShopifyGateway) EnvConfig() ShopifyAppConfig { return ShopifyAppConfig{} }
+func (testShopifyGateway) NormalizeShopDomain(raw string) (string, error) {
+	return shopify.NormalizeShopDomain(raw)
+}
+func (testShopifyGateway) AuthorizationURL(d, id, sc, r, st string) (string, error) {
+	return shopify.AuthorizationURL(d, id, sc, r, st)
+}
+func (testShopifyGateway) VerifyOAuthQueryHMAC(secret string, q url.Values) bool {
+	return shopify.VerifyOAuthQueryHMAC(secret, q)
+}
+func (testShopifyGateway) VerifyWebhookHMAC(secret string, body []byte, h string) bool {
+	return shopify.VerifyWebhookHMAC(secret, body, h)
+}
+func (testShopifyGateway) ExchangeToken(context.Context, ShopifyAppConfig, string, string) (ShopifyToken, error) {
+	return ShopifyToken{}, errNoShopifyAPI
+}
+func (testShopifyGateway) GetShop(context.Context, ShopifyAppConfig, ShopifyShopAuth) (ShopifyShop, error) {
+	return ShopifyShop{}, errNoShopifyAPI
+}
+func (testShopifyGateway) Catalog(context.Context, ShopifyAppConfig, ShopifyShopAuth) ([]SyncedProductInput, bool, error) {
+	return nil, false, errNoShopifyAPI
+}
+func (testShopifyGateway) OrdersCreatedSince(context.Context, ShopifyAppConfig, ShopifyShopAuth, time.Time) ([]SyncedShopifyOrderInput, []string, bool, error) {
+	return nil, nil, false, errNoShopifyAPI
+}
+func (testShopifyGateway) OrdersUpdatedSince(context.Context, ShopifyAppConfig, ShopifyShopAuth, time.Time) ([]SyncedShopifyOrderInput, []string, bool, error) {
+	return nil, nil, false, errNoShopifyAPI
+}
+func (testShopifyGateway) OrdersByIDs(context.Context, ShopifyAppConfig, ShopifyShopAuth, []int64) ([]SyncedShopifyOrderInput, []string, error) {
+	return nil, nil, errNoShopifyAPI
 }

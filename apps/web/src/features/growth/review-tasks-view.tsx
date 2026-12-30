@@ -347,7 +347,11 @@ function FunnelDiagnosticPanel({
 function ReviewTasksBody() {
   const { isDark, periodDays, storeQueryParam } = useGrowthUI();
   const queryClient = useQueryClient();
-  const canManage = useCan("reconciliation:approve") || useCan("merchant:manage") || useCan("integrations:write");
+  // Hooks run unconditionally: `useCan(a) || useCan(b)` skipped the second call.
+  const canManageA = useCan("reconciliation:approve");
+  const canManageB = useCan("merchant:manage");
+  const canManageC = useCan("integrations:write");
+  const canManage = canManageA || canManageB || canManageC;
 
   const [activeTab, setActiveTab] = useState<"TASKS" | "STORE_FUNNEL">("TASKS");
   const [statusFilter, setStatusFilter] = useState("ALL");

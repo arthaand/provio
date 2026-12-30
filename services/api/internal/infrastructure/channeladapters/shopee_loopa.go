@@ -23,7 +23,7 @@ type ShopeeAdapterDeps interface {
 
 type LoopaAdapterDeps interface {
 	SyncLoopaAccount(ctx context.Context, sellerID, channelAccountID string) (channelintegration.SyncSummary, error)
-	BuildLiveLoopaClient(ctx context.Context, sellerID, channelAccountID string) (*loopa.PROVIOProviderClient, string, providers.ShopCredential, error)
+	LoopaAccess(ctx context.Context, sellerID, channelAccountID string) (channelintegration.LoopaPartnerConfig, string, providers.ShopCredential, error)
 }
 
 // ShopeeChannelAdapter adapts Shopee Open Platform v2 to synchub.ChannelAdapter.
@@ -287,7 +287,7 @@ func (a *LoopaChannelAdapter) PushProduct(ctx context.Context, sellerID, channel
 	if a.deps == nil {
 		return synchub.OutboundProductResult{}, fmt.Errorf("loopa adapter not configured")
 	}
-	client, loopaStoreID, cred, err := a.deps.BuildLiveLoopaClient(ctx, sellerID, channelAccountID)
+	client, loopaStoreID, cred, err := a.loopaClient(ctx, sellerID, channelAccountID)
 	if err != nil {
 		return synchub.OutboundProductResult{}, err
 	}
@@ -396,7 +396,7 @@ func (a *LoopaChannelAdapter) PushStock(ctx context.Context, sellerID, channelAc
 	if strings.TrimSpace(externalVariantID) == "" {
 		return fmt.Errorf("missing loopa sku_id on mapping")
 	}
-	client, loopaStoreID, cred, err := a.deps.BuildLiveLoopaClient(ctx, sellerID, channelAccountID)
+	client, loopaStoreID, cred, err := a.loopaClient(ctx, sellerID, channelAccountID)
 	if err != nil {
 		return err
 	}
@@ -855,4 +855,17 @@ func trimOptionName(s string, idx int) string {
 		return strings.TrimSpace(string(r[:shopee.MaxTierOptionLength]))
 	}
 	return s
+}
+
+// loopaClient builds the Loopa client for one connected account.
+func (a *LoopaChannelAdapter) loopaClient(ctx context.Context, sellerID, channelAccountID string) (*loopa.PROVIOProviderClient, string, providers.ShopCredential, error) {
+	cfg, loopaStoreID, cred, err := a.deps.LoopaAccess(ctx, sellerID, channelAccountID)
+	if err != nil {
+		return nil, "", providers.ShopCredential{}, err
+	}
+	client, err := NewLoopaClient(cfg)
+	if err != nil {
+		return nil, "", providers.ShopCredential{}, err
+	}
+	return client, loopaStoreID, cred, nil
 }

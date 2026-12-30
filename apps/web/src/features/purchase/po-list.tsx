@@ -366,13 +366,13 @@ export function PurchaseOrderListView() {
         description={tr("purchase.poDesc")}
         actions={
           canWrite && (
-            <a
+            <Link
               href="/purchase/orders/new"
               className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 text-[12.5px] font-semibold text-white hover:bg-[#0062CC]"
             >
               <Plus className="h-4 w-4" />
               <span>{tr("purchase.createPoBtn")}</span>
-            </a>
+            </Link>
           )
         }
       />

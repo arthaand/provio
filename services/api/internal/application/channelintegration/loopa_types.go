@@ -6,13 +6,77 @@ import (
 	"fmt"
 	"time"
 
-	"PROVIO/api/internal/infrastructure/providers/loopa"
+	"PROVIO/api/internal/ports/repositories"
 )
 
 var (
 	ErrLoopaNotConfigured = errors.New("loopa PROVIO-providers credentials are not configured")
 	ErrLoopaStoreTaken    = errors.New("external loopa store is already connected to another store or seller")
+	// Errors the Loopa adapter wraps provider failures in.
+	ErrLoopaPartnerUnauthorized = errors.New("loopa partner signature or credentials rejected")
+	ErrLoopaStoreNotFound       = errors.New("loopa store not found")
+	ErrLoopaStoreInactive       = errors.New("loopa store is not active")
 )
+
+// LoopaPartnerConfig is the PROVIO-providers partner app on Loopa.
+type LoopaPartnerConfig struct {
+	BaseURL    string
+	PartnerID  string
+	PartnerKey string
+}
+
+func (c LoopaPartnerConfig) Configured() bool {
+	return c.BaseURL != "" && c.PartnerID != "" && len(c.PartnerKey) >= 16
+}
+
+func (c LoopaPartnerConfig) String() string {
+	return fmt.Sprintf("LoopaPartnerConfig{BaseURL:%s PartnerID:%s Key:[REDACTED]}", c.BaseURL, c.PartnerID)
+}
+func (c LoopaPartnerConfig) GoString() string { return c.String() }
+
+// LoopaUpstreamHealth is the health of one Loopa service behind the gateway.
+type LoopaUpstreamHealth struct {
+	Service   string `json:"service"`
+	BaseURL   string `json:"base_url"`
+	Healthy   bool   `json:"healthy"`
+	LatencyMs int64  `json:"latency_ms"`
+	Message   string `json:"message,omitempty"`
+}
+
+// LoopaContract is the gateway's contract and health report.
+type LoopaContract struct {
+	ContractVersion string
+	GrantedScopes   []string
+	Upstreams       []LoopaUpstreamHealth
+	AllHealthy      bool
+}
+
+// LoopaStore is a Loopa store the partner may connect.
+type LoopaStore struct {
+	ID                 string
+	Name               string
+	OwnerEmail         string
+	DomainSlug         string
+	Location           string
+	Badge              string
+	Status             string
+	RegisteredBusiness bool
+	ProductCount       int
+	SKUCount           int
+	TotalAvailable     int
+}
+
+// LoopaGrant is a store authorization (token pair) from Loopa.
+type LoopaGrant struct {
+	StoreID          string
+	StoreName        string
+	DomainSlug       string
+	AccessToken      string
+	RefreshToken     string
+	AccessExpiresAt  time.Time
+	RefreshExpiresAt time.Time
+	GrantedScopes    []string
+}
 
 type SellerLoopaConfig struct {
 	SellerID        string
@@ -72,17 +136,17 @@ type LoopaStoreChoice struct {
 }
 
 type LoopaVerificationResult struct {
-	Configured      bool                   `json:"configured"`
-	Reachable       bool                   `json:"reachable"`
-	SignatureValid  bool                   `json:"signature_valid"`
-	ProviderBaseURL string                 `json:"provider_base_url"`
-	PartnerID       string                 `json:"partner_id"`
-	ContractVersion string                 `json:"contract_version,omitempty"`
-	GrantedScopes   []string               `json:"granted_scopes"`
-	Upstreams       []loopa.UpstreamHealth `json:"upstreams"`
-	AllHealthy      bool                   `json:"all_healthy"`
-	AvailableStores []LoopaStoreChoice     `json:"available_stores"`
-	Message         string                 `json:"message"`
+	Configured      bool                  `json:"configured"`
+	Reachable       bool                  `json:"reachable"`
+	SignatureValid  bool                  `json:"signature_valid"`
+	ProviderBaseURL string                `json:"provider_base_url"`
+	PartnerID       string                `json:"partner_id"`
+	ContractVersion string                `json:"contract_version,omitempty"`
+	GrantedScopes   []string              `json:"granted_scopes"`
+	Upstreams       []LoopaUpstreamHealth `json:"upstreams"`
+	AllHealthy      bool                  `json:"all_healthy"`
+	AvailableStores []LoopaStoreChoice    `json:"available_stores"`
+	Message         string                `json:"message"`
 }
 
 type ConnectLoopaParams struct {
@@ -160,15 +224,29 @@ type SyncedLoopaOrderInput struct {
 	Items              []SyncedLoopaOrderItemInput
 }
 
+// LoopaProvider is the port to one Loopa PROVIO-providers partner session.
+// The adapter translates Loopa payloads into PROViO inputs and wraps
+// failures in ErrLoopaPartnerUnauthorized / ErrLoopaStoreNotFound /
+// ErrLoopaStoreInactive.
 type LoopaProvider interface {
-	GetContractStatus(ctx context.Context) (loopa.ContractStatus, error)
-	ListCategories(ctx context.Context) ([]loopa.CategoryNode, error)
-	ListStores(ctx context.Context, query, ownerEmail string, limit int) ([]loopa.DiscoveredStore, error)
-	AuthorizeStore(ctx context.Context, storeID string) (loopa.StoreAuthGrant, error)
-	RefreshStoreToken(ctx context.Context, storeID, refreshToken string) (loopa.StoreAuthGrant, error)
-	GetStoreCatalog(ctx context.Context, storeID, storeToken string) (loopa.StoreCatalogSnapshot, error)
+	GetContractStatus(ctx context.Context) (LoopaContract, error)
+	ListCategories(ctx context.Context) ([]repositories.CategoryNode, error)
+	ListStores(ctx context.Context, query, ownerEmail string, limit int) ([]LoopaStore, error)
+	AuthorizeStore(ctx context.Context, storeID string) (LoopaGrant, error)
+	RefreshStoreToken(ctx context.Context, storeID, refreshToken string) (LoopaGrant, error)
+	// StoreCatalog returns the store's products that have at least one SKU.
+	StoreCatalog(ctx context.Context, storeID, storeToken string) ([]SyncedLoopaProductInput, error)
 	UpdateSKUStock(ctx context.Context, storeID, skuID string, quantity int, reason, storeToken string) error
-	ListStoreOrders(ctx context.Context, storeID, storeToken string) ([]loopa.StoreOrder, error)
+	StoreOrders(ctx context.Context, storeID, storeToken string) ([]SyncedLoopaOrderInput, error)
+}
+
+// LoopaGateway builds Loopa sessions and knows the platform defaults.
+type LoopaGateway interface {
+	DefaultBaseURL() string
+	DefaultPartnerID() string
+	// EnvConfig is the partner app configured through the process environment.
+	EnvConfig() LoopaPartnerConfig
+	Connect(cfg LoopaPartnerConfig) (LoopaProvider, error)
 }
 
 type LoopaRepository interface {

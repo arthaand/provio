@@ -9,11 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"strconv"
 	"strings"
 	"time"
-
-	"PROVIO/api/internal/infrastructure/providers/tiktok"
 )
 
 var ErrTikTokNotConfigured = errors.New("kredensial TikTok Shop Partner Center (App Key & App Secret) belum dikonfigurasi")
@@ -77,33 +74,48 @@ type TikTokRepository interface {
 	UpdateTikTokTokens(ctx context.Context, sellerID, integrationStoreID, accessToken, refreshToken string, accessExp, refreshExp *time.Time) error
 }
 
-func (s *Service) WithTikTokSupport(repo TikTokRepository) *Service {
+// WithTikTokSupport injects the TikTok Shop repository and API gateway.
+func (s *Service) WithTikTokSupport(repo TikTokRepository, gw TikTokGateway) *Service {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.tiktokRepo = repo
+	s.tiktokGW = gw
 	return s
 }
 
-func (s *Service) resolveTikTokConfig(ctx context.Context, sellerID string) (tiktok.Config, string, SellerTikTokConfig, error) {
+func (s *Service) tiktokGateway() (TikTokGateway, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.tiktokGW == nil {
+		return nil, ErrChannelGatewayMissing
+	}
+	return s.tiktokGW, nil
+}
+
+func (s *Service) resolveTikTokConfig(ctx context.Context, sellerID string) (TikTokAppConfig, string, SellerTikTokConfig, error) {
 	s.mu.RLock()
 	tRepo := s.tiktokRepo
 	s.mu.RUnlock()
+	gw, err := s.tiktokGateway()
+	if err != nil {
+		return TikTokAppConfig{}, "", SellerTikTokConfig{}, err
+	}
 
-	envCfg := tiktok.LoadConfigFromEnv()
+	envCfg := gw.EnvConfig()
 	envServiceID := strings.TrimSpace(os.Getenv("TIKTOK_SERVICE_ID"))
 	envCallback := strings.TrimSpace(os.Getenv("TIKTOK_OAUTH_CALLBACK_URL"))
 
 	if tRepo != nil && strings.TrimSpace(sellerID) != "" {
 		dbCfg, ok, err := tRepo.GetTikTokPartnerConfig(ctx, sellerID)
 		if err != nil {
-			return tiktok.Config{}, "", SellerTikTokConfig{}, err
+			return TikTokAppConfig{}, "", SellerTikTokConfig{}, err
 		}
 		if ok && strings.TrimSpace(dbCfg.AppKey) != "" && strings.TrimSpace(dbCfg.AppSecret) != "" {
 			baseURL := strings.TrimSpace(dbCfg.APIBaseURL)
 			if baseURL == "" {
-				baseURL = tiktok.DefaultBaseURL
+				baseURL = gw.DefaultBaseURL()
 			}
-			return tiktok.Config{
+			return TikTokAppConfig{
 				AppKey:    strings.TrimSpace(dbCfg.AppKey),
 				AppSecret: strings.TrimSpace(dbCfg.AppSecret),
 				BaseURL:   strings.TrimRight(baseURL, "/"),
@@ -119,7 +131,7 @@ func (s *Service) resolveTikTokConfig(ctx context.Context, sellerID string) (tik
 				OAuthCallbackURL: envCallback,
 			}, nil
 		}
-		return tiktok.Config{}, "UNCONFIGURED", dbCfg, nil
+		return TikTokAppConfig{}, "UNCONFIGURED", dbCfg, nil
 	}
 
 	if envCfg.Configured() {
@@ -132,7 +144,7 @@ func (s *Service) resolveTikTokConfig(ctx context.Context, sellerID string) (tik
 			OAuthCallbackURL: envCallback,
 		}, nil
 	}
-	return tiktok.Config{}, "UNCONFIGURED", SellerTikTokConfig{APIBaseURL: tiktok.DefaultBaseURL}, nil
+	return TikTokAppConfig{}, "UNCONFIGURED", SellerTikTokConfig{APIBaseURL: gw.DefaultBaseURL()}, nil
 }
 
 func (s *Service) TikTokConfigStatus(ctx context.Context, sellerID string) (TikTokConfigStatus, error) {
@@ -145,7 +157,7 @@ func (s *Service) TikTokConfigStatus(ctx context.Context, sellerID string) (TikT
 		baseURL = raw.APIBaseURL
 	}
 	if baseURL == "" {
-		baseURL = tiktok.DefaultBaseURL
+		baseURL = s.tiktokGW.DefaultBaseURL()
 	}
 	return TikTokConfigStatus{
 		Configured:          cfg.Configured(),
@@ -177,7 +189,11 @@ func (s *Service) SaveTikTokConfig(ctx context.Context, in SaveTikTokConfigInput
 		return TikTokConfigStatus{}, fmt.Errorf("%w: app_key wajib diisi", ErrInvalidInput)
 	}
 	if in.APIBaseURL == "" {
-		in.APIBaseURL = tiktok.DefaultBaseURL
+		gw, err := s.tiktokGateway()
+		if err != nil {
+			return TikTokConfigStatus{}, err
+		}
+		in.APIBaseURL = gw.DefaultBaseURL()
 	}
 	if _, err := tRepo.SaveTikTokPartnerConfig(ctx, in); err != nil {
 		return TikTokConfigStatus{}, err
@@ -253,7 +269,7 @@ func (s *Service) StartTikTokOAuth(ctx context.Context, sellerID, sellerStoreID,
 	if err != nil {
 		return "", "", err
 	}
-	return tiktok.AuthorizationURL(cfg.AppKey, raw.ServiceID, state, cb), state, nil
+	return s.tiktokGW.AuthorizationURL(cfg.AppKey, raw.ServiceID, state, cb), state, nil
 }
 
 func (s *Service) HandleTikTokCallback(ctx context.Context, stateParam, cookieState, authCode string) (CallbackResult, error) {
@@ -311,27 +327,16 @@ func (s *Service) ExchangeTikTokCode(ctx context.Context, sellerID, sellerStoreI
 	if !cfg.Configured() {
 		return ChannelAccountView{}, ErrTikTokNotConfigured
 	}
-	client := tiktok.NewClient(cfg)
-	tok, err := client.ExchangeToken(ctx, authCode)
+	tok, err := s.tiktokGW.ExchangeToken(ctx, cfg, authCode)
 	if err != nil {
 		return ChannelAccountView{}, err
 	}
-	shops, err := client.GetAuthorizedShops(ctx, tok.AccessToken)
+	shops, err := s.tiktokGW.AuthorizedShops(ctx, cfg, tok.AccessToken)
 	if err != nil {
 		return ChannelAccountView{}, err
 	}
 	if len(shops) == 0 {
 		return ChannelAccountView{}, fmt.Errorf("%w: tidak ada toko TikTok Shop yang diotorisasi", ErrInvalidInput)
-	}
-
-	var accessExp, refreshExp *time.Time
-	if tok.AccessTokenExpireIn > 0 {
-		t := time.Unix(tok.AccessTokenExpireIn, 0).UTC()
-		accessExp = &t
-	}
-	if tok.RefreshTokenExpireIn > 0 {
-		t := time.Unix(tok.RefreshTokenExpireIn, 0).UTC()
-		refreshExp = &t
 	}
 
 	var lastAcc ChannelAccountView
@@ -345,8 +350,8 @@ func (s *Service) ExchangeTikTokCode(ctx context.Context, sellerID, sellerStoreI
 			Region:           sh.Region,
 			AccessToken:      tok.AccessToken,
 			RefreshToken:     tok.RefreshToken,
-			AccessExpiresAt:  accessExp,
-			RefreshExpiresAt: refreshExp,
+			AccessExpiresAt:  tok.AccessExpiresAt,
+			RefreshExpiresAt: tok.RefreshExpiresAt,
 		})
 		if err != nil {
 			return ChannelAccountView{}, err
@@ -377,21 +382,11 @@ func (s *Service) RefreshTikTokToken(ctx context.Context, sellerID, channelAccou
 	if strings.TrimSpace(refreshTok) == "" {
 		return fmt.Errorf("%w: refresh token tidak tersedia; silakan hubungkan ulang toko TikTok Shop", ErrInvalidInput)
 	}
-	client := tiktok.NewClient(cfg)
-	tok, err := client.RefreshToken(ctx, refreshTok)
+	tok, err := s.tiktokGW.RefreshToken(ctx, cfg, refreshTok)
 	if err != nil {
 		return err
 	}
-	var accessExp, refreshExp *time.Time
-	if tok.AccessTokenExpireIn > 0 {
-		t := time.Unix(tok.AccessTokenExpireIn, 0).UTC()
-		accessExp = &t
-	}
-	if tok.RefreshTokenExpireIn > 0 {
-		t := time.Unix(tok.RefreshTokenExpireIn, 0).UTC()
-		refreshExp = &t
-	}
-	return tRepo.UpdateTikTokTokens(ctx, sellerID, intStoreID, tok.AccessToken, tok.RefreshToken, accessExp, refreshExp)
+	return tRepo.UpdateTikTokTokens(ctx, sellerID, intStoreID, tok.AccessToken, tok.RefreshToken, tok.AccessExpiresAt, tok.RefreshExpiresAt)
 }
 
 func (s *Service) SyncTikTokAccount(ctx context.Context, sellerID, channelAccountID string) (SyncSummary, error) {
@@ -429,35 +424,13 @@ func (s *Service) SyncTikTokAccount(ctx context.Context, sellerID, channelAccoun
 		}
 	}
 
-	client := tiktok.NewClient(cfg)
-	auth := tiktok.ShopAuth{
+	items, _, err := s.tiktokGW.Catalog(ctx, cfg, TikTokShopAuth{
 		ShopID:      shopID,
 		ShopCipher:  shopCipher,
 		AccessToken: cred.AccessToken,
-	}
-	resp, err := client.SearchAllProducts(ctx, auth)
-	if err != nil && !errors.Is(err, tiktok.ErrPageLimitReached) {
+	})
+	if err != nil {
 		return SyncSummary{}, err
-	}
-
-	items := make([]SyncedProductInput, 0, len(resp.Products))
-	for _, prod := range resp.Products {
-		itemID, _ := strconv.ParseInt(strings.TrimSpace(prod.ID), 10, 64)
-		vars := make([]SyncedVariantInput, 0, len(prod.SKUs))
-		for _, sku := range prod.SKUs {
-			modelID, _ := strconv.ParseInt(strings.TrimSpace(sku.ID), 10, 64)
-			vars = append(vars, SyncedVariantInput{
-				ModelID:       modelID,
-				VariationName: sku.SellerSKU,
-				SKU:           sku.SellerSKU,
-				ExternalSKU:   sku.SellerSKU,
-			})
-		}
-		items = append(items, SyncedProductInput{
-			ItemID:   itemID,
-			ItemName: prod.Title,
-			Variants: vars,
-		})
 	}
 	productsCount, variantsCount, err := s.repo.UpsertSyncedCatalog(ctx, sellerID, sellerStoreID, channelAccountID, intStoreID, items)
 	if err != nil {

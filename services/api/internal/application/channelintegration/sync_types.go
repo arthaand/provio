@@ -3,14 +3,14 @@ package channelintegration
 import "time"
 
 type SyncedVariantInput struct {
-	ModelID       int64
-	VariationName string
-	SKU           string
-	ExternalSKU   string
-	ImageURL      string
-	Price         float64
-	OrigPrice     float64
-	WeightGrams   int
+	ModelID         int64
+	VariationName   string
+	SKU             string
+	ExternalSKU     string
+	ImageURL        string
+	Price           float64
+	OrigPrice       float64
+	WeightGrams     int
 	Available       int
 	Reserved        int
 	ShopeeWarehouse int

@@ -134,7 +134,7 @@ func main() {
 
 	stockStore := postgres.NewStockStore(pool)
 	stockSvc := stockapp.NewService(stockStore, stockStore)
-	insightMod := insight.New(pool)
+	insightMod := insight.New(pool).WithIntegrationSwitch(marketplaceguard.Enabled)
 	if channelSvc != nil {
 		insightMod.SetAdsFetcher(channelSvc)
 	}
@@ -217,7 +217,7 @@ func main() {
 
 	// 7. Product Boost (Naikkan Produk) of the Shopee shops that switched it on, each minute
 	if channelSvc != nil {
-		growthMod := growth.New(pool, channelSvc, nil)
+		growthMod := growth.New(pool, channelSvc, nil).WithIntegrationSwitch(marketplaceguard.Enabled)
 		go growthMod.RunBoostScheduler(ctx, logger, func(lctx context.Context, fn func()) { workers.WithAdvisoryLock(lctx, pool, 884211, fn) })
 	}
 

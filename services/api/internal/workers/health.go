@@ -22,7 +22,10 @@ type HealthDetails struct {
 	OversoldVariants   int                 `json:"oversold_variants"` // variants with reserved > on_hand
 	OversoldUnits      int                 `json:"oversold_units"`
 	SyncJobsActive     int                 `json:"sync_jobs_active"`
-	CheckedAt          time.Time           `json:"checked_at"`
+	// OversoldBalances counts warehouse balances holding more than they have
+	// (reserved > on_hand): orders sold on two channels before the push landed.
+	OversoldBalances int       `json:"oversold_balances"`
+	CheckedAt        time.Time `json:"checked_at"`
 }
 
 // Health reads the backlog of every asynchronous stream.
@@ -62,5 +65,30 @@ func Health(ctx context.Context, pool *pgxpool.Pool) (HealthDetails, error) {
 		SELECT count(*) FROM inventory.sync_jobs WHERE status IN ('PENDING', 'PROCESSING', 'RUNNING')`).Scan(&out.SyncJobsActive); err != nil {
 		return out, err
 	}
+	if err := pool.QueryRow(ctx, `
+		SELECT count(*) FROM inventory.inventory_balances WHERE reserved > on_hand`).Scan(&out.OversoldBalances); err != nil {
+		return out, err
+	}
 	return out, nil
+}
+
+// OversoldByMerchant returns merchants with oversold balances and how many.
+func OversoldByMerchant(ctx context.Context, pool *pgxpool.Pool) (map[string]int, error) {
+	rows, err := pool.Query(ctx, `
+		SELECT merchant_id::text, count(*) FROM inventory.inventory_balances
+		WHERE reserved > on_hand GROUP BY merchant_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var m string
+		var n int
+		if err := rows.Scan(&m, &n); err != nil {
+			return nil, err
+		}
+		out[m] = n
+	}
+	return out, rows.Err()
 }

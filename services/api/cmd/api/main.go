@@ -238,7 +238,7 @@ func main() {
 		stockStore := postgres.NewStockStore(pool)
 		stockSvc = stockapp.NewService(stockStore, stockStore)
 		purchasingSvc = purchasingapp.NewService(postgres.NewPurchasingStore(pool))
-		insightMod = insight.New(pool)
+		insightMod = insight.New(pool).WithIntegrationSwitch(marketplaceguard.Enabled)
 		channels, err := bootstrap.ChannelIntegration(pool, logger)
 		if err != nil {
 			logger.Error("channel integration", "err", err)
@@ -255,7 +255,7 @@ func main() {
 			if insightMod != nil {
 				insightMod.RefreshSoon(merchantID, reason, logger)
 			}
-		})
+		}).WithIntegrationSwitch(marketplaceguard.Enabled)
 		demandMod = demand.New(pool).WithInventory(postgres.NewInventoryDirectory(pool))
 		financeMod = finance.New(pool)
 		if redisLim != nil {

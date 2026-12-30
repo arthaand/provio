@@ -201,6 +201,7 @@ func applyOrderStock(root, ctx context.Context, d Deps, orderStock *postgres.Ord
 
 func runMaintenance(ctx context.Context, d Deps) {
 	lastHousekeeping := time.Time{}
+	lastOversellCheck := time.Time{}
 	every(ctx, time.Minute, time.Minute, func() {
 		mctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
@@ -222,7 +223,18 @@ func runMaintenance(ctx context.Context, d Deps) {
 			for _, mid := range ActiveMerchantIDs(mctx, d.Pool) {
 				d.SyncHub.RunScheduledSyncTick(mctx, mid)
 			}
-			// 3. Housekeeping every 6 hours.
+			// 3. Oversell alert every 15 minutes: a unit sold on two channels
+			//    before the stock push landed shows as reserved > on_hand.
+			if time.Since(lastOversellCheck) >= 15*time.Minute {
+				lastOversellCheck = time.Now()
+				if over, err := OversoldByMerchant(mctx, d.Pool); err == nil {
+					for mid, n := range over {
+						d.Logger.Warn("oversell detected: stock reserved beyond on hand",
+							"event", "oversell_alert", "merchant_id", mid, "balances", n)
+					}
+				}
+			}
+			// 4. Housekeeping every 6 hours.
 			if time.Since(lastHousekeeping) >= 6*time.Hour {
 				lastHousekeeping = time.Now()
 				if _, err := postgres.EnsureInventoryLedgerPartitions(mctx, d.Pool); err != nil {

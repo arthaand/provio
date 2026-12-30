@@ -13,10 +13,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"PROVIO/api/internal/domain/order"
-	"PROVIO/api/internal/domain/shared"
-	"PROVIO/api/internal/infrastructure/providers/shopify"
 )
 
 var ErrShopifyNotConfigured = errors.New("kredensial Shopify Partner App (Client ID & Client Secret) belum dikonfigurasi")
@@ -114,36 +110,52 @@ type ShopifyRepository interface {
 	SaveSyncCursor(ctx context.Context, merchantID, channelAccountID, stream string, at time.Time) error
 }
 
-func (s *Service) WithShopifySupport(repo ShopifyRepository) *Service {
+// WithShopifySupport injects the Shopify repository and Admin API gateway.
+func (s *Service) WithShopifySupport(repo ShopifyRepository, gw ShopifyGateway) *Service {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.shopifyRepo = repo
+	s.shopifyGW = gw
 	return s
 }
 
-func (s *Service) resolveShopifyConfig(ctx context.Context, sellerID string) (shopify.Config, string, SellerShopifyConfig, error) {
+func (s *Service) shopifyGateway() (ShopifyGateway, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.shopifyGW == nil {
+		return nil, ErrChannelGatewayMissing
+	}
+	return s.shopifyGW, nil
+}
+
+func (s *Service) resolveShopifyConfig(ctx context.Context, sellerID string) (ShopifyAppConfig, string, SellerShopifyConfig, error) {
 	s.mu.RLock()
 	shRepo := s.shopifyRepo
 	s.mu.RUnlock()
+	gw, err := s.shopifyGateway()
+	if err != nil {
+		return ShopifyAppConfig{}, "", SellerShopifyConfig{}, err
+	}
+	defScopes, defVersion := gw.Defaults()
 
-	envCfg := shopify.LoadConfigFromEnv()
+	envCfg := gw.EnvConfig()
 	envCallback := strings.TrimSpace(os.Getenv("SHOPIFY_OAUTH_CALLBACK_URL"))
 
 	if shRepo != nil && strings.TrimSpace(sellerID) != "" {
 		dbCfg, ok, err := shRepo.GetShopifyPartnerConfig(ctx, sellerID)
 		if err != nil {
-			return shopify.Config{}, "", SellerShopifyConfig{}, err
+			return ShopifyAppConfig{}, "", SellerShopifyConfig{}, err
 		}
 		if ok && strings.TrimSpace(dbCfg.ClientID) != "" && strings.TrimSpace(dbCfg.ClientSecret) != "" {
 			ver := strings.TrimSpace(dbCfg.APIVersion)
 			if ver == "" {
-				ver = shopify.DefaultAPIVersion
+				ver = defVersion
 			}
 			scopes := strings.TrimSpace(dbCfg.Scopes)
 			if scopes == "" {
-				scopes = shopify.DefaultScopes
+				scopes = defScopes
 			}
-			return shopify.Config{
+			return ShopifyAppConfig{
 				ClientID:     strings.TrimSpace(dbCfg.ClientID),
 				ClientSecret: strings.TrimSpace(dbCfg.ClientSecret),
 				Scopes:       scopes,
@@ -160,7 +172,7 @@ func (s *Service) resolveShopifyConfig(ctx context.Context, sellerID string) (sh
 				OAuthCallbackURL: envCallback,
 			}, nil
 		}
-		return shopify.Config{APIVersion: shopify.DefaultAPIVersion, Scopes: shopify.DefaultScopes}, "CUSTOM_APP_READY", dbCfg, nil
+		return ShopifyAppConfig{APIVersion: defVersion, Scopes: defScopes}, "CUSTOM_APP_READY", dbCfg, nil
 	}
 
 	if envCfg.Configured() {
@@ -173,7 +185,7 @@ func (s *Service) resolveShopifyConfig(ctx context.Context, sellerID string) (sh
 			OAuthCallbackURL: envCallback,
 		}, nil
 	}
-	return shopify.Config{APIVersion: shopify.DefaultAPIVersion, Scopes: shopify.DefaultScopes}, "CUSTOM_APP_READY", SellerShopifyConfig{}, nil
+	return ShopifyAppConfig{APIVersion: defVersion, Scopes: defScopes}, "CUSTOM_APP_READY", SellerShopifyConfig{}, nil
 }
 
 func (s *Service) ShopifyConfigStatus(ctx context.Context, sellerID string) (ShopifyConfigStatus, error) {
@@ -185,15 +197,9 @@ func (s *Service) ShopifyConfigStatus(ctx context.Context, sellerID string) (Sho
 	if scopes == "" {
 		scopes = cfg.Scopes
 	}
-	if scopes == "" {
-		scopes = shopify.DefaultScopes
-	}
 	ver := strings.TrimSpace(raw.APIVersion)
 	if ver == "" {
 		ver = cfg.APIVersion
-	}
-	if ver == "" {
-		ver = shopify.DefaultAPIVersion
 	}
 	return ShopifyConfigStatus{
 		Configured:             true, // Custom App shpat_ token connection is always ready even before OAuth app config
@@ -225,11 +231,16 @@ func (s *Service) SaveShopifyConfig(ctx context.Context, in SaveShopifyConfigInp
 	if in.SellerID == "" || in.ClientID == "" {
 		return ShopifyConfigStatus{}, fmt.Errorf("%w: client_id wajib diisi", ErrInvalidInput)
 	}
+	gw, err := s.shopifyGateway()
+	if err != nil {
+		return ShopifyConfigStatus{}, err
+	}
+	defScopes, defVersion := gw.Defaults()
 	if in.Scopes == "" {
-		in.Scopes = shopify.DefaultScopes
+		in.Scopes = defScopes
 	}
 	if in.APIVersion == "" {
-		in.APIVersion = shopify.DefaultAPIVersion
+		in.APIVersion = defVersion
 	}
 	if _, err := shRepo.SaveShopifyPartnerConfig(ctx, in); err != nil {
 		return ShopifyConfigStatus{}, err
@@ -246,7 +257,11 @@ func (s *Service) ConnectShopifyCustomApp(ctx context.Context, sellerID, sellerS
 	if shRepo == nil {
 		return ChannelAccountView{}, ErrCredentialStoreDisabled
 	}
-	normDomain, err := shopify.NormalizeShopDomain(shopDomain)
+	gw, err := s.shopifyGateway()
+	if err != nil {
+		return ChannelAccountView{}, err
+	}
+	normDomain, err := gw.NormalizeShopDomain(shopDomain)
 	if err != nil {
 		return ChannelAccountView{}, fmt.Errorf("%w: %v", ErrInvalidInput, err)
 	}
@@ -259,8 +274,7 @@ func (s *Service) ConnectShopifyCustomApp(ctx context.Context, sellerID, sellerS
 	}
 
 	cfg, _, _, _ := s.resolveShopifyConfig(ctx, sellerID)
-	client := shopify.NewClient(cfg)
-	shopInfo, err := client.GetShop(ctx, shopify.ShopAuth{
+	shopInfo, err := gw.GetShop(ctx, cfg, ShopifyShopAuth{
 		ShopDomain:  normDomain,
 		AccessToken: tok,
 	})
@@ -269,7 +283,7 @@ func (s *Service) ConnectShopifyCustomApp(ctx context.Context, sellerID, sellerS
 	}
 
 	finalDomain := normDomain
-	if d, dErr := shopify.NormalizeShopDomain(shopInfo.MyshopifyDomain); dErr == nil && d != "" {
+	if d, dErr := gw.NormalizeShopDomain(shopInfo.MyshopifyDomain); dErr == nil && d != "" {
 		finalDomain = d
 	}
 	shopID := finalDomain
@@ -338,7 +352,11 @@ func verifyShopifyState(secret, token string) (shopifyOAuthStatePayload, error) 
 }
 
 func (s *Service) StartShopifyOAuth(ctx context.Context, sellerID, sellerStoreID, shopDomain, returnPath, redirectURL string) (string, string, error) {
-	normDomain, err := shopify.NormalizeShopDomain(shopDomain)
+	gw, err := s.shopifyGateway()
+	if err != nil {
+		return "", "", err
+	}
+	normDomain, err := gw.NormalizeShopDomain(shopDomain)
 	if err != nil {
 		return "", "", fmt.Errorf("%w: %v", ErrInvalidInput, err)
 	}
@@ -366,7 +384,7 @@ func (s *Service) StartShopifyOAuth(ctx context.Context, sellerID, sellerStoreID
 	if err != nil {
 		return "", "", err
 	}
-	authURL, err := shopify.AuthorizationURL(normDomain, cfg.ClientID, cfg.Scopes, cb, state)
+	authURL, err := gw.AuthorizationURL(normDomain, cfg.ClientID, cfg.Scopes, cb, state)
 	if err != nil {
 		return "", "", err
 	}
@@ -401,12 +419,13 @@ func (s *Service) HandleShopifyCallback(ctx context.Context, query url.Values, c
 	if err != nil {
 		return CallbackResult{}, err
 	}
-	if query.Get("hmac") != "" && !shopify.VerifyOAuthQueryHMAC(cfg.ClientSecret, query) {
+	gw := s.shopifyGW // set: resolveShopifyConfig succeeded
+	if query.Get("hmac") != "" && !gw.VerifyOAuthQueryHMAC(cfg.ClientSecret, query) {
 		return CallbackResult{}, ErrInvalidOAuthState
 	}
 	shopDomain := verified.ShopDomain
 	if qShop := strings.TrimSpace(query.Get("shop")); qShop != "" {
-		normQ, err := shopify.NormalizeShopDomain(qShop)
+		normQ, err := gw.NormalizeShopDomain(qShop)
 		if err != nil || (shopDomain != "" && normQ != shopDomain) {
 			return CallbackResult{}, ErrInvalidOAuthState
 		}
@@ -426,7 +445,11 @@ func (s *Service) ExchangeShopifyCode(ctx context.Context, sellerID, sellerStore
 	if shRepo == nil {
 		return ChannelAccountView{}, ErrCredentialStoreDisabled
 	}
-	normDomain, err := shopify.NormalizeShopDomain(shopDomain)
+	gw, err := s.shopifyGateway()
+	if err != nil {
+		return ChannelAccountView{}, err
+	}
+	normDomain, err := gw.NormalizeShopDomain(shopDomain)
 	if err != nil {
 		return ChannelAccountView{}, fmt.Errorf("%w: %v", ErrInvalidInput, err)
 	}
@@ -444,12 +467,11 @@ func (s *Service) ExchangeShopifyCode(ctx context.Context, sellerID, sellerStore
 	if !cfg.Configured() {
 		return ChannelAccountView{}, ErrShopifyNotConfigured
 	}
-	client := shopify.NewClient(cfg)
-	tok, err := client.ExchangeToken(ctx, normDomain, authCode)
+	tok, err := gw.ExchangeToken(ctx, cfg, normDomain, authCode)
 	if err != nil {
 		return ChannelAccountView{}, err
 	}
-	shopInfo, err := client.GetShop(ctx, shopify.ShopAuth{
+	shopInfo, err := gw.GetShop(ctx, cfg, ShopifyShopAuth{
 		ShopDomain:  normDomain,
 		AccessToken: tok.AccessToken,
 	})
@@ -476,76 +498,6 @@ func (s *Service) ExchangeShopifyCode(ctx context.Context, sellerID, sellerStore
 	})
 }
 
-// mapShopifyOrderStatus maps Shopify's financial/fulfillment status pair to the
-// canonical order status:
-//
-//	cancelled_at set                     → CANCELLED
-//	refunded/voided before fulfillment   → CANCELLED
-//	refunded after (partial) fulfillment → TO_RETURN (goods come back)
-//	pending/authorized                   → UNPAID
-//	fulfilled + closed_at set            → COMPLETED
-//	fulfilled or partial                 → SHIPPED
-//	otherwise (paid, unfulfilled)        → READY_TO_SHIP
-//
-// partially_refunded keeps the fulfillment-based status.
-func mapShopifyOrderStatus(finStatus string, fulfillStatus *string, cancelledAt, closedAt *time.Time) (canonical, external string) {
-	fin := strings.ToLower(strings.TrimSpace(finStatus))
-	ful := ""
-	if fulfillStatus != nil {
-		ful = strings.ToLower(strings.TrimSpace(*fulfillStatus))
-	}
-	ext := strings.ToUpper(fin)
-	if ful != "" {
-		ext = ext + "/" + strings.ToUpper(ful)
-	}
-	if ext == "" {
-		ext = "OPEN"
-	}
-	if cancelledAt != nil && !cancelledAt.IsZero() {
-		return string(order.StatusCancelled), "CANCELLED"
-	}
-	shipped := ful == "fulfilled" || ful == "partial"
-	switch fin {
-	case "refunded", "voided":
-		if shipped {
-			return string(order.StatusToReturn), ext
-		}
-		return string(order.StatusCancelled), ext
-	case "pending", "authorized":
-		return string(order.StatusUnpaid), ext
-	}
-	switch {
-	case ful == "fulfilled" && closedAt != nil && !closedAt.IsZero():
-		return string(order.StatusCompleted), ext
-	case shipped:
-		return string(order.StatusShipped), ext
-	default:
-		return string(order.StatusReadyToShip), ext
-	}
-}
-
-func stripShopifyHTML(raw string) string {
-	if raw == "" {
-		return ""
-	}
-	var out strings.Builder
-	inTag := false
-	for _, r := range raw {
-		if r == '<' {
-			inTag = true
-			continue
-		}
-		if r == '>' {
-			inTag = false
-			continue
-		}
-		if !inTag {
-			out.WriteRune(r)
-		}
-	}
-	return strings.TrimSpace(out.String())
-}
-
 // SyncShopifyAccount pulls Products, Variants/SKUs, Inventory Quantities, and Orders
 // from Shopify Admin API into PostgreSQL.
 func (s *Service) SyncShopifyAccount(ctx context.Context, sellerID, channelAccountID string, daysBack int) (SyncSummary, error) {
@@ -558,6 +510,10 @@ func (s *Service) SyncShopifyAccount(ctx context.Context, sellerID, channelAccou
 	if daysBack <= 0 || daysBack > 180 {
 		daysBack = defaultSyncDaysBack
 	}
+	gw, err := s.shopifyGateway()
+	if err != nil {
+		return SyncSummary{}, err
+	}
 
 	intStoreID, sellerStoreID, shopName, shopDomain, err := shRepo.GetShopifyAccountAuth(ctx, sellerID, channelAccountID)
 	if err != nil {
@@ -569,82 +525,14 @@ func (s *Service) SyncShopifyAccount(ctx context.Context, sellerID, channelAccou
 	}
 
 	cfg, _, _, _ := s.resolveShopifyConfig(ctx, sellerID)
-	client := shopify.NewClient(cfg)
-	auth := shopify.ShopAuth{
+	auth := ShopifyShopAuth{
 		ShopDomain:  shopDomain,
 		AccessToken: cred.AccessToken,
 	}
 
-	products, err := client.ListProducts(ctx, auth, 250)
-	catalogTruncated := errors.Is(err, shopify.ErrPageLimitReached)
-	if err != nil && !catalogTruncated {
+	items, catalogTruncated, err := gw.Catalog(ctx, cfg, auth)
+	if err != nil {
 		return SyncSummary{}, err
-	}
-
-	items := make([]SyncedProductInput, 0, len(products))
-	for _, prod := range products {
-		var mainImg string
-		if prod.Image != nil {
-			mainImg = strings.TrimSpace(prod.Image.Src)
-		}
-		imgURLs := make([]string, 0, len(prod.Images))
-		for _, im := range prod.Images {
-			if u := strings.TrimSpace(im.Src); u != "" {
-				imgURLs = append(imgURLs, u)
-				if mainImg == "" {
-					mainImg = u
-				}
-			}
-		}
-
-		vars := make([]SyncedVariantInput, 0, len(prod.Variants))
-		parentSKU := ""
-		parentWeight := 0
-		for _, v := range prod.Variants {
-			vTitle := strings.TrimSpace(v.Title)
-			if strings.EqualFold(vTitle, "Default Title") {
-				vTitle = ""
-			}
-			vSKU := strings.TrimSpace(v.SKU)
-			if parentSKU == "" && vSKU != "" {
-				parentSKU = vSKU
-			}
-			if parentWeight == 0 && v.Grams > 0 {
-				parentWeight = v.Grams
-			}
-			price := shopify.ParseFloat(v.Price)
-			origPrice := price
-			if v.CompareAtPrice != nil {
-				if cp := shopify.ParseFloat(*v.CompareAtPrice); cp > price {
-					origPrice = cp
-				}
-			}
-			vars = append(vars, SyncedVariantInput{
-				ModelID:       v.ID,
-				VariationName: vTitle,
-				SKU:           vSKU,
-				ExternalSKU:   vSKU,
-				ImageURL:      mainImg,
-				Price:         price,
-				OrigPrice:     origPrice,
-				WeightGrams:   v.Grams,
-				Available:     max(0, v.InventoryQuantity),
-			})
-		}
-
-		items = append(items, SyncedProductInput{
-			ItemID:      prod.ID,
-			ItemName:    strings.TrimSpace(prod.Title),
-			Description: stripShopifyHTML(prod.BodyHTML),
-			ImageURL:    mainImg,
-			ImageURLs:   imgURLs,
-			InternalSKU: parentSKU,
-			ExternalSKU: parentSKU,
-			BrandName:   strings.TrimSpace(prod.Vendor),
-			Category:    strings.TrimSpace(prod.ProductType),
-			WeightGrams: parentWeight,
-			Variants:    vars,
-		})
 	}
 
 	productsCount, variantsCount, err := s.repo.UpsertSyncedCatalog(ctx, sellerID, sellerStoreID, channelAccountID, intStoreID, items)
@@ -658,15 +546,13 @@ func (s *Service) SyncShopifyAccount(ctx context.Context, sellerID, channelAccou
 	}
 	var ordersSynced int
 	createdMin := s.now().Add(-time.Duration(daysBack) * 24 * time.Hour)
-	ordersResp, oErr := client.ListOrders(ctx, auth, createdMin, 250)
-	if errors.Is(oErr, shopify.ErrPageLimitReached) {
+	ordersIn, orderWarnings, ordersTruncated, oErr := gw.OrdersCreatedSince(ctx, cfg, auth, createdMin)
+	if ordersTruncated {
 		warnings = append(warnings, "Pesanan Shopify melebihi batas halaman; hanya sebagian pesanan yang tersinkron.")
-		oErr = nil
 	}
 	if oErr != nil {
 		warnings = append(warnings, "Pesanan belum tersinkron (pastikan scope read_orders aktif): "+oErr.Error())
-	} else if len(ordersResp) > 0 {
-		ordersIn, orderWarnings := buildShopifyOrderInputs(ordersResp)
+	} else if len(ordersIn) > 0 {
 		warnings = append(warnings, orderWarnings...)
 		if cnt, upErr := shRepo.UpsertSyncedShopifyOrders(ctx, sellerID, sellerStoreID, channelAccountID, ordersIn); upErr != nil {
 			warnings = append(warnings, "Gagal menyimpan sebagian pesanan Shopify: "+upErr.Error())
@@ -690,90 +576,6 @@ func (s *Service) SyncShopifyAccount(ctx context.Context, sellerID, channelAccou
 	}, nil
 }
 
-// buildShopifyOrderInputs maps Shopify orders to upsert inputs. Shared by the
-// manual sync, the incremental poll and webhook processing.
-func buildShopifyOrderInputs(orders []shopify.Order) ([]SyncedShopifyOrderInput, []string) {
-	ordersIn := make([]SyncedShopifyOrderInput, 0, len(orders))
-	var warnings []string
-	for _, ord := range orders {
-		if ord.ID <= 0 {
-			warnings = append(warnings, "Pesanan Shopify tanpa ID dilewati: "+ord.Name)
-			continue
-		}
-		// The numeric order ID is unique across all Shopify shops; the name
-		// ("#1001") repeats in every shop, so it is display-only.
-		orderSN := strconv.FormatInt(ord.ID, 10)
-		orderNo := strings.TrimSpace(ord.Name)
-		canonStatus, extStatus := mapShopifyOrderStatus(ord.FinancialStatus, ord.FulfillmentStatus, ord.CancelledAt, ord.ClosedAt)
-		buyerMasked := ""
-		if ord.Customer != nil {
-			full := strings.TrimSpace(ord.Customer.FirstName + " " + ord.Customer.LastName)
-			if full == "" {
-				full = ord.Customer.Email
-			}
-			buyerMasked = maskBuyerUsername(full)
-		}
-		var city, prov string
-		if ord.ShippingAddress != nil {
-			city = strings.TrimSpace(ord.ShippingAddress.City)
-			prov = strings.TrimSpace(ord.ShippingAddress.Province)
-		}
-		rawBytes, _ := json.Marshal(ord)
-
-		lineItems := make([]SyncedShopifyOrderItemInput, 0, len(ord.LineItems))
-		for _, li := range ord.LineItems {
-			// Money keeps the per-unit deal price exact to the sen (R5); the
-			// float values are only for the existing DTO.
-			currency := strings.TrimSpace(ord.Currency)
-			unit := shared.MoneyFromFloat(shopify.ParseFloat(li.Price), currency)
-			lineDisc := shared.MoneyFromFloat(shopify.ParseFloat(li.TotalDiscount), currency)
-			qty := max(1, li.Quantity)
-			deal, _ := unit.Sub(lineDisc.DivInt(int64(qty)))
-			unitPrice, disc, dealUnit := unit.Float64(), lineDisc.Float64(), deal.Max0().Float64()
-			vTitle := strings.TrimSpace(li.VariantTitle)
-			if strings.EqualFold(vTitle, "Default Title") {
-				vTitle = ""
-			}
-			var pIDStr, vIDStr string
-			if li.ProductID > 0 {
-				pIDStr = fmt.Sprintf("%d", li.ProductID)
-			}
-			if li.VariantID > 0 {
-				vIDStr = fmt.Sprintf("%d", li.VariantID)
-			}
-			lineItems = append(lineItems, SyncedShopifyOrderItemInput{
-				ProductID:      pIDStr,
-				VariantID:      vIDStr,
-				SKUCode:        strings.TrimSpace(li.SKU),
-				ProductName:    strings.TrimSpace(li.Title),
-				VariantName:    vTitle,
-				Quantity:       qty,
-				OriginalPrice:  unitPrice,
-				DealPrice:      dealUnit,
-				SellerDiscount: disc,
-			})
-		}
-
-		ordersIn = append(ordersIn, SyncedShopifyOrderInput{
-			ExternalOrderSN:    orderSN,
-			ExternalOrderNo:    orderNo,
-			ExternalUpdateTime: ord.UpdatedAt,
-			ExternalStatus:     extStatus,
-			CanonicalStatus:    canonStatus,
-			OrderDate:          ord.CreatedAt,
-			Currency:           strings.TrimSpace(ord.Currency),
-			BuyerPaidAmount:    shopify.ParseFloat(ord.TotalPrice),
-			BuyerMasked:        buyerMasked,
-			ShippingCity:       city,
-			ShippingProv:       prov,
-			PaymentMethod:      strings.TrimSpace(ord.Gateway),
-			RawPayload:         rawBytes,
-			Items:              lineItems,
-		})
-	}
-	return ordersIn, warnings
-}
-
 // VerifyAndHandleShopifyWebhook validates X-Shopify-Hmac-Sha256 and queues
 // orders/* topics in channel_order_events; the worker fetches the order
 // (ProcessOrderEvents). The request does no Shopify API call, so it answers
@@ -787,7 +589,11 @@ func (s *Service) VerifyAndHandleShopifyWebhook(ctx context.Context, shopDomain,
 	if shRepo == nil {
 		return ErrCredentialStoreDisabled
 	}
-	normDomain, err := shopify.NormalizeShopDomain(shopDomain)
+	gw, err := s.shopifyGateway()
+	if err != nil {
+		return err
+	}
+	normDomain, err := gw.NormalizeShopDomain(shopDomain)
 	if err != nil {
 		return ErrInvalidInput
 	}
@@ -803,7 +609,7 @@ func (s *Service) VerifyAndHandleShopifyWebhook(ctx context.Context, shopDomain,
 	if secret == "" {
 		secret = strings.TrimSpace(os.Getenv("SHOPIFY_WEBHOOK_SECRET"))
 	}
-	if secret == "" || !shopify.VerifyWebhookHMAC(secret, body, hmacHeader) {
+	if secret == "" || !gw.VerifyWebhookHMAC(secret, body, hmacHeader) {
 		return ErrInvalidOAuthState
 	}
 	if !strings.HasPrefix(topic, "orders/") {

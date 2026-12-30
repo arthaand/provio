@@ -65,7 +65,10 @@ const PAYMENT_METHODS = [
 export default function FinanceExpensesPage() {
   const me = useSession();
   const queryClient = useQueryClient();
-  const canWrite = useCan("catalog:write") || useCan("integrations:write");
+  // Hooks run unconditionally: `useCan(a) || useCan(b)` skipped the second call.
+  const canWriteA = useCan("catalog:write");
+  const canWriteB = useCan("integrations:write");
+  const canWrite = canWriteA || canWriteB;
   const { activeStore, visibleStores, canViewAllStores, selectedStoreScope } = useSellerStores();
 
   const [draft, setDraft] = useState<ExpenseDraft | null>(null);

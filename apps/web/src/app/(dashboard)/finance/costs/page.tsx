@@ -197,7 +197,10 @@ function isPackagingCategoryName(name?: string | null): boolean {
 export default function FinanceCostManagementPage() {
   const { authFetch, storeId, storeName } = useAuth();
   const { activeStore, visibleStores, canViewAllStores, selectedStoreScope } = useSellerStores();
-  const canWrite = useCan("catalog:write") || useCan("integrations:write");
+  // Hooks run unconditionally: `useCan(a) || useCan(b)` skipped the second call.
+  const canWriteA = useCan("catalog:write");
+  const canWriteB = useCan("integrations:write");
+  const canWrite = canWriteA || canWriteB;
 
   const [costs, setCosts] = useState<Cost[]>([]);
   const [categories, setCategories] = useState<Lookup[]>([]);

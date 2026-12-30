@@ -1,4 +1,4 @@
-package channelintegration
+package channeladapters
 
 import (
 	"testing"

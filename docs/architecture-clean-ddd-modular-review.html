@@ -108,33 +108,36 @@ footer{margin-top:56px;padding-top:16px;border-top:1px solid var(--border);color
   <div class="eyebrow">PROViO · Review Arsitektur</div>
   <h1>Clean Architecture, DDD &amp; Modular Monolith: Skor dan Rekomendasi</h1>
   <p class="lead">Penilaian backend Go (<code>services/api</code>) dan frontend Next.js (<code>apps/web</code>) dengan tiga lensa: Clean Architecture, Domain-Driven Design, dan Modular Monolith dengan coarse-grained domain services. Setiap skor disertai bukti terukur dari kode, lalu rekomendasi bertahap beserta target skornya.</p>
-  <p class="meta">Tanggal: 30 Desember 2026 · Basis: branch <code>main</code> + working tree (termasuk perbaikan Fase 0–1 dan tiga putaran perbaikan arsitektur) · Metode: analisis graf import (<code>go list</code>), metrik ukuran, dan pemindaian SQL/skema</p>
+  <p class="meta">Tanggal: 30 Desember 2026 · Basis: branch <code>main</code> + working tree (termasuk perbaikan Fase 0–1 dan lima putaran perbaikan arsitektur) · Metode: analisis graf import (<code>go list</code>), metrik ukuran, dan pemindaian SQL/skema</p>
 </header>
 
 <!-- ================= STATUS (status-update) ================= -->
 <div class="verdict" style="border-left-color:var(--low)">
-  <p><strong>Status terbaru (putaran 3, 30 Desember 2026, working tree, belum di-commit): skor 69/100, Level 3 · Terstruktur.</strong> Semua angka di bawah diukur ulang dari kode setelah perbaikan; seluruh test suite hijau (50 paket, 0 gagal, termasuk tes integrasi DB pada skema migrasi 0001–0084).</p>
+  <p><strong>Status terbaru (putaran 5, 30 Desember 2026, working tree, belum di-commit): skor 71/100, Level 3 · Terstruktur.</strong> Semua angka di bawah diukur ulang dari kode setelah perbaikan; seluruh test suite hijau (49 paket, 0 gagal, termasuk tes integrasi DB pada skema migrasi 0001–0084; paket coba-coba <code>internal/zz_scratchq</code> dihapus).</p>
   <div class="scores" style="margin:10px 0">
-    <div class="score"><div class="lbl">Keseluruhan</div><div class="val">69<small> / 100</small></div><div class="lvl">52 → 61 → 65 → <strong>69</strong></div><div class="bar"><i style="width:69%"></i></div></div>
-    <div class="score"><div class="lbl">Clean Architecture</div><div class="val">72<small> / 100</small></div><div class="lvl">50 → 62 → 66 → <strong>72</strong></div><div class="bar"><i style="width:72%"></i></div></div>
-    <div class="score"><div class="lbl">DDD</div><div class="val">65<small> / 100</small></div><div class="lvl">47 → 57 → 62 → <strong>65</strong></div><div class="bar"><i style="width:65%"></i></div></div>
-    <div class="score"><div class="lbl">Modular Monolith</div><div class="val">70<small> / 100</small></div><div class="lvl">60 → 65 → 68 → <strong>70</strong></div><div class="bar"><i style="width:70%"></i></div></div>
+    <div class="score"><div class="lbl">Keseluruhan</div><div class="val">71<small> / 100</small></div><div class="lvl">52 → 61 → 65 → 69 → 70 → <strong>71</strong></div><div class="bar"><i style="width:71%"></i></div></div>
+    <div class="score"><div class="lbl">Clean Architecture</div><div class="val">78<small> / 100</small></div><div class="lvl">50 → 62 → 66 → 72 → 76 → <strong>78</strong></div><div class="bar"><i style="width:78%"></i></div></div>
+    <div class="score"><div class="lbl">DDD</div><div class="val">65<small> / 100</small></div><div class="lvl">47 → 57 → 62 → 65 → 65 → <strong>65</strong></div><div class="bar"><i style="width:65%"></i></div></div>
+    <div class="score"><div class="lbl">Modular Monolith</div><div class="val">70<small> / 100</small></div><div class="lvl">60 → 65 → 68 → 70 → 70 → <strong>70</strong></div><div class="bar"><i style="width:70%"></i></div></div>
   </div>
 
   <h3 style="margin:14px 0 6px">Metrik kunci: awal vs sekarang</h3>
   <div class="tbl"><table>
     <thead><tr><th>Metrik</th><th class="num">Awal</th><th class="num">Sekarang</th><th>Catatan</th></tr></thead>
     <tbody>
-      <tr><td>Import application → infrastructure</td><td class="num">12</td><td class="num">4</td><td>Sisa: <code>channelintegration</code> → client Shopee/Loopa/Shopify/TikTok</td></tr>
+      <tr><td>Import application → infrastructure</td><td class="num">12</td><td class="num">1</td><td>Sisa: <code>channelintegration</code> → client Shopee. Shopify, TikTok, dan Loopa lewat port gateway</td></tr>
+      <tr><td>Import modul bisnis → infrastructure</td><td class="num">8</td><td class="num">2</td><td>Sisa: Backoffice → Midtrans, Growth → client Shopee. Dikunci archtest (<code>TestModulesUseInfrastructureThroughPorts</code>)</td></tr>
       <tr><td>Tes gagal (seluruh suite, dengan DB)</td><td class="num">31</td><td class="num">0</td><td>25 tes unit + 6 tes DB: password tes di bawah kebijakan baru, cleanup <code>audit_logs</code>, kontrak supplier</td></tr>
       <tr><td>Interface port &gt; 15 method</td><td class="num">4</td><td class="num">0</td><td>Dikunci archtest (<code>TestPortInterfacesStaySmall</code>)</td></tr>
-      <tr><td>Aturan arsitektur otomatis (archtest)</td><td class="num">0</td><td class="num">7</td><td>Berjalan di <code>go test ./...</code>, baseline hanya boleh mengecil</td></tr>
+      <tr><td>Aturan arsitektur otomatis (archtest)</td><td class="num">0</td><td class="num">9</td><td>Berjalan di <code>go test ./...</code> dan di CI, baseline hanya boleh mengecil</td></tr>
       <tr><td>Referensi SQL lintas konteks (per kepemilikan tabel)</td><td class="num">±700</td><td class="num">690</td><td>Dibekukan per modul; metode hitung diakurasikan (lihat log putaran 3)</td></tr>
       <tr><td>Domain event lintas konteks (dengan konsumen)</td><td class="num">1</td><td class="num">2</td><td><code>InventoryBalanceChanged</code>, <code>OrderStatusChanged</code> (2 konsumen)</td></tr>
       <tr><td><code>cmd/api/main.go</code> / <code>cmd/worker/main.go</code></td><td class="num">962 / 551</td><td class="num">571 / 295</td><td>Loop bersama di <code>internal/workers</code>, perakitan di <code>internal/bootstrap</code></td></tr>
       <tr><td>DDL saat startup di <code>cmd/api</code></td><td class="num">2 fungsi</td><td class="num">0</td><td>Index terakhir dipindah ke migrasi 0084; DDL di paket lain masih ada (T2.6)</td></tr>
       <tr><td>Field uang <code>float64</code></td><td class="num">353</td><td class="num">353</td><td><code>Money</code> tersedia, baru dipakai di jalur harga item Shopify</td></tr>
-      <tr><td>Method <code>channelintegration.Service</code></td><td class="num">92</td><td class="num">98</td><td>Naik karena method injeksi dan poll Shopify; pemecahan per channel belum dikerjakan</td></tr>
+      <tr><td>File Go &gt;1.000 baris (<code>largeFileBaseline</code>)</td><td class="num">24</td><td class="num">23</td><td><code>commerce/module.go</code> (2.111 baris) dipecah menjadi 5 file, terbesar 892 baris</td></tr>
+      <tr><td>Error lint frontend (<code>npm run lint</code>)</td><td class="num">200</td><td class="num">0</td><td>10 diperbaiki (termasuk bug <code>rules-of-hooks</code>); 190 <code>no-explicit-any</code> dibekukan lewat ESLint bulk suppressions</td></tr>
+      <tr><td>Method <code>channelintegration.Service</code></td><td class="num">92</td><td class="num">103</td><td>Naik karena method injeksi, poll Shopify, dan 5 helper private gateway; pemecahan per channel belum dikerjakan</td></tr>
       <tr><td>Baris kode domain</td><td class="num">3.474</td><td class="num">3.735</td><td>Kapabilitas channel, kebijakan stok pesanan, <code>Money</code></td></tr>
     </tbody>
   </table></div>
@@ -168,6 +171,20 @@ footer{margin-top:56px;padding-top:16px;border-top:1px solid var(--border);color
         <li>Health endpoint worker <code>/healthz/details</code> menampilkan lag outbox per tipe event, webhook tertunda, DLQ terbuka, dan job sync aktif.</li>
         <li><code>services/api/docs/context-map.md</code>: relasi upstream/downstream, pola integrasi per relasi, dan utang yang tersisa.</li>
       </ul></td></tr>
+      <tr><td>4 · 69 → 70</td><td><ul style="margin:0">
+        <li><strong>Modul memakai infrastructure lewat port:</strong> Growth dan Insight menerima sakelar integrasi marketplace lewat injeksi (bukan membaca guard global); Affiliate mengenkripsi field lewat port <code>FieldCipher</code>. Import modul → infrastructure 8 → 2.</li>
+        <li><strong>archtest 7 → 9 aturan:</strong> <code>TestModulesUseInfrastructureThroughPorts</code> dan <code>TestContractsArePure</code> (paket <code>contracts/*</code> tidak boleh bergantung pada implementasi).</li>
+        <li><strong>Pipeline CI</strong> <code>.github/workflows/ci.yml</code>: job API dengan Postgres 17 ephemeral (migrasi, DDL startup, <code>go test</code> dengan <code>PROVIO_TEST_DATABASE_URL</code>) dan job web (typecheck + lint). Belum pernah dijalankan di GitHub.</li>
+        <li><strong>Alert oversell:</strong> worker menghitung saldo dengan reserved &gt; on hand per merchant setiap 15 menit dan mencatat log terstruktur <code>event=oversell_alert</code>; jumlahnya juga tampil di <code>/healthz/details</code>. Diuji dengan DB (<code>TestHealthReportsOversold</code>).</li>
+        <li><code>commerce/module.go</code> (2.111 baris) dipecah per fitur: overview, katalog POS, pesanan offline, impor massal.</li>
+        <li><strong>Frontend:</strong> lint 200 error → 0. Bug nyata <code>rules-of-hooks</code> (hook dipanggil kondisional) di halaman biaya, pengeluaran, profit, approval, dan review task diperbaiki; <code>&lt;a&gt;</code> internal diganti <code>&lt;Link&gt;</code>.</li>
+      </ul></td></tr>
+      <tr><td>5 · 70 → 71</td><td><ul style="margin:0">
+        <li><strong>Port gateway channel</strong> (<code>channelintegration/channel_gateways.go</code>, <code>loopa_types.go</code>): <code>ShopifyGateway</code>, <code>TikTokGateway</code>, <code>LoopaGateway</code> + <code>LoopaProvider</code> memakai tipe PROViO, bukan tipe marketplace. Import application → infrastructure 4 → 1 (tinggal Shopee).</li>
+        <li><strong>Anti-corruption layer pindah ke adapter</strong> (<code>channeladapters/*_gateway.go</code>): pemetaan status pesanan Shopify dan Loopa, harga per unit dengan <code>Money</code>, katalog, token TikTok, dan pembungkusan error Loopa ke error aplikasi.</li>
+        <li><code>BuildLiveLoopaClient</code> diganti <code>LoopaAccess</code> (konfigurasi + kredensial). Client Loopa dibuat di adapter dan CLI, tidak lagi di application.</li>
+        <li>Tes baru untuk penerjemahan: order Shopify, token TikTok, order dan status Loopa, serta pembungkusan error. Seluruh suite hijau dengan DB (49 paket).</li>
+      </ul></td></tr>
     </tbody>
   </table></div>
 
@@ -175,18 +192,18 @@ footer{margin-top:56px;padding-top:16px;border-top:1px solid var(--border);color
   <div class="tbl"><table>
     <thead><tr><th>Rekomendasi</th><th>Status</th><th>Sisa</th></tr></thead>
     <tbody>
-      <tr><td>R1 Port channel</td><td><span class="pill p-low">Sebagian besar</span></td><td>4 import <code>channelintegration</code> → client provider.</td></tr>
-      <tr><td>R2 Pecah god service</td><td><span class="pill p-high">Sebagian</span></td><td>Semua interface port ≤15 method; <code>channelintegration.Service</code> (98 method) belum dipecah per channel/fitur.</td></tr>
+      <tr><td>R1 Port channel</td><td><span class="pill p-low">Sebagian besar</span></td><td>1 import <code>channelintegration</code> → client Shopee; 2 import modul (Midtrans, Shopee di Growth).</td></tr>
+      <tr><td>R2 Pecah god service</td><td><span class="pill p-high">Sebagian</span></td><td>Semua interface port ≤15 method; <code>channelintegration.Service</code> (103 method) belum dipecah per channel/fitur.</td></tr>
       <tr><td>R3 Kontrak modul</td><td><span class="pill p-high">Berjalan</span></td><td>Kontrak Inventory dipakai Commerce dan Demand; 690 referensi lintas konteks tersisa (Growth 217, Finance 146, Insight 135, Demand 82, Reports 53, …).</td></tr>
       <tr><td>R4 Aturan ke domain</td><td><span class="pill p-high">Sebagian</span></td><td>Aggregate <code>Order</code>/<code>InventoryItem</code>; alokasi push via <code>domain/allocation</code>.</td></tr>
       <tr><td>R5 Value object</td><td><span class="pill p-high">Sebagian</span></td><td>353 field uang <code>float64</code>. HPP (<code>domain/costing</code>) sengaja belum diubah karena pembulatan per komponen akan menggeser riwayat HPP beberapa sen; butuh rencana rekonsiliasi.</td></tr>
       <tr><td>R6 Domain events</td><td><span class="pill p-low">Inti selesai</span></td><td><code>SettlementReceived</code>, <code>CostChanged</code>; konsumen Finance/Growth.</td></tr>
       <tr><td>R7 Composition root</td><td><span class="pill p-low">Selesai</span></td><td>Interface <code>app.Module</code> untuk route; DDL runtime di paket non-cmd (T2.6).</td></tr>
       <tr><td>R8 Glosarium &amp; nama</td><td><span class="pill p-low">Selesai</span></td><td>Standarisasi <code>merchant_id</code> pada tabel lama.</td></tr>
-      <tr><td>R9 Pedoman &amp; fitness</td><td><span class="pill p-low">Selesai</span></td><td>Memecah view frontend raksasa; menjalankan tes DB di CI.</td></tr>
+      <tr><td>R9 Pedoman &amp; fitness</td><td><span class="pill p-low">Selesai</span></td><td>Memecah view frontend raksasa; workflow CI dengan tes DB sudah ditulis, belum dijalankan di GitHub.</td></tr>
     </tbody>
   </table></div>
-  <p class="note" style="margin:6px 0 0">Skor per kriteria (rubrik bagian 2): Clean (8, 5, 8, 8, 7) = 72 · DDD (9, 5, 5, 5, 7, 8) = 65 · Modular (7, 4, 7, 6, 9, 9) = 70 · total berbobot 69. Yang naik di putaran 3: ports 7→8, testability 7→8, composition 6→7, identifikasi konteks 8→9, events 7→8, API modul 6→7. Bagian 3–11 di bawah menggambarkan kondisi <em>sebelum</em> perbaikan.</p>
+  <p class="note" style="margin:6px 0 0">Skor per kriteria (rubrik bagian 2): Clean (9, 5, 9, 9, 7) = 78 · DDD (9, 5, 5, 5, 7, 8) = 65 · Modular (7, 4, 7, 6, 9, 9) = 70 · total berbobot 71. Yang naik di putaran 5: dependency rule 8→9 (3 dari 4 import provider di application hilang). Sebelumnya di putaran 4: ports 8→9, testability 8→9. Operabilitas tetap 9 karena health per modul belum ada; ukuran service tetap 6 karena <code>channelintegration.Service</code> kini 103 method (naik 5 karena helper private gateway). Bagian 3–11 di bawah menggambarkan kondisi <em>sebelum</em> perbaikan.</p>
 </div>
 
 <!-- ================= PATH TO 100 ================= -->
@@ -195,10 +212,10 @@ footer{margin-top:56px;padding-top:16px;border-top:1px solid var(--border);color
 <div class="tbl"><table>
   <thead><tr><th>Kriteria</th><th class="num">Kini</th><th>Kriteria keluar untuk 10</th><th>Perkiraan</th></tr></thead>
   <tbody>
-    <tr><td>Clean · Dependency rule</td><td class="num">8</td><td><code>appInfraBaseline</code> di archtest kosong: <code>channelintegration</code> dipecah menjadi use case per channel yang memakai port (<code>OrderSource</code>, <code>CatalogSource</code>, <code>OAuthProvider</code>), dengan client provider di adapter.</td><td>2–3 minggu</td></tr>
+    <tr><td>Clean · Dependency rule</td><td class="num">9</td><td><code>appInfraBaseline</code> di archtest kosong. <em>Sudah: Shopify, TikTok, dan Loopa lewat port gateway dengan ACL di adapter. Belum: Shopee (sekitar 60 simbol, termasuk <code>NewService(shopee.AppConfig, …)</code> dan DTO Shopee di respons API).</em></td><td>2–3 minggu</td></tr>
     <tr><td>Clean · Konsistensi lapisan</td><td class="num">5</td><td><code>pgxBaseline</code> hanya berisi persistence: modul gaya B memindahkan SQL ke repository internal masing-masing (<code>&lt;modul&gt;/internal/store</code>), sementara logika di paket modul murni.</td><td>8–12 minggu</td></tr>
-    <tr><td>Clean · Ports &amp; adapters</td><td class="num">8</td><td>Tidak ada interface port &gt;15 method (<em>sudah, dikunci archtest</em>); semua sistem luar (email, pembayaran, AI) di belakang port (<em>belum</em>).</td><td>2 minggu</td></tr>
-    <tr><td>Clean · Testability</td><td class="num">8</td><td>Aturan bisnis setiap konteks inti teruji tanpa DB; tes integrasi berjalan di CI dengan DB ephemeral (runner migrasi + <code>PROVIO_TEST_DATABASE_URL</code>). <em>Sudah: seluruh suite hijau secara lokal termasuk tes DB. Belum: pipeline CI.</em></td><td>1–2 minggu</td></tr>
+    <tr><td>Clean · Ports &amp; adapters</td><td class="num">9</td><td>Tidak ada interface port &gt;15 method (<em>sudah, dikunci archtest</em>); semua sistem luar di belakang port (<em>sebagian: sakelar integrasi dan enkripsi field sudah; Midtrans di Backoffice dan client Shopee di Growth belum</em>).</td><td>2 minggu</td></tr>
+    <tr><td>Clean · Testability</td><td class="num">9</td><td>Aturan bisnis setiap konteks inti teruji tanpa DB; tes integrasi berjalan di CI dengan DB ephemeral (runner migrasi + <code>PROVIO_TEST_DATABASE_URL</code>). <em>Sudah: seluruh suite hijau secara lokal termasuk tes DB; workflow CI dengan Postgres ephemeral. Belum: CI terbukti hijau di GitHub dan tes unit tanpa DB untuk aturan Finance/Growth.</em></td><td>1–2 minggu</td></tr>
     <tr><td>Clean · Composition root</td><td class="num">7</td><td><code>app.Module</code> (Routes/Workers/Health) dan main &lt;200 baris; nol DDL saat runtime selain partisi.</td><td>2–3 minggu</td></tr>
     <tr><td>DDD · Identifikasi konteks</td><td class="num">9</td><td>Context map tertulis (<em>sudah: <code>docs/context-map.md</code></em>) dan dirujuk dari ADR.</td><td>beberapa hari</td></tr>
     <tr><td>DDD · Penegakan batas</td><td class="num">5</td><td><code>crossSchemaBaseline</code> semua 0; setiap konteks hanya membaca konteks lain lewat <code>contracts/*</code> atau event.</td><td>8–12 minggu</td></tr>
@@ -209,8 +226,8 @@ footer{margin-top:56px;padding-top:16px;border-top:1px solid var(--border);color
     <tr><td>Modular · Kohesi modul</td><td class="num">7</td><td>Setiap modul punya <code>api.go</code> (fasad + DTO) dan sub-paket <code>internal/</code> yang tidak bisa diimport dari luar.</td><td>3–4 minggu</td></tr>
     <tr><td>Modular · Enkapsulasi data</td><td class="num">4</td><td>Sama dengan "penegakan batas", ditambah role database per schema (modul hanya punya hak ke schema miliknya) di staging.</td><td>8–12 minggu</td></tr>
     <tr><td>Modular · API modul</td><td class="num">7</td><td>Semua pemanggilan antar-modul lewat <code>contracts/*</code>; graf dependensi modul asiklik dan dicek CI.</td><td>2–3 minggu</td></tr>
-    <tr><td>Modular · Ukuran service</td><td class="num">6</td><td>Tidak ada struct/interface publik &gt;30 method dan tidak ada file &gt;1.000 baris (<code>largeFileBaseline</code> kosong).</td><td>4–6 minggu</td></tr>
-    <tr><td>Modular · Operabilitas</td><td class="num">9</td><td>Health per modul, metrik lag outbox/relay/ingestion (<em>sudah: <code>/healthz/details</code></em>), alert oversell (<em>belum</em>).</td><td>1–2 minggu</td></tr>
+    <tr><td>Modular · Ukuran service</td><td class="num">6</td><td>Tidak ada struct/interface publik &gt;30 method dan tidak ada file &gt;1.000 baris (<code>largeFileBaseline</code> kosong; kini 23 file).</td><td>4–6 minggu</td></tr>
+    <tr><td>Modular · Operabilitas</td><td class="num">9</td><td>Health per modul, metrik lag outbox/relay/ingestion (<em>sudah: <code>/healthz/details</code></em>), alert oversell (<em>sudah: log <code>oversell_alert</code> tiap 15 menit</em>). Sisa: health per modul.</td><td>1–2 minggu</td></tr>
     <tr><td>Modular · Konsistensi &amp; async</td><td class="num">9</td><td>Inbox dedup untuk setiap konsumen event dan replay event teruji.</td><td>1 minggu</td></tr>
   </tbody>
 </table></div>

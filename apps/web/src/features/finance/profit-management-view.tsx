@@ -166,7 +166,10 @@ const PIE_COLORS = ["#059669", "#007AFF", "#7C3AED", "#F59E0B", "#EC4899", "#0EA
 
 export function ProfitManagementView() {
   const qc = useQueryClient();
-  const canWrite = useCan("catalog:write") || useCan("integrations:write");
+  // Hooks run unconditionally: `useCan(a) || useCan(b)` skipped the second call.
+  const canWriteA = useCan("catalog:write");
+  const canWriteB = useCan("integrations:write");
+  const canWrite = canWriteA || canWriteB;
   const { selectedStoreScope } = useSellerStores();
   const [tab, setTab] = useState<TabKey>("overview");
   const [dateRange, setDateRange] = useState<DateRangeValue>("LAST_30_DAYS");
