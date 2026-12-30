@@ -154,7 +154,7 @@ func TestExecuteApprovedShopeeCampaign(t *testing.T) {
 		t.Fatalf("NewVault: %v", err)
 	}
 	credStore := postgres.NewCredentialStore(pool, vault)
-	repo := postgres.NewShopeeIntegrationStore(pool, postgres.NewOAuthStore(pool), credStore)
+	repo := postgres.NewChannelIntegrationStore(pool, postgres.NewOAuthStore(pool), credStore)
 	channelSvc := channelintegration.NewService(shopee.LoadConfigFromEnv(), repo, nil, slog.Default()).
 		WithLoopaSupport(loopa.LoadPartnerConfigFromEnv(), repo, nil)
 
@@ -197,7 +197,7 @@ func TestShopeeChangeBudgetRoundtrip(t *testing.T) {
 	keys, _ := crypto.ParseKeys(os.Getenv("PROVIO_CREDENTIAL_KEYS"))
 	vault, _ := crypto.NewVault(os.Getenv("PROVIO_CREDENTIAL_ACTIVE_KEY"), keys)
 	credStore := postgres.NewCredentialStore(pool, vault)
-	repo := postgres.NewShopeeIntegrationStore(pool, postgres.NewOAuthStore(pool), credStore)
+	repo := postgres.NewChannelIntegrationStore(pool, postgres.NewOAuthStore(pool), credStore)
 	channelSvc := channelintegration.NewService(shopee.LoadConfigFromEnv(), repo, nil, slog.Default()).
 		WithLoopaSupport(loopa.LoadPartnerConfigFromEnv(), repo, nil)
 
@@ -299,7 +299,7 @@ func TestInspectTatoAndRoasSpec(t *testing.T) {
 	keys, _ := crypto.ParseKeys(os.Getenv("PROVIO_CREDENTIAL_KEYS"))
 	vault, _ := crypto.NewVault(os.Getenv("PROVIO_CREDENTIAL_ACTIVE_KEY"), keys)
 	credStore := postgres.NewCredentialStore(pool, vault)
-	repo := postgres.NewShopeeIntegrationStore(pool, postgres.NewOAuthStore(pool), credStore)
+	repo := postgres.NewChannelIntegrationStore(pool, postgres.NewOAuthStore(pool), credStore)
 	channelSvc := channelintegration.NewService(shopee.LoadConfigFromEnv(), repo, nil, slog.Default()).
 		WithLoopaSupport(loopa.LoadPartnerConfigFromEnv(), repo, nil)
 

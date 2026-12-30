@@ -1,6 +1,7 @@
-package synchub
+package channeladapters
 
 import (
+	"PROVIO/api/internal/application/synchub"
 	"context"
 	"fmt"
 	"strings"
@@ -36,10 +37,10 @@ func (f *fakeModelSKUClient) GetModelList(context.Context, shopee.ShopAuth, int6
 	return out, nil
 }
 
-func variantsFor(n int) []OutboundVariantPayload {
-	vs := make([]OutboundVariantPayload, n)
+func variantsFor(n int) []synchub.OutboundVariantPayload {
+	vs := make([]synchub.OutboundVariantPayload, n)
 	for i := range vs {
-		vs[i] = OutboundVariantPayload{
+		vs[i] = synchub.OutboundVariantPayload{
 			VariantID:         fmt.Sprintf("var-%d", i),
 			MasterSKU:         fmt.Sprintf("SKU-P-%03d", i),
 			ExternalVariantID: fmt.Sprintf("%d", 1000+i),
@@ -79,7 +80,7 @@ func TestPushShopeeVariantSKUsFailsWhenShopeeDidNotApply(t *testing.T) {
 }
 
 func TestPushShopeeVariantSKUsSkipsItemsWithoutModels(t *testing.T) {
-	vs := []OutboundVariantPayload{{VariantID: "v1", MasterSKU: "SKU-SINGLE", ExternalVariantID: "0"}}
+	vs := []synchub.OutboundVariantPayload{{VariantID: "v1", MasterSKU: "SKU-SINGLE", ExternalVariantID: "0"}}
 	c := &fakeModelSKUClient{stored: map[int64]string{}}
 	got, err := pushShopeeVariantSKUs(context.Background(), c, shopee.ShopAuth{}, 77, vs)
 	if err != nil || got != nil || len(c.requests) != 0 {
@@ -88,7 +89,7 @@ func TestPushShopeeVariantSKUsSkipsItemsWithoutModels(t *testing.T) {
 }
 
 func TestPushShopeeVariantSKUsRejectsDuplicateModel(t *testing.T) {
-	vs := []OutboundVariantPayload{
+	vs := []synchub.OutboundVariantPayload{
 		{VariantID: "v1", MasterSKU: "A", ExternalVariantID: "5"},
 		{VariantID: "v2", MasterSKU: "B", ExternalVariantID: "5"},
 	}

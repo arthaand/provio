@@ -21,7 +21,7 @@ func shopifyClientSecretAAD(sellerID string, version int) []byte {
 	return []byte(fmt.Sprintf("PROVIO-shopify-client-secret|%s|%d", sellerID, version))
 }
 
-func (s *ShopeeIntegrationStore) GetShopifyPartnerConfig(ctx context.Context, sellerID string) (channelintegration.SellerShopifyConfig, bool, error) {
+func (s *ChannelIntegrationStore) GetShopifyPartnerConfig(ctx context.Context, sellerID string) (channelintegration.SellerShopifyConfig, bool, error) {
 	if s.creds == nil || s.creds.vault == nil {
 		return channelintegration.SellerShopifyConfig{}, false, channelintegration.ErrCredentialStoreDisabled
 	}
@@ -74,7 +74,7 @@ func (s *ShopeeIntegrationStore) GetShopifyPartnerConfig(ctx context.Context, se
 	return out, true, nil
 }
 
-func (s *ShopeeIntegrationStore) SaveShopifyPartnerConfig(ctx context.Context, in channelintegration.SaveShopifyConfigInput) (channelintegration.SellerShopifyConfig, error) {
+func (s *ChannelIntegrationStore) SaveShopifyPartnerConfig(ctx context.Context, in channelintegration.SaveShopifyConfigInput) (channelintegration.SellerShopifyConfig, error) {
 	if s.creds == nil || s.creds.vault == nil {
 		return channelintegration.SellerShopifyConfig{}, channelintegration.ErrCredentialStoreDisabled
 	}
@@ -186,7 +186,7 @@ func (s *ShopeeIntegrationStore) SaveShopifyPartnerConfig(ctx context.Context, i
 	return cfg, err
 }
 
-func (s *ShopeeIntegrationStore) UpsertConnectedShopifyAccount(ctx context.Context, p channelintegration.ConnectShopifyParams) (channelintegration.ChannelAccountView, error) {
+func (s *ChannelIntegrationStore) UpsertConnectedShopifyAccount(ctx context.Context, p channelintegration.ConnectShopifyParams) (channelintegration.ChannelAccountView, error) {
 	if s.creds == nil {
 		return channelintegration.ChannelAccountView{}, channelintegration.ErrCredentialStoreDisabled
 	}
@@ -396,7 +396,7 @@ func (s *ShopeeIntegrationStore) UpsertConnectedShopifyAccount(ctx context.Conte
 	}, nil
 }
 
-func (s *ShopeeIntegrationStore) GetShopifyAccountAuth(ctx context.Context, sellerID, channelAccountID string) (string, string, string, string, error) {
+func (s *ChannelIntegrationStore) GetShopifyAccountAuth(ctx context.Context, sellerID, channelAccountID string) (string, string, string, string, error) {
 	var (
 		integrationStoreID string
 		sellerStoreID      string
@@ -433,7 +433,7 @@ func (s *ShopeeIntegrationStore) GetShopifyAccountAuth(ctx context.Context, sell
 	return integrationStoreID, sellerStoreID, shopName, normDomain, nil
 }
 
-func (s *ShopeeIntegrationStore) FindShopifyAccountByDomain(ctx context.Context, shopDomain string) (string, string, bool, error) {
+func (s *ChannelIntegrationStore) FindShopifyAccountByDomain(ctx context.Context, shopDomain string) (string, string, bool, error) {
 	normDomain, err := shopify.NormalizeShopDomain(shopDomain)
 	if err != nil {
 		return "", "", false, err
@@ -459,7 +459,7 @@ func (s *ShopeeIntegrationStore) FindShopifyAccountByDomain(ctx context.Context,
 	return sellerID, accountID, true, nil
 }
 
-func (s *ShopeeIntegrationStore) UpsertSyncedShopifyOrders(
+func (s *ChannelIntegrationStore) UpsertSyncedShopifyOrders(
 	ctx context.Context,
 	sellerID, sellerStoreID, channelAccountID string,
 	orders []channelintegration.SyncedShopifyOrderInput,

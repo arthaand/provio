@@ -211,10 +211,10 @@ func (s *SyncHubStore) GetDashboardSummary(ctx context.Context, sellerID, _ stri
 
 	// Channel statuses across all omnichannel marketplaces
 	channelMap := map[string]synchub.ChannelConnectionSummary{
-		"SHOPEE":    {ChannelCode: "SHOPEE", ChannelName: "Shopee", Connected: false, APIHealth: "DISCONNECTED"},
-		"LOOPA":     {ChannelCode: "LOOPA", ChannelName: "Loopa", Connected: false, APIHealth: "DISCONNECTED"},
+		"SHOPEE":      {ChannelCode: "SHOPEE", ChannelName: "Shopee", Connected: false, APIHealth: "DISCONNECTED"},
+		"LOOPA":       {ChannelCode: "LOOPA", ChannelName: "Loopa", Connected: false, APIHealth: "DISCONNECTED"},
 		"TIKTOK_SHOP": {ChannelCode: "TIKTOK_SHOP", ChannelName: "TikTok Shop", Connected: false, APIHealth: "DISCONNECTED"},
-		"TOKOPEDIA": {ChannelCode: "TOKOPEDIA", ChannelName: "Tokopedia", Connected: false, APIHealth: "DISCONNECTED"},
+		"TOKOPEDIA":   {ChannelCode: "TOKOPEDIA", ChannelName: "Tokopedia", Connected: false, APIHealth: "DISCONNECTED"},
 	}
 	chRows, err := s.pool.Query(ctx, `
 		SELECT sc.code, sc.name, ca.id::text, ca.store_name, COALESCE(ss.store_code, ''),

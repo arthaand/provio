@@ -90,7 +90,7 @@ func TestReportsOnPostgres(t *testing.T) {
 	if _, err := pool.Exec(ctx, `DELETE FROM identity.business_reports`); err != nil {
 		t.Fatal(err)
 	}
-	m := New(pool, insight.New(pool), commerce.New(pool), finance.New(pool), postgres.NewCostStore(pool), "https://example.com/", slog.Default())
+	m := New(pool, insight.New(pool), commerce.New(pool).WithInventory(postgres.NewInventoryDirectory(pool)), finance.New(pool), postgres.NewCostStore(pool), "https://example.com/", slog.Default())
 	mail := &fakeMailer{}
 	m.SetMailer(mail)
 	t.Cleanup(func() {

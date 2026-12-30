@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"PROVIO/api/internal/infrastructure/netguard"
 	"PROVIO/api/internal/infrastructure/providers/shopee"
 	"PROVIO/api/internal/ports/providers"
 )
@@ -359,7 +360,7 @@ func TestConnectShopeeEndToEndAndOwnershipEnforcement(t *testing.T) {
 	)
 	signer, _ := shopee.NewSigner(cfg.PartnerID, cfg.PartnerKey())
 	repo := newMemRepo()
-	svc := NewService(cfg, repo, stubShopee{signer: signer}, nil)
+	svc := NewService(cfg, repo, stubShopee{signer: signer}, nil).WithURLPolicy(netguard.ChannelURLPolicy{})
 
 	ctx := context.Background()
 	storeA, err := svc.CreateSellerStore(ctx, CreateSellerStoreInput{
@@ -428,7 +429,7 @@ func TestDatabaseStoredLivePartnerCredentials(t *testing.T) {
 	}
 	repo := newMemRepo()
 	signer, _ := shopee.NewSigner(2048447, "shpk_live_test_key")
-	svc := NewService(emptyCfg, repo, stubShopee{signer: signer}, nil)
+	svc := NewService(emptyCfg, repo, stubShopee{signer: signer}, nil).WithURLPolicy(netguard.ChannelURLPolicy{})
 	ctx := context.Background()
 
 	status, err := svc.SavePartnerConfig(ctx, SavePartnerConfigInput{
@@ -477,7 +478,7 @@ func TestHandleShopeeWebhookValidatesTimestampWindow(t *testing.T) {
 		t.Fatal(err)
 	}
 	repo := newMemRepo()
-	svc := NewService(cfg, repo, stubShopee{signer: signer}, nil)
+	svc := NewService(cfg, repo, stubShopee{signer: signer}, nil).WithURLPolicy(netguard.ChannelURLPolicy{})
 	fixedNow := time.Date(2026, 12, 7, 3, 0, 0, 0, time.UTC)
 	svc.now = func() time.Time { return fixedNow }
 

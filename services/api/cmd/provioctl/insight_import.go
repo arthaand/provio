@@ -1,14 +1,14 @@
 package main
 
-// PROVIOctl import-provio-insight copies one PROViO user's analytics data from the
+// provioctl import-provio-insight copies one PROViO user's analytics data from the
 // PROViO database into the PROVIO "insight" schema of one merchant:
 //
 //	PROViO shopee.orders_detail   -> insight.orders_detail
 //	PROViO public.costs           -> insight.costs (lookups matched by name/code)
 //
-//	PROVIOctl import-provio-insight -list
+//	provioctl import-provio-insight -list
 //	    lists PROViO users that have analytics data
-//	PROVIOctl import-provio-insight -provio-user ID -merchant UUID [-dry-run]
+//	provioctl import-provio-insight -provio-user ID -merchant UUID [-dry-run]
 //	    replaces the merchant's PROViO Insight data with the user's data
 //
 // The PROViO connection string is read from PROVIO_DATABASE_URL.

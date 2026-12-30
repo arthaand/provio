@@ -1,6 +1,7 @@
-package synchub
+package channeladapters
 
 import (
+	"PROVIO/api/internal/application/synchub"
 	"context"
 	"fmt"
 	"slices"
@@ -44,13 +45,13 @@ func (a *ShopeeChannelAdapter) PullCatalogToStaging(ctx context.Context, sellerI
 	return sum.ProductsSynced, sum.VariantsSynced, err
 }
 
-func (a *ShopeeChannelAdapter) PushProduct(ctx context.Context, sellerID, channelAccountID string, payload OutboundProductPayload) (OutboundProductResult, error) {
+func (a *ShopeeChannelAdapter) PushProduct(ctx context.Context, sellerID, channelAccountID string, payload synchub.OutboundProductPayload) (synchub.OutboundProductResult, error) {
 	if a.deps == nil {
-		return OutboundProductResult{}, fmt.Errorf("shopee adapter not configured")
+		return synchub.OutboundProductResult{}, fmt.Errorf("shopee adapter not configured")
 	}
 	client, auth, err := a.deps.BuildLiveShopeeClient(ctx, sellerID, channelAccountID)
 	if err != nil {
-		return OutboundProductResult{}, err
+		return synchub.OutboundProductResult{}, err
 	}
 	extID := strings.TrimSpace(payload.ExternalProductID)
 	if extID == "" {
@@ -58,7 +59,7 @@ func (a *ShopeeChannelAdapter) PushProduct(ctx context.Context, sellerID, channe
 	}
 	itemID, err := strconv.ParseInt(extID, 10, 64)
 	if err != nil || itemID <= 0 {
-		return OutboundProductResult{}, fmt.Errorf("item_id Shopee tidak valid (%q) untuk update produk", extID)
+		return synchub.OutboundProductResult{}, fmt.Errorf("item_id Shopee tidak valid (%q) untuk update produk", extID)
 	}
 
 	hasField := func(f string) bool {
@@ -79,7 +80,7 @@ func (a *ShopeeChannelAdapter) PushProduct(ctx context.Context, sellerID, channe
 	if pushSKU && strings.TrimSpace(payload.MasterSKU) != "" {
 		parentSKU := strings.TrimSpace(payload.MasterSKU)
 		if len(parentSKU) > shopee.MaxSKULength {
-			return OutboundProductResult{}, fmt.Errorf("SKU induk %q melebihi %d karakter", parentSKU, shopee.MaxSKULength)
+			return synchub.OutboundProductResult{}, fmt.Errorf("SKU induk %q melebihi %d karakter", parentSKU, shopee.MaxSKULength)
 		}
 		updReq.ItemSKU = parentSKU
 		needMeta = true
@@ -94,7 +95,7 @@ func (a *ShopeeChannelAdapter) PushProduct(ctx context.Context, sellerID, channe
 	}
 	if needMeta {
 		if err := client.UpdateItem(ctx, auth, updReq); err != nil {
-			return OutboundProductResult{}, err
+			return synchub.OutboundProductResult{}, err
 		}
 	}
 
@@ -102,7 +103,7 @@ func (a *ShopeeChannelAdapter) PushProduct(ctx context.Context, sellerID, channe
 	if pushSKU {
 		pushedVariantSKUs, err = pushShopeeVariantSKUs(ctx, client, auth, itemID, payload.Variants)
 		if err != nil {
-			return OutboundProductResult{}, err
+			return synchub.OutboundProductResult{}, err
 		}
 	}
 
@@ -123,12 +124,12 @@ func (a *ShopeeChannelAdapter) PushProduct(ctx context.Context, sellerID, channe
 				ItemID:    itemID,
 				PriceList: prices,
 			}); err != nil {
-				return OutboundProductResult{}, err
+				return synchub.OutboundProductResult{}, err
 			}
 		}
 	}
 
-	out := OutboundProductResult{
+	out := synchub.OutboundProductResult{
 		ExternalProductID: strconv.FormatInt(itemID, 10),
 		VariantIDs:        make(map[string]string),
 		ExternalSKUs:      make(map[string]string),
@@ -154,7 +155,7 @@ type shopeeModelSKUClient interface {
 // Variants without a Shopee model_id (items without variations) are covered by item_sku.
 // It returns MasterVariantID -> SKU for the confirmed models.
 func pushShopeeVariantSKUs(ctx context.Context, client shopeeModelSKUClient, auth shopee.ShopAuth,
-	itemID int64, variants []OutboundVariantPayload) (map[string]string, error) {
+	itemID int64, variants []synchub.OutboundVariantPayload) (map[string]string, error) {
 	want := make(map[int64]string)
 	variantOf := make(map[int64]string)
 	var order []int64
@@ -249,10 +250,6 @@ func (a *ShopeeChannelAdapter) PushStock(ctx context.Context, sellerID, channelA
 // LoopaChannelAdapter adapts Loopa's PROVIO-providers (:8078 -> catalog-service :8080)
 // to synchub.ChannelAdapter for both Inbound Pull and Outbound Product/Stock Publishing.
 
-// ControlledProductFields are the listing fields a seller can choose to keep per store
-// in Sync Settings → Sinkronisasi Produk.
-var ControlledProductFields = []string{"name", "description", "selling_price"}
-
 // keepFieldsFor returns the controlled fields NOT selected for this push, which the
 // channel must keep unchanged (Loopa upserts are full-replace, so they are sent explicitly).
 func keepFieldsFor(selected []string) []string {
@@ -260,7 +257,7 @@ func keepFieldsFor(selected []string) []string {
 		return nil
 	}
 	var keep []string
-	for _, f := range ControlledProductFields {
+	for _, f := range synchub.ControlledProductFields {
 		if !slices.Contains(selected, f) {
 			keep = append(keep, f)
 		}
@@ -286,13 +283,13 @@ func (a *LoopaChannelAdapter) PullCatalogToStaging(ctx context.Context, sellerID
 	return sum.ProductsSynced, sum.VariantsSynced, err
 }
 
-func (a *LoopaChannelAdapter) PushProduct(ctx context.Context, sellerID, channelAccountID string, payload OutboundProductPayload) (OutboundProductResult, error) {
+func (a *LoopaChannelAdapter) PushProduct(ctx context.Context, sellerID, channelAccountID string, payload synchub.OutboundProductPayload) (synchub.OutboundProductResult, error) {
 	if a.deps == nil {
-		return OutboundProductResult{}, fmt.Errorf("loopa adapter not configured")
+		return synchub.OutboundProductResult{}, fmt.Errorf("loopa adapter not configured")
 	}
 	client, loopaStoreID, cred, err := a.deps.BuildLiveLoopaClient(ctx, sellerID, channelAccountID)
 	if err != nil {
-		return OutboundProductResult{}, err
+		return synchub.OutboundProductResult{}, err
 	}
 
 	skus := make([]loopa.UpsertSKUInput, 0, len(payload.Variants))
@@ -363,10 +360,10 @@ func (a *LoopaChannelAdapter) PushProduct(ctx context.Context, sellerID, channel
 		}(),
 	}, cred.AccessToken)
 	if err != nil {
-		return OutboundProductResult{}, err
+		return synchub.OutboundProductResult{}, err
 	}
 
-	out := OutboundProductResult{
+	out := synchub.OutboundProductResult{
 		ExternalProductID: res.Product.ID,
 		VariantIDs:        make(map[string]string),
 		ExternalSKUs:      make(map[string]string),
@@ -374,12 +371,12 @@ func (a *LoopaChannelAdapter) PushProduct(ctx context.Context, sellerID, channel
 	}
 	byCode := make(map[string]loopa.CatalogSKU, len(res.Product.SKUs))
 	for _, s := range res.Product.SKUs {
-		byCode[NormalizeSKU(s.SKUCode)] = s
+		byCode[synchub.NormalizeSKU(s.SKUCode)] = s
 	}
 	for i, v := range payload.Variants {
-		lookup := NormalizeSKU(v.ExternalSKU)
+		lookup := synchub.NormalizeSKU(v.ExternalSKU)
 		if lookup == "" {
-			lookup = NormalizeSKU(v.MasterSKU)
+			lookup = synchub.NormalizeSKU(v.MasterSKU)
 		}
 		if matched, ok := byCode[lookup]; ok {
 			out.VariantIDs[v.VariantID] = matched.ID
@@ -411,8 +408,8 @@ func (a *ShopeeChannelAdapter) createShopeeListing(
 	sellerID string,
 	destClient *shopee.Client,
 	destAuth shopee.ShopAuth,
-	payload OutboundProductPayload,
-) (OutboundProductResult, error) {
+	payload synchub.OutboundProductPayload,
+) (synchub.OutboundProductResult, error) {
 	// 1. If the source account is Shopee and has a live item_id, read its full metadata
 	//    (leaf category_id, brand, attributes, dimensions, images, and multi-tier structure).
 	var (
@@ -439,7 +436,7 @@ func (a *ShopeeChannelAdapter) createShopeeListing(
 		itemName = rawSrc.ItemName
 	}
 	if itemName == "" {
-		return OutboundProductResult{}, fmt.Errorf("nama produk kosong, tidak dapat membuat produk di Shopee")
+		return synchub.OutboundProductResult{}, fmt.Errorf("nama produk kosong, tidak dapat membuat produk di Shopee")
 	}
 
 	// 2. Upload product gallery images (max 9) to the destination Shopee shop's media space.
@@ -472,7 +469,7 @@ func (a *ShopeeChannelAdapter) createShopeeListing(
 		}
 	}
 	if len(imageIDs) == 0 {
-		return OutboundProductResult{}, fmt.Errorf("produk %q membutuhkan minimal 1 gambar valid yang bisa diunggah ke Shopee", itemName)
+		return synchub.OutboundProductResult{}, fmt.Errorf("produk %q membutuhkan minimal 1 gambar valid yang bisa diunggah ke Shopee", itemName)
 	}
 
 	// 3. Resolve leaf category_id.
@@ -482,7 +479,7 @@ func (a *ShopeeChannelAdapter) createShopeeListing(
 	} else {
 		recID, recErr := destClient.RecommendCategory(ctx, destAuth, itemName)
 		if recErr != nil {
-			return OutboundProductResult{}, fmt.Errorf("gagal menentukan kategori Shopee untuk %q: %w", itemName, recErr)
+			return synchub.OutboundProductResult{}, fmt.Errorf("gagal menentukan kategori Shopee untuk %q: %w", itemName, recErr)
 		}
 		catID = recID
 	}
@@ -490,7 +487,7 @@ func (a *ShopeeChannelAdapter) createShopeeListing(
 	// 4. Resolve destination shop enabled logistics channels (intersecting source if available).
 	destChans, err := destClient.GetLogisticsChannels(ctx, destAuth)
 	if err != nil {
-		return OutboundProductResult{}, fmt.Errorf("ambil daftar jasa kirim Shopee tujuan: %w", err)
+		return synchub.OutboundProductResult{}, fmt.Errorf("ambil daftar jasa kirim Shopee tujuan: %w", err)
 	}
 	srcEnabled := map[int64]bool{}
 	if hasSrc {
@@ -516,7 +513,7 @@ func (a *ShopeeChannelAdapter) createShopeeListing(
 		}
 	}
 	if len(logits) == 0 {
-		return OutboundProductResult{}, fmt.Errorf("aktifkan minimal 1 jasa kirim di toko Shopee tujuan sebelum copy produk")
+		return synchub.OutboundProductResult{}, fmt.Errorf("aktifkan minimal 1 jasa kirim di toko Shopee tujuan sebelum copy produk")
 	}
 
 	desc := strings.TrimSpace(payload.Description)
@@ -551,7 +548,7 @@ func (a *ShopeeChannelAdapter) createShopeeListing(
 		basePrice = rawSrc.OrigPrice
 	}
 	if basePrice <= 0 {
-		return OutboundProductResult{}, fmt.Errorf("harga jual produk %q belum diset (> 0) untuk dikirim ke Shopee", itemName)
+		return synchub.OutboundProductResult{}, fmt.Errorf("harga jual produk %q belum diset (> 0) untuk dikirim ke Shopee", itemName)
 	}
 
 	itemStatus := "NORMAL"
@@ -621,15 +618,15 @@ func (a *ShopeeChannelAdapter) createShopeeListing(
 	newItemID, err := destClient.AddItem(ctx, destAuth, addReq)
 	if err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "duplicates another in your shop") {
-			return OutboundProductResult{}, fmt.Errorf(
+			return synchub.OutboundProductResult{}, fmt.Errorf(
 				"produk %q (SKU: %s) ditolak Shopee karena terdeteksi duplikat dengan produk yang sudah ada di toko tujuan (aktif, nonaktif/diarsipkan, ditinjau, atau diblokir di Shopee Seller Center). Cek/hapus duplikat atau ubah judul & gambar utama produk, lalu coba lagi (%w)",
 				itemName, addReq.ItemSKU, err,
 			)
 		}
-		return OutboundProductResult{}, fmt.Errorf("shopee add_item: %w", err)
+		return synchub.OutboundProductResult{}, fmt.Errorf("shopee add_item: %w", err)
 	}
 
-	out := OutboundProductResult{
+	out := synchub.OutboundProductResult{
 		ExternalProductID: strconv.FormatInt(newItemID, 10),
 		VariantIDs:        make(map[string]string, len(payload.Variants)),
 		ExternalSKUs:      make(map[string]string, len(payload.Variants)),
@@ -652,24 +649,24 @@ func (a *ShopeeChannelAdapter) createShopeeListing(
 
 	initReq, err := buildInitTierRequest(ctx, destClient, destAuth, newItemID, basePrice, imageIDs[0], imageIDCache, payload, srcTiers)
 	if err != nil {
-		return OutboundProductResult{}, err
+		return synchub.OutboundProductResult{}, err
 	}
 	if err := destClient.InitTierVariation(ctx, destAuth, initReq); err != nil {
-		return OutboundProductResult{}, fmt.Errorf("shopee init_tier_variation (item %d): %w", newItemID, err)
+		return synchub.OutboundProductResult{}, fmt.Errorf("shopee init_tier_variation (item %d): %w", newItemID, err)
 	}
 
 	models, err := destClient.GetModelList(ctx, destAuth, newItemID)
 	if err != nil {
-		return OutboundProductResult{}, fmt.Errorf("verifikasi model baru Shopee (item %d): %w", newItemID, err)
+		return synchub.OutboundProductResult{}, fmt.Errorf("verifikasi model baru Shopee (item %d): %w", newItemID, err)
 	}
 	bySKU := make(map[string]shopee.ModelDetail, len(models))
 	for _, m := range models {
 		if m.ModelSKU != "" {
-			bySKU[NormalizeSKU(m.ModelSKU)] = m
+			bySKU[synchub.NormalizeSKU(m.ModelSKU)] = m
 		}
 	}
 	for i, v := range payload.Variants {
-		if m, ok := bySKU[NormalizeSKU(v.MasterSKU)]; ok {
+		if m, ok := bySKU[synchub.NormalizeSKU(v.MasterSKU)]; ok {
 			out.VariantIDs[v.VariantID] = strconv.FormatInt(m.ModelID, 10)
 			out.ExternalSKUs[v.VariantID] = m.ModelSKU
 			out.PushedVariantSKUs[v.VariantID] = m.ModelSKU
@@ -692,7 +689,7 @@ func buildInitTierRequest(
 	basePrice float64,
 	fallbackImgID string,
 	imgCache map[string]string,
-	payload OutboundProductPayload,
+	payload synchub.OutboundProductPayload,
 	srcTiers shopee.ItemTierAndModels,
 ) (shopee.InitTierVariationRequest, error) {
 	uploadCached := func(u string) string {
@@ -737,16 +734,16 @@ func buildInitTierRequest(
 			tiers[ti] = shopee.TierVariation{Name: trimTierName(tv.Name), OptionList: opts}
 		}
 
-		bySKU := make(map[string]OutboundVariantPayload, len(payload.Variants))
-		byName := make(map[string]OutboundVariantPayload, len(payload.Variants))
+		bySKU := make(map[string]synchub.OutboundVariantPayload, len(payload.Variants))
+		byName := make(map[string]synchub.OutboundVariantPayload, len(payload.Variants))
 		for _, v := range payload.Variants {
-			bySKU[NormalizeSKU(v.MasterSKU)] = v
+			bySKU[synchub.NormalizeSKU(v.MasterSKU)] = v
 			byName[strings.ToLower(strings.TrimSpace(v.VariantName))] = v
 		}
 
 		models := make([]shopee.AddModelItem, 0, len(srcTiers.Models))
 		for i, sm := range srcTiers.Models {
-			matched, ok := bySKU[NormalizeSKU(sm.ModelSKU)]
+			matched, ok := bySKU[synchub.NormalizeSKU(sm.ModelSKU)]
 			if !ok {
 				matched, ok = byName[strings.ToLower(strings.TrimSpace(sm.ModelName))]
 			}

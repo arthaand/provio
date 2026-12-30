@@ -8,13 +8,10 @@ import (
 	"strings"
 	"time"
 
-	"PROVIO/api/internal/infrastructure/netguard"
 	"PROVIO/api/internal/infrastructure/providers/loopa"
 	"PROVIO/api/internal/infrastructure/providers/shopee"
 	"PROVIO/api/internal/ports/providers"
 	"PROVIO/api/internal/ports/repositories"
-
-	"PROVIO/api/internal/infrastructure/providers/marketplaceguard"
 )
 
 func providersCred(grant loopa.StoreAuthGrant) providers.ShopCredential {
@@ -132,12 +129,11 @@ func (s *Service) SaveLoopaConfig(ctx context.Context, in SaveLoopaConfigInput) 
 		return LoopaConfigStatus{}, fmt.Errorf("%w: seller_id is required", ErrInvalidInput)
 	}
 	serverURL := s.serverLoopaBaseURL()
-	ssrfPolicy := netguard.LoopaGatewayPolicy()
 
 	// Security (SEC-01 / OWASP A10): validate any caller-supplied provider_base_url against
 	// SSRF IP/CIDR blocklist & host allowlist AND reject attempts to override server env URL.
 	if callerURL := strings.TrimRight(strings.TrimSpace(in.ProviderBaseURL), "/"); callerURL != "" {
-		if err := netguard.ValidateGatewayURL(callerURL, ssrfPolicy); err != nil {
+		if err := s.validateGatewayURL(callerURL); err != nil {
 			return LoopaConfigStatus{}, fmt.Errorf("%w: provider_base_url ditolak SSRF guard: %v", ErrInvalidInput, err)
 		}
 		if !strings.EqualFold(callerURL, serverURL) {
@@ -146,7 +142,7 @@ func (s *Service) SaveLoopaConfig(ctx context.Context, in SaveLoopaConfigInput) 
 	}
 
 	in.ProviderBaseURL = serverURL
-	if err := netguard.ValidateGatewayURL(in.ProviderBaseURL, ssrfPolicy); err != nil {
+	if err := s.validateGatewayURL(in.ProviderBaseURL); err != nil {
 		return LoopaConfigStatus{}, fmt.Errorf("%w: LOOPA_PROVIO_PROVIDER_URL melanggar kebijakan SSRF/allowlist: %v", ErrInvalidInput, err)
 	}
 
@@ -696,7 +692,7 @@ func (s *Service) SyncLoopaOrdersOnly(ctx context.Context, sellerID, channelAcco
 // for a merchant so Unified Orders stays near-realtime even without external webhook tunnels.
 func (s *Service) SyncConnectedOrdersRealtime(ctx context.Context, sellerID string) int {
 	sellerID = strings.TrimSpace(sellerID)
-	if sellerID == "" || !marketplaceguard.Enabled() {
+	if sellerID == "" || !s.integrationEnabled() {
 		return 0
 	}
 	totalOrders := 0
@@ -713,13 +709,23 @@ func (s *Service) SyncConnectedOrdersRealtime(ctx context.Context, sellerID stri
 		return totalOrders
 	}
 	for _, acc := range accounts {
-		if acc.ChannelCode != "LOOPA" || acc.ConnectionStatus != "CONNECTED" {
+		if acc.ConnectionStatus != "CONNECTED" {
 			continue
 		}
-		if count, lErr := s.SyncLoopaOrdersOnly(ctx, sellerID, acc.ID); lErr == nil {
-			totalOrders += count
-		} else if s.logger != nil {
-			s.logger.Warn("loopa incremental order poll failed", "seller_id", sellerID, "account_id", acc.ID, "err", lErr)
+		switch acc.ChannelCode {
+		case "LOOPA":
+			if count, lErr := s.SyncLoopaOrdersOnly(ctx, sellerID, acc.ID); lErr == nil {
+				totalOrders += count
+			} else if s.logger != nil {
+				s.logger.Warn("loopa incremental order poll failed", "seller_id", sellerID, "account_id", acc.ID, "err", lErr)
+			}
+		case "SHOPIFY":
+			// 3. Shopify: orders updated since the account checkpoint (T1.3).
+			if count, sErr := s.SyncShopifyOrdersIncremental(ctx, sellerID, acc.ID); sErr == nil {
+				totalOrders += count
+			} else if s.logger != nil {
+				s.logger.Warn("shopify incremental order poll failed", "seller_id", sellerID, "account_id", acc.ID, "err", sErr)
+			}
 		}
 	}
 	return totalOrders

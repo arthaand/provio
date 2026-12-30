@@ -20,6 +20,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"PROVIO/api/internal/contracts/inventory"
 )
 
 //go:embed schema.sql
@@ -31,12 +33,28 @@ var (
 )
 
 const (
-	nilSentinelUUID            = "00000000-0000-0000-0000-000000000000"
-	offlineSalesChannelSeedID  = "01970000-0000-7000-8100-000000000008"
+	nilSentinelUUID           = "00000000-0000-0000-0000-000000000000"
+	offlineSalesChannelSeedID = "01970000-0000-7000-8100-000000000008"
 )
 
 type Module struct {
-	pool *pgxpool.Pool
+	pool       *pgxpool.Pool
+	warehouses inventory.WarehouseDirectory
+}
+
+// WithInventory injects the Inventory context's published contract; the module
+// reads warehouses through it instead of querying schema inventory (review R3).
+func (m *Module) WithInventory(dir inventory.WarehouseDirectory) *Module {
+	m.warehouses = dir
+	return m
+}
+
+// activeWarehouses reads the merchant's warehouses through the Inventory contract.
+func (m *Module) activeWarehouses(ctx context.Context, merchantID string) ([]inventory.Warehouse, error) {
+	if m.warehouses == nil {
+		return nil, errors.New("commerce: inventory warehouse directory not configured")
+	}
+	return m.warehouses.ActiveWarehouses(ctx, merchantID)
 }
 
 func New(pool *pgxpool.Pool) *Module {
@@ -736,23 +754,13 @@ func (m *Module) ListPosCatalog(ctx context.Context, sc Scope, warehouseID, sear
 	}
 	stRows.Close()
 
-	whRows, err := m.pool.Query(ctx, `
-		SELECT id::text, code, name
-		FROM inventory.warehouses
-		WHERE merchant_id = $1 AND status = 'ACTIVE'
-		ORDER BY created_at ASC, code ASC`, sc.MerchantID)
+	whs, err := m.activeWarehouses(ctx, sc.MerchantID)
 	if err != nil {
 		return out, fmt.Errorf("list commerce warehouses: %w", err)
 	}
-	for whRows.Next() {
-		var w WarehouseOption
-		if err := whRows.Scan(&w.ID, &w.Code, &w.Name); err != nil {
-			whRows.Close()
-			return out, err
-		}
-		out.Warehouses = append(out.Warehouses, w)
+	for _, w := range whs {
+		out.Warehouses = append(out.Warehouses, WarehouseOption{ID: w.ID, Code: w.Code, Name: w.Name})
 	}
-	whRows.Close()
 
 	// Auto-seed default POS register in commerce.pos_registers if merchant has none yet
 	if len(out.Stores) > 0 {
@@ -1143,14 +1151,14 @@ func (m *Module) ListOfflineOrders(
 
 	for rows.Next() {
 		var (
-			v          OfflineOrderView
-			verStatus  string
-			escrow     *float64
-			rawBytes   []byte
-			shipFee    float64
-			shipReb    float64
-			otSubCh    string
-			otPayStat  string
+			v         OfflineOrderView
+			verStatus string
+			escrow    *float64
+			rawBytes  []byte
+			shipFee   float64
+			shipReb   float64
+			otSubCh   string
+			otPayStat string
 		)
 		if err := rows.Scan(
 			&v.ID, &v.InvoiceNo, &v.OrderDate,

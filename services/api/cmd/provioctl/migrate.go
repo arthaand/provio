@@ -16,10 +16,10 @@ import (
 
 // migrateCLI runs the numbered migrations in services/api/migrations.
 //
-//	PROVIOctl migrate up [-to N]
-//	PROVIOctl migrate status
-//	PROVIOctl migrate down [-steps 1]
-//	PROVIOctl migrate baseline -version N
+//	provioctl migrate up [-to N]
+//	provioctl migrate status
+//	provioctl migrate down [-steps 1]
+//	provioctl migrate baseline -version N
 //
 // The connection uses the server's default search_path (like psql), because
 // the early migrations create unqualified objects. New migrations must

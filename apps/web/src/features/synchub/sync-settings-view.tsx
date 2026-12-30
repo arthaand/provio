@@ -18,9 +18,9 @@ import { useCan } from "@/lib/auth/session";
 import { useLocale } from "@/lib/i18n";
 import { cn } from "@/lib/utils/format";
 
-const CHANNELS = ["GLOBAL", "SHOPEE", "LOOPA", "TIKTOK_SHOP", "TOKOPEDIA"] as const;
+const CHANNELS = ["GLOBAL", "SHOPEE", "LOOPA", "TIKTOK_SHOP", "TOKOPEDIA", "SHOPIFY"] as const;
 // Tabs the seller edits. GLOBAL is kept only for store-wide settings (Jadwal Tarik Pesanan).
-const STORE_TABS = ["SHOPEE", "LOOPA", "TIKTOK_SHOP", "TOKOPEDIA"] as const;
+const STORE_TABS = ["SHOPEE", "LOOPA", "TIKTOK_SHOP", "TOKOPEDIA", "SHOPIFY"] as const;
 type StoreScope = (typeof STORE_TABS)[number];
 const COMING_SOON_CHANNELS = new Set<StoreScope>(["TIKTOK_SHOP", "TOKOPEDIA"]);
 const isComingSoonChannel = (ch: StoreScope) => COMING_SOON_CHANNELS.has(ch);
@@ -29,6 +29,7 @@ const STORE_LABEL: Record<StoreScope, string> = {
   LOOPA: "Loopa",
   TIKTOK_SHOP: "TikTok Shop",
   TOKOPEDIA: "Tokopedia",
+  SHOPIFY: "Shopify",
 };
 
 const INTERVAL_OPTIONS = [
@@ -184,6 +185,7 @@ export function SyncSettingsView() {
     LOOPA: defaultSettingFor("LOOPA"),
     TIKTOK_SHOP: defaultSettingFor("TIKTOK_SHOP"),
     TOKOPEDIA: defaultSettingFor("TOKOPEDIA"),
+    SHOPIFY: defaultSettingFor("SHOPIFY"),
   });
   const [fieldMappings, setFieldMappings] = useState<SyncFieldMappingRecord[]>(DEFAULT_FIELD_MAPPINGS);
   const [showAdvanced, setShowAdvanced] = useState(false);

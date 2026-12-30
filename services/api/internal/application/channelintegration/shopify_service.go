@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"net/url"
 	"os"
 	"strconv"
@@ -16,6 +15,7 @@ import (
 	"time"
 
 	"PROVIO/api/internal/domain/order"
+	"PROVIO/api/internal/domain/shared"
 	"PROVIO/api/internal/infrastructure/providers/shopify"
 )
 
@@ -722,10 +722,14 @@ func buildShopifyOrderInputs(orders []shopify.Order) ([]SyncedShopifyOrderInput,
 
 		lineItems := make([]SyncedShopifyOrderItemInput, 0, len(ord.LineItems))
 		for _, li := range ord.LineItems {
-			unitPrice := shopify.ParseFloat(li.Price)
-			disc := shopify.ParseFloat(li.TotalDiscount)
+			// Money keeps the per-unit deal price exact to the sen (R5); the
+			// float values are only for the existing DTO.
+			currency := strings.TrimSpace(ord.Currency)
+			unit := shared.MoneyFromFloat(shopify.ParseFloat(li.Price), currency)
+			lineDisc := shared.MoneyFromFloat(shopify.ParseFloat(li.TotalDiscount), currency)
 			qty := max(1, li.Quantity)
-			dealUnit := math.Max(0, unitPrice-(disc/float64(qty)))
+			deal, _ := unit.Sub(lineDisc.DivInt(int64(qty)))
+			unitPrice, disc, dealUnit := unit.Float64(), lineDisc.Float64(), deal.Max0().Float64()
 			vTitle := strings.TrimSpace(li.VariantTitle)
 			if strings.EqualFold(vTitle, "Default Title") {
 				vTitle = ""
@@ -814,12 +818,12 @@ func (s *Service) VerifyAndHandleShopifyWebhook(ctx context.Context, shopDomain,
 	}
 	if strings.TrimSpace(webhookID) == "" {
 		// Older deliveries without the header: derive a stable key.
-		webhookID = fmt.Sprintf("%s|%d|%s", topic, payload.ID, body2key(payload.UpdatedAt))
+		webhookID = fmt.Sprintf("%s|%d|%s", topic, payload.ID, updatedAtKey(payload.UpdatedAt))
 	}
 	return shRepo.QueueShopifyOrderEvent(ctx, sellerID, normDomain, webhookID, strconv.FormatInt(payload.ID, 10), topic, payload.UpdatedAt)
 }
 
-func body2key(t *time.Time) string {
+func updatedAtKey(t *time.Time) string {
 	if t == nil {
 		return ""
 	}

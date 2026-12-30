@@ -403,3 +403,15 @@ func NewHTTPClient(timeout time.Duration, p Policy) *http.Client {
 		},
 	}
 }
+
+// ChannelURLPolicy implements channelintegration.URLPolicy with the SSRF
+// rules of this package (Loopa gateway policy; OAuth callbacks).
+type ChannelURLPolicy struct{}
+
+func (ChannelURLPolicy) ValidateGatewayURL(rawURL string) error {
+	return ValidateGatewayURL(rawURL, LoopaGatewayPolicy())
+}
+
+func (ChannelURLPolicy) ValidateOAuthCallbackURL(rawURL string) error {
+	return ValidateOAuthCallbackURL(rawURL, "")
+}

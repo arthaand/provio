@@ -252,7 +252,8 @@ func (h *shopeeHandlers) shopifyWebhook(w http.ResponseWriter, r *http.Request) 
 	shopDomain := r.Header.Get("X-Shopify-Shop-Domain")
 	topic := r.Header.Get("X-Shopify-Topic")
 	sig := r.Header.Get("X-Shopify-Hmac-Sha256")
-	if err := h.svc.VerifyAndHandleShopifyWebhook(r.Context(), shopDomain, topic, sig, body); err != nil {
+	webhookID := r.Header.Get("X-Shopify-Webhook-Id")
+	if err := h.svc.VerifyAndHandleShopifyWebhook(r.Context(), shopDomain, topic, webhookID, sig, body); err != nil {
 		h.logger.Warn("shopify webhook rejected", "shop", shopDomain, "topic", topic, "err", err)
 		writeError(w, http.StatusUnauthorized, "invalid_signature", "webhook signature invalid")
 		return

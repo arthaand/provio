@@ -66,7 +66,7 @@ func ensureSellerDefaultWarehouse(ctx context.Context, tx pgx.Tx, sellerID, sell
 	return whID, whCode, nil
 }
 
-func (s *ShopeeIntegrationStore) UpsertSyncedCatalog(
+func (s *ChannelIntegrationStore) UpsertSyncedCatalog(
 	ctx context.Context,
 	sellerID, sellerStoreID, channelAccountID, integrationStoreID string,
 	items []channelintegration.SyncedProductInput,
@@ -405,7 +405,7 @@ func (s *ShopeeIntegrationStore) UpsertSyncedCatalog(
 	return productsCount, variantsCount, err
 }
 
-func (s *ShopeeIntegrationStore) UpsertSyncedOrders(
+func (s *ChannelIntegrationStore) UpsertSyncedOrders(
 	ctx context.Context,
 	sellerID, sellerStoreID, channelAccountID string,
 	orders []channelintegration.SyncedOrderInput,
@@ -662,7 +662,7 @@ func (s *ShopeeIntegrationStore) UpsertSyncedOrders(
 	return ordersCount, escrowsCount, err
 }
 
-func (s *ShopeeIntegrationStore) TouchChannelSynced(ctx context.Context, sellerID, channelAccountID, integrationStoreID string) error {
+func (s *ChannelIntegrationStore) TouchChannelSynced(ctx context.Context, sellerID, channelAccountID, integrationStoreID string) error {
 	_, err := s.pool.Exec(ctx, `
 		UPDATE channel_accounts
 		SET last_synced_at = now(), api_status = 'HEALTHY', sync_error_count = 0, updated_at = now()
@@ -676,7 +676,7 @@ func (s *ShopeeIntegrationStore) TouchChannelSynced(ctx context.Context, sellerI
 	return err
 }
 
-func (s *ShopeeIntegrationStore) ListUnifiedOrders(ctx context.Context, sellerID, sellerStoreID string) ([]channelintegration.UnifiedOrderView, error) {
+func (s *ChannelIntegrationStore) ListUnifiedOrders(ctx context.Context, sellerID, sellerStoreID string) ([]channelintegration.UnifiedOrderView, error) {
 	rows, err := s.pool.Query(ctx, `
 		WITH page_orders AS (
 		    SELECT o.id,
@@ -783,7 +783,7 @@ func (s *ShopeeIntegrationStore) ListUnifiedOrders(ctx context.Context, sellerID
 	return out, rows.Err()
 }
 
-func (s *ShopeeIntegrationStore) ListSalesOrders(ctx context.Context, sellerID, sellerStoreID string) ([]channelintegration.SalesOrderView, error) {
+func (s *ChannelIntegrationStore) ListSalesOrders(ctx context.Context, sellerID, sellerStoreID string) ([]channelintegration.SalesOrderView, error) {
 	rows, err := s.pool.Query(ctx, `
 		WITH page_orders AS (
 		    SELECT o.id,
@@ -900,7 +900,7 @@ func (s *ShopeeIntegrationStore) ListSalesOrders(ctx context.Context, sellerID, 
 	return out, rows.Err()
 }
 
-func (s *ShopeeIntegrationStore) ListChannelMappings(ctx context.Context, sellerID string) ([]channelintegration.ChannelMappingView, error) {
+func (s *ChannelIntegrationStore) ListChannelMappings(ctx context.Context, sellerID string) ([]channelintegration.ChannelMappingView, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT cpm.id::text,
 		       cpm.variant_id::text,

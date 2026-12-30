@@ -18,7 +18,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"PROVIO/api/internal/infrastructure/netguard"
 	"PROVIO/api/internal/infrastructure/providers/loopa"
 	"PROVIO/api/internal/infrastructure/providers/shopee"
 	"PROVIO/api/internal/ports/providers"
@@ -82,17 +81,78 @@ type WebhookResult struct {
 // Service orchestrates Seller Store management and Shopee Open Platform v2
 // OAuth authorization, encrypted Partner & Shop credential lifecycle, and webhook verification.
 type Service struct {
-	mu         sync.RWMutex
-	cfg        shopee.AppConfig
-	repo       Repository
-	provider   ShopeeProvider // optional test double; when nil or LiveShopeeProvider, per-seller DB config builds its own client
+	mu          sync.RWMutex
+	cfg         shopee.AppConfig
+	repo        Repository
+	provider    ShopeeProvider // optional test double; when nil or LiveShopeeProvider, per-seller DB config builds its own client
 	loopaCfg    loopa.PartnerAppConfig
 	loopaRepo   LoopaRepository
 	loopaProv   LoopaProvider
 	tiktokRepo  TikTokRepository
 	shopifyRepo ShopifyRepository
 	logger      *slog.Logger
-	now        func() time.Time
+	now         func() time.Time
+	// enabled is the marketplace integration switch, injected by the
+	// composition root (WithIntegrationSwitch); nil means enabled.
+	enabled func() bool
+	// urls validates user-supplied URLs against SSRF (injected; fail-closed).
+	urls URLPolicy
+}
+
+// URLPolicy is the port for validating URLs a seller types in (gateway base
+// URLs, OAuth callbacks) against SSRF. The netguard package implements it.
+type URLPolicy interface {
+	ValidateGatewayURL(rawURL string) error
+	ValidateOAuthCallbackURL(rawURL string) error
+}
+
+// errURLPolicyMissing keeps validation fail-closed when no policy is wired.
+var errURLPolicyMissing = errors.New("url policy not configured")
+
+// WithURLPolicy injects the SSRF URL policy.
+func (s *Service) WithURLPolicy(p URLPolicy) *Service {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.urls = p
+	return s
+}
+
+func (s *Service) urlPolicy() URLPolicy {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.urls
+}
+
+func (s *Service) validateCallbackURL(raw string) error {
+	p := s.urlPolicy()
+	if p == nil {
+		return errURLPolicyMissing
+	}
+	return p.ValidateOAuthCallbackURL(raw)
+}
+
+func (s *Service) validateGatewayURL(raw string) error {
+	p := s.urlPolicy()
+	if p == nil {
+		return errURLPolicyMissing
+	}
+	return p.ValidateGatewayURL(raw)
+}
+
+// WithIntegrationSwitch injects the marketplace integration switch used by
+// background order polling and webhook processing.
+func (s *Service) WithIntegrationSwitch(enabled func() bool) *Service {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.enabled = enabled
+	return s
+}
+
+func (s *Service) integrationEnabled() bool {
+	s.mu.RLock()
+	fn := s.enabled
+	s.mu.RUnlock()
+	return fn == nil || fn()
 }
 
 func NewService(cfg shopee.AppConfig, repo Repository, provider ShopeeProvider, logger *slog.Logger) *Service {
@@ -246,7 +306,7 @@ func (s *Service) SavePartnerConfig(ctx context.Context, in SavePartnerConfigInp
 		return AppConfigStatus{}, fmt.Errorf("%w: minimal Live Partner ID atau Test Partner ID wajib diisi", ErrInvalidInput)
 	}
 	if cb := strings.TrimSpace(in.OAuthCallbackURL); cb != "" {
-		if err := netguard.ValidateOAuthCallbackURL(cb, ""); err != nil {
+		if err := s.validateCallbackURL(cb); err != nil {
 			return AppConfigStatus{}, fmt.Errorf("%w: %v", ErrInvalidInput, err)
 		}
 	}
@@ -475,7 +535,7 @@ func (s *Service) StartShopeeOAuth(ctx context.Context, sellerID, sellerStoreID,
 	}
 
 	if cb := strings.TrimSpace(customRedirectURL); cb != "" {
-		if err := netguard.ValidateOAuthCallbackURL(cb, ""); err != nil {
+		if err := s.validateCallbackURL(cb); err != nil {
 			return "", "", fmt.Errorf("%w: %v", ErrInvalidInput, err)
 		}
 		if s.repo != nil {

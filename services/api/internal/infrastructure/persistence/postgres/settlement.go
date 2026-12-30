@@ -66,7 +66,7 @@ func EnsureSettlementSchema(ctx context.Context, pool *pgxpool.Pool) error {
 
 // UnitemisedOrders returns Shopee orders of a shop whose deductions were stored before
 // PROViO itemised them all, the least known and newest first, and marks them as tried for a day.
-func (s *ShopeeIntegrationStore) UnitemisedOrders(ctx context.Context, sellerID, channelAccountID string, limit int) ([]string, error) {
+func (s *ChannelIntegrationStore) UnitemisedOrders(ctx context.Context, sellerID, channelAccountID string, limit int) ([]string, error) {
 	rows, err := s.pool.Query(ctx, `
 		WITH due AS (
 			SELECT f.id, o.external_order_sn, o.order_date
@@ -86,7 +86,7 @@ func (s *ShopeeIntegrationStore) UnitemisedOrders(ctx context.Context, sellerID,
 }
 
 // SaveSettlements replaces the deductions of orders already stored, and nothing else of them.
-func (s *ShopeeIntegrationStore) SaveSettlements(ctx context.Context, sellerID, channelAccountID string, orders []channelintegration.SyncedOrderInput) (int, error) {
+func (s *ChannelIntegrationStore) SaveSettlements(ctx context.Context, sellerID, channelAccountID string, orders []channelintegration.SyncedOrderInput) (int, error) {
 	saved := 0
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		for _, o := range orders {

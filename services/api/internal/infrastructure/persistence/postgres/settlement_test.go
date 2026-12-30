@@ -34,7 +34,7 @@ func TestSettlementOnPostgres(t *testing.T) {
 		WHERE o.channel_account_id IS NOT NULL AND o.order_status = 'COMPLETED' GROUP BY 1, 2 ORDER BY COUNT(*) DESC LIMIT 1`).Scan(&merchant, &account); err != nil {
 		t.Skipf("no settled orders: %v", err)
 	}
-	s := &ShopeeIntegrationStore{pool: pool}
+	s := &ChannelIntegrationStore{pool: pool}
 	sns, err := s.UnitemisedOrders(ctx, merchant, account, 3)
 	if err != nil || len(sns) != 3 {
 		t.Fatalf("unitemised %v %v", sns, err)
@@ -110,7 +110,7 @@ func TestWalletOnPostgres(t *testing.T) {
 	if _, err := pool.Exec(ctx, `UPDATE commerce.marketplace_fee_details f SET shipping_program_fee = 0, itemise_tried_at = NULL FROM commerce.orders o WHERE o.id = f.order_id AND o.external_order_sn = $1`, sn); err != nil {
 		t.Fatal(err)
 	}
-	s := &ShopeeIntegrationStore{pool: pool}
+	s := &ChannelIntegrationStore{pool: pool}
 	at := time.Date(2026, 12, 10, 3, 0, 0, 0, time.UTC)
 	move := func(when time.Time, amount float64) channelintegration.WalletMovement {
 		return channelintegration.WalletMovement{WalletTransaction: shopee.WalletTransaction{Type: "ESCROW_VERIFIED_ADD", At: when, Amount: amount, OrderSN: sn}, Category: "ORDER", Effective: true}

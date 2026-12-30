@@ -30,7 +30,7 @@ func legacyLoopaPartnerKeyAAD(sellerID string, version int) []byte {
 // ListGlobalChannelOwners returns external_store_id (lower-cased) -> owning merchant_id
 // across all CONNECTED channel_accounts so a store connected to Seller A is never
 // offered as an available choice to Seller B.
-func (s *ShopeeIntegrationStore) ListGlobalChannelOwners(ctx context.Context, channelCode string) (map[string]string, error) {
+func (s *ChannelIntegrationStore) ListGlobalChannelOwners(ctx context.Context, channelCode string) (map[string]string, error) {
 	out := make(map[string]string)
 	if s == nil || s.pool == nil {
 		return out, nil
@@ -58,7 +58,7 @@ func (s *ShopeeIntegrationStore) ListGlobalChannelOwners(ctx context.Context, ch
 	return out, nil
 }
 
-func (s *ShopeeIntegrationStore) GetLoopaPartnerConfig(ctx context.Context, sellerID string) (channelintegration.SellerLoopaConfig, bool, error) {
+func (s *ChannelIntegrationStore) GetLoopaPartnerConfig(ctx context.Context, sellerID string) (channelintegration.SellerLoopaConfig, bool, error) {
 	if s.creds == nil || s.creds.vault == nil {
 		return channelintegration.SellerLoopaConfig{}, false, channelintegration.ErrCredentialStoreDisabled
 	}
@@ -107,7 +107,7 @@ func (s *ShopeeIntegrationStore) GetLoopaPartnerConfig(ctx context.Context, sell
 	return out, true, nil
 }
 
-func (s *ShopeeIntegrationStore) SaveLoopaPartnerConfig(ctx context.Context, in channelintegration.SaveLoopaConfigInput) (channelintegration.SellerLoopaConfig, error) {
+func (s *ChannelIntegrationStore) SaveLoopaPartnerConfig(ctx context.Context, in channelintegration.SaveLoopaConfigInput) (channelintegration.SellerLoopaConfig, error) {
 	if s.creds == nil || s.creds.vault == nil {
 		return channelintegration.SellerLoopaConfig{}, channelintegration.ErrCredentialStoreDisabled
 	}
@@ -200,7 +200,7 @@ func (s *ShopeeIntegrationStore) SaveLoopaPartnerConfig(ctx context.Context, in 
 	return cfg, err
 }
 
-func (s *ShopeeIntegrationStore) UpsertConnectedLoopaAccount(ctx context.Context, p channelintegration.ConnectLoopaParams) (channelintegration.ChannelAccountView, error) {
+func (s *ChannelIntegrationStore) UpsertConnectedLoopaAccount(ctx context.Context, p channelintegration.ConnectLoopaParams) (channelintegration.ChannelAccountView, error) {
 	if s.creds == nil {
 		return channelintegration.ChannelAccountView{}, channelintegration.ErrCredentialStoreDisabled
 	}
@@ -446,7 +446,7 @@ func (s *ShopeeIntegrationStore) UpsertConnectedLoopaAccount(ctx context.Context
 	}, nil
 }
 
-func (s *ShopeeIntegrationStore) GetLoopaAccount(ctx context.Context, sellerID, channelAccountID string) (channelintegration.StoredLoopaAccount, error) {
+func (s *ChannelIntegrationStore) GetLoopaAccount(ctx context.Context, sellerID, channelAccountID string) (channelintegration.StoredLoopaAccount, error) {
 	var (
 		out        channelintegration.StoredLoopaAccount
 		extShopStr string
@@ -485,7 +485,7 @@ func shortUUIDTag(raw string) string {
 	return strings.ToUpper(clean)
 }
 
-func (s *ShopeeIntegrationStore) UpsertSyncedLoopaCatalog(
+func (s *ChannelIntegrationStore) UpsertSyncedLoopaCatalog(
 	ctx context.Context,
 	sellerID, sellerStoreID, channelAccountID, integrationStoreID string,
 	items []channelintegration.SyncedLoopaProductInput,
@@ -815,7 +815,7 @@ func (s *ShopeeIntegrationStore) UpsertSyncedLoopaCatalog(
 	return productsCount, variantsCount, err
 }
 
-func (s *ShopeeIntegrationStore) UpsertSyncedLoopaOrders(
+func (s *ChannelIntegrationStore) UpsertSyncedLoopaOrders(
 	ctx context.Context,
 	sellerID, sellerStoreID, channelAccountID string,
 	orders []channelintegration.SyncedLoopaOrderInput,

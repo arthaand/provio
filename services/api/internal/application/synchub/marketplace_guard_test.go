@@ -4,16 +4,13 @@ import (
 	"context"
 	"errors"
 	"testing"
-
-	"PROVIO/api/internal/infrastructure/providers/marketplaceguard"
 )
 
 // Development: no push job is created and manual syncs explain why.
 func TestNoPushJobsWhileMarketplaceIntegrationDisabled(t *testing.T) {
-	t.Setenv("PROVIO_MARKETPLACE_INTEGRATION", "disabled")
 	store := newFakeSyncStore()
 	store.settings = []SyncSettingRecord{{ChannelCode: "SHOPEE", SyncMode: "AUTO", AutoSyncEnabled: true}}
-	svc := NewService(store, nil, nil)
+	svc := NewService(store, nil, nil).WithIntegrationSwitch(func() bool { return false })
 	ctx := context.Background()
 
 	svc.TriggerAutoInventorySync(ctx, "seller-1", []string{"v1"}, ReasonWarehouseMovement)
@@ -26,10 +23,10 @@ func TestNoPushJobsWhileMarketplaceIntegrationDisabled(t *testing.T) {
 		t.Fatalf("expected no push job, got %d", len(store.enqueuedInv))
 	}
 	_, err := svc.StartInventorySync(ctx, StartInventorySyncInput{SellerID: "seller-1", RoutePattern: RoutePROVIOToShopee, Mode: "FULL"})
-	if !errors.Is(err, marketplaceguard.ErrDisabled) {
+	if !errors.Is(err, ErrIntegrationDisabled) {
 		t.Fatalf("manual sync: expected ErrDisabled, got %v", err)
 	}
-	if err := svc.PushVariantPrice(ctx, "SHOPEE", "seller-1", "acc", "1", "2", 1000); !errors.Is(err, marketplaceguard.ErrDisabled) {
+	if err := svc.PushVariantPrice(ctx, "SHOPEE", "seller-1", "acc", "1", "2", 1000); !errors.Is(err, ErrIntegrationDisabled) {
 		t.Fatalf("price push: expected ErrDisabled, got %v", err)
 	}
 }

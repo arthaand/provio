@@ -11,7 +11,7 @@ import (
 	"PROVIO/api/internal/ports/repositories"
 )
 
-// AdminStore holds operator actions used by cmd/PROVIOctl: creating the first
+// AdminStore holds operator actions used by cmd/provioctl: creating the first
 // owner of a merchant and registering stores before OAuth is available.
 type AdminStore struct {
 	pool *pgxpool.Pool

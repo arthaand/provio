@@ -33,6 +33,23 @@ type querier interface {
 // SyncStore implements repositories.SyncRepository and repositories.OutboxRepository.
 type SyncStore struct {
 	pool *pgxpool.Pool
+	// eventTypes limits ClaimPending to these outbox event types (nil = all),
+	// so each relay stream (stock pushes, order events) owns its events.
+	eventTypes []string
+}
+
+// WithEventTypes returns a copy whose ClaimPending only claims these types.
+func (s *SyncStore) WithEventTypes(types ...string) *SyncStore {
+	cp := *s
+	cp.eventTypes = append([]string(nil), types...)
+	return &cp
+}
+
+func (s *SyncStore) eventTypesOrEmpty() []string {
+	if s.eventTypes == nil {
+		return []string{}
+	}
+	return s.eventTypes
 }
 
 func NewSyncStore(pool *pgxpool.Pool) *SyncStore {
@@ -657,13 +674,14 @@ func (s *SyncStore) ClaimPending(ctx context.Context, now time.Time, lease time.
 		SET attempts = o.attempts + 1, next_attempt_at = $2
 		FROM (SELECT id FROM outbox_events
 		      WHERE status = 'PENDING' AND next_attempt_at <= $1
+		        AND (cardinality($4::text[]) = 0 OR event_type = ANY($4::text[]))
 		      ORDER BY occurred_at, id
 		      LIMIT $3
 		      FOR UPDATE SKIP LOCKED) due
 		WHERE o.id = due.id
 		RETURNING o.id::text, COALESCE(o.merchant_id::text, ''), o.aggregate_type, o.aggregate_id::text,
 		          o.event_type, o.event_version, o.correlation_id::text, o.payload, o.occurred_at, o.attempts`,
-		now, now.Add(lease), limit)
+		now, now.Add(lease), limit, s.eventTypesOrEmpty())
 	if err != nil {
 		return nil, fmt.Errorf("claim outbox: %w", err)
 	}

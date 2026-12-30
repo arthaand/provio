@@ -12,7 +12,7 @@ import (
 )
 
 // WalletCoverage returns the period whose balance movements are stored; zero when none.
-func (s *ShopeeIntegrationStore) WalletCoverage(ctx context.Context, channelAccountID string) (from, to time.Time, err error) {
+func (s *ChannelIntegrationStore) WalletCoverage(ctx context.Context, channelAccountID string) (from, to time.Time, err error) {
 	var a, b *time.Time
 	err = s.pool.QueryRow(ctx, `SELECT synced_from, synced_to FROM finance.wallet_sync WHERE channel_account_id = $1::uuid`, channelAccountID).Scan(&a, &b)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -26,7 +26,7 @@ func (s *ShopeeIntegrationStore) WalletCoverage(ctx context.Context, channelAcco
 
 // SaveWallet replaces the movements between from and to with moves: Shopee gives them no
 // id, so a period is always stored as a whole.
-func (s *ShopeeIntegrationStore) SaveWallet(ctx context.Context, sellerID, channelAccountID string, from, to time.Time, moves []channelintegration.WalletMovement) error {
+func (s *ChannelIntegrationStore) SaveWallet(ctx context.Context, sellerID, channelAccountID string, from, to time.Time, moves []channelintegration.WalletMovement) error {
 	from, to = from.Truncate(time.Second), to.Truncate(time.Second) // as Shopee was asked
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		// One writer per shop: the API and the worker can both poll.
@@ -66,7 +66,7 @@ func (s *ShopeeIntegrationStore) SaveWallet(ctx context.Context, sellerID, chann
 
 // FinishWallet notes how a sync ended, and asks Shopee again (at most daily) for the
 // deductions of orders that were paid another amount than stored.
-func (s *ShopeeIntegrationStore) FinishWallet(ctx context.Context, sellerID, channelAccountID string, pending *float64, syncErr error) error {
+func (s *ChannelIntegrationStore) FinishWallet(ctx context.Context, sellerID, channelAccountID string, pending *float64, syncErr error) error {
 	msg := ""
 	if syncErr != nil {
 		msg = truncateStr(syncErr.Error(), 500)

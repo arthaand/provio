@@ -25,7 +25,7 @@ func legacyTiktokAppSecretAAD(sellerID string, version int) []byte {
 	return []byte(fmt.Sprintf("sentrix-tiktok-app-secret|%s|%d", sellerID, version))
 }
 
-func (s *ShopeeIntegrationStore) GetTikTokPartnerConfig(ctx context.Context, sellerID string) (channelintegration.SellerTikTokConfig, bool, error) {
+func (s *ChannelIntegrationStore) GetTikTokPartnerConfig(ctx context.Context, sellerID string) (channelintegration.SellerTikTokConfig, bool, error) {
 	if s.creds == nil || s.creds.vault == nil {
 		return channelintegration.SellerTikTokConfig{}, false, channelintegration.ErrCredentialStoreDisabled
 	}
@@ -78,7 +78,7 @@ func (s *ShopeeIntegrationStore) GetTikTokPartnerConfig(ctx context.Context, sel
 	return out, true, nil
 }
 
-func (s *ShopeeIntegrationStore) SaveTikTokPartnerConfig(ctx context.Context, in channelintegration.SaveTikTokConfigInput) (channelintegration.SellerTikTokConfig, error) {
+func (s *ChannelIntegrationStore) SaveTikTokPartnerConfig(ctx context.Context, in channelintegration.SaveTikTokConfigInput) (channelintegration.SellerTikTokConfig, error) {
 	if s.creds == nil || s.creds.vault == nil {
 		return channelintegration.SellerTikTokConfig{}, channelintegration.ErrCredentialStoreDisabled
 	}
@@ -184,7 +184,7 @@ func (s *ShopeeIntegrationStore) SaveTikTokPartnerConfig(ctx context.Context, in
 	return cfg, err
 }
 
-func (s *ShopeeIntegrationStore) UpsertConnectedTikTokAccount(ctx context.Context, p channelintegration.ConnectTikTokParams) (channelintegration.ChannelAccountView, error) {
+func (s *ChannelIntegrationStore) UpsertConnectedTikTokAccount(ctx context.Context, p channelintegration.ConnectTikTokParams) (channelintegration.ChannelAccountView, error) {
 	if s.creds == nil {
 		return channelintegration.ChannelAccountView{}, channelintegration.ErrCredentialStoreDisabled
 	}
@@ -394,7 +394,7 @@ func (s *ShopeeIntegrationStore) UpsertConnectedTikTokAccount(ctx context.Contex
 	}, nil
 }
 
-func (s *ShopeeIntegrationStore) GetTikTokRefreshToken(ctx context.Context, sellerID, channelAccountID string) (string, string, string, string, error) {
+func (s *ChannelIntegrationStore) GetTikTokRefreshToken(ctx context.Context, sellerID, channelAccountID string) (string, string, string, string, error) {
 	var (
 		integrationStoreID string
 		externalStoreID    string
@@ -434,7 +434,7 @@ func derefTime(t *time.Time) time.Time {
 	return *t
 }
 
-func (s *ShopeeIntegrationStore) UpdateTikTokTokens(ctx context.Context, sellerID, integrationStoreID, accessToken, refreshToken string, accessExp, refreshExp *time.Time) error {
+func (s *ChannelIntegrationStore) UpdateTikTokTokens(ctx context.Context, sellerID, integrationStoreID, accessToken, refreshToken string, accessExp, refreshExp *time.Time) error {
 	return s.creds.SaveShopCredential(ctx, sellerID, integrationStoreID, providers.ShopCredential{
 		AccessToken:      accessToken,
 		RefreshToken:     refreshToken,

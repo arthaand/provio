@@ -191,23 +191,48 @@ type ChannelAdapter interface {
 	PushStock(ctx context.Context, sellerID, channelAccountID string, externalProductID, externalVariantID, internalSKU string, availableQty int) error
 }
 
-// Store defines all PostgreSQL persistence operations required by the Synchronization Hub.
-type Store interface {
-	GetDashboardSummary(ctx context.Context, sellerID, storeID string) (SyncDashboardSummary, error)
+// Role interfaces of the SyncHub persistence port (interface segregation,
+// architecture review R2). Store composes them; components that need one
+// concern depend on its role.
 
+// DashboardReader reads the SyncHub dashboard.
+type DashboardReader interface {
+	GetDashboardSummary(ctx context.Context, sellerID, storeID string) (SyncDashboardSummary, error)
+}
+
+// ProductSyncStore lists master products and enqueues product sync jobs.
+type ProductSyncStore interface {
 	// ListSyncableProducts lists master products. A non-empty storeID keeps the
 	// products listed in that store's channel accounts plus master products not
 	// listed in any channel yet.
 	ListSyncableProducts(ctx context.Context, sellerID, storeID, search, category, skuFilter, channelFilter string, limit, offset int) ([]SyncableProductRow, int, error)
 	BuildProductSyncPreview(ctx context.Context, in StartProductSyncInput) (ProductSyncPreviewResponse, error)
 	EnqueueProductSyncJob(ctx context.Context, in StartProductSyncInput) (SyncJobSummary, error)
+	LoadOutboundProductPayload(ctx context.Context, sellerID, productID, destChannelCode string, scope AccountScope, selectedFields []string) (OutboundProductPayload, string, error)
+	ApplyInboundToPROVIOMaster(ctx context.Context, sellerID, sourceChannel, productID string, scope AccountScope, selectedFields []string, conflictRule string) (beforeSnap, afterSnap map[string]any, conflictCreated bool, err error)
+	RecordOutboundProductSuccess(ctx context.Context, sellerID, channelAccountID, channelCode string, payload OutboundProductPayload, res OutboundProductResult) error
+}
 
+// InventorySyncStore lists stock rows, enqueues inventory sync jobs and records pushes.
+type InventorySyncStore interface {
 	// ListInventorySyncRows lists stock rows; a non-empty storeID keeps only
 	// variants mapped to that store's channel accounts and reports channel stock
 	// from those accounts only.
 	ListInventorySyncRows(ctx context.Context, sellerID, storeID, search, warehouseID, channelFilter string, mismatchesOnly bool, limit, offset int) ([]InventorySyncRow, int, error)
 	EnqueueInventorySyncJob(ctx context.Context, in StartInventorySyncInput) (SyncJobSummary, error)
+	// Scheduled delta push (F-02): mapped variants of the channels whose
+	// current available stock differs from the last pushed or reported
+	// quantity, plus a rolling batch of SKUs not refreshed for 24 hours.
+	ListDeltaInventoryVariants(ctx context.Context, sellerID string, channels []string) ([]string, error)
+	// LoadInventoryPushTargets returns one target per connected account of the
+	// channel the variant is mapped to (narrowed by scope). Stock is seller-level,
+	// so every listing of the variant receives the same available quantity.
+	LoadInventoryPushTargets(ctx context.Context, sellerID, variantID, warehouseCode, channelCode string, scope AccountScope) ([]InventoryPushTarget, error)
+	RecordInventoryPushSuccess(ctx context.Context, sellerID, channelAccountID, variantID, internalSKU, warehouseCode string, pushedQty int) error
+}
 
+// MappingStore manages master ↔ channel SKU mappings.
+type MappingStore interface {
 	ListSKUMappings(ctx context.Context, sellerID, search, channelFilter, validationFilter string, limit, offset int) ([]SKUMappingRow, int, error)
 	ListUnmappedChannelSKUs(ctx context.Context, sellerID, channelFilter string) ([]UnmappedChannelSKURow, error)
 	ListDuplicateChannelSKUs(ctx context.Context, sellerID string) ([]DuplicateSKURow, error)
@@ -215,46 +240,58 @@ type Store interface {
 	UpsertSKUMapping(ctx context.Context, in UpsertSKUMappingInput) (SKUMappingRow, error)
 	BulkUpsertSKUMappings(ctx context.Context, items []UpsertSKUMappingInput) (int, error)
 	DeleteSKUMapping(ctx context.Context, sellerID, mappingID string) error
+}
 
+// ConflictStore lists and resolves sync conflicts.
+type ConflictStore interface {
 	ListConflicts(ctx context.Context, sellerID, statusFilter, typeFilter string) ([]SyncConflictRow, error)
 	ResolveConflict(ctx context.Context, in ResolveConflictInput) (SyncConflictRow, error)
+}
 
+// JobQueue is the sync job queue used by the workers and the job monitor.
+type JobQueue interface {
 	ListSyncJobs(ctx context.Context, sellerID, statusFilter, typeFilter string, limit int) ([]SyncJobSummary, error)
 	GetSyncJobDetail(ctx context.Context, sellerID, jobID string) (SyncJobDetail, error)
 	TransitionJobControl(ctx context.Context, sellerID, jobID, action, actorUserID string) (SyncJobSummary, error)
 	RetryFailedJobItems(ctx context.Context, sellerID, jobID, actorUserID string) (SyncJobSummary, error)
-
-	GetSyncSettings(ctx context.Context, sellerID string) ([]SyncSettingRecord, []SyncFieldMappingRecord, error)
-	SaveSyncSettings(ctx context.Context, sellerID, actorUserID string, settings []SyncSettingRecord, fields []SyncFieldMappingRecord) ([]SyncSettingRecord, []SyncFieldMappingRecord, error)
-
 	// Worker queue persistence methods
 	ClaimNextRunnableJob(ctx context.Context, leaseDuration time.Duration) (*WorkerJobClaim, error)
 	HasActiveScheduledJob(ctx context.Context, sellerID string) (bool, error)
-	// Scheduled delta push (F-02): mapped variants of the channels whose
-	// current available stock differs from the last pushed or reported
-	// quantity, plus a rolling batch of SKUs not refreshed for 24 hours.
-	ListDeltaInventoryVariants(ctx context.Context, sellerID string, channels []string) ([]string, error)
+	GetJobRuntimeStatus(ctx context.Context, jobID string) (string, error)
+	MarkJobItemResult(ctx context.Context, in JobItemUpdate) error
+	FinalizeJob(ctx context.Context, sellerID, jobID string) error
+}
+
+// SettingsStore stores per-channel sync settings.
+type SettingsStore interface {
+	GetSyncSettings(ctx context.Context, sellerID string) ([]SyncSettingRecord, []SyncFieldMappingRecord, error)
+	SaveSyncSettings(ctx context.Context, sellerID, actorUserID string, settings []SyncSettingRecord, fields []SyncFieldMappingRecord) ([]SyncSettingRecord, []SyncFieldMappingRecord, error)
+	GetChannelSetting(ctx context.Context, sellerID, channelCode string) (SyncSettingRecord, error)
+	// ListConnectedChannelAccountIDs returns connected accounts of a channel,
+	// narrowed by scope (store and/or one explicit account) when set.
+	ListConnectedChannelAccountIDs(ctx context.Context, sellerID, channelCode string, scope AccountScope) ([]string, error)
+}
+
+// QuarantineStore quarantines SKUs a channel keeps rejecting.
+type QuarantineStore interface {
 	// Quarantine (F-10).
 	IsQuarantined(ctx context.Context, sellerID, variantID, channelCode string) (bool, error)
 	QuarantineSKU(ctx context.Context, in QuarantineInput) error
 	ReleaseQuarantineOnSuccess(ctx context.Context, sellerID, variantID, channelCode string) error
 	ListQuarantine(ctx context.Context, sellerID, status string, limit int) ([]QuarantineRow, error)
 	ReleaseQuarantine(ctx context.Context, sellerID, id, actor string) (QuarantineRow, error)
-	GetJobRuntimeStatus(ctx context.Context, jobID string) (string, error)
-	LoadOutboundProductPayload(ctx context.Context, sellerID, productID, destChannelCode string, scope AccountScope, selectedFields []string) (OutboundProductPayload, string, error)
-	ApplyInboundToPROVIOMaster(ctx context.Context, sellerID, sourceChannel, productID string, scope AccountScope, selectedFields []string, conflictRule string) (beforeSnap, afterSnap map[string]any, conflictCreated bool, err error)
-	RecordOutboundProductSuccess(ctx context.Context, sellerID, channelAccountID, channelCode string, payload OutboundProductPayload, res OutboundProductResult) error
-	// LoadInventoryPushTargets returns one target per connected account of the
-	// channel the variant is mapped to (narrowed by scope). Stock is seller-level,
-	// so every listing of the variant receives the same available quantity.
-	LoadInventoryPushTargets(ctx context.Context, sellerID, variantID, warehouseCode, channelCode string, scope AccountScope) ([]InventoryPushTarget, error)
-	RecordInventoryPushSuccess(ctx context.Context, sellerID, channelAccountID, variantID, internalSKU, warehouseCode string, pushedQty int) error
-	MarkJobItemResult(ctx context.Context, in JobItemUpdate) error
-	FinalizeJob(ctx context.Context, sellerID, jobID string) error
-	GetChannelSetting(ctx context.Context, sellerID, channelCode string) (SyncSettingRecord, error)
-	// ListConnectedChannelAccountIDs returns connected accounts of a channel,
-	// narrowed by scope (store and/or one explicit account) when set.
-	ListConnectedChannelAccountIDs(ctx context.Context, sellerID, channelCode string, scope AccountScope) ([]string, error)
+}
+
+// Store defines all PostgreSQL persistence operations required by the Synchronization Hub.
+type Store interface {
+	DashboardReader
+	ProductSyncStore
+	InventorySyncStore
+	MappingStore
+	ConflictStore
+	JobQueue
+	SettingsStore
+	QuarantineStore
 }
 
 // SourceAccountProductLister is an optional extension on Store that narrows the

@@ -630,3 +630,7 @@ type SyncFieldMappingRecord struct {
 	AuthorityRule string `json:"authority_rule"`
 	Enabled       bool   `json:"enabled"`
 }
+
+// ControlledProductFields are the listing fields a seller can choose to keep per store
+// in Sync Settings → Sinkronisasi Produk.
+var ControlledProductFields = []string{"name", "description", "selling_price"}

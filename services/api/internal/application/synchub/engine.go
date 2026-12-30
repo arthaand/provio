@@ -13,15 +13,18 @@ import (
 	"time"
 
 	chcode "PROVIO/api/internal/domain/channel"
-	"PROVIO/api/internal/infrastructure/providers/marketplaceguard"
 )
 
 type Service struct {
 	store    Store
 	adapters map[string]ChannelAdapter
 	limiter  *ChannelRateLimiter
+	breaker  *circuitBreaker
 	wakeCh   chan struct{}
-	logger   *slog.Logger
+	// enabled reports whether marketplace calls are allowed (injected by the
+	// composition root; see WithIntegrationSwitch).
+	enabled func() bool
+	logger  *slog.Logger
 
 	mu        sync.Mutex
 	running   bool
@@ -43,6 +46,7 @@ func NewService(store Store, adapters []ChannelAdapter, logger *slog.Logger) *Se
 		store:     store,
 		adapters:  adMap,
 		limiter:   NewChannelRateLimiter(),
+		breaker:   newCircuitBreaker(5, 5*time.Minute),
 		wakeCh:    make(chan struct{}, 8),
 		logger:    logger,
 		schedRuns: make(map[string]time.Time),
@@ -147,8 +151,8 @@ func (s *Service) PreviewProductSync(ctx context.Context, in StartProductSyncInp
 }
 
 func (s *Service) StartProductSync(ctx context.Context, in StartProductSyncInput) (SyncJobSummary, error) {
-	if !marketplaceguard.Enabled() {
-		return SyncJobSummary{}, marketplaceguard.ErrDisabled
+	if !s.integrationEnabled() {
+		return SyncJobSummary{}, ErrIntegrationDisabled
 	}
 	if _, err := ParseProductRoute(in.RoutePattern); err != nil {
 		return SyncJobSummary{}, err
@@ -185,8 +189,8 @@ func (s *Service) ListInventory(ctx context.Context, sellerID, storeID, search, 
 }
 
 func (s *Service) StartInventorySync(ctx context.Context, in StartInventorySyncInput) (SyncJobSummary, error) {
-	if !marketplaceguard.Enabled() {
-		return SyncJobSummary{}, marketplaceguard.ErrDisabled
+	if !s.integrationEnabled() {
+		return SyncJobSummary{}, ErrIntegrationDisabled
 	}
 	if _, err := ParseInventoryRoute(in.RoutePattern); err != nil {
 		return SyncJobSummary{}, err
@@ -382,7 +386,8 @@ const ReasonWarehouseMovement = "WAREHOUSE_MOVEMENT"
 // from the transactional outbox (see LedgerEventForwarder).
 const ReasonLedgerEvent = "LEDGER_EVENT"
 
-var supportedOutboundChannels = []string{chcode.Shopee, chcode.Loopa, chcode.TikTokShop, chcode.Tokopedia}
+// supportedOutboundChannels are the channels with a stock-push adapter.
+var supportedOutboundChannels = chcode.With(chcode.StockPush)
 
 func outboundRouteForChannels(channels []string) string {
 	if len(channels) == 0 {
@@ -428,7 +433,7 @@ func (s *Service) TriggerAutoInventorySync(ctx context.Context, sellerID string,
 func (s *Service) enqueueAutoInventorySync(ctx context.Context, sellerID string, variantIDs []string, reason, idemKey string) error {
 	// With the marketplace integration switched off (development) no push job
 	// is created at all; stock changes stay local.
-	if s == nil || sellerID == "" || len(variantIDs) == 0 || !marketplaceguard.Enabled() {
+	if s == nil || sellerID == "" || len(variantIDs) == 0 || !s.integrationEnabled() {
 		return nil
 	}
 	settings, _, err := s.store.GetSyncSettings(ctx, sellerID)
@@ -509,7 +514,7 @@ func variantSetKey(ids []string) string {
 // RunScheduledSyncTick checks Sync Settings for each channel ("SHOPEE", "LOOPA") and enqueues
 // a FULL Inventory Sync when SyncMode == "SCHEDULED" and AutoSyncEnabled == true at the configured interval.
 func (s *Service) RunScheduledSyncTick(ctx context.Context, sellerID string) {
-	if s == nil || sellerID == "" || !marketplaceguard.Enabled() {
+	if s == nil || sellerID == "" || !s.integrationEnabled() {
 		return
 	}
 	settings, _, err := s.store.GetSyncSettings(ctx, sellerID)
@@ -686,8 +691,8 @@ func (s *Service) ControlJob(ctx context.Context, sellerID, jobID, action, actor
 }
 
 func (s *Service) RetryFailedItems(ctx context.Context, sellerID, jobID, actorUserID string) (SyncJobSummary, error) {
-	if !marketplaceguard.Enabled() {
-		return SyncJobSummary{}, marketplaceguard.ErrDisabled
+	if !s.integrationEnabled() {
+		return SyncJobSummary{}, ErrIntegrationDisabled
 	}
 	job, err := s.store.RetryFailedJobItems(ctx, sellerID, jobID, actorUserID)
 	if err == nil {
@@ -719,7 +724,7 @@ func (s *Service) workerLoop(ctx context.Context, workerID int) {
 
 		// Jobs stay queued while the marketplace integration is switched off,
 		// instead of failing into the DLQ one item at a time.
-		worked := marketplaceguard.Enabled() && s.processOneJob(ctx, workerID)
+		worked := s.integrationEnabled() && s.processOneJob(ctx, workerID)
 		if worked {
 			continue
 		}
@@ -1061,11 +1066,22 @@ func (s *Service) executeInventoryItem(ctx context.Context, claim *WorkerJobClai
 					return
 				}
 			}
+			breakerKey := claim.SellerID + "|" + destCh + "|" + target.ChannelAccountID
+			if ok, _ := s.breaker.Allow(breakerKey); !ok {
+				// The account keeps failing (e.g. its gateway is down): wait for
+				// the breaker to half-open instead of calling it again.
+				s.failOrRetryItem(ctx, claim, item, destCh, "CIRCUIT_OPEN", ErrCircuitOpen.Error(), beforeSnap)
+				return
+			}
 			if pushErr := adapter.PushStock(
 				ctx, claim.SellerID, target.ChannelAccountID,
 				target.ExternalProductID, target.ExternalVariantID, target.InternalSKU, target.AvailableQty,
 			); pushErr != nil {
-				if IsPermanentPushError(pushErr.Error()) {
+				class := ClassifyPushError(pushErr)
+				if class == ErrorRetryable {
+					s.breaker.Failure(breakerKey)
+				}
+				if class == ErrorPermanent || class == ErrorUnmapped {
 					// The channel rejects this SKU: quarantine it there and go on
 					// with the other channels instead of failing them too.
 					s.quarantine(ctx, claim, item, destCh, "STOCK_PUSH_REJECTED", pushErr.Error())
@@ -1073,9 +1089,10 @@ func (s *Service) executeInventoryItem(ctx context.Context, claim *WorkerJobClai
 					rejected.channel, rejected.msg = destCh, pushErr.Error()
 					continue
 				}
-				s.failOrRetryItem(ctx, claim, item, destCh, "STOCK_PUSH_FAILED", pushErr.Error(), beforeSnap)
+				s.failOrRetryItem(ctx, claim, item, destCh, errorCodeForClass(class), pushErr.Error(), beforeSnap)
 				return
 			}
+			s.breaker.Success(breakerKey)
 			_ = s.store.RecordInventoryPushSuccess(
 				ctx, claim.SellerID, target.ChannelAccountID, item.VariantID, target.InternalSKU, item.Warehouse, target.AvailableQty,
 			)
@@ -1151,13 +1168,8 @@ func (s *Service) failOrRetryItem(
 		maxAttempts = 5
 	}
 	nextAttempt := item.AttemptCount + 1
-	permanent := errCode == "UNMAPPED_CHANNEL_SKU" ||
-		errCode == "NO_MAPPED_CHANNEL" ||
-		errCode == "INVALID_ROUTE" ||
-		errCode == "CHANNEL_NOT_CONNECTED" ||
-		errCode == "ADAPTER_NOT_AVAILABLE" ||
-		errCode == "STOCK_PUSH_REJECTED" ||
-		IsPermanentPushError(errMsg)
+	class := classForItemError(errCode, errMsg)
+	permanent := class != ErrorRetryable
 
 	if !permanent && nextAttempt < maxAttempts {
 		delay := BackoffDelay(time.Duration(max(1, setting.BackoffBaseSeconds))*time.Second, nextAttempt, 5*time.Minute)
@@ -1193,9 +1205,12 @@ func (s *Service) failOrRetryItem(
 		ErrorCode:    errCode,
 		ErrorMessage: errMsg,
 		AttemptCount: nextAttempt,
-		SendToDLQ:    true,
-		BeforeData:   beforeSnap,
-		AfterData:    map[string]any{"dead_lettered": true, "error": errMsg},
+		// Only transient failures whose retries ran out need an operator; the
+		// other classes have a known fix (mapping, reconnect, configuration)
+		// shown on the item, and permanent rejections are quarantined.
+		SendToDLQ:  class == ErrorRetryable,
+		BeforeData: beforeSnap,
+		AfterData:  map[string]any{"dead_lettered": class == ErrorRetryable, "error": errMsg, "error_class": string(class)},
 	}); mErr != nil {
 		s.logger.Error("synchub mark item failed error", "job_id", claim.JobID, "item_id", item.ItemID, "err", mErr)
 	}

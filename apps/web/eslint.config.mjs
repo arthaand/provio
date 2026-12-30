@@ -12,6 +12,14 @@ const compat = new FlatCompat({
 const eslintConfig = [
   ...compat.extends("next/core-web-vitals", "next/typescript"),
   {
+    // Architecture review R9: keep views small; existing large files are
+    // reported as warnings until they are split.
+    files: ["src/**/*.{ts,tsx}"],
+    rules: {
+      "max-lines": ["warn", { max: 800, skipBlankLines: true, skipComments: true }],
+    },
+  },
+  {
     ignores: [
       "node_modules/**",
       ".next/**",

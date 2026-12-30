@@ -14,7 +14,7 @@ import (
 func TestOrderStatusGuardAndHistory(t *testing.T) {
 	pool := testPool(t)
 	ctx := context.Background()
-	store := NewShopeeIntegrationStore(pool, nil, nil)
+	store := NewChannelIntegrationStore(pool, nil, nil)
 	merchantID, storeID, accountID := seedShopifyAccount(t, pool, "guard-st-"+newID(t)[:8]+".myshopify.com")
 	orderID := digitsOnly("6" + newID(t)[len(newID(t))-9:])
 

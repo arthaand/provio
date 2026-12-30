@@ -9,8 +9,6 @@ import (
 	"time"
 
 	"PROVIO/api/internal/infrastructure/providers/shopee"
-
-	"PROVIO/api/internal/infrastructure/providers/marketplaceguard"
 )
 
 // Order freshness (audit F-07):
@@ -163,18 +161,22 @@ func (s *Service) ProcessOrderEvents(ctx context.Context, limit int) (OrderEvent
 	var res OrderEventsResult
 	// Processing fetches order details from the marketplace. While the
 	// integration is switched off the events stay pending for later.
-	if !marketplaceguard.Enabled() {
+	if !s.integrationEnabled() {
 		return res, nil
 	}
 	events, err := s.repo.PendingOrderEvents(ctx, limit)
 	if err != nil || len(events) == 0 {
 		return res, err
 	}
-	type shopKey struct{ merchantID, shopID string }
+	type shopKey struct{ merchantID, channel, shopID string }
 	groups := map[shopKey][]ChannelOrderEvent{}
 	var order []shopKey
 	for _, e := range events {
-		k := shopKey{e.MerchantID, e.ShopID}
+		ch := strings.ToUpper(strings.TrimSpace(e.ChannelCode))
+		if ch == "" {
+			ch = orderEventChannel
+		}
+		k := shopKey{e.MerchantID, ch, e.ShopID}
 		if _, ok := groups[k]; !ok {
 			order = append(order, k)
 		}
@@ -187,7 +189,7 @@ func (s *Service) ProcessOrderEvents(ctx context.Context, limit int) (OrderEvent
 		for _, e := range evs {
 			sns = append(sns, e.OrderSN)
 		}
-		stored, err := s.repo.OrderUpdateTimes(ctx, k.merchantID, orderEventChannel, sns)
+		stored, err := s.repo.OrderUpdateTimes(ctx, k.merchantID, k.channel, sns)
 		if err != nil {
 			return res, err
 		}
@@ -218,7 +220,16 @@ func (s *Service) ProcessOrderEvents(ctx context.Context, limit int) (OrderEvent
 		for _, sn := range freshSNs {
 			ids = append(ids, fresh[sn]...)
 		}
-		if err := s.applyOrderEvents(ctx, k.merchantID, k.shopID, freshSNs); err != nil {
+		var applyErr error
+		switch k.channel {
+		case orderEventChannel:
+			applyErr = s.applyOrderEvents(ctx, k.merchantID, k.shopID, freshSNs)
+		case "SHOPIFY":
+			applyErr = s.applyShopifyOrderEvents(ctx, k.merchantID, k.shopID, freshSNs)
+		default:
+			applyErr = fmt.Errorf("no order event handler for channel %s", k.channel)
+		}
+		if err := applyErr; err != nil {
 			s.logger.Warn("order webhook not applied yet", "merchant_id", k.merchantID, "shop_id", k.shopID, "orders", len(freshSNs), "err", err)
 			if ferr := s.repo.FinishOrderEvents(ctx, ids, "RETRY", err.Error()); ferr != nil {
 				return res, ferr

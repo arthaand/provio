@@ -30,17 +30,16 @@ import (
 	"PROVIO/api/internal/demand"
 	"PROVIO/api/internal/finance"
 	"PROVIO/api/internal/growth"
+	"PROVIO/api/internal/infrastructure/channeladapters"
 	"PROVIO/api/internal/infrastructure/crypto"
 	"PROVIO/api/internal/infrastructure/envfile"
 	"PROVIO/api/internal/infrastructure/mailer"
+	"PROVIO/api/internal/infrastructure/netguard"
 	"PROVIO/api/internal/infrastructure/persistence/migrate"
 	"PROVIO/api/internal/infrastructure/persistence/postgres"
 	"PROVIO/api/internal/infrastructure/providers/loopa"
 	"PROVIO/api/internal/infrastructure/providers/marketplaceguard"
 	"PROVIO/api/internal/infrastructure/providers/shopee"
-	"PROVIO/api/internal/infrastructure/providers/shopify"
-	"PROVIO/api/internal/infrastructure/providers/tiktok"
-	"PROVIO/api/internal/infrastructure/providers/tokopedia"
 	"PROVIO/api/internal/infrastructure/redislimiter"
 	"PROVIO/api/internal/infrastructure/runtimeguard"
 	"PROVIO/api/internal/insight"
@@ -133,15 +132,10 @@ func main() {
 
 	syncHubSvc := synchub.NewService(
 		postgres.NewSyncHubStore(pool),
-		[]synchub.ChannelAdapter{
-			synchub.NewShopeeChannelAdapter(channelSvc),
-			synchub.NewLoopaChannelAdapter(channelSvc),
-			synchub.NewTikTokShopChannelAdapter(tiktok.NewClient(tiktok.LoadConfigFromEnv()), mpAuth),
-			synchub.NewTokopediaChannelAdapter(tokopedia.NewClient(tokopedia.LoadConfigFromEnv()), mpAuth),
-			synchub.NewShopifyChannelAdapter(shopify.NewClient(shopify.LoadConfigFromEnv()), mpAuth),
-		},
+		channeladapters.Default(channelSvc, mpAuth),
 		logger,
 	)
+	syncHubSvc.WithIntegrationSwitch(marketplaceguard.Enabled)
 	if redisLim != nil {
 		syncHubSvc.SetDistributedLimiter(redisLim)
 	}
@@ -160,7 +154,7 @@ func main() {
 		runSnapshots := func() {
 			jobCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 			defer cancel()
-			withAdvisoryLock(jobCtx, pool, 884209, func() {
+			workers.WithAdvisoryLock(jobCtx, pool, 884209, func() {
 				for _, mid := range activeMerchantIDs(jobCtx, pool) {
 					_, _ = demandMod.RunForecastSnapshotJob(jobCtx, mid, "", 30)
 				}
@@ -185,24 +179,13 @@ func main() {
 		"channels", []string{"SHOPEE", "LOOPA", "TIKTOK", "TOKOPEDIA", "SHOPIFY"},
 	)
 
-	// 2. Transactional outbox relay: every InventoryBalanceChanged event becomes
-	//    a SyncHub inventory push (leader lock 884205). This replaces the legacy
-	//    Shopee-only relay + direct pusher, which only ran when Shopee
-	//    credentials were configured and bypassed SyncHub allocation rules.
-	workers.StartOutboxRelay(ctx, pool, syncHubSvc, logger)
-
-	// 3. Realtime order puller + stock deduction + auto-sync trigger (leader lock 884201)
-	if channelSvc != nil {
-		orderStock := postgres.NewOrderStockStore(pool)
-		go runOrderSyncLoop(ctx, pool, channelSvc, orderStock, syncHubSvc, logger)
-		go runWebhookConsumerLoop(ctx, pool, channelSvc, orderStock, syncHubSvc, logger)
-	}
-
-	// 4. Scheduled delta inventory sync + reservation expiry + monthly partition maintenance (leader lock 884202)
-	go runScheduledMaintenanceLoop(ctx, pool, stockSvc, syncHubSvc, logger)
-
-	// 5. PROViO Insight incremental warehouse & Shopee Ads sync
-	go runInsightLoops(ctx, pool, insightMod, channelSvc != nil, logger)
+	// 2–5. Shared core loops (internal/workers, also run by cmd/api in embedded
+	//      mode): outbox relay → SyncHub, order polling + order stock, order
+	//      webhooks, maintenance (reservation expiry, scheduled sync,
+	//      partitions, PII retention), Insight batch and ads sync.
+	workers.StartCore(ctx, workers.Deps{
+		Pool: pool, Channels: channelSvc, SyncHub: syncHubSvc, Stock: stockSvc, Insight: insightMod, Logger: logger,
+	})
 	// Plan-based data retention (dry run unless PROVIO_RETENTION_DELETE=true).
 	backoffice.New(pool).StartRetentionScheduler(ctx, logger)
 
@@ -211,13 +194,13 @@ func main() {
 	if webURL == "" {
 		webURL = "http://localhost:5000"
 	}
-	reportsMod := reports.New(pool, insightMod, commerce.New(pool), finance.New(pool), postgres.NewCostStore(pool), webURL, logger)
+	reportsMod := reports.New(pool, insightMod, commerce.New(pool).WithInventory(postgres.NewInventoryDirectory(pool)), finance.New(pool), postgres.NewCostStore(pool), webURL, logger)
 	if smtp := mailer.NewFromEnv(); smtp != nil {
 		reportsMod.SetMailer(smtp)
 	} else {
 		logger.Warn("SMTP_USERNAME/SMTP_PASSWORD not set; business reports are not sent")
 	}
-	go reportsMod.RunScheduler(ctx, func(lctx context.Context, fn func()) { withAdvisoryLock(lctx, pool, 884210, fn) })
+	go reportsMod.RunScheduler(ctx, func(lctx context.Context, fn func()) { workers.WithAdvisoryLock(lctx, pool, 884210, fn) })
 
 	// 7. Push notifications of today's operating profit, every 2 minutes
 	pushMod := pushnotify.New(pool, finance.New(pool), logger)
@@ -233,7 +216,7 @@ func main() {
 					return
 				case <-t.C:
 					pctx, cancel := context.WithTimeout(ctx, 90*time.Second)
-					withAdvisoryLock(pctx, pool, 884220, func() { pushMod.RunProfitTick(pctx) })
+					workers.WithAdvisoryLock(pctx, pool, 884220, func() { pushMod.RunProfitTick(pctx) })
 					cancel()
 				}
 			}
@@ -243,7 +226,7 @@ func main() {
 	// 7. Product Boost (Naikkan Produk) of the Shopee shops that switched it on, each minute
 	if channelSvc != nil {
 		growthMod := growth.New(pool, channelSvc, nil)
-		go growthMod.RunBoostScheduler(ctx, logger, func(lctx context.Context, fn func()) { withAdvisoryLock(lctx, pool, 884211, fn) })
+		go growthMod.RunBoostScheduler(ctx, logger, func(lctx context.Context, fn func()) { workers.WithAdvisoryLock(lctx, pool, 884211, fn) })
 	}
 
 	// 8. Optional Kubernetes / supervisor health endpoint
@@ -325,193 +308,9 @@ func buildWorkerIntegrations(logger *slog.Logger, pool *pgxpool.Pool) (*channeli
 	}
 
 	loopaCfg := loopa.LoadPartnerConfigFromEnv()
-	repo := postgres.NewShopeeIntegrationStore(pool, postgres.NewOAuthStore(pool), credStore)
-	svc := channelintegration.NewService(shopeeCfg, repo, provider, logger).WithLoopaSupport(loopaCfg, repo, nil).WithTikTokSupport(repo).WithShopifySupport(repo)
+	repo := postgres.NewChannelIntegrationStore(pool, postgres.NewOAuthStore(pool), credStore)
+	svc := channelintegration.NewService(shopeeCfg, repo, provider, logger).WithLoopaSupport(loopaCfg, repo, nil).WithTikTokSupport(repo).WithShopifySupport(repo).WithIntegrationSwitch(marketplaceguard.Enabled).WithURLPolicy(netguard.ChannelURLPolicy{})
 	return svc, credStore, shopeeClient
-}
-
-func runOrderSyncLoop(
-	ctx context.Context,
-	pool *pgxpool.Pool,
-	channelSvc *channelintegration.Service,
-	orderStock *postgres.OrderStockStore,
-	syncHubSvc *synchub.Service,
-	logger *slog.Logger,
-) {
-	ticker := time.NewTicker(15 * time.Second)
-	defer ticker.Stop()
-	lastOrderPull := map[string]time.Time{}
-
-	orderPullInterval := func(c context.Context, mid string) time.Duration {
-		settings, _, err := syncHubSvc.GetSettings(c, mid)
-		if err != nil {
-			return 45 * time.Second
-		}
-		for _, st := range settings {
-			if strings.EqualFold(st.ChannelCode, "GLOBAL") {
-				return time.Duration(st.OrderPullIntervalSeconds) * time.Second
-			}
-		}
-		return 45 * time.Second
-	}
-
-	runOnce := func() {
-		syncCtx, cancel := context.WithTimeout(ctx, 4*time.Minute)
-		defer cancel()
-		withAdvisoryLock(syncCtx, pool, 884201, func() {
-			mids := activeMerchantIDs(syncCtx, pool)
-			for _, mid := range mids {
-				interval := orderPullInterval(syncCtx, mid)
-				if interval <= 0 || time.Since(lastOrderPull[mid]) < interval-2*time.Second {
-					continue
-				}
-				lastOrderPull[mid] = time.Now()
-				channelSvc.SyncConnectedOrdersRealtime(syncCtx, mid)
-
-				stockCtx, stockCancel := context.WithTimeout(ctx, time.Minute)
-				res, err := orderStock.Apply(stockCtx, mid)
-				stockCancel()
-				if err != nil {
-					logger.Warn("order stock update failed", "merchant_id", mid, "err", err)
-					continue
-				}
-				if len(res.VariantIDs) > 0 {
-					syncHubSvc.TriggerAutoInventorySync(syncCtx, mid, res.VariantIDs, "ORDER_REALTIME")
-				}
-			}
-		})
-	}
-
-	select {
-	case <-ctx.Done():
-		return
-	case <-time.After(3 * time.Second):
-		runOnce()
-	}
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			runOnce()
-		}
-	}
-}
-
-func runWebhookConsumerLoop(
-	ctx context.Context,
-	pool *pgxpool.Pool,
-	channelSvc *channelintegration.Service,
-	orderStock *postgres.OrderStockStore,
-	syncHubSvc *synchub.Service,
-	logger *slog.Logger,
-) {
-	ticker := time.NewTicker(5 * time.Second)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-		}
-		evCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
-		withAdvisoryLock(evCtx, pool, 884203, func() {
-			res, err := channelSvc.ProcessOrderEvents(evCtx, 200)
-			if err != nil {
-				logger.Warn("order webhook processing failed", "err", err)
-				return
-			}
-			for _, mid := range res.Merchants {
-				sres, err := orderStock.Apply(evCtx, mid)
-				if err == nil && len(sres.VariantIDs) > 0 {
-					syncHubSvc.TriggerAutoInventorySync(evCtx, mid, sres.VariantIDs, "ORDER_WEBHOOK")
-				}
-			}
-		})
-		cancel()
-	}
-}
-
-func runScheduledMaintenanceLoop(
-	ctx context.Context,
-	pool *pgxpool.Pool,
-	stockSvc *stockapp.Service,
-	syncHubSvc *synchub.Service,
-	logger *slog.Logger,
-) {
-	ticker := time.NewTicker(time.Minute)
-	defer ticker.Stop()
-	lastPartitionCheck := time.Time{}
-
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			schedCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-			withAdvisoryLock(schedCtx, pool, 884202, func() {
-				if expired, err := stockSvc.ExpireDueReservations(schedCtx, 200); err == nil && len(expired) > 0 {
-					byMerchant := map[string][]string{}
-					for _, r := range expired {
-						byMerchant[r.MerchantID] = append(byMerchant[r.MerchantID], r.VariantID)
-					}
-					for mid, variants := range byMerchant {
-						syncHubSvc.TriggerAutoInventorySync(schedCtx, mid, variants, "RESERVATION_EXPIRED")
-					}
-				}
-
-				for _, mid := range activeMerchantIDs(schedCtx, pool) {
-					syncHubSvc.RunScheduledSyncTick(schedCtx, mid)
-				}
-
-				if time.Since(lastPartitionCheck) >= 6*time.Hour {
-					lastPartitionCheck = time.Now()
-					if _, err := postgres.EnsureInventoryLedgerPartitions(schedCtx, pool); err != nil {
-						logger.Warn("periodic ledger partition check failed", "err", err)
-					}
-					if _, err := postgres.ScrubExpiredOrderPII(schedCtx, pool, postgres.ConfiguredPIIRetentionDays()); err != nil {
-						logger.Warn("periodic orders PII retention scrub failed", "err", err)
-					}
-				}
-			})
-			cancel()
-		}
-	}
-}
-
-func runInsightLoops(ctx context.Context, pool *pgxpool.Pool, insightMod *insight.Module, hasChannels bool, logger *slog.Logger) {
-	go func() {
-		t := time.NewTicker(2 * time.Minute)
-		defer t.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-t.C:
-				bCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
-				insightMod.RunBatchAll(bCtx, insight.BatchIncremental, logger)
-				cancel()
-			}
-		}
-	}()
-	if hasChannels {
-		go func() {
-			// Soon after a start, then hourly: restarts must not keep putting it off.
-			t := time.NewTimer(2 * time.Minute)
-			defer t.Stop()
-			for {
-				select {
-				case <-ctx.Done():
-					return
-				case <-t.C:
-					t.Reset(time.Hour)
-					aCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
-					withAdvisoryLock(aCtx, pool, 884204, func() { insightMod.RunAdsSyncAll(aCtx, logger) })
-					cancel()
-				}
-			}
-		}()
-	}
 }
 
 func activeMerchantIDs(ctx context.Context, pool *pgxpool.Pool) []string {
@@ -533,19 +332,4 @@ func activeMerchantIDs(ctx context.Context, pool *pgxpool.Pool) []string {
 		}
 	}
 	return ids
-}
-
-func withAdvisoryLock(ctx context.Context, pool *pgxpool.Pool, key int64, fn func()) bool {
-	conn, err := pool.Acquire(ctx)
-	if err != nil {
-		return false
-	}
-	defer conn.Release()
-	var acquired bool
-	if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1)`, key).Scan(&acquired); err != nil || !acquired {
-		return false
-	}
-	defer func() { _, _ = conn.Exec(context.Background(), `SELECT pg_advisory_unlock($1)`, key) }()
-	fn()
-	return true
 }

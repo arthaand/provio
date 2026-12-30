@@ -49,7 +49,7 @@ func shopifyOrder(id, name string, amount float64) channelintegration.SyncedShop
 func TestShopifyOrderKeysAndTenantGuard(t *testing.T) {
 	pool := testPool(t)
 	ctx := context.Background()
-	store := NewShopeeIntegrationStore(pool, nil, nil)
+	store := NewChannelIntegrationStore(pool, nil, nil)
 
 	mA, storeA, acc1 := seedShopifyAccount(t, pool, "guard-a1-"+newID(t)[:8]+".myshopify.com")
 	accA2 := newID(t)

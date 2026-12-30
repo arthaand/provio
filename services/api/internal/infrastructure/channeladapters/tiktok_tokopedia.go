@@ -1,6 +1,7 @@
-package synchub
+package channeladapters
 
 import (
+	"PROVIO/api/internal/application/synchub"
 	"context"
 	"fmt"
 	"slices"
@@ -12,27 +13,12 @@ import (
 	"errors"
 )
 
-// MarketplaceAccountAuth carries resolved shop identifier & decrypted OAuth token
-// for external marketplace adapters (TikTok Shop, Tokopedia).
-type MarketplaceAccountAuth struct {
-	ExternalShopID string
-	ShopCipher     string
-	AccessToken    string
-}
-
-// MarketplaceAuthResolver resolves credentials for a channelAccountID without coupling
-// SyncHub to database or vault internals.
-type MarketplaceAuthResolver interface {
-	ResolveMarketplaceAccountAuth(ctx context.Context, sellerID, channelCode, channelAccountID string) (MarketplaceAccountAuth, error)
-}
-
-// TikTokShopChannelAdapter adapts TikTok Shop Open API (v202309) to synchub.ChannelAdapter.
 type TikTokShopChannelAdapter struct {
 	client   *tiktok.Client
-	resolver MarketplaceAuthResolver
+	resolver synchub.MarketplaceAuthResolver
 }
 
-func NewTikTokShopChannelAdapter(client *tiktok.Client, resolver MarketplaceAuthResolver) *TikTokShopChannelAdapter {
+func NewTikTokShopChannelAdapter(client *tiktok.Client, resolver synchub.MarketplaceAuthResolver) *TikTokShopChannelAdapter {
 	if client == nil {
 		client = tiktok.NewClient(tiktok.LoadConfigFromEnv())
 	}
@@ -72,14 +58,14 @@ func (a *TikTokShopChannelAdapter) PullCatalogToStaging(ctx context.Context, sel
 	return len(res.Products), variants, nil
 }
 
-func (a *TikTokShopChannelAdapter) PushProduct(ctx context.Context, sellerID, channelAccountID string, payload OutboundProductPayload) (OutboundProductResult, error) {
+func (a *TikTokShopChannelAdapter) PushProduct(ctx context.Context, sellerID, channelAccountID string, payload synchub.OutboundProductPayload) (synchub.OutboundProductResult, error) {
 	productID := strings.TrimSpace(payload.ExternalProductID)
 	if productID == "" {
-		return OutboundProductResult{}, fmt.Errorf("TikTok Shop membutuhkan external_product_id terdaftar (petakan terlebih dahulu pada SKU Mapping)")
+		return synchub.OutboundProductResult{}, fmt.Errorf("TikTok Shop membutuhkan external_product_id terdaftar (petakan terlebih dahulu pada SKU Mapping)")
 	}
 	auth, err := a.resolveAuth(ctx, sellerID, channelAccountID)
 	if err != nil {
-		return OutboundProductResult{}, err
+		return synchub.OutboundProductResult{}, err
 	}
 
 	hasField := func(f string) bool {
@@ -117,10 +103,10 @@ func (a *TikTokShopChannelAdapter) PushProduct(ctx context.Context, sellerID, ch
 
 	res, err := a.client.PartialEditProduct(ctx, auth, productID, req)
 	if err != nil {
-		return OutboundProductResult{}, err
+		return synchub.OutboundProductResult{}, err
 	}
 
-	out := OutboundProductResult{
+	out := synchub.OutboundProductResult{
 		ExternalProductID: res.ProductID,
 		VariantIDs:        make(map[string]string),
 		ExternalSKUs:      make(map[string]string),
@@ -155,10 +141,10 @@ func (a *TikTokShopChannelAdapter) PushStock(ctx context.Context, sellerID, chan
 // TokopediaChannelAdapter adapts Tokopedia Seller API (fs_id) to synchub.ChannelAdapter.
 type TokopediaChannelAdapter struct {
 	client   *tokopedia.Client
-	resolver MarketplaceAuthResolver
+	resolver synchub.MarketplaceAuthResolver
 }
 
-func NewTokopediaChannelAdapter(client *tokopedia.Client, resolver MarketplaceAuthResolver) *TokopediaChannelAdapter {
+func NewTokopediaChannelAdapter(client *tokopedia.Client, resolver synchub.MarketplaceAuthResolver) *TokopediaChannelAdapter {
 	if client == nil {
 		client = tokopedia.NewClient(tokopedia.LoadConfigFromEnv())
 	}
@@ -193,14 +179,14 @@ func (a *TokopediaChannelAdapter) PullCatalogToStaging(ctx context.Context, sell
 	return len(items), len(items), nil
 }
 
-func (a *TokopediaChannelAdapter) PushProduct(ctx context.Context, sellerID, channelAccountID string, payload OutboundProductPayload) (OutboundProductResult, error) {
+func (a *TokopediaChannelAdapter) PushProduct(ctx context.Context, sellerID, channelAccountID string, payload synchub.OutboundProductPayload) (synchub.OutboundProductResult, error) {
 	prodID, err := strconv.ParseInt(strings.TrimSpace(payload.ExternalProductID), 10, 64)
 	if err != nil || prodID <= 0 {
-		return OutboundProductResult{}, fmt.Errorf("Tokopedia membutuhkan product_id numerik terdaftar (petakan terlebih dahulu pada SKU Mapping)")
+		return synchub.OutboundProductResult{}, fmt.Errorf("Tokopedia membutuhkan product_id numerik terdaftar (petakan terlebih dahulu pada SKU Mapping)")
 	}
 	auth, err := a.resolveAuth(ctx, sellerID, channelAccountID)
 	if err != nil {
-		return OutboundProductResult{}, err
+		return synchub.OutboundProductResult{}, err
 	}
 
 	hasField := func(f string) bool {
@@ -223,7 +209,7 @@ func (a *TokopediaChannelAdapter) PushProduct(ctx context.Context, sellerID, cha
 	}
 	if needEdit {
 		if err := a.client.EditProductsV3(ctx, auth, []tokopedia.ProductEditV3Item{editItem}); err != nil {
-			return OutboundProductResult{}, err
+			return synchub.OutboundProductResult{}, err
 		}
 	}
 
@@ -245,12 +231,12 @@ func (a *TokopediaChannelAdapter) PushProduct(ctx context.Context, sellerID, cha
 		}
 		if len(prices) > 0 {
 			if err := a.client.UpdatePriceOnly(ctx, auth, prices); err != nil {
-				return OutboundProductResult{}, err
+				return synchub.OutboundProductResult{}, err
 			}
 		}
 	}
 
-	out := OutboundProductResult{
+	out := synchub.OutboundProductResult{
 		ExternalProductID: strconv.FormatInt(prodID, 10),
 		VariantIDs:        make(map[string]string),
 		ExternalSKUs:      make(map[string]string),

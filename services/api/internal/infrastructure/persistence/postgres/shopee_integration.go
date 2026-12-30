@@ -22,18 +22,19 @@ import (
 
 const shopeeOAuthProvider = "SHOPEE_OAUTH"
 
-// ShopeeIntegrationStore implements channelintegration.Repository on PostgreSQL.
-type ShopeeIntegrationStore struct {
+// ChannelIntegrationStore implements channelintegration.Repository on PostgreSQL
+// for every marketplace channel (Shopee, Loopa, TikTok Shop, Shopify).
+type ChannelIntegrationStore struct {
 	pool  *pgxpool.Pool
 	oauth *OAuthStore
 	creds *CredentialStore
 }
 
-func NewShopeeIntegrationStore(pool *pgxpool.Pool, oauth *OAuthStore, creds *CredentialStore) *ShopeeIntegrationStore {
+func NewChannelIntegrationStore(pool *pgxpool.Pool, oauth *OAuthStore, creds *CredentialStore) *ChannelIntegrationStore {
 	if oauth == nil && pool != nil {
 		oauth = NewOAuthStore(pool)
 	}
-	return &ShopeeIntegrationStore{pool: pool, oauth: oauth, creds: creds}
+	return &ChannelIntegrationStore{pool: pool, oauth: oauth, creds: creds}
 }
 
 func partnerKeyAAD(sellerID, env string, version int) []byte {
@@ -46,7 +47,7 @@ func legacyPartnerKeyAAD(sellerID, env string, version int) []byte {
 	return []byte(fmt.Sprintf("sentrix-shopee-partner-key|%s|%s|%d", sellerID, env, version))
 }
 
-func (s *ShopeeIntegrationStore) GetPartnerConfig(ctx context.Context, sellerID string) (channelintegration.SellerPartnerConfig, bool, error) {
+func (s *ChannelIntegrationStore) GetPartnerConfig(ctx context.Context, sellerID string) (channelintegration.SellerPartnerConfig, bool, error) {
 	if s.creds == nil || s.creds.vault == nil {
 		return channelintegration.SellerPartnerConfig{}, false, channelintegration.ErrCredentialStoreDisabled
 	}
@@ -127,7 +128,7 @@ func (s *ShopeeIntegrationStore) GetPartnerConfig(ctx context.Context, sellerID 
 	return out, true, nil
 }
 
-func (s *ShopeeIntegrationStore) SavePartnerConfig(ctx context.Context, in channelintegration.SavePartnerConfigInput) (channelintegration.SellerPartnerConfig, error) {
+func (s *ChannelIntegrationStore) SavePartnerConfig(ctx context.Context, in channelintegration.SavePartnerConfigInput) (channelintegration.SellerPartnerConfig, error) {
 	if s.creds == nil || s.creds.vault == nil {
 		return channelintegration.SellerPartnerConfig{}, channelintegration.ErrCredentialStoreDisabled
 	}
@@ -294,7 +295,7 @@ func (s *ShopeeIntegrationStore) SavePartnerConfig(ctx context.Context, in chann
 	return saved, err
 }
 
-func (s *ShopeeIntegrationStore) FindSellerByShopID(ctx context.Context, shopID int64) (string, error) {
+func (s *ChannelIntegrationStore) FindSellerByShopID(ctx context.Context, shopID int64) (string, error) {
 	if shopID <= 0 {
 		return "", channelintegration.ErrAccountNotFound
 	}
@@ -314,7 +315,7 @@ func (s *ShopeeIntegrationStore) FindSellerByShopID(ctx context.Context, shopID 
 	return sellerID, nil
 }
 
-func (s *ShopeeIntegrationStore) ListSellerStores(ctx context.Context, sellerID string) ([]channelintegration.SellerStore, error) {
+func (s *ChannelIntegrationStore) ListSellerStores(ctx context.Context, sellerID string) ([]channelintegration.SellerStore, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT id::text,
 		       seller_id::text,
@@ -375,7 +376,7 @@ func (s *ShopeeIntegrationStore) ListSellerStores(ctx context.Context, sellerID 
 	return stores, nil
 }
 
-func (s *ShopeeIntegrationStore) CreateSellerStore(ctx context.Context, in channelintegration.CreateSellerStoreInput) (channelintegration.SellerStore, error) {
+func (s *ChannelIntegrationStore) CreateSellerStore(ctx context.Context, in channelintegration.CreateSellerStoreInput) (channelintegration.SellerStore, error) {
 	id, err := newUUID()
 	if err != nil {
 		return channelintegration.SellerStore{}, err
@@ -435,7 +436,7 @@ func (s *ShopeeIntegrationStore) CreateSellerStore(ctx context.Context, in chann
 	return out, nil
 }
 
-func (s *ShopeeIntegrationStore) VerifyStoreReadyForConnect(ctx context.Context, sellerID, sellerStoreID string) (channelintegration.SellerStore, error) {
+func (s *ChannelIntegrationStore) VerifyStoreReadyForConnect(ctx context.Context, sellerID, sellerStoreID string) (channelintegration.SellerStore, error) {
 	var st channelintegration.SellerStore
 	err := s.pool.QueryRow(ctx, `
 		SELECT id::text,
@@ -477,7 +478,7 @@ func (s *ShopeeIntegrationStore) VerifyStoreReadyForConnect(ctx context.Context,
 	return st, nil
 }
 
-func (s *ShopeeIntegrationStore) SaveOAuthState(ctx context.Context, stateHash string, rec channelintegration.OAuthStateRecord, expiresAt time.Time) error {
+func (s *ChannelIntegrationStore) SaveOAuthState(ctx context.Context, stateHash string, rec channelintegration.OAuthStateRecord, expiresAt time.Time) error {
 	return s.oauth.Create(ctx, shopeeOAuthProvider, stateHash, repositories.OAuthState{
 		Nonce:        rec.SellerStoreID,
 		CodeVerifier: "",
@@ -486,7 +487,7 @@ func (s *ShopeeIntegrationStore) SaveOAuthState(ctx context.Context, stateHash s
 	}, expiresAt)
 }
 
-func (s *ShopeeIntegrationStore) ConsumeOAuthState(ctx context.Context, stateHash string, now time.Time) (channelintegration.OAuthStateRecord, error) {
+func (s *ChannelIntegrationStore) ConsumeOAuthState(ctx context.Context, stateHash string, now time.Time) (channelintegration.OAuthStateRecord, error) {
 	st, err := s.oauth.Consume(ctx, shopeeOAuthProvider, stateHash, now)
 	if errors.Is(err, repositories.ErrNotFound) {
 		return channelintegration.OAuthStateRecord{}, channelintegration.ErrInvalidOAuthState
@@ -504,7 +505,7 @@ func (s *ShopeeIntegrationStore) ConsumeOAuthState(ctx context.Context, stateHas
 	}, nil
 }
 
-func (s *ShopeeIntegrationStore) UpsertConnectedShopeeAccount(ctx context.Context, p channelintegration.ConnectShopeeParams) (channelintegration.ChannelAccountView, error) {
+func (s *ChannelIntegrationStore) UpsertConnectedShopeeAccount(ctx context.Context, p channelintegration.ConnectShopeeParams) (channelintegration.ChannelAccountView, error) {
 	if s.creds == nil {
 		return channelintegration.ChannelAccountView{}, channelintegration.ErrCredentialStoreDisabled
 	}
@@ -763,7 +764,7 @@ func (s *ShopeeIntegrationStore) UpsertConnectedShopeeAccount(ctx context.Contex
 	}, nil
 }
 
-func (s *ShopeeIntegrationStore) ListChannelAccounts(ctx context.Context, sellerID, sellerStoreID string) ([]channelintegration.ChannelAccountView, error) {
+func (s *ChannelIntegrationStore) ListChannelAccounts(ctx context.Context, sellerID, sellerStoreID string) ([]channelintegration.ChannelAccountView, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT ca.id::text,
 		       ca.merchant_id::text,
@@ -848,7 +849,7 @@ func (s *ShopeeIntegrationStore) ListChannelAccounts(ctx context.Context, seller
 	return out, rows.Err()
 }
 
-func (s *ShopeeIntegrationStore) GetShopeeAccount(ctx context.Context, sellerID, channelAccountID string) (channelintegration.StoredShopeeAccount, error) {
+func (s *ChannelIntegrationStore) GetShopeeAccount(ctx context.Context, sellerID, channelAccountID string) (channelintegration.StoredShopeeAccount, error) {
 	var (
 		out        channelintegration.StoredShopeeAccount
 		extShopStr string
@@ -880,14 +881,14 @@ func (s *ShopeeIntegrationStore) GetShopeeAccount(ctx context.Context, sellerID,
 	return out, nil
 }
 
-func (s *ShopeeIntegrationStore) GetShopCredential(ctx context.Context, sellerID, integrationStoreID string) (providers.ShopCredential, error) {
+func (s *ChannelIntegrationStore) GetShopCredential(ctx context.Context, sellerID, integrationStoreID string) (providers.ShopCredential, error) {
 	if s.creds == nil {
 		return providers.ShopCredential{}, channelintegration.ErrCredentialStoreDisabled
 	}
 	return s.creds.GetShopCredential(ctx, sellerID, integrationStoreID)
 }
 
-func (s *ShopeeIntegrationStore) SaveShopCredential(ctx context.Context, sellerID, integrationStoreID string, cred providers.ShopCredential) error {
+func (s *ChannelIntegrationStore) SaveShopCredential(ctx context.Context, sellerID, integrationStoreID string, cred providers.ShopCredential) error {
 	if s.creds == nil {
 		return channelintegration.ErrCredentialStoreDisabled
 	}
@@ -916,7 +917,7 @@ func (s *ShopeeIntegrationStore) SaveShopCredential(ctx context.Context, sellerI
 // RenameChannelAccount sets a seller-chosen display name for a channel account
 // and locks it, so a later OAuth reconnect does not overwrite it with the
 // marketplace's shop name. The external shop identity is never touched.
-func (s *ShopeeIntegrationStore) RenameChannelAccount(ctx context.Context, sellerID, actorUserID, channelAccountID, name string) error {
+func (s *ChannelIntegrationStore) RenameChannelAccount(ctx context.Context, sellerID, actorUserID, channelAccountID, name string) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var oldName, integrationStoreID string
 		err := tx.QueryRow(ctx, `
@@ -967,7 +968,7 @@ func (s *ShopeeIntegrationStore) RenameChannelAccount(ctx context.Context, selle
 // synced) to another Seller Store of the same seller. The marketplace identity
 // and credentials stay untouched; only the owning store changes. Inventory
 // balances are seller-level, so stock is not moved.
-func (s *ShopeeIntegrationStore) MoveChannelAccount(ctx context.Context, sellerID, actorUserID, channelAccountID, targetStoreID string) error {
+func (s *ChannelIntegrationStore) MoveChannelAccount(ctx context.Context, sellerID, actorUserID, channelAccountID, targetStoreID string) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var oldStoreID, integrationStoreID string
 		err := tx.QueryRow(ctx, `
@@ -1055,7 +1056,7 @@ func EnsureChannelAccountNameSchema(ctx context.Context, pool *pgxpool.Pool) err
 const channelAccountNameSchema = `
 ALTER TABLE channel_accounts ADD COLUMN IF NOT EXISTS name_locked boolean NOT NULL DEFAULT false;`
 
-func (s *ShopeeIntegrationStore) DisconnectChannelAccount(ctx context.Context, sellerID, channelAccountID string) error {
+func (s *ChannelIntegrationStore) DisconnectChannelAccount(ctx context.Context, sellerID, channelAccountID string) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var integrationStoreID string
 		err := tx.QueryRow(ctx, `
@@ -1098,7 +1099,7 @@ func (s *ShopeeIntegrationStore) DisconnectChannelAccount(ctx context.Context, s
 	})
 }
 
-func (s *ShopeeIntegrationStore) RecordShopeeWebhook(ctx context.Context, externalEventID, eventType string, shopID int64, rawPayload []byte, occurredAt time.Time) (bool, error) {
+func (s *ChannelIntegrationStore) RecordShopeeWebhook(ctx context.Context, externalEventID, eventType string, shopID int64, rawPayload []byte, occurredAt time.Time) (bool, error) {
 	eventUUID := deterministicUUID("shopee-webhook|" + externalEventID)
 	var duplicate bool
 

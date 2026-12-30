@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	chcode "PROVIO/api/internal/domain/channel"
 )
 
 // ChannelAllocationRule defines an omnichannel stock allocation policy persisted
@@ -95,17 +97,17 @@ type ChannelSimulationInput struct {
 }
 
 type ChannelSimulationItem struct {
-	ChannelCode    string `json:"channel_code"`
-	ChannelLabel   string `json:"channel_label"`
-	BaseAvailable  int    `json:"base_available"`
-	SafetyBuffer   int    `json:"safety_buffer"`
-	BufferedStock  int    `json:"buffered_stock"`
-	AllocatedQty   int    `json:"allocated_qty"`
-	CutoffTriggered bool  `json:"cutoff_triggered"`
-	MatchedRuleID  string `json:"matched_rule_id,omitempty"`
-	MatchedRule    string `json:"matched_rule"`
+	ChannelCode     string `json:"channel_code"`
+	ChannelLabel    string `json:"channel_label"`
+	BaseAvailable   int    `json:"base_available"`
+	SafetyBuffer    int    `json:"safety_buffer"`
+	BufferedStock   int    `json:"buffered_stock"`
+	AllocatedQty    int    `json:"allocated_qty"`
+	CutoffTriggered bool   `json:"cutoff_triggered"`
+	MatchedRuleID   string `json:"matched_rule_id,omitempty"`
+	MatchedRule     string `json:"matched_rule"`
 	StrategySummary string `json:"strategy_summary"`
-	Priority       int    `json:"priority"`
+	Priority        int    `json:"priority"`
 }
 
 type ChannelSimulationResponse struct {
@@ -115,6 +117,12 @@ type ChannelSimulationResponse struct {
 	WarehouseCode string                  `json:"warehouse_code,omitempty"`
 	BaseAvailable int                     `json:"base_available"`
 	Results       []ChannelSimulationItem `json:"results"`
+}
+
+// ChannelHasOrderIngestion reports channels whose orders arrive automatically
+// and therefore hold stock (domain/channel capabilities).
+func ChannelHasOrderIngestion(channelCode string) bool {
+	return chcode.Has(NormalizeRuleChannel(channelCode), chcode.OrderIngestion)
 }
 
 // NormalizeRuleChannel maps channel aliases (e.g. TIKTOK -> TIKTOK_SHOP) to canonical codes.
@@ -294,22 +302,18 @@ func (m *Module) ListChannelAllocationRules(
 		return out, nil
 	}
 
+	// Through the Inventory contract. The old inline query ordered by a
+	// non-existent column (is_default) and its error was ignored, so the
+	// warehouse list here was always empty.
 	whMap := map[string]string{}
-	whRows, err := m.pool.Query(ctx, `
-		SELECT id::text, code, name
-		FROM inventory.warehouses
-		WHERE merchant_id = $1 AND status = 'ACTIVE'
-		ORDER BY is_default DESC, code ASC`, sc.MerchantID)
-	if err == nil {
-		for whRows.Next() {
-			var w RuleWarehouseOption
-			if err := whRows.Scan(&w.ID, &w.Code, &w.Name); err == nil {
-				out.Warehouses = append(out.Warehouses, w)
-				whMap[strings.ToUpper(w.Code)] = w.Name
-				whMap[strings.ToUpper(w.ID)] = w.Name
-			}
-		}
-		whRows.Close()
+	whs, err := m.activeWarehouses(ctx, sc.MerchantID)
+	if err != nil {
+		return out, err
+	}
+	for _, w := range whs {
+		out.Warehouses = append(out.Warehouses, RuleWarehouseOption{ID: w.ID, Code: w.Code, Name: w.Name})
+		whMap[strings.ToUpper(w.Code)] = w.Name
+		whMap[strings.ToUpper(w.ID)] = w.Name
 	}
 
 	catRows, err := m.pool.Query(ctx, `
@@ -452,6 +456,11 @@ func validateAllocationRuleInput(in *SaveChannelAllocationRuleInput) error {
 	}
 	switch in.StrategyMode {
 	case "FULL_SHARED":
+		if !ChannelHasOrderIngestion(in.ChannelCode) {
+			// Without automatic order ingestion a sale on this channel holds no
+			// stock, so sharing all of it there invites oversell.
+			return fmt.Errorf("%w: strategi Full Shared belum diizinkan untuk %s karena pesanan channel ini belum masuk otomatis; gunakan Percent atau Fixed Cap", ErrInvalidInput, in.ChannelCode)
+		}
 		in.AllocationPct = 100
 	case "PERCENT":
 		if in.AllocationPct < 0 || in.AllocationPct > 100 {

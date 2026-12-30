@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Review Arsitektur PROViO</title>
+<style>
+:root{
+  --bg:#f7f8fa;--surface:#fff;--surface-2:#f1f3f7;--border:#e3e7ee;
+  --text:#0f172a;--muted:#475569;--soft:#64748b;--accent:#1d4ed8;--accent-bg:#eef3ff;
+  --crit:#b91c1c;--crit-bg:#fdeeee;--high:#b45309;--high-bg:#fdf4e6;
+  --med:#1d4ed8;--med-bg:#eef3ff;--low:#047857;--low-bg:#e9f8f1;
+  --bar-bg:#e8ecf3;--code-bg:#f1f3f7;--code-text:#0f172a;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0d1117;--surface:#151b23;--surface-2:#1c232d;--border:#2a3340;
+    --text:#e6edf3;--muted:#b3bfcc;--soft:#8b98a7;--accent:#7aa2ff;--accent-bg:#1a2540;
+    --crit:#ff8a8a;--crit-bg:#3a1a1c;--high:#f5b45c;--high-bg:#33261a;
+    --med:#7aa2ff;--med-bg:#1a2540;--low:#5fd3a5;--low-bg:#15302a;
+    --bar-bg:#232c38;--code-bg:#1c232d;--code-text:#e6edf3;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0d1117;--surface:#151b23;--surface-2:#1c232d;--border:#2a3340;
+  --text:#e6edf3;--muted:#b3bfcc;--soft:#8b98a7;--accent:#7aa2ff;--accent-bg:#1a2540;
+  --crit:#ff8a8a;--crit-bg:#3a1a1c;--high:#f5b45c;--high-bg:#33261a;
+  --med:#7aa2ff;--med-bg:#1a2540;--low:#5fd3a5;--low-bg:#15302a;
+  --bar-bg:#232c38;--code-bg:#1c232d;--code-text:#e6edf3;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif}
+.wrap{max-width:1060px;margin:0 auto;padding:40px 16px 80px}
+header.top{border-bottom:1px solid var(--border);padding-bottom:24px;margin-bottom:28px}
+.eyebrow{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);font-weight:700}
+h1{font-size:30px;line-height:1.2;margin:8px 0 10px;letter-spacing:-.02em}
+h2{font-size:22px;margin:48px 0 12px;letter-spacing:-.01em;scroll-margin-top:16px}
+h3{font-size:16.5px;margin:22px 0 8px}
+p{margin:0 0 12px}
+.meta{color:var(--soft);font-size:13.5px}
+.lead{font-size:16.5px;color:var(--muted);max-width:820px}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.86em;background:var(--code-bg);color:var(--code-text);padding:1px 5px;border-radius:4px;word-break:break-word}
+pre{background:var(--code-bg);color:var(--code-text);padding:12px 14px;border-radius:8px;overflow-x:auto;font-size:12.5px;line-height:1.55;margin:8px 0 14px}
+pre code{background:none;padding:0}
+nav.toc{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px 18px}
+nav.toc ol{margin:0;padding-left:20px;columns:2;column-gap:32px}
+nav.toc li{margin:2px 0;break-inside:avoid}
+nav.toc a{color:var(--accent);text-decoration:none}
+.verdict{background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--high);border-radius:10px;padding:18px 20px;margin:20px 0}
+.scores{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));margin:16px 0}
+.score{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px 18px}
+.score .lbl{font-size:12.5px;color:var(--soft);text-transform:uppercase;letter-spacing:.06em;font-weight:600}
+.score .val{font-size:34px;font-weight:750;letter-spacing:-.03em;margin:4px 0 2px}
+.score .val small{font-size:15px;color:var(--soft);font-weight:500}
+.score .lvl{font-size:13px;color:var(--muted)}
+.score.main{border-color:var(--high)}
+.bar{height:8px;background:var(--bar-bg);border-radius:99px;overflow:hidden;margin-top:8px}
+.bar > i{display:block;height:100%;background:var(--accent);border-radius:99px}
+.bar.warn > i{background:var(--high)}
+.bar.good > i{background:var(--low)}
+.bar.bad > i{background:var(--crit)}
+table{width:100%;border-collapse:collapse;background:var(--surface);border:1px solid var(--border);border-radius:10px;overflow:hidden;font-size:14px;margin:8px 0 16px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--border);vertical-align:top}
+th{background:var(--surface-2);font-size:12.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--soft)}
+tr:last-child td{border-bottom:0}
+td.num,th.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tbl{overflow-x:auto}
+.pill{display:inline-block;font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.p-crit{color:var(--crit);background:var(--crit-bg)}
+.p-high{color:var(--high);background:var(--high-bg)}
+.p-med{color:var(--med);background:var(--med-bg)}
+.p-low{color:var(--low);background:var(--low-bg)}
+.cols{display:grid;gap:12px;grid-template-columns:1fr 1fr}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px 16px}
+.card h3{margin:0 0 6px;font-size:15px}
+.card.good h3{color:var(--low)}
+.card.bad h3{color:var(--crit)}
+.card ul{margin:0;padding-left:18px}
+.rec{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px 18px;margin:12px 0}
+.rec .hd{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin-bottom:6px}
+.rec .id{font-family:ui-monospace,Menlo,monospace;font-size:13px;font-weight:700;color:var(--accent)}
+.rec .hd h3{margin:0}
+.rec .meta2{margin-left:auto;font-size:12.5px;color:var(--soft);white-space:nowrap}
+.rec dl{margin:6px 0 0;display:grid;grid-template-columns:110px 1fr;gap:6px 14px}
+.rec dt{font-size:12.5px;color:var(--soft);font-weight:600;text-transform:uppercase;letter-spacing:.04em;padding-top:2px}
+.rec dd{margin:0}
+.arch{display:grid;gap:10px;grid-template-columns:1fr 1fr;margin:12px 0}
+.layer{border:1px dashed var(--border);border-radius:10px;padding:12px 14px;background:var(--surface)}
+.layer h4{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--soft)}
+.chip{display:inline-block;font-size:12.5px;padding:3px 8px;border-radius:6px;background:var(--surface-2);border:1px solid var(--border);margin:2px 3px 2px 0;font-family:ui-monospace,Menlo,monospace}
+.chip.warn{border-color:var(--high);color:var(--high)}
+ul{margin:4px 0 12px;padding-left:20px}
+li{margin:3px 0}
+.note{font-size:13.5px;color:var(--soft)}
+footer{margin-top:56px;padding-top:16px;border-top:1px solid var(--border);color:var(--soft);font-size:13px}
+@media (max-width:720px){
+  h1{font-size:24px} nav.toc ol{columns:1}
+  .cols,.arch{grid-template-columns:1fr}
+  .rec dl{grid-template-columns:1fr} .rec .meta2{margin-left:0}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <div class="eyebrow">PROViO · Review Arsitektur</div>
+  <h1>Clean Architecture, DDD &amp; Modular Monolith: Skor dan Rekomendasi</h1>
+  <p class="lead">Penilaian backend Go (<code>services/api</code>) dan frontend Next.js (<code>apps/web</code>) dengan tiga lensa: Clean Architecture, Domain-Driven Design, dan Modular Monolith dengan coarse-grained domain services. Setiap skor disertai bukti terukur dari kode, lalu rekomendasi bertahap beserta target skornya.</p>
+  <p class="meta">Tanggal: 30 Desember 2026 · Basis: branch <code>main</code> + working tree (termasuk perbaikan Fase 0–1) · Metode: analisis graf import (<code>go list</code>), metrik ukuran, dan pemindaian SQL/skema</p>
+</header>
+
+<!-- ================= STATUS (status-update) ================= -->
+<div class="verdict" style="border-left-color:var(--low)">
+  <p><strong>Status setelah dua putaran perbaikan (30 Desember 2026, working tree, belum di-commit): skor naik dari 52 ke 65 (Level 3 · Terstruktur).</strong></p>
+  <div class="scores" style="margin:10px 0">
+    <div class="score"><div class="lbl">Keseluruhan</div><div class="val">65<small> / 100</small></div><div class="lvl">awal 52 · putaran 1: 61</div><div class="bar"><i style="width:65%"></i></div></div>
+    <div class="score"><div class="lbl">Clean Architecture</div><div class="val">66<small> / 100</small></div><div class="lvl">awal 50 · putaran 1: 62</div><div class="bar"><i style="width:66%"></i></div></div>
+    <div class="score"><div class="lbl">DDD</div><div class="val">62<small> / 100</small></div><div class="lvl">awal 47 · putaran 1: 57</div><div class="bar"><i style="width:62%"></i></div></div>
+    <div class="score"><div class="lbl">Modular Monolith</div><div class="val">68<small> / 100</small></div><div class="lvl">awal 60 · putaran 1: 65</div><div class="bar"><i style="width:68%"></i></div></div>
+  </div>
+  <div class="tbl"><table>
+    <thead><tr><th>Rekomendasi</th><th>Status</th><th>Yang dikerjakan</th><th>Sisa menuju target</th></tr></thead>
+    <tbody>
+      <tr><td>R1 Port channel</td><td><span class="pill p-low">Sebagian besar</span></td><td>Adapter marketplace di <code>infrastructure/channeladapters</code> di belakang port <code>synchub.ChannelAdapter</code>. Sakelar integrasi dan <code>URLPolicy</code> (SSRF, fail-closed) disuntikkan dari composition root. Pelanggaran application→infrastructure turun dari 12 ke 4.</td><td>4 import <code>channelintegration</code> → client Shopee/Loopa/Shopify/TikTok.</td></tr>
+      <tr><td>R2 Pecah god service</td><td><span class="pill p-high">Sebagian</span></td><td><code>channelintegration.Repository</code> (31 method) → 9 interface peran; <code>synchub.Store</code> (39 method) → 8 interface peran; store diganti nama menjadi <code>ChannelIntegrationStore</code>.</td><td><code>channelintegration.Service</code> (92 method) dipecah per channel/fitur.</td></tr>
+      <tr><td>R3 Kontrak modul</td><td><span class="pill p-high">Awal</span></td><td><code>contracts/inventory.WarehouseDirectory</code> dipakai Commerce (memperbaiki bug daftar gudang aturan alokasi). Ratchet lintas schema per modul di archtest.</td><td>Fasad untuk ±800 referensi lintas schema (Finance 146, Growth 217, Insight 135, …), lalu hapus <code>search_path</code> lima schema.</td></tr>
+      <tr><td>R4 Aturan ke domain</td><td><span class="pill p-high">Sebagian</span></td><td><code>domain/order.StockEffectOf</code> menentukan siklus stok pesanan. <code>domain/channel</code> kini memuat <strong>model kapabilitas channel</strong> (ingest pesanan, push stok/harga, katalog, webhook) yang dipakai SyncHub dan aturan alokasi Commerce.</td><td>Aggregate <code>Order</code> dan <code>InventoryItem</code> dengan invarian di Go; alokasi push sepenuhnya via <code>domain/allocation</code>.</td></tr>
+      <tr><td>R5 Value object</td><td><span class="pill p-high">Sebagian</span></td><td><code>domain/shared.Money</code> dipakai di perhitungan harga item Shopify.</td><td>Migrasi 353 field uang <code>float64</code> (mulai HPP, fee, profit).</td></tr>
+      <tr><td>R6 Domain events</td><td><span class="pill p-low">Inti selesai</span></td><td>Migrasi 0083: setiap perubahan status pesanan dari penulis mana pun (poll, webhook, POS, impor) menerbitkan <code>OrderStatusChanged</code> ke outbox dalam transaksi yang sama. <code>OrderStockReactor</code> menyesuaikan stok lalu mengantrekan push (lonjakan event digabung menjadi satu pass). Relay dipisah per tipe event agar stream stok dan pesanan tidak saling menelan.</td><td>Event berikutnya (<code>SettlementReceived</code>, <code>CostChanged</code>) dan konsumen Insight/Finance untuk menggantikan polling tabel.</td></tr>
+      <tr><td>R7 Composition root</td><td><span class="pill p-low">Selesai</span></td><td><code>workers.StartCore</code> dipakai kedua binary (termasuk relay event pesanan). <code>cmd/api/main.go</code> 962 → ±680 baris.</td><td>Interface <code>app.Module</code> untuk route; DDL saat startup (T2.6).</td></tr>
+      <tr><td>R8 Glosarium &amp; nama</td><td><span class="pill p-low">Selesai</span></td><td><code>docs/glossary.md</code>, <code>cmd/provioctl</code>, <code>ChannelIntegrationStore</code>.</td><td>Standarisasi <code>merchant_id</code> pada tabel lama.</td></tr>
+      <tr><td>R9 Pedoman &amp; fitness</td><td><span class="pill p-low">Selesai</span></td><td>ADR-002, <code>archtest</code> (6 aturan ratchet), ESLint <code>max-lines</code>.</td><td>Memecah view frontend raksasa.</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note" style="margin:6px 0 0">Skor ulang memakai rubrik bagian 2. Clean (8, 5, 7, 7, 6) = 66 · DDD (8, 5, 5, 5, 7, 7) = 62 · Modular (7, 4, 6, 6, 9, 9) = 68 · total berbobot 65. Bagian 3–11 di bawah menggambarkan kondisi <em>sebelum</em> perbaikan.</p>
+</div>
+
+<!-- ================= PATH TO 100 ================= -->
+<h2 id="jalan-100" style="margin-top:28px">Jalan menuju 100</h2>
+<p>Skor 100 berarti setiap kriteria bernilai 10. Tabel berikut adalah kriteria keluar yang bisa diverifikasi untuk tiap kriteria, dengan desain omnichannel sebagai patokan: <em>pesanan dari channel mana pun → event → reservasi stok → alokasi → push ke semua channel lain</em>, dengan setiap konteks memiliki datanya sendiri. Skor tidak dinaikkan sebelum kriteria keluarnya terpenuhi.</p>
+<div class="tbl"><table>
+  <thead><tr><th>Kriteria</th><th class="num">Kini</th><th>Kriteria keluar untuk 10</th><th>Perkiraan</th></tr></thead>
+  <tbody>
+    <tr><td>Clean · Dependency rule</td><td class="num">8</td><td><code>appInfraBaseline</code> di archtest kosong: <code>channelintegration</code> dipecah menjadi use case per channel yang memakai port (<code>OrderSource</code>, <code>CatalogSource</code>, <code>OAuthProvider</code>), dengan client provider di adapter.</td><td>2–3 minggu</td></tr>
+    <tr><td>Clean · Konsistensi lapisan</td><td class="num">5</td><td><code>pgxBaseline</code> hanya berisi persistence: modul gaya B memindahkan SQL ke repository internal masing-masing (<code>&lt;modul&gt;/internal/store</code>), sementara logika di paket modul murni.</td><td>8–12 minggu</td></tr>
+    <tr><td>Clean · Ports &amp; adapters</td><td class="num">7</td><td>Tidak ada interface port &gt;15 method; semua sistem luar (email, pembayaran, AI) di belakang port.</td><td>2 minggu</td></tr>
+    <tr><td>Clean · Testability</td><td class="num">7</td><td>Aturan bisnis setiap konteks inti teruji tanpa DB; tes integrasi berjalan di CI dengan DB ephemeral (runner migrasi + <code>PROVIO_TEST_DATABASE_URL</code>); 25 tes password lama diperbaiki.</td><td>1–2 minggu</td></tr>
+    <tr><td>Clean · Composition root</td><td class="num">6</td><td><code>app.Module</code> (Routes/Workers/Health) dan main &lt;200 baris; nol DDL saat runtime selain partisi.</td><td>2–3 minggu</td></tr>
+    <tr><td>DDD · Identifikasi konteks</td><td class="num">8</td><td>Context map tertulis (upstream/downstream, published language per relasi) dan dipakai di ADR.</td><td>beberapa hari</td></tr>
+    <tr><td>DDD · Penegakan batas</td><td class="num">5</td><td><code>crossSchemaBaseline</code> semua 0; setiap konteks hanya membaca konteks lain lewat <code>contracts/*</code> atau event.</td><td>8–12 minggu</td></tr>
+    <tr><td>DDD · Model taktis</td><td class="num">5</td><td>Aggregate <code>Order</code>, <code>InventoryItem</code>, <code>ChannelListing</code>, <code>PurchaseOrder</code> dengan invarian di Go; value object <code>Money</code>, <code>Quantity</code>, <code>SKU</code> dipakai di semua jalur uang/stok (0 field uang <code>float64</code> di kode baru dan inti).</td><td>6–10 minggu</td></tr>
+    <tr><td>DDD · Penempatan logika</td><td class="num">5</td><td>Siklus stok pesanan, alokasi, dan perhitungan HPP/fee berjalan di domain; persistence hanya load/save.</td><td>4–6 minggu</td></tr>
+    <tr><td>DDD · Ubiquitous language</td><td class="num">7</td><td>Tabel lama memakai <code>merchant_id</code>; istilah di UI, API, dan kode sesuai glosarium (lint kata terlarang).</td><td>2–4 minggu</td></tr>
+    <tr><td>DDD · Domain events</td><td class="num">7</td><td>Event untuk setiap fakta penting lintas konteks (<code>OrderStatusChanged</code> ✓, <code>StockChanged</code> ✓, <code>SettlementReceived</code>, <code>CostChanged</code>, <code>ListingMapped</code>) dengan konsumen Insight/Finance/Growth yang menggantikan polling.</td><td>3–5 minggu</td></tr>
+    <tr><td>Modular · Kohesi modul</td><td class="num">7</td><td>Setiap modul punya <code>api.go</code> (fasad + DTO) dan sub-paket <code>internal/</code> yang tidak bisa diimport dari luar.</td><td>3–4 minggu</td></tr>
+    <tr><td>Modular · Enkapsulasi data</td><td class="num">4</td><td>Sama dengan "penegakan batas", ditambah role database per schema (modul hanya punya hak ke schema miliknya) di staging.</td><td>8–12 minggu</td></tr>
+    <tr><td>Modular · API modul</td><td class="num">6</td><td>Semua pemanggilan antar-modul lewat <code>contracts/*</code>; graf dependensi modul asiklik dan dicek CI.</td><td>2–3 minggu</td></tr>
+    <tr><td>Modular · Ukuran service</td><td class="num">6</td><td>Tidak ada struct/interface publik &gt;30 method dan tidak ada file &gt;1.000 baris (<code>largeFileBaseline</code> kosong).</td><td>4–6 minggu</td></tr>
+    <tr><td>Modular · Operabilitas</td><td class="num">9</td><td>Health per modul, metrik lag outbox/relay/ingestion, alert oversell.</td><td>1–2 minggu</td></tr>
+    <tr><td>Modular · Konsistensi &amp; async</td><td class="num">9</td><td>Inbox dedup untuk setiap konsumen event dan replay event teruji.</td><td>1 minggu</td></tr>
+  </tbody>
+</table></div>
+<p class="note">Total perkiraan untuk 1–2 engineer: sekitar 4–6 bulan bila dikerjakan berurutan. Urutan yang disarankan: batas konteks dan event (dampak terbesar bagi omnichannel), lalu model taktis, lalu ukuran file dan service. archtest memastikan skor tidak turun selama proses.</p>
+
+<nav class="toc" aria-label="Daftar isi">
+  <ol>
+    <li><a href="#jalan-100">Jalan menuju 100</a></li>
+    <li><a href="#ringkasan">Ringkasan skor</a></li>
+    <li><a href="#metode">Metode &amp; rubrik</a></li>
+    <li><a href="#peta">Peta arsitektur saat ini</a></li>
+    <li><a href="#clean">Clean Architecture</a></li>
+    <li><a href="#ddd">Domain-Driven Design</a></li>
+    <li><a href="#modular">Modular Monolith</a></li>
+    <li><a href="#temuan">Temuan utama</a></li>
+    <li><a href="#rekomendasi">Rekomendasi</a></li>
+    <li><a href="#roadmap">Roadmap &amp; target skor</a></li>
+    <li><a href="#fitness">Fitness function (CI)</a></li>
+    <li><a href="#lampiran">Lampiran: metrik</a></li>
+  </ol>
+</nav>
+
+<!-- ================= 1 ================= -->
+<h2 id="ringkasan">1. Ringkasan skor</h2>
+
+<div class="scores">
+  <div class="score main">
+    <div class="lbl">Skor keseluruhan</div>
+    <div class="val">52<small> / 100</small></div>
+    <div class="lvl">Level 2 dari 4: <strong>Berkembang</strong></div>
+    <div class="bar warn"><i style="width:52%"></i></div>
+  </div>
+  <div class="score">
+    <div class="lbl">Clean Architecture · bobot 35%</div>
+    <div class="val">50<small> / 100</small></div>
+    <div class="lvl">Inti berlapis rapi, separuh kode di luar lapisan</div>
+    <div class="bar warn"><i style="width:50%"></i></div>
+  </div>
+  <div class="score">
+    <div class="lbl">Domain-Driven Design · bobot 35%</div>
+    <div class="val">47<small> / 100</small></div>
+    <div class="lvl">Strategis baik, taktis masih anemik</div>
+    <div class="bar warn"><i style="width:47%"></i></div>
+  </div>
+  <div class="score">
+    <div class="lbl">Modular Monolith · bobot 30%</div>
+    <div class="val">60<small> / 100</small></div>
+    <div class="lvl">Modul jelas, batas data bocor</div>
+    <div class="bar"><i style="width:60%"></i></div>
+  </div>
+</div>
+
+<div class="verdict">
+  <p><strong>Kesimpulan: fondasi yang benar sudah ada, tapi dua gaya arsitektur hidup berdampingan dan batas antar-konteks belum ditegakkan.</strong></p>
+  <p style="margin:0">Inti inventori dan identitas mengikuti Clean Architecture dengan disiplin: layer <code>domain</code> sama sekali tidak bergantung ke layer lain, ada paket <code>ports</code>, dan adapter berada di <code>infrastructure</code>. Namun sekitar 45% kode bisnis (Finance, Growth, Insight, Demand, Commerce, Reports, Backoffice, Affiliate) ditulis sebagai paket modul yang menjalankan SQL langsung. Modul-modul ini juga membaca tabel milik konteks lain tanpa kontrak, sehingga batas bounded context hanya ada di tingkat schema database, bukan di kode. Model domain kecil (3% kode) dan aturan bisnis penting banyak berada di layer persistence.</p>
+</div>
+
+<div class="cols">
+  <div class="card good">
+    <h3>Kekuatan utama</h3>
+    <ul>
+      <li>Layer <code>domain</code> bebas dari dependensi luar (0 pelanggaran).</li>
+      <li>Bounded context dipetakan ke schema PostgreSQL terpisah (identity, inventory, commerce, procure, insight, finance, growth, dan lainnya).</li>
+      <li>Ledger stok immutable dengan reservasi, idempotency key, outbox/inbox, dan antrean <code>SKIP LOCKED</code>. Konsistensi dan operasinya matang.</li>
+      <li>Satu binary API dan satu worker dengan advisory lock, runner migrasi, dan sakelar integrasi. Pola modular monolith yang sehat secara operasional.</li>
+    </ul>
+  </div>
+  <div class="card bad">
+    <h3>Masalah utama</h3>
+    <ul>
+      <li>918 dari 1.714 titik pemanggilan SQL (54%) berada di paket modul bisnis, bukan di layer persistence.</li>
+      <li>Integrasi antar-konteks lewat database bersama. Contoh: Growth membaca <code>inventory.*</code> 69×, <code>commerce.*</code> 75×, dan <code>insight.*</code> 47×.</li>
+      <li>Service raksasa: <code>channelintegration.Service</code> punya 92 method dan <code>ShopeeIntegrationStore</code> 52 method untuk semua channel.</li>
+      <li>Uang direpresentasikan sebagai <code>float64</code> di 353 field, tanpa value object Money.</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ================= 2 ================= -->
+<h2 id="metode">2. Metode &amp; rubrik</h2>
+<p>Setiap pilar dinilai dari 5–6 kriteria berskala 0–10. Skor pilar adalah rata-rata kriteria ×10, dan skor keseluruhan adalah rata-rata berbobot pilar (Clean 35%, DDD 35%, Modular 30%). Bobot Modular sedikit lebih rendah karena itu gaya deployment yang sudah dipilih, sedangkan dua pilar lain menentukan seberapa mudah domain berevolusi.</p>
+<div class="tbl"><table>
+  <thead><tr><th>Skor</th><th>Level</th><th>Arti</th></tr></thead>
+  <tbody>
+    <tr><td>0–39</td><td>1 · Ad-hoc</td><td>Tidak ada batas yang konsisten; perubahan kecil merambat ke banyak tempat.</td></tr>
+    <tr><td>40–59</td><td>2 · Berkembang</td><td>Pola yang benar ada di sebagian sistem; belum konsisten dan belum ditegakkan otomatis.</td></tr>
+    <tr><td>60–79</td><td>3 · Terstruktur</td><td>Batas jelas dan dipatuhi di sebagian besar kode; pelanggaran tercatat dan dibatasi.</td></tr>
+    <tr><td>80–100</td><td>4 · Matang</td><td>Batas ditegakkan oleh tooling (CI), model domain kaya, dan modul bisa diekstrak tanpa operasi besar.</td></tr>
+  </tbody>
+</table></div>
+<p class="note">Sumber bukti: graf import paket internal (<code>go list -f '{{.Imports}}' ./...</code>), jumlah baris per paket (tanpa file tes), pemindaian pemanggilan <code>Query/QueryRow/Exec</code>, pemindaian referensi <code>schema.tabel</code> di string SQL, serta ukuran interface dan service. Referensi tabel tanpa prefiks schema (lewat <code>search_path</code>) tidak terhitung, jadi angka lintas-schema adalah batas bawah.</p>
+
+<!-- ================= 3 ================= -->
+<h2 id="peta">3. Peta arsitektur saat ini</h2>
+<p>Backend berisi dua gaya arsitektur yang berjalan berdampingan:</p>
+
+<div class="arch">
+  <div class="layer">
+    <h4>Gaya A · Inti berlapis (Clean/Hexagonal) · 64.427 baris</h4>
+    <div><span class="chip">domain/* (3.474)</span><span class="chip">application/* (14.167)</span><span class="chip">ports/* (1.606)</span></div>
+    <div><span class="chip">infrastructure/* (29.994)</span><span class="chip">interfaces/http (15.186)</span></div>
+    <p class="note" style="margin:8px 0 0">Dipakai oleh inventori (stok, ledger, reservasi, opname, adjustment), identitas, purchasing, HPP, SyncHub, dan integrasi channel.</p>
+  </div>
+  <div class="layer">
+    <h4>Gaya B · Paket modul "transaction script" · 51.988 baris</h4>
+    <div><span class="chip warn">insight (13.853)</span><span class="chip warn">growth (12.431)</span><span class="chip warn">finance (9.964)</span><span class="chip warn">demand (4.011)</span></div>
+    <div><span class="chip warn">backoffice (3.745)</span><span class="chip warn">commerce (2.988)</span><span class="chip warn">reports (2.190)</span><span class="chip warn">affiliate (1.509)</span><span class="chip">pushnotify · rag · notifications</span></div>
+    <p class="note" style="margin:8px 0 0">Setiap modul berupa struct <code>Module{pool}</code> yang menyimpan logika bisnis, query SQL, dan DTO di paket yang sama.</p>
+  </div>
+</div>
+
+<h3>Pelanggaran arah dependensi (graf import)</h3>
+<div class="tbl"><table>
+  <thead><tr><th>Arah</th><th class="num">Jumlah</th><th>Contoh</th><th>Penilaian</th></tr></thead>
+  <tbody>
+    <tr><td>domain → layer lain</td><td class="num">0</td><td>—</td><td><span class="pill p-low">Sangat baik</span></td></tr>
+    <tr><td>application → infrastructure</td><td class="num">12</td><td><code>application/synchub</code> → <code>providers/{shopee,shopify,tiktok,tokopedia,loopa}</code>; <code>application/channelintegration</code> → <code>providers/*</code>, <code>netguard</code></td><td><span class="pill p-crit">Pelanggaran inti</span></td></tr>
+    <tr><td>modul → infrastructure konkret</td><td class="num">8</td><td><code>growth</code> → <code>providers/shopee</code>; <code>backoffice</code> → <code>providers/midtrans</code></td><td><span class="pill p-high">Perlu port</span></td></tr>
+    <tr><td>interfaces/http → infrastructure</td><td class="num">3 + SQL</td><td><code>interfaces/http/ai_chat.go:693, :758</code> menjalankan SQL lewat <code>h.rag.Pool()</code></td><td><span class="pill p-high">Bocor</span></td></tr>
+    <tr><td>infrastructure → modul</td><td class="num">1</td><td><code>persistence/postgres</code> → <code>commerce</code> (tipe <code>ChannelAllocationRule</code>)</td><td><span class="pill p-med">Terbalik</span></td></tr>
+    <tr><td>modul → modul (import Go)</td><td class="num">5</td><td><code>reports</code> → <code>commerce</code>, <code>finance</code>, <code>insight</code>; <code>finance</code> → <code>insight</code>; <code>pushnotify</code> → <code>finance</code></td><td><span class="pill p-low">Wajar (lewat API modul)</span></td></tr>
+    <tr><td>modul → schema konteks lain (SQL)</td><td class="num">≥ 1.000</td><td>Lihat peta konteks di <a href="#ddd">bagian 5</a></td><td><span class="pill p-crit">Coupling tersembunyi</span></td></tr>
+  </tbody>
+</table></div>
+
+<!-- ================= 4 ================= -->
+<h2 id="clean">4. Clean Architecture · <span style="color:var(--high)">50/100</span></h2>
+<div class="tbl"><table>
+  <thead><tr><th>Kriteria</th><th class="num">Skor</th><th>Bukti</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Dependency Rule</strong><br><span class="note">Dependensi hanya mengarah ke dalam</span></td><td class="num">6</td><td>Domain bersih (0 pelanggaran). Namun 12 import application→adapter konkret: SyncHub dan channelintegration memanggil client Shopee/TikTok/Shopify/Tokopedia/Loopa secara langsung, tanpa port. Paket modul bergantung langsung ke <code>pgxpool</code>.</td></tr>
+    <tr><td><strong>Konsistensi lapisan</strong></td><td class="num">4</td><td>Dua gaya berdampingan (bagian 3). 45% kode bisnis tidak punya pemisahan use case/repository. 918 titik SQL ada di paket bisnis, lebih banyak dari layer persistence (793).</td></tr>
+    <tr><td><strong>Ports &amp; adapters</strong></td><td class="num">5</td><td><code>ports/repositories</code> ada (14 file) dan dipakai inti stok. Namun interface gemuk: <code>synchub.Store</code> 39 method, <code>channelintegration.Repository</code> 31 method, <code>purchasing.Store</code> 17 method. Belum ada port untuk channel marketplace (<code>OrderSource</code>, <code>StockSink</code>).</td></tr>
+    <tr><td><strong>Testability / independensi framework</strong></td><td class="num">6</td><td>Domain dan application teruji dengan fake (misalnya fake store SyncHub dan <code>memRepo</code>). Sebaliknya, logika di paket modul hanya bisa diuji dengan database sungguhan, dan banyak tes integrasi di-skip tanpa <code>PROVIO_TEST_DATABASE_URL</code>.</td></tr>
+    <tr><td><strong>Composition root</strong></td><td class="num">4</td><td><code>cmd/api/main.go</code> 962 baris. Loop worker diduplikasi antara <code>cmd/api</code> dan <code>cmd/worker</code>. DDL tabel masih dijalankan saat startup di 15 file. Belum ada registrasi modul yang seragam.</td></tr>
+  </tbody>
+</table></div>
+
+<!-- ================= 5 ================= -->
+<h2 id="ddd">5. Domain-Driven Design · <span style="color:var(--high)">47/100</span></h2>
+
+<h3>Strategis: peta bounded context</h3>
+<div class="tbl"><table>
+  <thead><tr><th>Konteks</th><th>Schema</th><th>Paket</th><th>Membaca tabel konteks lain lewat SQL (jumlah referensi)</th></tr></thead>
+  <tbody>
+    <tr><td>Identity &amp; Access</td><td><code>identity</code></td><td><code>domain/identity</code>, <code>application/identity</code></td><td>—</td></tr>
+    <tr><td>Inventory (core)</td><td><code>inventory</code></td><td><code>domain/ledger</code>, <code>application/stock</code>, <code>synchub</code></td><td>commerce (lewat search_path, tidak terhitung)</td></tr>
+    <tr><td>Commerce / Channels</td><td><code>commerce</code></td><td><code>commerce</code>, <code>application/channelintegration</code></td><td>inventory 20 · insight 1 · identity 1</td></tr>
+    <tr><td>Procure</td><td><code>procure</code></td><td><code>application/purchasing</code>, <code>hpp</code></td><td>—</td></tr>
+    <tr><td>Insight (read model)</td><td><code>insight</code></td><td><code>insight</code></td><td>commerce 56 · inventory 43 · finance 33 · procure 5</td></tr>
+    <tr><td>Finance</td><td><code>finance</code></td><td><code>finance</code></td><td><strong>commerce 116</strong> · inventory 37 · insight 26 · procure 18 · identity 2</td></tr>
+    <tr><td>Growth</td><td><code>growth</code></td><td><code>growth</code></td><td><strong>commerce 75 · inventory 69 · insight 47</strong> · procure 16 · identity 9 · finance 8</td></tr>
+    <tr><td>Demand</td><td><code>inventory</code> (demand_*)</td><td><code>demand</code></td><td>inventory 38 · commerce 27 · procure 18 · insight 9 · finance 5</td></tr>
+    <tr><td>Reports</td><td><code>identity</code></td><td><code>reports</code></td><td>identity 31 · growth 13 · commerce 12 · inventory 11 · procure 10 · finance 10</td></tr>
+    <tr><td>Backoffice / Subscribe / Affiliate</td><td><code>backoffice</code>, <code>subscribe</code>, <code>affiliate</code></td><td><code>backoffice</code>, <code>affiliate</code></td><td>inventory 12 · affiliate 9 · commerce 3</td></tr>
+  </tbody>
+</table></div>
+
+<div class="tbl"><table>
+  <thead><tr><th>Kriteria</th><th class="num">Skor</th><th>Bukti</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Identifikasi bounded context</strong></td><td class="num">7</td><td>Konteks bisnis jelas dan dipisah per schema dan per modul produk (PROViO Inventory, Commerce, Procure, Insight, Growth, Finance). Insight berperan sebagai read model/data warehouse terpisah, sebuah pola CQRS yang tepat.</td></tr>
+    <tr><td><strong>Penegakan batas &amp; context map</strong></td><td class="num">3</td><td>Integrasi antar-konteks hampir seluruhnya lewat database bersama (shared kernel tak resmi), dengan <code>search_path</code> lima schema membuat ketergantungan tidak terlihat. Anti-corruption layer hanya ada untuk marketplace (providers + normalizer status).</td></tr>
+    <tr><td><strong>Model taktis (aggregate, entity, value object)</strong></td><td class="num">4</td><td>Layer domain 3.474 baris (3% backend), sebagian besar struct dan fungsi murni. Ledger adalah contoh terbaik (<code>DeltasFor</code>, <code>CanReserve</code>, <code>AvailableToSell</code>), tapi invariannya juga dijaga trigger DB. Uang direpresentasikan sebagai <code>float64</code> di 353 field, tanpa value object <code>Money</code>/<code>SKU</code>/<code>Quantity</code>. <code>domain/fulfillment</code> tidak dipakai.</td></tr>
+    <tr><td><strong>Penempatan logika domain</strong></td><td class="num">4</td><td>Aturan penting berada di persistence: siklus stok pesanan (<code>postgres/order_stock.go</code>), perhitungan alokasi dan push (<code>synchub_store.go</code> 1.239 baris), serta aturan pesanan di upsert SQL. Modul Growth/Finance menyimpan aturan di dalam query.</td></tr>
+    <tr><td><strong>Ubiquitous language</strong></td><td class="num">5</td><td>Istilah tenant bercampur (<code>merchant</code> 3.011× vs <code>seller</code> 514×). <code>ShopeeIntegrationStore</code> melayani semua channel. Sisa nama lama "sentrix" ada di 5 file. Kode channel ganda TikTok baru saja dibereskan (T1.1). Domain berbahasa Indonesia dengan kode berbahasa Inggris (wajar), tapi glosarium belum ada.</td></tr>
+    <tr><td><strong>Domain events</strong></td><td class="num">5</td><td>Outbox/inbox transaksional sudah benar, tapi hanya untuk <code>InventoryBalanceChanged</code>. Belum ada event lintas konteks (<code>OrderPlaced</code>, <code>OrderStatusChanged</code>, <code>SettlementReceived</code>), sehingga Finance/Insight/Growth mem-polling tabel konteks lain.</td></tr>
+  </tbody>
+</table></div>
+
+<!-- ================= 6 ================= -->
+<h2 id="modular">6. Modular Monolith &amp; coarse-grained domain services · <span style="color:var(--accent)">60/100</span></h2>
+<div class="tbl"><table>
+  <thead><tr><th>Kriteria</th><th class="num">Skor</th><th>Bukti</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Identifikasi &amp; kohesi modul</strong></td><td class="num">7</td><td>Modul mengikuti kapabilitas bisnis dan produk berlangganan (akses per modul <code>PROVIO/COMMERCE/PROCURE/INSIGHT</code> di RBAC). Frontend juga terbagi per fitur (<code>features/*</code> dengan 25 domain).</td></tr>
+    <tr><td><strong>Enkapsulasi data (kepemilikan schema)</strong></td><td class="num">3</td><td>Schema per modul ada, tapi modul membaca dan kadang menulis tabel modul lain secara langsung (bagian 5). Tidak ada view/read-model publik per modul, jadi refactor tabel di satu modul bisa mematahkan modul lain tanpa error saat compile.</td></tr>
+    <tr><td><strong>API publik modul &amp; coupling</strong></td><td class="num">5</td><td>Import Go antar-modul sedikit (5) dan lewat struct <code>Module</code>, ini baik. Namun belum ada kontrak eksplisit (interface fasad, DTO publik vs internal), dan coupling sebenarnya lewat SQL.</td></tr>
+    <tr><td><strong>Ukuran service (coarse vs god)</strong></td><td class="num">5</td><td>Service coarse-grained per modul sudah tepat (<code>finance.Module</code>, <code>synchub.Service</code>). Beberapa melewati batas menjadi god object: <code>channelintegration.Service</code> 92 method (Shopee, Loopa, TikTok, Shopify, iklan, wallet, boost, promosi), <code>ShopeeIntegrationStore</code> 52 method, serta file 1.500–2.100 baris (<code>commerce/module.go</code>, <code>insight/product_trend.go</code>).</td></tr>
+    <tr><td><strong>Operabilitas &amp; deployment</strong></td><td class="num">8</td><td>Satu binary API dan satu worker (bisa embedded), leader election via advisory lock, runner migrasi bertracking, sakelar integrasi marketplace, dan rate limit Redis. Ekstraksi modul ke service terpisah secara operasional memungkinkan.</td></tr>
+    <tr><td><strong>Konsistensi, transaksi &amp; async</strong></td><td class="num">8</td><td>Ledger append-only, idempotency key, outbox+relay, inbox dedup, antrean <code>FOR UPDATE SKIP LOCKED</code>, dan guard tenant serta waktu pada upsert pesanan. Ini titik terkuat sistem.</td></tr>
+  </tbody>
+</table></div>
+
+<!-- ================= 7 ================= -->
+<h2 id="temuan">7. Temuan utama</h2>
+<div class="tbl"><table>
+  <thead><tr><th>#</th><th>Tingkat</th><th>Temuan</th><th>Dampak</th></tr></thead>
+  <tbody>
+    <tr><td>A1</td><td><span class="pill p-crit">Tinggi</span></td><td>Integrasi antar-konteks lewat database bersama (≥1.000 referensi lintas schema, ditambah akses tanpa prefiks via <code>search_path</code>).</td><td>Perubahan skema satu modul mematahkan modul lain tanpa peringatan compile; modul tidak bisa diekstrak; aturan bisnis terduplikasi di banyak query.</td></tr>
+    <tr><td>A2</td><td><span class="pill p-crit">Tinggi</span></td><td>Application layer bergantung pada client marketplace konkret (12 import).</td><td>Menambah channel berarti mengubah engine; adapter tidak bisa diganti atau di-mock di level port; sakelar integrasi harus dicek di banyak tempat.</td></tr>
+    <tr><td>A3</td><td><span class="pill p-high">Sedang-tinggi</span></td><td>Model domain anemik; aturan bisnis di SQL/persistence (siklus stok pesanan, alokasi, guard status).</td><td>Aturan sulit dibaca dan diuji tanpa DB; risiko perilaku berbeda antar-penulis (sebagian sudah diatasi dengan trigger 0081).</td></tr>
+    <tr><td>A4</td><td><span class="pill p-high">Sedang-tinggi</span></td><td>God service/store: <code>channelintegration.Service</code> (92 method), <code>ShopeeIntegrationStore</code> (52 method).</td><td>Setiap perubahan channel menyentuh file yang sama; konflik merge tinggi; batas tanggung jawab kabur.</td></tr>
+    <tr><td>A5</td><td><span class="pill p-high">Sedang-tinggi</span></td><td>Uang sebagai <code>float64</code> (353 field) tanpa value object.</td><td>Risiko pembulatan pada HPP, fee, dan profit; tidak ada tempat tunggal untuk aturan mata uang/PPN.</td></tr>
+    <tr><td>A6</td><td><span class="pill p-med">Sedang</span></td><td>Dua gaya arsitektur tanpa pedoman kapan memakai yang mana.</td><td>Engineer baru tidak tahu pola yang benar; modul baru cenderung meniru gaya B karena lebih cepat.</td></tr>
+    <tr><td>A7</td><td><span class="pill p-med">Sedang</span></td><td>Composition root gemuk dan terduplikasi; DDL saat startup.</td><td>Bootstrap sulit diuji; skema bergeser dari migrasi (sebagian diatasi runner migrasi).</td></tr>
+    <tr><td>A8</td><td><span class="pill p-med">Sedang</span></td><td>Ubiquitous language belum dibakukan (merchant/seller, nama Shopee untuk store generik, sisa "sentrix").</td><td>Komunikasi bisnis–teknis rancu; nama menyesatkan saat membaca kode.</td></tr>
+    <tr><td>A9</td><td><span class="pill p-low">Rendah</span></td><td>Frontend: file view 1.500–3.500 baris (<code>integrations-view.tsx</code> 3.474).</td><td>Sulit dirawat dan diuji; tetapi struktur folder per fitur sudah selaras dengan bounded context.</td></tr>
+  </tbody>
+</table></div>
+
+<!-- ================= 8 ================= -->
+<h2 id="rekomendasi">8. Rekomendasi</h2>
+<p>Prinsip pemandu: <strong>jangan rewrite</strong>. Tetapkan gaya A (inti berlapis) sebagai standar untuk domain inti (Inventory, Commerce/Channels, Procure), dan izinkan gaya B yang dirapikan (modul dengan fasad dan repository internal) untuk konteks pendukung dan analitik (Insight, Reports, Backoffice). Batas antar-modul ditegakkan dengan kontrak dan tooling, bukan dengan memecah repo.</p>
+
+<div class="rec">
+  <div class="hd"><span class="id">R1</span><h3>Port channel marketplace di application layer</h3><span class="pill p-crit">A2</span><span class="meta2">1–2 minggu · Clean +6</span></div>
+  <dl>
+    <dt>Apa</dt><dd>Definisikan port di <code>application/channels</code> (atau <code>ports/channels</code>) lalu pindahkan adapter konkret ke <code>infrastructure/providers/*</code>. SyncHub dan channelintegration hanya mengenal interface ini, dan registry adapter dirakit di composition root. Sakelar integrasi menjadi decorator di satu tempat.</dd>
+    <dt>Sketsa</dt><dd><pre><code>// application/channels/ports.go
+type StockSink interface {
+    Channel() string
+    PushStock(ctx context.Context, acc AccountRef, items []StockLevel) error
+}
+type OrderSource interface {
+    Channel() string
+    PullUpdatedSince(ctx context.Context, acc AccountRef, cursor Cursor) (OrderPage, error)
+    FetchByIDs(ctx context.Context, acc AccountRef, ids []string) ([]ChannelOrder, error)
+}
+type CatalogSource interface { /* paginated pull */ }
+type ErrorClassifier interface { Classify(error) ErrorClass }
+
+// infrastructure/providers/shopify/adapter.go implements StockSink, OrderSource, …
+// cmd: registry := channels.NewRegistry(guarded(shopify.NewAdapter(..)), guarded(tiktok.NewAdapter(..)))</code></pre></dd>
+    <dt>Selesai jika</dt><dd><code>application/*</code> tidak lagi meng-import <code>infrastructure/providers/*</code>, dicek oleh depguard di CI (lihat bagian 10).</dd>
+  </dl>
+</div>
+
+<div class="rec">
+  <div class="hd"><span class="id">R2</span><h3>Pecah god service/store integrasi channel</h3><span class="pill p-high">A4</span><span class="meta2">2–3 minggu · Modular +4, Clean +2</span></div>
+  <dl>
+    <dt>Apa</dt><dd>Pecah <code>channelintegration.Service</code> (92 method) menjadi: <code>connections</code> (OAuth, akun, kredensial), <code>orders</code> (ingestion generik via <code>OrderSource</code> + upsert generik), <code>catalog</code>, serta modul terpisah untuk ads/wallet/boost/promotion milik Growth/Finance. Pecah juga <code>ShopeeIntegrationStore</code> (52 method) menjadi <code>ChannelAccountRepo</code>, <code>OrderRepo</code>, <code>CredentialRepo</code>, dan <code>PartnerConfigRepo</code>.</dd>
+    <dt>Kaitan</dt><dd>Sejalan dengan T2.1/T2.4 di <a href="omnichannel-remediation-plan.html">rencana perbaikan omnichannel</a> (satu entitas akun channel, upsert pesanan generik).</dd>
+  </dl>
+</div>
+
+<div class="rec">
+  <div class="hd"><span class="id">R3</span><h3>Kontrak modul: fasad publik + larangan SQL lintas schema</h3><span class="pill p-crit">A1</span><span class="meta2">bertahap 4–8 minggu · Modular +12, DDD +6</span></div>
+  <dl>
+    <dt>Apa</dt><dd>Setiap modul punya <code>api.go</code> berisi interface fasad dan DTO publik; sisanya internal (gunakan sub-paket <code>internal/</code> agar compiler menolak akses dari luar). Modul lain hanya boleh memakai fasad, atau read model yang dipublikasikan sebagai view <code>&lt;schema&gt;.v_public_*</code>.</dd>
+    <dt>Urutan</dt><dd><ol style="margin:0;padding-left:18px">
+      <li>Inventarisasi query lintas schema per modul (skrip di bagian 10), dan bekukan jumlahnya sebagai baseline agar tidak bertambah.</li>
+      <li>Untuk pembaca terbanyak, buat fasad atau read model: Finance→Commerce (116), Growth→Commerce/Inventory/Insight, dan Insight→Commerce.</li>
+      <li>Hentikan <code>search_path</code> lima schema untuk kode modul; semua query memakai nama ber-schema milik modulnya sendiri.</li>
+    </ol></dd>
+    <dt>Sketsa</dt><dd><pre><code>// internal/commerce/api.go
+type OrdersQuery interface {
+    PaidOrdersBetween(ctx context.Context, merchantID string, from, to time.Time) ([]OrderSummary, error)
+}
+// finance memakai commerce.OrdersQuery, bukan "SELECT … FROM commerce.orders"</code></pre></dd>
+  </dl>
+</div>
+
+<div class="rec">
+  <div class="hd"><span class="id">R4</span><h3>Pindahkan aturan bisnis ke domain</h3><span class="pill p-high">A3</span><span class="meta2">3–4 minggu · DDD +8, Clean +3</span></div>
+  <dl>
+    <dt>Apa</dt><dd>Mulai dari aturan yang paling berisiko:
+      <ul style="margin:4px 0 0">
+        <li>Siklus stok pesanan: dari <code>postgres/order_stock.go</code> ke <code>domain/order.StockPolicy</code> yang menentukan status stok yang diminta per status pesanan, lalu application service mengeksekusinya lewat ledger.</li>
+        <li>Perhitungan qty push per channel (alokasi): pakai <code>domain/allocation</code> sepenuhnya; store hanya menyediakan snapshot.</li>
+        <li>Transisi status pesanan: aggregate <code>Order</code> dengan method <code>ApplySnapshot(status, updatedAt)</code> yang memakai <code>CanTransition</code>. Trigger SQL tetap ada sebagai jaring pengaman.</li>
+      </ul></dd>
+    <dt>Hasil</dt><dd>Aturan teruji dengan unit test murni; persistence hanya memuat dan menyimpan.</dd>
+  </dl>
+</div>
+
+<div class="rec">
+  <div class="hd"><span class="id">R5</span><h3>Value object inti: Money, Quantity, SKU, ChannelCode</h3><span class="pill p-high">A5</span><span class="meta2">2–3 minggu (bertahap) · DDD +5</span></div>
+  <dl>
+    <dt>Apa</dt><dd><code>domain/shared.Money</code> berbasis integer minor unit (rupiah tanpa desimal, atau <code>int64</code> sen) dengan operasi aman (<code>Add</code>, <code>MulRate</code> dengan pembulatan eksplisit, <code>Allocate</code>). Mulai dari jalur kalkulasi HPP, fee marketplace, dan profit, lalu dari DTO baru; field lama dimigrasi bertahap. <code>domain/channel</code> (sudah ada, dari T1.1) menjadi contoh value object kode channel.</dd>
+  </dl>
+</div>
+
+<div class="rec">
+  <div class="hd"><span class="id">R6</span><h3>Domain events lintas konteks</h3><span class="pill p-med">A1</span><span class="meta2">2–4 minggu · DDD +4, Modular +4</span></div>
+  <dl>
+    <dt>Apa</dt><dd>Perluas outbox yang sudah ada dengan <code>OrderPlaced</code>, <code>OrderStatusChanged</code> (bisa bersumber dari trigger histori 0081), <code>SettlementReceived</code>, dan <code>CostChanged</code>. Insight, Finance, dan Growth membangun read model sendiri dari event, menggantikan polling tabel konteks lain. Inbox dedup sudah tersedia.</dd>
+  </dl>
+</div>
+
+<div class="rec">
+  <div class="hd"><span class="id">R7</span><h3>Composition root modular</h3><span class="pill p-med">A7</span><span class="meta2">1–2 minggu · Clean +3, Modular +2</span></div>
+  <dl>
+    <dt>Apa</dt><dd>Interface <code>app.Module</code> dengan <code>Name()</code>, <code>Routes(mux, mw)</code>, <code>Workers()</code>, dan <code>Health()</code>. <code>cmd/api</code> dan <code>cmd/worker</code> hanya mendaftarkan modul. Lanjutkan T1.0/T2.6: satu paket <code>internal/workers</code> dan nol DDL saat runtime.</dd>
+  </dl>
+</div>
+
+<div class="rec">
+  <div class="hd"><span class="id">R8</span><h3>Glosarium &amp; penamaan</h3><span class="pill p-med">A8</span><span class="meta2">beberapa hari · DDD +2</span></div>
+  <dl>
+    <dt>Apa</dt><dd>Dokumen <code>docs/glossary.md</code> (Merchant = tenant; Store = toko PROViO; Channel Account = toko di marketplace; Listing; Variant; Reservation; dan seterusnya). Ganti nama <code>ShopeeIntegrationStore</code> menjadi <code>ChannelIntegrationStore</code>, hapus sisa "sentrix", dan tetapkan <code>merchant_id</code> untuk semua kode baru.</dd>
+  </dl>
+</div>
+
+<div class="rec">
+  <div class="hd"><span class="id">R9</span><h3>Pedoman arsitektur &amp; frontend</h3><span class="pill p-low">A6, A9</span><span class="meta2">berkelanjutan · Clean +2</span></div>
+  <dl>
+    <dt>Apa</dt><dd>ADR "kapan gaya A vs B". Batas ukuran file (mis. 600 baris Go, 500 baris TSX) sebagai peringatan lint. Pecah view frontend raksasa menjadi komponen per tab beserta hook data per fitur. Pertimbangkan tipe API yang dihasilkan dari OpenAPI agar kontrak backend–frontend eksplisit.</dd>
+  </dl>
+</div>
+
+<!-- ================= 9 ================= -->
+<h2 id="roadmap">9. Roadmap &amp; target skor</h2>
+<div class="tbl"><table>
+  <thead><tr><th>Fase</th><th>Isi</th><th class="num">Durasi</th><th class="num">Clean</th><th class="num">DDD</th><th class="num">Modular</th><th class="num">Total</th></tr></thead>
+  <tbody>
+    <tr><td>Sekarang</td><td>—</td><td class="num">—</td><td class="num">50</td><td class="num">47</td><td class="num">60</td><td class="num"><strong>52</strong></td></tr>
+    <tr><td>Fase A · Pagar pembatas</td><td>R1 port channel, R7 composition root, R8 glosarium, dan fitness function di CI (bagian 10) dengan baseline pelanggaran dibekukan</td><td class="num">3–4 minggu</td><td class="num">61</td><td class="num">50</td><td class="num">64</td><td class="num"><strong>58</strong></td></tr>
+    <tr><td>Fase B · Batas konteks</td><td>R2 pecah god service, R3 fasad modul untuk 3 relasi lintas schema terbesar, R5 Money di jalur HPP/fee/profit</td><td class="num">6–8 minggu</td><td class="num">65</td><td class="num">60</td><td class="num">74</td><td class="num"><strong>66</strong></td></tr>
+    <tr><td>Fase C · Model kaya &amp; event</td><td>R4 aturan ke domain (stok pesanan, alokasi, aggregate Order), R6 event lintas konteks, R3 diselesaikan untuk modul lain</td><td class="num">8–12 minggu</td><td class="num">72</td><td class="num">70</td><td class="num">80</td><td class="num"><strong>74</strong></td></tr>
+  </tbody>
+</table></div>
+<p class="note">Target di atas 80 (Level 4) memerlukan seluruh referensi lintas schema diganti kontrak, model domain kaya untuk konteks inti, dan tooling yang menolak pelanggaran baru secara otomatis. Itu realistis setelah Fase C sebagai pekerjaan berkelanjutan.</p>
+
+<!-- ================= 10 ================= -->
+<h2 id="fitness">10. Fitness function (CI)</h2>
+<p>Tegakkan aturan secara otomatis agar skor tidak turun lagi. Mulai dengan mode "baseline": pelanggaran lama dicatat, pelanggaran baru menggagalkan build.</p>
+<h3>Aturan dependensi (golangci-lint depguard)</h3>
+<pre><code>linters-settings:
+  depguard:
+    rules:
+      domain:
+        files: ["**/internal/domain/**"]
+        deny:
+          - pkg: "PROVIO/api/internal/application"
+          - pkg: "PROVIO/api/internal/infrastructure"
+          - pkg: "PROVIO/api/internal/interfaces"
+          - pkg: "github.com/jackc/pgx"
+      application:
+        files: ["**/internal/application/**"]
+        deny:
+          - pkg: "PROVIO/api/internal/infrastructure"   # pakai port
+          - pkg: "github.com/jackc/pgx"
+      handlers:
+        files: ["**/internal/interfaces/http/**"]
+        deny:
+          - pkg: "github.com/jackc/pgx"                  # tidak ada SQL di handler</code></pre>
+<h3>Pemeriksaan SQL lintas schema</h3>
+<pre><code># scripts/check-cross-schema.sh — gagal bila jumlah referensi melebihi baseline
+for mod in finance growth insight demand reports; do
+  own=$(case $mod in reports) echo identity;; demand) echo inventory;; *) echo $mod;; esac)
+  n=$(grep -rhoE '\b(identity|inventory|commerce|procure|insight|finance|growth)\.[a-z_]+' \
+        --include='*.go' services/api/internal/$mod | grep -v _test | grep -vc "^$own\.")
+  echo "$mod $n"
+done | diff - scripts/cross-schema-baseline.txt</code></pre>
+<h3>Metrik lain</h3>
+<ul>
+  <li>Ukuran file &gt; 800 baris (Go) / &gt; 600 baris (TSX) sebagai peringatan; file baru wajib di bawah batas.</li>
+  <li>Jumlah method per interface/struct publik &gt; 20 sebagai peringatan (mencegah god service baru).</li>
+  <li>Graf dependensi modul dihasilkan otomatis ke <code>docs/</code> setiap rilis (misalnya dengan <code>go-arch-lint</code> atau skrip <code>go list</code> seperti review ini).</li>
+</ul>
+
+<!-- ================= 11 ================= -->
+<h2 id="lampiran">11. Lampiran: metrik</h2>
+<div class="tbl"><table>
+  <thead><tr><th>Area</th><th class="num">Baris (non-tes)</th><th class="num">Baris tes</th><th class="num">Pemanggilan SQL</th></tr></thead>
+  <tbody>
+    <tr><td>domain</td><td class="num">3.474</td><td class="num">990</td><td class="num">0</td></tr>
+    <tr><td>application</td><td class="num">14.167</td><td class="num">2.505</td><td class="num">0</td></tr>
+    <tr><td>ports</td><td class="num">1.606</td><td class="num">0</td><td class="num">0</td></tr>
+    <tr><td>infrastructure (termasuk persistence)</td><td class="num">29.994</td><td class="num">7.002</td><td class="num">793</td></tr>
+    <tr><td>interfaces/http</td><td class="num">15.186</td><td class="num">2.037</td><td class="num">2</td></tr>
+    <tr><td>insight</td><td class="num">13.853</td><td class="num">1.460</td><td class="num">162</td></tr>
+    <tr><td>growth</td><td class="num">12.431</td><td class="num">1.476</td><td class="num">160</td></tr>
+    <tr><td>finance</td><td class="num">9.964</td><td class="num">1.137</td><td class="num">210</td></tr>
+    <tr><td>demand</td><td class="num">4.011</td><td class="num">288</td><td class="num">38</td></tr>
+    <tr><td>backoffice</td><td class="num">3.745</td><td class="num">286</td><td class="num">167</td></tr>
+    <tr><td>commerce</td><td class="num">2.988</td><td class="num">206</td><td class="num">57</td></tr>
+    <tr><td>reports</td><td class="num">2.190</td><td class="num">504</td><td class="num">34</td></tr>
+    <tr><td>affiliate</td><td class="num">1.509</td><td class="num">93</td><td class="num">59</td></tr>
+    <tr><td>pushnotify · rag · notifications · workers</td><td class="num">1.297</td><td class="num">354</td><td class="num">32</td></tr>
+    <tr><td><strong>Total</strong></td><td class="num"><strong>116.415</strong></td><td class="num"><strong>18.338</strong></td><td class="num"><strong>1.714</strong></td></tr>
+  </tbody>
+</table></div>
+
+<div class="tbl"><table>
+  <thead><tr><th>Objek terbesar</th><th class="num">Ukuran</th></tr></thead>
+  <tbody>
+    <tr><td><code>application/channelintegration.Service</code></td><td class="num">92 method</td></tr>
+    <tr><td><code>postgres.ShopeeIntegrationStore</code> (semua channel)</td><td class="num">52 method</td></tr>
+    <tr><td><code>synchub.Store</code> (interface)</td><td class="num">39 method</td></tr>
+    <tr><td><code>channelintegration.Repository</code> (interface)</td><td class="num">31 method</td></tr>
+    <tr><td><code>commerce/module.go</code></td><td class="num">2.103 baris</td></tr>
+    <tr><td><code>insight/product_trend.go</code></td><td class="num">2.052 baris</td></tr>
+    <tr><td><code>finance/module.go</code></td><td class="num">1.822 baris</td></tr>
+    <tr><td><code>application/synchub/engine.go</code></td><td class="num">1.260 baris</td></tr>
+    <tr><td><code>cmd/api/main.go</code></td><td class="num">962 baris</td></tr>
+    <tr><td><code>apps/web/src/features/integrations/integrations-view.tsx</code></td><td class="num">3.474 baris</td></tr>
+  </tbody>
+</table></div>
+
+<div class="tbl"><table>
+  <thead><tr><th>Pemakaian paket domain oleh kode produksi</th><th class="num">Paket pemakai</th></tr></thead>
+  <tbody>
+    <tr><td><code>domain/identity</code></td><td class="num">9</td></tr>
+    <tr><td><code>domain/synchronization</code></td><td class="num">8</td></tr>
+    <tr><td><code>domain/allocation</code>, <code>domain/ledger</code></td><td class="num">6</td></tr>
+    <tr><td><code>domain/mapping</code>, <code>domain/settlement</code>, <code>domain/shared</code></td><td class="num">5</td></tr>
+    <tr><td><code>domain/costing</code></td><td class="num">4</td></tr>
+    <tr><td><code>domain/channel</code>, <code>domain/skuformat</code></td><td class="num">3</td></tr>
+    <tr><td><code>domain/reconciliation</code></td><td class="num">2</td></tr>
+    <tr><td><code>domain/order</code></td><td class="num">1</td></tr>
+    <tr><td><code>domain/fulfillment</code></td><td class="num">0 (hanya tes)</td></tr>
+  </tbody>
+</table></div>
+
+<footer>
+  Review ini disusun dari analisis statis kode per 30 Desember 2026 (termasuk perubahan Fase 0–1 yang belum di-commit). Skor bersifat penilaian berbasis rubrik di bagian 2; angka bukti dapat direproduksi dengan perintah yang disebut di tiap bagian. Referensi tabel tanpa prefiks schema tidak terhitung, sehingga angka coupling lintas schema adalah batas bawah.
+</footer>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,266 @@
+// Package archtest holds architecture fitness functions (architecture review
+// R9): dependency rules, SQL ownership and size limits, checked on every
+// `go test ./...`. Existing debt is listed in baselines; a new violation fails,
+// and a baseline entry that disappears is reported so the list only shrinks.
+//
+// Print the current measurements with: ARCHTEST_PRINT=1 go test ./archtest -run . -v
+package archtest
+
+import (
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+const modulePath = "PROVIO/api/"
+
+// --- baselines (existing debt; only ever shrink these) -----------------------
+
+// application packages still importing infrastructure directly. Follow-up:
+// split channelintegration per channel behind ports (review R1/R2).
+var appInfraBaseline = map[string]bool{
+	"internal/application/channelintegration -> internal/infrastructure/providers/loopa":   true,
+	"internal/application/channelintegration -> internal/infrastructure/providers/shopee":  true,
+	"internal/application/channelintegration -> internal/infrastructure/providers/shopify": true,
+	"internal/application/channelintegration -> internal/infrastructure/providers/tiktok":  true,
+}
+
+// Packages allowed to talk to PostgreSQL directly. Style-B modules are listed
+// as debt (review R3); new business packages must go through a repository.
+var pgxBaseline = map[string]bool{
+	"internal/infrastructure/persistence/postgres": true,
+	"internal/infrastructure/persistence/migrate":  true,
+	"internal/infrastructure/runtimeguard":         true,
+	"internal/workers":                             true,
+	// debt: modules with inline SQL
+	"internal/affiliate": true, "internal/backoffice": true, "internal/commerce": true,
+	"internal/demand": true, "internal/finance": true, "internal/growth": true,
+	"internal/insight": true, "internal/insight/repository": true, "internal/notifications": true,
+	"internal/pushnotify": true, "internal/rag": true, "internal/reports": true,
+}
+
+// References to another bounded context's schema in SQL text, per module
+// (review R3). Cap = current count; reduce it as facades replace the queries.
+var crossSchemaBaseline = map[string]int{
+	"commerce":   19,
+	"demand":     63,
+	"finance":    146,
+	"growth":     217,
+	"insight":    135,
+	"reports":    67,
+	"backoffice": 27,
+	"pushnotify": 18,
+	"affiliate":  7,
+}
+
+// own lists the schemas each module owns.
+var own = map[string][]string{
+	"commerce":   {"commerce"},
+	"demand":     {"inventory"}, // demand_* tables live in inventory
+	"finance":    {"finance"},
+	"growth":     {"growth"},
+	"insight":    {"insight"},
+	"reports":    {},
+	"backoffice": {"backoffice", "subscribe"},
+	"pushnotify": {},
+	"affiliate":  {"affiliate"},
+}
+
+// Files already over the size limit. New files must stay under it.
+const maxLines = 1000
+
+var largeFileBaseline = map[string]bool{
+	"internal/commerce/module.go": true, "internal/insight/product_trend.go": true,
+	"internal/finance/module.go": true, "internal/growth/approval_execution.go": true,
+	"internal/insight/comparison_query.go": true, "internal/insight/repository/profitos_repo.go": true,
+	"internal/infrastructure/persistence/postgres/purchasing.go": true, "internal/finance/asset_management.go": true,
+	"internal/growth/sales_analysis.go": true, "internal/application/synchub/engine.go": true,
+	"internal/finance/cash_flow.go": true, "internal/affiliate/module.go": true,
+	"internal/infrastructure/persistence/postgres/synchub_store.go": true, "internal/growth/review_tasks.go": true,
+	"internal/finance/financial_overview.go": true, "internal/demand/module.go": true,
+	"internal/infrastructure/persistence/postgres/shopee_integration.go": true, "internal/interfaces/http/finance_handlers.go": true,
+	"internal/demand/forecast_inventory_service.go": true, "internal/interfaces/http/backoffice_handlers.go": true,
+	"internal/growth/promotion_run.go": true, "internal/growth/promotion.go": true,
+	"internal/finance/liability_management.go": true, "internal/interfaces/http/auth_handlers.go": true,
+}
+
+// --- helpers -----------------------------------------------------------------
+
+type goFile struct {
+	pkg     string // e.g. internal/application/synchub
+	path    string // e.g. internal/application/synchub/engine.go
+	imports []string
+	src     string
+	lines   int
+}
+
+func loadFiles(t *testing.T) []goFile {
+	t.Helper()
+	root := ".."
+	var out []goFile
+	err := filepath.WalkDir(filepath.Join(root, "internal"), func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
+			return err
+		}
+		rel, _ := filepath.Rel(root, p)
+		rel = filepath.ToSlash(rel)
+		src, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), p, src, parser.ImportsOnly)
+		if err != nil {
+			return err
+		}
+		var imps []string
+		for _, im := range f.Imports {
+			v, _ := strconv.Unquote(im.Path.Value)
+			imps = append(imps, v)
+		}
+		out = append(out, goFile{pkg: filepath.ToSlash(filepath.Dir(rel)), path: rel, imports: imps,
+			src: string(src), lines: strings.Count(string(src), "\n") + 1})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func layer(pkg string) string {
+	parts := strings.Split(strings.TrimPrefix(pkg, "internal/"), "/")
+	return parts[0]
+}
+
+func internalImport(imp string) (string, bool) {
+	if strings.HasPrefix(imp, modulePath+"internal/") {
+		return strings.TrimPrefix(imp, modulePath), true
+	}
+	return "", false
+}
+
+func printing() bool { return os.Getenv("ARCHTEST_PRINT") == "1" }
+
+// --- rules -------------------------------------------------------------------
+
+// The domain layer depends on nothing but the standard library and itself.
+func TestDomainIsIndependent(t *testing.T) {
+	for _, f := range loadFiles(t) {
+		if layer(f.pkg) != "domain" {
+			continue
+		}
+		for _, imp := range f.imports {
+			if in, ok := internalImport(imp); ok && layer(in) != "domain" {
+				t.Errorf("%s imports %s (domain must not depend on outer layers)", f.path, in)
+			}
+			if strings.Contains(imp, ".") && strings.Contains(strings.Split(imp, "/")[0], ".") {
+				t.Errorf("%s imports third-party %s (domain must stay pure)", f.path, imp)
+			}
+		}
+	}
+}
+
+// The application layer reaches infrastructure only through ports.
+func TestApplicationDoesNotImportInfrastructure(t *testing.T) {
+	seen := map[string]bool{}
+	for _, f := range loadFiles(t) {
+		if layer(f.pkg) != "application" {
+			continue
+		}
+		for _, imp := range f.imports {
+			in, ok := internalImport(imp)
+			if !ok || (layer(in) != "infrastructure" && layer(in) != "interfaces") {
+				continue
+			}
+			key := f.pkg + " -> " + in
+			seen[key] = true
+			if !appInfraBaseline[key] {
+				t.Errorf("new dependency %s (%s): define a port in the application layer and implement it in infrastructure", key, f.path)
+			}
+		}
+	}
+	for key := range appInfraBaseline {
+		if !seen[key] {
+			t.Logf("baseline entry no longer needed, remove it: %s", key)
+		}
+	}
+}
+
+// Only persistence (and listed legacy modules) may use the database driver.
+func TestDatabaseAccessStaysInPersistence(t *testing.T) {
+	for _, f := range loadFiles(t) {
+		for _, imp := range f.imports {
+			if strings.HasPrefix(imp, "github.com/jackc/pgx") && !pgxBaseline[f.pkg] {
+				t.Errorf("%s imports %s: add a repository in infrastructure/persistence instead", f.path, imp)
+			}
+		}
+	}
+}
+
+// HTTP handlers do not run SQL.
+func TestHandlersDoNotRunSQL(t *testing.T) {
+	sqlCall := regexp.MustCompile(`\.Pool\(\)\.(Query|QueryRow|Exec)\(`)
+	allowed := map[string]bool{"internal/interfaces/http/ai_chat.go": true} // debt: move to rag repository
+	for _, f := range loadFiles(t) {
+		if f.pkg == "internal/interfaces/http" && sqlCall.MatchString(f.src) && !allowed[f.path] {
+			t.Errorf("%s runs SQL in a handler", f.path)
+		}
+	}
+}
+
+var schemaRef = regexp.MustCompile(`\b(identity|inventory|commerce|procure|insight|finance|growth|backoffice|subscribe|affiliate)\.[a-z_]+`)
+
+// Modules do not add new reads of other contexts' tables (ratchet).
+func TestCrossSchemaSQLDoesNotGrow(t *testing.T) {
+	counts := map[string]int{}
+	for _, f := range loadFiles(t) {
+		mod := layer(f.pkg)
+		owned, tracked := own[mod]
+		if !tracked {
+			continue
+		}
+		for _, m := range schemaRef.FindAllStringSubmatch(f.src, -1) {
+			isOwn := false
+			for _, o := range owned {
+				if m[1] == o {
+					isOwn = true
+				}
+			}
+			if !isOwn {
+				counts[mod]++
+			}
+		}
+	}
+	mods := make([]string, 0, len(own))
+	for m := range own {
+		mods = append(mods, m)
+	}
+	sort.Strings(mods)
+	for _, m := range mods {
+		if printing() {
+			t.Logf("cross-schema %s = %d (baseline %d)", m, counts[m], crossSchemaBaseline[m])
+		}
+		if counts[m] > crossSchemaBaseline[m] {
+			t.Errorf("module %s references other contexts' tables %d times (baseline %d): use the owning module's facade or a published read model",
+				m, counts[m], crossSchemaBaseline[m])
+		} else if counts[m] < crossSchemaBaseline[m] {
+			t.Logf("module %s dropped to %d cross-schema references: lower its baseline", m, counts[m])
+		}
+	}
+}
+
+// New files stay under the size limit.
+func TestFileSize(t *testing.T) {
+	for _, f := range loadFiles(t) {
+		if f.lines > maxLines && !largeFileBaseline[f.path] {
+			t.Errorf("%s has %d lines (limit %d): split it by responsibility", f.path, f.lines, maxLines)
+		}
+	}
+}

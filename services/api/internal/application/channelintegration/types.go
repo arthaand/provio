@@ -189,18 +189,33 @@ type StoredShopeeAccount struct {
 
 // Repository persists encrypted Shopee Partner configs, Seller Stores, Channel Accounts,
 // single-use OAuth states, encrypted shop tokens, and verified webhook events.
-type Repository interface {
+// Role interfaces (interface segregation, architecture review R2). Code that
+// needs one concern depends on its role interface; Repository composes them
+// for the Service, and the PostgreSQL store implements all of them.
+
+// PartnerConfigRepository stores per-seller marketplace app credentials.
+type PartnerConfigRepository interface {
 	GetPartnerConfig(ctx context.Context, sellerID string) (SellerPartnerConfig, bool, error)
 	SavePartnerConfig(ctx context.Context, in SavePartnerConfigInput) (SellerPartnerConfig, error)
 	FindSellerByShopID(ctx context.Context, shopID int64) (string, error)
+}
 
+// SellerStoreRepository manages PROViO stores that channel accounts attach to.
+type SellerStoreRepository interface {
 	ListSellerStores(ctx context.Context, sellerID string) ([]SellerStore, error)
 	CreateSellerStore(ctx context.Context, in CreateSellerStoreInput) (SellerStore, error)
 	VerifyStoreReadyForConnect(ctx context.Context, sellerID, sellerStoreID string) (SellerStore, error)
+}
 
+// OAuthStateRepository keeps one-time OAuth state tokens.
+type OAuthStateRepository interface {
 	SaveOAuthState(ctx context.Context, stateHash string, rec OAuthStateRecord, expiresAt time.Time) error
 	ConsumeOAuthState(ctx context.Context, stateHash string, now time.Time) (OAuthStateRecord, error)
+}
 
+// ChannelAccountRepository manages connected marketplace accounts and their
+// encrypted credentials.
+type ChannelAccountRepository interface {
 	UpsertConnectedShopeeAccount(ctx context.Context, p ConnectShopeeParams) (ChannelAccountView, error)
 	ListChannelAccounts(ctx context.Context, sellerID, sellerStoreID string) ([]ChannelAccountView, error)
 	GetShopeeAccount(ctx context.Context, sellerID, channelAccountID string) (StoredShopeeAccount, error)
@@ -209,26 +224,55 @@ type Repository interface {
 	DisconnectChannelAccount(ctx context.Context, sellerID, channelAccountID string) error
 	RenameChannelAccount(ctx context.Context, sellerID, actorUserID, channelAccountID, name string) error
 	MoveChannelAccount(ctx context.Context, sellerID, actorUserID, channelAccountID, targetStoreID string) error
+	TouchChannelSynced(ctx context.Context, sellerID, channelAccountID, integrationStoreID string) error
+}
 
+// OrderEventRepository queues marketplace order webhooks (audit F-07).
+type OrderEventRepository interface {
 	RecordShopeeWebhook(ctx context.Context, externalEventID, eventType string, shopID int64, rawPayload []byte, occurredAt time.Time) (duplicate bool, err error)
-	// Order status webhooks queue (audit F-07).
 	PendingOrderEvents(ctx context.Context, limit int) ([]ChannelOrderEvent, error)
 	// FinishOrderEvents marks events PROCESSED or STALE, or counts a failed
 	// attempt (RETRY; FAILED after 5 attempts).
 	FinishOrderEvents(ctx context.Context, ids []string, status, errMsg string) error
 	// OrderUpdateTimes returns the stored channel update_time per order SN.
 	OrderUpdateTimes(ctx context.Context, sellerID, channelCode string, orderSNs []string) (map[string]time.Time, error)
+}
 
+// ChannelOrderRepository stores pulled orders and their settlements.
+type ChannelOrderRepository interface {
+	UpsertSyncedOrders(ctx context.Context, sellerID, sellerStoreID, channelAccountID string, orders []SyncedOrderInput) (ordersCount, escrowsCount int, err error)
+	UnitemisedOrders(ctx context.Context, sellerID, channelAccountID string, limit int) ([]string, error)
+	SaveSettlements(ctx context.Context, sellerID, channelAccountID string, orders []SyncedOrderInput) (int, error)
+}
+
+// CatalogRepository stores pulled channel listings.
+type CatalogRepository interface {
 	UpsertSyncedCatalog(ctx context.Context, sellerID, sellerStoreID, channelAccountID, integrationStoreID string, items []SyncedProductInput) (productsCount, variantsCount int, err error)
+}
+
+// WalletRepository stores marketplace wallet movements.
+type WalletRepository interface {
 	WalletCoverage(ctx context.Context, channelAccountID string) (from, to time.Time, err error)
 	SaveWallet(ctx context.Context, sellerID, channelAccountID string, from, to time.Time, moves []WalletMovement) error
 	FinishWallet(ctx context.Context, sellerID, channelAccountID string, pending *float64, syncErr error) error
-	UnitemisedOrders(ctx context.Context, sellerID, channelAccountID string, limit int) ([]string, error)
-	SaveSettlements(ctx context.Context, sellerID, channelAccountID string, orders []SyncedOrderInput) (int, error)
-	UpsertSyncedOrders(ctx context.Context, sellerID, sellerStoreID, channelAccountID string, orders []SyncedOrderInput) (ordersCount, escrowsCount int, err error)
-	TouchChannelSynced(ctx context.Context, sellerID, channelAccountID, integrationStoreID string) error
+}
 
+// ChannelReadModel serves list views of orders and mappings.
+type ChannelReadModel interface {
 	ListUnifiedOrders(ctx context.Context, sellerID, sellerStoreID string) ([]UnifiedOrderView, error)
 	ListSalesOrders(ctx context.Context, sellerID, sellerStoreID string) ([]SalesOrderView, error)
 	ListChannelMappings(ctx context.Context, sellerID string) ([]ChannelMappingView, error)
+}
+
+// Repository is everything the channel integration Service persists.
+type Repository interface {
+	PartnerConfigRepository
+	SellerStoreRepository
+	OAuthStateRepository
+	ChannelAccountRepository
+	OrderEventRepository
+	ChannelOrderRepository
+	CatalogRepository
+	WalletRepository
+	ChannelReadModel
 }

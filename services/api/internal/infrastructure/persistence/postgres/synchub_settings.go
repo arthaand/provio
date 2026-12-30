@@ -86,6 +86,20 @@ func defaultSettingsSeed() []synchub.SyncSettingRecord {
 			BackoffBaseSeconds:     5,
 			RateLimitPerMinute:     180,
 		},
+		{
+			ChannelCode:            "SHOPIFY",
+			SyncMode:               "SCHEDULED",
+			AutoSyncEnabled:        true,
+			ScheduledCron:          "*/15 * * * *",
+			SyncIntervalMinutes:    15,
+			DefaultSourceOfTruth:   "PROVIO",
+			InventorySyncRule:      "WAREHOUSE_TO_PROVIO_TO_CHANNEL",
+			ConflictResolutionRule: "KEEP_PROVIO",
+			SyncSellingPrice:       false,
+			MaxRetries:             5,
+			BackoffBaseSeconds:     5,
+			RateLimitPerMinute:     120,
+		},
 	}
 }
 

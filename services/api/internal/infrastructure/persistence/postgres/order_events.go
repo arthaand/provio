@@ -49,7 +49,7 @@ func queueOrderEvent(ctx context.Context, tx pgx.Tx, merchantID, shopID, externa
 	return nil
 }
 
-func (s *ShopeeIntegrationStore) PendingOrderEvents(ctx context.Context, limit int) ([]channelintegration.ChannelOrderEvent, error) {
+func (s *ChannelIntegrationStore) PendingOrderEvents(ctx context.Context, limit int) ([]channelintegration.ChannelOrderEvent, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 100
 	}
@@ -68,7 +68,7 @@ func (s *ShopeeIntegrationStore) PendingOrderEvents(ctx context.Context, limit i
 	})
 }
 
-func (s *ShopeeIntegrationStore) FinishOrderEvents(ctx context.Context, ids []string, status, errMsg string) error {
+func (s *ChannelIntegrationStore) FinishOrderEvents(ctx context.Context, ids []string, status, errMsg string) error {
 	if len(ids) == 0 {
 		return nil
 	}
@@ -91,7 +91,7 @@ func (s *ShopeeIntegrationStore) FinishOrderEvents(ctx context.Context, ids []st
 	return err
 }
 
-func (s *ShopeeIntegrationStore) OrderUpdateTimes(ctx context.Context, sellerID, channelCode string, orderSNs []string) (map[string]time.Time, error) {
+func (s *ChannelIntegrationStore) OrderUpdateTimes(ctx context.Context, sellerID, channelCode string, orderSNs []string) (map[string]time.Time, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT o.external_order_sn, COALESCE(o.external_update_time, o.status_updated_at)
 		FROM orders o
@@ -116,7 +116,7 @@ func (s *ShopeeIntegrationStore) OrderUpdateTimes(ctx context.Context, sellerID,
 
 // QueueShopifyOrderEvent queues a verified Shopify orders/* webhook. The
 // X-Shopify-Webhook-Id makes redeliveries a no-op (unique per channel).
-func (s *ShopeeIntegrationStore) QueueShopifyOrderEvent(ctx context.Context, merchantID, shopDomain, webhookID, orderID, topic string, updatedAt *time.Time) error {
+func (s *ChannelIntegrationStore) QueueShopifyOrderEvent(ctx context.Context, merchantID, shopDomain, webhookID, orderID, topic string, updatedAt *time.Time) error {
 	id, err := newUUID()
 	if err != nil {
 		return err
@@ -135,7 +135,7 @@ func (s *ShopeeIntegrationStore) QueueShopifyOrderEvent(ctx context.Context, mer
 }
 
 // GetSyncCursor returns the checkpoint of an incremental stream.
-func (s *ShopeeIntegrationStore) GetSyncCursor(ctx context.Context, merchantID, channelAccountID, stream string) (time.Time, bool, error) {
+func (s *ChannelIntegrationStore) GetSyncCursor(ctx context.Context, merchantID, channelAccountID, stream string) (time.Time, bool, error) {
 	var at *time.Time
 	err := s.pool.QueryRow(ctx, `
 		SELECT cursor_at FROM commerce.channel_sync_cursors
@@ -151,7 +151,7 @@ func (s *ShopeeIntegrationStore) GetSyncCursor(ctx context.Context, merchantID, 
 }
 
 // SaveSyncCursor stores the checkpoint; it never moves backwards.
-func (s *ShopeeIntegrationStore) SaveSyncCursor(ctx context.Context, merchantID, channelAccountID, stream string, at time.Time) error {
+func (s *ChannelIntegrationStore) SaveSyncCursor(ctx context.Context, merchantID, channelAccountID, stream string, at time.Time) error {
 	_, err := s.pool.Exec(ctx, `
 		INSERT INTO commerce.channel_sync_cursors (channel_account_id, merchant_id, stream, cursor_at)
 		VALUES ($1, $2, $3, $4)

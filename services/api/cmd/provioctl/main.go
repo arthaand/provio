@@ -1,26 +1,29 @@
-// Command PROVIOctl performs operator tasks against provio-db.
+// Command provioctl performs operator tasks against provio-db.
 //
-//	PROVIOctl bootstrap-owner -merchant-name NAME -email EMAIL
+//	provioctl bootstrap-owner -merchant-name NAME -email EMAIL
 //	    password from PROVIO_BOOTSTRAP_PASSWORD
-//	PROVIOctl bootstrap-backoffice-admin -email EMAIL [-name NAME]
+//	provioctl bootstrap-backoffice-admin -email EMAIL [-name NAME]
 //	    creates (or resets) a PROViO Backoffice Super Admin; password from
 //	    PROVIO_BACKOFFICE_PASSWORD
-//	PROVIOctl migrate up [-to N] | status | down [-steps N] | baseline -version N
+//	provioctl migrate up [-to N] | status | down [-steps N] | baseline -version N
 //	    applies the numbered migrations in services/api/migrations and tracks
 //	    them in public.schema_migrations (run baseline once on databases that
 //	    were migrated by hand with psql)
-//	PROVIOctl migrate-backoffice
+//	provioctl dlq-triage [-apply]
+//	    classifies OPEN sync DLQ items by error class; -apply discards the
+//	    non-retryable ones (dry run by default)
+//	provioctl migrate-backoffice
 //	    applies the backoffice and subscribe schemas (also done at API startup)
-//	PROVIOctl set-user -email EMAIL [-merchant ID] [-role OWNER]
+//	provioctl set-user -email EMAIL [-merchant ID] [-role OWNER]
 //	    creates the user or changes its password and gives it access to the
 //	    merchant; password from PROVIO_USER_PASSWORD or typed at the prompt
-//	PROVIOctl add-member -merchant ID -email EMAIL [-role OWNER]
+//	provioctl add-member -merchant ID -email EMAIL [-role OWNER]
 //	    adds an email (e.g. a Google account) to an existing merchant; a new
 //	    user gets an unusable random password, so it signs in with Google
-//	PROVIOctl connect-store -merchant ID -provider SHOPEE|LOOPA -external-id ID [-name NAME]
-//	PROVIOctl store-credential -merchant ID -store ID -expires-in 4h
+//	provioctl connect-store -merchant ID -provider SHOPEE|LOOPA -external-id ID [-name NAME]
+//	provioctl store-credential -merchant ID -store ID -expires-in 4h
 //	    token from SHOPEE_ACCESS_TOKEN (and optional SHOPEE_REFRESH_TOKEN)
-//	PROVIOctl import-provio-insight -list | -provio-user ID -merchant UUID [-dry-run]
+//	provioctl import-provio-insight -list | -provio-user ID -merchant UUID [-dry-run]
 //	    copies PROViO analytics data into the PROViO Insight schema (see insight_import.go)
 //
 // Secrets are read from environment variables only, never from arguments, so
@@ -75,6 +78,8 @@ func main() {
 		err = migrateBackoffice(ctx)
 	case "migrate":
 		err = migrateCLI(os.Args[2:])
+	case "dlq-triage":
+		err = dlqTriageCLI(os.Args[2:])
 	case "set-user":
 		err = setUser(ctx, os.Args[2:])
 	case "add-member":
@@ -131,7 +136,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: PROVIOctl migrate|bootstrap-owner|set-user|add-member|connect-store|store-credential|migrate-enterprise [flags]")
+	fmt.Fprintln(os.Stderr, "usage: provioctl migrate|bootstrap-owner|set-user|add-member|connect-store|store-credential|migrate-enterprise [flags]")
 	os.Exit(2)
 }
 
@@ -528,8 +533,8 @@ func verifyShopee(ctx context.Context) error {
 			if keys, err := crypto.ParseKeys(rawKeys); err == nil {
 				if vault, err := crypto.NewVault(activeKey, keys); err == nil {
 					credStore := postgres.NewCredentialStore(pool, vault)
-					repo := postgres.NewShopeeIntegrationStore(pool, postgres.NewOAuthStore(pool), credStore)
-					svc := channelintegration.NewService(cfg, repo, nil, nil)
+					repo := postgres.NewChannelIntegrationStore(pool, postgres.NewOAuthStore(pool), credStore)
+					svc := newChannelService(cfg, repo, nil, nil)
 					var sellerID string
 					_ = pool.QueryRow(ctx, `SELECT id::text FROM merchants WHERE status = 'ACTIVE' ORDER BY created_at ASC LIMIT 1`).Scan(&sellerID)
 					if sellerID != "" {
@@ -546,7 +551,7 @@ func verifyShopee(ctx context.Context) error {
 		}
 	}
 
-	svc := channelintegration.NewService(cfg, nil, nil, nil)
+	svc := newChannelService(cfg, nil, nil, nil)
 	results := svc.VerifyEnvironments(ctx)
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetIndent("", "  ")
@@ -578,8 +583,8 @@ func saveShopeePartnerToDB(ctx context.Context) error {
 	defer pool.Close()
 
 	cfg := shopee.LoadConfigFromEnv()
-	repo := postgres.NewShopeeIntegrationStore(pool, postgres.NewOAuthStore(pool), postgres.NewCredentialStore(pool, vault))
-	svc := channelintegration.NewService(cfg, repo, nil, nil)
+	repo := postgres.NewChannelIntegrationStore(pool, postgres.NewOAuthStore(pool), postgres.NewCredentialStore(pool, vault))
+	svc := newChannelService(cfg, repo, nil, nil)
 
 	rows, err := pool.Query(ctx, `SELECT id::text FROM merchants WHERE status = 'ACTIVE' ORDER BY created_at ASC`)
 	if err != nil {
@@ -650,7 +655,7 @@ func listConnectedAccounts(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	repo := postgres.NewShopeeIntegrationStore(pool, postgres.NewOAuthStore(pool), postgres.NewCredentialStore(pool, vault))
+	repo := postgres.NewChannelIntegrationStore(pool, postgres.NewOAuthStore(pool), postgres.NewCredentialStore(pool, vault))
 	rows, err := pool.Query(ctx, `SELECT id::text, name FROM merchants WHERE status = 'ACTIVE'`)
 	if err != nil {
 		return err
@@ -690,8 +695,8 @@ func exchangeShopeeCLI(ctx context.Context, args []string) error {
 		return err
 	}
 	cfg := shopee.LoadConfigFromEnv()
-	repo := postgres.NewShopeeIntegrationStore(pool, postgres.NewOAuthStore(pool), postgres.NewCredentialStore(pool, vault))
-	svc := channelintegration.NewService(cfg, repo, nil, nil)
+	repo := postgres.NewChannelIntegrationStore(pool, postgres.NewOAuthStore(pool), postgres.NewCredentialStore(pool, vault))
+	svc := newChannelService(cfg, repo, nil, nil)
 	acc, err := svc.ExchangeAuthorizedShop(ctx, *sellerID, *storeID, *code, *shopID)
 	if err != nil {
 		return err
@@ -756,8 +761,8 @@ func syncShopeeCLI(args []string) error {
 		return err
 	}
 	cfg := shopee.LoadConfigFromEnv()
-	repo := postgres.NewShopeeIntegrationStore(pool, postgres.NewOAuthStore(pool), postgres.NewCredentialStore(pool, vault))
-	svc := channelintegration.NewService(cfg, repo, nil, nil)
+	repo := postgres.NewChannelIntegrationStore(pool, postgres.NewOAuthStore(pool), postgres.NewCredentialStore(pool, vault))
+	svc := newChannelService(cfg, repo, nil, nil)
 
 	rows, err := pool.Query(ctx, `SELECT id::text FROM merchants WHERE status = 'ACTIVE'`)
 	if err != nil {
@@ -819,8 +824,8 @@ func auditInventoryCLI() error {
 	keys, _ := crypto.ParseKeys(os.Getenv("PROVIO_CREDENTIAL_KEYS"))
 	vault, _ := crypto.NewVault(os.Getenv("PROVIO_CREDENTIAL_ACTIVE_KEY"), keys)
 	cfg := shopee.LoadConfigFromEnv()
-	repo := postgres.NewShopeeIntegrationStore(pool, postgres.NewOAuthStore(pool), postgres.NewCredentialStore(pool, vault))
-	svc := channelintegration.NewService(cfg, repo, nil, nil)
+	repo := postgres.NewChannelIntegrationStore(pool, postgres.NewOAuthStore(pool), postgres.NewCredentialStore(pool, vault))
+	svc := newChannelService(cfg, repo, nil, nil)
 
 	var sellerID string
 	_ = pool.QueryRow(ctx, `SELECT id::text FROM merchants WHERE status = 'ACTIVE' LIMIT 1`).Scan(&sellerID)
@@ -959,8 +964,8 @@ func saveLoopaPartnerToDB(ctx context.Context, args []string) error {
 	defer pool.Close()
 
 	credStore := postgres.NewCredentialStore(pool, vault)
-	repo := postgres.NewShopeeIntegrationStore(pool, postgres.NewOAuthStore(pool), credStore)
-	svc := channelintegration.NewService(shopee.LoadConfigFromEnv(), repo, nil, nil).
+	repo := postgres.NewChannelIntegrationStore(pool, postgres.NewOAuthStore(pool), credStore)
+	svc := newChannelService(shopee.LoadConfigFromEnv(), repo, nil, nil).
 		WithLoopaSupport(loopa.LoadPartnerConfigFromEnv(), repo, nil)
 
 	rows, err := pool.Query(ctx, `SELECT id::text FROM merchants WHERE status = 'ACTIVE' ORDER BY created_at ASC`)
@@ -1014,8 +1019,8 @@ func verifyLoopaCLI(ctx context.Context) error {
 	defer pool.Close()
 
 	credStore := postgres.NewCredentialStore(pool, vault)
-	repo := postgres.NewShopeeIntegrationStore(pool, postgres.NewOAuthStore(pool), credStore)
-	svc := channelintegration.NewService(shopee.LoadConfigFromEnv(), repo, nil, nil).
+	repo := postgres.NewChannelIntegrationStore(pool, postgres.NewOAuthStore(pool), credStore)
+	svc := newChannelService(shopee.LoadConfigFromEnv(), repo, nil, nil).
 		WithLoopaSupport(loopa.LoadPartnerConfigFromEnv(), repo, nil)
 
 	var sellerID string
@@ -1396,7 +1401,7 @@ func syncLoopaCategoriesAndSKUsCLI(ctx context.Context) error {
 
 	keys, _ := crypto.ParseKeys(os.Getenv("PROVIO_CREDENTIAL_KEYS"))
 	vault, _ := crypto.NewVault(os.Getenv("PROVIO_CREDENTIAL_ACTIVE_KEY"), keys)
-	repo := postgres.NewShopeeIntegrationStore(pool, postgres.NewOAuthStore(pool), postgres.NewCredentialStore(pool, vault))
+	repo := postgres.NewChannelIntegrationStore(pool, postgres.NewOAuthStore(pool), postgres.NewCredentialStore(pool, vault))
 	stockStore := postgres.NewStockStore(pool)
 
 	var sellerID string
@@ -1534,7 +1539,7 @@ func inspectUsersCLI(ctx context.Context) error {
 }
 
 // shopeeAdsCLI checks Shopee Ads API access and optionally persists to DB:
-// PROVIOctl shopee-ads [-days 7] [-raw] [-save]
+// provioctl shopee-ads [-days 7] [-raw] [-save]
 func shopeeAdsCLI(args []string) error {
 	fs := flag.NewFlagSet("shopee-ads", flag.ExitOnError)
 	days := fs.Int("days", 7, "days back")
@@ -1557,8 +1562,8 @@ func shopeeAdsCLI(args []string) error {
 	if err != nil {
 		return err
 	}
-	repo := postgres.NewShopeeIntegrationStore(pool, postgres.NewOAuthStore(pool), postgres.NewCredentialStore(pool, vault))
-	svc := channelintegration.NewService(shopee.LoadConfigFromEnv(), repo, nil, nil)
+	repo := postgres.NewChannelIntegrationStore(pool, postgres.NewOAuthStore(pool), postgres.NewCredentialStore(pool, vault))
+	svc := newChannelService(shopee.LoadConfigFromEnv(), repo, nil, nil)
 
 	rows, err := pool.Query(ctx, `SELECT id::text FROM merchants WHERE status = 'ACTIVE'`)
 	if err != nil {

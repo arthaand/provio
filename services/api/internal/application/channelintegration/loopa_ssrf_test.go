@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"PROVIO/api/internal/infrastructure/netguard"
 	"PROVIO/api/internal/infrastructure/providers/loopa"
 	"PROVIO/api/internal/infrastructure/providers/shopee"
 )
@@ -55,7 +56,7 @@ type stubLoopaProvider struct {
 
 func TestSaveLoopaConfigBlocksSSRFAndUnapprovedHosts(t *testing.T) {
 	lRepo := &stubLoopaRepo{}
-	svc := NewService(shopee.LoadConfigFromEnv(), newMemRepo(), nil, slog.Default()).
+	svc := NewService(shopee.LoadConfigFromEnv(), newMemRepo(), nil, slog.Default()).WithURLPolicy(netguard.ChannelURLPolicy{}).
 		WithLoopaSupport(loopa.NewPartnerAppConfig("http://localhost:8078", "LP-PROVIO-001", ""), lRepo, nil)
 
 	const validKey = "0123456789abcdef0123456789abcdef"

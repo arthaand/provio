@@ -69,8 +69,8 @@ func addShopeeVariantsCLI(args []string) error {
 	defer pool.Close()
 
 	credStore := postgres.NewCredentialStore(pool, vault)
-	repo := postgres.NewShopeeIntegrationStore(pool, postgres.NewOAuthStore(pool), credStore)
-	svc := channelintegration.NewService(shopee.LoadConfigFromEnv(), repo, nil, nil).
+	repo := postgres.NewChannelIntegrationStore(pool, postgres.NewOAuthStore(pool), credStore)
+	svc := newChannelService(shopee.LoadConfigFromEnv(), repo, nil, nil).
 		WithLoopaSupport(loopa.LoadPartnerConfigFromEnv(), repo, nil)
 
 	// 1. Resolve target active Shopee product mapping from PROViO DB.
@@ -347,7 +347,7 @@ func addShopeeVariantsCLI(args []string) error {
 func loadLoopaSourceVariants(
 	ctx context.Context,
 	svc *channelintegration.Service,
-	repo *postgres.ShopeeIntegrationStore,
+	repo *postgres.ChannelIntegrationStore,
 	merchantID, sourceSKU, loopaProductID string,
 ) ([]sourceVariantSpec, string, error) {
 	accounts, err := repo.ListChannelAccounts(ctx, merchantID, "")

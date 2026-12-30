@@ -3,6 +3,7 @@ package main
 
 import (
 	"PROVIO/api/internal/affiliate"
+	"PROVIO/api/internal/application/approval"
 	"PROVIO/api/internal/backoffice"
 	"PROVIO/api/internal/infrastructure/providers/midtrans"
 	"context"
@@ -11,7 +12,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"PROVIO/api/internal/application/approval"
 	"strings"
 	"syscall"
 	"time"
@@ -31,33 +31,32 @@ import (
 	"PROVIO/api/internal/application/stockopname"
 	syncapp "PROVIO/api/internal/application/synchronization"
 	"PROVIO/api/internal/application/synchub"
-	"PROVIO/api/internal/infrastructure/crypto"
-	"PROVIO/api/internal/infrastructure/envfile"
-	"PROVIO/api/internal/infrastructure/mailer"
-	"PROVIO/api/internal/infrastructure/memory"
-	"PROVIO/api/internal/infrastructure/persistence/migrate"
-	"PROVIO/api/internal/infrastructure/persistence/postgres"
-	"PROVIO/api/internal/infrastructure/providers/marketplaceguard"
-	"PROVIO/api/internal/workers"
-	"PROVIO/api/internal/rag"
-	"PROVIO/api/internal/infrastructure/providers/google"
-	"PROVIO/api/internal/infrastructure/providers/loopa"
-	"PROVIO/api/internal/infrastructure/providers/shopee"
-	"PROVIO/api/internal/infrastructure/providers/shopify"
-	"PROVIO/api/internal/infrastructure/providers/tiktok"
-	"PROVIO/api/internal/infrastructure/providers/tokopedia"
-	"PROVIO/api/internal/infrastructure/redislimiter"
-	"PROVIO/api/internal/infrastructure/runtimeguard"
 	"PROVIO/api/internal/commerce"
 	"PROVIO/api/internal/demand"
 	"PROVIO/api/internal/finance"
 	"PROVIO/api/internal/growth"
+	"PROVIO/api/internal/infrastructure/channeladapters"
+	"PROVIO/api/internal/infrastructure/crypto"
+	"PROVIO/api/internal/infrastructure/envfile"
+	"PROVIO/api/internal/infrastructure/mailer"
+	"PROVIO/api/internal/infrastructure/memory"
+	"PROVIO/api/internal/infrastructure/netguard"
+	"PROVIO/api/internal/infrastructure/persistence/migrate"
+	"PROVIO/api/internal/infrastructure/persistence/postgres"
+	"PROVIO/api/internal/infrastructure/providers/google"
+	"PROVIO/api/internal/infrastructure/providers/loopa"
+	"PROVIO/api/internal/infrastructure/providers/marketplaceguard"
+	"PROVIO/api/internal/infrastructure/providers/shopee"
+	"PROVIO/api/internal/infrastructure/redislimiter"
+	"PROVIO/api/internal/infrastructure/runtimeguard"
 	"PROVIO/api/internal/insight"
 	httpapi "PROVIO/api/internal/interfaces/http"
-	"PROVIO/api/internal/ports/repositories"
 	"PROVIO/api/internal/notifications"
+	"PROVIO/api/internal/ports/repositories"
 	"PROVIO/api/internal/pushnotify"
+	"PROVIO/api/internal/rag"
 	"PROVIO/api/internal/reports"
+	"PROVIO/api/internal/workers"
 )
 
 func main() {
@@ -263,19 +262,14 @@ func main() {
 			financeMod.SetCache(redisLim)
 		}
 		financeMod.WarmFinancialOverviewAsync()
-		commerceMod = commerce.New(pool)
+		commerceMod = commerce.New(pool).WithInventory(postgres.NewInventoryDirectory(pool))
 		mpAuth := postgres.NewMarketplaceAuthStore(pool, credStore)
 		syncHubSvc = synchub.NewService(
 			postgres.NewSyncHubStore(pool),
-			[]synchub.ChannelAdapter{
-				synchub.NewShopeeChannelAdapter(channelSvc),
-				synchub.NewLoopaChannelAdapter(channelSvc),
-				synchub.NewTikTokShopChannelAdapter(tiktok.NewClient(tiktok.LoadConfigFromEnv()), mpAuth),
-				synchub.NewTokopediaChannelAdapter(tokopedia.NewClient(tokopedia.LoadConfigFromEnv()), mpAuth),
-				synchub.NewShopifyChannelAdapter(shopify.NewClient(shopify.LoadConfigFromEnv()), mpAuth),
-			},
+			channeladapters.Default(channelSvc, mpAuth),
 			logger,
 		)
+		syncHubSvc.WithIntegrationSwitch(marketplaceguard.Enabled)
 		if redisLim != nil {
 			syncHubSvc.SetDistributedLimiter(redisLim)
 		}
@@ -334,7 +328,7 @@ func main() {
 			backofficeMod.WithMidtrans(midtrans.New(cfg), strings.TrimRight(envOr("PROVIO_PUBLIC_WEB_URL", "http://localhost:5000"), "/")+"/billing")
 			logger.Info("midtrans checkout enabled", "production", cfg.IsProduction)
 			if msg := cfg.ModeMismatch(); msg != "" {
-				logger.Warn("midtrans key/mode mismatch: "+msg)
+				logger.Warn("midtrans key/mode mismatch: " + msg)
 			}
 		} else {
 			logger.Warn("MIDTRANS_SERVER_KEY / MIDTRANS_CLIENT_KEY not set; online plan checkout disabled")
@@ -412,36 +406,36 @@ func main() {
 			Identity:            identitySvc,
 			Google:              google,
 			EnableLoginSecurity: true,
-			ChannelIntegration: channelSvc,
-			SyncHub:            syncHubSvc,
-			Mappings:           mappings,
-			Inventory:          inventory,
-			Sync:               syncSvc,
-			Recon:              reconSvc,
-			Audit:              audit,
-			Overview:           overview,
-			Stock:              stockSvc,
-			OrderStock:         orderStockMonitor,
-			Returns:            returnsSvc,
-			StockOpname:        opnameSvc,
-			StockAdjustment:    adjustmentSvc,
-			HPP:                hppSvc,
-			Purchasing:         purchasingSvc,
-			Insight:            insightMod,
-			Growth:             growthMod,
-			Finance:            financeMod,
-			Commerce:           commerceMod,
-			Demand:             demandMod,
-			Approvals:          approvalSvc,
-			Notifications:      notificationsMod,
-			Push:               pushMod,
-			Reports:            reportsMod,
-			RAG:                rag.NewService(pool),
-			Backoffice:         backofficeMod,
-			Affiliate:          affiliateMod,
-			DistributedLimiter: redisLim,
-			CookieSecure:       cookieSecure,
-			Logger:             logger,
+			ChannelIntegration:  channelSvc,
+			SyncHub:             syncHubSvc,
+			Mappings:            mappings,
+			Inventory:           inventory,
+			Sync:                syncSvc,
+			Recon:               reconSvc,
+			Audit:               audit,
+			Overview:            overview,
+			Stock:               stockSvc,
+			OrderStock:          orderStockMonitor,
+			Returns:             returnsSvc,
+			StockOpname:         opnameSvc,
+			StockAdjustment:     adjustmentSvc,
+			HPP:                 hppSvc,
+			Purchasing:          purchasingSvc,
+			Insight:             insightMod,
+			Growth:              growthMod,
+			Finance:             financeMod,
+			Commerce:            commerceMod,
+			Demand:              demandMod,
+			Approvals:           approvalSvc,
+			Notifications:       notificationsMod,
+			Push:                pushMod,
+			Reports:             reportsMod,
+			RAG:                 rag.NewService(pool),
+			Backoffice:          backofficeMod,
+			Affiliate:           affiliateMod,
+			DistributedLimiter:  redisLim,
+			CookieSecure:        cookieSecure,
+			Logger:              logger,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
@@ -467,251 +461,24 @@ func main() {
 	if embeddedWorkers && syncHubSvc != nil {
 		syncHubSvc.StartWorker(ctx, 2)
 		defer syncHubSvc.StopWorker()
-		// Outbox relay -> SyncHub (same loop as cmd/worker; leader lock 884205).
-		workers.StartOutboxRelay(ctx, pool, syncHubSvc, logger)
 	}
-
-	if embeddedWorkers && pool != nil && channelSvc != nil {
-		orderStock := postgres.NewOrderStockStore(pool)
-		go func() {
-			ticker := time.NewTicker(15 * time.Second)
-			defer ticker.Stop()
-			lastDeductionCheck := map[string]time.Time{}
-			lastOrderPull := map[string]time.Time{}
-			// orderPullInterval reads "Jadwal Tarik Pesanan" from Sync Settings (GLOBAL scope).
-			// 0 means paused; defaults to 45s when settings are unavailable.
-			orderPullInterval := func(c context.Context, mid string) time.Duration {
-				if syncHubSvc == nil {
-					return 45 * time.Second
-				}
-				settings, _, err := syncHubSvc.GetSettings(c, mid)
-				if err != nil {
-					return 45 * time.Second
-				}
-				for _, st := range settings {
-					if strings.EqualFold(st.ChannelCode, "GLOBAL") {
-						return time.Duration(st.OrderPullIntervalSeconds) * time.Second
-					}
-				}
-				return 45 * time.Second
-			}
-			runOnce := func() {
-				// Channel order polling may take minutes; the stock step below gets its own deadline so a slow
-				// channel never leaves orders without their stock state.
-				syncCtx, cancel := context.WithTimeout(ctx, 4*time.Minute)
-				defer cancel()
-				// Distributed leader lock: prevent duplicate execution across multiple API replicas (RISK-02)
-				withAdvisoryLock(syncCtx, pool, 884201, func() {
-					rows, err := pool.Query(syncCtx, `SELECT id::text FROM merchants WHERE status = 'ACTIVE'`)
-					if err != nil {
-						return
-					}
-					var merchantIDs []string
-					for rows.Next() {
-						var id string
-						if rows.Scan(&id) == nil {
-							merchantIDs = append(merchantIDs, id)
-						}
-					}
-					rows.Close()
-					for _, mid := range merchantIDs {
-						interval := orderPullInterval(syncCtx, mid)
-						if interval <= 0 || time.Since(lastOrderPull[mid]) < interval-2*time.Second {
-							continue
-						}
-						lastOrderPull[mid] = time.Now()
-						channelSvc.SyncConnectedOrdersRealtime(syncCtx, mid)
-						// 1. Move every order line to the stock state its status needs:
-						//    hold, commit on shipping, release on cancel, await returns
-						//    (idempotent, see postgres.OrderStockStore).
-						stockCtx, stockCancel := context.WithTimeout(ctx, time.Minute)
-						res, err := orderStock.Apply(stockCtx, mid)
-						stockCancel()
-						if err != nil {
-							logger.Warn("order stock update failed", "merchant_id", mid, "err", err)
-							continue
-						}
-						logOrderStock(logger, mid, res)
-						// 2. Push the updated PROVIO stock to channels per Sync Settings.
-						if len(res.VariantIDs) > 0 && syncHubSvc != nil {
-							syncHubSvc.TriggerAutoInventorySync(syncCtx, mid, res.VariantIDs, "ORDER_REALTIME")
-						}
-						// 3. F-12: warn when order lines stay without their stock state
-						//    (checked every ~15 minutes).
-						if time.Since(lastDeductionCheck[mid]) >= 15*time.Minute {
-							lastDeductionCheck[mid] = time.Now()
-							if rep, err := orderStock.DailyReport(syncCtx, mid, 2); err != nil {
-								logger.Warn("order stock check failed", "merchant_id", mid, "err", err)
-							} else if rep.StaleMissing > 0 {
-								logger.Warn("order stock check: order lines not reflected in stock",
-									"merchant_id", mid, "lines", rep.StaleMissing)
-							}
-						}
-					}
-				})
-			}
-			// Initial sync shortly after startup so new orders appear immediately
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(3 * time.Second):
-				runOnce()
-			}
-			for {
-				select {
-				case <-ctx.Done():
-					return
-				case <-ticker.C:
-					runOnce()
-				}
-			}
-		}()
-		logger.Info("realtime order syncer enabled", "interval", "per Sync Settings (default 45s)")
-	}
-
-	// Order status webhooks (F-07): queued by the Shopee push endpoint and
-	// applied within seconds; polling above stays the fallback.
-	if embeddedWorkers && pool != nil && channelSvc != nil {
-		orderStock := postgres.NewOrderStockStore(pool)
-		go func() {
-			ticker := time.NewTicker(5 * time.Second)
-			defer ticker.Stop()
-			for {
-				select {
-				case <-ctx.Done():
-					return
-				case <-ticker.C:
-				}
-				evCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
-				withAdvisoryLock(evCtx, pool, 884203, func() {
-					res, err := channelSvc.ProcessOrderEvents(evCtx, 200)
-					if err != nil {
-						logger.Warn("order webhook processing failed", "err", err)
-						return
-					}
-					if res.Processed+res.Stale+res.Retried > 0 {
-						logger.Info("order webhooks processed", "applied", res.Processed, "stale", res.Stale, "retry", res.Retried)
-					}
-					for _, mid := range res.Merchants {
-						sres, err := orderStock.Apply(evCtx, mid)
-						if err != nil {
-							logger.Warn("order stock update failed", "merchant_id", mid, "err", err)
-							continue
-						}
-						logOrderStock(logger, mid, sres)
-						if len(sres.VariantIDs) > 0 && syncHubSvc != nil {
-							syncHubSvc.TriggerAutoInventorySync(evCtx, mid, sres.VariantIDs, "ORDER_WEBHOOK")
-						}
-					}
-				})
-				cancel()
-			}
-		}()
-		logger.Info("order webhook consumer enabled", "interval", "5s")
-	}
-
-	// PROViO Insight batch: refreshes the analytics warehouse (schema insight) from
-	// Unified Order Management and the product master. Incremental every 2 minutes;
-	// each merchant gets a full rebuild every 6 hours (see insight/batch.go).
-	if embeddedWorkers && insightMod != nil {
-		go func() {
-			run := func() {
-				batchCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
-				defer cancel()
-				insightMod.RunBatchAll(batchCtx, insight.BatchIncremental, logger)
-			}
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(15 * time.Second):
-				run()
-			}
-			ticker := time.NewTicker(2 * time.Minute)
-			defer ticker.Stop()
-			for {
-				select {
-				case <-ctx.Done():
-					return
-				case <-ticker.C:
-					run()
-				}
-			}
-		}()
-		logger.Info("insight batch enabled", "interval", "2m", "full_every", "6h")
+	if embeddedWorkers {
+		// Same loops as cmd/worker (internal/workers): outbox relay, order
+		// polling + order stock, order webhooks, maintenance, Insight batch, ads.
+		workers.StartCore(ctx, workers.Deps{
+			Pool: pool, Channels: channelSvc, SyncHub: syncHubSvc, Stock: stockSvc, Insight: insightMod, Logger: logger,
+		})
 	}
 
 	// Settings > Laporan Email: send the reports that are due, each minute.
 	if embeddedWorkers && reportsMod != nil {
-		go reportsMod.RunScheduler(ctx, func(lctx context.Context, fn func()) { withAdvisoryLock(lctx, pool, 884210, fn) })
+		go reportsMod.RunScheduler(ctx, func(lctx context.Context, fn func()) { workers.WithAdvisoryLock(lctx, pool, 884210, fn) })
 		logger.Info("business report scheduler enabled", "interval", "1m")
 	}
 
 	// Ad Cost: Shopee Ads spend and performance from the Shopee Open API, every
 	// hour (the last 14 days, as Shopee keeps attributing orders to past clicks;
 	// a merchant's first sync backfills 90 days).
-	if embeddedWorkers && pool != nil && insightMod != nil && channelSvc != nil {
-		go func() {
-			run := func() {
-				adsCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
-				defer cancel()
-				withAdvisoryLock(adsCtx, pool, 884204, func() { insightMod.RunAdsSyncAll(adsCtx, logger) })
-			}
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(20 * time.Second):
-				run()
-			}
-			ticker := time.NewTicker(time.Hour)
-			defer ticker.Stop()
-			for {
-				select {
-				case <-ctx.Done():
-					return
-				case <-ticker.C:
-					run()
-				}
-			}
-		}()
-		logger.Info("shopee ads sync enabled", "interval", "1h")
-	}
-
-	if embeddedWorkers && pool != nil && syncHubSvc != nil {
-		go func() {
-			ticker := time.NewTicker(1 * time.Minute)
-			defer ticker.Stop()
-			for {
-				select {
-				case <-ctx.Done():
-					return
-				case <-ticker.C:
-					schedCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-					withAdvisoryLock(schedCtx, pool, 884202, func() {
-						// 1. Release expired ACTIVE reservations to prevent underselling (RISK-06, F-04)
-						releaseExpiredReservations(schedCtx, stockSvc, syncHubSvc, logger)
-						// 2. Run scheduled inventory sync per Sync Settings
-						rows, err := pool.Query(schedCtx, `SELECT id::text FROM merchants WHERE status = 'ACTIVE'`)
-						if err == nil {
-							var mids []string
-							for rows.Next() {
-								var id string
-								if rows.Scan(&id) == nil {
-									mids = append(mids, id)
-								}
-							}
-							rows.Close()
-							for _, mid := range mids {
-								syncHubSvc.RunScheduledSyncTick(schedCtx, mid)
-							}
-						}
-					})
-					cancel()
-				}
-			}
-		}()
-		logger.Info("scheduled inventory syncer enabled", "tick", "1m")
-	}
-
 	go func() {
 		logger.Info("api listening", "addr", addr, "cookie_secure", cookieSecure)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -855,8 +622,8 @@ func buildChannelIntegration(logger *slog.Logger, pool *pgxpool.Pool) (*channeli
 	}
 
 	loopaCfg := loopa.LoadPartnerConfigFromEnv()
-	repo := postgres.NewShopeeIntegrationStore(pool, postgres.NewOAuthStore(pool), credStore)
-	return channelintegration.NewService(shopeeCfg, repo, provider, logger).WithLoopaSupport(loopaCfg, repo, nil).WithTikTokSupport(repo).WithShopifySupport(repo), credStore
+	repo := postgres.NewChannelIntegrationStore(pool, postgres.NewOAuthStore(pool), credStore)
+	return channelintegration.NewService(shopeeCfg, repo, provider, logger).WithLoopaSupport(loopaCfg, repo, nil).WithTikTokSupport(repo).WithShopifySupport(repo).WithIntegrationSwitch(marketplaceguard.Enabled).WithURLPolicy(netguard.ChannelURLPolicy{}), credStore
 }
 
 // ensureInventorySyncHardening applies idempotent P0/P1 database hardening indexes (migration 0021).
@@ -875,56 +642,6 @@ func ensureInventorySyncHardening(ctx context.Context, pool *pgxpool.Pool, logge
 			logger.Warn("inventory sync hardening DDL skipped", "err", err)
 		}
 	}
-}
-
-// releaseExpiredReservations expires PENDING reservations past expires_at
-// through the reservation engine (RESERVATION_RELEASE, F-04) and pushes the
-// freed stock to the channels.
-func releaseExpiredReservations(ctx context.Context, stockSvc *stockapp.Service, syncHubSvc *synchub.Service, logger *slog.Logger) {
-	expired, err := stockSvc.ExpireDueReservations(ctx, 200)
-	if err != nil {
-		logger.Warn("release expired reservations failed", "err", err)
-	}
-	if len(expired) == 0 {
-		return
-	}
-	logger.Info("released expired inventory reservations", "reservations", len(expired))
-	byMerchant := map[string][]string{}
-	for _, r := range expired {
-		byMerchant[r.MerchantID] = append(byMerchant[r.MerchantID], r.VariantID)
-	}
-	for mid, variants := range byMerchant {
-		syncHubSvc.TriggerAutoInventorySync(ctx, mid, variants, "RESERVATION_EXPIRED")
-	}
-}
-
-// logOrderStock logs a pass of the order stock lifecycle when it did something.
-func logOrderStock(logger *slog.Logger, merchantID string, res postgres.OrderStockResult) {
-	if !res.Changed() && res.ReturnsOpened == 0 {
-		return
-	}
-	logger.Info("order stock updated", "merchant_id", merchantID,
-		"reserved", res.Reserved, "committed", res.Committed, "released", res.Released,
-		"restocked", res.Restocked, "returns_opened", res.ReturnsOpened, "no_balance", res.NoBalance)
-}
-
-// withAdvisoryLock runs fn only when this process gets the session advisory
-// lock key, holding one dedicated connection so the unlock reaches the session
-// that took the lock (a pooled unlock may land on another connection and leave
-// the lock held, silently stopping the loop on other instances).
-func withAdvisoryLock(ctx context.Context, pool *pgxpool.Pool, key int64, fn func()) bool {
-	conn, err := pool.Acquire(ctx)
-	if err != nil {
-		return false
-	}
-	defer conn.Release()
-	var acquired bool
-	if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1)`, key).Scan(&acquired); err != nil || !acquired {
-		return false
-	}
-	defer func() { _, _ = conn.Exec(context.Background(), `SELECT pg_advisory_unlock($1)`, key) }()
-	fn()
-	return true
 }
 
 // ensureOrderFulfillmentFields applies migration 0026 (idempotent): fulfilment and

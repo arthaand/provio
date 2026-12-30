@@ -50,7 +50,7 @@ func TestCommerceLiveSmoke(t *testing.T) {
 		t.Skipf("no merchant found: %v", err)
 	}
 
-	mod := New(pool)
+	mod := New(pool).WithInventory(testWarehouses{pool})
 	sc := Scope{MerchantID: merchantID}
 
 	ov, err := mod.GetOverview(ctx, sc, "", "")

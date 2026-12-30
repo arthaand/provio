@@ -12,6 +12,7 @@ import (
 
 	syncapp "PROVIO/api/internal/application/synchronization"
 	"PROVIO/api/internal/application/synchub"
+	"PROVIO/api/internal/domain/ledger"
 	syncdomain "PROVIO/api/internal/domain/synchronization"
 	"PROVIO/api/internal/infrastructure/messaging"
 	"PROVIO/api/internal/infrastructure/persistence/postgres"
@@ -37,7 +38,8 @@ func StartOutboxRelay(ctx context.Context, pool *pgxpool.Pool, hub *synchub.Serv
 	if logger == nil {
 		logger = slog.Default()
 	}
-	store := postgres.NewSyncStore(pool)
+	// This stream owns only stock events; order events have their own relay.
+	store := postgres.NewSyncStore(pool).WithEventTypes(ledger.EventBalanceChanged)
 	forwarder := synchub.NewLedgerEventForwarder(hub)
 	relay := syncapp.NewRelay(store, messaging.Dispatcher{
 		Logger:   logger,

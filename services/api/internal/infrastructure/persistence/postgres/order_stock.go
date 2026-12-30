@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"PROVIO/api/internal/domain/ledger"
+	"PROVIO/api/internal/domain/order"
 	"PROVIO/api/internal/ports/repositories"
 )
 
@@ -55,10 +57,6 @@ func (r OrderStockResult) Changed() bool {
 }
 
 const (
-	// Orders whose goods are still in the warehouse: stock is held.
-	orderOpenStatuses = `('UNPAID', 'READY_TO_SHIP', 'PROCESSED', 'RETRY_SHIP', 'IN_CANCEL', 'INVOICE_PENDING')`
-	// Orders whose goods left the warehouse: stock is committed.
-	orderShippedStatuses = `('SHIPPED', 'TO_CONFIRM_RECEIVE', 'COMPLETED', 'TO_RETURN')`
 	// When the order was placed (Shopee create_time, else order_date).
 	orderPlacedExpr = `COALESCE(to_timestamp(NULLIF(NULLIF(o.raw_payload->>'create_time', ''), '0')::bigint), o.order_date)`
 	// How long a hold lasts without news of the order: unpaid orders 3 days
@@ -70,6 +68,22 @@ const (
 	orderActorType = "CHANNEL"
 	orderActorID   = "ORDER_SYNC"
 )
+
+// The status sets come from the domain policy (domain/order.StockEffectOf):
+// open orders hold stock, shipped orders commit it.
+var (
+	orderOpenStatuses    = sqlStatusList(order.StatusesWithEffect(order.StockHold))
+	orderShippedStatuses = sqlStatusList(order.StatusesWithEffect(order.StockCommit))
+)
+
+// sqlStatusList renders statuses as a SQL IN list: ('A', 'B').
+func sqlStatusList(statuses []string) string {
+	quoted := make([]string, len(statuses))
+	for i, st := range statuses {
+		quoted[i] = "'" + strings.ReplaceAll(st, "'", "''") + "'"
+	}
+	return "(" + strings.Join(quoted, ", ") + ")"
+}
 
 // errNoBalance marks a line whose variant has no stock balance in any warehouse.
 var errNoBalance = errors.New("variant has no stock balance")

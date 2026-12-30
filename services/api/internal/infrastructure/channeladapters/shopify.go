@@ -1,6 +1,7 @@
-package synchub
+package channeladapters
 
 import (
+	"PROVIO/api/internal/application/synchub"
 	"context"
 	"fmt"
 	"slices"
@@ -14,10 +15,10 @@ import (
 // ShopifyChannelAdapter adapts Shopify Admin API (2024-10) to synchub.ChannelAdapter.
 type ShopifyChannelAdapter struct {
 	client   *shopify.Client
-	resolver MarketplaceAuthResolver
+	resolver synchub.MarketplaceAuthResolver
 }
 
-func NewShopifyChannelAdapter(client *shopify.Client, resolver MarketplaceAuthResolver) *ShopifyChannelAdapter {
+func NewShopifyChannelAdapter(client *shopify.Client, resolver synchub.MarketplaceAuthResolver) *ShopifyChannelAdapter {
 	if client == nil {
 		client = shopify.NewClient(shopify.LoadConfigFromEnv())
 	}
@@ -56,14 +57,14 @@ func (a *ShopifyChannelAdapter) PullCatalogToStaging(ctx context.Context, seller
 	return len(products), variants, nil
 }
 
-func (a *ShopifyChannelAdapter) PushProduct(ctx context.Context, sellerID, channelAccountID string, payload OutboundProductPayload) (OutboundProductResult, error) {
+func (a *ShopifyChannelAdapter) PushProduct(ctx context.Context, sellerID, channelAccountID string, payload synchub.OutboundProductPayload) (synchub.OutboundProductResult, error) {
 	prodID, err := strconv.ParseInt(strings.TrimSpace(payload.ExternalProductID), 10, 64)
 	if err != nil || prodID <= 0 {
-		return OutboundProductResult{}, fmt.Errorf("Shopify membutuhkan external_product_id numerik terdaftar (sinkronkan katalog atau petakan SKU terlebih dahulu)")
+		return synchub.OutboundProductResult{}, fmt.Errorf("Shopify membutuhkan external_product_id numerik terdaftar (sinkronkan katalog atau petakan SKU terlebih dahulu)")
 	}
 	auth, err := a.resolveAuth(ctx, sellerID, channelAccountID)
 	if err != nil {
-		return OutboundProductResult{}, err
+		return synchub.OutboundProductResult{}, err
 	}
 
 	hasField := func(f string) bool {
@@ -102,10 +103,10 @@ func (a *ShopifyChannelAdapter) PushProduct(ctx context.Context, sellerID, chann
 
 	updated, err := a.client.UpdateProduct(ctx, auth, in)
 	if err != nil {
-		return OutboundProductResult{}, err
+		return synchub.OutboundProductResult{}, err
 	}
 
-	out := OutboundProductResult{
+	out := synchub.OutboundProductResult{
 		ExternalProductID: strconv.FormatInt(updated.ID, 10),
 		VariantIDs:        make(map[string]string),
 		ExternalSKUs:      make(map[string]string),

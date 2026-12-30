@@ -17,7 +17,7 @@ PROVIO/
 └── services/api/             Backend Go (Clean Architecture)
     ├── cmd/api/              HTTP API (default :5001)
     ├── cmd/worker/           Worker: push stok ke Shopee + relay outbox
-    ├── cmd/PROVIOctl/       CLI operator: owner pertama, daftar toko, simpan credential (sandbox)
+    ├── cmd/provioctl/       CLI operator: owner pertama, daftar toko, simpan credential (sandbox)
     ├── internal/domain/      ledger, allocation, mapping, identity, synchronization, reconciliation (tanpa I/O)
     ├── internal/application/ use case: stock (master data, ledger, reservasi), identity, catalog, inventory, synchronization, reconciliation
     ├── internal/ports/       interface repository, provider, messaging
@@ -41,12 +41,12 @@ Prasyarat: Go 1.25+, Node 20+, PostgreSQL 15+ dengan database `provio-db`.
 #    (dicatat di public.schema_migrations, aman dijalankan paralel lewat advisory lock).
 #    Bisa juga manual:
 cd services/api
-go run ./cmd/sentrixctl migrate status     # daftar versi dan statusnya
-go run ./cmd/sentrixctl migrate up         # terapkan yang tertunda
-go run ./cmd/sentrixctl migrate down -steps 1
+go run ./cmd/provioctl migrate status     # daftar versi dan statusnya
+go run ./cmd/provioctl migrate up         # terapkan yang tertunda
+go run ./cmd/provioctl migrate down -steps 1
 #    Database lama yang dulu dimigrasi manual dengan psql di-baseline otomatis ke
 #    0076 bila skemanya cocok; jika tidak, jalankan sekali:
-#    go run ./cmd/sentrixctl migrate baseline -version <versi terakhir yang sudah ada>
+#    go run ./cmd/provioctl migrate baseline -version <versi terakhir yang sudah ada>
 #    Set PROVIO_AUTO_MIGRATE=false untuk mematikan migrasi otomatis saat start.
 cd ../..
 
@@ -56,7 +56,7 @@ export PROVIO_COOKIE_SECURE=false        # hanya untuk HTTP lokal
 
 # 3. Owner pertama (password dibaca dari env, bukan argumen)
 cd services/api
-PROVIO_BOOTSTRAP_PASSWORD='...' go run ./cmd/PROVIOctl bootstrap-owner -merchant-name "Toko Saya" -email owner@example.com
+PROVIO_BOOTSTRAP_PASSWORD='...' go run ./cmd/provioctl bootstrap-owner -merchant-name "Toko Saya" -email owner@example.com
 
 # 4. API dan frontend
 go run ./cmd/api                          # http://127.0.0.1:5001
@@ -89,7 +89,7 @@ tanpa semuanya:
 | `GOOGLE_ALLOWED_DOMAINS` | opsional, mis. `perusahaan.co.id` (hanya akun Google Workspace domain itu) |
 
 Tidak ada pendaftaran otomatis: email Google harus sudah menjadi user PROVIO.
-Tambahkan dengan `go run ./cmd/PROVIOctl add-member -merchant <ID> -email <email-google>`.
+Tambahkan dengan `go run ./cmd/provioctl add-member -merchant <ID> -email <email-google>`.
 Login pertama menautkan akun Google ke user tersebut; login berikutnya dicocokkan
 lewat Google subject.
 
