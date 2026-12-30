@@ -8,7 +8,6 @@ import (
 	"context"
 	_ "embed"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
@@ -17,8 +16,6 @@ import (
 	"PROVIO/api/internal/contracts/inventory"
 )
 
-//go:embed schema.sql
-var commerceSchemaSQL string
 
 var (
 	ErrNotFound     = errors.New("data penjualan tidak ditemukan")
@@ -54,13 +51,6 @@ func New(pool *pgxpool.Pool) *Module {
 	return &Module{pool: pool}
 }
 
-// EnsureSchema applies migration 0055 idempotently at API startup.
-func EnsureSchema(ctx context.Context, pool *pgxpool.Pool) error {
-	if _, err := pool.Exec(ctx, commerceSchemaSQL); err != nil {
-		return fmt.Errorf("apply PROViO Commerce schema (0055): %w", err)
-	}
-	return nil
-}
 
 // Scope carries tenant & store access boundaries for every PROViO Commerce query.
 type Scope struct {

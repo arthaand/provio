@@ -69,30 +69,6 @@ func NewIdentityStore(pool *pgxpool.Pool) *IdentityStore {
 	return &IdentityStore{pool: pool}
 }
 
-// EnsureUserPasswordSetSchema applies migration 0039 idempotently so OAuth-provisioned
-// accounts without a user-chosen password can set their first password in /settings.
-func EnsureUserPasswordSetSchema(ctx context.Context, pool *pgxpool.Pool) error {
-	var colExists bool
-	if err := pool.QueryRow(ctx, `
-		SELECT EXISTS (
-			SELECT 1 FROM information_schema.columns
-			WHERE table_schema = 'identity' AND table_name = 'users' AND column_name = 'password_set'
-		)`).Scan(&colExists); err != nil {
-		return err
-	}
-	if _, err := pool.Exec(ctx, `ALTER TABLE identity.users ADD COLUMN IF NOT EXISTS password_set boolean NOT NULL DEFAULT true`); err != nil {
-		return err
-	}
-	if !colExists {
-		_, err := pool.Exec(ctx, `
-			UPDATE identity.users u
-			SET password_set = false
-			WHERE u.created_at = u.updated_at
-			  AND EXISTS (SELECT 1 FROM identity.user_identities ui WHERE ui.user_id = u.id)`)
-		return err
-	}
-	return nil
-}
 
 // FindByEmail resolves a user by normalized email OR username (case-insensitive).
 func (s *IdentityStore) FindByEmail(ctx context.Context, identifier string) (repositories.User, error) {

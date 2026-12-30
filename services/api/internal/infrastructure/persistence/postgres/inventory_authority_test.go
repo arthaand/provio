@@ -23,9 +23,6 @@ func TestInventoryAuthority(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	if err := EnsureInventoryAuthoritySchema(ctx, pool); err != nil {
-		t.Fatal(err)
-	}
 
 	const (
 		merchant  = "7f3e2a10-0000-4000-8000-00000000a5c1"

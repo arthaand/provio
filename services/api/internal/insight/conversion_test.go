@@ -115,9 +115,6 @@ func TestShopeeAdsHourlySync(t *testing.T) {
 	}
 	t.Cleanup(pool.Close)
 	m := New(pool)
-	if err := EnsureSchema(ctx, pool); err != nil {
-		t.Fatal(err)
-	}
 	const merchant, shop = "7f3e2a10-0000-4000-8000-00000000c33e", "7f3e2a10-0000-4000-8000-00000000c33f"
 	clean := func() {
 		for _, table := range []string{"ads_daily", "ads_campaign_daily", "ads_sync", "ads_hourly", "ads_campaign_hourly", "ads_hourly_days"} {

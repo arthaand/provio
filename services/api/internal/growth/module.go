@@ -16,8 +16,6 @@ import (
 	"PROVIO/api/internal/domain/settlement"
 )
 
-//go:embed schema.sql
-var growthSchemaSQL string
 
 var (
 	ErrNotFound             = errors.New("data tidak ditemukan")
@@ -74,19 +72,6 @@ func New(pool *pgxpool.Pool, adsProvider ShopeeAdsLiveProvider, insightFeedback 
 	}
 }
 
-// EnsureSchema applies migration 0048 idempotently on startup.
-func EnsureSchema(ctx context.Context, pool *pgxpool.Pool) error {
-	if _, err := pool.Exec(ctx, growthSchemaSQL); err != nil {
-		return fmt.Errorf("apply PROViO Growth schema (0048): %w", err)
-	}
-	if _, err := pool.Exec(ctx, boostSchemaSQL); err != nil {
-		return fmt.Errorf("apply Product Boost schema (0060): %w", err)
-	}
-	if _, err := pool.Exec(ctx, promotionSchemaSQL); err != nil {
-		return fmt.Errorf("apply Promotion Engine schema (0061): %w", err)
-	}
-	return nil
-}
 
 // ensureDefaults guarantees every tenant has a baseline MANUAL_APPROVAL rule and policy.
 func (m *Module) ensureDefaults(ctx context.Context, merchantID string) error {

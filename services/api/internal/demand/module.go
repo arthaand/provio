@@ -15,8 +15,6 @@ import (
 	"PROVIO/api/internal/contracts/inventory"
 )
 
-//go:embed schema.sql
-var demandSchemaSQL string
 
 var (
 	ErrNotFound     = errors.New("data demand tidak ditemukan")
@@ -38,12 +36,6 @@ func New(pool *pgxpool.Pool) *Module {
 	return &Module{pool: pool}
 }
 
-func EnsureSchema(ctx context.Context, pool *pgxpool.Pool) error {
-	if _, err := pool.Exec(ctx, demandSchemaSQL); err != nil {
-		return fmt.Errorf("apply PROVIO Demand Engine schema (0050): %w", err)
-	}
-	return nil
-}
 
 func (m *Module) ensureDefaults(ctx context.Context, merchantID string) error {
 	_, err := m.pool.Exec(ctx, `

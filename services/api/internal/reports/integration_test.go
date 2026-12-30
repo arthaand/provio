@@ -62,32 +62,9 @@ func TestReportsOnPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	// Tables of earlier builds are upgraded in place.
-	if _, err := pool.Exec(ctx, `DROP TABLE IF EXISTS identity.business_report_deliveries, identity.business_reports`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, schemaSQL); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, `
-		DROP INDEX identity.business_report_deliveries_day_uq;
-		ALTER TABLE identity.business_reports ADD COLUMN data_range varchar(20) NOT NULL DEFAULT 'D2', ADD COLUMN month_day smallint NOT NULL DEFAULT 5;
-		ALTER TABLE identity.business_report_deliveries DROP COLUMN send_date;
-		INSERT INTO identity.business_reports (id, merchant_id, name, frequency, items, recipients)
-		SELECT gen_random_uuid(), '`+merchant+`', f, f, '{summary.orders}', '{a@example.com}' FROM unnest(ARRAY['DAILY', 'WEEKLY', 'MONTHLY']) f;
-		INSERT INTO identity.business_report_deliveries (id, merchant_id, kind, frequency, period_from, period_to, status, created_at)
-		VALUES (gen_random_uuid(), '`+merchant+`', 'TEST', 'DAILY', '2026-12-09', '2026-12-09', 'SENT', '2026-12-09 18:00Z')`); err != nil {
-		t.Fatal(err)
-	}
-	if err := errors.Join(EnsureSchema(ctx, pool), EnsureSchema(ctx, pool)); err != nil {
-		t.Fatal(err)
-	}
-	var upgraded string
-	if err := pool.QueryRow(ctx, `SELECT (SELECT COUNT(*) FROM identity.business_reports) || ' ' || (SELECT send_date::text FROM identity.business_report_deliveries) || ' ' ||
-		(SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = 'identity' AND table_name = 'business_reports' AND column_name IN ('data_range', 'month_day'))`).Scan(&upgraded); err != nil || upgraded != "3 2026-12-10 0" {
-		t.Fatalf("upgrade = %q, %v", upgraded, err)
-	}
-	if _, err := pool.Exec(ctx, `DELETE FROM identity.business_reports`); err != nil {
+	// The tables come from the migrations (0085 holds the former in-place
+	// upgrade of earlier builds); start from an empty report list.
+	if _, err := pool.Exec(ctx, `DELETE FROM identity.business_reports WHERE merchant_id = $1`, merchant); err != nil {
 		t.Fatal(err)
 	}
 	m := New(pool, insight.New(pool), commerce.New(pool).WithInventory(postgres.NewInventoryDirectory(pool)), finance.New(pool), postgres.NewCostStore(pool), "https://example.com/", slog.Default())

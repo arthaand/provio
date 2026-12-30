@@ -31,9 +31,6 @@ func TestFinanceLiveSmoke(t *testing.T) {
 		t.Skipf("db unreachable in current environment: %v", err)
 	}
 
-	if err := EnsureSchema(ctx, pool); err != nil {
-		t.Fatalf("EnsureSchema failed: %v", err)
-	}
 
 	var merchantID string
 	err = pool.QueryRow(ctx, `

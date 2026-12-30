@@ -69,9 +69,6 @@ func TestDemandEngineLiveSmoke(t *testing.T) {
 		t.Skipf("db unreachable in current environment: %v", err)
 	}
 
-	if err := EnsureSchema(ctx, pool); err != nil {
-		t.Fatalf("EnsureSchema failed: %v", err)
-	}
 
 	var merchantID string
 	err = pool.QueryRow(ctx, `SELECT id::text FROM identity.merchants ORDER BY created_at ASC LIMIT 1`).Scan(&merchantID)

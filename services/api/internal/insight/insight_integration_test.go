@@ -24,9 +24,6 @@ func TestInsightQueriesRunOnPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close) // registered first, so it runs after the data cleanup below
-	if err := EnsureSchema(ctx, pool); err != nil {
-		t.Fatal(err)
-	}
 
 	const merchantID = "7f3e2a10-0000-4000-8000-00000000a11c"
 	other := "7f3e2a10-0000-4000-8000-00000000b22d"

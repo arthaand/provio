@@ -12,67 +12,11 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	dom "PROVIO/api/internal/domain/identity"
 	"PROVIO/api/internal/ports/repositories"
 )
 
-// EnsureAccessGovernanceSchema applies migrations 0042 and 0046 idempotently on startup
-// (ISO/IEC 27001:2022 Annex A.5.18 Access Rights, Email Invitations & Module RBAC).
-func EnsureAccessGovernanceSchema(ctx context.Context, pool *pgxpool.Pool) error {
-	stmts := []string{
-		`ALTER TABLE identity.merchant_users
-		   ADD COLUMN IF NOT EXISTS last_access_reviewed_at timestamptz NULL,
-		   ADD COLUMN IF NOT EXISTS last_access_reviewed_by uuid NULL REFERENCES identity.users (id) ON DELETE SET NULL,
-		   ADD COLUMN IF NOT EXISTS allowed_modules text[] NOT NULL DEFAULT ARRAY['PROVIO','COMMERCE','PROCURE','INSIGHT','GROWTH','FINANCE']::text[]`,
-		`DELETE FROM identity.merchant_permissions mp
-		 USING identity.merchant_roles mr
-		 WHERE mp.role_id = mr.id
-		   AND mp.merchant_id = mr.merchant_id
-		   AND UPPER(mr.code) NOT IN ('OWNER', 'BUSINESS_OWNER')
-		   AND mp.permission = 'merchant:manage'`,
-		`CREATE TABLE IF NOT EXISTS identity.merchant_invitations (
-		   id            uuid         PRIMARY KEY,
-		   merchant_id   uuid         NOT NULL REFERENCES identity.merchants (id) ON DELETE CASCADE,
-		   membership_id uuid         NOT NULL REFERENCES identity.merchant_users (id) ON DELETE CASCADE,
-		   user_id       uuid         NOT NULL REFERENCES identity.users (id) ON DELETE CASCADE,
-		   email         varchar(320) NOT NULL,
-		   token_hash    varchar(64)  NOT NULL UNIQUE,
-		   invited_by    uuid         NULL REFERENCES identity.users (id) ON DELETE SET NULL,
-		   expires_at    timestamptz  NOT NULL,
-		   accepted_at   timestamptz  NULL,
-		   revoked_at    timestamptz  NULL,
-		   created_at    timestamptz  NOT NULL DEFAULT now()
-		 )`,
-		`CREATE INDEX IF NOT EXISTS merchant_invitations_membership_idx
-		   ON identity.merchant_invitations (membership_id, created_at DESC)`,
-		`CREATE INDEX IF NOT EXISTS merchant_invitations_merchant_idx
-		   ON identity.merchant_invitations (merchant_id, created_at DESC)`,
-		`CREATE TABLE IF NOT EXISTS identity.merchant_access_reviews (
-		   id              uuid         PRIMARY KEY,
-		   merchant_id     uuid         NOT NULL REFERENCES identity.merchants (id) ON DELETE CASCADE,
-		   quarter_label   varchar(20)  NOT NULL,
-		   reviewed_by     uuid         NOT NULL REFERENCES identity.users (id),
-		   reviewer_email  varchar(255) NOT NULL,
-		   total_members   integer      NOT NULL DEFAULT 0,
-		   owners_count    integer      NOT NULL DEFAULT 0,
-		   revoked_count   integer      NOT NULL DEFAULT 0,
-		   notes           text         NOT NULL DEFAULT '',
-		   member_snapshot jsonb        NOT NULL DEFAULT '[]'::jsonb,
-		   next_due_at     timestamptz  NOT NULL,
-		   reviewed_at     timestamptz  NOT NULL DEFAULT now()
-		 )`,
-		`CREATE INDEX IF NOT EXISTS merchant_access_reviews_merchant_idx
-		   ON identity.merchant_access_reviews (merchant_id, reviewed_at DESC)`,
-	}
-	for _, stmt := range stmts {
-		if _, err := pool.Exec(ctx, stmt); err != nil {
-			return err
-		}
-	}
-	return nil
-}
 
 func ensureMerchantRoleTx(ctx context.Context, tx pgx.Tx, merchantID, rawRoleCode string) (roleID, roleCode, roleName string, err error) {
 	code, name, perms, ok := dom.RoleDefinition(strings.ToUpper(strings.TrimSpace(rawRoleCode)))

@@ -59,9 +59,6 @@ func TestPromotionsOnPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	if err := errors.Join(EnsureSchema(ctx, pool), EnsureSchema(ctx, pool)); err != nil {
-		t.Fatal(err)
-	}
 	var merchant, account string
 	if err := pool.QueryRow(ctx, `
 		SELECT merchant_id::text, channel_account_id::text FROM inventory.channel_products WHERE channel_code = 'SHOPEE' AND status = 'ACTIVE'

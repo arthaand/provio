@@ -6,7 +6,6 @@ package insight
 import (
 	"context"
 	_ "embed"
-	"fmt"
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -16,8 +15,6 @@ import (
 	"PROVIO/api/internal/insight/service"
 )
 
-//go:embed schema.sql
-var schemaSQL string
 
 // Module bundles the PROViO Insight services.
 type Module struct {
@@ -63,14 +60,6 @@ func New(pool *pgxpool.Pool) *Module {
 	}
 }
 
-// EnsureSchema creates the "insight" schema and its tables when missing
-// (migration 0023). Every statement is idempotent.
-func EnsureSchema(ctx context.Context, pool *pgxpool.Pool) error {
-	if _, err := pool.Exec(ctx, schemaSQL); err != nil {
-		return fmt.Errorf("insight schema: %w", err)
-	}
-	return nil
-}
 
 // WithMerchant scopes the analytics queries run with ctx to one merchant.
 func WithMerchant(ctx context.Context, merchantID string) context.Context {

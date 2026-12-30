@@ -1,13 +1,10 @@
-// Command api runs the PROVIO HTTP API.
+// Command api runs the PROVIO HTTP API. It only reads configuration, prepares
+// the database and wires the parts that internal/bootstrap builds; in
+// embedded mode (default) it also runs the background jobs that cmd/worker
+// runs.
 package main
 
 import (
-	"PROVIO/api/internal/affiliate"
-	"PROVIO/api/internal/application/approval"
-	"PROVIO/api/internal/backoffice"
-	"PROVIO/api/internal/infrastructure/aiproviders"
-	"PROVIO/api/internal/infrastructure/paymentadapters"
-	"PROVIO/api/internal/infrastructure/providers/midtrans"
 	"context"
 	"errors"
 	"log/slog"
@@ -20,368 +17,88 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	catalogapp "PROVIO/api/internal/application/catalog"
-	"PROVIO/api/internal/application/channelintegration"
-	"PROVIO/api/internal/application/hpp"
-	appidentity "PROVIO/api/internal/application/identity"
-	inventoryapp "PROVIO/api/internal/application/inventory"
-	"PROVIO/api/internal/application/orderreturns"
-	purchasingapp "PROVIO/api/internal/application/purchasing"
-	reconapp "PROVIO/api/internal/application/reconciliation"
-	stockapp "PROVIO/api/internal/application/stock"
-	"PROVIO/api/internal/application/stockadjustment"
-	"PROVIO/api/internal/application/stockopname"
-	syncapp "PROVIO/api/internal/application/synchronization"
-	"PROVIO/api/internal/application/synchub"
 	"PROVIO/api/internal/bootstrap"
-	"PROVIO/api/internal/commerce"
-	"PROVIO/api/internal/demand"
-	"PROVIO/api/internal/finance"
-	"PROVIO/api/internal/growth"
-	"PROVIO/api/internal/infrastructure/crypto"
 	"PROVIO/api/internal/infrastructure/envfile"
-	"PROVIO/api/internal/infrastructure/mailer"
-	"PROVIO/api/internal/infrastructure/memory"
-	"PROVIO/api/internal/infrastructure/persistence/migrate"
 	"PROVIO/api/internal/infrastructure/persistence/postgres"
-	"PROVIO/api/internal/infrastructure/providers/google"
-	"PROVIO/api/internal/infrastructure/providers/loopa"
-	"PROVIO/api/internal/infrastructure/providers/marketplaceguard"
 	"PROVIO/api/internal/infrastructure/redislimiter"
 	"PROVIO/api/internal/infrastructure/runtimeguard"
-	"PROVIO/api/internal/infrastructure/webpush"
-	"PROVIO/api/internal/insight"
 	httpapi "PROVIO/api/internal/interfaces/http"
-	"PROVIO/api/internal/notifications"
-	"PROVIO/api/internal/ports/repositories"
-	"PROVIO/api/internal/pushnotify"
-	"PROVIO/api/internal/rag"
-	"PROVIO/api/internal/reports"
-	"PROVIO/api/internal/workers"
 )
 
 func main() {
 	envfile.LoadOptional(".env", "../.env", "../../.env", "../../../.env")
-
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	slog.SetDefault(logger)
+	fail := func(msg string, err error) {
+		logger.Error(msg, "err", err)
+		os.Exit(1)
+	}
 
 	addr := envOr("PROVIO_API_ADDR", ":5001")
 	cookieSecure := envOr("PROVIO_COOKIE_SECURE", "true") == "true"
-	if err := runtimeguard.ValidateAPIRuntime(cookieSecure, os.Getenv("PROVIO_DATABASE_URL")); err != nil {
-		logger.Error("production security startup guard failed", "err", err)
-		os.Exit(1)
+	dsn := os.Getenv("PROVIO_DATABASE_URL")
+	if err := runtimeguard.ValidateAPIRuntime(cookieSecure, dsn); err != nil {
+		fail("production security startup guard failed", err)
 	}
+	embeddedWorkers := !strings.EqualFold(strings.TrimSpace(envOr("PROVIO_EMBEDDED_WORKERS", "true")), "false")
 
-	pool := connectDatabase(logger)
-	redisLim := redislimiter.NewFromEnv()
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	redisLim := redisLimiter(logger)
 	if redisLim != nil {
 		defer redisLim.Close()
-		if err := redisLim.Ping(context.Background()); err != nil {
-			logger.Warn("redis distributed rate limiter unreachable; falling back to local memory buckets", "addr", redisLim.Addr(), "err", err)
-		} else {
-			logger.Info("redis distributed rate limiter connected", "addr", redisLim.Addr())
-		}
 	}
 
-	if pool != nil {
-		// Numbered migrations first (tracked in public.schema_migrations); a
-		// failure stops startup so a deploy rolls back instead of running new
-		// code on an old schema.
-		if err := migrate.ApplyOnStartup(context.Background(), os.Getenv("PROVIO_DATABASE_URL"), logger); err != nil {
-			logger.Error("database migrations failed", "err", err)
-			os.Exit(1)
-		}
-		if !marketplaceguard.Enabled() {
-			logger.Warn("marketplace integration DISABLED: no stock/price pushes, product edits, order pulls or OAuth calls to Shopee, TikTok Shop, Tokopedia, Shopify or Loopa", "state", marketplaceguard.Describe())
-		}
-		if parts, err := postgres.EnsureInventoryLedgerPartitions(context.Background(), pool); err != nil {
-			logger.Error("inventory_ledger monthly partitioning (0038) failed", "err", err)
-		} else {
-			logger.Info("inventory_ledger monthly partitions ready", "partitions", parts)
-		}
-		if err := postgres.EnsureOmnichannelProvidersSchema(context.Background(), pool); err != nil {
-			logger.Error("omnichannel providers schema not applied", "err", err)
-		}
-		// The schema comes from the migrations above; only data repairs run here.
-		if err := postgres.RepairData(context.Background(), pool); err != nil {
-			logger.Error("startup data repairs failed", "err", err)
-		}
-		if err := postgres.EnsureTenantOwnershipIsolation(context.Background(), pool); err != nil {
-			logger.Error("tenant ownership isolation (0040) not applied", "err", err)
-		}
-		retDays := postgres.ConfiguredPIIRetentionDays()
-		if _, err := postgres.ScrubExpiredOrderPII(context.Background(), pool, retDays); err != nil {
-			logger.Warn("initial orders PII retention scrub skipped", "err", err)
-		} else {
-			logger.Info("orders PII retention policy active", "retention_days", retDays)
-		}
-	}
-
-	var (
-		identityRepos = memoryRepos()
-		mappings      *catalogapp.MappingService
-		inventory     *inventoryapp.Service
-		syncSvc       *syncapp.Service
-		reconSvc      *reconapp.Service
-		audit         repositories.AuditRepository
-		overview      repositories.OverviewRepository
-		stockSvc      *stockapp.Service
-		purchasingSvc *purchasingapp.Service
-		insightMod    *insight.Module
-		growthMod     *growth.Module
-		financeMod    *finance.Module
-		commerceMod   *commerce.Module
-		demandMod     *demand.Module
-		channelSvc    *channelintegration.Service
-		syncHubSvc    *synchub.Service
-	)
-	if pool == nil {
-		logger.Warn("PROVIO_DATABASE_URL not set; using in-memory stores (no users, login disabled, business routes disabled)")
-	} else {
-		pg := postgres.NewIdentityStore(pool)
-		identityRepos = identityRepositories{pg, pg, pg}
-		catalogStore := postgres.NewCatalogStore(pool)
-		inventoryStore := postgres.NewInventoryStore(pool)
-		mappings = catalogapp.NewMappingService(catalogStore)
-		inventory = inventoryapp.NewService(inventoryStore)
-		if src := loopaSource(logger); src != nil {
-			inventory.WithSource(inventoryapp.SourceDeps{Source: src, Refs: catalogStore, Writer: inventoryStore})
-		}
-		// The API only queues sync jobs; cmd/worker pushes them to Shopee.
-		syncSvc = syncapp.NewService(postgres.NewSyncStore(pool), nil, syncapp.Options{Logger: logger})
-		reconSvc = reconapp.NewService(postgres.NewReconciliationStore(pool), inventory, syncSvc)
-		audit = postgres.NewAuditStore(pool)
-		overview = postgres.NewOverviewStore(pool)
-		stockStore := postgres.NewStockStore(pool)
-		stockSvc = stockapp.NewService(stockStore, stockStore)
-		purchasingSvc = purchasingapp.NewService(postgres.NewPurchasingStore(pool))
-		insightMod = insight.New(pool).WithIntegrationSwitch(marketplaceguard.Enabled)
-		channels, err := bootstrap.ChannelIntegration(pool, logger)
+	var pool *pgxpool.Pool
+	var mods *bootstrap.Modules
+	if dsn != "" {
+		connCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		p, err := postgres.Connect(connCtx, dsn)
+		cancel()
 		if err != nil {
-			logger.Error("channel integration", "err", err)
-			os.Exit(1)
+			fail("database connection failed", err)
 		}
-		channelSvc = channels.Service
-		if channelSvc != nil {
-			insightMod.SetAdsFetcher(channelSvc)
+		pool = p
+		defer pool.Close()
+		if err := bootstrap.PrepareDatabase(ctx, pool, dsn, logger); err != nil {
+			fail("database preparation failed", err)
 		}
-		growthMod = growth.New(pool, channelSvc, func(merchantID, reason string) {
-			if insightMod != nil {
-				insightMod.RefreshSoon(merchantID, reason, logger)
-			}
-		}).WithIntegrationSwitch(marketplaceguard.Enabled)
-		demandMod = demand.New(pool).WithInventory(postgres.NewInventoryDirectory(pool))
-		financeMod = finance.New(pool)
-		if redisLim != nil {
-			financeMod.SetCache(redisLim)
+		// Per-tenant repairs only the API runs (default warehouse, unused
+		// sync settings).
+		if err := postgres.EnsureTenantOwnershipIsolation(ctx, pool); err != nil {
+			logger.Error("tenant ownership repair failed", "err", err)
 		}
-		financeMod.WarmFinancialOverviewAsync()
-		commerceMod = commerce.New(pool).WithInventory(postgres.NewInventoryDirectory(pool))
-		syncHubSvc = bootstrap.SyncHub(pool, channels, logger)
-		if redisLim != nil {
-			syncHubSvc.SetDistributedLimiter(redisLim)
+		if mods, err = bootstrap.BuildModules(pool, redisLim, logger); err != nil {
+			fail("modules", err)
 		}
-		logger.Info("stores: postgresql", "synchub_channels", []string{"SHOPEE", "LOOPA", "TIKTOK", "TOKOPEDIA", "SHOPIFY"})
+		mods.Finance.WarmFinancialOverviewAsync()
 	}
 
-	identitySvc, err := appidentity.NewService(identityRepos.users, identityRepos.memberships, identityRepos.sessions,
-		appidentity.Config{SessionTTL: 12 * time.Hour})
+	deps, err := bootstrap.APIDeps(pool, mods, cookieSecure, logger)
 	if err != nil {
-		logger.Error("identity service", "err", err)
-		os.Exit(1)
+		fail("api dependencies", err)
 	}
-	allowedOwnerEmails := envOr("PROVIO_ALLOWED_OWNER_EMAILS", postgres.PrimaryOwnerEmail)
-	if invRepo, ok := identityRepos.memberships.(repositories.InviteAccessRepository); ok {
-		identitySvc.WithInviteOnlyAccess(invRepo, allowedOwnerEmails)
-		logger.Info("invite-only login guard active", "allowed_owners", allowedOwnerEmails)
+	if redisLim != nil {
+		deps.DistributedLimiter = redisLim
 	}
-	publicWebURL := envOr("PROVIO_PUBLIC_WEB_URL", "http://localhost:5000")
-	var affiliateMod *affiliate.Module
-	if pool != nil {
-		affiliateMod = affiliate.New(pool)
-		if activeKey, rawKeys := strings.TrimSpace(os.Getenv("PROVIO_CREDENTIAL_ACTIVE_KEY")), strings.TrimSpace(os.Getenv("PROVIO_CREDENTIAL_KEYS")); activeKey != "" && rawKeys != "" {
-			if keys, err := crypto.ParseKeys(rawKeys); err == nil {
-				if v, err := crypto.NewVault(activeKey, keys); err == nil {
-					affiliateMod.WithVault(v)
-					logger.Info("affiliate bank field encryption enabled (AES-256-GCM)")
-				} else {
-					logger.Warn("affiliate bank encryption vault init failed", "err", err)
-				}
-			} else {
-				logger.Warn("affiliate bank encryption keys parse failed", "err", err)
-			}
-		} else {
-			logger.Warn("PROVIO_CREDENTIAL_ACTIVE_KEY or PROVIO_CREDENTIAL_KEYS not set; affiliate bank encryption disabled")
-		}
-	}
-	var backofficeMod *backoffice.Module
-	if pool != nil {
-		backofficeMod = backoffice.New(pool)
-		identitySvc.WithPlanEntitlements(backofficeMod)
-		// Ensure backoffice.settings schema exists & load invite-only login toggle.
-		initCtx, initCancel := context.WithTimeout(context.Background(), 10*time.Second)
-		if enabled, err := backofficeMod.InviteOnlyLoginEnabled(initCtx); err == nil {
-			identitySvc.SetInviteOnlyEnabled(enabled)
-			logger.Info("invite-only login policy loaded from backoffice settings", "enabled", enabled)
-		}
-		initCancel()
-		if cfg, ok := midtrans.ConfigFromEnv(); ok {
-			backofficeMod.WithPaymentGateway(paymentadapters.NewMidtrans(midtrans.New(cfg)), strings.TrimRight(envOr("PROVIO_PUBLIC_WEB_URL", "http://localhost:5000"), "/")+"/billing")
-			logger.Info("midtrans checkout enabled", "production", cfg.IsProduction)
-			if msg := cfg.ModeMismatch(); msg != "" {
-				logger.Warn("midtrans key/mode mismatch: " + msg)
-			}
-		} else {
-			logger.Warn("MIDTRANS_SERVER_KEY / MIDTRANS_CLIENT_KEY not set; online plan checkout disabled")
-		}
-		if affiliateMod != nil {
-			affiliateMod.WithPaymentVerifier(func(ctx context.Context, invoiceNo string) (string, error) {
-				return backofficeMod.RefreshPayment(ctx, "", invoiceNo)
-			})
-		}
-	}
-	var reportsMod *reports.Module
-	var notificationsMod *notifications.Module
-	var pushMod *pushnotify.Module
-	if pool != nil {
-		notificationsMod = notifications.New(pool)
-		pushMod = pushnotify.New(pool, financeMod, logger).WithSender(webpush.New(nil))
-		reportsMod = reports.New(pool, insightMod, commerceMod, financeMod, postgres.NewCostStore(pool), publicWebURL, logger)
-	}
-	if smtpMailer := mailer.NewFromEnv(); smtpMailer != nil {
-		if reportsMod != nil {
-			reportsMod.SetMailer(smtpMailer)
-		}
-		if backofficeMod != nil {
-			backofficeMod.SetPasswordResetMailer(smtpMailer, publicWebURL)
-		}
-		if affiliateMod != nil {
-			affiliateMod.SetPasswordResetMailer(smtpMailer, publicWebURL)
-		}
-		identitySvc.WithInvitations(smtpMailer, publicWebURL)
-		if resetRepo, ok := identityRepos.users.(repositories.PasswordResetRepository); ok {
-			identitySvc.WithPasswordReset(resetRepo, smtpMailer, publicWebURL)
-		}
-		if devRepo, ok := identityRepos.sessions.(repositories.DeviceOTPRepository); ok {
-			identitySvc.WithDeviceOTP(devRepo, smtpMailer)
-			logger.Info("new-device login Email OTP, password reset & member invitations enabled", "smtp_from", smtpMailer.FromAddress(), "web_url", publicWebURL)
-		} else {
-			logger.Info("member email invitations & password reset enabled", "smtp_from", smtpMailer.FromAddress(), "web_url", publicWebURL)
-		}
-	} else {
-		logger.Warn("SMTP_USERNAME/SMTP_PASSWORD not set; new-device Email OTP, password reset and member invitations disabled")
-	}
-
-	var (
-		orderStockMonitor repositories.OrderStockMonitor
-		returnsSvc        *orderreturns.Service
-		opnameSvc         *stockopname.Service
-		adjustmentSvc     *stockadjustment.Service
-		hppSvc            *hpp.Service
-		approvalSvc       *approval.Service
-	)
-	if pool != nil {
-		orderStockMonitor = postgres.NewOrderStockStore(pool)
-		returnsSvc = orderreturns.NewService(postgres.NewOrderReturnStore(pool))
-		opnameSvc = stockopname.NewService(postgres.NewStockOpnameStore(pool))
-		adjustmentSvc = stockadjustment.NewService(postgres.NewStockAdjustmentStore(pool))
-		hppSvc = hpp.NewService(postgres.NewCostStore(pool))
-		// Settings > Approval: stock opname, stock adjustment and reconciliation follow it (the
-		// purchase order store reads it in its own transaction).
-		approvalSvc = approval.NewService(postgres.NewApprovalSettingsStore(pool))
-		opnameSvc.SetApprovals(approvalSvc)
-		adjustmentSvc.SetApprovals(approvalSvc)
-		if reconSvc != nil {
-			reconSvc.SetApprovals(approvalSvc)
-		}
-	}
-
-	var google *appidentity.GoogleLogin
-	if pool != nil {
-		google = googleLogin(logger, pool, identitySvc)
-	}
-
 	srv := &http.Server{
-		Addr: addr,
-		Handler: httpapi.NewRouter(httpapi.Deps{
-			Identity:            identitySvc,
-			Google:              google,
-			EnableLoginSecurity: true,
-			ChannelIntegration:  channelSvc,
-			SyncHub:             syncHubSvc,
-			Mappings:            mappings,
-			Inventory:           inventory,
-			Sync:                syncSvc,
-			Recon:               reconSvc,
-			Audit:               audit,
-			Overview:            overview,
-			Stock:               stockSvc,
-			OrderStock:          orderStockMonitor,
-			Returns:             returnsSvc,
-			StockOpname:         opnameSvc,
-			StockAdjustment:     adjustmentSvc,
-			HPP:                 hppSvc,
-			Purchasing:          purchasingSvc,
-			Insight:             insightMod,
-			Growth:              growthMod,
-			Finance:             financeMod,
-			Commerce:            commerceMod,
-			Demand:              demandMod,
-			Approvals:           approvalSvc,
-			Notifications:       notificationsMod,
-			Push:                pushMod,
-			Reports:             reportsMod,
-			RAG:                 rag.NewService(pool).WithEmbedder(aiproviders.OpenAIEmbedderFromEnv()),
-			ChatModel:           aiproviders.GeminiFromEnv(),
-			Backoffice:          backofficeMod,
-			Affiliate:           affiliateMod,
-			DistributedLimiter:  redisLim,
-			CookieSecure:        cookieSecure,
-			Logger:              logger,
-		}),
+		Addr:              addr,
+		Handler:           httpapi.NewRouter(deps),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      90 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
-
-	if affiliateMod != nil {
-		affiliateMod.StartAutoApprovalLoop(ctx, logger)
-	}
-
-	embeddedWorkers := !strings.EqualFold(strings.TrimSpace(envOr("PROVIO_EMBEDDED_WORKERS", "true")), "false")
-	if embeddedWorkers && backofficeMod != nil {
-		backofficeMod.StartRetentionScheduler(ctx, logger)
-	}
-	if !embeddedWorkers {
+	switch {
+	case mods == nil:
+	case embeddedWorkers:
+		mods.StartJobs(ctx, mods.Jobs(2))
+	default:
 		logger.Info("embedded workers disabled (PROVIO_EMBEDDED_WORKERS=false); background jobs delegated to cmd/worker")
 	}
 
-	if embeddedWorkers && syncHubSvc != nil {
-		syncHubSvc.StartWorker(ctx, 2)
-		defer syncHubSvc.StopWorker()
-	}
-	if embeddedWorkers {
-		// Same loops as cmd/worker (internal/workers): outbox relay, order
-		// polling + order stock, order webhooks, maintenance, Insight batch, ads.
-		workers.StartCore(ctx, workers.Deps{
-			Pool: pool, Channels: channelSvc, SyncHub: syncHubSvc, Stock: stockSvc, Insight: insightMod, Logger: logger,
-		})
-	}
-
-	// Settings > Laporan Email: send the reports that are due, each minute.
-	if embeddedWorkers && reportsMod != nil {
-		go reportsMod.RunScheduler(ctx, func(lctx context.Context, fn func()) { workers.WithAdvisoryLock(lctx, pool, 884210, fn) })
-		logger.Info("business report scheduler enabled", "interval", "1m")
-	}
-
-	// Ad Cost: Shopee Ads spend and performance from the Shopee Open API, every
-	// hour (the last 14 days, as Shopee keeps attributing orders to past clicks;
-	// a merchant's first sync backfills 90 days).
 	go func() {
 		logger.Info("api listening", "addr", addr, "cookie_secure", cookieSecure)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -392,43 +109,25 @@ func main() {
 
 	<-ctx.Done()
 	logger.Info("shutting down")
-
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
-		logger.Error("graceful shutdown failed", "err", err)
-		os.Exit(1)
-	}
-	if pool != nil {
-		pool.Close()
+		fail("graceful shutdown failed", err)
 	}
 }
 
-type identityRepositories struct {
-	users       repositories.UserRepository
-	memberships repositories.MembershipRepository
-	sessions    repositories.SessionRepository
-}
-
-func memoryRepos() identityRepositories {
-	m := memory.NewStore()
-	return identityRepositories{m, m, m}
-}
-
-// connectDatabase returns a pool when PROVIO_DATABASE_URL is set, otherwise nil.
-func connectDatabase(logger *slog.Logger) *pgxpool.Pool {
-	dsn := os.Getenv("PROVIO_DATABASE_URL")
-	if dsn == "" {
+// redisLimiter connects the distributed rate limiter when PROVIO_REDIS_ADDR is set.
+func redisLimiter(logger *slog.Logger) *redislimiter.Limiter {
+	lim := redislimiter.NewFromEnv()
+	if lim == nil {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	pool, err := postgres.Connect(ctx, dsn)
-	if err != nil {
-		logger.Error("database connection failed", "err", err)
-		os.Exit(1)
+	if err := lim.Ping(context.Background()); err != nil {
+		logger.Warn("redis distributed rate limiter unreachable; falling back to local memory buckets", "addr", lim.Addr(), "err", err)
+	} else {
+		logger.Info("redis distributed rate limiter connected", "addr", lim.Addr())
 	}
-	return pool
+	return lim
 }
 
 func envOr(key, fallback string) string {
@@ -436,45 +135,4 @@ func envOr(key, fallback string) string {
 		return v
 	}
 	return fallback
-}
-
-// loopaSource returns the Loopa inventory reader when LOOPA_BASE_URL and
-// LOOPA_INTERNAL_KEY are set. Without it, snapshot refresh is unavailable.
-func loopaSource(logger *slog.Logger) *loopa.Client {
-	base, key := os.Getenv("LOOPA_BASE_URL"), os.Getenv("LOOPA_INTERNAL_KEY")
-	if base == "" || key == "" {
-		logger.Warn("LOOPA_BASE_URL or LOOPA_INTERNAL_KEY not set; Loopa snapshot refresh disabled")
-		return nil
-	}
-	c, err := loopa.NewClient(base, key, nil)
-	if err != nil {
-		logger.Error("loopa client", "err", err)
-		os.Exit(1)
-	}
-	return c
-}
-
-// googleLogin enables "Sign in with Google" when GOOGLE_CLIENT_ID,
-// GOOGLE_CLIENT_SECRET and GOOGLE_REDIRECT_URL are set. GOOGLE_ALLOWED_DOMAINS
-// (comma-separated) optionally restricts sign-in to Google Workspace domains.
-func googleLogin(logger *slog.Logger, pool *pgxpool.Pool, sessions *appidentity.Service) *appidentity.GoogleLogin {
-	id, secret, redirect := os.Getenv("GOOGLE_CLIENT_ID"), os.Getenv("GOOGLE_CLIENT_SECRET"), os.Getenv("GOOGLE_REDIRECT_URL")
-	if id == "" || secret == "" || redirect == "" {
-		logger.Info("Google sign-in disabled (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URL not set)")
-		return nil
-	}
-	var domains []string
-	for _, d := range strings.Split(os.Getenv("GOOGLE_ALLOWED_DOMAINS"), ",") {
-		if d = strings.TrimSpace(d); d != "" {
-			domains = append(domains, d)
-		}
-	}
-	client, err := google.New(google.Config{ClientID: id, ClientSecret: secret, RedirectURL: redirect, AllowedDomains: domains})
-	if err != nil {
-		logger.Error("google client", "err", err)
-		os.Exit(1)
-	}
-	store := postgres.NewOAuthStore(pool)
-	logger.Info("Google sign-in enabled", "redirect_url", redirect, "allowed_domains", domains)
-	return appidentity.NewGoogleLogin(google.Provider{Client: client}, store, store, postgres.NewIdentityStore(pool), sessions)
 }

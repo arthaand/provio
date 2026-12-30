@@ -11,7 +11,6 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
-	_ "embed"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
@@ -27,15 +26,6 @@ import (
 
 	dom "PROVIO/api/internal/domain/identity"
 )
-
-//go:embed schema.sql
-var schemaSQL string
-
-// subscribeSQL holds plans, subscriptions and payment transactions, kept in
-// their own "subscribe" schema.
-//
-//go:embed subscribe.sql
-var subscribeSQL string
 
 // Menu codes. Each endpoint requires one of them; SUPER_ADMIN has all.
 const (
@@ -172,17 +162,6 @@ func (m *Module) SetPasswordResetMailer(mailer PasswordResetMailer, webBaseURL s
 	m.mailer = mailer
 	m.webBaseURL = strings.TrimRight(strings.TrimSpace(webBaseURL), "/")
 	return m
-}
-
-// EnsureSchema creates the backoffice and subscribe schemas, tables and seed data.
-func EnsureSchema(ctx context.Context, pool *pgxpool.Pool) error {
-	if _, err := pool.Exec(ctx, schemaSQL); err != nil {
-		return fmt.Errorf("backoffice schema: %w", err)
-	}
-	if _, err := pool.Exec(ctx, subscribeSQL); err != nil {
-		return fmt.Errorf("subscribe schema: %w", err)
-	}
-	return nil
 }
 
 func mapPgErr(err error) error {

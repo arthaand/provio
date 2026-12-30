@@ -118,9 +118,6 @@ func TestApplyOptimizationOnPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	if err := EnsureSchema(ctx, pool); err != nil {
-		t.Fatal(err)
-	}
 	var merchant string
 	if err := pool.QueryRow(ctx, `SELECT merchant_id::text FROM insight.ads_campaigns WHERE status = 'ongoing'
 		GROUP BY 1 ORDER BY COUNT(*) DESC LIMIT 1`).Scan(&merchant); err != nil {

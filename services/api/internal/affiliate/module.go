@@ -24,8 +24,6 @@ import (
 	dom "PROVIO/api/internal/domain/identity"
 )
 
-//go:embed schema.sql
-var schemaSQL string
 
 const (
 	SessionTTL                = 7 * 24 * time.Hour
@@ -181,10 +179,6 @@ func (m *Module) logAudit(ctx context.Context, partnerID, event string, meta map
 	slog.Info("affiliate security audit", "partner_id", partnerID, "event", event)
 }
 
-func (m *Module) EnsureSchema(ctx context.Context) error {
-	_, err := m.pool.Exec(ctx, schemaSQL)
-	return err
-}
 
 type Partner struct {
 	ID                string     `json:"id"`

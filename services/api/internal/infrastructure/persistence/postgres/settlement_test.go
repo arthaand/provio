@@ -22,11 +22,6 @@ func TestSettlementOnPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	for range 2 {
-		if err := EnsureSettlementSchema(ctx, pool); err != nil {
-			t.Fatal(err)
-		}
-	}
 	var merchant, account string
 	if err := pool.QueryRow(ctx, `SELECT o.merchant_id::text, o.channel_account_id::text FROM commerce.orders o
 		JOIN commerce.marketplace_fee_details f ON f.order_id = o.id AND f.processing_fee IS NULL AND f.source_endpoint = 'get_escrow_detail'
@@ -95,9 +90,6 @@ func TestWalletOnPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	if err := EnsureSettlementSchema(ctx, pool); err != nil {
-		t.Fatal(err)
-	}
 	var merchant, account, sn string
 	if err := pool.QueryRow(ctx, `SELECT o.merchant_id::text, o.channel_account_id::text, o.external_order_sn FROM commerce.orders o JOIN commerce.marketplace_fee_details f ON f.order_id = o.id
 		WHERE o.channel_account_id IS NOT NULL AND o.order_status = 'COMPLETED' AND f.escrow_amount > 1000 LIMIT 1`).Scan(&merchant, &account, &sn); err != nil {

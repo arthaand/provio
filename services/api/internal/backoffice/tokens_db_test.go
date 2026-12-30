@@ -23,9 +23,6 @@ func TestTokenWalletAgainstDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	if err := EnsureSchema(ctx, pool); err != nil {
-		t.Fatal(err)
-	}
 	m := New(pool)
 	var merchantID string
 	if err := pool.QueryRow(ctx, `INSERT INTO merchants (id, name) VALUES (gen_random_uuid(), 'token-test') RETURNING id::text`).Scan(&merchantID); err != nil {

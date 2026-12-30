@@ -23,9 +23,6 @@ func TestRetentionAgainstDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	if err := EnsureSchema(ctx, pool); err != nil { // idempotent, as at API startup
-		t.Fatal(err)
-	}
 	m := New(pool)
 	must := func(q string, args ...any) {
 		t.Helper()

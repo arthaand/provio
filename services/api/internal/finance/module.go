@@ -23,8 +23,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-//go:embed schema.sql
-var financeSchemaSQL string
 
 var (
 	ErrNotFound     = errors.New("data keuangan tidak ditemukan")
@@ -66,13 +64,6 @@ func (m *Module) SetCache(c Cache) {
 	}
 }
 
-// EnsureSchema applies migration 0054 idempotently at API startup.
-func EnsureSchema(ctx context.Context, pool *pgxpool.Pool) error {
-	if _, err := pool.Exec(ctx, financeSchemaSQL); err != nil {
-		return fmt.Errorf("apply PROViO Finance schema (0054): %w", err)
-	}
-	return nil
-}
 
 // Scope carries tenant & store access boundaries for every PROViO Finance query.
 type Scope struct {

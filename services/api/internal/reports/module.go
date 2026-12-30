@@ -2,7 +2,6 @@ package reports
 
 import (
 	"context"
-	_ "embed"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -18,17 +17,6 @@ import (
 	"PROVIO/api/internal/insight"
 	"PROVIO/api/internal/ports/repositories"
 )
-
-//go:embed schema.sql
-var schemaSQL string
-
-// EnsureSchema applies migration 0057 (idempotent).
-func EnsureSchema(ctx context.Context, pool *pgxpool.Pool) error {
-	if _, err := pool.Exec(ctx, schemaSQL); err != nil {
-		return fmt.Errorf("business reports schema: %w", err)
-	}
-	return nil
-}
 
 // StockSource values the stock like the HPP page (postgres.CostStore).
 type StockSource interface {

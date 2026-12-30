@@ -14,8 +14,6 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-//go:embed boost_schema.sql
-var boostSchemaSQL string
 
 // ShopeeBooster is the live Shopee side of Product Boost.
 type ShopeeBooster interface {

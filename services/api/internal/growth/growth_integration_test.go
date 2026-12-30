@@ -33,9 +33,6 @@ func TestGrowthLiveSmoke(t *testing.T) {
 	}
 	defer pool.Close()
 
-	if err := growth.EnsureSchema(ctx, pool); err != nil {
-		t.Fatalf("EnsureSchema: %v", err)
-	}
 
 	var mid string
 	if err := pool.QueryRow(ctx, `SELECT id::text FROM identity.merchants WHERE status = 'ACTIVE' ORDER BY created_at ASC LIMIT 1`).Scan(&mid); err != nil {
@@ -302,7 +299,6 @@ func TestInspectTatoAndRoasSpec(t *testing.T) {
 	channelSvc := channelintegration.NewService(channeladapters.ShopeeEnvConfig(), repo, nil, slog.Default()).
 		WithLoopaSupport(channeladapters.NewLoopaGateway(), repo, nil)
 
-	_ = growth.EnsureSchema(ctx, pool)
 	if len(list) > 0 {
 		mod := growth.New(pool, channelSvc, nil)
 		if err := mod.SyncLiveSettings(ctx, list[0].mid); err != nil {

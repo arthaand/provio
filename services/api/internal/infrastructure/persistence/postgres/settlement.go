@@ -7,62 +7,15 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"PROVIO/api/internal/application/channelintegration"
 	"PROVIO/api/internal/domain/settlement"
 )
 
-//go:embed settlement_0062.sql
-var settlementSchemaSQL string
 
-//go:embed wallet_0064.sql
-var walletSchemaSQL string
 
-//go:embed wallet_0065.sql
-var walletCategoriesSQL string
 
-//go:embed settlement_0063.sql
-var shippingProgramSchemaSQL string
 
-// EnsureSettlementSchema applies migrations 0062 to 0065 once. The API and the worker
-// start together, so the second waits for the first.
-func EnsureSettlementSchema(ctx context.Context, pool *pgxpool.Pool) error {
-	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('schema:settlement', 0))`); err != nil {
-			return err
-		}
-		for _, m := range []struct{ column, sql string }{{"processing_fee", settlementSchemaSQL}, {"shipping_program_fee", shippingProgramSchemaSQL}} {
-			var done bool
-			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM information_schema.columns
-				WHERE table_schema = 'commerce' AND table_name = 'marketplace_fee_details' AND column_name = $1)`, m.column).Scan(&done); err != nil {
-				return err
-			}
-			if done {
-				continue
-			}
-			if _, err := tx.Exec(ctx, m.sql); err != nil {
-				return err
-			}
-		}
-		var wallet bool
-		if err := tx.QueryRow(ctx, `SELECT to_regclass('finance.wallet_sync') IS NOT NULL`).Scan(&wallet); err != nil {
-			return err
-		}
-		if !wallet {
-			if _, err := tx.Exec(ctx, walletSchemaSQL); err != nil {
-				return err
-			}
-		}
-		var categories bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'finance.wallet_transactions'::regclass
-			AND conname = 'wallet_transactions_category_check' AND pg_get_constraintdef(oid) LIKE '%ADVANCE%')`).Scan(&categories); err != nil || categories {
-			return err
-		}
-		_, err := tx.Exec(ctx, walletCategoriesSQL)
-		return err
-	})
-}
 
 // UnitemisedOrders returns Shopee orders of a shop whose deductions were stored before
 // PROViO itemised them all, the least known and newest first, and marks them as tried for a day.

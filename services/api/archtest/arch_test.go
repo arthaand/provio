@@ -535,24 +535,11 @@ var runtimeDDL = regexp.MustCompile(`(?i)\b(CREATE\s+(TABLE|UNIQUE\s+INDEX|INDEX
 
 var embedDirective = regexp.MustCompile(`//go:embed ([^\n]+)`)
 
-// Files that still change the schema at runtime. Migrations own the schema
-// (0085 holds everything startup used to create); these keep mixed DDL and
-// data repairs and are split file by file. Only ever shrink this list.
+// The only file allowed to change the schema at runtime: monthly
+// inventory_ledger partitions are created ahead of time. Migrations own the
+// rest of the schema (0085 holds everything startup used to create).
 var runtimeDDLBaseline = map[string]bool{
-	// allowed: monthly ledger partitions are created ahead at runtime
 	"internal/infrastructure/persistence/postgres/ledger_partitions.go": true,
-	// debt: schema files that also seed or repair data
-	"internal/affiliate/module.go": true, "internal/backoffice/backoffice.go": true,
-	"internal/commerce/module.go": true, "internal/demand/module.go": true,
-	"internal/finance/module.go": true, "internal/growth/boost_run.go": true,
-	"internal/growth/module.go": true, "internal/growth/promotion_run.go": true,
-	"internal/insight/insight.go": true, "internal/reports/module.go": true,
-	"internal/infrastructure/persistence/postgres/access_governance.go":  true,
-	"internal/infrastructure/persistence/postgres/device_otp.go":         true,
-	"internal/infrastructure/persistence/postgres/domain_schemas.go":     true,
-	"internal/infrastructure/persistence/postgres/identity.go":           true,
-	"internal/infrastructure/persistence/postgres/inventory_mismatch.go": true,
-	"internal/infrastructure/persistence/postgres/settlement.go":         true,
 }
 
 // Schema changes belong in migrations/ (review: composition root, no runtime
@@ -586,6 +573,23 @@ func TestRuntimeDDLDoesNotGrow(t *testing.T) {
 	for path := range runtimeDDLBaseline {
 		if !seen[path] {
 			t.Logf("%s no longer changes the schema: remove it from runtimeDDLBaseline", path)
+		}
+	}
+}
+
+// maxMainLines bounds a binary's main.go: it reads configuration and calls
+// internal/bootstrap, which builds the parts both binaries share.
+const maxMainLines = 200
+
+// The composition root stays thin (review: composition root).
+func TestMainsStaySmall(t *testing.T) {
+	for _, path := range []string{"../cmd/api/main.go", "../cmd/worker/main.go"} {
+		src, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := strings.Count(string(src), "\n") + 1; n > maxMainLines {
+			t.Errorf("%s has %d lines (limit %d): move the wiring into internal/bootstrap", strings.TrimPrefix(path, "../"), n, maxMainLines)
 		}
 	}
 }

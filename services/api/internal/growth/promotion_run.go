@@ -16,8 +16,6 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-//go:embed promotion_schema.sql
-var promotionSchemaSQL string
 
 // ShopeePromoter is the live Shopee side of the Promotion Engine.
 type ShopeePromoter interface {
