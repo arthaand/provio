@@ -1,6 +1,7 @@
 package growth
 
 import (
+	"PROVIO/api/internal/application/channelintegration"
 	"context"
 	"errors"
 	"os"
@@ -9,43 +10,41 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-
-	"PROVIO/api/internal/infrastructure/providers/shopee"
 )
 
 type fakePromoter struct {
-	sent    []shopee.Promo
-	updated []shopee.Promo
+	sent    []channelintegration.ShopeePromo
+	updated []channelintegration.ShopeePromo
 	ended   map[int64]bool // → deleted because upcoming
-	live    map[shopee.PromoKind][]shopee.Promo
-	failed  []shopee.PromoFailure
+	live    map[channelintegration.ShopeePromoKind][]channelintegration.ShopeePromo
+	failed  []channelintegration.ShopeePromoFailure
 	err     error
 }
 
-func (f *fakePromoter) CreateShopeePromo(_ context.Context, _, _ string, p shopee.Promo) (int64, []shopee.PromoFailure, error) {
+func (f *fakePromoter) CreateShopeePromo(_ context.Context, _, _ string, p channelintegration.ShopeePromo) (int64, []channelintegration.ShopeePromoFailure, error) {
 	if f.err != nil {
 		return 0, nil, f.err
 	}
 	f.sent = append(f.sent, p)
 	return int64(100 + len(f.sent)), f.failed, nil
 }
-func (f *fakePromoter) UpdateShopeePromo(_ context.Context, _, _ string, p shopee.Promo) error {
+func (f *fakePromoter) UpdateShopeePromo(_ context.Context, _, _ string, p channelintegration.ShopeePromo) error {
 	f.updated = append(f.updated, p)
 	return f.err
 }
-func (f *fakePromoter) EndShopeePromo(_ context.Context, _, _ string, _ shopee.PromoKind, id int64, upcoming bool) error {
+func (f *fakePromoter) EndShopeePromo(_ context.Context, _, _ string, _ channelintegration.ShopeePromoKind, id int64, upcoming bool) error {
 	f.ended[id] = upcoming
 	return f.err
 }
-func (f *fakePromoter) ListShopeePromos(_ context.Context, _, _ string, kind shopee.PromoKind) ([]shopee.Promo, error) {
-	if kind == shopee.PromoFlashSale {
-		return nil, &shopee.APIError{Code: "error_permission", Message: "no permission"}
+func (f *fakePromoter) ListShopeePromos(_ context.Context, _, _ string, kind channelintegration.ShopeePromoKind) ([]channelintegration.ShopeePromo, error) {
+	if kind == channelintegration.ShopeePromoFlashSale {
+		return nil, &channelintegration.ShopeeAPIError{Code: "error_permission", Message: "no permission"}
 	}
 	return f.live[kind], nil
 }
-func (f *fakePromoter) ShopeeFlashSlots(context.Context, string, string, time.Time, time.Time) ([]shopee.FlashSlot, error) {
+func (f *fakePromoter) ShopeeFlashSlots(context.Context, string, string, time.Time, time.Time) ([]channelintegration.ShopeeFlashSlot, error) {
 	start := time.Now().Add(24 * time.Hour)
-	return []shopee.FlashSlot{{ID: 5, Start: start, End: start.Add(3 * time.Hour)}}, f.err
+	return []channelintegration.ShopeeFlashSlot{{ID: 5, Start: start, End: start.Add(3 * time.Hour)}}, f.err
 }
 
 // TestPromotionsOnPostgres needs a disposable database with a connected Shopee shop.
@@ -86,11 +85,11 @@ func TestPromotionsOnPostgres(t *testing.T) {
 	var voucher, bundle, picks PromoDraft
 	for _, r := range o.Recommendations {
 		switch r.Draft.Kind {
-		case shopee.PromoVoucher:
+		case channelintegration.ShopeePromoVoucher:
 			voucher = r.Draft
-		case shopee.PromoBundle:
+		case channelintegration.ShopeePromoBundle:
 			bundle = r.Draft
-		case shopee.PromoTopPicks:
+		case channelintegration.ShopeePromoTopPicks:
 			picks = r.Draft
 		}
 	}
@@ -102,11 +101,11 @@ func TestPromotionsOnPostgres(t *testing.T) {
 	// Every recommendation can be made as it is.
 	for _, r := range o.Recommendations {
 		d := r.Draft
-		if d.Kind == shopee.PromoFlashSale {
+		if d.Kind == channelintegration.ShopeePromoFlashSale {
 			d.TimeslotID = 5
 		}
 		p, err := m.CreatePromo(ctx, merchant, "", account, d)
-		if err != nil || p.Status != "UPCOMING" && d.Kind != shopee.PromoTopPicks || p.ExternalID == 0 {
+		if err != nil || p.Status != "UPCOMING" && d.Kind != channelintegration.ShopeePromoTopPicks || p.ExternalID == 0 {
 			t.Errorf("%s = %+v, %v", r.Title, p, err)
 		}
 	}
@@ -155,15 +154,15 @@ func TestPromotionsOnPostgres(t *testing.T) {
 			item = x.ItemID
 		}
 	}
-	shop.failed = []shopee.PromoFailure{{ItemID: item, Reason: "item in another bundle"}}
+	shop.failed = []channelintegration.ShopeePromoFailure{{ItemID: item, Reason: "item in another bundle"}}
 	if p, err := m.CreatePromo(ctx, merchant, "", account, bundle); err != nil || !strings.Contains(p.Problem, "item in another bundle") {
 		t.Errorf("partly refused = %q, %v", p.Problem, err)
 	}
-	shop.failed, shop.err = nil, &shopee.APIError{Code: "error_param", Message: "voucher code exists"}
+	shop.failed, shop.err = nil, &channelintegration.ShopeeAPIError{Code: "error_param", Message: "voucher code exists"}
 	if _, err := m.CreatePromo(ctx, merchant, "", account, voucher); err == nil || !strings.Contains(err.Error(), "voucher code exists") {
 		t.Errorf("refused: %v", err)
 	}
-	shop.err = &shopee.APIError{Code: "error_network", Message: "timeout"}
+	shop.err = &channelintegration.ShopeeAPIError{Code: "error_network", Message: "timeout"}
 	_, _ = m.CreatePromo(ctx, merchant, "", account, picks)
 	shop.err = nil
 	states := map[string]int{}
@@ -183,10 +182,10 @@ func TestPromotionsOnPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	began := o.LastOrderAt.AddDate(0, 0, -5) // compared up to the last synced order
-	shop.live = map[shopee.PromoKind][]shopee.Promo{shopee.PromoVoucher: {{ID: 9, Name: "Seller Centre", Start: began, End: later, Quantity: 50, Used: 4}, {ID: 10, Name: "Shopee", ByShopee: true}}}
+	shop.live = map[channelintegration.ShopeePromoKind][]channelintegration.ShopeePromo{channelintegration.ShopeePromoVoucher: {{ID: 9, Name: "Seller Centre", Start: began, End: later, Quantity: 50, Used: 4}, {ID: 10, Name: "Shopee", ByShopee: true}}}
 	for range 2 {
 		res, err := m.SyncPromos(ctx, merchant, account)
-		if err != nil || res.Found != 1 || !strings.Contains(res.Problems[shopee.PromoFlashSale], "izin") {
+		if err != nil || res.Found != 1 || !strings.Contains(res.Problems[channelintegration.ShopeePromoFlashSale], "izin") {
 			t.Fatalf("sync = %+v, %v", res, err)
 		}
 	}
@@ -198,10 +197,10 @@ func TestPromotionsOnPostgres(t *testing.T) {
 		if p.ExternalID == 9 && (p.Used != 4 || p.Status != "RUNNING" || p.Result == nil || p.Result.Days != 5 || p.Result.Orders == 0) {
 			t.Errorf("read voucher = %+v, %+v", p, p.Result)
 		}
-		if p.Kind == shopee.PromoBundle && p.Status != "ENDED" {
+		if p.Kind == channelintegration.ShopeePromoBundle && p.Status != "ENDED" {
 			t.Errorf("bundle gone in Shopee = %s", p.Status)
 		}
-		if p.Kind == shopee.PromoFlashSale && p.Status != "UPCOMING" {
+		if p.Kind == channelintegration.ShopeePromoFlashSale && p.Status != "UPCOMING" {
 			t.Errorf("flash sale that could not be read = %s", p.Status)
 		}
 	}

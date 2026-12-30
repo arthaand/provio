@@ -18,7 +18,7 @@ import (
 // the Synchronization Engine directly to transport internals.
 type ShopeeAdapterDeps interface {
 	SyncShopeeAccountCatalogOnly(ctx context.Context, sellerID, channelAccountID string) (channelintegration.SyncSummary, error)
-	BuildLiveShopeeClient(ctx context.Context, sellerID, channelAccountID string) (*shopee.Client, shopee.ShopAuth, error)
+	ShopeeAccess(ctx context.Context, sellerID, channelAccountID string) (channelintegration.ShopeeAppConfig, channelintegration.ShopeeShopAuth, error)
 }
 
 type LoopaAdapterDeps interface {
@@ -49,7 +49,7 @@ func (a *ShopeeChannelAdapter) PushProduct(ctx context.Context, sellerID, channe
 	if a.deps == nil {
 		return synchub.OutboundProductResult{}, fmt.Errorf("shopee adapter not configured")
 	}
-	client, auth, err := a.deps.BuildLiveShopeeClient(ctx, sellerID, channelAccountID)
+	client, auth, err := liveShopeeClient(ctx, a.deps, sellerID, channelAccountID)
 	if err != nil {
 		return synchub.OutboundProductResult{}, err
 	}
@@ -229,7 +229,7 @@ func (a *ShopeeChannelAdapter) PushStock(ctx context.Context, sellerID, channelA
 		modelID = 0
 	}
 
-	client, auth, err := a.deps.BuildLiveShopeeClient(ctx, sellerID, channelAccountID)
+	client, auth, err := liveShopeeClient(ctx, a.deps, sellerID, channelAccountID)
 	if err != nil {
 		return err
 	}
@@ -419,7 +419,7 @@ func (a *ShopeeChannelAdapter) createShopeeListing(
 	)
 	if strings.TrimSpace(payload.SourceChannelAccountID) != "" && strings.TrimSpace(payload.SourceExternalProductID) != "" {
 		if srcItemID, err := strconv.ParseInt(strings.TrimSpace(payload.SourceExternalProductID), 10, 64); err == nil && srcItemID > 0 {
-			if srcClient, srcAuth, err := a.deps.BuildLiveShopeeClient(ctx, sellerID, payload.SourceChannelAccountID); err == nil {
+			if srcClient, srcAuth, err := liveShopeeClient(ctx, a.deps, sellerID, payload.SourceChannelAccountID); err == nil {
 				if det, dErr := srcClient.GetRawItemDetail(ctx, srcAuth, srcItemID); dErr == nil {
 					rawSrc = det
 					hasSrc = true
@@ -868,4 +868,22 @@ func (a *LoopaChannelAdapter) loopaClient(ctx context.Context, sellerID, channel
 		return nil, "", providers.ShopCredential{}, err
 	}
 	return client, loopaStoreID, cred, nil
+}
+
+// shopeeAccessor resolves the Shopee app and shop auth of a connected account.
+type shopeeAccessor interface {
+	ShopeeAccess(ctx context.Context, sellerID, channelAccountID string) (channelintegration.ShopeeAppConfig, channelintegration.ShopeeShopAuth, error)
+}
+
+// liveShopeeClient builds the raw Shopee client for one connected account.
+func liveShopeeClient(ctx context.Context, deps shopeeAccessor, sellerID, channelAccountID string) (*shopee.Client, shopee.ShopAuth, error) {
+	cfg, auth, err := deps.ShopeeAccess(ctx, sellerID, channelAccountID)
+	if err != nil {
+		return nil, shopee.ShopAuth{}, err
+	}
+	client, _, err := NewShopeeClient(cfg)
+	if err != nil {
+		return nil, shopee.ShopAuth{}, err
+	}
+	return client, ShopeeAuth(auth), nil
 }

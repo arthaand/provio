@@ -8,7 +8,6 @@ import (
 
 	"PROVIO/api/internal/application/channelintegration"
 	"PROVIO/api/internal/domain/settlement"
-	"PROVIO/api/internal/infrastructure/providers/shopee"
 )
 
 // TestSettlementOnPostgres needs a disposable database with Shopee orders.
@@ -113,7 +112,7 @@ func TestWalletOnPostgres(t *testing.T) {
 	s := &ChannelIntegrationStore{pool: pool}
 	at := time.Date(2026, 12, 10, 3, 0, 0, 0, time.UTC)
 	move := func(when time.Time, amount float64) channelintegration.WalletMovement {
-		return channelintegration.WalletMovement{WalletTransaction: shopee.WalletTransaction{Type: "ESCROW_VERIFIED_ADD", At: when, Amount: amount, OrderSN: sn}, Category: "ORDER", Effective: true}
+		return channelintegration.WalletMovement{ShopeeWalletTransaction: channelintegration.ShopeeWalletTransaction{Type: "ESCROW_VERIFIED_ADD", At: when, Amount: amount, OrderSN: sn}, Category: "ORDER", Effective: true}
 	}
 	save := func(from, to time.Time, moves ...channelintegration.WalletMovement) {
 		t.Helper()

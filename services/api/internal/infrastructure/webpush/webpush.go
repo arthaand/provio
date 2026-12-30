@@ -1,4 +1,7 @@
-package pushnotify
+// Package webpush sends Web Push messages without a library: the message is
+// encrypted for the browser (RFC 8291, aes128gcm) and the request is signed
+// with the server's VAPID key (RFC 8292). It implements pushnotify.PushSender.
+package webpush
 
 import (
 	"bytes"
@@ -20,12 +23,11 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"PROVIO/api/internal/pushnotify"
 )
 
-// Web Push without a library: the message is encrypted for the browser (RFC 8291,
-// aes128gcm) and the request is signed with the server's VAPID key (RFC 8292).
-
-// errGone: the browser dropped the subscription; it is deleted.
+// errGone: the browser dropped the subscription.
 var errGone = errors.New("subscription gone")
 
 var b64 = base64.RawURLEncoding
@@ -150,8 +152,48 @@ func (k vapidKey) authorization(endpoint, subject string, now time.Time) (string
 	return fmt.Sprintf("vapid t=%s.%s, k=%s", signing, b64.EncodeToString(sig), b64.EncodeToString(k.pub)), nil
 }
 
+// Sender implements pushnotify.PushSender.
+type Sender struct{ client *http.Client }
+
+var _ pushnotify.PushSender = Sender{}
+
+// New returns a sender; nil client uses a 15-second timeout.
+func New(client *http.Client) Sender {
+	if client == nil {
+		client = &http.Client{Timeout: 15 * time.Second}
+	}
+	return Sender{client: client}
+}
+
+// NewKey makes a VAPID key pair (P-256) as raw bytes for storage.
+func (Sender) NewKey() (pushnotify.PushKey, error) {
+	k, err := newVAPIDKey()
+	if err != nil {
+		return pushnotify.PushKey{}, err
+	}
+	priv, err := k.privateBytes()
+	if err != nil {
+		return pushnotify.PushKey{}, err
+	}
+	return pushnotify.PushKey{Public: k.pub, Private: priv}, nil
+}
+
+// Send delivers one encrypted message; a dropped subscription is
+// pushnotify.ErrSubscriptionGone.
+func (s Sender) Send(ctx context.Context, key pushnotify.PushKey, subject string, to pushnotify.PushTarget, payload []byte) error {
+	k, err := vapidFrom(key.Public, key.Private)
+	if err != nil {
+		return err
+	}
+	err = send(ctx, s.client, k, subject, to, payload)
+	if errors.Is(err, errGone) {
+		return fmt.Errorf("%w: %w", pushnotify.ErrSubscriptionGone, err)
+	}
+	return err
+}
+
 // send delivers one encrypted message to a browser's push service.
-func send(ctx context.Context, client *http.Client, key vapidKey, subject string, sub Subscription, payload []byte) error {
+func send(ctx context.Context, client *http.Client, key vapidKey, subject string, sub pushnotify.PushTarget, payload []byte) error {
 	body, err := encrypt(payload, sub.P256dh, sub.Auth)
 	if err != nil {
 		return err

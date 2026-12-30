@@ -321,8 +321,8 @@ func (s stubShopee) AuthorizationURL(callbackURL, state string) (string, error) 
 	return callbackURL + "?mock_auth=1&state=" + state, nil
 }
 
-func (s stubShopee) ExchangeCode(_ context.Context, code string, shopID int64) (shopee.TokenResponse, error) {
-	return shopee.TokenResponse{
+func (s stubShopee) ExchangeCode(_ context.Context, code string, shopID int64) (ShopeeToken, error) {
+	return ShopeeToken{
 		AccessToken:  "acc_" + code,
 		RefreshToken: "ref_" + code,
 		ExpireInSec:  14400,
@@ -330,8 +330,8 @@ func (s stubShopee) ExchangeCode(_ context.Context, code string, shopID int64) (
 	}, nil
 }
 
-func (s stubShopee) RefreshAccessToken(_ context.Context, refreshToken string, shopID int64) (shopee.TokenResponse, error) {
-	return shopee.TokenResponse{
+func (s stubShopee) RefreshAccessToken(_ context.Context, refreshToken string, shopID int64) (ShopeeToken, error) {
+	return ShopeeToken{
 		AccessToken:  "acc_rotated",
 		RefreshToken: "ref_rotated_from_" + refreshToken,
 		ExpireInSec:  14400,
@@ -339,8 +339,8 @@ func (s stubShopee) RefreshAccessToken(_ context.Context, refreshToken string, s
 	}, nil
 }
 
-func (s stubShopee) GetShopInfo(_ context.Context, _ shopee.ShopAuth) (shopee.ShopInfo, error) {
-	return shopee.ShopInfo{ShopName: "PROVIO Flagship Shopee ID", Region: "ID", Status: "NORMAL"}, nil
+func (s stubShopee) GetShopInfo(_ context.Context, _ ShopeeShopAuth) (ShopeeShopInfo, error) {
+	return ShopeeShopInfo{ShopName: "PROVIO Flagship Shopee ID", Region: "ID", Status: "NORMAL"}, nil
 }
 
 func (s stubShopee) VerifyPushSignature(callbackURL string, rawBody []byte, authHeader string) bool {
@@ -348,17 +348,17 @@ func (s stubShopee) VerifyPushSignature(callbackURL string, rawBody []byte, auth
 }
 
 func TestConnectShopeeEndToEndAndOwnershipEnforcement(t *testing.T) {
-	cfg := shopee.NewAppConfig(
+	cfg := NewShopeeAppConfig(
 		2009988,
 		"shpk_secret_do_not_expose",
-		shopee.EnvStaging,
+		ShopeeStaging,
 		"https://partner.shopeemobile.com",
 		"https://openplatform.sandbox.test-stable.shopee.sg",
 		"http://localhost:5000/api/v1/integrations/shopee/callback",
-		shopee.AppStatusLive,
+		ShopeeAppLive,
 		[]string{"v2.shop.get_shop_info", "v2.product.update_stock", "v2.order.get_order_list"},
 	)
-	signer, _ := shopee.NewSigner(cfg.PartnerID, cfg.PartnerKey())
+	signer, _ := shopee.NewSigner(cfg.PartnerID, cfg.PartnerKey)
 	repo := newMemRepo()
 	svc := NewService(cfg, repo, stubShopee{signer: signer}, nil).WithURLPolicy(netguard.ChannelURLPolicy{})
 
@@ -421,8 +421,8 @@ func TestConnectShopeeEndToEndAndOwnershipEnforcement(t *testing.T) {
 
 func TestDatabaseStoredLivePartnerCredentials(t *testing.T) {
 	// Empty process env config: credentials come strictly from Repository (PostgreSQL).
-	emptyCfg := shopee.AppConfig{
-		Environment:       shopee.EnvProduction,
+	emptyCfg := ShopeeAppConfig{
+		Environment:       ShopeeProduction,
 		ProductionBaseURL: shopee.DefaultProductionBaseURL,
 		StagingBaseURL:    shopee.DefaultStagingBaseURL,
 		CallbackURL:       "http://localhost:5000/api/v1/integrations/shopee/callback",
@@ -463,17 +463,17 @@ func TestDatabaseStoredLivePartnerCredentials(t *testing.T) {
 }
 
 func TestHandleShopeeWebhookValidatesTimestampWindow(t *testing.T) {
-	cfg := shopee.NewAppConfig(
+	cfg := NewShopeeAppConfig(
 		2048447,
 		"shpk_webhook_secret_key_012345",
-		shopee.EnvProduction,
+		ShopeeProduction,
 		shopee.DefaultProductionBaseURL,
 		shopee.DefaultStagingBaseURL,
 		"https://app.PROVIO.id/api/v1/integrations/shopee/callback",
 		"LIVE",
 		nil,
 	)
-	signer, err := shopee.NewSigner(cfg.PartnerID, cfg.PartnerKey())
+	signer, err := shopee.NewSigner(cfg.PartnerID, cfg.PartnerKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -484,7 +484,7 @@ func TestHandleShopeeWebhookValidatesTimestampWindow(t *testing.T) {
 
 	callbackURL := "https://app.PROVIO.id/api/v1/webhooks/shopee"
 	signWebhook := func(raw []byte) string {
-		mac := hmac.New(sha256.New, []byte(cfg.PartnerKey()))
+		mac := hmac.New(sha256.New, []byte(cfg.PartnerKey))
 		_, _ = mac.Write([]byte(callbackURL))
 		_, _ = mac.Write([]byte("|"))
 		_, _ = mac.Write(raw)

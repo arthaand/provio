@@ -18,7 +18,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"PROVIO/api/internal/infrastructure/providers/shopee"
 	"PROVIO/api/internal/ports/providers"
 )
 
@@ -29,42 +28,6 @@ const (
 )
 
 var storeCodePattern = regexp.MustCompile(`^[A-Z0-9][A-Z0-9_-]{1,49}$`)
-
-// ShopeeProvider abstracts the official Shopee Open Platform v2 client operations
-// used by the Channel Integration Service.
-type ShopeeProvider interface {
-	AuthorizationURL(callbackURL, state string) (string, error)
-	ExchangeCode(ctx context.Context, code string, shopID int64) (shopee.TokenResponse, error)
-	RefreshAccessToken(ctx context.Context, refreshToken string, shopID int64) (shopee.TokenResponse, error)
-	GetShopInfo(ctx context.Context, auth shopee.ShopAuth) (shopee.ShopInfo, error)
-	VerifyPushSignature(callbackURL string, rawBody []byte, authorizationHeader string) bool
-}
-
-// LiveShopeeProvider adapts *shopee.Client and *shopee.Signer to ShopeeProvider.
-type LiveShopeeProvider struct {
-	Client *shopee.Client
-	Signer *shopee.Signer
-}
-
-func (p LiveShopeeProvider) AuthorizationURL(callbackURL, state string) (string, error) {
-	return p.Client.AuthorizationURL(callbackURL, state)
-}
-
-func (p LiveShopeeProvider) ExchangeCode(ctx context.Context, code string, shopID int64) (shopee.TokenResponse, error) {
-	return p.Client.ExchangeCode(ctx, code, shopID)
-}
-
-func (p LiveShopeeProvider) RefreshAccessToken(ctx context.Context, refreshToken string, shopID int64) (shopee.TokenResponse, error) {
-	return p.Client.RefreshAccessToken(ctx, refreshToken, shopID)
-}
-
-func (p LiveShopeeProvider) GetShopInfo(ctx context.Context, auth shopee.ShopAuth) (shopee.ShopInfo, error) {
-	return p.Client.GetShopInfo(ctx, auth)
-}
-
-func (p LiveShopeeProvider) VerifyPushSignature(callbackURL string, rawBody []byte, authorizationHeader string) bool {
-	return p.Signer.VerifyPushSignature(callbackURL, rawBody, authorizationHeader)
-}
 
 type CallbackResult struct {
 	Account    ChannelAccountView
@@ -79,26 +42,64 @@ type WebhookResult struct {
 
 // Service orchestrates Seller Store management and Shopee Open Platform v2
 // OAuth authorization, encrypted Partner & Shop credential lifecycle, and webhook verification.
+// Service is the channel integration facade (architecture review R2). It
+// keeps the wiring, the store and account management and the flows that span
+// channels (realtime order poll, webhook events, sync of all accounts); each
+// marketplace is a part of its own that shares core. Callers keep using
+// *Service: the parts' methods are promoted.
 type Service struct {
-	mu          sync.RWMutex
-	cfg         shopee.AppConfig
-	repo        Repository
-	provider    ShopeeProvider // optional test double; when nil or LiveShopeeProvider, per-seller DB config builds its own client
-	loopaCfg    LoopaPartnerConfig
-	loopaGW     LoopaGateway
-	loopaRepo   LoopaRepository
-	loopaProv   LoopaProvider
-	tiktokRepo  TikTokRepository
-	tiktokGW    TikTokGateway
-	shopifyRepo ShopifyRepository
-	shopifyGW   ShopifyGateway
-	logger      *slog.Logger
-	now         func() time.Time
+	*core
+	*shopeeChannel
+	*shopeeMarketing
+	*loopaChannel
+	*tiktokChannel
+	*shopifyChannel
+}
+
+// core is what every channel part shares.
+type core struct {
+	mu     sync.RWMutex
+	repo   Repository
+	logger *slog.Logger
+	now    func() time.Time
 	// enabled is the marketplace integration switch, injected by the
 	// composition root (WithIntegrationSwitch); nil means enabled.
 	enabled func() bool
 	// urls validates user-supplied URLs against SSRF (injected; fail-closed).
 	urls URLPolicy
+}
+
+// shopeeChannel is Shopee: partner config, OAuth, catalog, orders, wallet.
+type shopeeChannel struct {
+	*core
+	cfg      ShopeeAppConfig
+	shopeeGW ShopeeGateway
+	provider ShopeeProvider // optional test double; when nil, sessions come from the Shopee gateway
+}
+
+// shopeeMarketing is Shopee Ads, seller promotions and product boost.
+type shopeeMarketing struct {
+	*shopeeChannel
+}
+
+type loopaChannel struct {
+	*core
+	loopaCfg  LoopaPartnerConfig
+	loopaGW   LoopaGateway
+	loopaRepo LoopaRepository
+	loopaProv LoopaProvider
+}
+
+type tiktokChannel struct {
+	*core
+	tiktokRepo TikTokRepository
+	tiktokGW   TikTokGateway
+}
+
+type shopifyChannel struct {
+	*core
+	shopifyRepo ShopifyRepository
+	shopifyGW   ShopifyGateway
 }
 
 // URLPolicy is the port for validating URLs a seller types in (gateway base
@@ -119,13 +120,13 @@ func (s *Service) WithURLPolicy(p URLPolicy) *Service {
 	return s
 }
 
-func (s *Service) urlPolicy() URLPolicy {
+func (s *core) urlPolicy() URLPolicy {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.urls
 }
 
-func (s *Service) validateCallbackURL(raw string) error {
+func (s *core) validateCallbackURL(raw string) error {
 	p := s.urlPolicy()
 	if p == nil {
 		return errURLPolicyMissing
@@ -133,7 +134,7 @@ func (s *Service) validateCallbackURL(raw string) error {
 	return p.ValidateOAuthCallbackURL(raw)
 }
 
-func (s *Service) validateGatewayURL(raw string) error {
+func (s *core) validateGatewayURL(raw string) error {
 	p := s.urlPolicy()
 	if p == nil {
 		return errURLPolicyMissing
@@ -150,40 +151,68 @@ func (s *Service) WithIntegrationSwitch(enabled func() bool) *Service {
 	return s
 }
 
-func (s *Service) integrationEnabled() bool {
+func (s *core) integrationEnabled() bool {
 	s.mu.RLock()
 	fn := s.enabled
 	s.mu.RUnlock()
 	return fn == nil || fn()
 }
 
-func NewService(cfg shopee.AppConfig, repo Repository, provider ShopeeProvider, logger *slog.Logger) *Service {
+// NewService builds the channel integration service. cfg is the server
+// Shopee app (environment); provider is a test double for Shopee OAuth and is
+// nil in production, where WithShopeeGateway supplies the Shopee API.
+func NewService(cfg ShopeeAppConfig, repo Repository, provider ShopeeProvider, logger *slog.Logger) *Service {
 	if logger == nil {
 		logger = slog.Default()
 	}
+	c := &core{repo: repo, logger: logger, now: time.Now}
+	shopee := &shopeeChannel{core: c, cfg: cfg, provider: provider}
 	return &Service{
-		cfg:      cfg,
-		repo:     repo,
-		provider: provider,
-		logger:   logger,
-		now:      time.Now,
+		core:            c,
+		shopeeChannel:   shopee,
+		shopeeMarketing: &shopeeMarketing{shopeeChannel: shopee},
+		loopaChannel:    &loopaChannel{core: c},
+		tiktokChannel:   &tiktokChannel{core: c},
+		shopifyChannel:  &shopifyChannel{core: c},
 	}
 }
 
-func (s *Service) isTestProvider() bool {
+// WithShopeeGateway injects the Shopee Open Platform adapter.
+func (s *Service) WithShopeeGateway(gw ShopeeGateway) *Service {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.shopeeGW = gw
+	return s
+}
+
+// shopeeSession connects to the Shopee API with cfg.
+func (s *shopeeChannel) shopeeSession(cfg ShopeeAppConfig) (ShopeeSession, error) {
 	s.mu.RLock()
-	p := s.provider
+	gw := s.shopeeGW
 	s.mu.RUnlock()
-	if p == nil {
-		return false
+	if gw == nil {
+		return nil, ErrChannelGatewayMissing
 	}
-	_, isLive := p.(LiveShopeeProvider)
-	return !isLive
+	return gw.Connect(cfg)
+}
+
+func (s *shopeeChannel) isTestProvider() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.provider != nil
+}
+
+// shopeeRefreshTTL is how long a refresh token lives.
+func shopeeRefreshTTL(tok ShopeeToken) time.Duration {
+	if tok.RefreshExpiresIn > 0 {
+		return tok.RefreshExpiresIn
+	}
+	return defaultRefreshTokenTTL
 }
 
 // resolveSellerConfig loads the Seller's encrypted Shopee Partner configuration from
 // PostgreSQL first, falling back to process environment defaults when no DB row exists.
-func (s *Service) resolveSellerConfig(ctx context.Context, sellerID string) (shopee.AppConfig, ShopeeProvider, string, SellerPartnerConfig, error) {
+func (s *shopeeChannel) resolveSellerConfig(ctx context.Context, sellerID string) (ShopeeAppConfig, ShopeeProvider, string, SellerPartnerConfig, error) {
 	s.mu.RLock()
 	baseCfg := s.cfg
 	baseProv := s.provider
@@ -196,22 +225,22 @@ func (s *Service) resolveSellerConfig(ctx context.Context, sellerID string) (sho
 	if s.repo != nil && strings.TrimSpace(sellerID) != "" {
 		dbCfg, found, err := s.repo.GetPartnerConfig(ctx, sellerID)
 		if err != nil && !errors.Is(err, ErrCredentialStoreDisabled) {
-			return shopee.AppConfig{}, nil, "", SellerPartnerConfig{}, err
+			return ShopeeAppConfig{}, nil, "", SellerPartnerConfig{}, err
 		}
 		if found {
-			env := shopee.EnvProduction
+			env := ShopeeProduction
 			if strings.EqualFold(dbCfg.ActiveEnvironment, "STAGING") {
-				env = shopee.EnvStaging
+				env = ShopeeStaging
 			}
 			cbURL := strings.TrimSpace(dbCfg.OAuthCallbackURL)
 			if cbURL == "" {
 				cbURL = baseCfg.CallbackURL
 			}
-			appStatus := shopee.AppStatusLive
-			if env == shopee.EnvStaging {
-				appStatus = shopee.AppStatusTesting
+			appStatus := ShopeeAppLive
+			if env == ShopeeStaging {
+				appStatus = ShopeeAppTesting
 			}
-			merged := shopee.NewDualAppConfig(
+			merged := NewShopeeDualAppConfig(
 				env,
 				dbCfg.StagingPartnerID,
 				dbCfg.StagingPartnerKey,
@@ -229,15 +258,11 @@ func (s *Service) resolveSellerConfig(ctx context.Context, sellerID string) (sho
 			if !merged.Configured() {
 				return merged, nil, "DATABASE", dbCfg, nil
 			}
-			signer, err := shopee.NewSigner(merged.PartnerID, merged.PartnerKey())
+			sess, err := s.shopeeSession(merged)
 			if err != nil {
 				return merged, nil, "DATABASE", dbCfg, err
 			}
-			client, err := shopee.NewClient(merged.ActiveBaseURL(), nil, signer)
-			if err != nil {
-				return merged, nil, "DATABASE", dbCfg, err
-			}
-			return merged, LiveShopeeProvider{Client: client, Signer: signer}, "DATABASE", dbCfg, nil
+			return merged, sess, "DATABASE", dbCfg, nil
 		}
 	}
 
@@ -245,10 +270,8 @@ func (s *Service) resolveSellerConfig(ctx context.Context, sellerID string) (sho
 	if baseCfg.Configured() {
 		source = "ENVIRONMENT"
 		if baseProv == nil {
-			if signer, err := shopee.NewSigner(baseCfg.PartnerID, baseCfg.PartnerKey()); err == nil {
-				if client, err := shopee.NewClient(baseCfg.ActiveBaseURL(), nil, signer); err == nil {
-					baseProv = LiveShopeeProvider{Client: client, Signer: signer}
-				}
+			if sess, err := s.shopeeSession(baseCfg); err == nil {
+				baseProv = sess
 			}
 		}
 	}
@@ -256,7 +279,7 @@ func (s *Service) resolveSellerConfig(ctx context.Context, sellerID string) (sho
 }
 
 // SellerConfigStatus returns the Seller's safe, non-secret Shopee configuration status.
-func (s *Service) SellerConfigStatus(ctx context.Context, sellerID string) (AppConfigStatus, error) {
+func (s *shopeeChannel) SellerConfigStatus(ctx context.Context, sellerID string) (AppConfigStatus, error) {
 	cfg, prov, source, dbRec, err := s.resolveSellerConfig(ctx, sellerID)
 	if err != nil {
 		return AppConfigStatus{}, err
@@ -270,12 +293,12 @@ func (s *Service) SellerConfigStatus(ctx context.Context, sellerID string) (AppC
 		Configured:              cfg.Configured() && prov != nil,
 		ConfigSource:            source,
 		PartnerID:               cfg.PartnerID,
-		PartnerKeyConfigured:    cfg.PartnerKey() != "",
+		PartnerKeyConfigured:    cfg.PartnerKey != "",
 		StagingPartnerID:        cfg.StagingPartnerID,
-		StagingKeyConfigured:    cfg.StagingPartnerKey() != "",
+		StagingKeyConfigured:    cfg.StagingPartnerKey != "",
 		StagingKeyVersion:       dbRec.StagingKeyVersion,
 		ProductionPartnerID:     cfg.ProductionPartnerID,
-		ProductionKeyConfigured: cfg.ProductionPartnerKey() != "",
+		ProductionKeyConfigured: cfg.ProductionPartnerKey != "",
 		ProductionKeyVersion:    dbRec.ProductionKeyVersion,
 		Environment:             string(cfg.Environment),
 		ActiveBaseURL:           cfg.ActiveBaseURL(),
@@ -289,14 +312,14 @@ func (s *Service) SellerConfigStatus(ctx context.Context, sellerID string) (AppC
 }
 
 // ConfigStatus returns process-level non-secret configuration status (when no Seller context is present).
-func (s *Service) ConfigStatus() AppConfigStatus {
+func (s *shopeeChannel) ConfigStatus() AppConfigStatus {
 	st, _ := s.SellerConfigStatus(context.Background(), "")
 	return st
 }
 
 // SavePartnerConfig validates and persists Live Partner ID & Live API Partner Key
 // (and optional Test/Staging credentials) encrypted with AES-256-GCM in PostgreSQL.
-func (s *Service) SavePartnerConfig(ctx context.Context, in SavePartnerConfigInput) (AppConfigStatus, error) {
+func (s *shopeeChannel) SavePartnerConfig(ctx context.Context, in SavePartnerConfigInput) (AppConfigStatus, error) {
 	in.SellerID = strings.TrimSpace(in.SellerID)
 	if in.SellerID == "" {
 		return AppConfigStatus{}, fmt.Errorf("%w: seller_id is required", ErrInvalidInput)
@@ -348,13 +371,13 @@ func (s *Service) SavePartnerConfig(ctx context.Context, in SavePartnerConfigInp
 
 // SwitchSellerEnvironment switches the Seller's active Shopee environment in PostgreSQL
 // (when stored in DB) or process memory fallback.
-func (s *Service) SwitchSellerEnvironment(ctx context.Context, sellerID, actorUserID, target string) (AppConfigStatus, error) {
-	var env shopee.Environment
+func (s *shopeeChannel) SwitchSellerEnvironment(ctx context.Context, sellerID, actorUserID, target string) (AppConfigStatus, error) {
+	var env ShopeeEnvironment
 	switch strings.ToUpper(strings.TrimSpace(target)) {
 	case "STAGING", "SANDBOX", "TEST":
-		env = shopee.EnvStaging
+		env = ShopeeStaging
 	case "PRODUCTION", "PROD", "LIVE":
-		env = shopee.EnvProduction
+		env = ShopeeProduction
 	default:
 		return AppConfigStatus{}, fmt.Errorf("%w: environment must be STAGING or PRODUCTION", ErrInvalidInput)
 	}
@@ -365,10 +388,10 @@ func (s *Service) SwitchSellerEnvironment(ctx context.Context, sellerID, actorUs
 			return AppConfigStatus{}, err
 		}
 		if found {
-			if env == shopee.EnvProduction && (existing.ProductionPartnerID <= 0 || existing.ProductionPartnerKey == "") {
+			if env == ShopeeProduction && (existing.ProductionPartnerID <= 0 || existing.ProductionPartnerKey == "") {
 				return AppConfigStatus{}, fmt.Errorf("%w: Live Partner ID & Live API Partner Key belum disimpan di database", ErrNotConfigured)
 			}
-			if env == shopee.EnvStaging && (existing.StagingPartnerID <= 0 || existing.StagingPartnerKey == "") {
+			if env == ShopeeStaging && (existing.StagingPartnerID <= 0 || existing.StagingPartnerKey == "") {
 				return AppConfigStatus{}, fmt.Errorf("%w: Test Partner ID & Test API Partner Key belum disimpan di database", ErrNotConfigured)
 			}
 			if _, err := s.repo.SavePartnerConfig(ctx, SavePartnerConfigInput{
@@ -388,18 +411,13 @@ func (s *Service) SwitchSellerEnvironment(ctx context.Context, sellerID, actorUs
 		s.mu.Unlock()
 		return AppConfigStatus{}, ErrNotConfigured
 	}
-	signer, err := shopee.NewSigner(nextCfg.PartnerID, nextCfg.PartnerKey())
-	if err != nil {
-		s.mu.Unlock()
+	s.mu.Unlock()
+	// The credentials must give a working session before they become active.
+	if _, err := s.shopeeSession(nextCfg); err != nil {
 		return AppConfigStatus{}, err
 	}
-	client, err := shopee.NewClient(nextCfg.ActiveBaseURL(), nil, signer)
-	if err != nil {
-		s.mu.Unlock()
-		return AppConfigStatus{}, err
-	}
+	s.mu.Lock()
 	s.cfg = nextCfg
-	s.provider = LiveShopeeProvider{Client: client, Signer: signer}
 	s.mu.Unlock()
 
 	return s.SellerConfigStatus(ctx, sellerID)
@@ -408,13 +426,13 @@ func (s *Service) SwitchSellerEnvironment(ctx context.Context, sellerID, actorUs
 // VerifyEnvironments tests both Staging (Test) and Production (Live) Partner
 // credentials (resolved from PostgreSQL when sellerID is provided) directly against
 // Shopee Open Platform v2 (/api/v2/public/get_shops_by_partner).
-func (s *Service) VerifySellerEnvironments(ctx context.Context, sellerID string) ([]EnvironmentCheckResult, error) {
+func (s *shopeeChannel) VerifySellerEnvironments(ctx context.Context, sellerID string) ([]EnvironmentCheckResult, error) {
 	baseCfg, _, _, _, err := s.resolveSellerConfig(ctx, sellerID)
 	if err != nil {
 		return nil, err
 	}
 
-	targets := []shopee.Environment{shopee.EnvProduction, shopee.EnvStaging}
+	targets := []ShopeeEnvironment{ShopeeProduction, ShopeeStaging}
 	results := make([]EnvironmentCheckResult, 0, len(targets))
 	for _, env := range targets {
 		envCfg := baseCfg.WithEnvironment(env)
@@ -423,32 +441,26 @@ func (s *Service) VerifySellerEnvironments(ctx context.Context, sellerID string)
 			PartnerID:   envCfg.PartnerID,
 			BaseURL:     envCfg.ActiveBaseURL(),
 			Configured:  envCfg.Configured(),
-			AuthedShops: []shopee.AuthedPartnerShop{},
+			AuthedShops: []ShopeeAuthedShop{},
 		}
 		if !envCfg.Configured() {
 			res.Message = "Partner ID atau Partner Key belum disimpan di database untuk environment ini"
 			results = append(results, res)
 			continue
 		}
-		signer, err := shopee.NewSigner(envCfg.PartnerID, envCfg.PartnerKey())
+		sess, err := s.shopeeSession(envCfg)
 		if err != nil {
 			res.Message = err.Error()
 			results = append(results, res)
 			continue
 		}
-		client, err := shopee.NewClient(envCfg.ActiveBaseURL(), nil, signer)
-		if err != nil {
-			res.Message = err.Error()
-			results = append(results, res)
-			continue
-		}
-		if sampleURL, err := client.AuthorizationURL(envCfg.CallbackURL, "verify-preview"); err == nil {
+		if sampleURL, err := sess.AuthorizationURL(envCfg.CallbackURL, "verify-preview"); err == nil {
 			res.SampleAuthURL = sampleURL
 		}
 
-		shops, err := client.GetShopsByPartner(ctx, 1, 20)
+		shops, err := sess.ShopsByPartner(ctx, 1, 20)
 		if err != nil {
-			var apiErr *shopee.APIError
+			var apiErr *ShopeeAPIError
 			if errors.As(err, &apiErr) {
 				res.Reachable = apiErr.Code != "error_network"
 				res.RequestID = apiErr.RequestID
@@ -461,17 +473,17 @@ func (s *Service) VerifySellerEnvironments(ctx context.Context, sellerID string)
 		}
 		res.Reachable = true
 		res.SignatureValid = true
-		res.AuthedShopsCount = len(shops.AuthedShopList)
-		res.AuthedShops = shops.AuthedShopList
+		res.AuthedShopsCount = len(shops.Shops)
+		res.AuthedShops = shops.Shops
 		res.RequestID = shops.RequestID
 		res.Message = fmt.Sprintf("Signature HMAC-SHA256 valid & Partner ID %d terverifikasi oleh Shopee (%d toko terotorisasi)",
-			envCfg.PartnerID, len(shops.AuthedShopList))
+			envCfg.PartnerID, len(shops.Shops))
 		results = append(results, res)
 	}
 	return results, nil
 }
 
-func (s *Service) VerifyEnvironments(ctx context.Context) []EnvironmentCheckResult {
+func (s *shopeeChannel) VerifyEnvironments(ctx context.Context) []EnvironmentCheckResult {
 	res, _ := s.VerifySellerEnvironments(ctx, "")
 	return res
 }
@@ -529,7 +541,7 @@ func (s *Service) ListChannelAccounts(ctx context.Context, sellerID, sellerStore
 // StartShopeeOAuth executes Steps 5-6 of the Connect Shopee workflow using the Seller's
 // DB-stored encrypted Partner ID & Key (or env fallback). If customRedirectURL is provided,
 // it is validated and used as the redirect parameter for /api/v2/shop/auth_partner.
-func (s *Service) StartShopeeOAuth(ctx context.Context, sellerID, sellerStoreID, returnPath, customRedirectURL string) (authURL, rawState string, err error) {
+func (s *shopeeChannel) StartShopeeOAuth(ctx context.Context, sellerID, sellerStoreID, returnPath, customRedirectURL string) (authURL, rawState string, err error) {
 	sellerID = strings.TrimSpace(sellerID)
 	sellerStoreID = strings.TrimSpace(sellerStoreID)
 	if sellerID == "" || sellerStoreID == "" {
@@ -595,7 +607,7 @@ func (s *Service) StartShopeeOAuth(ctx context.Context, sellerID, sellerStoreID,
 // ExchangeAuthorizedShop exchanges a Shopee authorization code + shop_id directly for
 // an authenticated Seller & Store (useful when the Shopee Console Redirect URL Domain
 // points to an external domain rather than localhost during local testing).
-func (s *Service) ExchangeAuthorizedShop(ctx context.Context, sellerID, sellerStoreID, code string, shopID int64) (ChannelAccountView, error) {
+func (s *shopeeChannel) ExchangeAuthorizedShop(ctx context.Context, sellerID, sellerStoreID, code string, shopID int64) (ChannelAccountView, error) {
 	sellerID = strings.TrimSpace(sellerID)
 	sellerStoreID = strings.TrimSpace(sellerStoreID)
 	code = strings.TrimSpace(code)
@@ -630,7 +642,7 @@ func (s *Service) ExchangeAuthorizedShop(ctx context.Context, sellerID, sellerSt
 
 	now := s.now()
 	shopName := fmt.Sprintf("Shopee Shop %d", resolvedShopID)
-	info, infoErr := prov.GetShopInfo(ctx, shopee.ShopAuth{
+	info, infoErr := prov.GetShopInfo(ctx, ShopeeShopAuth{
 		ShopID:      resolvedShopID,
 		AccessToken: tok.AccessToken,
 	})
@@ -645,7 +657,7 @@ func (s *Service) ExchangeAuthorizedShop(ctx context.Context, sellerID, sellerSt
 	if tok.ExpireInSec > 0 {
 		accessTTL = time.Duration(tok.ExpireInSec) * time.Second
 	}
-	refreshExpiresAt := now.Add(shopee.DefaultRefreshTokenTTL)
+	refreshExpiresAt := now.Add(shopeeRefreshTTL(tok))
 	if infoErr == nil && info.ExpireTime > now.Unix() {
 		authExpire := time.Unix(info.ExpireTime, 0)
 		if authExpire.Before(refreshExpiresAt) {
@@ -669,7 +681,7 @@ func (s *Service) ExchangeAuthorizedShop(ctx context.Context, sellerID, sellerSt
 // HandleShopeeCallback executes Steps 10-13 of the Connect Shopee workflow:
 // consumes the one-time state to identify the Seller & Store, loads that Seller's
 // encrypted Partner credentials from PostgreSQL, exchanges the code, and saves tokens.
-func (s *Service) HandleShopeeCallback(ctx context.Context, queryState, cookieState, code string, shopID int64) (CallbackResult, error) {
+func (s *shopeeChannel) HandleShopeeCallback(ctx context.Context, queryState, cookieState, code string, shopID int64) (CallbackResult, error) {
 	queryState = strings.TrimSpace(queryState)
 	cookieState = strings.TrimSpace(cookieState)
 	code = strings.TrimSpace(code)
@@ -708,7 +720,7 @@ func (s *Service) HandleShopeeCallback(ctx context.Context, queryState, cookieSt
 	}
 
 	shopName := fmt.Sprintf("Shopee Shop %d", resolvedShopID)
-	info, infoErr := prov.GetShopInfo(ctx, shopee.ShopAuth{
+	info, infoErr := prov.GetShopInfo(ctx, ShopeeShopAuth{
 		ShopID:      resolvedShopID,
 		AccessToken: tok.AccessToken,
 	})
@@ -723,7 +735,7 @@ func (s *Service) HandleShopeeCallback(ctx context.Context, queryState, cookieSt
 	if tok.ExpireInSec > 0 {
 		accessTTL = time.Duration(tok.ExpireInSec) * time.Second
 	}
-	refreshExpiresAt := now.Add(shopee.DefaultRefreshTokenTTL)
+	refreshExpiresAt := now.Add(shopeeRefreshTTL(tok))
 	if infoErr == nil && info.ExpireTime > now.Unix() {
 		authExpire := time.Unix(info.ExpireTime, 0)
 		if authExpire.Before(refreshExpiresAt) {
@@ -764,7 +776,7 @@ func (s *Service) HandleShopeeCallback(ctx context.Context, queryState, cookieSt
 
 // RefreshShopeeToken rotates both access_token and single-use refresh_token via
 // POST /api/v2/auth/access_token/get using the Seller's DB-stored Partner credentials.
-func (s *Service) RefreshShopeeToken(ctx context.Context, sellerID, channelAccountID string) (ChannelAccountView, error) {
+func (s *shopeeChannel) RefreshShopeeToken(ctx context.Context, sellerID, channelAccountID string) (ChannelAccountView, error) {
 	cfg, prov, _, _, err := s.resolveSellerConfig(ctx, sellerID)
 	if err != nil {
 		return ChannelAccountView{}, err
@@ -796,7 +808,7 @@ func (s *Service) RefreshShopeeToken(ctx context.Context, sellerID, channelAccou
 		AccessToken:      tok.AccessToken,
 		RefreshToken:     tok.RefreshToken,
 		AccessExpiresAt:  now.Add(accessTTL),
-		RefreshExpiresAt: now.Add(shopee.DefaultRefreshTokenTTL),
+		RefreshExpiresAt: now.Add(shopeeRefreshTTL(tok)),
 	}); err != nil {
 		return ChannelAccountView{}, err
 	}
@@ -885,7 +897,7 @@ const MaxShopeeWebhookAge = 5 * time.Minute
 // HandleShopeeWebhook verifies Shopee Push Mechanism's HMAC-SHA256 signature using
 // the owning Seller's DB-stored Partner Key (or env fallback), enforces a 5-minute
 // timestamp freshness window against replay attacks (SEC-08), and records the event idempotently.
-func (s *Service) HandleShopeeWebhook(ctx context.Context, callbackURL, authHeader string, rawBody []byte) (WebhookResult, error) {
+func (s *shopeeChannel) HandleShopeeWebhook(ctx context.Context, callbackURL, authHeader string, rawBody []byte) (WebhookResult, error) {
 	var envelope struct {
 		Code      int    `json:"code"`
 		ShopID    int64  `json:"shop_id"`

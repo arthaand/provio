@@ -70,7 +70,7 @@ func addShopeeVariantsCLI(args []string) error {
 
 	credStore := postgres.NewCredentialStore(pool, vault)
 	repo := postgres.NewChannelIntegrationStore(pool, postgres.NewOAuthStore(pool), credStore)
-	svc := newChannelService(shopee.LoadConfigFromEnv(), repo, nil, nil).
+	svc := newChannelService(channeladapters.ShopeeEnvConfig(), repo, nil, nil).
 		WithLoopaSupport(channeladapters.NewLoopaGateway(), repo, nil)
 
 	// 1. Resolve target active Shopee product mapping from PROViO DB.
@@ -105,10 +105,15 @@ func addShopeeVariantsCLI(args []string) error {
 	}
 
 	// 3. Fetch current Shopee tier variations + models for the target item.
-	cli, auth, err := svc.BuildLiveShopeeClient(ctx, merchantID, channelAccountID)
+	shopeeCfg, shopAuth, err := svc.ShopeeAccess(ctx, merchantID, channelAccountID)
 	if err != nil {
 		return fmt.Errorf("build live Shopee client: %w", err)
 	}
+	cli, _, err := channeladapters.NewShopeeClient(shopeeCfg)
+	if err != nil {
+		return fmt.Errorf("build live Shopee client: %w", err)
+	}
+	auth := channeladapters.ShopeeAuth(shopAuth)
 	tierState, err := cli.GetItemTierAndModels(ctx, auth, targetItemID)
 	if err != nil {
 		return fmt.Errorf("get Shopee tier & models for %d: %w", targetItemID, err)

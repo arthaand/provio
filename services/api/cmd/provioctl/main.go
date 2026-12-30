@@ -523,7 +523,7 @@ func purgeOperationalData(ctx context.Context) error {
 }
 
 func verifyShopee(ctx context.Context) error {
-	cfg := shopee.LoadConfigFromEnv()
+	cfg := channeladapters.ShopeeEnvConfig()
 	dsn := os.Getenv("PROVIO_DATABASE_URL")
 	activeKey := strings.TrimSpace(os.Getenv("PROVIO_CREDENTIAL_ACTIVE_KEY"))
 	rawKeys := strings.TrimSpace(os.Getenv("PROVIO_CREDENTIAL_KEYS"))
@@ -583,7 +583,7 @@ func saveShopeePartnerToDB(ctx context.Context) error {
 	}
 	defer pool.Close()
 
-	cfg := shopee.LoadConfigFromEnv()
+	cfg := channeladapters.ShopeeEnvConfig()
 	repo := postgres.NewChannelIntegrationStore(pool, postgres.NewOAuthStore(pool), postgres.NewCredentialStore(pool, vault))
 	svc := newChannelService(cfg, repo, nil, nil)
 
@@ -626,9 +626,9 @@ func saveShopeePartnerToDB(ctx context.Context) error {
 			SellerID:             sid,
 			ActiveEnvironment:    activeEnv,
 			ProductionPartnerID:  prodID,
-			ProductionPartnerKey: cfg.ProductionPartnerKey(),
+			ProductionPartnerKey: cfg.ProductionPartnerKey,
 			StagingPartnerID:     stgID,
-			StagingPartnerKey:    cfg.StagingPartnerKey(),
+			StagingPartnerKey:    cfg.StagingPartnerKey,
 			OAuthCallbackURL:     cfg.CallbackURL,
 		})
 		if err != nil {
@@ -695,7 +695,7 @@ func exchangeShopeeCLI(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	cfg := shopee.LoadConfigFromEnv()
+	cfg := channeladapters.ShopeeEnvConfig()
 	repo := postgres.NewChannelIntegrationStore(pool, postgres.NewOAuthStore(pool), postgres.NewCredentialStore(pool, vault))
 	svc := newChannelService(cfg, repo, nil, nil)
 	acc, err := svc.ExchangeAuthorizedShop(ctx, *sellerID, *storeID, *code, *shopID)
@@ -761,7 +761,7 @@ func syncShopeeCLI(args []string) error {
 	if err != nil {
 		return err
 	}
-	cfg := shopee.LoadConfigFromEnv()
+	cfg := channeladapters.ShopeeEnvConfig()
 	repo := postgres.NewChannelIntegrationStore(pool, postgres.NewOAuthStore(pool), postgres.NewCredentialStore(pool, vault))
 	svc := newChannelService(cfg, repo, nil, nil)
 
@@ -824,7 +824,7 @@ func auditInventoryCLI() error {
 
 	keys, _ := crypto.ParseKeys(os.Getenv("PROVIO_CREDENTIAL_KEYS"))
 	vault, _ := crypto.NewVault(os.Getenv("PROVIO_CREDENTIAL_ACTIVE_KEY"), keys)
-	cfg := shopee.LoadConfigFromEnv()
+	cfg := channeladapters.ShopeeEnvConfig()
 	repo := postgres.NewChannelIntegrationStore(pool, postgres.NewOAuthStore(pool), postgres.NewCredentialStore(pool, vault))
 	svc := newChannelService(cfg, repo, nil, nil)
 
@@ -966,7 +966,7 @@ func saveLoopaPartnerToDB(ctx context.Context, args []string) error {
 
 	credStore := postgres.NewCredentialStore(pool, vault)
 	repo := postgres.NewChannelIntegrationStore(pool, postgres.NewOAuthStore(pool), credStore)
-	svc := newChannelService(shopee.LoadConfigFromEnv(), repo, nil, nil).
+	svc := newChannelService(channeladapters.ShopeeEnvConfig(), repo, nil, nil).
 		WithLoopaSupport(channeladapters.NewLoopaGateway(), repo, nil)
 
 	rows, err := pool.Query(ctx, `SELECT id::text FROM merchants WHERE status = 'ACTIVE' ORDER BY created_at ASC`)
@@ -1021,7 +1021,7 @@ func verifyLoopaCLI(ctx context.Context) error {
 
 	credStore := postgres.NewCredentialStore(pool, vault)
 	repo := postgres.NewChannelIntegrationStore(pool, postgres.NewOAuthStore(pool), credStore)
-	svc := newChannelService(shopee.LoadConfigFromEnv(), repo, nil, nil).
+	svc := newChannelService(channeladapters.ShopeeEnvConfig(), repo, nil, nil).
 		WithLoopaSupport(channeladapters.NewLoopaGateway(), repo, nil)
 
 	var sellerID string
@@ -1564,7 +1564,7 @@ func shopeeAdsCLI(args []string) error {
 		return err
 	}
 	repo := postgres.NewChannelIntegrationStore(pool, postgres.NewOAuthStore(pool), postgres.NewCredentialStore(pool, vault))
-	svc := newChannelService(shopee.LoadConfigFromEnv(), repo, nil, nil)
+	svc := newChannelService(channeladapters.ShopeeEnvConfig(), repo, nil, nil)
 
 	rows, err := pool.Query(ctx, `SELECT id::text FROM merchants WHERE status = 'ACTIVE'`)
 	if err != nil {

@@ -5,6 +5,8 @@ import (
 	"PROVIO/api/internal/affiliate"
 	"PROVIO/api/internal/application/approval"
 	"PROVIO/api/internal/backoffice"
+	"PROVIO/api/internal/infrastructure/aiproviders"
+	"PROVIO/api/internal/infrastructure/paymentadapters"
 	"PROVIO/api/internal/infrastructure/providers/midtrans"
 	"context"
 	"errors"
@@ -47,6 +49,7 @@ import (
 	"PROVIO/api/internal/infrastructure/providers/marketplaceguard"
 	"PROVIO/api/internal/infrastructure/redislimiter"
 	"PROVIO/api/internal/infrastructure/runtimeguard"
+	"PROVIO/api/internal/infrastructure/webpush"
 	"PROVIO/api/internal/insight"
 	httpapi "PROVIO/api/internal/interfaces/http"
 	"PROVIO/api/internal/notifications"
@@ -319,7 +322,7 @@ func main() {
 		}
 		initCancel()
 		if cfg, ok := midtrans.ConfigFromEnv(); ok {
-			backofficeMod.WithMidtrans(midtrans.New(cfg), strings.TrimRight(envOr("PROVIO_PUBLIC_WEB_URL", "http://localhost:5000"), "/")+"/billing")
+			backofficeMod.WithPaymentGateway(paymentadapters.NewMidtrans(midtrans.New(cfg)), strings.TrimRight(envOr("PROVIO_PUBLIC_WEB_URL", "http://localhost:5000"), "/")+"/billing")
 			logger.Info("midtrans checkout enabled", "production", cfg.IsProduction)
 			if msg := cfg.ModeMismatch(); msg != "" {
 				logger.Warn("midtrans key/mode mismatch: " + msg)
@@ -338,7 +341,7 @@ func main() {
 	var pushMod *pushnotify.Module
 	if pool != nil {
 		notificationsMod = notifications.New(pool)
-		pushMod = pushnotify.New(pool, financeMod, logger)
+		pushMod = pushnotify.New(pool, financeMod, logger).WithSender(webpush.New(nil))
 		reportsMod = reports.New(pool, insightMod, commerceMod, financeMod, postgres.NewCostStore(pool), publicWebURL, logger)
 	}
 	if smtpMailer := mailer.NewFromEnv(); smtpMailer != nil {
@@ -424,7 +427,8 @@ func main() {
 			Notifications:       notificationsMod,
 			Push:                pushMod,
 			Reports:             reportsMod,
-			RAG:                 rag.NewService(pool),
+			RAG:                 rag.NewService(pool).WithEmbedder(aiproviders.OpenAIEmbedderFromEnv()),
+			ChatModel:           aiproviders.GeminiFromEnv(),
 			Backoffice:          backofficeMod,
 			Affiliate:           affiliateMod,
 			DistributedLimiter:  redisLim,

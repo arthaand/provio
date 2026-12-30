@@ -9,12 +9,14 @@ import (
 	"strconv"
 	"strings"
 
+	"PROVIO/api/internal/ports/providers"
 	"PROVIO/api/internal/rag"
 )
 
 type aiHandlers struct {
-	rag *rag.Service
-	mux *http.ServeMux
+	rag  *rag.Service
+	chat providers.ChatModel // nil: the built-in Copilot answers
+	mux  *http.ServeMux
 }
 
 func (h *aiHandlers) searchRAG(w http.ResponseWriter, r *http.Request) {

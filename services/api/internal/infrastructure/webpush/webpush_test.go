@@ -1,4 +1,4 @@
-package pushnotify
+package webpush
 
 import (
 	"context"
@@ -11,6 +11,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"io"
 	"math/big"
 	"net/http"
@@ -18,7 +19,12 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"PROVIO/api/internal/pushnotify"
 )
+
+// subject is a VAPID contact for the tests.
+const subject = "https://provio.co.id"
 
 // A browser decrypts what the server encrypted (RFC 8291).
 func TestEncryptDecrypts(t *testing.T) {
@@ -113,7 +119,7 @@ func TestSendStatus(t *testing.T) {
 		w.WriteHeader(status)
 	}))
 	defer srv.Close()
-	sub := Subscription{Endpoint: srv.URL + "/push/1", P256dh: b64.EncodeToString(ua.PublicKey().Bytes()), Auth: b64.EncodeToString(auth)}
+	sub := pushnotify.PushTarget{Endpoint: srv.URL + "/push/1", P256dh: b64.EncodeToString(ua.PublicKey().Bytes()), Auth: b64.EncodeToString(auth)}
 	if err := send(context.Background(), srv.Client(), k, subject, sub, []byte(`{"title":"x"}`)); err != nil {
 		t.Fatal(err)
 	}
@@ -121,19 +127,7 @@ func TestSendStatus(t *testing.T) {
 		t.Error("body")
 	}
 	status = http.StatusGone
-	if err := send(context.Background(), srv.Client(), k, subject, sub, []byte(`{}`)); err != errGone {
+	if err := send(context.Background(), srv.Client(), k, subject, sub, []byte(`{}`)); !errors.Is(err, errGone) {
 		t.Errorf("410: %v", err)
-	}
-}
-
-func TestMessage(t *testing.T) {
-	if m := Message(12300, "duit-datang"); m.Title != "Duit Datang! 💸" || !strings.Contains(m.Body, "Rp12.300") {
-		t.Errorf("%+v", m)
-	}
-	if m := Message(-5000, "duit-datang"); !strings.Contains(m.Title, "turun") || !strings.Contains(m.Body, "Rp5.000") {
-		t.Errorf("%+v", m)
-	}
-	if choiceOrDefault("nope") != "yey" || choiceOrDefault("random") != "random" {
-		t.Error("choice")
 	}
 }

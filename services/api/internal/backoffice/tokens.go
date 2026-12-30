@@ -10,8 +10,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-
-	"PROVIO/api/internal/infrastructure/providers/midtrans"
 )
 
 // Token top-up, modelled on provio-etl's quota packages: a merchant buys a
@@ -330,13 +328,13 @@ func (m *Module) TopupCheckout(ctx context.Context, merchantID, userID, email st
 	total := p.Tokens + p.Bonus
 	taxAmount := int64(math.Round(float64(p.Price) * PPNRate))
 	amount := p.Price + taxAmount
-	res := CheckoutResult{Amount: amount, ClientKey: m.mt.ClientKey(), SnapJSURL: m.mt.SnapJSURL()}
+	res := CheckoutResult{Amount: amount, ClientKey: m.mt.ClientKey(), SnapJSURL: m.mt.CheckoutScriptURL()}
 	err := m.pool.QueryRow(ctx, `
 		SELECT invoice_no, snap_token, snap_redirect_url FROM subscribe.transactions
 		WHERE merchant_id = $1 AND token_package_id = $2 AND payment_provider = 'MIDTRANS' AND status = 'PENDING'
 		  AND snap_token <> '' AND amount = $3 AND tokens = $4 AND created_at > now() - interval '23 hours'
 		  AND starts_with(snap_redirect_url, $5)
-		ORDER BY created_at DESC LIMIT 1`, merchantID, p.ID, amount, total, m.mt.SnapBaseURL()+"/").Scan(&res.InvoiceNo, &res.SnapToken, &res.RedirectURL)
+		ORDER BY created_at DESC LIMIT 1`, merchantID, p.ID, amount, total, m.mt.CheckoutBaseURL()+"/").Scan(&res.InvoiceNo, &res.SnapToken, &res.RedirectURL)
 	if err == nil {
 		return res, nil
 	}
@@ -363,11 +361,11 @@ func (m *Module) TopupCheckout(ctx context.Context, merchantID, userID, email st
 	if len(firstName) > 50 {
 		firstName = firstName[:50]
 	}
-	items := []midtrans.ItemDetail{{ID: p.Code, Price: p.Price, Quantity: 1, Name: itemName}}
+	items := []PaymentItem{{ID: p.Code, Price: p.Price, Quantity: 1, Name: itemName}}
 	if taxAmount > 0 {
-		items = append(items, midtrans.ItemDetail{ID: "PPN-11", Price: taxAmount, Quantity: 1, Name: "PPN 11%"})
+		items = append(items, PaymentItem{ID: "PPN-11", Price: taxAmount, Quantity: 1, Name: "PPN 11%"})
 	}
-	snap, err := m.mt.CreateSnap(ctx, midtrans.SnapRequest{
+	snap, err := m.mt.CreateCheckout(ctx, CheckoutRequest{
 		OrderID:     res.InvoiceNo,
 		GrossAmount: amount,
 		Items:       items,

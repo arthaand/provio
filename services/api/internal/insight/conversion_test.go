@@ -12,7 +12,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"PROVIO/api/internal/application/channelintegration"
-	"PROVIO/api/internal/infrastructure/providers/shopee"
 )
 
 func conversionDay(date string, clicks, adOrders int64, hours map[int]ConversionCount) ConversionDay {
@@ -92,10 +91,10 @@ func (f *fakeAdsHours) FetchShopeeAdsHourly(_ context.Context, _, _ string, days
 			return errors.New("ads.rate_limit.exceed_shop_api")
 		}
 		f.asked = append(f.asked, date)
-		res := channelintegration.ShopeeAdsHourlyResult{Date: d.Date, Campaigns: map[int64][]shopee.AdsHourMetrics{},
-			Shop: []shopee.AdsHourMetrics{{Hour: 20, AdsMetrics: shopee.AdsMetrics{Impressions: 900, Clicks: 100, BroadOrders: 4}}}}
+		res := channelintegration.ShopeeAdsHourlyResult{Date: d.Date, Campaigns: map[int64][]channelintegration.ShopeeAdsHourMetrics{},
+			Shop: []channelintegration.ShopeeAdsHourMetrics{{Hour: 20, ShopeeAdsMetrics: channelintegration.ShopeeAdsMetrics{Impressions: 900, Clicks: 100, BroadOrders: 4}}}}
 		for _, id := range d.CampaignIDs {
-			res.Campaigns[id] = []shopee.AdsHourMetrics{{Hour: 20, AdsMetrics: shopee.AdsMetrics{Clicks: 80, BroadOrders: 3}}}
+			res.Campaigns[id] = []channelintegration.ShopeeAdsHourMetrics{{Hour: 20, ShopeeAdsMetrics: channelintegration.ShopeeAdsMetrics{Clicks: 80, BroadOrders: 3}}}
 		}
 		if err := save(res); err != nil {
 			return err

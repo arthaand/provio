@@ -15,7 +15,6 @@ import (
 	"PROVIO/api/internal/infrastructure/crypto"
 	"PROVIO/api/internal/infrastructure/envfile"
 	"PROVIO/api/internal/infrastructure/persistence/postgres"
-	"PROVIO/api/internal/infrastructure/providers/shopee"
 )
 
 func TestGrowthLiveSmoke(t *testing.T) {
@@ -155,7 +154,7 @@ func TestExecuteApprovedShopeeCampaign(t *testing.T) {
 	}
 	credStore := postgres.NewCredentialStore(pool, vault)
 	repo := postgres.NewChannelIntegrationStore(pool, postgres.NewOAuthStore(pool), credStore)
-	channelSvc := channelintegration.NewService(shopee.LoadConfigFromEnv(), repo, nil, slog.Default()).
+	channelSvc := channelintegration.NewService(channeladapters.ShopeeEnvConfig(), repo, nil, slog.Default()).
 		WithLoopaSupport(channeladapters.NewLoopaGateway(), repo, nil)
 
 	mod := growth.New(pool, channelSvc, nil)
@@ -198,7 +197,7 @@ func TestShopeeChangeBudgetRoundtrip(t *testing.T) {
 	vault, _ := crypto.NewVault(os.Getenv("PROVIO_CREDENTIAL_ACTIVE_KEY"), keys)
 	credStore := postgres.NewCredentialStore(pool, vault)
 	repo := postgres.NewChannelIntegrationStore(pool, postgres.NewOAuthStore(pool), credStore)
-	channelSvc := channelintegration.NewService(shopee.LoadConfigFromEnv(), repo, nil, slog.Default()).
+	channelSvc := channelintegration.NewService(channeladapters.ShopeeEnvConfig(), repo, nil, slog.Default()).
 		WithLoopaSupport(channeladapters.NewLoopaGateway(), repo, nil)
 
 	var merchantID string
@@ -300,7 +299,7 @@ func TestInspectTatoAndRoasSpec(t *testing.T) {
 	vault, _ := crypto.NewVault(os.Getenv("PROVIO_CREDENTIAL_ACTIVE_KEY"), keys)
 	credStore := postgres.NewCredentialStore(pool, vault)
 	repo := postgres.NewChannelIntegrationStore(pool, postgres.NewOAuthStore(pool), credStore)
-	channelSvc := channelintegration.NewService(shopee.LoadConfigFromEnv(), repo, nil, slog.Default()).
+	channelSvc := channelintegration.NewService(channeladapters.ShopeeEnvConfig(), repo, nil, slog.Default()).
 		WithLoopaSupport(channeladapters.NewLoopaGateway(), repo, nil)
 
 	_ = growth.EnsureSchema(ctx, pool)

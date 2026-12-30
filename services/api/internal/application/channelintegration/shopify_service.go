@@ -119,7 +119,7 @@ func (s *Service) WithShopifySupport(repo ShopifyRepository, gw ShopifyGateway) 
 	return s
 }
 
-func (s *Service) shopifyGateway() (ShopifyGateway, error) {
+func (s *shopifyChannel) shopifyGateway() (ShopifyGateway, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if s.shopifyGW == nil {
@@ -128,7 +128,7 @@ func (s *Service) shopifyGateway() (ShopifyGateway, error) {
 	return s.shopifyGW, nil
 }
 
-func (s *Service) resolveShopifyConfig(ctx context.Context, sellerID string) (ShopifyAppConfig, string, SellerShopifyConfig, error) {
+func (s *shopifyChannel) resolveShopifyConfig(ctx context.Context, sellerID string) (ShopifyAppConfig, string, SellerShopifyConfig, error) {
 	s.mu.RLock()
 	shRepo := s.shopifyRepo
 	s.mu.RUnlock()
@@ -188,7 +188,7 @@ func (s *Service) resolveShopifyConfig(ctx context.Context, sellerID string) (Sh
 	return ShopifyAppConfig{APIVersion: defVersion, Scopes: defScopes}, "CUSTOM_APP_READY", SellerShopifyConfig{}, nil
 }
 
-func (s *Service) ShopifyConfigStatus(ctx context.Context, sellerID string) (ShopifyConfigStatus, error) {
+func (s *shopifyChannel) ShopifyConfigStatus(ctx context.Context, sellerID string) (ShopifyConfigStatus, error) {
 	cfg, source, raw, err := s.resolveShopifyConfig(ctx, sellerID)
 	if err != nil {
 		return ShopifyConfigStatus{}, err
@@ -215,7 +215,7 @@ func (s *Service) ShopifyConfigStatus(ctx context.Context, sellerID string) (Sho
 	}, nil
 }
 
-func (s *Service) SaveShopifyConfig(ctx context.Context, in SaveShopifyConfigInput) (ShopifyConfigStatus, error) {
+func (s *shopifyChannel) SaveShopifyConfig(ctx context.Context, in SaveShopifyConfigInput) (ShopifyConfigStatus, error) {
 	s.mu.RLock()
 	shRepo := s.shopifyRepo
 	s.mu.RUnlock()
@@ -250,7 +250,7 @@ func (s *Service) SaveShopifyConfig(ctx context.Context, in SaveShopifyConfigInp
 
 // ConnectShopifyCustomApp connects a Shopify store directly using its *.myshopify.com domain
 // and a Custom App Admin API Access Token (shpat_...), verifying live connectivity via /shop.json.
-func (s *Service) ConnectShopifyCustomApp(ctx context.Context, sellerID, sellerStoreID, shopDomain, accessToken string) (ChannelAccountView, error) {
+func (s *shopifyChannel) ConnectShopifyCustomApp(ctx context.Context, sellerID, sellerStoreID, shopDomain, accessToken string) (ChannelAccountView, error) {
 	s.mu.RLock()
 	shRepo := s.shopifyRepo
 	s.mu.RUnlock()
@@ -351,7 +351,7 @@ func verifyShopifyState(secret, token string) (shopifyOAuthStatePayload, error) 
 	return p, nil
 }
 
-func (s *Service) StartShopifyOAuth(ctx context.Context, sellerID, sellerStoreID, shopDomain, returnPath, redirectURL string) (string, string, error) {
+func (s *shopifyChannel) StartShopifyOAuth(ctx context.Context, sellerID, sellerStoreID, shopDomain, returnPath, redirectURL string) (string, string, error) {
 	gw, err := s.shopifyGateway()
 	if err != nil {
 		return "", "", err
@@ -391,7 +391,7 @@ func (s *Service) StartShopifyOAuth(ctx context.Context, sellerID, sellerStoreID
 	return authURL, state, nil
 }
 
-func (s *Service) HandleShopifyCallback(ctx context.Context, query url.Values, cookieState string) (CallbackResult, error) {
+func (s *shopifyChannel) HandleShopifyCallback(ctx context.Context, query url.Values, cookieState string) (CallbackResult, error) {
 	stateParam := strings.TrimSpace(query.Get("state"))
 	if stateParam == "" || strings.TrimSpace(cookieState) == "" || stateParam != cookieState {
 		return CallbackResult{}, ErrInvalidOAuthState
@@ -438,7 +438,7 @@ func (s *Service) HandleShopifyCallback(ctx context.Context, query url.Values, c
 	return CallbackResult{Account: acc, ReturnPath: verified.ReturnPath}, nil
 }
 
-func (s *Service) ExchangeShopifyCode(ctx context.Context, sellerID, sellerStoreID, shopDomain, authCode string) (ChannelAccountView, error) {
+func (s *shopifyChannel) ExchangeShopifyCode(ctx context.Context, sellerID, sellerStoreID, shopDomain, authCode string) (ChannelAccountView, error) {
 	s.mu.RLock()
 	shRepo := s.shopifyRepo
 	s.mu.RUnlock()
@@ -500,7 +500,7 @@ func (s *Service) ExchangeShopifyCode(ctx context.Context, sellerID, sellerStore
 
 // SyncShopifyAccount pulls Products, Variants/SKUs, Inventory Quantities, and Orders
 // from Shopify Admin API into PostgreSQL.
-func (s *Service) SyncShopifyAccount(ctx context.Context, sellerID, channelAccountID string, daysBack int) (SyncSummary, error) {
+func (s *shopifyChannel) SyncShopifyAccount(ctx context.Context, sellerID, channelAccountID string, daysBack int) (SyncSummary, error) {
 	s.mu.RLock()
 	shRepo := s.shopifyRepo
 	s.mu.RUnlock()
@@ -582,7 +582,7 @@ func (s *Service) SyncShopifyAccount(ctx context.Context, sellerID, channelAccou
 // fast, and a redelivered webhook (same X-Shopify-Webhook-Id) is a no-op.
 // products/* and inventory_levels/* are acknowledged: catalog changes come in
 // through the catalog sync.
-func (s *Service) VerifyAndHandleShopifyWebhook(ctx context.Context, shopDomain, topic, webhookID, hmacHeader string, body []byte) error {
+func (s *shopifyChannel) VerifyAndHandleShopifyWebhook(ctx context.Context, shopDomain, topic, webhookID, hmacHeader string, body []byte) error {
 	s.mu.RLock()
 	shRepo := s.shopifyRepo
 	s.mu.RUnlock()

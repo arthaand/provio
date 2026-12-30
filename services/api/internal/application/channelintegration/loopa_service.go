@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"PROVIO/api/internal/infrastructure/providers/shopee"
 	"PROVIO/api/internal/ports/providers"
 	"PROVIO/api/internal/ports/repositories"
 )
@@ -36,7 +35,7 @@ func (s *Service) WithLoopaSupport(gw LoopaGateway, repo LoopaRepository, testPr
 }
 
 // loopaDefaults returns the gateway's default base URL and partner ID.
-func (s *Service) loopaDefaults() (baseURL, partnerID string) {
+func (s *loopaChannel) loopaDefaults() (baseURL, partnerID string) {
 	s.mu.RLock()
 	gw := s.loopaGW
 	s.mu.RUnlock()
@@ -47,7 +46,7 @@ func (s *Service) loopaDefaults() (baseURL, partnerID string) {
 }
 
 // newLoopaConfig normalizes a partner config, filling the platform defaults.
-func (s *Service) newLoopaConfig(baseURL, partnerID, partnerKey string) LoopaPartnerConfig {
+func (s *loopaChannel) newLoopaConfig(baseURL, partnerID, partnerKey string) LoopaPartnerConfig {
 	defBase, defPID := s.loopaDefaults()
 	u := strings.TrimRight(strings.TrimSpace(baseURL), "/")
 	if u == "" {
@@ -60,7 +59,7 @@ func (s *Service) newLoopaConfig(baseURL, partnerID, partnerKey string) LoopaPar
 	return LoopaPartnerConfig{BaseURL: u, PartnerID: pid, PartnerKey: strings.TrimSpace(partnerKey)}
 }
 
-func (s *Service) connectLoopa(cfg LoopaPartnerConfig) (LoopaProvider, error) {
+func (s *loopaChannel) connectLoopa(cfg LoopaPartnerConfig) (LoopaProvider, error) {
 	s.mu.RLock()
 	gw := s.loopaGW
 	s.mu.RUnlock()
@@ -70,13 +69,13 @@ func (s *Service) connectLoopa(cfg LoopaPartnerConfig) (LoopaProvider, error) {
 	return gw.Connect(cfg)
 }
 
-func (s *Service) HasLoopaSupport() bool {
+func (s *loopaChannel) HasLoopaSupport() bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.loopaRepo != nil
 }
 
-func (s *Service) serverLoopaBaseURL() string {
+func (s *loopaChannel) serverLoopaBaseURL() string {
 	s.mu.RLock()
 	u := strings.TrimRight(strings.TrimSpace(s.loopaCfg.BaseURL), "/")
 	s.mu.RUnlock()
@@ -86,7 +85,7 @@ func (s *Service) serverLoopaBaseURL() string {
 	return u
 }
 
-func (s *Service) resolveLoopaConfig(ctx context.Context, sellerID string) (LoopaPartnerConfig, LoopaProvider, string, SellerLoopaConfig, error) {
+func (s *loopaChannel) resolveLoopaConfig(ctx context.Context, sellerID string) (LoopaPartnerConfig, LoopaProvider, string, SellerLoopaConfig, error) {
 	s.mu.RLock()
 	baseCfg := s.loopaCfg
 	testProv := s.loopaProv
@@ -135,7 +134,7 @@ func (s *Service) resolveLoopaConfig(ctx context.Context, sellerID string) (Loop
 	return baseCfg, prov, source, SellerLoopaConfig{}, nil
 }
 
-func (s *Service) LoopaConfigStatus(ctx context.Context, sellerID string) (LoopaConfigStatus, error) {
+func (s *loopaChannel) LoopaConfigStatus(ctx context.Context, sellerID string) (LoopaConfigStatus, error) {
 	cfg, prov, source, dbRec, err := s.resolveLoopaConfig(ctx, sellerID)
 	if err != nil {
 		return LoopaConfigStatus{}, err
@@ -151,7 +150,7 @@ func (s *Service) LoopaConfigStatus(ctx context.Context, sellerID string) (Loopa
 	}, nil
 }
 
-func (s *Service) SaveLoopaConfig(ctx context.Context, in SaveLoopaConfigInput) (LoopaConfigStatus, error) {
+func (s *loopaChannel) SaveLoopaConfig(ctx context.Context, in SaveLoopaConfigInput) (LoopaConfigStatus, error) {
 	s.mu.RLock()
 	lRepo := s.loopaRepo
 	s.mu.RUnlock()
@@ -200,7 +199,7 @@ func (s *Service) SaveLoopaConfig(ctx context.Context, in SaveLoopaConfigInput) 
 	return s.LoopaConfigStatus(ctx, in.SellerID)
 }
 
-func (s *Service) FetchLoopaCategoryTree(ctx context.Context, sellerID string) ([]repositories.CategoryNode, error) {
+func (s *loopaChannel) FetchLoopaCategoryTree(ctx context.Context, sellerID string) ([]repositories.CategoryNode, error) {
 	cfg, prov, _, _, err := s.resolveLoopaConfig(ctx, sellerID)
 	if err != nil {
 		return nil, err
@@ -211,7 +210,7 @@ func (s *Service) FetchLoopaCategoryTree(ctx context.Context, sellerID string) (
 	return prov.ListCategories(ctx)
 }
 
-func (s *Service) ListAvailableLoopaStores(ctx context.Context, sellerID, query, ownerEmail string) ([]LoopaStoreChoice, error) {
+func (s *loopaChannel) ListAvailableLoopaStores(ctx context.Context, sellerID, query, ownerEmail string) ([]LoopaStoreChoice, error) {
 	cfg, prov, _, _, err := s.resolveLoopaConfig(ctx, sellerID)
 	if err != nil {
 		return nil, err
@@ -276,7 +275,7 @@ func (s *Service) ListAvailableLoopaStores(ctx context.Context, sellerID, query,
 	return choices, nil
 }
 
-func (s *Service) VerifyLoopaConnection(ctx context.Context, sellerID string) (LoopaVerificationResult, error) {
+func (s *loopaChannel) VerifyLoopaConnection(ctx context.Context, sellerID string) (LoopaVerificationResult, error) {
 	cfg, prov, _, _, err := s.resolveLoopaConfig(ctx, sellerID)
 	if err != nil {
 		return LoopaVerificationResult{}, err
@@ -333,7 +332,7 @@ type ConnectLoopaResult struct {
 	Sync    SyncSummary        `json:"sync"`
 }
 
-func (s *Service) ConnectLoopaStore(ctx context.Context, sellerID, sellerStoreID, loopaStoreID, ownerEmail string) (ConnectLoopaResult, error) {
+func (s *loopaChannel) ConnectLoopaStore(ctx context.Context, sellerID, sellerStoreID, loopaStoreID, ownerEmail string) (ConnectLoopaResult, error) {
 	s.mu.RLock()
 	lRepo := s.loopaRepo
 	s.mu.RUnlock()
@@ -441,7 +440,7 @@ func (s *Service) ConnectLoopaStore(ctx context.Context, sellerID, sellerStoreID
 	}, nil
 }
 
-func (s *Service) SyncLoopaAccount(ctx context.Context, sellerID, channelAccountID string) (SyncSummary, error) {
+func (s *loopaChannel) SyncLoopaAccount(ctx context.Context, sellerID, channelAccountID string) (SyncSummary, error) {
 	s.mu.RLock()
 	lRepo := s.loopaRepo
 	s.mu.RUnlock()
@@ -516,7 +515,7 @@ func (s *Service) SyncLoopaAccount(ctx context.Context, sellerID, channelAccount
 	return summary, nil
 }
 
-func (s *Service) syncLoopaOrders(
+func (s *loopaChannel) syncLoopaOrders(
 	ctx context.Context,
 	repo LoopaRepository,
 	prov LoopaProvider,
@@ -541,7 +540,7 @@ func (s *Service) syncLoopaOrders(
 
 // SyncLoopaOrdersOnly is used by the realtime poller so frequent order checks do
 // not also pull the full catalog and inventory snapshot on every tick.
-func (s *Service) SyncLoopaOrdersOnly(ctx context.Context, sellerID, channelAccountID string) (int, error) {
+func (s *loopaChannel) SyncLoopaOrdersOnly(ctx context.Context, sellerID, channelAccountID string) (int, error) {
 	s.mu.RLock()
 	lRepo := s.loopaRepo
 	s.mu.RUnlock()
@@ -624,7 +623,7 @@ func (s *Service) SyncConnectedOrdersRealtime(ctx context.Context, sellerID stri
 	return totalOrders
 }
 
-func (s *Service) PushLoopaStock(ctx context.Context, sellerID, channelAccountID, skuID string, quantity int) error {
+func (s *loopaChannel) PushLoopaStock(ctx context.Context, sellerID, channelAccountID, skuID string, quantity int) error {
 	s.mu.RLock()
 	lRepo := s.loopaRepo
 	s.mu.RUnlock()
@@ -652,21 +651,23 @@ func (s *Service) PushLoopaStock(ctx context.Context, sellerID, channelAccountID
 	return prov.UpdateSKUStock(ctx, acc.LoopaStoreID, skuID, quantity, "PROVIO_OMNICHANNEL_PUSH", cred.AccessToken)
 }
 
-func (s *Service) BuildLiveShopeeClient(ctx context.Context, sellerID, channelAccountID string) (*shopee.Client, shopee.ShopAuth, error) {
+// ShopeeAccess returns what an adapter needs to call Shopee for one connected
+// account: the partner app config and the shop auth with a fresh token.
+func (s *shopeeChannel) ShopeeAccess(ctx context.Context, sellerID, channelAccountID string) (ShopeeAppConfig, ShopeeShopAuth, error) {
 	cfg, _, _, _, err := s.resolveSellerConfig(ctx, sellerID)
 	if err != nil {
-		return nil, shopee.ShopAuth{}, err
+		return ShopeeAppConfig{}, ShopeeShopAuth{}, err
 	}
 	if !cfg.Configured() {
-		return nil, shopee.ShopAuth{}, ErrNotConfigured
+		return ShopeeAppConfig{}, ShopeeShopAuth{}, ErrNotConfigured
 	}
 	acc, err := s.repo.GetShopeeAccount(ctx, sellerID, channelAccountID)
 	if err != nil {
-		return nil, shopee.ShopAuth{}, err
+		return ShopeeAppConfig{}, ShopeeShopAuth{}, err
 	}
 	cred, err := s.repo.GetShopCredential(ctx, sellerID, acc.IntegrationStoreID)
 	if err != nil {
-		return nil, shopee.ShopAuth{}, err
+		return ShopeeAppConfig{}, ShopeeShopAuth{}, err
 	}
 	now := s.now()
 	if !cred.AccessExpiresAt.IsZero() && cred.AccessExpiresAt.Before(now.Add(2*time.Minute)) && cred.RefreshToken != "" {
@@ -676,20 +677,12 @@ func (s *Service) BuildLiveShopeeClient(ctx context.Context, sellerID, channelAc
 			}
 		}
 	}
-	signer, err := shopee.NewSigner(cfg.PartnerID, cfg.PartnerKey())
-	if err != nil {
-		return nil, shopee.ShopAuth{}, err
-	}
-	cli, err := shopee.NewClient(cfg.ActiveBaseURL(), nil, signer)
-	if err != nil {
-		return nil, shopee.ShopAuth{}, err
-	}
-	return cli, shopee.ShopAuth{ShopID: acc.ExternalShopID, AccessToken: cred.AccessToken}, nil
+	return cfg, ShopeeShopAuth{ShopID: acc.ExternalShopID, AccessToken: cred.AccessToken}, nil
 }
 
 // LoopaAccess returns what an adapter needs to call Loopa for one connected
 // account: the partner config, the Loopa store ID and the store credential.
-func (s *Service) LoopaAccess(ctx context.Context, sellerID, channelAccountID string) (LoopaPartnerConfig, string, providers.ShopCredential, error) {
+func (s *loopaChannel) LoopaAccess(ctx context.Context, sellerID, channelAccountID string) (LoopaPartnerConfig, string, providers.ShopCredential, error) {
 	s.mu.RLock()
 	lRepo := s.loopaRepo
 	s.mu.RUnlock()

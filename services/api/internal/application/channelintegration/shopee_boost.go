@@ -1,13 +1,9 @@
 package channelintegration
 
-import (
-	"context"
-
-	"PROVIO/api/internal/infrastructure/providers/shopee"
-)
+import "context"
 
 // BoostedShopeeItems returns the items of one connected shop that are boosted now.
-func (s *Service) BoostedShopeeItems(ctx context.Context, sellerID, channelAccountID string) ([]shopee.BoostedItem, error) {
+func (s *shopeeMarketing) BoostedShopeeItems(ctx context.Context, sellerID, channelAccountID string) ([]ShopeeBoostedItem, error) {
 	if channelAccountID == "" {
 		return nil, ErrAccountNotFound
 	}
@@ -15,17 +11,17 @@ func (s *Service) BoostedShopeeItems(ctx context.Context, sellerID, channelAccou
 	if err != nil {
 		return nil, err
 	}
-	return shop.client.GetBoostedList(ctx, shop.auth)
+	return shop.api.BoostedList(ctx, shop.auth)
 }
 
 // BoostShopeeItems boosts items of one connected shop.
-func (s *Service) BoostShopeeItems(ctx context.Context, sellerID, channelAccountID string, itemIDs []int64) (shopee.BoostResult, error) {
+func (s *shopeeMarketing) BoostShopeeItems(ctx context.Context, sellerID, channelAccountID string, itemIDs []int64) (ShopeeBoostResult, error) {
 	if channelAccountID == "" {
-		return shopee.BoostResult{}, ErrAccountNotFound
+		return ShopeeBoostResult{}, ErrAccountNotFound
 	}
 	shop, err := s.findConnectedShopeeShop(ctx, sellerID, channelAccountID)
 	if err != nil {
-		return shopee.BoostResult{}, err
+		return ShopeeBoostResult{}, err
 	}
-	return shop.client.BoostItems(ctx, shop.auth, itemIDs)
+	return shop.api.BoostItems(ctx, shop.auth, itemIDs)
 }

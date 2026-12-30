@@ -83,7 +83,7 @@ func (s *Service) WithTikTokSupport(repo TikTokRepository, gw TikTokGateway) *Se
 	return s
 }
 
-func (s *Service) tiktokGateway() (TikTokGateway, error) {
+func (s *tiktokChannel) tiktokGateway() (TikTokGateway, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if s.tiktokGW == nil {
@@ -92,7 +92,7 @@ func (s *Service) tiktokGateway() (TikTokGateway, error) {
 	return s.tiktokGW, nil
 }
 
-func (s *Service) resolveTikTokConfig(ctx context.Context, sellerID string) (TikTokAppConfig, string, SellerTikTokConfig, error) {
+func (s *tiktokChannel) resolveTikTokConfig(ctx context.Context, sellerID string) (TikTokAppConfig, string, SellerTikTokConfig, error) {
 	s.mu.RLock()
 	tRepo := s.tiktokRepo
 	s.mu.RUnlock()
@@ -147,7 +147,7 @@ func (s *Service) resolveTikTokConfig(ctx context.Context, sellerID string) (Tik
 	return TikTokAppConfig{}, "UNCONFIGURED", SellerTikTokConfig{APIBaseURL: gw.DefaultBaseURL()}, nil
 }
 
-func (s *Service) TikTokConfigStatus(ctx context.Context, sellerID string) (TikTokConfigStatus, error) {
+func (s *tiktokChannel) TikTokConfigStatus(ctx context.Context, sellerID string) (TikTokConfigStatus, error) {
 	cfg, source, raw, err := s.resolveTikTokConfig(ctx, sellerID)
 	if err != nil {
 		return TikTokConfigStatus{}, err
@@ -172,7 +172,7 @@ func (s *Service) TikTokConfigStatus(ctx context.Context, sellerID string) (TikT
 	}, nil
 }
 
-func (s *Service) SaveTikTokConfig(ctx context.Context, in SaveTikTokConfigInput) (TikTokConfigStatus, error) {
+func (s *tiktokChannel) SaveTikTokConfig(ctx context.Context, in SaveTikTokConfigInput) (TikTokConfigStatus, error) {
 	s.mu.RLock()
 	tRepo := s.tiktokRepo
 	s.mu.RUnlock()
@@ -245,7 +245,7 @@ func verifyTikTokState(secret, token string) (tiktokOAuthStatePayload, error) {
 	return p, nil
 }
 
-func (s *Service) StartTikTokOAuth(ctx context.Context, sellerID, sellerStoreID, returnPath, redirectURL string) (string, string, error) {
+func (s *tiktokChannel) StartTikTokOAuth(ctx context.Context, sellerID, sellerStoreID, returnPath, redirectURL string) (string, string, error) {
 	if _, err := s.repo.VerifyStoreReadyForConnect(ctx, sellerID, sellerStoreID); err != nil {
 		return "", "", err
 	}
@@ -272,7 +272,7 @@ func (s *Service) StartTikTokOAuth(ctx context.Context, sellerID, sellerStoreID,
 	return s.tiktokGW.AuthorizationURL(cfg.AppKey, raw.ServiceID, state, cb), state, nil
 }
 
-func (s *Service) HandleTikTokCallback(ctx context.Context, stateParam, cookieState, authCode string) (CallbackResult, error) {
+func (s *tiktokChannel) HandleTikTokCallback(ctx context.Context, stateParam, cookieState, authCode string) (CallbackResult, error) {
 	if strings.TrimSpace(stateParam) == "" || strings.TrimSpace(cookieState) == "" || stateParam != cookieState {
 		return CallbackResult{}, ErrInvalidOAuthState
 	}
@@ -306,7 +306,7 @@ func (s *Service) HandleTikTokCallback(ctx context.Context, stateParam, cookieSt
 	return CallbackResult{Account: acc, ReturnPath: verified.ReturnPath}, nil
 }
 
-func (s *Service) ExchangeTikTokCode(ctx context.Context, sellerID, sellerStoreID, authCode string) (ChannelAccountView, error) {
+func (s *tiktokChannel) ExchangeTikTokCode(ctx context.Context, sellerID, sellerStoreID, authCode string) (ChannelAccountView, error) {
 	s.mu.RLock()
 	tRepo := s.tiktokRepo
 	s.mu.RUnlock()
@@ -361,7 +361,7 @@ func (s *Service) ExchangeTikTokCode(ctx context.Context, sellerID, sellerStoreI
 	return lastAcc, nil
 }
 
-func (s *Service) RefreshTikTokToken(ctx context.Context, sellerID, channelAccountID string) error {
+func (s *tiktokChannel) RefreshTikTokToken(ctx context.Context, sellerID, channelAccountID string) error {
 	s.mu.RLock()
 	tRepo := s.tiktokRepo
 	s.mu.RUnlock()
@@ -389,7 +389,7 @@ func (s *Service) RefreshTikTokToken(ctx context.Context, sellerID, channelAccou
 	return tRepo.UpdateTikTokTokens(ctx, sellerID, intStoreID, tok.AccessToken, tok.RefreshToken, tok.AccessExpiresAt, tok.RefreshExpiresAt)
 }
 
-func (s *Service) SyncTikTokAccount(ctx context.Context, sellerID, channelAccountID string) (SyncSummary, error) {
+func (s *tiktokChannel) SyncTikTokAccount(ctx context.Context, sellerID, channelAccountID string) (SyncSummary, error) {
 	s.mu.RLock()
 	tRepo := s.tiktokRepo
 	s.mu.RUnlock()

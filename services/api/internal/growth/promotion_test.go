@@ -1,13 +1,12 @@
 package growth
 
 import (
+	"PROVIO/api/internal/application/channelintegration"
 	"errors"
 	"math"
 	"strings"
 	"testing"
 	"time"
-
-	"PROVIO/api/internal/infrastructure/providers/shopee"
 )
 
 var promoEcon = PromoEconomics{PayoutRate: 0.66, FixedFee: 1000, OrderCost: 1600, CostShare: 0.4}
@@ -42,13 +41,13 @@ func TestFitPayout(t *testing.T) {
 	}
 }
 
-func promoDraft(kind shopee.PromoKind, ids ...string) PromoDraft {
+func promoDraft(kind channelintegration.ShopeePromoKind, ids ...string) PromoDraft {
 	return PromoDraft{Kind: kind, Name: "Promo", StartsAt: boostNow.Add(2 * time.Hour), EndsAt: boostNow.Add(72 * time.Hour), ProductIDs: ids, Percent: 10, MinItems: 2, Code: "hemat", Quantity: 10}
 }
 
 func TestPlanPromo(t *testing.T) {
 	products := map[string]PromoProduct{"a": promoItem("a", 50_000, 15_000, 20, 60, 60, 50), "b": promoItem("b", 20_000, 10_000, 20, 60, 60, 50), "c": promoItem("c", 30_000, 0, 20, 5, 5, 5), "d": promoItem("d", 10_000, 4_000, 0, 5, 5, 5)}
-	send, f, err := promoDraft(shopee.PromoDiscount, "a", "b", "c").plan(products, promoEcon, boostNow)
+	send, f, err := promoDraft(channelintegration.ShopeePromoDiscount, "a", "b", "c").plan(products, promoEcon, boostNow)
 	if err != nil || len(send.Items) != 3 || send.Items[0].Price != 45_000 || f.Unknown != 1 || f.Losing != 1 {
 		t.Fatalf("discount = %+v, %+v, %v", send.Items, f, err)
 	}
@@ -61,19 +60,19 @@ func TestPlanPromo(t *testing.T) {
 	}
 
 	// Two units in one order pay the fixed costs once.
-	_, f, err = promoDraft(shopee.PromoBundle, "a").plan(products, promoEcon, boostNow)
+	_, f, err = promoDraft(channelintegration.ShopeePromoBundle, "a").plan(products, promoEcon, boostNow)
 	if want := 2*(45_000*0.66-15_000) - 2_600; err != nil || math.Abs(*f.Lines[0].After-want) > 1 || f.Losing != 0 {
 		t.Errorf("bundle = %+v, %v, want %v", f, err, want)
 	}
 
-	d := promoDraft(shopee.PromoAddOn, "a")
+	d := promoDraft(channelintegration.ShopeePromoAddOn, "a")
 	d.AddOnIDs = []string{"b"}
 	send, f, err = d.plan(products, promoEcon, boostNow)
 	if err != nil || len(send.Items) != 1 || len(send.ItemIDs) != 1 || math.Abs(*f.Lines[0].After-(18_000*0.66-10_000)) > 1 || f.Losing != 0 {
 		t.Errorf("add-on = %+v, %+v, %v", send, f, err)
 	}
 
-	d = promoDraft(shopee.PromoVoucher)
+	d = promoDraft(channelintegration.ShopeePromoVoucher)
 	d.Percent, d.Amount, d.MinSpend, d.Quantity = 0, 3_000, 50_000, 100
 	send, f, err = d.plan(products, promoEcon, boostNow)
 	if err != nil || send.Code != "HEMAT" || f.MaxCost != 300_000 || math.Abs(*f.OrderProfit-(50_000*0.26-2_600-3_000)) > 1 {
@@ -87,20 +86,24 @@ func TestPlanPromo(t *testing.T) {
 	for name, change := range map[string]func(*PromoDraft){
 		"name": func(d *PromoDraft) { d.Name = " " }, "too soon": func(d *PromoDraft) { d.StartsAt = boostNow.Add(time.Minute) }, "too long": func(d *PromoDraft) { d.EndsAt = d.StartsAt.AddDate(0, 7, 0) },
 		"no product": func(d *PromoDraft) { d.ProductIDs = nil }, "foreign": func(d *PromoDraft) { d.ProductIDs = []string{"z"} }, "percent": func(d *PromoDraft) { d.Percent = 95 },
-		"kind": func(d *PromoDraft) { d.Kind = "X" }, "slot": func(d *PromoDraft) { d.Kind = shopee.PromoFlashSale }, "code": func(d *PromoDraft) {
-			d.Kind, d.Code, d.Percent, d.Amount, d.MinSpend = shopee.PromoVoucher, "TOOLONG", 0, 1, 2
+		"kind": func(d *PromoDraft) { d.Kind = "X" }, "slot": func(d *PromoDraft) { d.Kind = channelintegration.ShopeePromoFlashSale }, "code": func(d *PromoDraft) {
+			d.Kind, d.Code, d.Percent, d.Amount, d.MinSpend = channelintegration.ShopeePromoVoucher, "TOOLONG", 0, 1, 2
 		},
-		"min spend": func(d *PromoDraft) { d.Kind, d.Percent, d.Amount, d.MinSpend = shopee.PromoVoucher, 0, 5_000, 4_000 }, "no cap": func(d *PromoDraft) { d.Kind, d.MinSpend = shopee.PromoVoucher, 9_000 },
-		"follow name": func(d *PromoDraft) { d.Kind, d.Name = shopee.PromoFollowPrize, strings.Repeat("n", 21) }, "itself": func(d *PromoDraft) { d.Kind, d.AddOnIDs = shopee.PromoAddOn, []string{"a"} },
-		"one item bundle": func(d *PromoDraft) { d.Kind, d.MinItems = shopee.PromoBundle, 1 },
+		"min spend": func(d *PromoDraft) {
+			d.Kind, d.Percent, d.Amount, d.MinSpend = channelintegration.ShopeePromoVoucher, 0, 5_000, 4_000
+		}, "no cap": func(d *PromoDraft) { d.Kind, d.MinSpend = channelintegration.ShopeePromoVoucher, 9_000 },
+		"follow name": func(d *PromoDraft) {
+			d.Kind, d.Name = channelintegration.ShopeePromoFollowPrize, strings.Repeat("n", 21)
+		}, "itself": func(d *PromoDraft) { d.Kind, d.AddOnIDs = channelintegration.ShopeePromoAddOn, []string{"a"} },
+		"one item bundle": func(d *PromoDraft) { d.Kind, d.MinItems = channelintegration.ShopeePromoBundle, 1 },
 	} {
-		d := promoDraft(shopee.PromoDiscount, "a")
+		d := promoDraft(channelintegration.ShopeePromoDiscount, "a")
 		change(&d)
 		if _, _, err := d.plan(products, promoEcon, boostNow); !errors.Is(err, ErrInvalidInput) {
 			t.Errorf("%s accepted: %v", name, err)
 		}
 	}
-	d = promoDraft(shopee.PromoFlashSale, "a", "d")
+	d = promoDraft(channelintegration.ShopeePromoFlashSale, "a", "d")
 	d.TimeslotID = 5
 	if send, _, err := d.plan(products, promoEcon, boostNow); err != nil || len(send.Items) != 1 || send.Items[0].Stock != 10 {
 		t.Errorf("flash sale without stock = %+v, %v", send.Items, err)
@@ -118,12 +121,12 @@ func TestRecommendPromos(t *testing.T) {
 		f.Orders = append(f.Orders, 20_000+float64(i%50)*1_000)
 	}
 	recs, warnings := recommendPromos(f, boostNow)
-	byKind := map[shopee.PromoKind]PromoRecommendation{}
+	byKind := map[channelintegration.ShopeePromoKind]PromoRecommendation{}
 	products := f.byID()
 	for _, r := range recs {
 		byKind[r.Draft.Kind] = r
 		d := r.Draft
-		if d.Kind == shopee.PromoFlashSale {
+		if d.Kind == channelintegration.ShopeePromoFlashSale {
 			d.TimeslotID = 1
 		}
 		_, forecast, err := d.plan(products, promoEcon, boostNow)
@@ -139,16 +142,16 @@ func TestRecommendPromos(t *testing.T) {
 			t.Errorf("no %s", k)
 		}
 	}
-	if ids := byKind[shopee.PromoBundle].Draft.ProductIDs; len(ids) != 1 || ids[0] != "a" { // g has no HPP, the others sell one by one
+	if ids := byKind[channelintegration.ShopeePromoBundle].Draft.ProductIDs; len(ids) != 1 || ids[0] != "a" { // g has no HPP, the others sell one by one
 		t.Errorf("bundle of %v", ids)
 	}
-	if d := byKind[shopee.PromoAddOn].Draft; d.ProductIDs[0] != "a" || len(d.AddOnIDs) != 1 || d.AddOnIDs[0] != "b" { // f would lose money
+	if d := byKind[channelintegration.ShopeePromoAddOn].Draft; d.ProductIDs[0] != "a" || len(d.AddOnIDs) != 1 || d.AddOnIDs[0] != "b" { // f would lose money
 		t.Errorf("add-on = %+v", d)
 	}
-	if ids := byKind[shopee.PromoDiscount].Draft.ProductIDs; len(ids) != 1 || ids[0] != "c" {
+	if ids := byKind[channelintegration.ShopeePromoDiscount].Draft.ProductIDs; len(ids) != 1 || ids[0] != "c" {
 		t.Errorf("discount of %v", ids)
 	}
-	if v := byKind[shopee.PromoVoucher].Draft; v.MinSpend <= median(f.Orders) || v.Amount >= v.MinSpend/4 {
+	if v := byKind[channelintegration.ShopeePromoVoucher].Draft; v.MinSpend <= median(f.Orders) || v.Amount >= v.MinSpend/4 {
 		t.Errorf("voucher = %+v", v)
 	}
 	if len(warnings) != 1 || warnings[0].ProductID != "f" || warnings[0].BreakEven <= 20_000 || promoEcon.unitProfit(warnings[0].BreakEven, 14_000, 1) < 0 {
@@ -204,18 +207,18 @@ func TestFindPromoConflicts(t *testing.T) {
 	existing := []Promotion{
 		{
 			ID:       "p1",
-			Kind:     shopee.PromoAddOn,
+			Kind:     channelintegration.ShopeePromoAddOn,
 			Name:     "Tebus Hemat 25%",
 			Status:   "RUNNING",
 			StartsAt: &s1,
 			EndsAt:   &e1,
-			Plan:     PromoDraft{Kind: shopee.PromoAddOn, ProductIDs: []string{"b"}, AddOnIDs: []string{"a"}},
+			Plan:     PromoDraft{Kind: channelintegration.ShopeePromoAddOn, ProductIDs: []string{"b"}, AddOnIDs: []string{"a"}},
 		},
 	}
 
 	// Overlapping BUNDLE on product "a" must conflict with RUNNING ADD_ON
 	draftOverlap := PromoDraft{
-		Kind:       shopee.PromoBundle,
+		Kind:       channelintegration.ShopeePromoBundle,
 		Name:       "Bundle Test",
 		StartsAt:   boostNow.Add(2 * time.Hour),
 		EndsAt:     boostNow.Add(5 * 24 * time.Hour),

@@ -26,7 +26,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	dom "PROVIO/api/internal/domain/identity"
-	"PROVIO/api/internal/infrastructure/providers/midtrans"
 )
 
 //go:embed schema.sql
@@ -160,8 +159,8 @@ type PasswordResetMailer interface {
 type Module struct {
 	pool       *pgxpool.Pool
 	now        func() time.Time
-	mt         *midtrans.Client // nil: self-service checkout disabled
-	finishURL  string           // where Snap sends the buyer back
+	mt         PaymentGateway // nil: self-service checkout disabled
+	finishURL  string         // where Snap sends the buyer back
 	mailer     PasswordResetMailer
 	webBaseURL string
 }

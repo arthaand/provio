@@ -4,13 +4,11 @@ import (
 	"context"
 	"strings"
 	"time"
-
-	"PROVIO/api/internal/infrastructure/providers/shopee"
 )
 
 // WalletMovement is one movement of a shop's seller balance, ready to store.
 type WalletMovement struct {
-	shopee.WalletTransaction
+	ShopeeWalletTransaction
 	Category  string
 	Effective bool // moves the balance
 }
@@ -22,8 +20,8 @@ const (
 )
 
 // walletMovement sorts a transaction: which kind of money it is, and whether it counts.
-func walletMovement(t shopee.WalletTransaction) WalletMovement {
-	m := WalletMovement{WalletTransaction: t, Category: "OTHER", Effective: t.Status != "FAILED"}
+func walletMovement(t ShopeeWalletTransaction) WalletMovement {
+	m := WalletMovement{ShopeeWalletTransaction: t, Category: "OTHER", Effective: t.Status != "FAILED"}
 	has := func(parts ...string) bool {
 		for _, p := range parts {
 			if strings.Contains(t.Type, p) {
@@ -59,7 +57,7 @@ func walletMovement(t shopee.WalletTransaction) WalletMovement {
 
 // syncWallet stores the latest movements of a shop's balance and some older ones, until
 // walletHistory is covered. Its failures do not hold up the orders.
-func (s *Service) syncWallet(ctx context.Context, sellerID string, shop shopeeShop, now time.Time) {
+func (s *shopeeChannel) syncWallet(ctx context.Context, sellerID string, shop shopeeShop, now time.Time) {
 	account := shop.acc.ChannelAccountID
 	err := func() error {
 		from, to, err := s.repo.WalletCoverage(ctx, account)
@@ -67,7 +65,7 @@ func (s *Service) syncWallet(ctx context.Context, sellerID string, shop shopeeSh
 			return err
 		}
 		load := func(a, b time.Time) error {
-			list, err := shop.client.WalletTransactions(ctx, shop.auth, a, b)
+			list, err := shop.api.WalletTransactions(ctx, shop.auth, a, b)
 			if err != nil {
 				return err
 			}
@@ -77,8 +75,9 @@ func (s *Service) syncWallet(ctx context.Context, sellerID string, shop shopeeSh
 			}
 			return s.repo.SaveWallet(ctx, sellerID, account, a, b, moves)
 		}
+		window := shop.api.WalletWindow()
 		// Newest first. After a long stop the gap is closed window by window.
-		start := now.Add(-shopee.WalletWindow + time.Hour)
+		start := now.Add(-window + time.Hour)
 		if !to.IsZero() {
 			start = to.Add(-walletOverlap)
 			if start.Before(from) {
@@ -86,7 +85,7 @@ func (s *Service) syncWallet(ctx context.Context, sellerID string, shop shopeeSh
 			}
 		}
 		for start.Before(now) {
-			end := start.Add(shopee.WalletWindow - time.Hour)
+			end := start.Add(window - time.Hour)
 			if end.After(now) {
 				end = now
 			}
@@ -103,7 +102,7 @@ func (s *Service) syncWallet(ctx context.Context, sellerID string, shop shopeeSh
 			if !from.After(oldest) {
 				break
 			}
-			older := from.Add(-shopee.WalletWindow + time.Hour)
+			older := from.Add(-window + time.Hour)
 			if older.Before(oldest) {
 				older = oldest
 			}
@@ -116,7 +115,7 @@ func (s *Service) syncWallet(ctx context.Context, sellerID string, shop shopeeSh
 	}()
 	var pending *float64
 	if err == nil {
-		if v, perr := shop.client.PendingIncome(ctx, shop.auth); perr == nil {
+		if v, perr := shop.api.PendingIncome(ctx, shop.auth); perr == nil {
 			pending = &v
 		}
 	} else {

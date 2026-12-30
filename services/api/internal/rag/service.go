@@ -1,13 +1,9 @@
 package rag
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
-	"net/http"
-	"os"
 	"strings"
 	"sync"
 	"time"
@@ -38,22 +34,28 @@ type UpsertInput struct {
 	Metadata   map[string]any
 }
 
+// Embedder is the port to a text embedding model. Embed returns nil (and no
+// error) when no model is configured; search then falls back to full text.
+// infrastructure/aiproviders implements it.
+type Embedder interface {
+	Embed(ctx context.Context, text string) ([]float64, error)
+}
+
 // Service provides hybrid RAG indexing and retrieval over PostgreSQL (FTS + pg_trgm + optional pgvector).
 type Service struct {
-	pool      *pgxpool.Pool
-	http      *http.Client
-	seedOnce  sync.Once
-	openAIKey string
-	geminiKey string
+	pool     *pgxpool.Pool
+	seedOnce sync.Once
+	embedder Embedder // nil: no vectors
 }
 
 func NewService(pool *pgxpool.Pool) *Service {
-	return &Service{
-		pool:      pool,
-		http:      &http.Client{Timeout: 15 * time.Second},
-		openAIKey: strings.TrimSpace(os.Getenv("OPENAI_API_KEY")),
-		geminiKey: strings.TrimSpace(os.Getenv("GEMINI_API_KEY")),
-	}
+	return &Service{pool: pool}
+}
+
+// WithEmbedder injects the embedding model.
+func (s *Service) WithEmbedder(e Embedder) *Service {
+	s.embedder = e
+	return s
 }
 
 func (s *Service) Pool() *pgxpool.Pool {
@@ -208,9 +210,9 @@ func (s *Service) SyncProductCatalog(ctx context.Context, merchantID string) (in
 	defer rows.Close()
 
 	type prodRow struct {
-		id, sku, name, category       string
-		variants                      int
-		avgHPP, avgPrice, availStock  int64
+		id, sku, name, category      string
+		variants                     int
+		avgHPP, avgPrice, availStock int64
 	}
 	var list []prodRow
 	for rows.Next() {
@@ -323,36 +325,10 @@ func (s *Service) Search(ctx context.Context, merchantID, query, sourceType stri
 }
 
 func (s *Service) embedText(ctx context.Context, text string) ([]float64, error) {
-	if s.openAIKey != "" {
-		payload, _ := json.Marshal(map[string]any{
-			"model": "text-embedding-3-small",
-			"input": text,
-		})
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://api.openai.com/v1/embeddings", bytes.NewReader(payload))
-		if err != nil {
-			return nil, err
-		}
-		req.Header.Set("Authorization", "Bearer "+s.openAIKey)
-		req.Header.Set("Content-Type", "application/json")
-		resp, err := s.http.Do(req)
-		if err != nil {
-			return nil, err
-		}
-		defer resp.Body.Close()
-		if resp.StatusCode >= 300 {
-			return nil, fmt.Errorf("openai embeddings http %d", resp.StatusCode)
-		}
-		body, _ := io.ReadAll(resp.Body)
-		var res struct {
-			Data []struct {
-				Embedding []float64 `json:"embedding"`
-			} `json:"data"`
-		}
-		if err := json.Unmarshal(body, &res); err == nil && len(res.Data) > 0 {
-			return res.Data[0].Embedding, nil
-		}
+	if s.embedder == nil {
+		return nil, nil
 	}
-	return nil, nil
+	return s.embedder.Embed(ctx, text)
 }
 
 func formatVectorLiteral(vec []float64) string {

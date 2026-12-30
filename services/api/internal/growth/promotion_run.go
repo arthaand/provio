@@ -1,6 +1,7 @@
 package growth
 
 import (
+	"PROVIO/api/internal/application/channelintegration"
 	"context"
 	_ "embed"
 	"encoding/json"
@@ -13,8 +14,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-
-	"PROVIO/api/internal/infrastructure/providers/shopee"
 )
 
 //go:embed promotion_schema.sql
@@ -22,14 +21,14 @@ var promotionSchemaSQL string
 
 // ShopeePromoter is the live Shopee side of the Promotion Engine.
 type ShopeePromoter interface {
-	CreateShopeePromo(ctx context.Context, sellerID, channelAccountID string, p shopee.Promo) (int64, []shopee.PromoFailure, error)
-	UpdateShopeePromo(ctx context.Context, sellerID, channelAccountID string, p shopee.Promo) error
-	EndShopeePromo(ctx context.Context, sellerID, channelAccountID string, kind shopee.PromoKind, id int64, upcoming bool) error
-	ListShopeePromos(ctx context.Context, sellerID, channelAccountID string, kind shopee.PromoKind) ([]shopee.Promo, error)
-	ShopeeFlashSlots(ctx context.Context, sellerID, channelAccountID string, from, to time.Time) ([]shopee.FlashSlot, error)
+	CreateShopeePromo(ctx context.Context, sellerID, channelAccountID string, p channelintegration.ShopeePromo) (int64, []channelintegration.ShopeePromoFailure, error)
+	UpdateShopeePromo(ctx context.Context, sellerID, channelAccountID string, p channelintegration.ShopeePromo) error
+	EndShopeePromo(ctx context.Context, sellerID, channelAccountID string, kind channelintegration.ShopeePromoKind, id int64, upcoming bool) error
+	ListShopeePromos(ctx context.Context, sellerID, channelAccountID string, kind channelintegration.ShopeePromoKind) ([]channelintegration.ShopeePromo, error)
+	ShopeeFlashSlots(ctx context.Context, sellerID, channelAccountID string, from, to time.Time) ([]channelintegration.ShopeeFlashSlot, error)
 }
 
-var promoKinds = []shopee.PromoKind{shopee.PromoDiscount, shopee.PromoVoucher, shopee.PromoBundle, shopee.PromoAddOn, shopee.PromoTopPicks, shopee.PromoFollowPrize, shopee.PromoFlashSale}
+var promoKinds = []channelintegration.ShopeePromoKind{channelintegration.ShopeePromoDiscount, channelintegration.ShopeePromoVoucher, channelintegration.ShopeePromoBundle, channelintegration.ShopeePromoAddOn, channelintegration.ShopeePromoTopPicks, channelintegration.ShopeePromoFollowPrize, channelintegration.ShopeePromoFlashSale}
 
 // PromoResult compares a promotion with the same duration right before it.
 type PromoResult struct {
@@ -87,20 +86,20 @@ type PromoImpactDetail struct {
 
 // Promotion is a stored promotion.
 type Promotion struct {
-	ID         string           `json:"id"`
-	Kind       shopee.PromoKind `json:"kind"`
-	ExternalID int64            `json:"external_id,string"`
-	Name       string           `json:"name"`
-	StartsAt   *time.Time       `json:"starts_at"`
-	EndsAt     *time.Time       `json:"ends_at"`
-	Status     string           `json:"status"` // UPCOMING | RUNNING | ENDED | FAILED | UNKNOWN | SENDING
-	Source     string           `json:"source"`
-	Plan       PromoDraft       `json:"plan"`
-	Quantity   int              `json:"quantity"`
-	Used       int              `json:"used"`
-	Problem    string           `json:"problem"`
-	CreatedAt  time.Time        `json:"created_at"`
-	Result     *PromoResult     `json:"result"`
+	ID         string                             `json:"id"`
+	Kind       channelintegration.ShopeePromoKind `json:"kind"`
+	ExternalID int64                              `json:"external_id,string"`
+	Name       string                             `json:"name"`
+	StartsAt   *time.Time                         `json:"starts_at"`
+	EndsAt     *time.Time                         `json:"ends_at"`
+	Status     string                             `json:"status"` // UPCOMING | RUNNING | ENDED | FAILED | UNKNOWN | SENDING
+	Source     string                             `json:"source"`
+	Plan       PromoDraft                         `json:"plan"`
+	Quantity   int                                `json:"quantity"`
+	Used       int                                `json:"used"`
+	Problem    string                             `json:"problem"`
+	CreatedAt  time.Time                          `json:"created_at"`
+	Result     *PromoResult                       `json:"result"`
 
 	state string
 }
@@ -421,7 +420,7 @@ func (m *Module) measurePromo(ctx context.Context, merchantID, accountID string,
 	}
 	span = min(span, 30*24*time.Hour)
 	ids := append(append([]string{}, p.Plan.ProductIDs...), p.Plan.AddOnIDs...)
-	if len(ids) == 0 && p.Kind != shopee.PromoVoucher && p.Kind != shopee.PromoFollowPrize {
+	if len(ids) == 0 && p.Kind != channelintegration.ShopeePromoVoucher && p.Kind != channelintegration.ShopeePromoFollowPrize {
 		return nil // read from Shopee: its products are not known here
 	}
 	sum := func(from, to time.Time) (orders int, units int, totalSales float64, profit float64, err error) {
@@ -692,10 +691,10 @@ func (m *Module) promoterReady() error {
 }
 
 func promoProblem(err error) string {
-	if shopee.IsPermissionError(err) {
+	if channelintegration.IsShopeePermissionError(err) {
 		return "Aplikasi Shopee belum punya izin untuk promo ini. Aktifkan izin Marketing di Shopee Open Platform lalu hubungkan ulang toko."
 	}
-	var api *shopee.APIError
+	var api *channelintegration.ShopeeAPIError
 	if errors.As(err, &api) && api.Message != "" {
 		msg := "Shopee: " + humanizeShopeeReason(api.Message)
 		if strings.Contains(err.Error(), "tertinggal di Shopee") {
@@ -706,37 +705,37 @@ func promoProblem(err error) string {
 	return "Shopee tidak bisa dihubungi"
 }
 
-func promoKindLabel(k shopee.PromoKind) string {
+func promoKindLabel(k channelintegration.ShopeePromoKind) string {
 	switch k {
-	case shopee.PromoDiscount:
+	case channelintegration.ShopeePromoDiscount:
 		return "Discount"
-	case shopee.PromoVoucher:
+	case channelintegration.ShopeePromoVoucher:
 		return "Voucher"
-	case shopee.PromoBundle:
+	case channelintegration.ShopeePromoBundle:
 		return "Bundle Deal"
-	case shopee.PromoAddOn:
+	case channelintegration.ShopeePromoAddOn:
 		return "Add-on Deal"
-	case shopee.PromoTopPicks:
+	case channelintegration.ShopeePromoTopPicks:
 		return "Top Picks"
-	case shopee.PromoFollowPrize:
+	case channelintegration.ShopeePromoFollowPrize:
 		return "Follow Prize"
-	case shopee.PromoFlashSale:
+	case channelintegration.ShopeePromoFlashSale:
 		return "Flash Sale"
 	default:
 		return string(k)
 	}
 }
 
-func promoKindsConflict(a, b shopee.PromoKind) bool {
+func promoKindsConflict(a, b channelintegration.ShopeePromoKind) bool {
 	switch a {
-	case shopee.PromoBundle:
-		return b == shopee.PromoBundle || b == shopee.PromoAddOn
-	case shopee.PromoAddOn:
-		return b == shopee.PromoAddOn || b == shopee.PromoBundle
-	case shopee.PromoDiscount:
-		return b == shopee.PromoDiscount || b == shopee.PromoFlashSale
-	case shopee.PromoFlashSale:
-		return b == shopee.PromoDiscount || b == shopee.PromoFlashSale
+	case channelintegration.ShopeePromoBundle:
+		return b == channelintegration.ShopeePromoBundle || b == channelintegration.ShopeePromoAddOn
+	case channelintegration.ShopeePromoAddOn:
+		return b == channelintegration.ShopeePromoAddOn || b == channelintegration.ShopeePromoBundle
+	case channelintegration.ShopeePromoDiscount:
+		return b == channelintegration.ShopeePromoDiscount || b == channelintegration.ShopeePromoFlashSale
+	case channelintegration.ShopeePromoFlashSale:
+		return b == channelintegration.ShopeePromoDiscount || b == channelintegration.ShopeePromoFlashSale
 	default:
 		return false
 	}
@@ -832,7 +831,7 @@ func (m *Module) CreatePromo(ctx context.Context, merchantID, actorID, accountID
 	if (forecast.Losing > 0 || forecast.Unknown > 0) && !d.AllowLoss {
 		return Promotion{}, fmt.Errorf("%w: promo ini merugikan atau belum bisa dihitung profitnya; centang persetujuan untuk melanjutkan", ErrInvalidInput)
 	}
-	if d.Kind == shopee.PromoFlashSale {
+	if d.Kind == channelintegration.ShopeePromoFlashSale {
 		slots, err := m.promoter.ShopeeFlashSlots(ctx, merchantID, accountID, now, now.AddDate(0, 0, 30))
 		if err != nil {
 			return Promotion{}, fmt.Errorf("%w: %s", ErrInvalidInput, promoProblem(err))
@@ -858,7 +857,7 @@ func (m *Module) CreatePromo(ctx context.Context, merchantID, actorID, accountID
 		return Promotion{}, fmt.Errorf("%w: Produk bentrok dengan promo aktif lain: %s%s. Keluarkan produk tersebut, akhiri promo yang bentrok, atau ubah jadwal mulai setelah promo selesai.", ErrInvalidInput, strings.Join(shown, "; "), extra)
 	}
 	var from, to *time.Time
-	if d.Kind != shopee.PromoTopPicks {
+	if d.Kind != channelintegration.ShopeePromoTopPicks {
 		from, to = &d.StartsAt, &d.EndsAt
 	}
 	plan, _ := json.Marshal(d)
@@ -874,7 +873,7 @@ func (m *Module) CreatePromo(ctx context.Context, merchantID, actorID, accountID
 	state, problem := "LIVE", ""
 	if sendErr != nil {
 		state, problem = "FAILED", promoProblem(sendErr)
-		var api *shopee.APIError
+		var api *channelintegration.ShopeeAPIError
 		if external > 0 || errors.As(sendErr, &api) && api.Code == "error_network" || ctx.Err() != nil {
 			state = "UNKNOWN" // it may exist
 		}
@@ -938,15 +937,15 @@ func (m *Module) UpdatePromo(ctx context.Context, merchantID, actorID, accountID
 	if err != nil {
 		return p, err
 	}
-	if p.Status != "UPCOMING" && p.Status != "RUNNING" || p.ExternalID == 0 || p.Kind == shopee.PromoFlashSale {
+	if p.Status != "UPCOMING" && p.Status != "RUNNING" || p.ExternalID == 0 || p.Kind == channelintegration.ShopeePromoFlashSale {
 		return p, fmt.Errorf("%w: promo ini tidak bisa diubah", ErrInvalidInput)
 	}
 	c.Name = strings.Join(strings.Fields(c.Name), " ")
-	if limit := 100 - 80*boolInt(p.Kind == shopee.PromoFollowPrize); c.Name == "" || len([]rune(c.Name)) > limit {
+	if limit := 100 - 80*boolInt(p.Kind == channelintegration.ShopeePromoFollowPrize); c.Name == "" || len([]rune(c.Name)) > limit {
 		return p, fmt.Errorf("%w: isi nama promo, maksimal %d karakter", ErrInvalidInput, limit)
 	}
-	send := shopee.Promo{Kind: p.Kind, ID: p.ExternalID, Name: c.Name, Active: true}
-	if p.Kind == shopee.PromoTopPicks {
+	send := channelintegration.ShopeePromo{Kind: p.Kind, ID: p.ExternalID, Name: c.Name, Active: true}
+	if p.Kind == channelintegration.ShopeePromoTopPicks {
 		if len(c.ProductIDs) > 0 {
 			_, f, err := m.promoContext(ctx, merchantID, accountID)
 			if err != nil {
@@ -966,7 +965,7 @@ func (m *Module) UpdatePromo(ctx context.Context, merchantID, actorID, accountID
 		}
 		send.End = *c.EndsAt
 	}
-	if p.Kind == shopee.PromoVoucher || p.Kind == shopee.PromoFollowPrize {
+	if p.Kind == channelintegration.ShopeePromoVoucher || p.Kind == channelintegration.ShopeePromoFollowPrize {
 		if c.Quantity < max(p.Used, 1) || c.Quantity > 200_000 {
 			return p, fmt.Errorf("%w: jumlah voucher tidak boleh kurang dari yang sudah dipakai", ErrInvalidInput)
 		}
@@ -1024,14 +1023,14 @@ func (m *Module) EndPromo(ctx context.Context, merchantID, actorID, accountID, i
 
 // PromoSync tells per module what reading the promotions from Shopee gave.
 type PromoSync struct {
-	Found    int                         `json:"found"`
-	Problems map[shopee.PromoKind]string `json:"problems"`
+	Found    int                                           `json:"found"`
+	Problems map[channelintegration.ShopeePromoKind]string `json:"problems"`
 }
 
 // SyncPromos reads the upcoming and running promotions from Shopee, also those
 // made in Seller Centre, and closes the ones that are gone there.
 func (m *Module) SyncPromos(ctx context.Context, merchantID, accountID string) (PromoSync, error) {
-	out := PromoSync{Problems: map[shopee.PromoKind]string{}}
+	out := PromoSync{Problems: map[channelintegration.ShopeePromoKind]string{}}
 	if err := m.promoterReady(); err != nil {
 		return out, err
 	}

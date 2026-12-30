@@ -4,8 +4,6 @@ import (
 	"context"
 	"testing"
 	"time"
-
-	"PROVIO/api/internal/infrastructure/providers/shopee"
 )
 
 // TestProcessOrderEventsDropsStaleEvents covers the event order check of
@@ -14,7 +12,7 @@ import (
 // fails to load because no shop is connected, so it is retried later).
 func TestProcessOrderEventsDropsStaleEvents(t *testing.T) {
 	repo := newMemRepo()
-	svc := NewService(shopee.AppConfig{}, repo, nil, nil)
+	svc := NewService(ShopeeAppConfig{}, repo, nil, nil)
 	stored := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
 	older, newer := stored.Add(-time.Minute), stored.Add(time.Minute)
 	repo.updateTimes["SN-1"] = stored

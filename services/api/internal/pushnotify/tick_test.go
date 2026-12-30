@@ -2,13 +2,12 @@ package pushnotify
 
 import (
 	"context"
-	"crypto/ecdh"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/json"
 	"io"
 	"log/slog"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"strings"
 	"sync"
@@ -57,36 +56,23 @@ func TestProfitTickOnPostgres(t *testing.T) {
 	t.Cleanup(func() { _, _ = pool.Exec(ctx, `DELETE FROM identity.users WHERE id::text = $1`, staff) })
 
 	type device struct {
-		ua   *ecdh.PrivateKey
-		auth []byte
-		got  []Payload
+		got []Payload
 	}
 	devices := map[string]*device{"owner": {}, "staff": {}}
-	var mu sync.Mutex
-	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		d := devices[strings.TrimPrefix(r.URL.Path, "/push/")]
-		b, _ := io.ReadAll(r.Body)
+	sender := &recordingSender{onSend: func(to PushTarget, payload []byte) {
 		var p Payload
-		_ = json.Unmarshal(decrypt(t, b, d.ua, d.auth), &p)
-		mu.Lock()
+		_ = json.Unmarshal(payload, &p)
+		d := devices[strings.TrimPrefix(to.Endpoint, "https://push.example/push/")]
 		d.got = append(d.got, p)
-		mu.Unlock()
-		w.WriteHeader(http.StatusCreated)
-	}))
-	defer srv.Close()
+	}}
 
-	m := New(pool, finance.New(pool), slog.New(slog.NewTextHandler(io.Discard, nil)))
-	m.client = srv.Client()
+	m := New(pool, finance.New(pool), slog.New(slog.NewTextHandler(io.Discard, nil))).WithSender(sender)
 	if err := m.EnsureSchema(ctx); err != nil {
 		t.Fatal(err)
 	}
 	for who, user := range map[string]string{"owner": owner, "staff": staff} {
-		d := devices[who]
-		d.ua, _ = ecdh.P256().GenerateKey(rand.Reader)
-		d.auth = make([]byte, 16)
-		_, _ = rand.Read(d.auth)
-		in := SubscribeInput{Endpoint: srv.URL + "/push/" + who, Choice: "mie-ayam"}
-		in.Keys.P256dh, in.Keys.Auth = b64.EncodeToString(d.ua.PublicKey().Bytes()), b64.EncodeToString(d.auth)
+		in := SubscribeInput{Endpoint: "https://push.example/push/" + who, Choice: "mie-ayam"}
+		in.Keys.P256dh, in.Keys.Auth = "p256dh-"+who, "auth-"+who
 		if err := m.Subscribe(ctx, merchant, user, "test", in); err != nil {
 			t.Fatal(err)
 		}
@@ -130,4 +116,35 @@ func TestProfitTickOnPostgres(t *testing.T) {
 			t.Logf("%s: %s | %s | tag %s", who, p.Title, p.Body, p.Tag)
 		}
 	}
+}
+
+// recordingSender stands in for the push services; encryption and VAPID are
+// tested in infrastructure/webpush.
+type recordingSender struct {
+	mu     sync.Mutex
+	onSend func(PushTarget, []byte)
+}
+
+// NewKey makes a real P-256 pair: the module stores it in identity.webpush_keys.
+func (r *recordingSender) NewKey() (PushKey, error) {
+	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return PushKey{}, err
+	}
+	pub, err := priv.PublicKey.Bytes()
+	if err != nil {
+		return PushKey{}, err
+	}
+	raw, err := priv.Bytes()
+	if err != nil {
+		return PushKey{}, err
+	}
+	return PushKey{Public: pub, Private: raw}, nil
+}
+
+func (r *recordingSender) Send(_ context.Context, _ PushKey, _ string, to PushTarget, payload []byte) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.onSend(to, payload)
+	return nil
 }

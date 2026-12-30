@@ -1,6 +1,7 @@
 package growth
 
 import (
+	"PROVIO/api/internal/application/channelintegration"
 	"context"
 	_ "embed"
 	"errors"
@@ -11,8 +12,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-
-	"PROVIO/api/internal/infrastructure/providers/shopee"
 )
 
 //go:embed boost_schema.sql
@@ -20,8 +19,8 @@ var boostSchemaSQL string
 
 // ShopeeBooster is the live Shopee side of Product Boost.
 type ShopeeBooster interface {
-	BoostedShopeeItems(ctx context.Context, sellerID, channelAccountID string) ([]shopee.BoostedItem, error)
-	BoostShopeeItems(ctx context.Context, sellerID, channelAccountID string, itemIDs []int64) (shopee.BoostResult, error)
+	BoostedShopeeItems(ctx context.Context, sellerID, channelAccountID string) ([]channelintegration.ShopeeBoostedItem, error)
+	BoostShopeeItems(ctx context.Context, sellerID, channelAccountID string, itemIDs []int64) (channelintegration.ShopeeBoostResult, error)
 }
 
 const (
@@ -125,7 +124,7 @@ func (m *Module) boostShop(ctx context.Context, merchantID, accountID string) (B
 
 // loadBoostProducts reads the listed products of a shop; live are the items
 // Shopee reports as boosted now.
-func (m *Module) loadBoostProducts(ctx context.Context, merchantID, accountID string, live []shopee.BoostedItem, now time.Time) ([]BoostProduct, error) {
+func (m *Module) loadBoostProducts(ctx context.Context, merchantID, accountID string, live []channelintegration.ShopeeBoostedItem, now time.Time) ([]BoostProduct, error) {
 	rows, err := m.pool.Query(ctx, `
 		WITH sales AS (
 			SELECT f.product_id, SUM(f.quantity)::int AS units,
@@ -195,10 +194,10 @@ func (m *Module) loadBoostProducts(ctx context.Context, merchantID, accountID st
 
 // boostProblem explains a Shopee error to the seller.
 func boostProblem(err error) string {
-	if shopee.IsPermissionError(err) {
+	if channelintegration.IsShopeePermissionError(err) {
 		return "Aplikasi Shopee belum punya izin untuk Naikkan Produk. Aktifkan izin Product lalu hubungkan ulang toko."
 	}
-	var api *shopee.APIError
+	var api *channelintegration.ShopeeAPIError
 	if errors.As(err, &api) && api.Message != "" {
 		return "Shopee: " + api.Message
 	}
@@ -222,7 +221,7 @@ func (m *Module) BoostDetail(ctx context.Context, merchantID, accountID string, 
 	if err := m.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM growth.boost_scheduler WHERE seen_at > $1)`, now.Add(-boostSchedulerDead)).Scan(&out.SchedulerRunning); err != nil {
 		return out, fmt.Errorf("boost scheduler: %w", err)
 	}
-	var live []shopee.BoostedItem
+	var live []channelintegration.ShopeeBoostedItem
 	if askShopee || out.SchedulerRunning {
 		if m.booster == nil {
 			out.LiveError = "Integrasi Shopee belum dikonfigurasi di server"
@@ -281,24 +280,24 @@ func (m *Module) BoostDetail(ctx context.Context, merchantID, accountID string, 
 }
 
 // recordedBoosts are the boosts sent from here that should still be running.
-func (m *Module) recordedBoosts(ctx context.Context, accountID string, now time.Time) ([]shopee.BoostedItem, error) {
+func (m *Module) recordedBoosts(ctx context.Context, accountID string, now time.Time) ([]channelintegration.ShopeeBoostedItem, error) {
 	rows, err := m.pool.Query(ctx, `
 		SELECT external_item_id, MAX(created_at) FROM growth.boost_history
 		WHERE channel_account_id = $1 AND status = 'BOOSTED' AND created_at > $2 GROUP BY external_item_id`, accountID, now.Add(-BoostDuration))
 	if err != nil {
 		return nil, fmt.Errorf("recorded boosts: %w", err)
 	}
-	var out []shopee.BoostedItem
+	var out []channelintegration.ShopeeBoostedItem
 	var item int64
 	var at time.Time
 	_, err = pgx.ForEachRow(rows, []any{&item, &at}, func() error {
-		out = append(out, shopee.BoostedItem{ItemID: item, CoolDownSeconds: int64(at.Add(BoostDuration).Sub(now).Seconds())})
+		out = append(out, channelintegration.ShopeeBoostedItem{ItemID: item, CoolDownSeconds: int64(at.Add(BoostDuration).Sub(now).Seconds())})
 		return nil
 	})
 	return out, err
 }
 
-func activeBoosts(live []shopee.BoostedItem) int {
+func activeBoosts(live []channelintegration.ShopeeBoostedItem) int {
 	n := 0
 	for _, b := range live {
 		if b.CoolDownSeconds > 0 {

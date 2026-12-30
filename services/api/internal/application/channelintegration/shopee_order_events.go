@@ -7,8 +7,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"PROVIO/api/internal/infrastructure/providers/shopee"
 )
 
 // Order freshness (audit F-07):
@@ -51,9 +49,9 @@ type OrderEventsResult struct {
 
 // shopeeShop is a connected Shopee account ready for API calls.
 type shopeeShop struct {
-	acc    StoredShopeeAccount
-	client *shopee.Client
-	auth   shopee.ShopAuth
+	acc  StoredShopeeAccount
+	api  ShopeeSession
+	auth ShopeeShopAuth
 }
 
 var pollCursor = struct {
@@ -63,7 +61,7 @@ var pollCursor = struct {
 
 // connectedShopeeShops returns the seller's connected Shopee accounts with a
 // client and a fresh access token.
-func (s *Service) connectedShopeeShops(ctx context.Context, sellerID string) ([]shopeeShop, error) {
+func (s *shopeeChannel) connectedShopeeShops(ctx context.Context, sellerID string) ([]shopeeShop, error) {
 	cfg, _, _, _, err := s.resolveSellerConfig(ctx, sellerID)
 	if err != nil {
 		return nil, err
@@ -75,11 +73,7 @@ func (s *Service) connectedShopeeShops(ctx context.Context, sellerID string) ([]
 	if err != nil {
 		return nil, err
 	}
-	signer, err := shopee.NewSigner(cfg.PartnerID, cfg.PartnerKey())
-	if err != nil {
-		return nil, err
-	}
-	client, err := shopee.NewClient(cfg.ActiveBaseURL(), nil, signer)
+	api, err := s.shopeeSession(cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -103,15 +97,15 @@ func (s *Service) connectedShopeeShops(ctx context.Context, sellerID string) ([]
 				}
 			}
 		}
-		shops = append(shops, shopeeShop{acc: acc, client: client,
-			auth: shopee.ShopAuth{ShopID: acc.ExternalShopID, AccessToken: cred.AccessToken}})
+		shops = append(shops, shopeeShop{acc: acc, api: api,
+			auth: ShopeeShopAuth{ShopID: acc.ExternalShopID, AccessToken: cred.AccessToken}})
 	}
 	return shops, nil
 }
 
 // SyncShopeeOrdersIncremental polls the orders changed since the last
 // successful poll of each connected Shopee account.
-func (s *Service) SyncShopeeOrdersIncremental(ctx context.Context, sellerID string) (int, error) {
+func (s *shopeeChannel) SyncShopeeOrdersIncremental(ctx context.Context, sellerID string) (int, error) {
 	shops, err := s.connectedShopeeShops(ctx, sellerID)
 	if err != nil {
 		return 0, err
@@ -126,7 +120,7 @@ func (s *Service) SyncShopeeOrdersIncremental(ctx context.Context, sellerID stri
 		if ok {
 			from = last.Add(-pollOverlap)
 		}
-		orders, warn := s.fetchShopeeOrdersBy(ctx, shop.client, shop.auth, "update_time", from, now)
+		orders, warn := shop.api.OrdersBy(ctx, shop.auth, "update_time", from, now)
 		if len(orders) > 0 {
 			n, _, err := s.repo.UpsertSyncedOrders(ctx, sellerID, shop.acc.SellerStoreID, shop.acc.ChannelAccountID, orders)
 			if err != nil {
@@ -250,7 +244,7 @@ func (s *Service) ProcessOrderEvents(ctx context.Context, limit int) (OrderEvent
 }
 
 // applyOrderEvents loads the current state of the orders and stores it.
-func (s *Service) applyOrderEvents(ctx context.Context, merchantID, shopID string, orderSNs []string) error {
+func (s *shopeeChannel) applyOrderEvents(ctx context.Context, merchantID, shopID string, orderSNs []string) error {
 	shops, err := s.connectedShopeeShops(ctx, merchantID)
 	if err != nil {
 		return err
@@ -261,7 +255,7 @@ func (s *Service) applyOrderEvents(ctx context.Context, merchantID, shopID strin
 		}
 		for start := 0; start < len(orderSNs); start += orderEventMaxBatch {
 			batch := orderSNs[start:min(start+orderEventMaxBatch, len(orderSNs))]
-			orders, warn := s.shopeeOrdersBySN(ctx, shop.client, shop.auth, batch)
+			orders, warn := shop.api.OrdersBySN(ctx, shop.auth, batch)
 			if len(orders) == 0 {
 				return fmt.Errorf("order detail unavailable: %s", strings.TrimSpace(warn))
 			}

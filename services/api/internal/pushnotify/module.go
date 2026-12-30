@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
-	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -35,14 +34,20 @@ type Module struct {
 	pool    *pgxpool.Pool
 	finance *finance.Module
 	logger  *slog.Logger
-	client  *http.Client
+	sender  PushSender // nil: nothing is sent
 
 	mu  sync.Mutex
-	key *vapidKey
+	key *PushKey
 }
 
 func New(pool *pgxpool.Pool, fin *finance.Module, logger *slog.Logger) *Module {
-	return &Module{pool: pool, finance: fin, logger: logger, client: &http.Client{Timeout: 15 * time.Second}}
+	return &Module{pool: pool, finance: fin, logger: logger}
+}
+
+// WithSender injects the Web Push adapter.
+func (m *Module) WithSender(s PushSender) *Module {
+	m.sender = s
+	return m
 }
 
 func (m *Module) EnsureSchema(ctx context.Context) error {
@@ -60,30 +65,25 @@ type Subscription struct {
 }
 
 // vapid returns the server's key pair, made on first use and kept in the database.
-func (m *Module) vapid(ctx context.Context) (vapidKey, error) {
+func (m *Module) vapid(ctx context.Context) (PushKey, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.key != nil {
 		return *m.key, nil
 	}
-	fresh, err := newVAPIDKey()
+	if m.sender == nil {
+		return PushKey{}, errNoSender
+	}
+	fresh, err := m.sender.NewKey()
 	if err != nil {
-		return vapidKey{}, err
+		return PushKey{}, err
 	}
-	priv, err := fresh.privateBytes()
-	if err != nil {
-		return vapidKey{}, err
+	if _, err := m.pool.Exec(ctx, `INSERT INTO identity.webpush_keys (id, public_key, private_key) VALUES (true, $1, $2) ON CONFLICT (id) DO NOTHING`, fresh.Public, fresh.Private); err != nil {
+		return PushKey{}, fmt.Errorf("save vapid key: %w", err)
 	}
-	if _, err := m.pool.Exec(ctx, `INSERT INTO identity.webpush_keys (id, public_key, private_key) VALUES (true, $1, $2) ON CONFLICT (id) DO NOTHING`, fresh.pub, priv); err != nil {
-		return vapidKey{}, fmt.Errorf("save vapid key: %w", err)
-	}
-	var pub, stored []byte
-	if err := m.pool.QueryRow(ctx, `SELECT public_key, private_key FROM identity.webpush_keys WHERE id`).Scan(&pub, &stored); err != nil {
-		return vapidKey{}, fmt.Errorf("load vapid key: %w", err)
-	}
-	k, err := vapidFrom(pub, stored)
-	if err != nil {
-		return vapidKey{}, err
+	var k PushKey
+	if err := m.pool.QueryRow(ctx, `SELECT public_key, private_key FROM identity.webpush_keys WHERE id`).Scan(&k.Public, &k.Private); err != nil {
+		return PushKey{}, fmt.Errorf("load vapid key: %w", err)
 	}
 	m.key = &k
 	return k, nil
@@ -95,7 +95,7 @@ func (m *Module) PublicKey(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return b64.EncodeToString(k.pub), nil
+	return b64.EncodeToString(k.Public), nil
 }
 
 // SubscribeInput is what the browser's PushManager gives.
@@ -197,12 +197,12 @@ func (m *Module) deliver(ctx context.Context, s Subscription, p Payload) bool {
 		return false
 	}
 	body, _ := json.Marshal(p)
-	err = send(ctx, m.client, key, subject, s, body)
+	err = m.sender.Send(ctx, key, subject, PushTarget{Endpoint: s.Endpoint, P256dh: s.P256dh, Auth: s.Auth}, body)
 	switch {
 	case err == nil:
 		_, _ = m.pool.Exec(ctx, `UPDATE identity.push_subscriptions SET failures = 0, last_sent_at = now() WHERE id::text = $1`, s.ID)
 		return true
-	case errors.Is(err, errGone):
+	case errors.Is(err, ErrSubscriptionGone):
 		_, _ = m.pool.Exec(ctx, `DELETE FROM identity.push_subscriptions WHERE id::text = $1`, s.ID)
 	default:
 		m.logger.Warn("push: send failed", "subscription", s.ID, "err", err)

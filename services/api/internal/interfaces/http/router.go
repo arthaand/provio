@@ -12,6 +12,7 @@ import (
 	"PROVIO/api/internal/application/stockadjustment"
 	"PROVIO/api/internal/application/stockopname"
 	"PROVIO/api/internal/backoffice"
+	"PROVIO/api/internal/ports/providers"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -61,6 +62,7 @@ type Deps struct {
 	Push                *pushnotify.Module    // Web Push of the profit; nil disables the routes
 	Reports             *reports.Module       // Settings > Laporan Email; nil disables the routes
 	RAG                 *rag.Service          // AI RAG + Remote MCP routes; nil disables the routes
+	ChatModel           providers.ChatModel   // AI Copilot model; nil answers with built-in rules
 	Backoffice          *backoffice.Module    // PROViO platform backoffice (/api/v1/backoffice); nil disables the routes
 	Affiliate           *affiliate.Module     // PROViO affiliate portal (/api/v1/affiliate); nil disables the routes
 	Overview            repositories.OverviewRepository
@@ -569,7 +571,7 @@ func NewRouter(d Deps) http.Handler {
 		mux.Handle("PUT /api/v1/sync-hub/settings", protectedAnyModule(syncHubMods, dom.PermSyncRun, sh.saveSettings))
 	}
 	if d.RAG != nil {
-		ah := &aiHandlers{rag: d.RAG, mux: mux}
+		ah := &aiHandlers{rag: d.RAG, chat: d.ChatModel, mux: mux}
 		mux.Handle("GET /api/v1/ai/rag/search", requireAuth(http.HandlerFunc(ah.searchRAG)))
 		mux.Handle("POST /api/v1/ai/rag/sync-catalog", requireAuth(http.HandlerFunc(ah.syncRAGCatalog)))
 		mux.Handle("POST /api/v1/ai/rag/chunks", requireAuth(http.HandlerFunc(ah.upsertRAGChunk)))

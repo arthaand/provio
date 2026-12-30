@@ -1,4 +1,4 @@
-package channelintegration
+package channeladapters
 
 import (
 	"context"
@@ -9,16 +9,17 @@ import (
 	"strings"
 	"testing"
 
+	"PROVIO/api/internal/application/channelintegration"
 	"PROVIO/api/internal/infrastructure/providers/shopee"
 )
 
 func TestApplyShopeeEscrow(t *testing.T) {
-	read := func(raw string) SyncedOrderInput {
+	read := func(raw string) channelintegration.SyncedOrderInput {
 		var d shopee.EscrowDetail
 		if err := json.Unmarshal([]byte(raw), &d); err != nil {
 			t.Fatal(err)
 		}
-		var o SyncedOrderInput
+		var o channelintegration.SyncedOrderInput
 		applyShopeeEscrow(&o, d.OrderIncome)
 		return o
 	}
@@ -36,7 +37,8 @@ func TestApplyShopeeEscrow(t *testing.T) {
 	}
 }
 
-func TestItemiseOlderOrders(t *testing.T) {
+// Settlements asks Shopee once per batch and keeps only settled orders.
+func TestShopeeSettlementsKeepsConfirmedOrders(t *testing.T) {
 	var asked []int
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
@@ -64,15 +66,18 @@ func TestItemiseOlderOrders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	repo := newMemRepo()
-	for i := range 60 {
-		repo.unitemised = append(repo.unitemised, fmt.Sprintf("SN%d", i))
+	sns := make([]string, 50)
+	for i := range sns {
+		sns[i] = fmt.Sprintf("SN%d", i)
 	}
-	NewService(shopee.AppConfig{}, repo, nil, nil).itemiseOlderOrders(context.Background(), "m1", shopeeShop{client: client, auth: shopee.ShopAuth{ShopID: 1, AccessToken: "x"}})
-	if len(asked) != 2 || asked[0] != 50 || asked[1] != 10 || len(repo.settled) != 58 {
-		t.Fatalf("asked %v, settled %d", asked, len(repo.settled))
+	orders, err := newShopeeSession(client, signer).Settlements(context.Background(), channelintegration.ShopeeShopAuth{ShopID: 1, AccessToken: "x"}, sns)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if o := repo.settled[0]; o.ExternalOrderSN != "SN0" || *o.ProcessingFee != 1250 || o.SourceEndpoint != "get_escrow_detail" {
+	if len(asked) != 1 || asked[0] != 50 || len(orders) != 49 {
+		t.Fatalf("asked %v, settled %d", asked, len(orders))
+	}
+	if o := orders[0]; o.ExternalOrderSN != "SN0" || *o.ProcessingFee != 1250 || o.SourceEndpoint != "get_escrow_detail" {
 		t.Errorf("settled %+v", o)
 	}
 }

@@ -50,20 +50,14 @@ func ChannelIntegration(pool *pgxpool.Pool, logger *slog.Logger) (Channels, erro
 		logger.Warn("PROVIO_CREDENTIAL_ACTIVE_KEY or PROVIO_CREDENTIAL_KEYS not set; encrypted token storage disabled")
 	}
 
-	shopeeCfg := shopee.LoadConfigFromEnv()
-	var provider channelintegration.ShopeeProvider
+	shopeeCfg := channeladapters.ShopeeEnvConfig()
 	switch {
 	case shopeeCfg.Configured():
-		signer, err := shopee.NewSigner(shopeeCfg.PartnerID, shopeeCfg.PartnerKey())
-		if err != nil {
-			return out, fmt.Errorf("shopee signer: %w", err)
-		}
-		client, err := shopee.NewClient(shopeeCfg.ActiveBaseURL(), nil, signer)
+		client, _, err := channeladapters.NewShopeeClient(shopeeCfg)
 		if err != nil {
 			return out, fmt.Errorf("shopee client: %w", err)
 		}
 		out.ShopeeClient = client
-		provider = channelintegration.LiveShopeeProvider{Client: client, Signer: signer}
 		logger.Info("Shopee Open Platform integration configured",
 			"partner_id", shopeeCfg.PartnerID, "env", shopeeCfg.Environment,
 			"base_url", shopeeCfg.ActiveBaseURL(), "callback_url", shopeeCfg.CallbackURL)
@@ -74,7 +68,8 @@ func ChannelIntegration(pool *pgxpool.Pool, logger *slog.Logger) (Channels, erro
 	}
 
 	repo := postgres.NewChannelIntegrationStore(pool, postgres.NewOAuthStore(pool), out.Credentials)
-	out.Service = channelintegration.NewService(shopeeCfg, repo, provider, logger).
+	out.Service = channelintegration.NewService(shopeeCfg, repo, nil, logger).
+		WithShopeeGateway(channeladapters.NewShopeeGateway()).
 		WithLoopaSupport(channeladapters.NewLoopaGateway(), repo, nil).
 		WithTikTokSupport(repo, channeladapters.NewTikTokGateway()).
 		WithShopifySupport(repo, channeladapters.NewShopifyGateway()).

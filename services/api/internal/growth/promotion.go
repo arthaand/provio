@@ -1,14 +1,13 @@
 package growth
 
 import (
+	"PROVIO/api/internal/application/channelintegration"
 	"fmt"
 	"math"
 	"regexp"
 	"sort"
 	"strings"
 	"time"
-
-	"PROVIO/api/internal/infrastructure/providers/shopee"
 )
 
 // Promotion Engine: the seller promotions of Shopee, planned on what an order
@@ -134,21 +133,21 @@ func (e PromoEconomics) unitProfit(price, cost, unitsPerOrder float64) float64 {
 // PromoDraft is a promotion as the seller plans it: products and percentages,
 // from which the prices per variation follow.
 type PromoDraft struct {
-	Kind       shopee.PromoKind `json:"kind"`
-	Name       string           `json:"name"`
-	StartsAt   time.Time        `json:"starts_at"`
-	EndsAt     time.Time        `json:"ends_at"`
-	ProductIDs []string         `json:"product_ids"` // main products of ADD_ON
-	AddOnIDs   []string         `json:"add_on_ids"`  // what ADD_ON offers with them
-	Percent    int              `json:"percent"`     // off the price; voucher and follow prize: or Amount
-	Amount     float64          `json:"amount"`
-	MaxAmount  float64          `json:"max_amount"` // of a percentage voucher
-	MinSpend   float64          `json:"min_spend"`
-	Quantity   int              `json:"quantity"` // vouchers; units per variation of a flash sale
-	Code       string           `json:"code"`
-	MinItems   int              `json:"min_items"`   // BUNDLE
-	BuyerLimit int              `json:"buyer_limit"` // per buyer
-	TimeslotID int64            `json:"timeslot_id"`
+	Kind       channelintegration.ShopeePromoKind `json:"kind"`
+	Name       string                             `json:"name"`
+	StartsAt   time.Time                          `json:"starts_at"`
+	EndsAt     time.Time                          `json:"ends_at"`
+	ProductIDs []string                           `json:"product_ids"` // main products of ADD_ON
+	AddOnIDs   []string                           `json:"add_on_ids"`  // what ADD_ON offers with them
+	Percent    int                                `json:"percent"`     // off the price; voucher and follow prize: or Amount
+	Amount     float64                            `json:"amount"`
+	MaxAmount  float64                            `json:"max_amount"` // of a percentage voucher
+	MinSpend   float64                            `json:"min_spend"`
+	Quantity   int                                `json:"quantity"` // vouchers; units per variation of a flash sale
+	Code       string                             `json:"code"`
+	MinItems   int                                `json:"min_items"`   // BUNDLE
+	BuyerLimit int                                `json:"buyer_limit"` // per buyer
+	TimeslotID int64                              `json:"timeslot_id"`
 	// AllowLoss confirms a promotion that loses money, or may (no HPP).
 	AllowLoss bool `json:"allow_loss"`
 }
@@ -190,33 +189,33 @@ func promoPrice(price float64, percent int) float64 {
 
 // plan checks a draft against the rules of Shopee and turns it into the
 // promotion to send and its effect on the profit.
-func (d PromoDraft) plan(products map[string]PromoProduct, e PromoEconomics, now time.Time) (shopee.Promo, PromoForecast, error) {
+func (d PromoDraft) plan(products map[string]PromoProduct, e PromoEconomics, now time.Time) (channelintegration.ShopeePromo, PromoForecast, error) {
 	f := PromoForecast{Lines: []PromoLine{}}
-	bad := func(format string, args ...any) (shopee.Promo, PromoForecast, error) {
-		return shopee.Promo{}, f, fmt.Errorf("%w: "+format, append([]any{ErrInvalidInput}, args...)...)
+	bad := func(format string, args ...any) (channelintegration.ShopeePromo, PromoForecast, error) {
+		return channelintegration.ShopeePromo{}, f, fmt.Errorf("%w: "+format, append([]any{ErrInvalidInput}, args...)...)
 	}
 	d.Name, d.Code = strings.Join(strings.Fields(d.Name), " "), strings.ToUpper(strings.TrimSpace(d.Code))
 	nameLimit := 100
 	switch d.Kind {
-	case shopee.PromoFollowPrize:
+	case channelintegration.ShopeePromoFollowPrize:
 		nameLimit = 20
-	case shopee.PromoBundle, shopee.PromoAddOn:
+	case channelintegration.ShopeePromoBundle, channelintegration.ShopeePromoAddOn:
 		nameLimit = 25
 	}
-	if d.Kind != shopee.PromoFlashSale && (d.Name == "" || len([]rune(d.Name)) > nameLimit) {
+	if d.Kind != channelintegration.ShopeePromoFlashSale && (d.Name == "" || len([]rune(d.Name)) > nameLimit) {
 		return bad("isi nama promo, maksimal %d karakter", nameLimit)
 	}
 	length := d.EndsAt.Sub(d.StartsAt)
 	switch d.Kind {
-	case shopee.PromoTopPicks, shopee.PromoFlashSale: // no dates, or those of the session
-	case shopee.PromoDiscount:
+	case channelintegration.ShopeePromoTopPicks, channelintegration.ShopeePromoFlashSale: // no dates, or those of the session
+	case channelintegration.ShopeePromoDiscount:
 		if d.StartsAt.Before(now.Add(time.Hour)) {
 			return bad("diskon harus mulai minimal 1 jam dari sekarang")
 		}
 		if length < time.Hour || length > 180*24*time.Hour {
 			return bad("lama diskon 1 jam sampai 180 hari")
 		}
-	case shopee.PromoFollowPrize:
+	case channelintegration.ShopeePromoFollowPrize:
 		if d.StartsAt.Before(now) || length < 24*time.Hour || length > 90*24*time.Hour {
 			return bad("hadiah follower harus mulai setelah sekarang dan berlangsung 1 sampai 90 hari")
 		}
@@ -224,7 +223,7 @@ func (d PromoDraft) plan(products map[string]PromoProduct, e PromoEconomics, now
 		if d.StartsAt.Before(now) || length < time.Hour {
 			return bad("promo harus mulai setelah sekarang dan berlangsung minimal 1 jam")
 		}
-		if d.Kind == shopee.PromoBundle && length > 180*24*time.Hour {
+		if d.Kind == channelintegration.ShopeePromoBundle && length > 180*24*time.Hour {
 			return bad("lama bundle deal maksimal 180 hari")
 		}
 	}
@@ -246,15 +245,15 @@ func (d PromoDraft) plan(products map[string]PromoProduct, e PromoEconomics, now
 		}
 		return out, nil
 	}
-	main, err := pick(d.ProductIDs, map[shopee.PromoKind]int{shopee.PromoTopPicks: 50, shopee.PromoFlashSale: 50, shopee.PromoVoucher: 100}[d.Kind]+boolInt(d.Kind == shopee.PromoDiscount || d.Kind == shopee.PromoBundle || d.Kind == shopee.PromoAddOn)*200)
+	main, err := pick(d.ProductIDs, map[channelintegration.ShopeePromoKind]int{channelintegration.ShopeePromoTopPicks: 50, channelintegration.ShopeePromoFlashSale: 50, channelintegration.ShopeePromoVoucher: 100}[d.Kind]+boolInt(d.Kind == channelintegration.ShopeePromoDiscount || d.Kind == channelintegration.ShopeePromoBundle || d.Kind == channelintegration.ShopeePromoAddOn)*200)
 	if err != nil {
-		return shopee.Promo{}, f, err
+		return channelintegration.ShopeePromo{}, f, err
 	}
-	out := shopee.Promo{Kind: d.Kind, Name: d.Name, Start: d.StartsAt, End: d.EndsAt, Percent: d.Percent}
+	out := channelintegration.ShopeePromo{Kind: d.Kind, Name: d.Name, Start: d.StartsAt, End: d.EndsAt, Percent: d.Percent}
 	for _, p := range main {
 		out.ItemIDs = append(out.ItemIDs, p.ItemID)
 	}
-	if len(main) == 0 && d.Kind != shopee.PromoVoucher && d.Kind != shopee.PromoFollowPrize {
+	if len(main) == 0 && d.Kind != channelintegration.ShopeePromoVoucher && d.Kind != channelintegration.ShopeePromoFollowPrize {
 		return bad("pilih minimal satu produk")
 	}
 
@@ -281,14 +280,14 @@ func (d PromoDraft) plan(products map[string]PromoProduct, e PromoEconomics, now
 			}
 			for _, v := range p.Variants {
 				price := promoPrice(v.Price, percent)
-				if v.Price <= 0 || price >= v.Price || d.Kind != shopee.PromoDiscount && v.Stock <= 0 {
+				if v.Price <= 0 || price >= v.Price || d.Kind != channelintegration.ShopeePromoDiscount && v.Stock <= 0 {
 					continue
 				}
 				if v.Cost != nil && profit(price, *v.Cost) < 0 {
 					l.Loss = true
 				}
-				it := shopee.PromoItem{ItemID: p.ItemID, ModelID: v.ModelID, Price: price, Limit: d.BuyerLimit}
-				if d.Kind == shopee.PromoFlashSale {
+				it := channelintegration.ShopeePromoItem{ItemID: p.ItemID, ModelID: v.ModelID, Price: price, Limit: d.BuyerLimit}
+				if d.Kind == channelintegration.ShopeePromoFlashSale {
 					it.Stock = min(v.Stock, max(d.Quantity, 1))
 				}
 				out.Items = append(out.Items, it)
@@ -332,14 +331,14 @@ func (d PromoDraft) plan(products map[string]PromoProduct, e PromoEconomics, now
 	}
 
 	switch d.Kind {
-	case shopee.PromoDiscount, shopee.PromoFlashSale:
+	case channelintegration.ShopeePromoDiscount, channelintegration.ShopeePromoFlashSale:
 		if d.Percent < 1 || d.Percent > 90 {
 			return bad("diskon harus 1-90%%")
 		}
-		if d.Kind == shopee.PromoFlashSale && d.TimeslotID <= 0 {
+		if d.Kind == channelintegration.ShopeePromoFlashSale && d.TimeslotID <= 0 {
 			return bad("pilih sesi flash sale")
 		}
-		if d.Kind == shopee.PromoFlashSale && d.Quantity < 1 {
+		if d.Kind == channelintegration.ShopeePromoFlashSale && d.Quantity < 1 {
 			return bad("isi stok promo per variasi")
 		}
 		priced(main, d.Percent, false)
@@ -347,19 +346,19 @@ func (d PromoDraft) plan(products map[string]PromoProduct, e PromoEconomics, now
 		if len(out.Items) == 0 {
 			return bad("tidak ada variasi dengan harga dan stok yang bisa dipromosikan")
 		}
-	case shopee.PromoVoucher:
+	case channelintegration.ShopeePromoVoucher:
 		if !promoCode.MatchString(d.Code) {
 			return bad("kode voucher 1-5 huruf atau angka")
 		}
 		out.Code = d.Code
 		if err := voucher(); err != nil {
-			return shopee.Promo{}, f, err
+			return channelintegration.ShopeePromo{}, f, err
 		}
-	case shopee.PromoFollowPrize:
+	case channelintegration.ShopeePromoFollowPrize:
 		if err := voucher(); err != nil {
-			return shopee.Promo{}, f, err
+			return channelintegration.ShopeePromo{}, f, err
 		}
-	case shopee.PromoBundle:
+	case channelintegration.ShopeePromoBundle:
 		if d.Percent < 1 || d.Percent > 80 || d.MinItems < 2 || d.MinItems > 100 {
 			return bad("paket perlu minimal 2 barang dan potongan 1-80%%")
 		}
@@ -376,13 +375,13 @@ func (d PromoDraft) plan(products map[string]PromoProduct, e PromoEconomics, now
 			f.Losing += boolInt(l.Loss)
 			f.Lines = append(f.Lines, l)
 		}
-	case shopee.PromoAddOn:
+	case channelintegration.ShopeePromoAddOn:
 		if d.Percent < 1 || d.Percent > 90 {
 			return bad("diskon produk tambahan harus 1-90%%")
 		}
 		extra, err := pick(d.AddOnIDs, 50)
 		if err != nil {
-			return shopee.Promo{}, f, err
+			return channelintegration.ShopeePromo{}, f, err
 		}
 		if len(extra) == 0 {
 			return bad("pilih minimal satu produk tambahan")
@@ -397,7 +396,7 @@ func (d PromoDraft) plan(products map[string]PromoProduct, e PromoEconomics, now
 		if len(out.Items) == 0 {
 			return bad("produk tambahan tidak punya stok")
 		}
-	case shopee.PromoTopPicks:
+	case channelintegration.ShopeePromoTopPicks:
 		out.Active = true
 	default:
 		return bad("jenis promo %q tidak dikenal", d.Kind)
@@ -473,32 +472,32 @@ type PromoWarning struct {
 // DeadStockItem is a stocked product that has zero sales or >90 days of excess
 // inventory, prioritized by highest tied-up stock value.
 type DeadStockItem struct {
-	ProductID              string           `json:"product_id"`
-	Name                   string           `json:"name"`
-	SKU                    string           `json:"sku"`
-	ImageURL               string           `json:"image_url"`
-	Tier                   string           `json:"tier"` // DEAD | OVERSTOCK
-	Stock                  int              `json:"stock"`
-	DeadUnits              int              `json:"dead_units"`
-	Price                  float64          `json:"price"`
-	Cost                   *float64         `json:"cost"`
-	StockCostValue         *float64         `json:"stock_cost_value"`   // Stock × HPP
-	StockRetailValue       float64          `json:"stock_retail_value"` // Stock × Price
-	StockValue             float64          `json:"stock_value"`        // Priority metric: StockCostValue if HPP known, else StockRetailValue
-	DeadValue              float64          `json:"dead_value"`         // DeadUnits × COALESCE(HPP, Price)
-	Units30d               int              `json:"units_30d"`
-	Units90d               int              `json:"units_90d"`
-	DaysUnsold             *int             `json:"days_unsold"`
-	OnSale                 bool             `json:"on_sale"`
-	SuggestedKind          shopee.PromoKind `json:"suggested_kind"`
-	AnchorProductID        string           `json:"anchor_product_id,omitempty"`
-	AnchorProductName      string           `json:"anchor_product_name,omitempty"`
-	RecommendedDiscountPct int              `json:"recommended_discount_pct"`
-	MaxSafeDiscountPct     int              `json:"max_safe_discount_pct"`
-	EstPromoPrice          float64          `json:"est_promo_price"`
-	EstUnitProfit          *float64         `json:"est_unit_profit"`
-	EstCashRecovery        float64          `json:"est_cash_recovery"` // Net payout cash recovered if Stock clears at EstPromoPrice
-	Reason                 string           `json:"reason"`
+	ProductID              string                             `json:"product_id"`
+	Name                   string                             `json:"name"`
+	SKU                    string                             `json:"sku"`
+	ImageURL               string                             `json:"image_url"`
+	Tier                   string                             `json:"tier"` // DEAD | OVERSTOCK
+	Stock                  int                                `json:"stock"`
+	DeadUnits              int                                `json:"dead_units"`
+	Price                  float64                            `json:"price"`
+	Cost                   *float64                           `json:"cost"`
+	StockCostValue         *float64                           `json:"stock_cost_value"`   // Stock × HPP
+	StockRetailValue       float64                            `json:"stock_retail_value"` // Stock × Price
+	StockValue             float64                            `json:"stock_value"`        // Priority metric: StockCostValue if HPP known, else StockRetailValue
+	DeadValue              float64                            `json:"dead_value"`         // DeadUnits × COALESCE(HPP, Price)
+	Units30d               int                                `json:"units_30d"`
+	Units90d               int                                `json:"units_90d"`
+	DaysUnsold             *int                               `json:"days_unsold"`
+	OnSale                 bool                               `json:"on_sale"`
+	SuggestedKind          channelintegration.ShopeePromoKind `json:"suggested_kind"`
+	AnchorProductID        string                             `json:"anchor_product_id,omitempty"`
+	AnchorProductName      string                             `json:"anchor_product_name,omitempty"`
+	RecommendedDiscountPct int                                `json:"recommended_discount_pct"`
+	MaxSafeDiscountPct     int                                `json:"max_safe_discount_pct"`
+	EstPromoPrice          float64                            `json:"est_promo_price"`
+	EstUnitProfit          *float64                           `json:"est_unit_profit"`
+	EstCashRecovery        float64                            `json:"est_cash_recovery"` // Net payout cash recovered if Stock clears at EstPromoPrice
+	Reason                 string                             `json:"reason"`
 }
 
 // The examples assume this share of the buyers responds. An add-on is another
@@ -556,7 +555,7 @@ func recommendPromos(f PromoFacts, now time.Time) ([]PromoRecommendation, []Prom
 			return // not worth the work
 		}
 		check := r.Draft
-		if check.Kind == shopee.PromoFlashSale {
+		if check.Kind == channelintegration.ShopeePromoFlashSale {
 			check.TimeslotID = 1 // chosen by the seller
 		}
 		_, forecast, err := check.plan(byID, e, now)
@@ -624,7 +623,7 @@ func recommendPromos(f PromoFacts, now time.Time) ([]PromoRecommendation, []Prom
 				fmt.Sprintf("%.0f%% pesanan produk ini sudah berisi 2 barang atau lebih tanpa promo, jadi pembelinya memang butuh lebih dari satu.", float64(multi)/float64(all)*100),
 				fixed,
 			},
-			Draft:   PromoDraft{Kind: shopee.PromoBundle, Name: fmt.Sprintf("Beli 2 Hemat %d%%", percent), ProductIDs: ids, Percent: percent, MinItems: 2, BuyerLimit: 10},
+			Draft:   PromoDraft{Kind: channelintegration.ShopeePromoBundle, Name: fmt.Sprintf("Beli 2 Hemat %d%%", percent), ProductIDs: ids, Percent: percent, MinItems: 2, BuyerLimit: 10},
 			Monthly: &monthly, BreakEven: ptr(giving / base),
 		}, 30)
 	}
@@ -651,7 +650,7 @@ func recommendPromos(f PromoFacts, now time.Time) ([]PromoRecommendation, []Prom
 						fmt.Sprintf("Separuh pesanan bernilai di bawah %s. Voucher baru berlaku di atasnya, jadi pembeli perlu menambah barang.", rp(basket)),
 						fmt.Sprintf("%s dari %s pesanan sudah mencapai %s tanpa voucher; potongan untuk mereka sudah dihitung sebagai biaya.", count(above), count(len(orders)), rp(minSpend)),
 					},
-					Draft: PromoDraft{Kind: shopee.PromoVoucher, Name: "Voucher Hemat Belanja", Code: "H" + now.In(boostWIB).Format("0201"), Amount: off, MinSpend: minSpend,
+					Draft: PromoDraft{Kind: channelintegration.ShopeePromoVoucher, Name: "Voucher Hemat Belanja", Code: "H" + now.In(boostWIB).Format("0201"), Amount: off, MinSpend: minSpend,
 						Quantity: max(50, int(math.Ceil((float64(above)+uptake*float64(below))/10))*10)},
 					Uptake:  uptake,
 					Monthly: ptr(net), BreakEven: ptr(giving / (float64(below) * gain)),
@@ -727,7 +726,7 @@ func recommendPromos(f PromoFacts, now time.Time) ([]PromoRecommendation, []Prom
 					fmt.Sprintf("%s dari %s pesanan toko hanya berisi satu jenis produk.", count(f.OneItem), count(len(f.Orders))),
 					fixed,
 				},
-				Draft:   PromoDraft{Kind: shopee.PromoAddOn, Name: "Tambah Hemat 10%", ProductIDs: []string{hub.ID}, AddOnIDs: ids, Percent: percent, BuyerLimit: 1},
+				Draft:   PromoDraft{Kind: channelintegration.ShopeePromoAddOn, Name: "Tambah Hemat 10%", ProductIDs: []string{hub.ID}, AddOnIDs: ids, Percent: percent, BuyerLimit: 1},
 				Monthly: ptr(promoAddOnUptake*base - giving), BreakEven: ptr(giving / base), Uptake: promoAddOnUptake,
 			}, 30)
 		}
@@ -787,7 +786,7 @@ func recommendPromos(f PromoFacts, now time.Time) ([]PromoRecommendation, []Prom
 				fmt.Sprintf("Modal stok %s tertahan di produk ini (prioritas #1: %q senilai %s).", rp(capital), topLabel, rp(slows[0].capital)),
 				map[bool]string{true: fmt.Sprintf("%d di antaranya dead stock (0 terjual dalam 30 hari). ", unsold)}[unsold > 0] + "Diurutkan dari nilai stok tertinggi dan setelah diskon setiap unit tetap untung.",
 			},
-			Draft: PromoDraft{Kind: shopee.PromoDiscount, Name: "Clearance Prioritas Stok", ProductIDs: ids, Percent: chosenClearance},
+			Draft: PromoDraft{Kind: channelintegration.ShopeePromoDiscount, Name: "Clearance Prioritas Stok", ProductIDs: ids, Percent: chosenClearance},
 		}, 14)
 	}
 
@@ -814,7 +813,7 @@ func recommendPromos(f PromoFacts, now time.Time) ([]PromoRecommendation, []Prom
 				fmt.Sprintf("%d produk ini menghasilkan profit %s dalam 30 hari dan stoknya tersedia.", len(picks), rp(earned)),
 				"Koleksi ini tampil di halaman produk toko Anda dan tidak mengurangi harga.",
 			},
-			Draft: PromoDraft{Kind: shopee.PromoTopPicks, Name: "Pilihan Terbaik", ProductIDs: picks},
+			Draft: PromoDraft{Kind: channelintegration.ShopeePromoTopPicks, Name: "Pilihan Terbaik", ProductIDs: picks},
 		}, 0)
 	}
 
@@ -844,7 +843,7 @@ func recommendPromos(f PromoFacts, now time.Time) ([]PromoRecommendation, []Prom
 				fmt.Sprintf("Supaya profitnya sama seperti harga normal, penjualan pada sesi itu perlu naik sampai %.0f%%.", need),
 				"Shopee bisa menolak toko atau produk yang belum memenuhi syarat flash sale.",
 			},
-			Draft: PromoDraft{Kind: shopee.PromoFlashSale, ProductIDs: sellers, Percent: flash, Quantity: 10, BuyerLimit: 5},
+			Draft: PromoDraft{Kind: channelintegration.ShopeePromoFlashSale, ProductIDs: sellers, Percent: flash, Quantity: 10, BuyerLimit: 5},
 		}, 1)
 	}
 
@@ -858,7 +857,7 @@ func recommendPromos(f PromoFacts, now time.Time) ([]PromoRecommendation, []Prom
 					fmt.Sprintf("Hanya %s dari %s pembeli dalam 90 hari yang belanja lagi. Follower melihat produk baru dan promo toko tanpa biaya iklan.", count(f.Returning), count(f.Buyers)),
 					fmt.Sprintf("Potongannya seperempat dari profit pesanan %s.", rp(minSpend)),
 				},
-				Draft: PromoDraft{Kind: shopee.PromoFollowPrize, Name: "Hadiah Follower", Amount: off, MinSpend: minSpend, Quantity: 100},
+				Draft: PromoDraft{Kind: channelintegration.ShopeePromoFollowPrize, Name: "Hadiah Follower", Amount: off, MinSpend: minSpend, Quantity: 100},
 			}, 30)
 		}
 	}
@@ -955,7 +954,7 @@ func buildDeadStockPriorities(f PromoFacts) []DeadStockItem {
 
 		maxSafePct := 0
 		recPct := 10
-		suggestedKind := shopee.PromoDiscount
+		suggestedKind := channelintegration.ShopeePromoDiscount
 		anchorID, anchorName := "", ""
 		share := p.unitsPerOrder()
 
@@ -983,31 +982,31 @@ func buildDeadStockPriorities(f PromoFacts) []DeadStockItem {
 
 			switch {
 			case maxSafePct >= 15 && p.Stock >= 15 && tier == "DEAD":
-				suggestedKind = shopee.PromoFlashSale
+				suggestedKind = channelintegration.ShopeePromoFlashSale
 				recPct = min(25, max(10, (maxSafePct*2)/3))
 			case maxSafePct >= 8:
-				suggestedKind = shopee.PromoDiscount
+				suggestedKind = channelintegration.ShopeePromoDiscount
 				recPct = min(25, max(8, (maxSafePct*2)/3))
 			case maxAddOnPct >= 8 && bestAnchor.ID != "" && bestAnchor.ID != p.ID && bestAnchor.Orders >= 3:
-				suggestedKind = shopee.PromoAddOn
+				suggestedKind = channelintegration.ShopeePromoAddOn
 				anchorID, anchorName = bestAnchor.ID, bestAnchor.Name
 				recPct = min(20, max(8, (maxAddOnPct*2)/3))
 			case maxSafePct >= 3:
-				suggestedKind = shopee.PromoBundle
+				suggestedKind = channelintegration.ShopeePromoBundle
 				recPct = maxSafePct
 			case bestAnchor.ID != "" && bestAnchor.ID != p.ID && maxAddOnPct >= 3:
-				suggestedKind = shopee.PromoAddOn
+				suggestedKind = channelintegration.ShopeePromoAddOn
 				anchorID, anchorName = bestAnchor.ID, bestAnchor.Name
 				recPct = maxAddOnPct
 			default:
-				suggestedKind = shopee.PromoDiscount
+				suggestedKind = channelintegration.ShopeePromoDiscount
 				recPct = max(5, maxSafePct)
 			}
 		} else {
 			// Without HPP: conservative 10% discount or Top Picks / Bundle
 			recPct = 10
 			if p.Stock >= 20 && tier == "DEAD" {
-				suggestedKind = shopee.PromoFlashSale
+				suggestedKind = channelintegration.ShopeePromoFlashSale
 			}
 		}
 
@@ -1015,9 +1014,9 @@ func buildDeadStockPriorities(f PromoFacts) []DeadStockItem {
 		var estProfit *float64
 		if p.Cost != nil && *p.Cost > 0 {
 			var up float64
-			if suggestedKind == shopee.PromoAddOn {
+			if suggestedKind == channelintegration.ShopeePromoAddOn {
 				up = math.Round(estPrice*e.PayoutRate - *p.Cost)
-			} else if suggestedKind == shopee.PromoBundle {
+			} else if suggestedKind == channelintegration.ShopeePromoBundle {
 				up = math.Round(e.unitProfit(estPrice, *p.Cost, 2))
 			} else {
 				up = math.Round(e.unitProfit(estPrice, *p.Cost, share))
@@ -1026,9 +1025,9 @@ func buildDeadStockPriorities(f PromoFacts) []DeadStockItem {
 		}
 
 		unitNetPayout := estPrice*e.PayoutRate - e.perOrder()/share
-		if suggestedKind == shopee.PromoAddOn {
+		if suggestedKind == channelintegration.ShopeePromoAddOn {
 			unitNetPayout = estPrice * e.PayoutRate
-		} else if suggestedKind == shopee.PromoBundle {
+		} else if suggestedKind == channelintegration.ShopeePromoBundle {
 			unitNetPayout = estPrice*e.PayoutRate - e.perOrder()/2
 		}
 		estRecovery := math.Round(math.Max(0, unitNetPayout) * float64(p.Stock))

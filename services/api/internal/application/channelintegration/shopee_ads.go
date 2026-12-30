@@ -7,8 +7,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"PROVIO/api/internal/infrastructure/providers/shopee"
 )
 
 // ShopeeAdsLiveCampaignSetting represents the live campaign configuration fetched directly from Shopee Open API v2.
@@ -47,17 +45,17 @@ type ShopeeAdsMutationResult struct {
 
 // ShopeeAdsResult is the ads data of one connected Shopee shop for a period.
 type ShopeeAdsResult struct {
-	ChannelAccountID string               `json:"channel_account_id"`
-	ShopID           string               `json:"shop_id"`
-	ShopName         string               `json:"shop_name"`
-	Balance          *float64             `json:"balance,omitempty"`
-	Daily            []shopee.AdsMetrics  `json:"-"`
-	Campaigns        []shopee.AdsCampaign `json:"-"`
-	DailyDays        int                  `json:"daily_days"`
-	CampaignCount    int                  `json:"campaign_count"`
-	PermissionDenied bool                 `json:"permission_denied"`
-	Error            string               `json:"error,omitempty"`
-	RawSample        string               `json:"raw_sample,omitempty"`
+	ChannelAccountID string              `json:"channel_account_id"`
+	ShopID           string              `json:"shop_id"`
+	ShopName         string              `json:"shop_name"`
+	Balance          *float64            `json:"balance,omitempty"`
+	Daily            []ShopeeAdsMetrics  `json:"-"`
+	Campaigns        []ShopeeAdsCampaign `json:"-"`
+	DailyDays        int                 `json:"daily_days"`
+	CampaignCount    int                 `json:"campaign_count"`
+	PermissionDenied bool                `json:"permission_denied"`
+	Error            string              `json:"error,omitempty"`
+	RawSample        string              `json:"raw_sample,omitempty"`
 }
 
 // shopeeAdsMaxDays is the longest period one performance call covers.
@@ -68,7 +66,7 @@ const shopeeAdsMaxDays = 30
 // balance, shop-level daily performance of all CPC ads, and the daily
 // performance of each product campaign. A shop that has not granted the Ads
 // permission is reported with PermissionDenied instead of failing the rest.
-func (s *Service) FetchShopeeAds(ctx context.Context, sellerID string, from, to time.Time, withRaw bool) ([]ShopeeAdsResult, error) {
+func (s *shopeeMarketing) FetchShopeeAds(ctx context.Context, sellerID string, from, to time.Time, withRaw bool) ([]ShopeeAdsResult, error) {
 	shops, err := s.connectedShopeeShops(ctx, sellerID)
 	if err != nil {
 		return nil, err
@@ -82,11 +80,11 @@ func (s *Service) FetchShopeeAds(ctx context.Context, sellerID string, from, to 
 		}
 		fail := func(err error) {
 			r.Error = err.Error()
-			r.PermissionDenied = shopee.IsPermissionError(err)
+			r.PermissionDenied = IsShopeePermissionError(err)
 		}
-		if bal, err := shop.client.GetAdsTotalBalance(ctx, shop.auth); err == nil {
+		if bal, err := shop.api.AdsTotalBalance(ctx, shop.auth); err == nil {
 			r.Balance = &bal
-		} else if shopee.IsPermissionError(err) {
+		} else if IsShopeePermissionError(err) {
 			fail(err)
 			out = append(out, r)
 			continue
@@ -96,9 +94,9 @@ func (s *Service) FetchShopeeAds(ctx context.Context, sellerID string, from, to 
 			if end.After(to) {
 				end = to
 			}
-			daily, err := shop.client.GetAllCPCAdsDailyPerformance(ctx, shop.auth, start, end)
+			daily, err := shop.api.CPCAdsDaily(ctx, shop.auth, start, end)
 			if withRaw && r.RawSample == "" {
-				raw := string(shop.client.LastAdsRaw())
+				raw := string(shop.api.LastAdsRaw())
 				if len(raw) > 1200 {
 					raw = raw[:1200]
 				}
@@ -111,17 +109,17 @@ func (s *Service) FetchShopeeAds(ctx context.Context, sellerID string, from, to 
 			r.Daily = append(r.Daily, daily...)
 		}
 		if r.Error == "" {
-			camps, err := shop.client.GetProductCampaigns(ctx, shop.auth)
+			camps, err := shop.api.ProductCampaigns(ctx, shop.auth)
 			if err == nil && len(camps) > 0 {
 				for start := from; !start.After(to) && err == nil; start = start.AddDate(0, 0, shopeeAdsMaxDays) {
 					end := start.AddDate(0, 0, shopeeAdsMaxDays-1)
 					if end.After(to) {
 						end = to
 					}
-					err = shop.client.GetProductCampaignDailyPerformance(ctx, shop.auth, camps, start, end)
+					err = shop.api.ProductCampaignDaily(ctx, shop.auth, camps, start, end)
 				}
 				if withRaw {
-					raw := string(shop.client.LastAdsRaw())
+					raw := string(shop.api.LastAdsRaw())
 					if len(raw) > 1500 {
 						raw = raw[:1500]
 					}
@@ -151,14 +149,14 @@ type ShopeeAdsHourlyDay struct {
 // ShopeeAdsHourlyResult is the hourly performance of one day.
 type ShopeeAdsHourlyResult struct {
 	Date      time.Time
-	Shop      []shopee.AdsHourMetrics
-	Campaigns map[int64][]shopee.AdsHourMetrics
+	Shop      []ShopeeAdsHourMetrics
+	Campaigns map[int64][]ShopeeAdsHourMetrics
 }
 
 // FetchShopeeAdsHourly pulls hourly ads performance of one connected shop, day
 // by day, and hands every day to save as soon as it is in, so an interrupted
 // run keeps what it has. It stops at the first error.
-func (s *Service) FetchShopeeAdsHourly(ctx context.Context, sellerID, channelAccountID string, days []ShopeeAdsHourlyDay, save func(ShopeeAdsHourlyResult) error) error {
+func (s *shopeeMarketing) FetchShopeeAdsHourly(ctx context.Context, sellerID, channelAccountID string, days []ShopeeAdsHourlyDay, save func(ShopeeAdsHourlyResult) error) error {
 	if strings.TrimSpace(channelAccountID) == "" {
 		return ErrAccountNotFound
 	}
@@ -168,10 +166,10 @@ func (s *Service) FetchShopeeAdsHourly(ctx context.Context, sellerID, channelAcc
 	}
 	for _, day := range days {
 		res := ShopeeAdsHourlyResult{Date: day.Date}
-		if res.Shop, err = shop.client.GetAllCPCAdsHourlyPerformance(ctx, shop.auth, day.Date); err != nil {
+		if res.Shop, err = shop.api.CPCAdsHourly(ctx, shop.auth, day.Date); err != nil {
 			return err
 		}
-		if res.Campaigns, err = shop.client.GetProductCampaignHourlyPerformance(ctx, shop.auth, day.CampaignIDs, day.Date); err != nil {
+		if res.Campaigns, err = shop.api.ProductCampaignHourly(ctx, shop.auth, day.CampaignIDs, day.Date); err != nil {
 			return err
 		}
 		if err := save(res); err != nil {
@@ -187,7 +185,7 @@ func (s *Service) FetchShopeeAdsHourly(ctx context.Context, sellerID, channelAcc
 	return nil
 }
 
-func (s *Service) findConnectedShopeeShop(ctx context.Context, sellerID, channelAccountID string) (shopeeShop, error) {
+func (s *shopeeChannel) findConnectedShopeeShop(ctx context.Context, sellerID, channelAccountID string) (shopeeShop, error) {
 	shops, err := s.connectedShopeeShops(ctx, sellerID)
 	if err != nil {
 		return shopeeShop{}, err
@@ -203,7 +201,7 @@ func (s *Service) findConnectedShopeeShop(ctx context.Context, sellerID, channel
 
 // FetchShopeeCampaignSettings pulls live campaign settings (status, ad_type, placement,
 // daily_budget, item_ids) from every connected Shopee shop without re-pulling 30d daily metrics.
-func (s *Service) FetchShopeeCampaignSettings(ctx context.Context, sellerID string) ([]ShopeeAdsResult, error) {
+func (s *shopeeMarketing) FetchShopeeCampaignSettings(ctx context.Context, sellerID string) ([]ShopeeAdsResult, error) {
 	shops, err := s.connectedShopeeShops(ctx, sellerID)
 	if err != nil {
 		return nil, err
@@ -215,10 +213,10 @@ func (s *Service) FetchShopeeCampaignSettings(ctx context.Context, sellerID stri
 			ShopID:           strconv.FormatInt(shop.acc.ExternalShopID, 10),
 			ShopName:         shop.acc.ShopName,
 		}
-		camps, err := shop.client.GetProductCampaigns(ctx, shop.auth)
+		camps, err := shop.api.ProductCampaigns(ctx, shop.auth)
 		if err != nil {
 			r.Error = err.Error()
-			r.PermissionDenied = shopee.IsPermissionError(err)
+			r.PermissionDenied = IsShopeePermissionError(err)
 		} else {
 			r.Campaigns = camps
 			r.CampaignCount = len(camps)
@@ -229,12 +227,12 @@ func (s *Service) FetchShopeeCampaignSettings(ctx context.Context, sellerID stri
 }
 
 // GetShopeeCampaignLiveSetting fetches real-time campaign status & daily budget from Shopee Open API v2.
-func (s *Service) GetShopeeCampaignLiveSetting(ctx context.Context, sellerID, channelAccountID string, campaignID int64) (ShopeeAdsLiveCampaignSetting, error) {
+func (s *shopeeMarketing) GetShopeeCampaignLiveSetting(ctx context.Context, sellerID, channelAccountID string, campaignID int64) (ShopeeAdsLiveCampaignSetting, error) {
 	sh, err := s.findConnectedShopeeShop(ctx, sellerID, channelAccountID)
 	if err != nil {
 		return ShopeeAdsLiveCampaignSetting{}, err
 	}
-	camp, raw, err := sh.client.GetProductCampaignSetting(ctx, sh.auth, campaignID)
+	camp, raw, err := sh.api.ProductCampaignSetting(ctx, sh.auth, campaignID)
 	if err != nil {
 		return ShopeeAdsLiveCampaignSetting{}, err
 	}
@@ -256,7 +254,7 @@ func (s *Service) GetShopeeCampaignLiveSetting(ctx context.Context, sellerID, ch
 
 // SetShopeeCampaignRoasTarget updates roas_target on an auto-bidding Shopee Product Ads campaign
 // via Shopee Open API v2 (roasTarget == 0 means system-optimized Auto ROAS).
-func (s *Service) SetShopeeCampaignRoasTarget(
+func (s *shopeeMarketing) SetShopeeCampaignRoasTarget(
 	ctx context.Context,
 	sellerID, channelAccountID string,
 	campaignID int64,
@@ -269,17 +267,17 @@ func (s *Service) SetShopeeCampaignRoasTarget(
 		return ShopeeAdsMutationResult{}, fmt.Errorf("akun Shopee tidak terhubung: %w", err)
 	}
 	rt := roasTarget
-	var res shopee.EditProductCampaignResponse
+	var res ShopeeCampaignEditResult
 	usedAction := ""
 	for i, candidateAction := range []string{"change_roas_target", "change_roi_target", "edit_roas_target"} {
 		usedAction = candidateAction
-		res, err = sh.client.EditProductCampaign(ctx, sh.auth, adType, shopee.EditProductCampaignRequest{
+		res, err = sh.api.EditProductCampaign(ctx, sh.auth, adType, ShopeeCampaignEdit{
 			ReferenceID: fmt.Sprintf("%s-r%d", referenceID, i),
 			CampaignID:  campaignID,
 			EditAction:  candidateAction,
 			RoasTarget:  &rt,
 		})
-		if err == nil || shopee.IsPermissionError(err) {
+		if err == nil || IsShopeePermissionError(err) {
 			break
 		}
 		errLower := strings.ToLower(err.Error())
@@ -296,13 +294,13 @@ func (s *Service) SetShopeeCampaignRoasTarget(
 		CampaignID:       campaignID,
 		EditAction:       usedAction,
 		RoasTarget:       &rt,
-		PermissionDenied: shopee.IsPermissionError(err),
+		PermissionDenied: IsShopeePermissionError(err),
 		RawResponse:      res.Response,
 	}
 	if err != nil {
 		return out, err
 	}
-	if live, _, liveErr := sh.client.GetProductCampaignSetting(ctx, sh.auth, campaignID); liveErr == nil {
+	if live, _, liveErr := sh.api.ProductCampaignSetting(ctx, sh.auth, campaignID); liveErr == nil {
 		out.VerifiedStatus = live.Status
 		out.VerifiedBudget = live.DailyBudget
 		out.VerifiedRoas = live.RoasTarget
@@ -312,7 +310,7 @@ func (s *Service) SetShopeeCampaignRoasTarget(
 
 // MutateShopeeCampaign executes a live Shopee Ads campaign edit (pause, resume, stop, change_budget)
 // via Shopee Open API v2 and re-fetches the live campaign setting to confirm the applied status.
-func (s *Service) MutateShopeeCampaign(
+func (s *shopeeMarketing) MutateShopeeCampaign(
 	ctx context.Context,
 	sellerID, channelAccountID string,
 	campaignID int64,
@@ -324,7 +322,7 @@ func (s *Service) MutateShopeeCampaign(
 	if err != nil {
 		return ShopeeAdsMutationResult{}, fmt.Errorf("akun Shopee tidak terhubung: %w", err)
 	}
-	res, err := sh.client.EditProductCampaign(ctx, sh.auth, adType, shopee.EditProductCampaignRequest{
+	res, err := sh.api.EditProductCampaign(ctx, sh.auth, adType, ShopeeCampaignEdit{
 		ReferenceID: referenceID,
 		CampaignID:  campaignID,
 		EditAction:  editAction,
@@ -339,13 +337,13 @@ func (s *Service) MutateShopeeCampaign(
 		CampaignID:       campaignID,
 		EditAction:       editAction,
 		Budget:           budget,
-		PermissionDenied: shopee.IsPermissionError(err),
+		PermissionDenied: IsShopeePermissionError(err),
 		RawResponse:      res.Response,
 	}
 	if err != nil {
 		return out, err
 	}
-	if live, _, liveErr := sh.client.GetProductCampaignSetting(ctx, sh.auth, campaignID); liveErr == nil {
+	if live, _, liveErr := sh.api.ProductCampaignSetting(ctx, sh.auth, campaignID); liveErr == nil {
 		out.VerifiedStatus = live.Status
 		out.VerifiedBudget = live.DailyBudget
 	}

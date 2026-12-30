@@ -2,9 +2,9 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -13,7 +13,6 @@ import (
 	"PROVIO/api/internal/affiliate"
 	appidentity "PROVIO/api/internal/application/identity"
 	"PROVIO/api/internal/backoffice"
-	"PROVIO/api/internal/infrastructure/providers/midtrans"
 )
 
 // BackofficeCookieName carries the backoffice admin session. It is scoped to
@@ -815,25 +814,26 @@ func (h *merchantSupportHandlers) refreshPayment(w http.ResponseWriter, r *http.
 // signature is verified and the status re-read from Midtrans).
 func midtransNotification(m *backoffice.Module) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var n midtrans.Status
-		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)) // unknown fields are expected
-		if err := dec.Decode(&n); err != nil || n.OrderID == "" {
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
+		if err != nil {
 			writeError(w, http.StatusBadRequest, "invalid_json", "invalid notification")
 			return
 		}
-		err := m.HandleNotification(r.Context(), n)
+		orderID, err := m.HandleNotification(r.Context(), body)
 		var ve *backoffice.ValidationError
 		switch {
+		case errors.Is(err, backoffice.ErrInvalidNotification):
+			writeError(w, http.StatusBadRequest, "invalid_json", "invalid notification")
 		case err == nil:
 			writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 		case errors.Is(err, backoffice.ErrNotFound):
 			// Not one of ours (e.g. a dashboard test notification): acknowledge so Midtrans stops retrying.
 			writeJSON(w, http.StatusOK, map[string]string{"status": "ignored"})
 		case errors.As(err, &ve):
-			slog.Default().Warn("midtrans notification rejected", "order_id", n.OrderID, "reason", ve.Msg, "client_ip", ClientIPFromRequest(r))
+			slog.Default().Warn("midtrans notification rejected", "order_id", orderID, "reason", ve.Msg, "client_ip", ClientIPFromRequest(r))
 			writeError(w, http.StatusForbidden, "rejected", "notification rejected")
 		default:
-			slog.Default().Error("midtrans notification failed", "order_id", n.OrderID, "err", err, "client_ip", ClientIPFromRequest(r))
+			slog.Default().Error("midtrans notification failed", "order_id", orderID, "err", err, "client_ip", ClientIPFromRequest(r))
 			writeError(w, http.StatusInternalServerError, "internal_error", "retry later") // Midtrans retries
 		}
 	}

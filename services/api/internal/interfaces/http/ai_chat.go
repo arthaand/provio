@@ -1,14 +1,12 @@
 package httpapi
 
 import (
-	"bytes"
+	"PROVIO/api/internal/ports/providers"
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"sort"
 	"strings"
 	"time"
@@ -26,7 +24,7 @@ type aiChatRequest struct {
 
 type aiChatResponse struct {
 	Reply      string   `json:"reply"`
-	Mode       string   `json:"mode"` // "gemini" | "builtin"
+	Mode       string   `json:"mode"` // model name (e.g. "gemini") | "builtin"
 	ToolsUsed  []string `json:"tools_used"`
 	RAGSources []string `json:"rag_sources"`
 }
@@ -47,10 +45,10 @@ func (h *aiHandlers) chatAI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if key := strings.TrimSpace(os.Getenv("GEMINI_API_KEY")); key != "" {
+	if h.chat != nil {
 		gCtx, cancel := context.WithTimeout(r.Context(), 22*time.Second)
 		defer cancel()
-		if resp, err := h.runGeminiChat(r.WithContext(gCtx), p.MerchantID, key, req); err == nil {
+		if resp, err := h.runModelChat(r.WithContext(gCtx), p.MerchantID, req); err == nil {
 			writeJSON(w, http.StatusOK, resp)
 			return
 		}
@@ -235,7 +233,8 @@ func (h *aiHandlers) executeToolByName(r *http.Request, merchantID, name string,
 	}
 }
 
-func (h *aiHandlers) runGeminiChat(r *http.Request, merchantID, apiKey string, req aiChatRequest) (aiChatResponse, error) {
+// runModelChat answers with the hosted model, letting it call the MCP & RAG tools.
+func (h *aiHandlers) runModelChat(r *http.Request, merchantID string, req aiChatRequest) (aiChatResponse, error) {
 	loc, _ := time.LoadLocation("Asia/Jakarta")
 	nowWIB := time.Now().In(loc)
 	isEN := strings.EqualFold(strings.TrimSpace(req.Language), "en")
@@ -252,130 +251,56 @@ func (h *aiHandlers) runGeminiChat(r *http.Request, merchantID, apiKey string, r
 		)
 	}
 
-	var fnDecls []map[string]any
+	tools := make([]providers.ChatTool, 0, len(mcpToolDefs()))
 	for _, t := range mcpToolDefs() {
-		fnDecls = append(fnDecls, map[string]any{
-			"name":        t["name"],
-			"description": t["description"],
-			"parameters":  t["inputSchema"],
-		})
+		name, _ := t["name"].(string)
+		desc, _ := t["description"].(string)
+		tools = append(tools, providers.ChatTool{Name: name, Description: desc, Parameters: t["inputSchema"]})
 	}
 
-	contents := []map[string]any{}
+	messages := []providers.ChatMessage{}
 	for _, hItem := range req.History {
-		role := "user"
+		role := providers.ChatUser
 		if hItem.Role == "assistant" || hItem.Role == "model" {
-			role = "model"
+			role = providers.ChatModelRole
 		}
-		contents = append(contents, map[string]any{
-			"role":  role,
-			"parts": []map[string]any{{"text": hItem.Content}},
-		})
+		messages = append(messages, providers.ChatMessage{Role: role, Parts: []providers.ChatPart{{Text: hItem.Content}}})
 	}
 	userPrompt := req.Message
 	if isEN {
 		userPrompt = req.Message + "\n\n(Reply strictly in English.)"
 	}
-	contents = append(contents, map[string]any{
-		"role":  "user",
-		"parts": []map[string]any{{"text": userPrompt}},
-	})
+	messages = append(messages, providers.ChatMessage{Role: providers.ChatUser, Parts: []providers.ChatPart{{Text: userPrompt}}})
 
 	toolsUsed := []string{}
 	ragSources := []string{}
-	httpClient := &http.Client{Timeout: 30 * time.Second}
 
 	for turn := 0; turn < 4; turn++ {
-		payload, _ := json.Marshal(map[string]any{
-			"systemInstruction": map[string]any{"parts": []map[string]any{{"text": sysPrompt}}},
-			"contents":          contents,
-			"tools":             []map[string]any{{"functionDeclarations": fnDecls}},
-		})
-		u := "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" + url.QueryEscape(apiKey)
-		gReq, err := http.NewRequestWithContext(r.Context(), http.MethodPost, u, bytes.NewReader(payload))
+		out, err := h.chat.Generate(r.Context(), providers.ChatRequest{System: sysPrompt, Messages: messages, Tools: tools})
 		if err != nil {
 			return aiChatResponse{}, err
 		}
-		gReq.Header.Set("Content-Type", "application/json")
-		gResp, err := httpClient.Do(gReq)
-		if err != nil {
-			return aiChatResponse{}, err
-		}
-		body, _ := io.ReadAll(gResp.Body)
-		gResp.Body.Close()
-		if gResp.StatusCode >= 300 {
-			return aiChatResponse{}, fmt.Errorf("gemini http %d", gResp.StatusCode)
-		}
-
-		var parsed struct {
-			Candidates []struct {
-				Content struct {
-					Parts []struct {
-						Text             string `json:"text"`
-						ThoughtSignature string `json:"thoughtSignature,omitempty"`
-						Thought          bool   `json:"thought,omitempty"`
-						FunctionCall     *struct {
-							Name string         `json:"name"`
-							Args map[string]any `json:"args"`
-						} `json:"functionCall"`
-					} `json:"parts"`
-				} `json:"content"`
-			} `json:"candidates"`
-		}
-		if err := json.Unmarshal(body, &parsed); err != nil || len(parsed.Candidates) == 0 {
-			return aiChatResponse{}, fmt.Errorf("empty gemini response")
-		}
-
-		parts := parsed.Candidates[0].Content.Parts
-		var modelParts []map[string]any
-		var funcCalls []struct {
-			Name string
-			Args map[string]any
-		}
-		var textReply strings.Builder
-
-		for _, pt := range parts {
-			if pt.FunctionCall != nil {
-				funcCalls = append(funcCalls, struct {
-					Name string
-					Args map[string]any
-				}{Name: pt.FunctionCall.Name, Args: pt.FunctionCall.Args})
-				mp := map[string]any{"functionCall": pt.FunctionCall}
-				if pt.ThoughtSignature != "" {
-					mp["thoughtSignature"] = pt.ThoughtSignature
-				}
-				modelParts = append(modelParts, mp)
-			} else if pt.Text != "" && !pt.Thought {
-				textReply.WriteString(pt.Text)
-				mp := map[string]any{"text": pt.Text}
-				if pt.ThoughtSignature != "" {
-					mp["thoughtSignature"] = pt.ThoughtSignature
-				}
-				modelParts = append(modelParts, mp)
-			}
-		}
-
-		if len(funcCalls) == 0 {
+		if len(out.Calls) == 0 {
 			return aiChatResponse{
-				Reply:      strings.TrimSpace(textReply.String()),
-				Mode:       "gemini",
+				Reply:      out.Text,
+				Mode:       h.chat.Name(),
 				ToolsUsed:  toolsUsed,
 				RAGSources: ragSources,
 			}, nil
 		}
 
-		contents = append(contents, map[string]any{"role": "model", "parts": modelParts})
-		var respParts []map[string]any
-		for _, fc := range funcCalls {
+		messages = append(messages, providers.ChatMessage{Role: providers.ChatModelRole, Parts: out.Parts})
+		var respParts []providers.ChatPart
+		for _, fc := range out.Calls {
 			if req.StoreID != "" {
 				if _, exists := fc.Args["store_id"]; !exists {
 					fc.Args["store_id"] = req.StoreID
 				}
 			}
 			toolsUsed = append(toolsUsed, fc.Name)
-			out, err := h.executeToolByName(r, merchantID, fc.Name, fc.Args)
+			res, err := h.executeToolByName(r, merchantID, fc.Name, fc.Args)
 			if err != nil {
-				out = fmt.Sprintf(`{"error":%q}`, err.Error())
+				res = fmt.Sprintf(`{"error":%q}`, err.Error())
 			}
 			if fc.Name == "search_knowledge" {
 				var sr struct {
@@ -383,26 +308,21 @@ func (h *aiHandlers) runGeminiChat(r *http.Request, merchantID, apiKey string, r
 						Title string `json:"title"`
 					} `json:"items"`
 				}
-				if json.Unmarshal([]byte(out), &sr) == nil {
+				if json.Unmarshal([]byte(res), &sr) == nil {
 					for _, it := range sr.Items {
 						ragSources = append(ragSources, it.Title)
 					}
 				}
 			}
-			if len(out) > 16000 {
-				out = out[:16000]
+			if len(res) > 16000 {
+				res = res[:16000]
 			}
-			respParts = append(respParts, map[string]any{
-				"functionResponse": map[string]any{
-					"name":     fc.Name,
-					"response": map[string]any{"result": out},
-				},
-			})
+			respParts = append(respParts, providers.ChatPart{Result: &providers.ToolResult{Name: fc.Name, Result: res}})
 		}
-		contents = append(contents, map[string]any{"role": "user", "parts": respParts})
+		messages = append(messages, providers.ChatMessage{Role: providers.ChatUser, Parts: respParts})
 	}
 
-	return aiChatResponse{}, fmt.Errorf("gemini max turns exceeded")
+	return aiChatResponse{}, fmt.Errorf("%s max turns exceeded", h.chat.Name())
 }
 
 func (h *aiHandlers) runBuiltinCopilot(r *http.Request, merchantID, msg, storeID, lang string) aiChatResponse {
@@ -520,8 +440,12 @@ func (h *aiHandlers) runBuiltinCopilot(r *http.Request, merchantID, msg, storeID
 			"from": from, "to": todayStr, "store_id": storeID,
 		}); err == nil {
 			var ov struct {
-				Revenue         struct{ Value float64 `json:"value"` } `json:"revenue"`
-				NetProfit       struct{ Value float64 `json:"value"` } `json:"net_profit"`
+				Revenue struct {
+					Value float64 `json:"value"`
+				} `json:"revenue"`
+				NetProfit struct {
+					Value float64 `json:"value"`
+				} `json:"net_profit"`
 				COGS            float64 `json:"cogs"`
 				MarketplaceFees float64 `json:"marketplace_fees"`
 				AdSpend         float64 `json:"ad_spend"`

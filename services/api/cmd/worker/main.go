@@ -36,6 +36,7 @@ import (
 	"PROVIO/api/internal/infrastructure/providers/marketplaceguard"
 	"PROVIO/api/internal/infrastructure/redislimiter"
 	"PROVIO/api/internal/infrastructure/runtimeguard"
+	"PROVIO/api/internal/infrastructure/webpush"
 	"PROVIO/api/internal/insight"
 	"PROVIO/api/internal/pushnotify"
 	"PROVIO/api/internal/reports"
@@ -195,7 +196,7 @@ func main() {
 	go reportsMod.RunScheduler(ctx, func(lctx context.Context, fn func()) { workers.WithAdvisoryLock(lctx, pool, 884210, fn) })
 
 	// 7. Push notifications of today's operating profit, every 2 minutes
-	pushMod := pushnotify.New(pool, finance.New(pool), logger)
+	pushMod := pushnotify.New(pool, finance.New(pool), logger).WithSender(webpush.New(nil))
 	if err := pushMod.EnsureSchema(ctx); err != nil {
 		logger.Error("push notification schema failed", "err", err)
 	} else {

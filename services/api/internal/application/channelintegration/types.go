@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"time"
 
-	"PROVIO/api/internal/infrastructure/providers/shopee"
 	"PROVIO/api/internal/ports/providers"
 )
 
@@ -94,17 +93,17 @@ type AppConfigStatus struct {
 }
 
 type EnvironmentCheckResult struct {
-	Environment      string                     `json:"environment"`
-	PartnerID        int64                      `json:"partner_id"`
-	BaseURL          string                     `json:"base_url"`
-	Configured       bool                       `json:"configured"`
-	Reachable        bool                       `json:"reachable"`
-	SignatureValid   bool                       `json:"signature_valid"`
-	AuthedShopsCount int                        `json:"authed_shops_count"`
-	AuthedShops      []shopee.AuthedPartnerShop `json:"authed_shops"`
-	SampleAuthURL    string                     `json:"sample_auth_url,omitempty"`
-	RequestID        string                     `json:"request_id,omitempty"`
-	Message          string                     `json:"message"`
+	Environment      string             `json:"environment"`
+	PartnerID        int64              `json:"partner_id"`
+	BaseURL          string             `json:"base_url"`
+	Configured       bool               `json:"configured"`
+	Reachable        bool               `json:"reachable"`
+	SignatureValid   bool               `json:"signature_valid"`
+	AuthedShopsCount int                `json:"authed_shops_count"`
+	AuthedShops      []ShopeeAuthedShop `json:"authed_shops"`
+	SampleAuthURL    string             `json:"sample_auth_url,omitempty"`
+	RequestID        string             `json:"request_id,omitempty"`
+	Message          string             `json:"message"`
 }
 
 // SellerStore represents one Store belonging to a Seller (One Seller -> Multiple Stores).

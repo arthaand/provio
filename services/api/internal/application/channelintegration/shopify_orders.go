@@ -25,7 +25,7 @@ type shopifyAccountClient struct {
 	sellerStoreID string
 }
 
-func (s *Service) shopifyClientFor(ctx context.Context, repo ShopifyRepository, sellerID, channelAccountID string) (shopifyAccountClient, error) {
+func (s *shopifyChannel) shopifyClientFor(ctx context.Context, repo ShopifyRepository, sellerID, channelAccountID string) (shopifyAccountClient, error) {
 	intStoreID, sellerStoreID, _, shopDomain, err := repo.GetShopifyAccountAuth(ctx, sellerID, channelAccountID)
 	if err != nil {
 		return shopifyAccountClient{}, err
@@ -49,7 +49,7 @@ func (s *Service) shopifyClientFor(ctx context.Context, repo ShopifyRepository, 
 // SyncShopifyOrdersIncremental pulls the orders of one Shopify account changed
 // since its checkpoint (all pages) and upserts them. The checkpoint moves only
 // after the orders are stored.
-func (s *Service) SyncShopifyOrdersIncremental(ctx context.Context, sellerID, channelAccountID string) (int, error) {
+func (s *shopifyChannel) SyncShopifyOrdersIncremental(ctx context.Context, sellerID, channelAccountID string) (int, error) {
 	s.mu.RLock()
 	repo := s.shopifyRepo
 	s.mu.RUnlock()
@@ -101,7 +101,7 @@ func (s *Service) SyncShopifyOrdersIncremental(ctx context.Context, sellerID, ch
 
 // applyShopifyOrderEvents loads the orders named by queued webhooks and stores
 // their current state.
-func (s *Service) applyShopifyOrderEvents(ctx context.Context, merchantID, shopDomain string, orderIDs []string) error {
+func (s *shopifyChannel) applyShopifyOrderEvents(ctx context.Context, merchantID, shopDomain string, orderIDs []string) error {
 	s.mu.RLock()
 	repo := s.shopifyRepo
 	s.mu.RUnlock()

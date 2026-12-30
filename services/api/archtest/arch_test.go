@@ -24,11 +24,9 @@ const modulePath = "PROVIO/api/"
 
 // --- baselines (existing debt; only ever shrink these) -----------------------
 
-// application packages still importing infrastructure directly. Follow-up:
-// split channelintegration per channel behind ports (review R1/R2).
-var appInfraBaseline = map[string]bool{
-	"internal/application/channelintegration -> internal/infrastructure/providers/shopee": true,
-}
+// application packages still importing infrastructure directly. Empty since
+// round 6: every marketplace is behind a gateway port (review R1).
+var appInfraBaseline = map[string]bool{}
 
 // Packages allowed to talk to PostgreSQL directly. Style-B modules are listed
 // as debt (review R3); new business packages must go through a repository.
@@ -303,12 +301,10 @@ func TestPortInterfacesStaySmall(t *testing.T) {
 	}
 }
 
-// Module (style B) imports of concrete infrastructure. Follow-up: payment
-// gateway port for backoffice, Growth-owned promotion DTOs + ACL for Shopee.
-var moduleInfraBaseline = map[string]bool{
-	"internal/backoffice -> internal/infrastructure/providers/midtrans": true,
-	"internal/growth -> internal/infrastructure/providers/shopee":       true,
-}
+// Module (style B) imports of concrete infrastructure. Empty since round 7:
+// Backoffice pays through backoffice.PaymentGateway, Growth uses the Shopee
+// types of channelintegration.
+var moduleInfraBaseline = map[string]bool{}
 
 // composition packages may wire concrete adapters.
 var compositionLayers = map[string]bool{"workers": true, "bootstrap": true}
@@ -354,6 +350,80 @@ func TestContractsArePure(t *testing.T) {
 			if strings.Contains(strings.Split(imp, "/")[0], ".") {
 				t.Errorf("%s imports third-party %s", f.path, imp)
 			}
+		}
+	}
+}
+
+// outboundHTTP matches code that calls another system over HTTP.
+var outboundHTTP = regexp.MustCompile(`http\.NewRequest|http\.Client\{|http\.DefaultClient|http\.(Get|Post|PostForm|Head)\(`)
+
+// Every external system (marketplaces, payment, AI, Web Push) sits behind a
+// port: only infrastructure adapters call out over HTTP (review R1, ports &
+// adapters). Handlers, modules and application services reach them through
+// interfaces they own.
+func TestOutboundHTTPStaysInInfrastructure(t *testing.T) {
+	for _, f := range loadFiles(t) {
+		if layer(f.pkg) == "infrastructure" {
+			continue
+		}
+		if loc := outboundHTTP.FindStringIndex(f.src); loc != nil {
+			line := strings.Count(f.src[:loc[0]], "\n") + 1
+			t.Errorf("%s:%d calls out over HTTP: move it into an infrastructure adapter behind a port", f.path, line)
+		}
+	}
+}
+
+// maxTypeMethods bounds the methods of one type (review R2, service size).
+const maxTypeMethods = 30
+
+// Types over the limit, with their method count today. A count may only go
+// down; split these by responsibility like channelintegration.Service
+// (round 7: facade + one part per channel).
+var largeTypeBaseline = map[string]int{
+	"internal/backoffice.Module": 82, "internal/growth.Module": 81, "internal/finance.Module": 77,
+	"internal/interfaces/http.backofficeHandlers": 65, "internal/interfaces/http.financeHandlers": 59,
+	"internal/infrastructure/providers/shopee.Client":                      57,
+	"internal/infrastructure/persistence/postgres.ChannelIntegrationStore": 52,
+	"internal/infrastructure/persistence/postgres.SyncHubStore":            48,
+	"internal/interfaces/http.shopeeHandlers":                              47, "internal/application/synchub.Service": 44,
+	"internal/application/identity.Service": 44, "internal/interfaces/http.growthHandlers": 39,
+	"internal/insight.Module": 39, "internal/affiliate.Module": 37, "internal/infrastructure/memory.Store": 34,
+	"internal/infrastructure/persistence/postgres.IdentityStore": 31,
+}
+
+func TestTypesStaySmall(t *testing.T) {
+	counts := map[string]int{}
+	for _, f := range loadFiles(t) {
+		file, err := parser.ParseFile(token.NewFileSet(), f.path, f.src, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, decl := range file.Decls {
+			fd, ok := decl.(*ast.FuncDecl)
+			if !ok || fd.Recv == nil || len(fd.Recv.List) == 0 {
+				continue
+			}
+			typ := fd.Recv.List[0].Type
+			if star, ok := typ.(*ast.StarExpr); ok {
+				typ = star.X
+			}
+			if id, ok := typ.(*ast.Ident); ok {
+				counts[f.pkg+"."+id.Name]++
+			}
+		}
+	}
+	for name, n := range counts {
+		limit, known := largeTypeBaseline[name]
+		switch {
+		case known && n > limit:
+			t.Errorf("%s grew to %d methods (baseline %d): split it instead", name, n, limit)
+		case !known && n > maxTypeMethods:
+			t.Errorf("%s has %d methods (limit %d): split it by responsibility", name, n, maxTypeMethods)
+		}
+	}
+	for name, limit := range largeTypeBaseline {
+		if n := counts[name]; n < limit {
+			t.Logf("%s is down to %d methods: lower largeTypeBaseline (%d)", name, n, limit)
 		}
 	}
 }

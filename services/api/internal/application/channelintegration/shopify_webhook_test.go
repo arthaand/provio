@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"PROVIO/api/internal/infrastructure/providers/shopee"
 	"PROVIO/api/internal/infrastructure/providers/shopify"
 )
 
@@ -62,7 +61,7 @@ func shopifySig(secret string, body []byte) string {
 // sync); a bad signature is rejected; other topics are acknowledged.
 func TestShopifyWebhookQueuesOrderEvent(t *testing.T) {
 	repo := &fakeShopifyRepo{secret: "shpss_secret", found: true}
-	svc := NewService(shopee.AppConfig{}, newMemRepo(), nil, nil).WithShopifySupport(repo, testShopifyGateway{})
+	svc := NewService(ShopeeAppConfig{}, newMemRepo(), nil, nil).WithShopifySupport(repo, testShopifyGateway{})
 	ctx := context.Background()
 	body := []byte(`{"id":5550001,"updated_at":"2026-12-30T10:00:00+07:00","name":"#1001"}`)
 
@@ -92,7 +91,7 @@ func TestShopifyWebhookQueuesOrderEvent(t *testing.T) {
 // never processed as Shopee.
 func TestProcessOrderEventsDispatchesPerChannel(t *testing.T) {
 	repo := newMemRepo()
-	svc := NewService(shopee.AppConfig{}, repo, nil, nil).WithShopifySupport(&fakeShopifyRepo{found: false}, testShopifyGateway{})
+	svc := NewService(ShopeeAppConfig{}, repo, nil, nil).WithShopifySupport(&fakeShopifyRepo{found: false}, testShopifyGateway{})
 	repo.events = []ChannelOrderEvent{
 		{ID: "e-shopify", MerchantID: "m1", ChannelCode: "SHOPIFY", ShopID: "toko.myshopify.com", OrderSN: "5550001"},
 		{ID: "e-unknown", MerchantID: "m1", ChannelCode: "LAZADA", ShopID: "x", OrderSN: "L-1"},

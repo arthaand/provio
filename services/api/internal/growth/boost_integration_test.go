@@ -1,6 +1,7 @@
 package growth
 
 import (
+	"PROVIO/api/internal/application/channelintegration"
 	"context"
 	"errors"
 	"log/slog"
@@ -10,8 +11,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-
-	"PROVIO/api/internal/infrastructure/providers/shopee"
 )
 
 // fakeBooster is a shop with five slots.
@@ -23,21 +22,21 @@ type fakeBooster struct {
 	calls  int
 }
 
-func (f *fakeBooster) BoostedShopeeItems(context.Context, string, string) ([]shopee.BoostedItem, error) {
+func (f *fakeBooster) BoostedShopeeItems(context.Context, string, string) ([]channelintegration.ShopeeBoostedItem, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	var out []shopee.BoostedItem
+	var out []channelintegration.ShopeeBoostedItem
 	for id := range f.active {
-		out = append(out, shopee.BoostedItem{ItemID: id, CoolDownSeconds: 3600})
+		out = append(out, channelintegration.ShopeeBoostedItem{ItemID: id, CoolDownSeconds: 3600})
 	}
 	return out, f.fail
 }
 
-func (f *fakeBooster) BoostShopeeItems(_ context.Context, _, _ string, ids []int64) (shopee.BoostResult, error) {
+func (f *fakeBooster) BoostShopeeItems(_ context.Context, _, _ string, ids []int64) (channelintegration.ShopeeBoostResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls++
-	res := shopee.BoostResult{Failed: map[int64]string{}}
+	res := channelintegration.ShopeeBoostResult{Failed: map[int64]string{}}
 	for _, id := range ids {
 		switch {
 		case f.refuse > 0:
@@ -180,7 +179,7 @@ func TestBoostOnPostgres(t *testing.T) {
 	}
 
 	// Shopee is down: the seller sees why, and the worker tries again later.
-	shop.fail = &shopee.APIError{Code: "error_server", Message: "system busy"}
+	shop.fail = &channelintegration.ShopeeAPIError{Code: "error_server", Message: "system busy"}
 	if err := m.SaveBoostSettings(ctx, merchant, "", account, s); err != nil {
 		t.Fatal(err)
 	}

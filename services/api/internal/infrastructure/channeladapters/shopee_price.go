@@ -20,7 +20,7 @@ func (a *ShopeeChannelAdapter) PushVariantPrice(ctx context.Context, sellerID, c
 		return fmt.Errorf("listing Shopee tidak punya item_id yang valid")
 	}
 	modelID, _ := strconv.ParseInt(strings.TrimSpace(externalVariantID), 10, 64)
-	client, auth, err := a.deps.BuildLiveShopeeClient(ctx, sellerID, channelAccountID)
+	client, auth, err := liveShopeeClient(ctx, a.deps, sellerID, channelAccountID)
 	if err != nil {
 		return err
 	}

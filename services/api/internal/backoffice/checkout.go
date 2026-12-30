@@ -10,17 +10,15 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-
-	"PROVIO/api/internal/infrastructure/providers/midtrans"
 )
 
-// ErrGatewayDisabled is returned when Midtrans keys are not configured.
+// ErrGatewayDisabled is returned when no payment gateway is configured.
 var ErrGatewayDisabled = errors.New("backoffice: payment gateway not configured")
 
-// WithMidtrans enables self-service checkout through Midtrans Snap. finishURL
-// is the page Snap returns the buyer to (e.g. https://app.example/billing).
-func (m *Module) WithMidtrans(c *midtrans.Client, finishURL string) *Module {
-	m.mt = c
+// WithPaymentGateway enables self-service checkout. finishURL is the page the
+// checkout returns the buyer to (e.g. https://app.example/billing).
+func (m *Module) WithPaymentGateway(g PaymentGateway, finishURL string) *Module {
+	m.mt = g
 	m.finishURL = finishURL
 	return m
 }
@@ -37,7 +35,7 @@ func (m *Module) Gateway() GatewayInfo {
 	if m.mt == nil {
 		return GatewayInfo{}
 	}
-	return GatewayInfo{Enabled: true, ClientKey: m.mt.ClientKey(), SnapJSURL: m.mt.SnapJSURL(), IsProduction: m.mt.IsProduction()}
+	return GatewayInfo{Enabled: true, ClientKey: m.mt.ClientKey(), SnapJSURL: m.mt.CheckoutScriptURL(), IsProduction: m.mt.IsProduction()}
 }
 
 // GatewayEnabled reports whether Midtrans checkout is available.
@@ -133,7 +131,7 @@ func (m *Module) Checkout(ctx context.Context, merchantID, userID, email string,
 	if err := m.pool.QueryRow(ctx, `SELECT name FROM merchants WHERE id = $1`, merchantID).Scan(&merchantName); err != nil {
 		return CheckoutResult{}, mapPgErr(err)
 	}
-	res := CheckoutResult{Amount: amount, ClientKey: m.mt.ClientKey(), SnapJSURL: m.mt.SnapJSURL()}
+	res := CheckoutResult{Amount: amount, ClientKey: m.mt.ClientKey(), SnapJSURL: m.mt.CheckoutScriptURL()}
 
 	// Reuse a pending checkout from the last 23 hours (Snap tokens live 24h)
 	// that the current Midtrans environment issued (not a sandbox token in production).
@@ -143,7 +141,7 @@ func (m *Module) Checkout(ctx context.Context, merchantID, userID, email string,
 		  AND status = 'PENDING' AND snap_token <> '' AND amount = $4 AND created_at > now() - interval '23 hours'
 		  AND starts_with(snap_redirect_url, $5) -- only tokens issued by the Midtrans environment in use
 		  AND token_package_id IS NOT DISTINCT FROM $6::uuid
-		ORDER BY created_at DESC LIMIT 1`, merchantID, p.ID, in.BillingPeriod, amount, m.mt.SnapBaseURL()+"/", pkgID).
+		ORDER BY created_at DESC LIMIT 1`, merchantID, p.ID, in.BillingPeriod, amount, m.mt.CheckoutBaseURL()+"/", pkgID).
 		Scan(&res.InvoiceNo, &res.SnapToken, &res.RedirectURL)
 	if err == nil {
 		return res, nil
@@ -189,7 +187,7 @@ func (m *Module) Checkout(ctx context.Context, merchantID, userID, email string,
 	if len(firstName) > 50 {
 		firstName = firstName[:50]
 	}
-	snap, err := m.mt.CreateSnap(ctx, midtrans.SnapRequest{
+	snap, err := m.mt.CreateCheckout(ctx, CheckoutRequest{
 		OrderID:     res.InvoiceNo,
 		GrossAmount: amount,
 		Items:       checkoutItems(p.Code+"-"+in.BillingPeriod, planAmount, itemName, pkg, taxAmount),
@@ -210,29 +208,34 @@ func (m *Module) Checkout(ctx context.Context, merchantID, userID, email string,
 	return res, nil
 }
 
-// HandleNotification processes a Midtrans HTTP notification. The signature
-// is verified, then the status is re-read from the Midtrans API so a forged
-// or replayed body cannot change anything on its own.
-func (m *Module) HandleNotification(ctx context.Context, n midtrans.Status) error {
+// HandleNotification processes a payment gateway HTTP notification and
+// returns its order ID. The signature is verified, then the status is re-read
+// from the gateway API so a forged or replayed body cannot change anything on
+// its own.
+func (m *Module) HandleNotification(ctx context.Context, body []byte) (string, error) {
 	if m.mt == nil {
-		return ErrGatewayDisabled
+		return "", ErrGatewayDisabled
 	}
-	if !m.mt.VerifySignature(n) {
-		return invalid("signature tidak valid")
+	orderID, signed, err := m.mt.VerifyNotification(body)
+	if err != nil || orderID == "" {
+		return orderID, ErrInvalidNotification
+	}
+	if !signed {
+		return orderID, invalid("signature tidak valid")
 	}
 	var exists bool
-	if err := m.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM subscribe.transactions WHERE invoice_no = $1 AND payment_provider = 'MIDTRANS')`, n.OrderID).Scan(&exists); err != nil {
-		return err
+	if err := m.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM subscribe.transactions WHERE invoice_no = $1 AND payment_provider = 'MIDTRANS')`, orderID).Scan(&exists); err != nil {
+		return orderID, err
 	}
 	if !exists {
-		return ErrNotFound // not one of our invoices
+		return orderID, ErrNotFound // not one of our invoices
 	}
-	st, err := m.mt.GetStatus(ctx, n.OrderID)
+	st, err := m.mt.PaymentStatus(ctx, orderID)
 	if err != nil {
-		return err
+		return orderID, err
 	}
 	_, err = m.applyGatewayStatus(ctx, st)
-	return err
+	return orderID, err
 }
 
 // RefreshPayment asks Midtrans for the latest status of an invoice and applies
@@ -248,9 +251,8 @@ func (m *Module) RefreshPayment(ctx context.Context, merchantID, invoiceNo strin
 	if err != nil {
 		return "", mapPgErr(err)
 	}
-	st, err := m.mt.GetStatus(ctx, invoiceNo)
-	var apiErr *midtrans.Error
-	if errors.As(err, &apiErr) && apiErr.Status == 404 {
+	st, err := m.mt.PaymentStatus(ctx, invoiceNo)
+	if errors.Is(err, ErrPaymentNotFound) {
 		return status, nil // the buyer has not chosen a payment method yet
 	}
 	if err != nil {
@@ -259,10 +261,10 @@ func (m *Module) RefreshPayment(ctx context.Context, merchantID, invoiceNo strin
 	return m.applyGatewayStatus(ctx, st)
 }
 
-// applyGatewayStatus updates the invoice from a trusted Midtrans status and,
+// applyGatewayStatus updates the invoice from a trusted gateway status and,
 // on the first PAID, activates or extends the merchant's subscription.
-func (m *Module) applyGatewayStatus(ctx context.Context, st midtrans.Status) (string, error) {
-	outcome := midtrans.Outcome(st)
+func (m *Module) applyGatewayStatus(ctx context.Context, st PaymentStatus) (string, error) {
+	outcome := st.Outcome
 	var final string
 	var activated bool
 	var subRefunded bool
@@ -303,7 +305,7 @@ func (m *Module) applyGatewayStatus(ctx context.Context, st midtrans.Status) (st
 			       payment_reference = CASE WHEN $5::text <> '' THEN $5::text ELSE payment_reference END,
 			       paid_at = CASE WHEN $2::text = 'PAID' AND paid_at IS NULL THEN now() ELSE paid_at END,
 			       updated_at = now()
-			WHERE id = $1`, id, next, st.TransactionStatus, st.PaymentMethod(), st.TransactionID); err != nil {
+			WHERE id = $1`, id, next, st.GatewayStatus, st.PaymentMethod, st.TransactionID); err != nil {
 			return err
 		}
 		final = next
@@ -315,7 +317,7 @@ func (m *Module) applyGatewayStatus(ctx context.Context, st midtrans.Status) (st
 				_ = tx.QueryRow(ctx, `SELECT name FROM merchants WHERE id = $1`, merchantID).Scan(&merchantName)
 			}
 			if appliedAt != nil && tokens != nil && *tokens > 0 && merchantID != "" {
-				cb, err := clawbackRefundedTokens(ctx, tx, merchantID, *tokens, st.OrderID, "Clawback refund/chargeback Midtrans ("+st.TransactionStatus+")", "midtrans")
+				cb, err := clawbackRefundedTokens(ctx, tx, merchantID, *tokens, st.OrderID, "Clawback refund/chargeback Midtrans ("+st.GatewayStatus+")", "midtrans")
 				if err != nil {
 					return err
 				}
@@ -436,14 +438,14 @@ const PPNRate = 0.11
 
 // checkoutItems lists the Snap line items: the plan, optional quota add-on, and PPN 11%.
 // Midtrans requires the items to add up to the gross amount.
-func checkoutItems(planItemID string, planAmount int64, planName string, pkg *TokenPackage, taxAmount int64) []midtrans.ItemDetail {
-	items := []midtrans.ItemDetail{{ID: planItemID, Price: planAmount, Quantity: 1, Name: planName}}
+func checkoutItems(planItemID string, planAmount int64, planName string, pkg *TokenPackage, taxAmount int64) []PaymentItem {
+	items := []PaymentItem{{ID: planItemID, Price: planAmount, Quantity: 1, Name: planName}}
 	if pkg != nil {
 		name := fmt.Sprintf("Kuota %s pesanan", formatThousands(pkg.Tokens+pkg.Bonus))
-		items = append(items, midtrans.ItemDetail{ID: pkg.Code, Price: pkg.Price, Quantity: 1, Name: name})
+		items = append(items, PaymentItem{ID: pkg.Code, Price: pkg.Price, Quantity: 1, Name: name})
 	}
 	if taxAmount > 0 {
-		items = append(items, midtrans.ItemDetail{ID: "PPN-11", Price: taxAmount, Quantity: 1, Name: "PPN 11%"})
+		items = append(items, PaymentItem{ID: "PPN-11", Price: taxAmount, Quantity: 1, Name: "PPN 11%"})
 	}
 	return items
 }

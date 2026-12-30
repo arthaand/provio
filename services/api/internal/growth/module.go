@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"PROVIO/api/internal/application/channelintegration"
 	"PROVIO/api/internal/domain/settlement"
 )
 
@@ -49,6 +50,14 @@ func (m *Module) WithIntegrationSwitch(enabled func() bool) *Module {
 }
 
 func (m *Module) integrationEnabled() bool { return m.enabled == nil || m.enabled() }
+
+// The channel integration service is what New receives in production; it
+// must satisfy the optional roles, or Product Boost and the Promotion Engine
+// would switch off silently (New finds them by type assertion).
+var (
+	_ ShopeeBooster  = (*channelintegration.Service)(nil)
+	_ ShopeePromoter = (*channelintegration.Service)(nil)
+)
 
 func New(pool *pgxpool.Pool, adsProvider ShopeeAdsLiveProvider, insightFeedback InsightFeedbackFunc) *Module {
 	booster, _ := adsProvider.(ShopeeBooster)
