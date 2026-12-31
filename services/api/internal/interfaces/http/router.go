@@ -161,12 +161,12 @@ func NewRouter(d Deps) http.Handler {
 	requireAuth := Authenticate(d.Identity)
 	mux.Handle("GET /api/v1/me", requireAuth(http.HandlerFunc(auth.me)))
 	if d.Backoffice != nil {
-		mux.Handle("POST /api/v1/support/tickets", requireAuth(submitSupportTicket(d.Backoffice)))
-		mux.Handle("POST /api/v1/support/feedback", requireAuth(submitFeedback(d.Backoffice)))
+		mux.Handle("POST /api/v1/support/tickets", requireAuth(auditMutations(d.Audit, logger)(submitSupportTicket(d.Backoffice))))
+		mux.Handle("POST /api/v1/support/feedback", requireAuth(auditMutations(d.Audit, logger)(submitFeedback(d.Backoffice))))
 		sup := &merchantSupportHandlers{m: d.Backoffice, identity: d.Identity}
 		mux.Handle("GET /api/v1/support/tickets", requireAuth(http.HandlerFunc(sup.listTickets)))
 		mux.Handle("GET /api/v1/support/tickets/{id}", requireAuth(http.HandlerFunc(sup.getTicket)))
-		mux.Handle("POST /api/v1/support/tickets/{id}/reply", requireAuth(http.HandlerFunc(sup.reply)))
+		mux.Handle("POST /api/v1/support/tickets/{id}/reply", requireAuth(auditMutations(d.Audit, logger)(http.HandlerFunc(sup.reply))))
 		mux.Handle("GET /api/v1/subscription", requireAuth(http.HandlerFunc(sup.subscription)))
 		mux.Handle("GET /api/v1/billing/config", requireAuth(http.HandlerFunc(sup.billingConfig)))
 		mux.Handle("GET /api/v1/billing/plans", requireAuth(http.HandlerFunc(sup.billingPlans)))
@@ -510,6 +510,12 @@ func NewRouter(d Deps) http.Handler {
 		salesMods := []string{dom.ModuleCommerce, dom.ModulePROVIO}
 		mux.Handle("GET /api/v1/seller-stores", requireAuth(http.HandlerFunc(ci.listSellerStores)))
 		mux.Handle("POST /api/v1/seller-stores", protectedAnyModule(salesMods, dom.PermIntegrationsWrite, withPlanCapacity(d.Backoffice, "stores", ci.createSellerStore)))
+		ssh := &sellerStoreHandlers{svc: d.ChannelIntegration, identity: d.Identity}
+		// Store deletion re-checks the owner's password: encrypted like login, and rate limited per IP.
+		storeDeleteLimiter := NewTokenBucketLimiter(0.1, 5).WithDistributed(d.DistributedLimiter, "http:rl:store_delete:ip")
+		mux.Handle("PATCH /api/v1/seller-stores/{storeId}", protectedAnyModule(salesMods, dom.PermIntegrationsWrite, ssh.updateSellerStore))
+		mux.Handle("POST /api/v1/seller-stores/{storeId}/delete", RateLimit(storeDeleteLimiter)(RequireEncryptedAuthPayload("Konfirmasi hapus toko")(
+			protectedAnyModule(salesMods, dom.PermIntegrationsWrite, ssh.deleteSellerStore))))
 		mux.Handle("GET /api/v1/integrations/channel-accounts", protectedAnyModule(salesMods, dom.PermIntegrationsRead, ci.listChannelAccounts))
 		mux.Handle("PUT /api/v1/integrations/channel-accounts/{accountId}", protectedAnyModule(salesMods, dom.PermIntegrationsWrite, ci.renameChannelAccount))
 		mux.Handle("POST /api/v1/integrations/channel-accounts/{accountId}/disconnect", protectedAnyModule(salesMods, dom.PermIntegrationsWrite, ci.disconnectShopeeAccount))
@@ -611,9 +617,9 @@ func NewRouter(d Deps) http.Handler {
 	if d.RAG != nil {
 		ah := &aiHandlers{rag: d.RAG, chat: d.ChatModel, mux: mux}
 		mux.Handle("GET /api/v1/ai/rag/search", requireAuth(http.HandlerFunc(ah.searchRAG)))
-		mux.Handle("POST /api/v1/ai/rag/sync-catalog", requireAuth(http.HandlerFunc(ah.syncRAGCatalog)))
-		mux.Handle("POST /api/v1/ai/rag/chunks", requireAuth(http.HandlerFunc(ah.upsertRAGChunk)))
-		mux.Handle("POST /api/v1/mcp", requireAuth(http.HandlerFunc(ah.handleMCP)))
+		mux.Handle("POST /api/v1/ai/rag/sync-catalog", requireAuth(audit(http.HandlerFunc(ah.syncRAGCatalog))))
+		mux.Handle("POST /api/v1/ai/rag/chunks", requireAuth(audit(http.HandlerFunc(ah.upsertRAGChunk))))
+		mux.Handle("POST /api/v1/mcp", requireAuth(audit(http.HandlerFunc(ah.handleMCP))))
 		mux.Handle("POST /api/v1/ai/chat", requireAuth(http.HandlerFunc(ah.chatAI)))
 	}
 

@@ -43,7 +43,7 @@ const (
 	ModuleFinance  = "FINANCE"
 )
 
-var ErrInvalidModules = errors.New("pilih minimal satu modul PROViO (PROVIO, COMMERCE, PROCURE, INSIGHT, GROWTH, atau FINANCE)")
+var ErrInvalidModules = errors.New("pilih minimal satu modul PROViO (Inventory, Commerce, Procure, Insight, Growth, atau Finance)")
 
 // AllModules returns all PROViO product modules in canonical display order.
 func AllModules() []string {

@@ -409,7 +409,7 @@ export default function FinanceBalancePage() {
     <div className="space-y-5">
       <EnterprisePageHeader
         shortOnPhone
-        category={t("PROVIO FINANCE · SALDO & REKONSILIASI", "PROVIO FINANCE · BALANCE & RECONCILIATION")}
+        category={t("PROViO FINANCE · SALDO & REKONSILIASI", "PROViO FINANCE · BALANCE & RECONCILIATION")}
         title={t("Informasi Saldo Transaksi", "Transaction Balance")}
         description={t("Mencocokkan dana yang masuk ke Saldo Penjual Shopee dengan setiap pesanan di Laporan Laba Rugi.", "Matches the funds entering the Shopee Seller Balance with each order in the profit & loss report.")}
         actions={<DateRangeSelect value={dateRange} onChange={changeRange} months={b?.available_months ?? []} />}

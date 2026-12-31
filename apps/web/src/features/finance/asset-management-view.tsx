@@ -727,7 +727,7 @@ export function AssetManagementView() {
               <div className="rounded-xl border border-[#E6ECF5] bg-white p-4">
                 <p className="text-[11.5px] text-[#64748B]">Merchandise Inventory (On-Hand)</p>
                 <p className="mt-1 text-[18px] font-bold text-[#0F172A]">{formatIDR(synced.inventory_on_hand_value)}</p>
-                <p className="mt-0.5 text-[11px] text-[#64748B]">Sumber: PROVIO Inventory Balances × HPP</p>
+                <p className="mt-0.5 text-[11px] text-[#64748B]">Sumber: PROViO Inventory Balances × HPP</p>
               </div>
               <div className="rounded-xl border border-[#E6ECF5] bg-white p-4">
                 <p className="text-[11.5px] text-[#64748B]">Inventory in Transit (Incoming PO)</p>

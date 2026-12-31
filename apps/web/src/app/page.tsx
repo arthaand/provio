@@ -7,7 +7,7 @@ import { getMe } from "@/lib/api/server";
 export const metadata: Metadata = {
   title: "PROViO — Business Technology Platform",
   description:
-    `PROVIO Business Solutions: ${PRODUCT_NAMES} dalam satu platform, dari stok dan pesanan sampai iklan dan laba rugi.`,
+    `PROViO Business Solutions: ${PRODUCT_NAMES} dalam satu platform, dari stok dan pesanan sampai iklan dan laba rugi.`,
 };
 
 type HomeProps = {

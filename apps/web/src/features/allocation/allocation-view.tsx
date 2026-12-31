@@ -136,7 +136,7 @@ export function AllocationView() {
             onSelect={(row) => {
               setSelectedSku(row.master_sku);
               setPicked(row);
-              // Start the simulation from the SKU's real PROVIO stock.
+              // Start the simulation from the SKU's real PROViO stock.
               setTotalStock(Math.max(0, row.physical_stock - row.reserved_stock));
               setSafetyStock(row.safety_stock);
             }}

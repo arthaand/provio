@@ -397,7 +397,7 @@ export function RecommendationDetailContent({ rec, isDark }: { rec: Recommendati
           )}
           {rec.sentric_used && (
             <div>
-              <span className="text-slate-400">PROVIO Snapshot ID:</span>{" "}
+              <span className="text-slate-400">PROViO Snapshot ID:</span>{" "}
               <span className="font-mono">{rec.sentric_snapshot_id || "UNAVAILABLE"}</span>
             </div>
           )}

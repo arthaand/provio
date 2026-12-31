@@ -61,8 +61,9 @@ func (h *shopeeHandlers) createSellerStore(w http.ResponseWriter, r *http.Reques
 		InventoryMode             string `json:"inventory_mode"`
 		DefaultWarehouseID        string `json:"default_warehouse_id"`
 		MaxMarketplaceConnections int    `json:"max_marketplace_connections"`
+		LogoURL                   string `json:"logo_url"`
 	}
-	if !decodeJSONLimit(w, r, &req, 16<<10) {
+	if !decodeJSONLimit(w, r, &req, 512<<10) {
 		return
 	}
 	store, err := h.svc.CreateSellerStore(r.Context(), channelintegration.CreateSellerStoreInput{
@@ -73,6 +74,7 @@ func (h *shopeeHandlers) createSellerStore(w http.ResponseWriter, r *http.Reques
 		InventoryMode:             req.InventoryMode,
 		DefaultWarehouseID:        req.DefaultWarehouseID,
 		MaxMarketplaceConnections: req.MaxMarketplaceConnections,
+		LogoURL:                   req.LogoURL,
 	})
 	if err != nil {
 		h.writeIntegrationError(w, err)

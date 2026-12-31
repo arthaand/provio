@@ -423,9 +423,9 @@ function SyncHistoryContent() {
       ) : (
         <div className="space-y-3">
           <div className="rounded-xl border border-[#CCE4FF] bg-[#E6F2FF] p-3.5 text-[12.5px] text-[#003D80]">
-            <strong>Aturan Otoritas Data & Conflict Resolution:</strong> Pilih <code>Keep PROVIO Data</code>,{" "}
+            <strong>Aturan Otoritas Data & Conflict Resolution:</strong> Pilih <code>Keep PROViO Data</code>,{" "}
             <code>Use Source Data</code>, atau <code>Manual Review</code>. Khusus perbedaan <strong>Inventory</strong>,
-            PROVIO melarang penimpaan stok master secara langsung dari stok channel dan mewajibkan modul{" "}
+            PROViO melarang penimpaan stok master secara langsung dari stok channel dan mewajibkan modul{" "}
             <Link href="/reconciliation" className="font-bold underline">
               Stock Reconciliation
             </Link>
@@ -475,7 +475,7 @@ function SyncHistoryContent() {
 
                   <div className="mt-3 grid gap-3 sm:grid-cols-2">
                     <div className="rounded-xl border border-[#CCE4FF] bg-[#E6F2FF]/50 p-3 text-[12px]">
-                      <p className="font-bold text-[#007AFF]">Data Master PROVIO</p>
+                      <p className="font-bold text-[#007AFF]">Data Master PROViO</p>
                       <pre className="mt-1 overflow-x-auto font-mono text-[11.5px] text-[#0F172A]">
                         {JSON.stringify(c.PROVIO_value, null, 2)}
                       </pre>
@@ -505,7 +505,7 @@ function SyncHistoryContent() {
                           onClick={() => void handleResolveConflict(c, "KEEP_PROVIO")}
                           className="rounded-xl bg-[#007AFF] px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-[#0062CC]"
                         >
-                          Keep PROVIO Data
+                          Keep PROViO Data
                         </button>
                         {!isInventory ? (
                           <button

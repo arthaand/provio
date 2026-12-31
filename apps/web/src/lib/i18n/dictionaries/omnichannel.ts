@@ -8,8 +8,8 @@ export const omnichannelDict: TranslationDict = {
   },
   storesTitle: { id: "Manajemen Toko", en: "Store Management" },
   storesDesc: {
-    id: "Satu Seller dapat mengelola banyak Store dengan ID, nama, dan kode unik. Setiap Store dapat menautkan banyak marketplace, memiliki laporan penjualan sendiri, serta mendukung inventori Terpusat atau Per Store & Warehouse.",
-    en: "One Seller can manage multiple Stores with unique IDs, names, and codes. Each Store links multiple marketplaces, tracks its own sales reports, and supports Centralized or Per-Store & Warehouse inventory.",
+    id: "Kelola semua toko Anda di satu tempat. Tiap toko punya kode unik, bisa terhubung ke beberapa marketplace, dan punya laporan penjualan sendiri.",
+    en: "Manage all your stores in one place. Each store has a unique code, can connect several marketplaces, and has its own sales report.",
   },
   defaultCentralized: { id: "Default: Terpusat", en: "Default: Centralized" },
   perStoreWh: { id: "Per Store & WH", en: "Per Store & WH" },
@@ -27,20 +27,14 @@ export const omnichannelDict: TranslationDict = {
   kpiConsolidatedSalesSub: { id: "Gabungan seluruh Store", en: "Combined across all stores" },
   kpiConsolidatedOrders: { id: "Consolidated Seller Orders", en: "Consolidated Seller Orders" },
   storesSearchPlaceholder: {
-    id: "Cari kode Store (STR-...), nama Store, atau ID...",
-    en: "Search Store code (STR-...), Store name, or ID...",
+    id: "Cari kode toko, nama toko, atau ID...",
+    en: "Search store code, store name, or ID...",
   },
-  colStoreIdentity: {
-    id: "Store Identity & Unique Code",
-    en: "Store Identity & Unique Code",
-  },
-  colConnectedMp: {
-    id: "Connected Marketplaces & Quota",
-    en: "Connected Marketplaces & Quota",
-  },
-  colInvConfig: { id: "Inventory Config", en: "Inventory Config" },
-  colStoreNetSales: { id: "Store Net Sales", en: "Store Net Sales" },
-  colStoreActions: { id: "Store Actions", en: "Store Actions" },
+  colStoreIdentity: { id: "Toko", en: "Store" },
+  colConnectedMp: { id: "Marketplace Terhubung", en: "Connected Marketplaces" },
+  colInvConfig: { id: "Status", en: "Status" },
+  colStoreNetSales: { id: "Penjualan Bersih", en: "Net Sales" },
+  colStoreActions: { id: "Aksi", en: "Actions" },
   accountsConnected: {
     id: "{count} / {max} akun terhubung",
     en: "{count} / {max} accounts connected",
@@ -57,8 +51,8 @@ export const omnichannelDict: TranslationDict = {
   },
   intTitle: { id: "Channel Integration", en: "Channel Integration" },
   intDesc: {
-    id: "Hubungkan akun toko Shopee (Open Platform v2), TikTok Shop, dan Shopify ke masing-masing Seller Store dengan kredensial terenkripsi AES-256-GCM.",
-    en: "Connect Shopee (Open Platform v2), TikTok Shop, and Shopify stores to each Seller Store with AES-256-GCM encrypted credentials.",
+    id: "Hubungkan akun Shopee, TikTok Shop, dan Shopify ke toko Anda. Data login marketplace disimpan aman dan terenkripsi.",
+    en: "Connect your Shopee, TikTok Shop and Shopify accounts to your stores. Marketplace sign-in data is stored securely and encrypted.",
   },
   connectLoopa: { id: "Connect Loopa", en: "Connect Loopa" },
   connectShopee: { id: "Connect Shopee", en: "Connect Shopee" },
@@ -75,7 +69,12 @@ export const omnichannelDict: TranslationDict = {
     en: "Shopee, TikTok Shop & Shopify",
   },
   kpiShopeeEnv: { id: "Shopee Environment", en: "Shopee Environment" },
-  kpiTokenSecurity: { id: "Token Security", en: "Token Security" },
+  kpiTokenSecurity: { id: "Keamanan Token", en: "Token Security" },
+  kpiTokenSecurityValue: { id: "Enkripsi", en: "Encryption" },
+  shopeeKeysNote: {
+    id: "Partner ID dan Partner Key disimpan aman dan terenkripsi, dan tidak pernah ditampilkan lagi setelah disimpan.",
+    en: "Your Partner ID and Partner Key are stored securely and encrypted, and are never shown again after saving.",
+  },
   kpiTokenSecuritySub: {
     id: "Partner Key khusus Server Env",
     en: "Partner keys kept server-side",

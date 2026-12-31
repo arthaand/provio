@@ -36,139 +36,139 @@ export const PRODUCT_SYNC_ROUTES: Array<{
 }> = [
     {
       value: "SHOPEE_TO_PROVIO_TO_LOOPA",
-      label: "Shopee → PROVIO → Loopa",
+      label: "Shopee → PROViO → Loopa",
       source: "SHOPEE",
       via: "PROVIO",
       destination: "LOOPA",
-      summary: "Tarik katalog Shopee ke Master PROVIO, validasi SKU/atribut, lalu publikasikan ke Loopa.",
+      summary: "Tarik katalog Shopee ke Master PROViO, validasi SKU/atribut, lalu publikasikan ke Loopa.",
     },
     {
       value: "SHOPEE_TO_PROVIO_TO_SHOPEE",
-      label: "Shopee → PROVIO → Shopee",
+      label: "Shopee → PROViO → Shopee",
       source: "SHOPEE",
       via: "PROVIO",
       destination: "SHOPEE",
-      summary: "Transfer / copy atau sinkronkan produk antar toko Shopee (mis. Minio → Diamonic Mall) via PROVIO.",
+      summary: "Transfer / copy atau sinkronkan produk antar toko Shopee (mis. Minio → Diamonic Mall) via PROViO.",
     },
     {
       value: "LOOPA_TO_PROVIO_TO_SHOPEE",
-      label: "Loopa → PROVIO → Shopee",
+      label: "Loopa → PROViO → Shopee",
       source: "LOOPA",
       via: "PROVIO",
       destination: "SHOPEE",
-      summary: "Tarik katalog Loopa (catalog-service) ke Master PROVIO, lalu publikasikan ke Shopee.",
+      summary: "Tarik katalog Loopa (catalog-service) ke Master PROViO, lalu publikasikan ke Shopee.",
     },
     {
       value: "LOOPA_TO_PROVIO_TO_LOOPA",
-      label: "Loopa → PROVIO → Loopa",
+      label: "Loopa → PROViO → Loopa",
       source: "LOOPA",
       via: "PROVIO",
       destination: "LOOPA",
-      summary: "Transfer / copy atau sinkronkan produk antar toko Loopa melalui Master PROVIO.",
+      summary: "Transfer / copy atau sinkronkan produk antar toko Loopa melalui Master PROViO.",
     },
     {
       value: "SHOPEE_TO_PROVIO_TO_TIKTOK",
-      label: "Shopee → PROVIO → TikTok Shop",
+      label: "Shopee → PROViO → TikTok Shop",
       source: "SHOPEE",
       via: "PROVIO",
       destination: "TIKTOK_SHOP",
-      summary: "Tarik katalog Shopee ke Master PROVIO, lalu perbarui produk terpetakan di TikTok Shop.",
+      summary: "Tarik katalog Shopee ke Master PROViO, lalu perbarui produk terpetakan di TikTok Shop.",
     },
     {
       value: "SHOPEE_TO_PROVIO_TO_TOKOPEDIA",
-      label: "Shopee → PROVIO → Tokopedia",
+      label: "Shopee → PROViO → Tokopedia",
       source: "SHOPEE",
       via: "PROVIO",
       destination: "TOKOPEDIA",
-      summary: "Tarik katalog Shopee ke Master PROVIO, lalu perbarui produk terpetakan di Tokopedia.",
+      summary: "Tarik katalog Shopee ke Master PROViO, lalu perbarui produk terpetakan di Tokopedia.",
     },
     {
       value: "SHOPEE_TO_PROVIO_TO_SHOPIFY",
-      label: "Shopee → PROVIO → Shopify",
+      label: "Shopee → PROViO → Shopify",
       source: "SHOPEE",
       via: "PROVIO",
       destination: "SHOPIFY",
-      summary: "Tarik katalog Shopee ke Master PROVIO, lalu perbarui produk terpetakan di toko Shopify.",
+      summary: "Tarik katalog Shopee ke Master PROViO, lalu perbarui produk terpetakan di toko Shopify.",
     },
     {
       value: "SHOPEE_TO_PROVIO",
-      label: "Shopee → PROVIO",
+      label: "Shopee → PROViO",
       source: "SHOPEE",
       via: "PROVIO",
       destination: "PROVIO",
-      summary: "Impor & perbarui Master Product PROVIO dari listing Shopee yang tervalidasi.",
+      summary: "Impor & perbarui Master Product PROViO dari listing Shopee yang tervalidasi.",
     },
     {
       value: "LOOPA_TO_PROVIO",
-      label: "Loopa → PROVIO",
+      label: "Loopa → PROViO",
       source: "LOOPA",
       via: "PROVIO",
       destination: "PROVIO",
-      summary: "Impor & perbarui Master Product PROVIO dari Loopa catalog-service via PROVIO-providers.",
+      summary: "Impor & perbarui Master Product PROViO dari Loopa catalog-service via PROVIO-providers.",
     },
     {
       value: "TIKTOK_TO_PROVIO",
-      label: "TikTok Shop → PROVIO",
+      label: "TikTok Shop → PROViO",
       source: "TIKTOK_SHOP",
       via: "PROVIO",
       destination: "PROVIO",
-      summary: "Tarik & sinkronkan listing TikTok Shop Open API v202309 ke Master Product PROVIO.",
+      summary: "Tarik & sinkronkan listing TikTok Shop Open API v202309 ke Master Product PROViO.",
     },
     {
       value: "TOKOPEDIA_TO_PROVIO",
-      label: "Tokopedia → PROVIO",
+      label: "Tokopedia → PROViO",
       source: "TOKOPEDIA",
       via: "PROVIO",
       destination: "PROVIO",
-      summary: "Tarik & sinkronkan listing Tokopedia Seller API ke Master Product PROVIO.",
+      summary: "Tarik & sinkronkan listing Tokopedia Seller API ke Master Product PROViO.",
     },
     {
       value: "SHOPIFY_TO_PROVIO",
-      label: "Shopify → PROVIO",
+      label: "Shopify → PROViO",
       source: "SHOPIFY",
       via: "PROVIO",
       destination: "PROVIO",
-      summary: "Tarik & sinkronkan produk dan varian dari Shopify Admin API ke Master Product PROVIO.",
+      summary: "Tarik & sinkronkan produk dan varian dari Shopify Admin API ke Master Product PROViO.",
     },
     {
       value: "PROVIO_TO_SHOPEE",
-      label: "PROVIO → Shopee",
+      label: "PROViO → Shopee",
       source: "PROVIO",
       via: "PROVIO",
       destination: "SHOPEE",
-      summary: "Kirim pembaruan field Master Product PROVIO ke listing Shopee yang terpetakan.",
+      summary: "Kirim pembaruan field Master Product PROViO ke listing Shopee yang terpetakan.",
     },
     {
       value: "PROVIO_TO_LOOPA",
-      label: "PROVIO → Loopa",
+      label: "PROViO → Loopa",
       source: "PROVIO",
       via: "PROVIO",
       destination: "LOOPA",
-      summary: "Publikasikan atau perbarui produk Master PROVIO ke toko Loopa (catalog-service).",
+      summary: "Publikasikan atau perbarui produk Master PROViO ke toko Loopa (catalog-service).",
     },
     {
       value: "PROVIO_TO_TIKTOK",
-      label: "PROVIO → TikTok Shop",
+      label: "PROViO → TikTok Shop",
       source: "PROVIO",
       via: "PROVIO",
       destination: "TIKTOK_SHOP",
-      summary: "Kirim pembaruan produk, SKU, dan harga dari Master PROVIO ke TikTok Shop.",
+      summary: "Kirim pembaruan produk, SKU, dan harga dari Master PROViO ke TikTok Shop.",
     },
     {
       value: "PROVIO_TO_TOKOPEDIA",
-      label: "PROVIO → Tokopedia",
+      label: "PROViO → Tokopedia",
       source: "PROVIO",
       via: "PROVIO",
       destination: "TOKOPEDIA",
-      summary: "Kirim pembaruan produk, SKU, dan harga dari Master PROVIO ke Tokopedia.",
+      summary: "Kirim pembaruan produk, SKU, dan harga dari Master PROViO ke Tokopedia.",
     },
     {
       value: "PROVIO_TO_SHOPIFY",
-      label: "PROVIO → Shopify",
+      label: "PROViO → Shopify",
       source: "PROVIO",
       via: "PROVIO",
       destination: "SHOPIFY",
-      summary: "Kirim pembaruan produk, SKU, dan harga dari Master PROVIO ke toko Shopify.",
+      summary: "Kirim pembaruan produk, SKU, dan harga dari Master PROViO ke toko Shopify.",
     },
   ];
 
@@ -187,7 +187,7 @@ export const PRODUCT_SYNC_FIELDS: Array<{
     {
       key: "sku",
       label: "SKU",
-      description: "SKU induk & SKU variasi. Ke Shopee: item_sku dan model_sku disamakan dengan SKU PROVIO, lalu diverifikasi ulang.",
+      description: "SKU induk & SKU variasi. Ke Shopee: item_sku dan model_sku disamakan dengan SKU PROViO, lalu diverifikasi ulang.",
     },
     { key: "status", label: "Product Status", description: "ACTIVE / INACTIVE / DRAFT" },
     {
@@ -461,43 +461,43 @@ export type SyncFieldMappingRecord = {
 export function formatRouteLabel(pattern: string): string {
   switch (pattern) {
     case "SHOPEE_TO_PROVIO_TO_LOOPA":
-      return "Shopee → PROVIO → Loopa";
+      return "Shopee → PROViO → Loopa";
     case "SHOPEE_TO_PROVIO_TO_SHOPEE":
-      return "Shopee → PROVIO → Shopee";
+      return "Shopee → PROViO → Shopee";
     case "LOOPA_TO_PROVIO_TO_SHOPEE":
-      return "Loopa → PROVIO → Shopee";
+      return "Loopa → PROViO → Shopee";
     case "LOOPA_TO_PROVIO_TO_LOOPA":
-      return "Loopa → PROVIO → Loopa";
+      return "Loopa → PROViO → Loopa";
     case "SHOPEE_TO_PROVIO_TO_TIKTOK":
-      return "Shopee → PROVIO → TikTok Shop";
+      return "Shopee → PROViO → TikTok Shop";
     case "SHOPEE_TO_PROVIO_TO_TOKOPEDIA":
-      return "Shopee → PROVIO → Tokopedia";
+      return "Shopee → PROViO → Tokopedia";
     case "SHOPEE_TO_PROVIO_TO_SHOPIFY":
-      return "Shopee → PROVIO → Shopify";
+      return "Shopee → PROViO → Shopify";
     case "SHOPEE_TO_PROVIO":
-      return "Shopee → PROVIO";
+      return "Shopee → PROViO";
     case "LOOPA_TO_PROVIO":
-      return "Loopa → PROVIO";
+      return "Loopa → PROViO";
     case "TIKTOK_TO_PROVIO":
-      return "TikTok Shop → PROVIO";
+      return "TikTok Shop → PROViO";
     case "TOKOPEDIA_TO_PROVIO":
-      return "Tokopedia → PROVIO";
+      return "Tokopedia → PROViO";
     case "SHOPIFY_TO_PROVIO":
-      return "Shopify → PROVIO";
+      return "Shopify → PROViO";
     case "PROVIO_TO_SHOPEE":
-      return "PROVIO → Shopee";
+      return "PROViO → Shopee";
     case "PROVIO_TO_LOOPA":
-      return "PROVIO → Loopa";
+      return "PROViO → Loopa";
     case "PROVIO_TO_TIKTOK":
-      return "PROVIO → TikTok Shop";
+      return "PROViO → TikTok Shop";
     case "PROVIO_TO_TOKOPEDIA":
-      return "PROVIO → Tokopedia";
+      return "PROViO → Tokopedia";
     case "PROVIO_TO_SHOPIFY":
-      return "PROVIO → Shopify";
+      return "PROViO → Shopify";
     case "PROVIO_TO_ALL_CHANNELS":
-      return "PROVIO → All Channels";
+      return "PROViO → All Channels";
     default:
-      return pattern || "PROVIO Hub";
+      return pattern || "PROViO Hub";
   }
 }
 

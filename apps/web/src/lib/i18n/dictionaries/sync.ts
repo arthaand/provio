@@ -124,17 +124,14 @@ export const syncDict: TranslationDict = {
   repWhKpiReserved: { id: "Reserved by Orders", en: "Reserved by Orders" },
 
   // Logs (/logs)
-  logsCategory: {
-    id: "REPORTS · COMPLIANCE & SECURITY TRAIL",
-    en: "REPORTS · COMPLIANCE & SECURITY TRAIL",
-  },
-  logsTitle: { id: "Log Audit Inventori Lengkap", en: "Complete Inventory Audit Logs" },
+  logsCategory: { id: "LAPORAN · RIWAYAT AKTIVITAS", en: "REPORTS · ACTIVITY HISTORY" },
+  logsTitle: { id: "Riwayat Aktivitas", en: "Activity History" },
   logsDesc: {
-    id: "Jejak audit real-time dari database untuk setiap perubahan stok, harga/HPP, persetujuan rekonsiliasi, pengaturan sinkronisasi, dan koneksi marketplace (tanpa menyimpan token/secret).",
-    en: "Real-time database audit trail for every stock change, price/COGS update, reconciliation approval, sync setting, and marketplace connection (no tokens/secrets stored).",
+    id: "Catatan siapa melakukan apa dan kapan di akun Anda: perubahan stok, harga & HPP, pembelian, toko, dan koneksi marketplace.",
+    en: "A record of who did what and when in your account: stock, prices & COGS, purchasing, stores and marketplace connections.",
   },
-  logsKpiTotal: { id: "Total Recorded Events", en: "Total Recorded Events" },
-  logsKpiUser: { id: "User Actions", en: "User Actions" },
-  logsKpiSystem: { id: "System & Provider", en: "System & Provider" },
-  logsKpiErrors: { id: "Denied / Error Events", en: "Denied / Error Events" },
+  logsKpiTotal: { id: "Total aktivitas", en: "Total activities" },
+  logsKpiUser: { id: "Oleh pengguna", en: "By people" },
+  logsKpiSystem: { id: "Otomatis", en: "Automatic" },
+  logsKpiErrors: { id: "Ditolak / gagal", en: "Denied / failed" },
 };

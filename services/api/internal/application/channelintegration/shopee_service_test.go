@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -113,6 +114,53 @@ func (m *memRepo) CreateSellerStore(_ context.Context, in CreateSellerStoreInput
 	}
 	m.stores[id] = st
 	return st, nil
+}
+
+func (m *memRepo) UpdateSellerStore(_ context.Context, in UpdateSellerStoreInput) (SellerStore, error) {
+	st, ok := m.stores[in.StoreID]
+	if !ok || st.SellerID != in.SellerID {
+		return SellerStore{}, ErrStoreNotFound
+	}
+	if in.StoreCode != nil {
+		for id, other := range m.stores {
+			if id != in.StoreID && other.SellerID == in.SellerID && other.StoreCode == *in.StoreCode {
+				return SellerStore{}, ErrStoreCodeConflict
+			}
+		}
+		st.StoreCode = *in.StoreCode
+	}
+	if in.StoreName != nil {
+		st.StoreName = *in.StoreName
+	}
+	if in.Description != nil {
+		st.Description = *in.Description
+	}
+	if in.InventoryMode != nil {
+		st.InventoryMode = *in.InventoryMode
+	}
+	if in.DefaultWarehouseID != nil {
+		st.DefaultWarehouseID = *in.DefaultWarehouseID
+	}
+	if in.Status != nil {
+		st.Status = *in.Status
+	}
+	if in.LogoURL != nil {
+		st.LogoURL = *in.LogoURL
+	}
+	m.stores[in.StoreID] = st
+	return st, nil
+}
+
+func (m *memRepo) DeleteSellerStore(_ context.Context, sellerID, storeID, confirmCode string) (DeleteSellerStoreResult, error) {
+	st, ok := m.stores[storeID]
+	if !ok || st.SellerID != sellerID {
+		return DeleteSellerStoreResult{}, ErrStoreNotFound
+	}
+	if !strings.EqualFold(strings.TrimSpace(confirmCode), st.StoreCode) {
+		return DeleteSellerStoreResult{}, ErrInvalidInput
+	}
+	delete(m.stores, storeID)
+	return DeleteSellerStoreResult{StoreCode: st.StoreCode}, nil
 }
 
 func (m *memRepo) VerifyStoreReadyForConnect(_ context.Context, sellerID, sellerStoreID string) (SellerStore, error) {

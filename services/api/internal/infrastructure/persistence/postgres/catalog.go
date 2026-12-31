@@ -425,7 +425,7 @@ func refuseLedgerManaged(ctx context.Context, q querier, merchantID, sku string)
 		return fmt.Errorf("check ledger-managed sku: %w", err)
 	}
 	if managed {
-		return fmt.Errorf("%w: SKU is managed by the PROVIO inventory ledger; post a movement instead", repositories.ErrPrecondition)
+		return fmt.Errorf("%w: SKU is managed by the PROViO inventory ledger; post a movement instead", repositories.ErrPrecondition)
 	}
 	return nil
 }

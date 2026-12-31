@@ -54,7 +54,7 @@ type inventoryMismatch struct {
 func recordInventoryMismatch(ctx context.Context, tx pgx.Tx, m inventoryMismatch) error {
 	PROVIO, err := PROVIOAvailable(ctx, tx, m.MerchantID, m.VariantID)
 	if err != nil {
-		return fmt.Errorf("PROVIO available %s: %w", m.InternalSKU, err)
+		return fmt.Errorf("PROViO available %s: %w", m.InternalSKU, err)
 	}
 	if PROVIO == m.ChannelAvailable {
 		_, err := tx.Exec(ctx, `
@@ -72,7 +72,7 @@ func recordInventoryMismatch(ctx context.Context, tx pgx.Tx, m inventoryMismatch
 	src, _ := json.Marshal(m.ChannelAvailable)
 	detail, _ := json.Marshal(map[string]any{
 		"difference": m.ChannelAvailable - PROVIO,
-		"note":       "Channel melaporkan stok berbeda dari PROVIO. Stok PROVIO tidak diubah.",
+		"note":       "Channel melaporkan stok berbeda dari PROViO. Stok PROViO tidak diubah.",
 	})
 	tag, err := tx.Exec(ctx, `
 		UPDATE sync_conflicts

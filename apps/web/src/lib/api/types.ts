@@ -1,4 +1,4 @@
-// Response shapes of the PROVIO API (services/api/internal/interfaces/http).
+// Response shapes of the PROViO API (services/api/internal/interfaces/http).
 
 export type Permission =
   | "merchant:manage"

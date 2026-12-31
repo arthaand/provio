@@ -3,8 +3,8 @@ import type { TranslationDict } from "../types";
 export const commerceDict: TranslationDict = {
   // Commerce Overview (/commerce)
   overviewCategory: {
-    id: "PROVIO COMMERCE · PENJUALAN OMNICHANNEL & POS (SCHEMA COMMERCE)",
-    en: "PROVIO COMMERCE · OMNICHANNEL SALES & POS (COMMERCE SCHEMA)",
+    id: "PROViO COMMERCE · PENJUALAN OMNICHANNEL & POS (SCHEMA COMMERCE)",
+    en: "PROViO COMMERCE · OMNICHANNEL SALES & POS (COMMERCE SCHEMA)",
   },
   overviewTitle: {
     id: "Commerce Overview & Kanal Penjualan",
@@ -170,8 +170,8 @@ export const commerceDict: TranslationDict = {
 
   // Mini POS (/commerce/pos)
   posCategory: {
-    id: "PROVIO COMMERCE · KASIR CEPAT",
-    en: "PROVIO COMMERCE · QUICK CASHIER",
+    id: "PROViO COMMERCE · KASIR CEPAT",
+    en: "PROViO COMMERCE · QUICK CASHIER",
   },
   posTitle: { id: "Kasir Cepat", en: "Quick Cashier" },
   posDesc: {
@@ -274,8 +274,8 @@ export const commerceDict: TranslationDict = {
 
   // Offline Orders (/commerce/offline-orders)
   offlineCategory: {
-    id: "PROVIO COMMERCE · PESANAN MANUAL, OFFLINE & IMPORT PENJUALAN",
-    en: "PROVIO COMMERCE · MANUAL, OFFLINE ORDERS & SALES IMPORT",
+    id: "PROViO COMMERCE · PESANAN MANUAL, OFFLINE & IMPORT PENJUALAN",
+    en: "PROViO COMMERCE · MANUAL, OFFLINE ORDERS & SALES IMPORT",
   },
   offlineTitle: {
     id: "Pesanan Manual, Offline & Import CSV/Excel",

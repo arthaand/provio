@@ -119,6 +119,7 @@ type SellerStore struct {
 	ConnectedChannelsCount    int                  `json:"connected_channels_count"`
 	Status                    string               `json:"status"`
 	CreatedAt                 time.Time            `json:"created_at"`
+	LogoURL                   string               `json:"logo_url,omitempty"`
 	ChannelAccounts           []ChannelAccountView `json:"channel_accounts"`
 }
 
@@ -130,6 +131,7 @@ type CreateSellerStoreInput struct {
 	InventoryMode             string
 	DefaultWarehouseID        string
 	MaxMarketplaceConnections int
+	LogoURL                   string // optional data:image/(png|jpeg|webp);base64,...
 }
 
 // ChannelAccountView represents one connected Marketplace Account under a Seller Store.
@@ -155,7 +157,9 @@ type ChannelAccountView struct {
 	RefreshExpiresAt    *time.Time `json:"refresh_expires_at,omitempty"`
 	ConnectedAt         *time.Time `json:"connected_at,omitempty"`
 	LastSyncedAt        *time.Time `json:"last_synced_at,omitempty"`
-	GrantedPermissions  []string   `json:"granted_permissions"`
+	// DisconnectedAt is when the account was disconnected (connection_status DISCONNECTED), else nil.
+	DisconnectedAt     *time.Time `json:"disconnected_at,omitempty"`
+	GrantedPermissions []string   `json:"granted_permissions"`
 }
 
 // OAuthStateRecord binds an outgoing Shopee OAuth flow to an authenticated Seller and Store.
@@ -203,6 +207,8 @@ type PartnerConfigRepository interface {
 type SellerStoreRepository interface {
 	ListSellerStores(ctx context.Context, sellerID string) ([]SellerStore, error)
 	CreateSellerStore(ctx context.Context, in CreateSellerStoreInput) (SellerStore, error)
+	UpdateSellerStore(ctx context.Context, in UpdateSellerStoreInput) (SellerStore, error)
+	DeleteSellerStore(ctx context.Context, sellerID, storeID, confirmCode string) (DeleteSellerStoreResult, error)
 	VerifyStoreReadyForConnect(ctx context.Context, sellerID, sellerStoreID string) (SellerStore, error)
 }
 

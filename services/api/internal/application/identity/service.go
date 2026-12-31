@@ -450,6 +450,29 @@ func (s *Service) SwitchMerchant(ctx context.Context, raw, merchantID string) (s
 // ErrWrongPassword means the current password given for a change is wrong.
 var ErrWrongPassword = errors.New("current password is incorrect")
 
+// ErrNoPasswordSet means the account signs in without a local password (e.g. Google only).
+var ErrNoPasswordSet = errors.New("account has no password set")
+
+// VerifyUserPassword re-checks a signed-in user's password before a sensitive action.
+// A package function (not a Service method) so the Service type does not grow.
+func VerifyUserPassword(ctx context.Context, s *Service, userID, password string) error {
+	user, err := s.users.FindByID(ctx, userID)
+	if err != nil {
+		return fmt.Errorf("find user: %w", err)
+	}
+	if user.OAuthNoPassword {
+		return ErrNoPasswordSet
+	}
+	ok, err := dom.VerifyPassword(password, user.PasswordHash)
+	if errors.Is(err, dom.ErrInvalidHash) || (err == nil && !ok) {
+		return ErrWrongPassword
+	}
+	if err != nil {
+		return fmt.Errorf("verify password: %w", err)
+	}
+	return nil
+}
+
 // ChangePassword sets a new password for the signed-in user. The current
 // password is required; all other sessions of the user are revoked, the
 // current one stays valid.

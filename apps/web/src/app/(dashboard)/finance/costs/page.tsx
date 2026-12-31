@@ -500,7 +500,7 @@ export default function FinanceCostManagementPage() {
   return (
     <div className="space-y-5">
       <EnterprisePageHeader
-        category="PROVIO FINANCE · COST MANAGEMENT (SCHEMA FINANCE)"
+        category="PROViO FINANCE · COST MANAGEMENT (SCHEMA FINANCE)"
         title="Cost Management"
         description="Kelola struktur biaya operasional rutin (per pesanan, tetap bulanan, atau persentase penjualan) yang otomatis menjadi pengurang laba bersih di Finance Overview & ProfitOS."
         actions={

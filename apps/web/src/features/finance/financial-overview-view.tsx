@@ -322,7 +322,7 @@ export function FinancialOverviewView() {
   return (
     <div className="space-y-6 pb-12">
       <EnterprisePageHeader
-        category="PROVIO FINANCE · EXECUTIVE COMMAND CENTER"
+        category="PROViO FINANCE · EXECUTIVE COMMAND CENTER"
         title="Financial Overview"
         description={t("Gambaran menyeluruh kondisi keuangan perusahaan secara real-time: profitabilitas, aset, kewajiban, ekuitas, posisi kas, kesehatan rasio, dan proyeksi keuangan.", "A real-time view of the company's finances: profitability, assets, liabilities, equity, cash position, ratio health and financial projections.")}
         actions={

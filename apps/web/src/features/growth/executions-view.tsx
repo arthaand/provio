@@ -216,7 +216,7 @@ export function GrowthExecutionsView() {
   return (
     <GrowthShell
       title="Execution History & Performance Evaluation"
-      subtitle="Jejak 12-tahap Execution Service (revalidasi live Insight, Procure, PROVIO & Expiration) serta pengukuran hasil kembali ke PROViO Insight."
+      subtitle="Jejak 12-tahap Execution Service (revalidasi live Insight, Procure, PROViO & Expiration) serta pengukuran hasil kembali ke PROViO Insight."
     >
       <ExecutionsBody />
     </GrowthShell>

@@ -135,7 +135,7 @@ export const SECTIONS: NavSection[] = [
     items: [
       { href: "/stores", label: "Store Management", icon: Store, permission: "integrations:read" },
       { href: "/integrations", label: "Marketplace Integration", icon: Plug, permission: "integrations:read" },
-      { href: "/channel-rules", label: "Channel Allocation Rules", icon: ShieldCheck, permission: "inventory:read" },
+      // Channel Allocation Rules (/channel-rules) hidden from the menu for now; the page still exists.
     ],
   },
   {
@@ -190,7 +190,7 @@ export const SECTIONS: NavSection[] = [
   // PROViO Insight modules moved from the PROViO platform (pages under /insight).
   {
     id: "insight-data",
-    title: "PROVIO INSIGHT",
+    title: "PROViO INSIGHT",
     items: [
       { href: "/insight", label: "Performance Dashboard", icon: LayoutDashboard, permission: "integrations:read", exact: true },
       { href: "/insight/revenue-profit", label: "Revenue & Profit Analytics", icon: TrendingUp, permission: "integrations:read" },
@@ -202,7 +202,7 @@ export const SECTIONS: NavSection[] = [
   },
   {
     id: "profitos",
-    title: "PROVIO PROFITOS",
+    title: "PROViO PROFITOS",
     items: [
       { href: "/insight/profitos", label: "ProfitOS Overview", icon: Wallet, permission: "integrations:read", exact: true },
       { href: "/insight/profitos/ringkasan", label: "Executive Report", icon: FileBarChart2, permission: "integrations:read" },
@@ -213,7 +213,7 @@ export const SECTIONS: NavSection[] = [
   },
   {
     id: "salespro",
-    title: "PROVIO SALESPRO",
+    title: "PROViO SALESPRO",
     items: [
       { href: "/insight/salespro", label: "SalesPro Overview", icon: LineChart, permission: "integrations:read", exact: true },
       { href: "/insight/salespro/sku-velocity", label: "SKU Velocity", icon: TrendingUp, permission: "integrations:read" },
@@ -223,7 +223,7 @@ export const SECTIONS: NavSection[] = [
   },
   {
     id: "opscore",
-    title: "PROVIO OPSCORE",
+    title: "PROViO OPSCORE",
     items: [
       { href: "/insight/opscore", label: "OpsCore Overview", icon: Gauge, permission: "integrations:read", exact: true },
       { href: "/insight/order-performance", label: "Order Health Performance", icon: ShieldAlert, permission: "integrations:read" },
@@ -234,7 +234,7 @@ export const SECTIONS: NavSection[] = [
   },
   {
     id: "adengine",
-    title: "PROVIO ADENGINE",
+    title: "PROViO ADENGINE",
     items: [
       { href: "/growth/adengine", label: "AdEngine Overview", icon: Megaphone, permission: "integrations:read", exact: true },
       { href: "/growth/adengine/funnel", label: "Marketing Funnel", icon: Target, permission: "integrations:read" },
@@ -244,7 +244,7 @@ export const SECTIONS: NavSection[] = [
   },
   {
     id: "riskguard",
-    title: "PROVIO RISKGUARD",
+    title: "PROViO RISKGUARD",
     items: [
       { href: "/insight/riskguard", label: "RiskGuard Overview", icon: ShieldAlert, permission: "integrations:read", exact: true },
       { href: "/insight/riskguard/returns", label: "Product Return Risk", icon: PackageX, permission: "integrations:read" },
@@ -312,13 +312,13 @@ export const SECTIONS: NavSection[] = [
       { href: "/reports/inventory", label: "Inventory Reports", icon: FileSpreadsheet, permission: "inventory:read" },
       { href: "/reports/movements", label: "Stock Movement Reports", icon: TrendingUp, permission: "inventory:read" },
       { href: "/reports/warehouses", label: "Warehouse Performance", icon: FileBarChart2, permission: "catalog:read" },
-      { href: "/logs", label: "Audit Logs", icon: ScrollText, permission: "logs:read" },
+      // Audit Logs moved under Pengaturan (/settings/audit-logs); /logs still works.
     ],
   },
 ];
 
 // Separate PROViO products share this shell. Each page belongs to exactly one of them,
-// chosen by URL prefix (PROViO PROVIO owns every page no other product claims). The
+// chosen by URL prefix (PROViO PROViO owns every page no other product claims). The
 // workspace therefore follows the URL, and switching workspace opens its first page.
 type WorkspaceId = "PROVIO" | "commerce" | "procure" | "insight" | "growth" | "finance";
 
@@ -645,6 +645,8 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         ? SETTINGS_LABELS["/settings/members_full"][locale]
         : pathname === "/settings/reports"
           ? SETTINGS_LABELS["/settings/reports"][locale]
+          : pathname === "/settings/audit-logs"
+            ? "Audit Logs"
           : isActive("/settings")
             ? SETTINGS_LABELS["/settings"][locale]
             : isActive("/profile")
@@ -832,7 +834,8 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               className={cn(
                 "flex items-center rounded-md text-[13px] transition-colors",
                 compact ? "h-8 justify-center" : "h-7 gap-2 px-2",
-                pathname === "/settings" || pathname.startsWith("/settings/") || pathname === "/profile"
+                (pathname === "/settings" || pathname.startsWith("/settings/") || pathname === "/profile") &&
+                pathname !== "/settings/audit-logs"
                   ? "bg-black/[0.08] font-medium text-[#1D1D1F]"
                   : "text-[#1D1D1F]/85 hover:bg-black/[0.04]",
               )}
@@ -841,6 +844,26 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               {!compact && <span>{locale === "en" ? "Settings" : "Pengaturan"}</span>}
             </Link>
           ) : (
+            <></>
+          )}
+          {canManage && me.permissions.includes("logs:read") && (
+            <Link
+              href="/settings/audit-logs"
+              onClick={() => setMobileOpen(false)}
+              title={compact ? "Audit Logs" : undefined}
+              className={cn(
+                "flex items-center rounded-md text-[13px] transition-colors",
+                compact ? "h-8 justify-center" : "h-7 gap-2 px-2",
+                pathname === "/settings/audit-logs" || pathname === "/logs"
+                  ? "bg-black/[0.08] font-medium text-[#1D1D1F]"
+                  : "text-[#1D1D1F]/85 hover:bg-black/[0.04]",
+              )}
+            >
+              <ScrollText className="h-[15px] w-[15px] shrink-0 text-[#5856D6]" strokeWidth={1.9} />
+              {!compact && <span>Audit Logs</span>}
+            </Link>
+          )}
+          {canManage ? null : (
             <Link
               href="/profile"
               onClick={() => setMobileOpen(false)}

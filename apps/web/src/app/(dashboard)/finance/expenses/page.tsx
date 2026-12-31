@@ -285,7 +285,7 @@ export default function FinanceExpensesPage() {
   return (
     <div className="space-y-5">
       <EnterprisePageHeader
-        category="PROVIO FINANCE · OPERATIONAL EXPENSE LEDGER"
+        category="PROViO FINANCE · OPERATIONAL EXPENSE LEDGER"
         title="Expense Ledger (Jurnal Pengeluaran)"
         description="Pencatatan pengeluaran aktual non-pesanan (invoice vendor, biaya operasional insidental, ekspedisi, perlengkapan gudang, pajak) pada schema finance."
         actions={

@@ -1045,7 +1045,7 @@ func (s *Service) executeInventoryItem(ctx context.Context, claim *WorkerJobClai
 				afterSnap[lower+"_held"] = "RECONCILE_BEFORE_PUSH"
 				afterSnap[lower+"_reported_qty"] = repQty
 				afterSnap[lower+"_PROVIO_available_qty"] = targets[0].AvailableQty
-				reconcileHeld = append(reconcileHeld, fmt.Sprintf("%s (PROVIO %d vs Toko %d)", destCh, targets[0].AvailableQty, repQty))
+				reconcileHeld = append(reconcileHeld, fmt.Sprintf("%s (PROViO %d vs Toko %d)", destCh, targets[0].AvailableQty, repQty))
 				continue
 			}
 		}

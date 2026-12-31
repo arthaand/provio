@@ -3,6 +3,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { api, errorMessage, setActiveStoreHeader } from "@/lib/api/client";
+import { sendEncryptedAuthRequest } from "@/lib/auth/payload-crypto";
 import { useCan, useSession } from "@/lib/auth/session";
 
 export type InventoryGovernanceMode = "CENTRALIZED" | "BY_STORE_WAREHOUSE";
@@ -29,6 +30,7 @@ export type ApiChannelAccount = {
   refresh_expires_at?: string;
   connected_at?: string;
   last_synced_at?: string;
+  disconnected_at?: string;
   granted_permissions: string[];
 };
 
@@ -44,6 +46,7 @@ export type ApiSellerStore = {
   connected_channels_count: number;
   status: "ACTIVE" | "SUSPENDED";
   created_at: string;
+  logo_url?: string;
   channel_accounts: ApiChannelAccount[];
 };
 
@@ -74,6 +77,22 @@ export type SellerStoreEntity = {
   maxMarketplaceConnections: number;
   status: "ACTIVE" | "SUSPENDED";
   marketplaces: StoreMarketplaceAccount[];
+  /** ISO timestamp; missing for browser-only draft stores. */
+  createdAt?: string;
+  /** Store logo as an image data URL (empty when none). */
+  logoUrl?: string;
+  /** Every marketplace account ever linked to this store, including disconnected ones (newest first). */
+  accountHistory?: StoreAccountHistoryEntry[];
+};
+
+export type StoreAccountHistoryEntry = {
+  id: string;
+  channel: string;
+  accountName: string;
+  accountIdentifier: string;
+  connectedAt?: string;
+  disconnectedAt?: string;
+  disconnected: boolean;
 };
 
 export type UserStoreAccessRecord = {
@@ -95,6 +114,20 @@ type CreateStoreInput = {
   primaryWarehouse: string;
   inventoryMode: StoreInventorySetting;
   maxMarketplaceConnections: number;
+  /** Optional logo data URL. */
+  logoUrl?: string;
+};
+
+export type UpdateStorePatch = {
+  storeCode?: string;
+  storeName?: string;
+  description?: string;
+  inventoryMode?: StoreInventorySetting;
+  /** Warehouse UUID, or "" to clear. */
+  defaultWarehouseId?: string;
+  status?: "ACTIVE" | "SUSPENDED";
+  /** Logo data URL, or "" to remove it. */
+  logoUrl?: string;
 };
 
 type ConnectMarketplaceInput = {
@@ -119,6 +152,18 @@ type SellerStoreContextValue = {
   canViewAllStores: boolean;
   upsertStore: (input: CreateStoreInput) => { ok: boolean; error?: string };
   createSellerStoreAsync: (input: CreateStoreInput) => Promise<{ ok: boolean; store?: ApiSellerStore; error?: string }>;
+  /** Permanently deletes a store with its settings and sales data (orders, payments, customers, finance rows). */
+  deleteSellerStoreAsync: (
+    storeId: string,
+    confirmCode: string,
+    password: string,
+  ) => Promise<{ ok: boolean; accountsRemoved?: number; ordersDeleted?: number; error?: string }>;
+  /** True while the store list is loading for the first time. */
+  storesLoading: boolean;
+  /** IDs of stores saved in the database (others are browser-only drafts). */
+  dbStoreIds: Set<string>;
+  /** Saves edits to a database store (PATCH /seller-stores/{id}); omitted fields stay unchanged. */
+  updateSellerStoreAsync: (storeId: string, patch: UpdateStorePatch) => Promise<{ ok: boolean; store?: ApiSellerStore; error?: string }>;
   startShopeeOAuth: (
     sellerStoreId: string,
     returnPath?: string,
@@ -227,6 +272,17 @@ export function SellerStoreProvider({ children }: { children: React.ReactNode })
       sharedWarehouses: [],
       inventoryMode: st.inventory_mode,
       maxMarketplaceConnections: st.max_marketplace_connections,
+      createdAt: st.created_at,
+      logoUrl: st.logo_url || "",
+      accountHistory: (st.channel_accounts ?? []).map((ca) => ({
+        id: ca.id,
+        channel: ca.channel_name || ca.channel_code,
+        accountName: ca.shop_name,
+        accountIdentifier: ca.account_identifier,
+        connectedAt: ca.connected_at,
+        disconnectedAt: ca.disconnected_at,
+        disconnected: ca.connection_status === "DISCONNECTED",
+      })),
       status: st.status === "SUSPENDED" ? "SUSPENDED" : "ACTIVE",
       marketplaces: (st.channel_accounts ?? [])
         .filter((ca) => ca.connection_status !== "DISCONNECTED")
@@ -243,6 +299,10 @@ export function SellerStoreProvider({ children }: { children: React.ReactNode })
     const dbCodes = new Set(dbStores.map((s) => s.storeCode.toUpperCase()));
     return [...dbStores, ...localStores.filter((l) => !dbCodes.has(l.storeCode.toUpperCase()))];
   }, [sellerStoresQuery.data, localStores]);
+  const dbStoreIds = useMemo(
+    () => new Set((sellerStoresQuery.data?.items ?? []).map((st) => st.id)),
+    [sellerStoresQuery.data],
+  );
 
   const userStoreAccessList = useMemo<UserStoreAccessRecord[]>(() => {
     const overridesById = new Map(customUserAccess.map((u) => [u.id, u]));
@@ -388,10 +448,57 @@ export function SellerStoreProvider({ children }: { children: React.ReactNode })
               ? input.primaryWarehouse
               : "",
           max_marketplace_connections: input.maxMarketplaceConnections || 15,
+          ...(input.logoUrl ? { logo_url: input.logoUrl } : {}),
         },
       });
       await refreshStores();
       return { ok: true, store: created };
+    } catch (err) {
+      return { ok: false, error: errorMessage(err) };
+    }
+  }
+
+  async function updateSellerStoreAsync(
+    storeId: string,
+    patch: UpdateStorePatch,
+  ): Promise<{ ok: boolean; store?: ApiSellerStore; error?: string }> {
+    const body: Record<string, string> = {};
+    if (patch.storeCode !== undefined) body.store_code = patch.storeCode.trim().toUpperCase();
+    if (patch.storeName !== undefined) body.store_name = patch.storeName.trim();
+    if (patch.description !== undefined) body.description = patch.description;
+    if (patch.inventoryMode !== undefined) body.inventory_mode = patch.inventoryMode;
+    if (patch.defaultWarehouseId !== undefined) body.default_warehouse_id = patch.defaultWarehouseId;
+    if (patch.status !== undefined) body.status = patch.status;
+    if (patch.logoUrl !== undefined) body.logo_url = patch.logoUrl;
+    try {
+      const updated = await api<ApiSellerStore>(`/seller-stores/${encodeURIComponent(storeId)}`, {
+        method: "PATCH",
+        body,
+      });
+      await refreshStores();
+      return { ok: true, store: updated };
+    } catch (err) {
+      return { ok: false, error: errorMessage(err) };
+    }
+  }
+
+  async function deleteSellerStoreAsync(
+    storeId: string,
+    confirmCode: string,
+    password: string,
+  ): Promise<{ ok: boolean; accountsRemoved?: number; ordersDeleted?: number; error?: string }> {
+    try {
+      // The owner's password travels in the same encrypted envelope as the login form.
+      const res = await sendEncryptedAuthRequest<{ store_code: string; accounts_removed: number; orders_deleted: number }>(
+        `/seller-stores/${encodeURIComponent(storeId)}/delete`,
+        { confirm_code: confirmCode, password },
+      );
+      await Promise.all([
+        refreshStores(),
+        queryClient.invalidateQueries({ queryKey: ["subscription"] }),
+        queryClient.invalidateQueries({ queryKey: ["unified-orders"] }),
+      ]);
+      return { ok: true, accountsRemoved: res.accounts_removed, ordersDeleted: res.orders_deleted };
     } catch (err) {
       return { ok: false, error: errorMessage(err) };
     }
@@ -417,9 +524,9 @@ export function SellerStoreProvider({ children }: { children: React.ReactNode })
       if (!res.authorization_url) {
         return { ok: false, error: "Server tidak mengembalikan URL otorisasi Shopee." };
       }
-      // Only open a separate tab when the Redirect URL does NOT point to PROVIO's
+      // Only open a separate tab when the Redirect URL does NOT point to PROViO's
       // /api/v1/integrations/shopee/callback endpoint (e.g. placeholder domain).
-      // Tunnel URLs (trycloudflare.com/api/v1/integrations/shopee/callback) route back automatically!
+      // The callback is always PROViO's own API (temporary tunnels are rejected by the API).
       const isNonPROVIOCallback =
         redirectUrl.trim() !== "" &&
         !redirectUrl.includes("/api/v1/integrations/shopee/callback");
@@ -624,6 +731,10 @@ export function SellerStoreProvider({ children }: { children: React.ReactNode })
         canViewAllStores,
         upsertStore,
         createSellerStoreAsync,
+        updateSellerStoreAsync,
+        deleteSellerStoreAsync,
+        dbStoreIds,
+        storesLoading: sellerStoresQuery.isLoading,
         startShopeeOAuth,
         disconnectChannelAccountAsync,
         refreshStores,
@@ -644,4 +755,9 @@ export function useSellerStores() {
   const ctx = useContext(SellerStoreContext);
   if (!ctx) throw new Error("useSellerStores must be used inside SellerStoreProvider");
   return ctx;
+}
+
+/** Like useSellerStores, but returns null outside SellerStoreProvider (e.g. the PROViO Backoffice). */
+export function useOptionalSellerStores() {
+  return useContext(SellerStoreContext);
 }

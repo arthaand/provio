@@ -11,7 +11,7 @@ import { inputCls } from "./ui";
 type Option = { name: string; hint: string };
 
 /**
- * Product category with suggestions from the PROVIO category master
+ * Product category with suggestions from the PROViO category master
  * (categories and subcategories) and the categories other suppliers already
  * use. A name that is not in the list can still be typed.
  */

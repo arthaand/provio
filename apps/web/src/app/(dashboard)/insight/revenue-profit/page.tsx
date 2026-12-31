@@ -773,7 +773,7 @@ export default function RevenueProfitComparisonPage() {
       <header className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
         <div>
           <p className={cn("text-[11px] font-semibold tracking-[0.06em] uppercase", darkMode ? "text-blue-400" : "text-[#2563EB]")}>
-            PROVIO INSIGHT · REVENUE, COST &amp; PROFITABILITY ANALYTICS
+            PROViO INSIGHT · REVENUE, COST &amp; PROFITABILITY ANALYTICS
           </p>
           <h1 className="mt-1 text-[23px] leading-tight font-bold tracking-[-0.022em] sm:text-[26px]">
             {tr("insight.revProfitTitle")}

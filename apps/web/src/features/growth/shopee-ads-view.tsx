@@ -139,7 +139,7 @@ function ShopeeAdsBody() {
                 <th className="px-3 py-3 text-right">Ad Revenue & ROAS</th>
                 <th className="px-3 py-3 text-right">HPP & Margin (Procure)</th>
                 <th className="px-3 py-3 text-right">Actual Ad Profit</th>
-                <th className="px-3 py-3 text-right">Stok Gudang (PROVIO)</th>
+                <th className="px-3 py-3 text-right">Stok Gudang (PROViO)</th>
                 <th className="px-3.5 py-3">AI Signal</th>
               </tr>
             </thead>

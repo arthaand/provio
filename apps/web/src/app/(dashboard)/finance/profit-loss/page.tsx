@@ -750,7 +750,7 @@ export default function FinanceOverviewPage() {
     <div className="space-y-5">
       <EnterprisePageHeader
         shortOnPhone
-        category="PROVIO FINANCE · FINANCIAL & COST GOVERNANCE"
+        category="PROViO FINANCE · FINANCIAL & COST GOVERNANCE"
         title="Profit & Loss"
         description={t("Pendapatan, biaya dan laba bersih", "Revenue, costs and net profit")}
         actions={

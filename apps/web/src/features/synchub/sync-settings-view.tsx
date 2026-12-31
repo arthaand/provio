@@ -101,7 +101,7 @@ function describeStockPush(s: SyncSettingRecord, orderPullSeconds: number): stri
     if (orderPullSeconds <= 0) {
       return "Dikirim langsung saat ada Stock In/Out di gudang. Karena Tarik Pesanan sedang dijeda, pesanan baru belum memotong & belum mengirim stok otomatis.";
     }
-    return `Dikirim langsung begitu stok PROVIO berubah: hitungan detik setelah Stock In/Out gudang, dan segera setelah pesanan baru ditarik (${formatPullInterval(orderPullSeconds)}).`;
+    return `Dikirim langsung begitu stok PROViO berubah: hitungan detik setelah Stock In/Out gudang, dan segera setelah pesanan baru ditarik (${formatPullInterval(orderPullSeconds)}).`;
   }
   if (s.sync_mode === "SCHEDULED") {
     const when =
@@ -133,9 +133,9 @@ const DEFAULT_FIELD_MAPPINGS: SyncFieldMappingRecord[] = [
 ];
 
 const FIELD_LABELS: Array<{ key: string; label: string; desc: string }> = [
-  { key: "name", label: "Nama Produk", desc: "Judul produk di toko diganti dengan nama di PROVIO" },
-  { key: "description", label: "Deskripsi Produk", desc: "Deskripsi di toko diganti dengan deskripsi di PROVIO" },
-  { key: "selling_price", label: "Harga Jual", desc: "Harga di toko diganti dengan harga jual di PROVIO" },
+  { key: "name", label: "Nama Produk", desc: "Judul produk di toko diganti dengan nama di PROViO" },
+  { key: "description", label: "Deskripsi Produk", desc: "Deskripsi di toko diganti dengan deskripsi di PROViO" },
+  { key: "selling_price", label: "Harga Jual", desc: "Harga di toko diganti dengan harga jual di PROViO" },
 ];
 
 function SwitchToggle({
@@ -444,12 +444,12 @@ export function SyncSettingsView() {
             <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
               <div>
                 <span className="inline-block rounded-md bg-[#EFF6FF] px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wide text-[#007AFF]">
-                  Arah Masuk · Toko → PROVIO (Semua Toko)
+                  Arah Masuk · Toko → PROViO (Semua Toko)
                 </span>
                 <p className="mt-1 text-[14px] font-bold text-[#0F172A]">Jadwal Tarik Pesanan</p>
                 <p className="text-[12.5px] text-[#64748B]">
-                  Mengatur seberapa sering PROVIO <b>mengambil pesanan baru dari Shopee &amp; Loopa</b>. Begitu pesanan
-                  masuk ke PROVIO, stok gudang PROVIO langsung ditahan atau dipotong.
+                  Mengatur seberapa sering PROViO <b>mengambil pesanan baru dari Shopee &amp; Loopa</b>. Begitu pesanan
+                  masuk ke PROViO, stok gudang PROViO langsung ditahan atau dipotong.
                 </p>
               </div>
               <span
@@ -482,7 +482,7 @@ export function SyncSettingsView() {
             </div>
             {orderPullSeconds === 0 && (
               <p className="mt-2.5 rounded-lg bg-[#FFFBEB] px-3 py-2 text-[12px] text-[#92400E]">
-                Saat dijeda, pesanan baru tidak masuk ke PROVIO dan stok tidak terpotong sampai penarikan diaktifkan lagi.
+                Saat dijeda, pesanan baru tidak masuk ke PROViO dan stok tidak terpotong sampai penarikan diaktifkan lagi.
                 Webhook Shopee (jika aktif) tetap diproses.
               </p>
             )}
@@ -616,14 +616,14 @@ export function SyncSettingsView() {
             <p className="mb-3 text-[12px] text-[#64748B]">Ringkasan dari pengaturan di bawah (sebelum disimpan).</p>
             <div className="grid gap-2.5 sm:grid-cols-2">
               <div className="rounded-xl border border-[#E2E8F0] bg-white p-3">
-                <p className="text-[12px] font-bold text-[#0F172A]">📦 Stok · PROVIO → Toko</p>
+                <p className="text-[12px] font-bold text-[#0F172A]">📦 Stok · PROViO → Toko</p>
                 <p className="mt-0.5 text-[12px] text-[#475569]">
                   Yang dikirim: stok tersedia (fisik − ditahan pesanan − rusak − safety stock).{" "}
                   {describeStockPush(current, orderPullSeconds)}
                 </p>
               </div>
               <div className="rounded-xl border border-[#E2E8F0] bg-white p-3">
-                <p className="text-[12px] font-bold text-[#0F172A]">🧾 Pesanan · Toko → PROVIO</p>
+                <p className="text-[12px] font-bold text-[#0F172A]">🧾 Pesanan · Toko → PROViO</p>
                 <p className="mt-0.5 text-[12px] text-[#475569]">
                   {orderPullSeconds > 0
                     ? `Pesanan baru ditarik ${formatPullInterval(orderPullSeconds)}. Belum dikirim = stok ditahan, dikirim = stok dipotong, batal = stok dikembalikan.`
@@ -639,16 +639,16 @@ export function SyncSettingsView() {
                       ? `Saat Sync Products, yang menimpa data toko: ${on.join(", ")} (+ Kode SKU).`
                       : "Saat Sync Products, hanya Kode SKU yang dikirim; nama, deskripsi & harga di toko tidak diubah.";
                   })()}{" "}
-                  Stok di toko tidak pernah menimpa stok PROVIO.
+                  Stok di toko tidak pernah menimpa stok PROViO.
                 </p>
               </div>
               <div className="rounded-xl border border-[#E2E8F0] bg-white p-3">
                 <p className="text-[12px] font-bold text-[#0F172A]">⚖️ Jika Data Berbeda</p>
                 <p className="mt-0.5 text-[12px] text-[#475569]">
                   {current.conflict_resolution_rule === "KEEP_PROVIO"
-                    ? "Data PROVIO dipakai dan dikirim ulang ke toko."
+                    ? "Data PROViO dipakai dan dikirim ulang ke toko."
                     : current.conflict_resolution_rule === "USE_SOURCE"
-                      ? "Data dari toko asal dipakai untuk memperbarui PROVIO (kecuali stok)."
+                      ? "Data dari toko asal dipakai untuk memperbarui PROViO (kecuali stok)."
                       : "Dicatat sebagai konflik di Sync History untuk Anda putuskan."}{" "}
                   Gagal kirim dicoba ulang hingga {current.max_retries}× (jeda mulai {current.backoff_base_seconds} detik).
                 </p>
@@ -661,13 +661,13 @@ export function SyncSettingsView() {
             {/* 1. Kapan stok dikirim ke toko */}
             <div className="p-5">
               <span className="inline-block rounded-md bg-[#ECFDF5] px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wide text-[#059669]">
-                Arah Keluar · PROVIO → {STORE_LABEL[activeChannel]}
+                Arah Keluar · PROViO → {STORE_LABEL[activeChannel]}
               </span>
               <p className="mt-1 text-[14px] font-bold text-[#0F172A]">
-                Kapan stok PROVIO dikirim ke {STORE_LABEL[activeChannel]}?
+                Kapan stok PROViO dikirim ke {STORE_LABEL[activeChannel]}?
               </p>
               <p className="mb-3 text-[12.5px] text-[#64748B]">
-                Mengatur kapan PROVIO <b>mengirim sisa stok ke {STORE_LABEL[activeChannel]}</b> setelah stok di PROVIO
+                Mengatur kapan PROViO <b>mengirim sisa stok ke {STORE_LABEL[activeChannel]}</b> setelah stok di PROViO
                 berubah (berbeda dengan Tarik Pesanan di atas yang mengambil pesanan masuk).
               </p>
               <div className="grid gap-2.5 sm:grid-cols-3">
@@ -735,7 +735,7 @@ export function SyncSettingsView() {
               {current.sync_mode === "AUTO" && orderPullSeconds >= 300 && (
                 <p className="mt-3 rounded-lg border border-[#DBEAFE] bg-[#F5F9FF] px-3 py-2 text-[12px] text-[#1E40AF]">
                   <b>Info alur pesanan → stok:</b> Saat ini <b>Jadwal Tarik Pesanan</b> diatur{" "}
-                  <b>{formatPullInterval(orderPullSeconds)}</b>. Artinya jika ada pesanan masuk di toko lain, PROVIO
+                  <b>{formatPullInterval(orderPullSeconds)}</b>. Artinya jika ada pesanan masuk di toko lain, PROViO
                   mengambil pesanan itu tiap {formatPullInterval(orderPullSeconds)}, lalu <b>langsung</b> mengirim sisa
                   stok terbaru ke {STORE_LABEL[activeChannel]}. Pilih <b>15–45 detik</b> di atas jika ingin jeda antar toko
                   lebih singkat.
@@ -812,7 +812,7 @@ export function SyncSettingsView() {
               <div>
                 <p className="text-[14px] font-bold text-[#0F172A]">Sinkronisasi Stok</p>
                 <p className="text-[12.5px] text-[#64748B]">
-                  Stok gudang PROVIO selalu menjadi acuan utama (tidak tertimpa stok toko).
+                  Stok gudang PROViO selalu menjadi acuan utama (tidak tertimpa stok toko).
                 </p>
               </div>
               <select
@@ -830,7 +830,7 @@ export function SyncSettingsView() {
               <div>
                 <p className="text-[14px] font-bold text-[#0F172A]">Jika Ada Data Berbeda</p>
                 <p className="text-[12.5px] text-[#64748B]">
-                  Tindakan saat nama atau harga di toko berbeda dengan PROVIO.
+                  Tindakan saat nama atau harga di toko berbeda dengan PROViO.
                 </p>
               </div>
               <select
@@ -839,7 +839,7 @@ export function SyncSettingsView() {
                 className="h-9 rounded-xl border border-[#CBD5E1] bg-white px-3 text-[13px] font-medium text-[#0F172A]"
               >
                 <option value="MANUAL_REVIEW">Tanya saya dulu (Review Manual)</option>
-                <option value="KEEP_PROVIO">Gunakan data PROVIO</option>
+                <option value="KEEP_PROVIO">Gunakan data PROViO</option>
                 <option value="USE_SOURCE">Ikuti data toko asal</option>
               </select>
             </div>

@@ -160,7 +160,7 @@ function SettingsBody() {
                 onChange={(e) => setPolicy({ ...policy, revalidate_before_execution: e.target.checked })}
                 className="h-4 w-4 accent-[#007AFF]"
               />
-              <span>Wajib revalidasi Insight, Procure & PROVIO sebelum eksekusi</span>
+              <span>Wajib revalidasi Insight, Procure & PROViO sebelum eksekusi</span>
             </label>
 
             <label className="flex items-center gap-2.5 text-[12.5px]">

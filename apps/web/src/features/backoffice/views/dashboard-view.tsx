@@ -114,7 +114,7 @@ export function DashboardView() {
                 </div>
               </li>
             ))}
-            {d && d.plan_shares.length === 0 && <p className="text-[13px] text-navy-500">Belum ada paket.</p>}
+            {d && (d.plan_shares ?? []).length === 0 && <p className="text-[13px] text-navy-500">Belum ada paket.</p>}
           </ul>
         </SectionCard>
 
@@ -169,7 +169,7 @@ export function DashboardView() {
               <span className="shrink-0 text-[11.5px] text-navy-500">{formatDateTime(a.created_at)}</span>
             </li>
           ))}
-          {d && d.activities.length === 0 && (
+          {d && (d.activities ?? []).length === 0 && (
             <li className="flex items-center gap-2 py-6 text-[13px] text-navy-500">
               <Activity className="h-4 w-4" /> Belum ada aktivitas.
             </li>

@@ -8,7 +8,7 @@ import { escapeCsvCell } from "@/lib/utils/csv-sanitize";
 // Shared pieces of the AdEngine pages (Overview, Marketing Funnel, Cost per
 // Sale). All read GET /api/v1/insight/adengine/report: Shopee product ad
 // campaigns synced from the Shopee Ads Open API (Ad Cost) joined with the
-// PROVIO product, its sales and its margin after HPP.
+// PROViO product, its sales and its margin after HPP.
 
 export type Totals = {
   spend: number;
@@ -251,7 +251,7 @@ export function PeriodBar({ state }: { state: ReturnType<typeof useAdEngineRepor
                   : `Sumber: Iklan Shopee ${report.shops.map((s) => s.shop_name).join(", ")} (Shopee Open API)`}
           </strong>
           <span>
-            Digabung dengan produk, penjualan, dan HPP di PROVIO
+            Digabung dengan produk, penjualan, dan HPP di PROViO
             {shop?.last_synced_at ? ` · data iklan diperbarui ${dateTime.format(new Date(shop.last_synced_at))}` : ""} ·{" "}
             <Link href="/growth/ad-cost" className="pv-sales-link">
               Ad Cost

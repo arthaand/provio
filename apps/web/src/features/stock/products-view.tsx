@@ -455,7 +455,7 @@ export function ProductsView() {
       productName: formName.trim(),
       variant: variantLabel,
       barcode: barcodeVal,
-      brand: "PROVIO Brand",
+      brand: "PROViO Brand",
       category: formCategory,
       subcategory: formSubcategory || undefined,
       categoryId: activeCategory?.id,

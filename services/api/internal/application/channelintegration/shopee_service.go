@@ -510,6 +510,10 @@ func (s *Service) CreateSellerStore(ctx context.Context, in CreateSellerStoreInp
 	if in.MaxMarketplaceConnections > 50 {
 		return SellerStore{}, fmt.Errorf("%w: max_marketplace_connections must not exceed 50", ErrInvalidInput)
 	}
+	in.LogoURL = strings.TrimSpace(in.LogoURL)
+	if err := validateStoreLogo(in.LogoURL); err != nil {
+		return SellerStore{}, err
+	}
 	return s.repo.CreateSellerStore(ctx, in)
 }
 

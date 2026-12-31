@@ -1,5 +1,5 @@
 // Header text of every PROViO Insight page. Titles match the sidebar labels so
-// the page header, the PROVIO toolbar and the menu always name a page the same way.
+// the page header, the PROViO toolbar and the menu always name a page the same way.
 
 export const INSIGHT_MODULES: Record<string, { name: string; color: string }> = {
   PROVIO: { name: "PROViO Inventory", color: "#007AFF" },

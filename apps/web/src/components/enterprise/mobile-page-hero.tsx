@@ -4,7 +4,7 @@ import { Clock, Store, type LucideIcon } from "lucide-react";
 import { dateRangeLabel } from "@/components/enterprise/date-range-filter";
 import { usePageMeta } from "@/components/layout/page-meta-context";
 import { useDashboardDate } from "@/features/dashboard/dashboard-date-context";
-import { useSellerStores } from "@/lib/enterprise/seller-store-context";
+import { useOptionalSellerStores } from "@/lib/enterprise/seller-store-context";
 import { useLocale } from "@/lib/i18n";
 import { cn } from "@/lib/utils/format";
 
@@ -73,13 +73,15 @@ export function MobilePageHero({
 export function useMobileHeroChips({ period = false, store = true }: { period?: boolean; store?: boolean } = {}) {
   const { t, locale } = useLocale();
   const { dateRange } = useDashboardDate();
-  const { activeStore, selectedStoreScope, visibleStores, canViewAllStores } = useSellerStores();
+  // Optional: shared components such as EnterprisePageHeader also render in the Backoffice, which has no stores.
+  const stores = useOptionalSellerStores();
   const meta = usePageMeta();
   const chips: MobilePageHeroChip[] = [];
   if (period) {
     chips.push({ icon: Clock, label: dateRangeLabel(dateRange, new Date(), locale === "en" ? "en" : "id") });
   }
-  if (store && (meta?.storeScoped ?? true)) {
+  if (store && stores && (meta?.storeScoped ?? true)) {
+    const { activeStore, selectedStoreScope, visibleStores, canViewAllStores } = stores;
     const label =
       selectedStoreScope === "NONE"
         ? t("Tanpa akses toko", "No store access")

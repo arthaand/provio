@@ -19,7 +19,7 @@ function useDebounced<T>(value: T, ms: number): T {
 }
 
 /**
- * Searches PROVIO SKUs (variant SKU, parent SKU or product name) as the user
+ * Searches PROViO SKUs (variant SKU, parent SKU or product name) as the user
  * types and shows each match with its warehouse and stock. Picking one calls
  * onSelect with the full stock row.
  */

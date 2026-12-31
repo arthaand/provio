@@ -355,7 +355,7 @@ export function InventorySyncView() {
           <div className="mt-2 flex flex-wrap items-center gap-2 text-[12.5px] font-bold text-[#0F172A]">
             <span className="rounded-lg bg-white px-2.5 py-1">Warehouse Inventory</span>
             <ArrowRight className="h-3.5 w-3.5 text-[#007AFF]" />
-            <span className="rounded-lg bg-[#007AFF] px-2.5 py-1 text-white">PROVIO Inventory</span>
+            <span className="rounded-lg bg-[#007AFF] px-2.5 py-1 text-white">PROViO Inventory</span>
             <ArrowRight className="h-3.5 w-3.5 text-[#007AFF]" />
             <span className="rounded-lg bg-white px-2.5 py-1">Channel Inventory</span>
           </div>
@@ -370,9 +370,9 @@ export function InventorySyncView() {
             <span>Perlindungan Integritas Stok Master</span>
           </div>
           <p className="mt-1.5 leading-relaxed">
-            PROVIO <strong>tidak pernah menggunakan stok channel sebagai sumber utama secara otomatis</strong> tanpa
+            PROViO <strong>tidak pernah menggunakan stok channel sebagai sumber utama secara otomatis</strong> tanpa
             proses validasi dan rekonsiliasi. Kegagalan API pada salah satu channel tidak mengubah saldo buku besar
-            gudang PROVIO.
+            gudang PROViO.
           </p>
         </div>
       </div>
@@ -432,7 +432,7 @@ export function InventorySyncView() {
               <Store className="h-4 w-4 text-[#007AFF]" /> Toko yang Disinkronkan
             </h2>
             <p className="text-[12px] text-[#64748B]">
-              Stok tetap satu pusat (PROVIO). Memilih store membatasi tabel ke SKU yang terpetakan di akun store itu, dan
+              Stok tetap satu pusat (PROViO). Memilih store membatasi tabel ke SKU yang terpetakan di akun store itu, dan
               stok hanya dikirim ke akun Shopee/Loopa milik store tersebut.
             </p>
           </div>
@@ -491,13 +491,13 @@ export function InventorySyncView() {
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {(
               [
-                { value: "SHOPEE_TO_PROVIO_TO_LOOPA", label: "Shopee → PROVIO → Loopa" },
-                { value: "PROVIO_TO_SHOPEE", label: "PROVIO → Shopee" },
-                { value: "PROVIO_TO_LOOPA", label: "PROVIO → Loopa" },
-                { value: "PROVIO_TO_TIKTOK", label: "PROVIO → TikTok Shop" },
-                { value: "PROVIO_TO_TOKOPEDIA", label: "PROVIO → Tokopedia" },
-                { value: "PROVIO_TO_SHOPIFY", label: "PROVIO → Shopify" },
-                { value: "PROVIO_TO_ALL_CHANNELS", label: "PROVIO → All Channels" },
+                { value: "SHOPEE_TO_PROVIO_TO_LOOPA", label: "Shopee → PROViO → Loopa" },
+                { value: "PROVIO_TO_SHOPEE", label: "PROViO → Shopee" },
+                { value: "PROVIO_TO_LOOPA", label: "PROViO → Loopa" },
+                { value: "PROVIO_TO_TIKTOK", label: "PROViO → TikTok Shop" },
+                { value: "PROVIO_TO_TOKOPEDIA", label: "PROViO → Tokopedia" },
+                { value: "PROVIO_TO_SHOPIFY", label: "PROViO → Shopify" },
+                { value: "PROVIO_TO_ALL_CHANNELS", label: "PROViO → All Channels" },
               ] as const
             ).map((opt) => (
               <button
@@ -979,7 +979,7 @@ export function InventorySyncView() {
         open={bulkModalOpen}
         onClose={() => setBulkModalOpen(false)}
         title="Bulk SKU Inventory Synchronization"
-        subtitle="Tempel daftar Master SKU (dipisahkan baris baru atau koma) untuk disinkronkan dari PROVIO ke channel tujuan"
+        subtitle="Tempel daftar Master SKU (dipisahkan baris baru atau koma) untuk disinkronkan dari PROViO ke channel tujuan"
       >
         <div className="space-y-4">
           <div>

@@ -27,7 +27,8 @@ import (
 //     events, finished stock reservations and Insight batch runs.
 //
 // Never removed: master data, current balances, settlements, and audit logs
-// (append-only for ISO 27001).
+// (append-only for ISO 27001; account audit logs are purged after 365 days by
+// the separate "audit log retention" job, postgres.PurgeExpiredAuditLogs).
 //
 // The job counts only (dry run) unless RETENTION_DELETE=true.
 

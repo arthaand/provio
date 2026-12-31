@@ -502,7 +502,7 @@ export function InventoryView() {
         {selected && (
           <div className="space-y-4">
             <div className="rounded-xl border border-[#CCE4FF] bg-[#F8FAFF] p-4">
-              <p className="text-[12px] font-bold text-[#004A99] uppercase">Perhitungan Invarian PROVIO</p>
+              <p className="text-[12px] font-bold text-[#004A99] uppercase">Perhitungan Invarian PROViO</p>
               <div className="mt-2.5 space-y-1.5 text-[13px]">
                 <div className="flex justify-between">
                   <span>Physical On-Hand</span>

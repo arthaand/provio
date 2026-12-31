@@ -6,9 +6,9 @@ import { insightPageMeta } from '@/features/insight/page-meta';
 import { translateUI, useLocale } from '@/lib/i18n';
 
 /**
- * Page header of every PROViO Insight page, styled like the PROVIO page header:
+ * Page header of every PROViO Insight page, styled like the PROViO page header:
  * module, title and description on the left, page actions and the report download
- * on the right. Account menu and logout live in the PROVIO toolbar.
+ * on the right. Account menu and logout live in the PROViO toolbar.
  */
 /**
  * @param {{ title?: string, subtitle?: string, children?: import("react").ReactNode, hideDownload?: boolean }} props

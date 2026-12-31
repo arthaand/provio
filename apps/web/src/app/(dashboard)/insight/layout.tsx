@@ -12,8 +12,8 @@ const NO_FOOTER = ["/insight/profitos", "/insight/profitos/performance"];
 const PLAIN_PAGES = ["/insight/revenue-profit", "/insight/heatmap", "/insight/product-trends"];
 
 /**
- * PROViO Insight: the PROViO analytics pages inside the PROVIO shell. Their
- * stylesheet is scoped to .pv-scope so it cannot affect the rest of PROVIO.
+ * PROViO Insight: the PROViO analytics pages inside the PROViO shell. Their
+ * stylesheet is scoped to .pv-scope so it cannot affect the rest of PROViO.
  */
 export default function InsightLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();

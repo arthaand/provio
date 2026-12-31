@@ -108,7 +108,7 @@ function BrandBlock() {
     <Link href="/" className="group inline-flex items-center gap-4 transition hover:opacity-90" aria-label="Kembali ke beranda PROViO">
       <ProvioAppIcon className="h-[72px] w-[72px] transition-transform group-hover:scale-105" priority />
       <div className="min-w-0">
-        <p className="text-[11px] font-semibold tracking-[0.2em] text-black/45 uppercase">PROVIO Business Solutions</p>
+        <p className="text-[11px] font-semibold tracking-[0.2em] text-black/45 uppercase">PROViO Business Solutions</p>
         <h2 className="mt-1.5">
           <ProvioWordmark className="w-[190px] sm:w-[220px]" />
         </h2>
@@ -128,7 +128,7 @@ function BrandBlockCompact() {
       </Link>
       <p className="mt-2 text-[13px] font-medium text-[#3A3A3C]">Business Technology Platform</p>
       <p className="mt-0.5 text-[10px] font-semibold tracking-[0.18em] text-black/40 uppercase">
-        PROVIO Business Solutions
+        PROViO Business Solutions
       </p>
     </div>
   );
@@ -196,7 +196,7 @@ const cardCls =
 
 const footer = (
   <p className="px-4 text-center text-[11px] leading-relaxed text-black/40">
-    © {new Date().getFullYear()} PROVIO Business Solutions
+    © {new Date().getFullYear()} PROViO Business Solutions
     <span className="hidden sm:inline"> · </span>
     <br className="sm:hidden" />
     Business Technology Platform

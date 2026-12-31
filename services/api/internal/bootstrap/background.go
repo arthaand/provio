@@ -20,6 +20,7 @@ const (
 	lockReports         int64 = 884212 // was 884210, shared with backoffice retention: one skipped the other
 	lockBoost           int64 = 884211
 	lockPush            int64 = 884220
+	lockAuditRetention  int64 = 884221
 )
 
 // Job is one background loop of a module.
@@ -62,6 +63,21 @@ func (m *Modules) Jobs(syncConcurrency int) []Job {
 		}},
 		{"business reports", func(ctx context.Context) { go m.Reports.RunScheduler(ctx, locked(lockReports)) }},
 		{"data retention", func(ctx context.Context) { m.Backoffice.StartRetentionScheduler(ctx, m.Logger) }},
+		// Account audit logs are kept 365 days; older rows are deleted once a day.
+		{"audit log retention", func(ctx context.Context) {
+			go every(ctx, 10*time.Minute, 24*time.Hour, func() {
+				actx, cancel := context.WithTimeout(ctx, 15*time.Minute)
+				defer cancel()
+				locked(lockAuditRetention)(actx, func() {
+					n, err := postgres.PurgeExpiredAuditLogs(actx, m.Pool)
+					if err != nil {
+						m.Logger.Warn("audit log retention failed", "err", err, "deleted", n)
+					} else if n > 0 {
+						m.Logger.Info("audit log retention", "deleted", n, "older_than_days", postgres.AuditLogRetentionDays)
+					}
+				})
+			})
+		}},
 		{"profit push notifications", func(ctx context.Context) {
 			go every(ctx, 2*time.Minute, 2*time.Minute, func() {
 				pctx, cancel := context.WithTimeout(ctx, 90*time.Second)

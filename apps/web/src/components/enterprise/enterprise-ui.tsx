@@ -225,6 +225,7 @@ export function DetailDrawer({
   badge,
   children,
   footer,
+  centered = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -233,6 +234,8 @@ export function DetailDrawer({
   badge?: React.ReactNode;
   children: React.ReactNode;
   footer?: React.ReactNode;
+  /** Show as a centered dialog instead of a right-hand side panel. */
+  centered?: boolean;
 }) {
   useEffect(() => {
     if (!open) return;
@@ -246,9 +249,21 @@ export function DetailDrawer({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="fixed inset-0 bg-black/20" onClick={onClose} />
-      <div className="relative z-10 m-0 flex h-full w-full max-w-xl flex-col overflow-hidden border-black/[0.1] bg-white/90 shadow-xl backdrop-blur-2xl sm:m-2 sm:h-[calc(100%-1rem)] sm:rounded-2xl sm:border">
+    <div
+      className={cn("fixed inset-0 z-50 flex", centered ? "items-center justify-center p-3 sm:p-6" : "justify-end")}
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+    >
+      <div className={cn("fixed inset-0", centered ? "bg-black/35 backdrop-blur-[2px]" : "bg-black/20")} onClick={onClose} />
+      <div
+        className={cn(
+          "relative z-10 flex w-full max-w-xl flex-col overflow-hidden border-black/[0.1] bg-white/95 shadow-xl backdrop-blur-2xl",
+          centered
+            ? "max-h-[min(88vh,760px)] rounded-2xl border shadow-2xl"
+            : "m-0 h-full sm:m-2 sm:h-[calc(100%-1rem)] sm:rounded-2xl sm:border",
+        )}
+      >
         <div className="flex items-start justify-between gap-4 border-b border-black/[0.08] px-5 py-3.5">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
@@ -288,6 +303,7 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel = "Konfirmasi",
+  cancelLabel = "Batal",
   tone = "primary",
   requireNote = false,
   notePlaceholder = "Masukkan catatan persetujuan / alasan audit...",
@@ -298,6 +314,7 @@ export function ConfirmDialog({
   title: string;
   description: string;
   confirmLabel?: string;
+  cancelLabel?: string;
   tone?: "primary" | "danger";
   requireNote?: boolean;
   notePlaceholder?: string;
@@ -348,7 +365,7 @@ export function ConfirmDialog({
             onClick={onClose}
             className="h-8 rounded-lg bg-black/[0.06] text-[13px] font-medium text-[#1D1D1F] transition hover:bg-black/[0.1]"
           >
-            Batal
+            {cancelLabel}
           </button>
           <button
             type="button"
@@ -475,7 +492,9 @@ export function EnterpriseDataTable<T>({
     setMounted(true);
   }, []);
   const globalFetching = useIsFetching();
-  const effectiveLoading = mounted && (isLoading || (data.length === 0 && globalFetching > 0));
+  // Never flash "no data" while loading: an explicit isLoading always wins, and an empty table shows the
+  // loader until mounted (same on server and first client render) or while any query is still fetching.
+  const effectiveLoading = isLoading || (data.length === 0 && (!mounted || globalFetching > 0));
   const [search, setSearch] = useState("");
   const [activeFilters, setActiveFilters] = useState<Record<string, string>>({});
   const [sortKey, setSortKey] = useState<string | null>(null);

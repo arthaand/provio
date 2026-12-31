@@ -323,7 +323,7 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
           <div className="text-center lg:text-left">
             <p className="inline-flex items-center gap-2 rounded-full border border-white/70 bg-white/60 px-3 py-1 text-[12px] font-semibold tracking-[0.12em] text-black/55 uppercase shadow-xs backdrop-blur">
               <span className="h-1.5 w-1.5 rounded-full bg-[#34C759]" />
-              PROVIO Business Solutions
+              PROViO Business Solutions
             </p>
             <h1 className="mt-5 text-[38px] leading-[1.06] font-bold tracking-[-0.035em] text-[#1D1D1F] sm:text-[52px] lg:text-[58px]">
               {isEN ? (
@@ -720,7 +720,7 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
           <div className="flex flex-wrap items-center justify-center gap-2.5 text-center sm:justify-start sm:text-left">
             <ProvioAppIcon className="h-5 w-5 drop-shadow-none" />
             <span>
-              © {year} PROVIO Business Solutions · Business Technology Platform
+              © {year} PROViO Business Solutions · Business Technology Platform
             </span>
             <a
               href="https://dayone.co.id/"

@@ -217,7 +217,7 @@ export function SkuMappingView() {
   const mappedColumns: TableColumn<SKUMappingRow>[] = [
     {
       key: "master_sku",
-      header: "PROVIO SKU Variasi & SKU Induk (Loopa Format)",
+      header: "PROViO SKU Variasi & SKU Induk (Loopa Format)",
       sortValue: (r) => r.master_sku,
       csvValue: (r) => `${r.master_sku} (Induk: ${r.parent_sku || r.master_sku}) - ${r.product_name}`,
       render: (r) => (
@@ -521,7 +521,7 @@ export function SkuMappingView() {
             r.external_sku.toLowerCase().includes(q) || r.listing_name.toLowerCase().includes(q)
           }
           emptyTitle="Tidak ada SKU channel yang belum terpetakan"
-          emptyDescription="Seluruh varian channel aktif telah memiliki pemetaan ke Master SKU PROVIO."
+          emptyDescription="Seluruh varian channel aktif telah memiliki pemetaan ke Master SKU PROViO."
         />
       )}
 
@@ -563,11 +563,11 @@ export function SkuMappingView() {
         open={manualOpen}
         onClose={() => setManualOpen(false)}
         title="Manual SKU Mapping"
-        subtitle="Petakan satu Master SKU PROVIO ke External SKU pada akun toko Shopee atau Loopa"
+        subtitle="Petakan satu Master SKU PROViO ke External SKU pada akun toko Shopee atau Loopa"
       >
         <form onSubmit={(e) => void handleSaveManual(e)} className="space-y-4">
           <div>
-            <label className="mb-1 block text-[12px] font-semibold">Pilih Master SKU PROVIO *</label>
+            <label className="mb-1 block text-[12px] font-semibold">Pilih Master SKU PROViO *</label>
             <select
               required
               value={masterVariantId}

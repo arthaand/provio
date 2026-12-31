@@ -1094,3 +1094,10 @@ html.dark .provio-skeleton {
   .aff-dock-wrap, .aff-dock-item, .aff-dock-item .aff-dock-pill, .aff-dock-fab { transition: none; }
   .aff-dock-fab[data-active="true"]::after { animation: none; }
 }
+
+/* Sync Dashboard hub diagram: dashed lines drift toward the channels (HubDiagram). */
+@keyframes hubdash {
+  to {
+    stroke-dashoffset: -12;
+  }
+}

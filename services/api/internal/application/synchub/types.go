@@ -28,7 +28,7 @@ var (
 	ErrJobNotFound         = errors.New("synchronization job not found")
 	ErrInvalidJobState     = errors.New("job state transition is not permitted")
 	ErrConflictNotFound    = errors.New("synchronization conflict not found")
-	ErrInventoryAuthority  = errors.New("channel stock cannot overwrite PROVIO master inventory directly; use reconciliation")
+	ErrInventoryAuthority  = errors.New("channel stock cannot overwrite PROViO master inventory directly; use reconciliation")
 	ErrDuplicateSKUMapping = errors.New("duplicate external SKU mapping conflict")
 	ErrVariantNotFound     = errors.New("master product variant not found")
 	ErrChannelNotConnected = errors.New("target marketplace channel is not connected")

@@ -121,7 +121,7 @@ func evaluateCampaignContext(u UnifiedIntelligenceContext, rule AutomationRule, 
 		}
 		incomingNote := ""
 		if u.PROVIO.IncomingStock > 0 {
-			incomingNote = fmt.Sprintf(" Terdapat %d pcs Incoming Stock dari PO aktif, namun sesuai kebijakan PROVIO stok incoming tidak dihitung sebagai Available Stock sebelum GRN diposting.", u.PROVIO.IncomingStock)
+			incomingNote = fmt.Sprintf(" Terdapat %d pcs Incoming Stock dari PO aktif, namun sesuai kebijakan PROViO stok incoming tidak dihitung sebagai Available Stock sebelum GRN diposting.", u.PROVIO.IncomingStock)
 		}
 		return generatedCandidate{
 			Ctx:                 u,
@@ -141,7 +141,7 @@ func evaluateCampaignContext(u UnifiedIntelligenceContext, rule AutomationRule, 
 			ExpectedRevenue:     0,
 			ExpectedAdProfit:    0,
 			ExpectedProfitDelta: math.Round(settlement.AdsCost(savedSpend)),
-			BusinessProblem:     fmt.Sprintf("Kampanye '%s' masih berstatus ONGOING padahal Available Stock di gudang PROViO PROVIO adalah 0 pcs.", u.CampaignName),
+			BusinessProblem:     fmt.Sprintf("Kampanye '%s' masih berstatus ONGOING padahal Available Stock di gudang PROViO Inventory adalah 0 pcs.", u.CampaignName),
 			RootCause:           fmt.Sprintf("Stok fisik terpakai/tereservasi habis (On-Hand %d pcs, Reserved %d pcs, Available 0 pcs).%s", u.PROVIO.OnHandStock, u.PROVIO.ReservedStock, incomingNote),
 			Opportunity:         fmt.Sprintf("Menghentikan pemborosan biaya iklan sia-sia sebesar ~%s selama 14 hari ke depan sampai stok diterima gudang.", formatIDR(savedSpend)),
 			ProposedAction:      "Jeda (PAUSE) kampanye Shopee Ads segera hingga stok jual (Available Stock) kembali di atas batas aman.",
@@ -520,7 +520,7 @@ func evaluateCampaignContext(u UnifiedIntelligenceContext, rule AutomationRule, 
 				ExpectedRevenue:     math.Round(projRev),
 				ExpectedAdProfit:    math.Round(projProf),
 				ExpectedProfitDelta: math.Round(math.Max(20000, projProf*0.5)),
-				BusinessProblem:     fmt.Sprintf("Overstock terdeteksi di PROViO PROVIO: Available Stock %d pcs dengan Days of Inventory %.0f hari (melebihi batas %d hari).", u.PROVIO.AvailableStock, u.PROVIO.DaysOfInventory, rule.MaxStockCoverageDays),
+				BusinessProblem:     fmt.Sprintf("Overstock terdeteksi di PROViO Inventory: Available Stock %d pcs dengan Days of Inventory %.0f hari (melebihi batas %d hari).", u.PROVIO.AvailableStock, u.PROVIO.DaysOfInventory, rule.MaxStockCoverageDays),
 				RootCause:           fmt.Sprintf("Perputaran stok lambat (%.2f pcs/hari) mengikat modal kerja persediaan sebesar %s.", u.PROVIO.DailySalesVelocity, formatIDR(float64(u.PROVIO.AvailableStock)*u.Procure.FinalHPP)),
 				Opportunity:         fmt.Sprintf("Validasi margin lulus: setelah simulasi promo %.0f%% + biaya iklan %.1f%%, margin bersih masih positif +%.1f%% (%s/pcs) dan mencairkan modal stok ~%s.", promoDiscountPct, estAdCostPct, postPromoMarginPct, formatIDR(netUnitAfterPromoAndAds), formatIDR(capitalReleased)),
 				ProposedAction:      fmt.Sprintf("Aktifkan kampanye percepatan perputaran stok dengan daily budget %s (+ voucher toko maks %.0f%%).", formatIDR(newBudget), promoDiscountPct),
@@ -548,7 +548,7 @@ func estimateProfit(u UnifiedIntelligenceContext, spend, rev float64) float64 {
 
 func inventorySummaryText(u UnifiedIntelligenceContext) string {
 	if !u.PROVIO.Meta.Available {
-		return "Data stok gudang PROViO PROVIO: UNAVAILABLE (listing belum terpetakan ke Master SKU)."
+		return "Data stok gudang PROViO Inventory: UNAVAILABLE (listing belum terpetakan ke Master SKU)."
 	}
 	return fmt.Sprintf("Available: %d pcs · Reserved: %d pcs · Incoming: %d pcs · Coverage: %.1f hari (%s)",
 		u.PROVIO.AvailableStock, u.PROVIO.ReservedStock, u.PROVIO.IncomingStock, u.PROVIO.StockCoverageDays, u.PROVIO.ReorderStatus)

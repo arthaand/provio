@@ -116,6 +116,9 @@ func TestValidateOAuthCallbackURL(t *testing.T) {
 	if err := ValidateOAuthCallbackURL("http://169.254.169.254/api/v1/integrations/shopee/callback", "/api/v1/integrations/shopee/callback"); err == nil {
 		t.Fatal("expected metadata IP callback to be rejected")
 	}
+	if err := ValidateOAuthCallbackURL("https://popular-pontiac-webmaster-stop.trycloudflare.com/api/v1/integrations/shopee/callback", "/api/v1/integrations/shopee/callback"); err == nil {
+		t.Fatal("expected temporary tunnel callback to be rejected")
+	}
 	if err := ValidateOAuthCallbackURL("https://evil.example.com/steal-code", "/api/v1/integrations/shopee/callback"); err == nil {
 		t.Fatal("expected mismatched callback path to be rejected")
 	}

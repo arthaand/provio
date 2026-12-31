@@ -3,7 +3,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CheckCircle2,
-  Database,
   Eye,
   EyeOff,
   ExternalLink,
@@ -18,7 +17,7 @@ import {
   Unlink,
 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useMemo, useState, useSyncExternalStore } from "react";
 import {
   DetailDrawer,
   EnterpriseDataTable,
@@ -35,6 +34,11 @@ import {
   type ApiChannelAccount,
 } from "@/lib/enterprise/seller-store-context";
 import { formatStoreCode } from "@/lib/enterprise/store-code";
+import { ConnectMethodChooser } from "@/features/integrations/connect-method-chooser";
+import { ShopeeConnectGuide } from "@/features/integrations/shopee-connect-guide";
+import { ShopifyConnectGuide } from "@/features/integrations/shopify-connect-guide";
+import { TiktokConnectGuide } from "@/features/integrations/tiktok-connect-guide";
+import { ShopeePartnerConfigForm } from "@/features/integrations/shopee-partner-config-form";
 import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
 
@@ -298,8 +302,39 @@ function ShopifyCallbackBanner() {
   );
 }
 
+/** Temporary public tunnels (Cloudflare quick tunnel, ngrok, localtunnel) are never used as OAuth callbacks. */
+const TUNNEL_HOST_RE = /(^|\.)(trycloudflare\.com|ngrok\.io|ngrok\.app|ngrok-free\.app|ngrok-free\.dev|loca\.lt)$/i;
+
+/** The saved callback URL when it points at PROViO itself; otherwise PROViO's own callback on this origin. */
+function ownCallbackUrl(
+  saved: string | null | undefined,
+  channel: "shopee" | "tiktok" | "shopify",
+  origin: string = typeof window !== "undefined" ? window.location.origin : "",
+): string {
+  const own = `${origin}/api/v1/integrations/${channel}/callback`;
+  const v = (saved ?? "").trim();
+  if (!v) return own;
+  try {
+    return TUNNEL_HOST_RE.test(new URL(v).hostname) ? own : v;
+  } catch {
+    return own;
+  }
+}
+
+const noopSubscribe = () => () => {};
+
+/** Browser origin after hydration; "" during SSR and hydration so server and client HTML match. */
+function useBrowserOrigin(): string {
+  return useSyncExternalStore(
+    noopSubscribe,
+    () => window.location.origin,
+    () => "",
+  );
+}
+
 export function IntegrationsView() {
-  const { tr } = useLocale();
+  const browserOrigin = useBrowserOrigin();
+  const { tr, t } = useLocale();
   const me = useSession();
   const queryClient = useQueryClient();
   const canRead = useCan("integrations:read");
@@ -334,6 +369,14 @@ export function IntegrationsView() {
   const [moveStoreId, setMoveStoreId] = useState("");
   const [renaming, setRenaming] = useState(false);
   const [configDrawerOpen, setConfigDrawerOpen] = useState(false);
+  // Set when the Partner ID & Key form was opened from "Connect Shopee Account": after saving, continue to connect.
+  const [connectAfterConfig, setConnectAfterConfig] = useState(false);
+  const [shopeeChooserOpen, setShopeeChooserOpen] = useState(false);
+  const [tiktokChooserOpen, setTiktokChooserOpen] = useState(false);
+  const [shopifyChooserOpen, setShopifyChooserOpen] = useState(false);
+  // After saving TikTok / Shopify app keys from the "connect" option, continue to the connect form.
+  const [connectAfterTiktokCfg, setConnectAfterTiktokCfg] = useState(false);
+  const [connectAfterShopifyCfg, setConnectAfterShopifyCfg] = useState(false);
   const [cfgEnv, setCfgEnv] = useState<"PRODUCTION" | "STAGING">("PRODUCTION");
   const [livePartnerIdInput, setLivePartnerIdInput] = useState("");
   const [livePartnerKeyInput, setLivePartnerKeyInput] = useState("");
@@ -489,10 +532,7 @@ export function IntegrationsView() {
         targetStoreId = created.store.id;
       }
 
-      const redirectOverride =
-        connectRedirectUrl.trim() ||
-        shopeeConfig?.oauth_callback_url ||
-        "http://localhost:5000/api/v1/integrations/shopee/callback";
+      const redirectOverride = ownCallbackUrl(connectRedirectUrl.trim() || shopeeConfig?.oauth_callback_url, "shopee");
 
       const res = await startShopeeOAuth(targetStoreId, "/integrations", redirectOverride);
       if (!res.ok) {
@@ -827,7 +867,7 @@ export function IntegrationsView() {
     if (ch === "TIKTOK" || ch === "TIKTOK_SHOP") {
       setTiktokConnectStoreId(acc.seller_store_id || activeStore?.id || visibleStores[0]?.id || "");
       setTiktokRedirectUrl(
-        tiktokConfigQuery.data?.oauth_callback_url || `${window.location.origin}/api/v1/integrations/tiktok/callback`,
+        ownCallbackUrl(tiktokConfigQuery.data?.oauth_callback_url, "tiktok"),
       );
       setTiktokManualCode("");
       setTiktokConnectOpen(true);
@@ -839,16 +879,14 @@ export function IntegrationsView() {
       setShopifyShopDomain(dom);
       setShopifyAccessToken("");
       setShopifyRedirectUrl(
-        shopifyConfigQuery.data?.oauth_callback_url || `${window.location.origin}/api/v1/integrations/shopify/callback`,
+        ownCallbackUrl(shopifyConfigQuery.data?.oauth_callback_url, "shopify"),
       );
       setShopifyConnectOpen(true);
       return;
     }
     setSelectedChannel("SHOPEE");
     setSelectedStoreId(acc.seller_store_id || "");
-    setConnectRedirectUrl(
-      shopeeConfig?.oauth_callback_url ?? "http://localhost:5000/api/v1/integrations/shopee/callback",
-    );
+    setConnectRedirectUrl(ownCallbackUrl(shopeeConfig?.oauth_callback_url, "shopee"));
     setConnectOpen(true);
   }
 
@@ -914,10 +952,65 @@ export function IntegrationsView() {
       shopeeConfig?.staging_partner_id ? String(shopeeConfig.staging_partner_id) : "",
     );
     setTestPartnerKeyInput("");
-    setCallbackUrlInput(
-      shopeeConfig?.oauth_callback_url ?? "http://localhost:5000/api/v1/integrations/shopee/callback",
-    );
+    setCallbackUrlInput(ownCallbackUrl(shopeeConfig?.oauth_callback_url, "shopee"));
     setConfigDrawerOpen(true);
+  }
+
+  function openTiktokConfigDrawer() {
+    const tc = tiktokConfigQuery.data;
+    setTiktokAppKeyInput(tc?.app_key ?? "");
+    setTiktokAppSecretInput("");
+    setTiktokServiceIdInput(tc?.service_id ?? "");
+    setTiktokBaseUrlInput(tc?.api_base_url || "https://open-api.tiktokglobalshop.com");
+    setTiktokCallbackUrlInput(ownCallbackUrl(tc?.oauth_callback_url, "tiktok"));
+    setTiktokConfigDrawerOpen(true);
+  }
+
+  function openTiktokConnectDrawer() {
+    setTiktokConnectStoreId(activeStore?.id ?? visibleStores[0]?.id ?? "");
+    setTiktokRedirectUrl(ownCallbackUrl(tiktokConfigQuery.data?.oauth_callback_url, "tiktok"));
+    setTiktokManualCode("");
+    setTiktokConnectOpen(true);
+  }
+
+  function openShopifyConfigDrawer() {
+    const sc = shopifyConfigQuery.data;
+    setShopifyClientIdInput(sc?.client_id ?? "");
+    setShopifyClientSecretInput("");
+    setShopifyScopesInput(
+      sc?.scopes || "read_products,write_products,read_inventory,write_inventory,read_orders,read_locations",
+    );
+    setShopifyApiVersionInput(sc?.api_version || "2024-10");
+    setShopifyCallbackUrlInput(ownCallbackUrl(sc?.oauth_callback_url, "shopify"));
+    setShopifyConfigDrawerOpen(true);
+  }
+
+  function openShopifyConnectDrawer() {
+    setShopifyConnectStoreId(activeStore?.id || visibleStores[0]?.id || NEW_STORE);
+    setShopifyRedirectUrl(ownCallbackUrl(shopifyConfigQuery.data?.oauth_callback_url, "shopify"));
+    setShopifyConnectOpen(true);
+  }
+
+  function openShopeeConnectDrawer() {
+    setSelectedChannel("SHOPEE");
+    setSelectedStoreId("");
+    setConnectOpen(true);
+  }
+
+  /** One button for Shopee: asks for the Partner ID & Key first when they are not saved yet, then connects. */
+  function startShopeeConnect() {
+    if (shopeeConfig?.partner_key_configured) {
+      openShopeeConnectDrawer();
+      return;
+    }
+    setConnectAfterConfig(true);
+    openPartnerConfigDrawer();
+  }
+
+  function editPartnerKeysThenConnect() {
+    setConnectOpen(false);
+    setConnectAfterConfig(true);
+    openPartnerConfigDrawer();
   }
 
   async function handleSavePartnerConfig(e: React.FormEvent) {
@@ -928,11 +1021,11 @@ export function IntegrationsView() {
       const testId = testPartnerIdInput.trim() ? Number(testPartnerIdInput.trim()) : 0;
       if ((livePartnerIdInput.trim() && (!Number.isInteger(liveId) || liveId <= 0)) ||
         (testPartnerIdInput.trim() && (!Number.isInteger(testId) || testId <= 0))) {
-        setToast({ tone: "err", msg: "Partner ID harus berupa angka bulat positif." });
+        setToast({ tone: "err", msg: t("Partner ID harus berupa angka.", "The Partner ID must be a number.") });
         return;
       }
 
-      const saved = await api<ShopeeAppConfigStatus>("/integrations/shopee/config", {
+      await api<ShopeeAppConfigStatus>("/integrations/shopee/config", {
         method: "PUT",
         body: {
           active_environment: cfgEnv,
@@ -947,9 +1040,13 @@ export function IntegrationsView() {
       setLivePartnerKeyInput("");
       setTestPartnerKeyInput("");
       setConfigDrawerOpen(false);
+      if (connectAfterConfig) {
+        setConnectAfterConfig(false);
+        openShopeeConnectDrawer();
+      }
       setToast({
         tone: "ok",
-        msg: `Live Partner ID (${saved.production_partner_id || "—"}) & API Partner Key berhasil dienkripsi AES-256-GCM dan disimpan ke database PostgreSQL (versi kunci v${saved.production_key_version}).`,
+        msg: t("Partner ID & Partner Key Shopee tersimpan dengan aman.", "Shopee Partner ID & Partner Key saved securely."),
       });
     } catch (err) {
       setToast({ tone: "err", msg: errorMessage(err) });
@@ -1026,7 +1123,7 @@ export function IntegrationsView() {
       render: (r) => (
         <div>
           <p className="text-[12px] font-medium text-[#0F172A]">
-            {r.has_encrypted_token ? "AES-256-GCM Active" : "Belum ada token"}
+            {r.has_encrypted_token ? t("Enkripsi aktif", "Encryption active") : t("Belum ada token", "No token yet")}
           </p>
           <p className="text-[11px] text-[#64748B]">
             {r.access_expires_at
@@ -1153,7 +1250,7 @@ export function IntegrationsView() {
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3.5">
         <EnterpriseKpiCard
           label={tr("omnichannel.kpiSellerStores")}
           value={formatNumber(visibleStores.length)}
@@ -1165,18 +1262,6 @@ export function IntegrationsView() {
           value={formatNumber(connectedCount)}
           subtext={tr("omnichannel.kpiConnectedAccountsSub")}
           icon={<Plug className="h-4 w-4" />}
-          tone="emerald"
-        />
-        <EnterpriseKpiCard
-          label={tr("omnichannel.kpiShopeeEnv")}
-          value={shopeeConfig?.environment ?? "STAGING"}
-          subtext={`App Status: ${shopeeConfig?.application_status ?? "IN_DEVELOPMENT"}`}
-        />
-        <EnterpriseKpiCard
-          label={tr("omnichannel.kpiTokenSecurity")}
-          value="AES-256-GCM"
-          subtext={tr("omnichannel.kpiTokenSecuritySub")}
-          icon={<ShieldCheck className="h-4 w-4" />}
           tone="emerald"
         />
       </div>
@@ -1272,22 +1357,19 @@ export function IntegrationsView() {
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="text-[15px] font-bold text-[#0F172A]">
-                    Shopee Open Platform v2 — Application Configuration
+                    {t("Pengaturan aplikasi Shopee", "Shopee app settings")}
                   </h2>
                   <EnterpriseStatusBadge
                     status={shopeeConfig?.configured ? "CONNECTED" : "PENDING"}
                     label={
-                      shopeeConfig?.config_source === "DATABASE"
-                        ? "Stored in PostgreSQL (AES-256-GCM)"
-                        : shopeeConfig?.configured
-                          ? "Env Fallback Ready"
-                          : "Belum Dikonfigurasi"
+                      shopeeConfig?.configured
+                        ? t("Siap digunakan", "Ready")
+                        : t("Belum diatur", "Not set up")
                     }
                   />
                 </div>
                 <p className="mt-0.5 text-[12.5px] text-[#64748B]">
-                  Live Partner ID & Live API Partner Key disimpan terenkripsi <strong>AES-256-GCM</strong> di tabel{" "}
-                  <code>shopee_partner_configs</code> PostgreSQL (write-only, tidak pernah dikirim balik ke browser).
+                  {tr("omnichannel.shopeeKeysNote")}
                 </p>
               </div>
             </div>
@@ -1322,16 +1404,6 @@ export function IntegrationsView() {
                   </button>
                 </div>
               )}
-              {canWrite && (
-                <button
-                  type="button"
-                  onClick={openPartnerConfigDrawer}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white px-3.5 text-[12.5px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
-                >
-                  <Settings2 className="h-3.5 w-3.5 text-[#007AFF]" />
-                  <span>{tr("omnichannel.inputPartnerKey")}</span>
-                </button>
-              )}
               <button
                 type="button"
                 disabled={verifying}
@@ -1344,18 +1416,18 @@ export function IntegrationsView() {
               {canWrite && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setSelectedChannel("SHOPEE");
-                    setSelectedStoreId("");
-                    setConnectOpen(true);
-                  }}
+                  onClick={() => setShopeeChooserOpen(true)}
                   className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#007AFF] px-3.5 text-[12.5px] font-semibold text-white hover:bg-[#0062CC]"
                 >
                   <ExternalLink className="h-3.5 w-3.5" />
-                  <span>Connect Shopee Account</span>
+                  <span>{t("Hubungkan Akun Shopee", "Connect Shopee Account")}</span>
                 </button>
               )}
             </div>
+          </div>
+
+          <div className="mt-4">
+            <ShopeeConnectGuide origin={browserOrigin} keysSaved={!!shopeeConfig?.partner_key_configured} />
           </div>
 
           {verifyResults && (
@@ -1439,7 +1511,7 @@ export function IntegrationsView() {
             <div className="rounded-xl border border-[#EEF2F7] bg-[#FAFBFD] p-3">
               <p className="text-[11px] font-semibold text-[#64748B] uppercase">OAuth Callback URL</p>
               <p className="mt-1 break-all font-mono text-[11.5px] font-semibold text-[#007AFF]">
-                {shopeeConfig?.oauth_callback_url ?? "http://localhost:5000/api/v1/integrations/shopee/callback"}
+                {ownCallbackUrl(shopeeConfig?.oauth_callback_url, "shopee", browserOrigin)}
               </p>
             </div>
           </div>
@@ -1622,39 +1694,11 @@ export function IntegrationsView() {
               {canWrite && (
                 <button
                   type="button"
-                  onClick={() => {
-                    const tc = tiktokConfigQuery.data;
-                    setTiktokAppKeyInput(tc?.app_key ?? "");
-                    setTiktokAppSecretInput("");
-                    setTiktokServiceIdInput(tc?.service_id ?? "");
-                    setTiktokBaseUrlInput(tc?.api_base_url || "https://open-api.tiktokglobalshop.com");
-                    setTiktokCallbackUrlInput(
-                      tc?.oauth_callback_url || `${window.location.origin}/api/v1/integrations/tiktok/callback`,
-                    );
-                    setTiktokConfigDrawerOpen(true);
-                  }}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white px-3.5 text-[12.5px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
-                >
-                  <Settings2 className="h-3.5 w-3.5 text-[#007AFF]" />
-                  <span>{tr("omnichannel.configureTiktok")}</span>
-                </button>
-              )}
-              {canWrite && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTiktokConnectStoreId(activeStore?.id ?? visibleStores[0]?.id ?? "");
-                    setTiktokRedirectUrl(
-                      tiktokConfigQuery.data?.oauth_callback_url ||
-                      `${window.location.origin}/api/v1/integrations/tiktok/callback`,
-                    );
-                    setTiktokManualCode("");
-                    setTiktokConnectOpen(true);
-                  }}
+                  onClick={() => setTiktokChooserOpen(true)}
                   className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#0F172A] px-3.5 text-[12.5px] font-semibold text-white hover:bg-[#1E293B]"
                 >
                   <Plug className="h-3.5 w-3.5" />
-                  <span>Connect TikTok Shop</span>
+                  <span>{t("Hubungkan TikTok Shop & Tokopedia", "Connect TikTok Shop & Tokopedia")}</span>
                 </button>
               )}
             </div>
@@ -1724,41 +1768,11 @@ export function IntegrationsView() {
               {canWrite && (
                 <button
                   type="button"
-                  onClick={() => {
-                    const sc = shopifyConfigQuery.data;
-                    setShopifyClientIdInput(sc?.client_id ?? "");
-                    setShopifyClientSecretInput("");
-                    setShopifyScopesInput(
-                      sc?.scopes ||
-                        "read_products,write_products,read_inventory,write_inventory,read_orders,read_locations",
-                    );
-                    setShopifyApiVersionInput(sc?.api_version || "2024-10");
-                    setShopifyCallbackUrlInput(
-                      sc?.oauth_callback_url || `${window.location.origin}/api/v1/integrations/shopify/callback`,
-                    );
-                    setShopifyConfigDrawerOpen(true);
-                  }}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white px-3.5 text-[12.5px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
-                >
-                  <Settings2 className="h-3.5 w-3.5 text-[#5E8E3E]" />
-                  <span>{tr("omnichannel.configureShopify")}</span>
-                </button>
-              )}
-              {canWrite && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShopifyConnectStoreId(activeStore?.id || visibleStores[0]?.id || NEW_STORE);
-                    setShopifyRedirectUrl(
-                      shopifyConfigQuery.data?.oauth_callback_url ||
-                        `${window.location.origin}/api/v1/integrations/shopify/callback`,
-                    );
-                    setShopifyConnectOpen(true);
-                  }}
+                  onClick={() => setShopifyChooserOpen(true)}
                   className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#5E8E3E] px-3.5 text-[12.5px] font-semibold text-white hover:bg-[#4E7A32]"
                 >
                   <Plug className="h-3.5 w-3.5" />
-                  <span>Connect Shopify Store</span>
+                  <span>{t("Hubungkan Toko Shopify", "Connect Shopify Store")}</span>
                 </button>
               )}
             </div>
@@ -1778,8 +1792,8 @@ export function IntegrationsView() {
               <p className="text-[11px] font-semibold text-[#64748B] uppercase">Keamanan Token &amp; Secret</p>
               <p className="mt-1 font-mono text-[12.5px] font-bold text-[#059669]">
                 {shopifyConfigQuery.data?.client_secret_configured
-                  ? `AES-256-GCM Active (v${shopifyConfigQuery.data.secret_version || 1})`
-                  : "AES-256-GCM Vault Ready"}
+                  ? t("Enkripsi aktif", "Encryption active")
+                  : t("Siap dienkripsi", "Ready to encrypt")}
               </p>
               <p className="mt-0.5 text-[11px] text-[#64748B]">Validasi domain *.myshopify.com &amp; HMAC-SHA256</p>
             </div>
@@ -1943,7 +1957,7 @@ export function IntegrationsView() {
 
                             <div className="text-[11.5px]">
                               <p className="font-medium text-[#0F172A]">
-                                {r.has_encrypted_token ? "AES-256-GCM Active" : "Belum ada token"}
+                                {r.has_encrypted_token ? t("Enkripsi aktif", "Encryption active") : t("Belum ada token", "No token yet")}
                               </p>
                               <p className="text-[#64748B]">
                                 {r.access_expires_at
@@ -2031,130 +2045,188 @@ export function IntegrationsView() {
         )}
       </div>
 
+      {/* TikTok Shop & Tokopedia: choose how to connect */}
+      <ConnectMethodChooser
+        open={tiktokChooserOpen}
+        onClose={() => setTiktokChooserOpen(false)}
+        title={t("Hubungkan TikTok Shop & Tokopedia", "Connect TikTok Shop & Tokopedia")}
+        subtitle={t(
+          "Pilih cara koneksi. Toko Tokopedia terhubung lewat akun TikTok Shop.",
+          "Choose how to connect. Tokopedia shops connect through the TikTok Shop account.",
+        )}
+        accent="#0F172A"
+        accentSoft="#F1F5F9"
+        options={[
+          {
+            key: "keys",
+            icon: <Settings2 className="h-5 w-5" />,
+            title: t("Atur App Key & Secret", "Set App Key & Secret"),
+            desc: t(
+              "Simpan App Key & App Secret dari TikTok Shop Partner Center. Diperlukan sekali sebelum menghubungkan toko.",
+              "Save the App Key & App Secret from TikTok Shop Partner Center. Needed once before connecting a shop.",
+            ),
+            badge: tiktokConfigQuery.data?.configured ? t("Sudah diatur", "Already set") : t("Belum diatur", "Not set yet"),
+            ok: !!tiktokConfigQuery.data?.configured,
+            onClick: () => {
+              setTiktokChooserOpen(false);
+              setConnectAfterTiktokCfg(false);
+              openTiktokConfigDrawer();
+            },
+          },
+          {
+            key: "oauth",
+            icon: <ExternalLink className="h-5 w-5" />,
+            title: t("Login ke TikTok Shop", "Sign in to TikTok Shop"),
+            desc: t(
+              "Pilih toko PROViO, lalu login dan beri izin di halaman resmi TikTok Shop. Toko langsung terhubung.",
+              "Pick a PROViO store, then sign in and allow access on TikTok Shop's official page. The shop connects right away.",
+            ),
+            badge: tiktokConfigQuery.data?.configured ? t("Siap", "Ready") : t("Atur App Key dulu", "Set the App Key first"),
+            ok: !!tiktokConfigQuery.data?.configured,
+            onClick: () => {
+              setTiktokChooserOpen(false);
+              if (tiktokConfigQuery.data?.configured) {
+                openTiktokConnectDrawer();
+              } else {
+                setConnectAfterTiktokCfg(true);
+                openTiktokConfigDrawer();
+              }
+            },
+          },
+        ]}
+      >
+        <TiktokConnectGuide
+          origin={browserOrigin}
+          keysSaved={!!tiktokConfigQuery.data?.configured}
+          defaultOpen={!tiktokConfigQuery.data?.configured}
+        />
+      </ConnectMethodChooser>
+
+      {/* Shopify: choose how to connect */}
+      <ConnectMethodChooser
+        open={shopifyChooserOpen}
+        onClose={() => setShopifyChooserOpen(false)}
+        title={t("Hubungkan Toko Shopify", "Connect Shopify Store")}
+        subtitle={t("Pilih cara koneksi", "Choose how to connect")}
+        accent="#5E8E3E"
+        accentSoft="#EEF5E9"
+        options={[
+          {
+            key: "keys",
+            icon: <Settings2 className="h-5 w-5" />,
+            title: t("Atur Client ID & Secret", "Set Client ID & Secret"),
+            desc: t(
+              "Untuk login lewat aplikasi Shopify (OAuth). Tidak perlu jika Anda memakai Admin API Access Token.",
+              "For signing in through a Shopify app (OAuth). Not needed if you use an Admin API Access Token.",
+            ),
+            badge: shopifyConfigQuery.data?.configured ? t("Sudah diatur", "Already set") : t("Opsional", "Optional"),
+            ok: !!shopifyConfigQuery.data?.configured,
+            onClick: () => {
+              setShopifyChooserOpen(false);
+              setConnectAfterShopifyCfg(false);
+              openShopifyConfigDrawer();
+            },
+          },
+          {
+            key: "connect",
+            icon: <Plug className="h-5 w-5" />,
+            title: t("Hubungkan toko", "Connect a store"),
+            desc: t(
+              "Masukkan domain *.myshopify.com, lalu tempel Admin API Access Token (shpat_…) atau login lewat Shopify.",
+              "Enter the *.myshopify.com domain, then paste an Admin API Access Token (shpat_…) or sign in through Shopify.",
+            ),
+            badge: t("Siap", "Ready"),
+            ok: true,
+            onClick: () => {
+              setShopifyChooserOpen(false);
+              openShopifyConnectDrawer();
+            },
+          },
+        ]}
+      >
+        <ShopifyConnectGuide origin={browserOrigin} oauthSaved={!!shopifyConfigQuery.data?.configured} defaultOpen />
+      </ConnectMethodChooser>
+
+      {/* Shopee: choose how to connect */}
+      <ConnectMethodChooser
+        open={shopeeChooserOpen}
+        onClose={() => setShopeeChooserOpen(false)}
+        title={t("Hubungkan Akun Shopee", "Connect Shopee Account")}
+        subtitle={t("Pilih cara koneksi", "Choose how to connect")}
+        options={[
+            {
+              key: "keys",
+              icon: <Settings2 className="h-5 w-5" />,
+              title: t("Atur Partner ID & Key", "Set Partner ID & Key"),
+              desc: t(
+                "Simpan Partner ID & Key dari Shopee Open Platform. Diperlukan sekali sebelum menghubungkan toko.",
+                "Save the Partner ID & Key from Shopee Open Platform. Needed once before connecting a shop.",
+              ),
+              badge: shopeeConfig?.partner_key_configured
+                ? t("Sudah diatur", "Already set")
+                : t("Belum diatur", "Not set yet"),
+              ok: !!shopeeConfig?.partner_key_configured,
+              onClick: () => {
+                setShopeeChooserOpen(false);
+                setConnectAfterConfig(false);
+                openPartnerConfigDrawer();
+              },
+            },
+            {
+              key: "oauth",
+              icon: <ExternalLink className="h-5 w-5" />,
+              title: t("Login ke Shopee", "Sign in to Shopee"),
+              desc: t(
+                "Pilih toko PROViO, lalu login dan beri izin di halaman resmi Shopee. Toko langsung terhubung.",
+                "Pick a PROViO store, then sign in and allow access on Shopee's official page. The shop connects right away.",
+              ),
+              badge: shopeeConfig?.partner_key_configured
+                ? t("Siap", "Ready")
+                : t("Atur Partner ID & Key dulu", "Set Partner ID & Key first"),
+              ok: !!shopeeConfig?.partner_key_configured,
+              onClick: () => {
+                setShopeeChooserOpen(false);
+                startShopeeConnect();
+              },
+            },
+        ]}
+      >
+          <ShopeeConnectGuide
+            origin={browserOrigin}
+            keysSaved={!!shopeeConfig?.partner_key_configured}
+            defaultOpen={!shopeeConfig?.partner_key_configured}
+          />
+      </ConnectMethodChooser>
+
       {/* Shopee Partner Credentials Database Input Drawer */}
       <DetailDrawer
+        centered
         open={configDrawerOpen}
-        onClose={() => setConfigDrawerOpen(false)}
-        title="Konfigurasi Live Partner ID & Partner Key Shopee"
-        subtitle="Disimpan ke tabel shopee_partner_configs di PostgreSQL dengan enkripsi AEAD AES-256-GCM"
+        onClose={() => {
+          setConfigDrawerOpen(false);
+          setConnectAfterConfig(false);
+        }}
+        title={t("Partner ID & Partner Key Shopee", "Shopee Partner ID & Partner Key")}
+        subtitle={t(
+          "Ambil dari App Management di Shopee Open Platform. Cukup diatur sekali.",
+          "Find them in App Management on Shopee Open Platform. Set them once.",
+        )}
       >
-        <form onSubmit={(e) => void handleSavePartnerConfig(e)} className="space-y-4">
-          <div className="flex items-start gap-2.5 rounded-xl border border-[#CCE4FF] bg-[#E6F2FF] p-3.5 text-[12px] text-[#003D80]">
-            <Database className="mt-0.5 h-4 w-4 shrink-0 text-[#007AFF]" />
-            <div>
-              <strong>Write-Only Encrypted Storage:</strong> API Partner Key dienkripsi dengan{" "}
-              <code>AES-256-GCM</code> sebelum disimpan ke PostgreSQL dan tidak pernah ditampilkan kembali ke browser.
-            </div>
-          </div>
-
-          <div>
-            <label className="mb-1 block text-[12px] font-semibold">Environment Aktif *</label>
-            <select
-              value={cfgEnv}
-              onChange={(e) => setCfgEnv(e.target.value as "PRODUCTION" | "STAGING")}
-              className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-[13px]"
-            >
-              <option value="PRODUCTION">PRODUCTION (Live — https://partner.shopeemobile.com)</option>
-              <option value="STAGING">STAGING (Sandbox — https://openplatform.sandbox.test-stable.shopee.sg)</option>
-            </select>
-          </div>
-
-          <div className="space-y-3 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4]/60 p-3.5">
-            <p className="text-[12px] font-bold text-[#14532D] uppercase">
-              Live (Production) Credentials — Shopee Open Platform
-            </p>
-            <div>
-              <label className="mb-1 block text-[12px] font-semibold text-[#0F172A]">
-                Live Partner_id *
-              </label>
-              <input
-                type="number"
-                min={1}
-                required={cfgEnv === "PRODUCTION"}
-                value={livePartnerIdInput}
-                onChange={(e) => setLivePartnerIdInput(e.target.value)}
-                placeholder="Contoh: 2048447"
-                className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 font-mono text-[13px]"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-[12px] font-semibold text-[#0F172A]">
-                Live API Partner Key {shopeeConfig?.production_key_configured ? "(Tersimpan di DB)" : "*"}
-              </label>
-              <input
-                type="password"
-                autoComplete="new-password"
-                required={cfgEnv === "PRODUCTION" && !shopeeConfig?.production_key_configured}
-                value={livePartnerKeyInput}
-                onChange={(e) => setLivePartnerKeyInput(e.target.value)}
-                placeholder={
-                  shopeeConfig?.production_key_configured
-                    ? `Kosongkan jika tidak ingin mengubah kunci (v${shopeeConfig.production_key_version})`
-                    : "Masukkan shpk... Live API Partner Key"
-                }
-                className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 font-mono text-[13px]"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
-            <p className="text-[12px] font-bold text-[#334155] uppercase">
-              Test (Staging / Sandbox) Credentials (Opsional)
-            </p>
-            <div>
-              <label className="mb-1 block text-[12px] font-semibold text-[#0F172A]">
-                Test Partner_id
-              </label>
-              <input
-                type="number"
-                min={1}
-                required={cfgEnv === "STAGING"}
-                value={testPartnerIdInput}
-                onChange={(e) => setTestPartnerIdInput(e.target.value)}
-                placeholder="Contoh: 1247826"
-                className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 font-mono text-[13px]"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-[12px] font-semibold text-[#0F172A]">
-                Test API Partner Key {shopeeConfig?.staging_key_configured ? "(Tersimpan di DB)" : ""}
-              </label>
-              <input
-                type="password"
-                autoComplete="new-password"
-                required={cfgEnv === "STAGING" && !shopeeConfig?.staging_key_configured}
-                value={testPartnerKeyInput}
-                onChange={(e) => setTestPartnerKeyInput(e.target.value)}
-                placeholder={
-                  shopeeConfig?.staging_key_configured
-                    ? `Kosongkan jika tidak ingin mengubah kunci (v${shopeeConfig.staging_key_version})`
-                    : "Masukkan shpk... Test API Partner Key"
-                }
-                className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 font-mono text-[13px]"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="mb-1 block text-[12px] font-semibold">OAuth Callback URL</label>
-            <input
-              type="url"
-              value={callbackUrlInput}
-              onChange={(e) => setCallbackUrlInput(e.target.value)}
-              placeholder="http://localhost:5000/api/v1/integrations/shopee/callback"
-              className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 font-mono text-[12.5px]"
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={savingConfig}
-            className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-[#007AFF] font-semibold text-white hover:bg-[#0062CC] disabled:opacity-60"
-          >
-            <ShieldCheck className="h-4 w-4" />
-            <span>{savingConfig ? "Menyimpan ke Database..." : "Simpan Terenkripsi ke Database"}</span>
-          </button>
-        </form>
+        <ShopeePartnerConfigForm
+          env={cfgEnv}
+          setEnv={setCfgEnv}
+          live={{ id: livePartnerIdInput, setId: setLivePartnerIdInput, key: livePartnerKeyInput, setKey: setLivePartnerKeyInput }}
+          test={{ id: testPartnerIdInput, setId: setTestPartnerIdInput, key: testPartnerKeyInput, setKey: setTestPartnerKeyInput }}
+          liveSaved={{ configured: !!shopeeConfig?.production_key_configured, version: shopeeConfig?.production_key_version }}
+          testSaved={{ configured: !!shopeeConfig?.staging_key_configured, version: shopeeConfig?.staging_key_version }}
+          callbackUrl={ownCallbackUrl(callbackUrlInput || shopeeConfig?.oauth_callback_url, "shopee", browserOrigin)}
+          saving={savingConfig}
+          onSubmit={(e) => void handleSavePartnerConfig(e)}
+          onCancel={() => {
+            setConfigDrawerOpen(false);
+            setConnectAfterConfig(false);
+          }}
+        />
       </DetailDrawer>
 
       {/* Connect Shopee OAuth Workflow Drawer */}
@@ -2165,6 +2237,22 @@ export function IntegrationsView() {
         subtitle="Pilih Seller Store tujuan, lalu Anda akan diarahkan ke halaman otorisasi resmi Shopee Open Platform"
       >
         <form onSubmit={(e) => void handleConnectShopeeSubmit(e)} className="space-y-4">
+          {canWrite && (
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-[12px]">
+              <span className="text-[#475569]">
+                {t("Partner ID Shopee:", "Shopee Partner ID:")}{" "}
+                <b className="font-mono text-[#0F172A]">{shopeeConfig?.partner_id || "—"}</b>
+              </span>
+              <button
+                type="button"
+                onClick={editPartnerKeysThenConnect}
+                className="inline-flex items-center gap-1 font-semibold text-[#007AFF] hover:underline"
+              >
+                <Settings2 className="h-3.5 w-3.5" />
+                {t("Ubah Partner ID & Key", "Change Partner ID & Key")}
+              </button>
+            </div>
+          )}
           <div className="rounded-xl border border-[#FFEDD5] bg-[#FFF7ED] p-3.5 text-[12px] text-[#9A3412]">
             <p className="font-bold">Alur Resmi Shopee OAuth v2:</p>
             <ol className="mt-1 list-inside list-decimal space-y-0.5">
@@ -2194,7 +2282,7 @@ export function IntegrationsView() {
                 onChange={(e) => {
                   setSelectedStoreId(e.target.value);
                   if (e.target.value === NEW_STORE) {
-                    setInlineStoreCode(`STR-MAIN-${String(visibleStores.length + 1).padStart(2, "0")}`);
+                    setInlineStoreCode(formatStoreCode(me.merchant_id, visibleStores.length + 1));
                     setInlineStoreName("");
                   }
                 }}
@@ -2208,7 +2296,7 @@ export function IntegrationsView() {
                 <option value={NEW_STORE}>+ Buat Seller Store baru…</option>
               </select>
               <p className="mt-1.5 text-[11.5px] leading-relaxed text-[#64748B]">
-                Ini adalah <strong>Seller Store di PROVIO</strong> (wadah stok &amp; kanal), bukan daftar toko Shopee. Toko Shopee yang
+                Ini adalah <strong>Seller Store di PROViO</strong> (wadah stok &amp; kanal), bukan daftar toko Shopee. Toko Shopee yang
                 dihubungkan dipilih saat Anda login di halaman Shopee. Satu Seller Store bisa menampung beberapa akun Shopee; pilih
                 &quot;Buat Seller Store baru&quot; bila toko Shopee ini ingin dikelola terpisah.
               </p>
@@ -2252,18 +2340,15 @@ export function IntegrationsView() {
             </div>
           )}
 
-          <div>
+          {/* Hidden: the callback is always PROViO's own API (ownCallbackUrl); kept for the submit value. */}
+          <div hidden>
             <label className="mb-1 block text-[12px] font-semibold">
               Redirect URL (Wajib Sesuai &ldquo;Redirect URL Domain&rdquo; di Shopee Console) *
             </label>
             <input
               type="url"
               required
-              value={
-                connectRedirectUrl ||
-                shopeeConfig?.oauth_callback_url ||
-                "http://localhost:5000/api/v1/integrations/shopee/callback"
-              }
+              value={connectRedirectUrl || ownCallbackUrl(shopeeConfig?.oauth_callback_url, "shopee", browserOrigin)}
               onChange={(e) => setConnectRedirectUrl(e.target.value)}
               placeholder="Contoh: https://domain-anda-di-shopee-console.com/api/v1/integrations/shopee/callback"
               className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 font-mono text-[12px]"
@@ -2280,11 +2365,13 @@ export function IntegrationsView() {
             className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-[#EE4D2D] font-semibold text-white hover:bg-[#D73211] disabled:opacity-60"
           >
             <ExternalLink className="h-4 w-4" />
-            <span>{submitting ? "Menyiapkan Otorisasi Shopee..." : "Langkah 1: Buka Halaman Otorisasi Shopee"}</span>
+            <span>{submitting ? t("Menyiapkan login Shopee...", "Preparing Shopee sign-in...") : t("Lanjut ke Login Shopee", "Continue to Shopee sign-in")}</span>
           </button>
         </form>
 
+        {/* Hidden: manual code exchange was only for localhost tunnels; Shopee now returns to PROViO directly. */}
         <form
+          hidden
           onSubmit={(e) => void handleManualExchange(e)}
           className="mt-5 space-y-3 border-t border-[#E6ECF5] pt-4"
         >
@@ -2351,7 +2438,7 @@ export function IntegrationsView() {
       >
         <form onSubmit={(e) => void handleSaveLoopaConfig(e)} className="space-y-4">
           <div className="rounded-xl border border-[#CCE4FF] bg-[#E6F2FF] p-3.5 text-[12px] text-[#003D80]">
-            Hubungkan PROVIO ke <code>/Users/mac/Antigravity/loopa/integrations/PROVIO-providers</code>. Partner Key
+            Hubungkan PROViO ke <code>/Users/mac/Antigravity/loopa/integrations/PROVIO-providers</code>. Partner Key
             dienkripsi <strong>AES-256-GCM</strong> sebelum disimpan dan tidak pernah dikirim ke browser.
           </div>
           <div>
@@ -2413,7 +2500,7 @@ export function IntegrationsView() {
         open={SHOW_LOOPA_INTEGRATION && loopaConnectOpen}
         onClose={() => setLoopaConnectOpen(false)}
         title="Connect Loopa Store (PROVIO-providers)"
-        subtitle="Pilih Seller Store PROVIO dan pilih toko Loopa aktif yang terdeteksi dari seller-service & catalog-service"
+        subtitle="Pilih Seller Store PROViO dan pilih toko Loopa aktif yang terdeteksi dari seller-service & catalog-service"
       >
         <form onSubmit={(e) => void handleConnectLoopaSubmit(e)} className="space-y-4">
           <div className="rounded-xl border border-[#CCE4FF] bg-[#E6F2FF] p-3.5 text-[12px] text-[#003D80]">
@@ -2421,7 +2508,7 @@ export function IntegrationsView() {
             <ol className="mt-1 list-inside list-decimal space-y-0.5">
               <li>Menemukan toko Loopa melalui <code>GET /api/v1/PROVIO/stores</code> (HMAC-SHA256).</li>
               <li>Menerbitkan grant token via <code>POST /api/v1/PROVIO/stores/:id/authorize</code> & enkripsi AES-256-GCM.</li>
-              <li>Menyinkronkan katalog, SKU, dan saldo stok otoritatif dari <code>catalog-service</code> ke PROVIO Hub.</li>
+              <li>Menyinkronkan katalog, SKU, dan saldo stok otoritatif dari <code>catalog-service</code> ke PROViO Hub.</li>
             </ol>
           </div>
 
@@ -2444,7 +2531,7 @@ export function IntegrationsView() {
 
           {visibleStores.length > 0 && (
             <div>
-              <label className="mb-1 block text-[12px] font-semibold">Pilih Seller Store PROVIO Tujuan *</label>
+              <label className="mb-1 block text-[12px] font-semibold">Pilih Seller Store PROViO Tujuan *</label>
               <select
                 value={effectiveStoreId}
                 onChange={(e) => setSelectedStoreId(e.target.value)}
@@ -2764,7 +2851,7 @@ export function IntegrationsView() {
                 className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-[13px] focus:border-[#007AFF] focus:outline-none"
               />
               <p className="mt-1 text-[11.5px] text-[#64748B]">
-                Nama ini tampil di PROVIO (Orders, Insight, SKU Mapping). Nama toko di marketplace tidak ikut
+                Nama ini tampil di PROViO (Orders, Insight, SKU Mapping). Nama toko di marketplace tidak ikut
                 berubah, dan nama ini tetap dipakai walaupun akun di-connect ulang.
               </p>
             </div>
@@ -2858,7 +2945,10 @@ export function IntegrationsView() {
       {/* TikTok Shop Partner Center Config Drawer */}
       <DetailDrawer
         open={tiktokConfigDrawerOpen}
-        onClose={() => setTiktokConfigDrawerOpen(false)}
+        onClose={() => {
+          setTiktokConfigDrawerOpen(false);
+          setConnectAfterTiktokCfg(false);
+        }}
         title="Konfigurasi TikTok Shop Partner Center"
         subtitle="Simpan App Key dan App Secret terenkripsi AES-256-GCM di PostgreSQL"
       >
@@ -2879,7 +2969,11 @@ export function IntegrationsView() {
               });
               await queryClient.invalidateQueries({ queryKey: ["tiktok-config"] });
               setTiktokConfigDrawerOpen(false);
-              setToast({ tone: "ok", msg: "Konfigurasi TikTok Shop Partner Center berhasil disimpan." });
+              if (connectAfterTiktokCfg) {
+                setConnectAfterTiktokCfg(false);
+                openTiktokConnectDrawer();
+              }
+              setToast({ tone: "ok", msg: t("App Key & App Secret TikTok Shop tersimpan.", "TikTok Shop App Key & App Secret saved.") });
             } catch (err) {
               setToast({ tone: "err", msg: errorMessage(err) });
             } finally {
@@ -3000,7 +3094,7 @@ export function IntegrationsView() {
                   body: {
                     seller_store_id: tiktokConnectStoreId,
                     return_path: "/integrations",
-                    redirect_url: tiktokRedirectUrl.trim(),
+                    redirect_url: ownCallbackUrl(tiktokRedirectUrl, "tiktok"),
                   },
                 });
                 window.location.assign(res.authorization_url);
@@ -3081,7 +3175,11 @@ export function IntegrationsView() {
               await queryClient.invalidateQueries({ queryKey: ["shopify-config"] });
               setShopifyClientSecretInput("");
               setShopifyConfigDrawerOpen(false);
-              setToast({ tone: "ok", msg: "Konfigurasi aplikasi Shopify berhasil dienkripsi dan disimpan." });
+              if (connectAfterShopifyCfg) {
+                setConnectAfterShopifyCfg(false);
+                openShopifyConnectDrawer();
+              }
+              setToast({ tone: "ok", msg: t("Pengaturan aplikasi Shopify tersimpan.", "Shopify app settings saved.") });
             } catch (err) {
               setToast({ tone: "err", msg: errorMessage(err) });
             } finally {
@@ -3229,7 +3327,7 @@ export function IntegrationsView() {
                 <input
                   value={inlineStoreCode}
                   onChange={(e) => setInlineStoreCode(e.target.value.toUpperCase())}
-                  placeholder="STR-01"
+                  placeholder={formatStoreCode(me.merchant_id, visibleStores.length + 1)}
                   className="h-9 w-full rounded-lg border border-[#CBD5E1] bg-white px-2.5 font-mono text-[12.5px]"
                 />
               </div>
@@ -3404,7 +3502,7 @@ export function IntegrationsView() {
                         seller_store_id: targetStoreId,
                         shop_domain: shopifyShopDomain.trim(),
                         return_path: "/integrations",
-                        redirect_url: shopifyRedirectUrl.trim(),
+                        redirect_url: ownCallbackUrl(shopifyRedirectUrl, "shopify"),
                       },
                     });
                     window.location.assign(res.authorization_url);

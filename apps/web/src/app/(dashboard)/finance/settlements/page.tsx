@@ -179,7 +179,7 @@ export default function FinanceSettlementsPage() {
   return (
     <div className="space-y-5">
       <EnterprisePageHeader
-        category="PROVIO FINANCE · ESCROW & SETTLEMENT RECONCILIATION"
+        category="PROViO FINANCE · ESCROW & SETTLEMENT RECONCILIATION"
         title="Escrow & Marketplace Settlements"
         description="Rekonsiliasi pencairan dana pesanan marketplace (Shopee / Loopa), rincian potongan komisi, biaya layanan, ongkir, serta piutang settlement yang masih berjalan."
         actions={<DateRangeSelect value={dateRange} onChange={setDateRange} months={data?.available_months ?? []} />}

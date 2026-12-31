@@ -358,7 +358,7 @@ func (s *loopaChannel) ConnectLoopaStore(ctx context.Context, sellerID, sellerSt
 	if existingAccounts, aErr := s.repo.ListChannelAccounts(ctx, sellerID, sellerStoreID); aErr == nil {
 		for _, a := range existingAccounts {
 			if a.ChannelCode == "LOOPA" && a.ConnectionStatus == "CONNECTED" && !strings.EqualFold(strings.TrimSpace(a.ExternalShopID), loopaStoreID) {
-				return ConnectLoopaResult{}, fmt.Errorf("%w: Store PROVIO ini sudah terhubung ke toko Loopa '%s'. Buat Store PROVIO baru untuk menghubungkan toko Loopa tambahan.", ErrInvalidInput, a.ShopName)
+				return ConnectLoopaResult{}, fmt.Errorf("%w: Store PROViO ini sudah terhubung ke toko Loopa '%s'. Buat Store PROViO baru untuk menghubungkan toko Loopa tambahan.", ErrInvalidInput, a.ShopName)
 			}
 		}
 	}

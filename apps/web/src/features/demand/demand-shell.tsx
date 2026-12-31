@@ -640,7 +640,7 @@ export function DemandShell({
                 </table>
               </div>
 
-              {/* PROVIO Stock Separation & Reorder / Safety Stock Explanation */}
+              {/* PROViO Stock Separation & Reorder / Safety Stock Explanation */}
               <div
                 className={cn(
                   "mt-4 space-y-2 rounded-xl border p-4 text-xs",
@@ -648,7 +648,7 @@ export function DemandShell({
                 )}
               >
                 <p className={cn("font-bold uppercase tracking-wider", isDark ? "text-sky-400" : "text-[#007AFF]")}>
-                  {t("Posisi Stok PROVIO & Parameter Perencanaan", "PROViO Stock Position & Planning Parameters")}
+                  {t("Posisi Stok PROViO & Parameter Perencanaan", "PROViO Stock Position & Planning Parameters")}
                 </p>
                 <div className="grid grid-cols-3 gap-2">
                   <div>

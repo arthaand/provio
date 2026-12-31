@@ -1247,7 +1247,7 @@ export function DashboardView() {
       )}
 
       {/* =====================================================================
-          3. PROVIO FINANCE · TREN OMZET, BIAYA & PROFIT (Full-Width Card)
+          3. PROViO FINANCE · TREN OMZET, BIAYA & PROFIT (Full-Width Card)
       ===================================================================== */}
       {canFinance && (
         <section className="rounded-2xl border border-[#E6ECF5] bg-white p-3.5 shadow-2xs sm:p-5">

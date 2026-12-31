@@ -246,7 +246,7 @@ export type Insight = {
   }[];
 };
 
-/** Display name of a module code (PROVIO and legacy SENTRIX are shown as "Inventory"). */
+/** Display name of a module code (PROViO and legacy SENTRIX are shown as "Inventory"). */
 export function moduleLabel(code: string): string {
   if (code === "SENTRIX" || code === "PROVIO") return "Inventory";
   return PROVIO_MODULES.find((m) => m.code === code)?.label ?? code;

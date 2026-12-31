@@ -23,7 +23,7 @@ const (
 
 var (
 	ErrOAuthState      = errors.New("oauth: invalid or expired login attempt")
-	ErrNoAccount       = errors.New("oauth: no PROVIO account for this identity")
+	ErrNoAccount       = errors.New("oauth: no PROViO account for this identity")
 	ErrProviderFailure = errors.New("oauth: identity provider rejected the login")
 
 	uuidRe = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)

@@ -144,5 +144,21 @@ func (m *Module) Insight(ctx context.Context) (Insight, error) {
 		return out, err
 	}
 	out.Activities, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Activity])
-	return out, err
+	if err != nil {
+		return out, err
+	}
+	// Send [] rather than null for empty lists (fresh environments), so clients can use .length safely.
+	if out.Revenue == nil {
+		out.Revenue = []DayPoint{}
+	}
+	if out.Logins == nil {
+		out.Logins = []HourPoint{}
+	}
+	if out.PlanShares == nil {
+		out.PlanShares = []PlanShare{}
+	}
+	if out.Activities == nil {
+		out.Activities = []Activity{}
+	}
+	return out, nil
 }

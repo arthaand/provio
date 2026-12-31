@@ -109,8 +109,8 @@ export const growthDict: TranslationDict = {
 
   // Profit Calculator (/growth/calculator)
   calcCategory: {
-    id: "PROVIO GROWTH · SIMULATOR UNIT ECONOMICS & HARGA",
-    en: "PROVIO GROWTH · UNIT ECONOMICS & PRICING SIMULATOR",
+    id: "PROViO GROWTH · SIMULATOR UNIT ECONOMICS & HARGA",
+    en: "PROViO GROWTH · UNIT ECONOMICS & PRICING SIMULATOR",
   },
   calcTitle: { id: "Kalkulator Profit & Margin", en: "Profit & Margin Calculator" },
   calcDesc: {

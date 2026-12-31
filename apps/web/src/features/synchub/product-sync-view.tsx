@@ -805,7 +805,7 @@ export function ProductSyncView() {
               <div key={label} className="rounded-xl border border-[#E6ECF5] bg-[#F8FAFC] p-3">
                 <p className="text-[11px] font-bold tracking-wide text-[#64748B] uppercase">{label}</p>
                 {!channel ? (
-                  <p className="mt-1 text-[13px] font-semibold text-[#0F172A]">PROVIO Master</p>
+                  <p className="mt-1 text-[13px] font-semibold text-[#0F172A]">PROViO Master</p>
                 ) : options.length === 0 ? (
                   <p className="mt-1 flex items-center gap-1.5 text-[12.5px] font-semibold text-[#B45309]">
                     <AlertTriangle className="h-3.5 w-3.5" /> Belum ada akun {channel} di store ini
@@ -858,7 +858,7 @@ export function ProductSyncView() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-[14.5px] font-bold text-[#0F172A]">
-              1. Source &amp; Destination Selection (Wajib via PROVIO Central Hub)
+              1. Source &amp; Destination Selection (Wajib via PROViO Central Hub)
             </h2>
             <p className="mt-0.5 text-[12px] text-[#64748B]">
               Pilih sumber dan tujuan sinkronisasi — seluruh data produk otomatis divalidasi melalui Master PROViO.
@@ -984,7 +984,7 @@ export function ProductSyncView() {
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EEF2F7] bg-[#FAFBFD] px-3.5 py-2 text-[12px] text-[#475569]">
                 <span>{selectedRouteMeta.summary}</span>
                 <span className="font-mono text-[11px] font-semibold text-[#007AFF]">
-                  {selectedRouteMeta.source} → PROVIO → {selectedRouteMeta.destination}
+                  {selectedRouteMeta.source} → PROViO → {selectedRouteMeta.destination}
                 </span>
               </div>
             </div>

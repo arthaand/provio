@@ -290,6 +290,9 @@ func ValidateOAuthCallbackURL(rawURL, requiredPathSuffix string) error {
 	if blockedHostnames[host] {
 		return fmt.Errorf("%w: host callback %q dilarang", ErrBlockedGatewayURL, host)
 	}
+	if IsTemporaryTunnelHost(host) {
+		return fmt.Errorf("%w: callback harus memakai domain PROViO sendiri, bukan tunnel sementara (%s)", ErrBlockedGatewayURL, host)
+	}
 	if ip, err := netip.ParseAddr(host); err == nil {
 		pol := Policy{
 			AllowLoopback:     !isProductionRuntime(),
@@ -414,4 +417,24 @@ func (ChannelURLPolicy) ValidateGatewayURL(rawURL string) error {
 
 func (ChannelURLPolicy) ValidateOAuthCallbackURL(rawURL string) error {
 	return ValidateOAuthCallbackURL(rawURL, "")
+}
+
+// temporaryTunnelSuffixes are throwaway public tunnels (Cloudflare quick tunnels, ngrok, localtunnel).
+// OAuth callbacks must return to PROViO's own API, never through one of these.
+var temporaryTunnelSuffixes = []string{
+	"trycloudflare.com", "ngrok.io", "ngrok.app", "ngrok-free.app", "ngrok-free.dev", "loca.lt",
+}
+
+// IsTemporaryTunnelHost reports whether host (or a URL's hostname) is a temporary public tunnel.
+func IsTemporaryTunnelHost(host string) bool {
+	host = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
+	if u, err := url.Parse(host); err == nil && u.Hostname() != "" {
+		host = strings.ToLower(u.Hostname())
+	}
+	for _, sfx := range temporaryTunnelSuffixes {
+		if host == sfx || strings.HasSuffix(host, "."+sfx) {
+			return true
+		}
+	}
+	return false
 }

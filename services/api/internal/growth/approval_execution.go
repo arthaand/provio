@@ -175,7 +175,7 @@ func (m *Module) checkLiveDrift(ctx context.Context, merchantID, recID string) (
 
 	isScaleUp := recType == RecIncreaseBudget || recType == RecHighMarginPrioritization || recType == RecInventoryClearance
 	if isScaleUp && prodID != "" && liveAvail <= 0 && policy.BlockOnZeroAvailableStock {
-		return true, "Available Stock di PROViO PROVIO saat ini 0 pcs — peningkatan budget diblokir.", liveSummary
+		return true, "Available Stock di PROViO Inventory saat ini 0 pcs — peningkatan budget diblokir.", liveSummary
 	}
 
 	snapStock := snap["available_stock"]
@@ -492,7 +492,7 @@ func (m *Module) ExecuteApprovedRequest(ctx context.Context, merchantID, approva
 
 	if rec.SentricUsed {
 		st := "OK"
-		det := fmt.Sprintf("Ketersediaan stok PROViO PROVIO tervalidasi (Live Available Stock: %.0f pcs).", toFloat(liveSummary["live_available_stock"]))
+		det := fmt.Sprintf("Ketersediaan stok PROViO Inventory tervalidasi (Live Available Stock: %.0f pcs).", toFloat(liveSummary["live_available_stock"]))
 		if drifted && strings.Contains(driftReason, "Stock") {
 			st = "BLOCKED"
 			det = driftReason

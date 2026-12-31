@@ -8,7 +8,7 @@ import { LoginForm } from "./login-form";
 export const metadata: Metadata = {
   title: "Masuk · PROViO Business Technology Platform",
   description:
-    `PROVIO Business Solutions: ${PRODUCT_NAMES} dalam satu platform.`,
+    `PROViO Business Solutions: ${PRODUCT_NAMES} dalam satu platform.`,
 };
 
 export default async function LoginPage() {

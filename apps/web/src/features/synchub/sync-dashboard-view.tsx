@@ -4,7 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
   AlertTriangle,
-  ArrowRight,
   CheckCircle2,
   Clock,
   GitMerge,
@@ -25,6 +24,7 @@ import {
 } from "@/components/enterprise/enterprise-ui";
 import { PRODUCTS, ProductTile } from "@/components/brand/provio";
 import { ChannelBadge } from "@/components/ui/marketplace-icons";
+import { dashboardChannels, HubDiagram } from "@/features/synchub/hub-diagram";
 import {
   formatDurationMs,
   formatRouteLabel,
@@ -38,7 +38,7 @@ import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
 
 export function SyncDashboardView() {
-  const { tr } = useLocale();
+  const { tr, t } = useLocale();
   const canRead = useCan("sync:read");
 
   const dashboardQuery = useQuery({
@@ -49,26 +49,8 @@ export function SyncDashboardView() {
   });
 
   const data = dashboardQuery.data;
-  const channelStatuses: ChannelConnectionSummary[] = data?.channel_statuses?.length
-    ? data.channel_statuses
-    : [
-      {
-        channel_code: "SHOPEE",
-        channel_name: "Shopee",
-        connected: false,
-        connected_count: 0,
-        api_health: "DISCONNECTED",
-        mapped_skus: 0,
-      },
-      {
-        channel_code: "LOOPA",
-        channel_name: "Loopa",
-        connected: false,
-        connected_count: 0,
-        api_health: "DISCONNECTED",
-        mapped_skus: 0,
-      },
-    ];
+  // Shopee, TikTok Shop & Tokopedia (merged) and Shopify; Loopa is hidden.
+  const channelStatuses: ChannelConnectionSummary[] = dashboardChannels(data?.channel_statuses);
 
   const recentColumns: TableColumn<SyncJobSummary>[] = [
     {
@@ -92,7 +74,7 @@ export function SyncDashboardView() {
     },
     {
       key: "route",
-      header: "Alur Sinkronisasi (Via PROVIO Hub)",
+      header: "Alur Sinkronisasi (Via PROViO Hub)",
       csvValue: (r) => formatRouteLabel(r.route_pattern),
       render: (r) => (
         <div>
@@ -158,30 +140,24 @@ export function SyncDashboardView() {
 
       {/* Architecture Principle Banner */}
       <div className="rounded-2xl border border-[#CCE4FF] bg-gradient-to-r from-[#E6F2FF] via-white to-[#E6F2FF] p-4 shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-col items-center justify-between gap-4 lg:flex-row">
           <div className="flex items-center gap-3">
             <ProductTile product={PRODUCTS[0]} className="h-10 w-10" />
             <div>
               <p className="text-[11px] font-extrabold tracking-wider text-[#007AFF] uppercase">
-                Hub-and-Spoke Omnichannel Architecture (Zero Direct Channel-to-Channel Coupling)
+                {t("Semua kanal tersinkron lewat PROViO Hub", "Every channel syncs through the PROViO Hub")}
               </p>
               <p className="mt-0.5 text-[12.5px] text-[#334155]">
-                Seluruh sinkronisasi wajib melewati <strong>PROVIO Central Hub</strong> untuk validasi SKU, otoritas stok{" "}
-                <code className="rounded bg-white px-1.5 py-0.5 text-[11.5px] text-[#0F172A]">
-                  Available = Physical − Reserved − Safety
-                </code>
-                , antrian asinkron dengan exponential backoff, dan audit trail.
+                {t(
+                  "Marketplace tidak saling terhubung langsung. PROViO Hub menjadi pusat: mencocokkan SKU, menghitung stok tersedia (fisik − dipesan − stok pengaman), lalu mengirim pembaruan ke setiap kanal dan menarik pesanan baru dari sana.",
+                  "Marketplaces never talk to each other directly. The PROViO Hub sits in the middle: it matches SKUs, works out available stock (physical − reserved − safety stock), then pushes updates to every channel and pulls new orders back.",
+                )}
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2 rounded-xl border border-[#DCE3EE] bg-white px-3.5 py-2 text-[12px] font-bold text-[#0F172A]">
-            <ChannelBadge channel="Shopee" className="h-5 w-5 rounded" />
-            <span>Shopee</span>
-            <ArrowRight className="h-3.5 w-3.5 text-[#007AFF]" />
-            <span className="rounded-md bg-[#007AFF] px-2 py-0.5 text-white">PROVIO HUB</span>
-            <ArrowRight className="h-3.5 w-3.5 text-[#007AFF]" />
-            <ChannelBadge channel="Loopa" className="h-5 w-5 rounded" />
-            <span>Loopa</span>
+          {/* Hub-and-spoke: PROViO Hub in the middle, linked two ways to every marketplace channel. */}
+          <div className="w-full lg:w-[380px]">
+            <HubDiagram channels={channelStatuses} />
           </div>
         </div>
       </div>
@@ -242,8 +218,8 @@ export function SyncDashboardView() {
         />
       </div>
 
-      {/* Channel Status Cards: Shopee & Loopa */}
-      <div className="grid gap-4 lg:grid-cols-2">
+      {/* Channel status cards: Shopee, TikTok Shop & Tokopedia, Shopify */}
+      <div className="grid gap-4 lg:grid-cols-3">
         {channelStatuses.map((ch) => (
           <div
             key={ch.channel_code}
@@ -301,7 +277,7 @@ export function SyncDashboardView() {
                 {ch.connected ? (
                   <>
                     <CheckCircle2 className="h-4 w-4 text-[#059669]" />
-                    <span>Siap menerima Product & Inventory Sync via PROVIO Hub</span>
+                    <span>Siap menerima Product & Inventory Sync via PROViO Hub</span>
                   </>
                 ) : (
                   <>
@@ -386,7 +362,7 @@ export function SyncDashboardView() {
                     </Link>
                   </div>
                   <p className="mt-1 text-[11.5px]">
-                    Pilih otoritas data (Keep PROVIO Data / Use Source Data / Manual Review).
+                    Pilih otoritas data (Keep PROViO Data / Use Source Data / Manual Review).
                   </p>
                 </div>
               )}

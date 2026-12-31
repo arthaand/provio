@@ -32,8 +32,8 @@ export const insightDict: TranslationDict = {
 
   // Order Health Performance (/insight/order-performance)
   orderPerfCategory: {
-    id: "PROVIO INSIGHT · OMNICHANNEL OPERATIONAL HEALTH",
-    en: "PROVIO INSIGHT · OMNICHANNEL OPERATIONAL HEALTH",
+    id: "PROViO INSIGHT · OMNICHANNEL OPERATIONAL HEALTH",
+    en: "PROViO INSIGHT · OMNICHANNEL OPERATIONAL HEALTH",
   },
   orderPerfTitle: { id: "Order Health Performance", en: "Order Health Performance" },
   orderPerfDesc: {

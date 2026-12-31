@@ -181,7 +181,7 @@ export default function PurchaseOverviewPage() {
         </div>
       </div>
 
-      {/* ==================== DEMAND ENGINE -> PROVIO PROCURE HANDOFF QUEUE ==================== */}
+      {/* ==================== DEMAND ENGINE -> PROViO PROCURE HANDOFF QUEUE ==================== */}
       <ReplenishmentRequestsPanel />
 
       {/* ==================== TREND CHART & TOP SUPPLIERS ==================== */}

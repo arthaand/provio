@@ -25,6 +25,7 @@ const shopeeOAuthProvider = "SHOPEE_OAUTH"
 // ChannelIntegrationStore implements channelintegration.Repository on PostgreSQL
 // for every marketplace channel (Shopee, Loopa, TikTok Shop, Shopify).
 type ChannelIntegrationStore struct {
+	*sellerStoreWriter
 	pool  *pgxpool.Pool
 	oauth *OAuthStore
 	creds *CredentialStore
@@ -34,7 +35,7 @@ func NewChannelIntegrationStore(pool *pgxpool.Pool, oauth *OAuthStore, creds *Cr
 	if oauth == nil && pool != nil {
 		oauth = NewOAuthStore(pool)
 	}
-	return &ChannelIntegrationStore{pool: pool, oauth: oauth, creds: creds}
+	return &ChannelIntegrationStore{sellerStoreWriter: &sellerStoreWriter{pool: pool}, pool: pool, oauth: oauth, creds: creds}
 }
 
 func partnerKeyAAD(sellerID, env string, version int) []byte {
@@ -326,7 +327,8 @@ func (s *ChannelIntegrationStore) ListSellerStores(ctx context.Context, sellerID
 		       COALESCE(default_warehouse_id::text, ''),
 		       max_marketplace_connections,
 		       status,
-		       created_at
+		       created_at,
+		       COALESCE(logo_url, '')
 		FROM seller_stores
 		WHERE seller_id = $1 AND status <> 'ARCHIVED'
 		ORDER BY created_at ASC`, sellerID)
@@ -350,6 +352,7 @@ func (s *ChannelIntegrationStore) ListSellerStores(ctx context.Context, sellerID
 			&st.MaxMarketplaceConnections,
 			&st.Status,
 			&st.CreatedAt,
+			&st.LogoURL,
 		); err != nil {
 			return nil, fmt.Errorf("scan seller store: %w", err)
 		}
@@ -396,11 +399,12 @@ func (s *ChannelIntegrationStore) CreateSellerStore(ctx context.Context, in chan
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		err := tx.QueryRow(ctx, `
 			INSERT INTO seller_stores
-			    (id, seller_id, store_code, store_name, description, inventory_mode, default_warehouse_id, max_marketplace_connections, status)
-			VALUES ($1, $2, $3, $4, NULLIF($5, ''), $6, NULLIF($7, '')::uuid, $8, 'ACTIVE')
+			    (id, seller_id, store_code, store_name, description, inventory_mode, default_warehouse_id, max_marketplace_connections, status, logo_url)
+			VALUES ($1, $2, $3, $4, NULLIF($5, ''), $6, NULLIF($7, '')::uuid, $8, 'ACTIVE', NULLIF($9, ''))
 			RETURNING id::text, seller_id::text, store_code, store_name, COALESCE(description, ''),
-			          inventory_mode, COALESCE(default_warehouse_id::text, ''), max_marketplace_connections, status, created_at`,
-			id, in.SellerID, code, name, strings.TrimSpace(in.Description), mode, strings.TrimSpace(in.DefaultWarehouseID), maxConn,
+			          inventory_mode, COALESCE(default_warehouse_id::text, ''), max_marketplace_connections, status, created_at,
+			          COALESCE(logo_url, '')`,
+			id, in.SellerID, code, name, strings.TrimSpace(in.Description), mode, strings.TrimSpace(in.DefaultWarehouseID), maxConn, in.LogoURL,
 		).Scan(
 			&out.ID,
 			&out.SellerID,
@@ -412,6 +416,7 @@ func (s *ChannelIntegrationStore) CreateSellerStore(ctx context.Context, in chan
 			&out.MaxMarketplaceConnections,
 			&out.Status,
 			&out.CreatedAt,
+			&out.LogoURL,
 		)
 		if err != nil {
 			var pgErr *pgconn.PgError
@@ -786,6 +791,7 @@ func (s *ChannelIntegrationStore) ListChannelAccounts(ctx context.Context, selle
 		       cred.refresh_expires_at,
 		       ist.connected_at,
 		       COALESCE(ca.last_synced_at, ist.last_synced_at),
+		       CASE WHEN ca.connection_status = 'DISCONNECTED' THEN ca.updated_at END,
 		       COALESCE(
 		           (SELECT array_agg(cp.scope_code ORDER BY cp.scope_code)
 		              FROM channel_account_permissions cp
@@ -837,6 +843,7 @@ func (s *ChannelIntegrationStore) ListChannelAccounts(ctx context.Context, selle
 			&v.RefreshExpiresAt,
 			&v.ConnectedAt,
 			&v.LastSyncedAt,
+			&v.DisconnectedAt,
 			&v.GrantedPermissions,
 		); err != nil {
 			return nil, fmt.Errorf("scan channel account: %w", err)

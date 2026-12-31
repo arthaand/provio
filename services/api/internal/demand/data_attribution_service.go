@@ -197,10 +197,10 @@ func (m *Module) loadDemandDataBundle(ctx context.Context, merchantID string, f 
 	}
 
 	b.Sources = []SourceFreshness{
-		buildSourceFreshness("PROViO PROVIO & Insight Orders", lastOrderSync.Year() > 1971, lastOrderSync, "", settings.StaleDataWarningHours, ""),
+		buildSourceFreshness("PROViO Inventory & Insight Orders", lastOrderSync.Year() > 1971, lastOrderSync, "", settings.StaleDataWarningHours, ""),
 		buildSourceFreshness("PROViO Growth Paid Ads Attribution", len(b.AdsConnectedCA) > 0, lastAdsSync, fmt.Sprintf("%dd Click Attribution", settings.AttributionWindowDays), settings.StaleDataWarningHours,
 			ternaryString(len(b.AdsConnectedCA) == 0, "Data atribusi iklan belum tersedia; transaksi diklasifikasikan sebagai UNATTRIBUTED sesuai tata kelola data.", "")),
-		buildSourceFreshness("PROViO PROVIO Inventory Ledger", lastInvUpd.Year() > 1971, lastInvUpd, "Real-Time Balance", settings.StaleDataWarningHours*3, ""),
+		buildSourceFreshness("PROViO Inventory Inventory Ledger", lastInvUpd.Year() > 1971, lastInvUpd, "Real-Time Balance", settings.StaleDataWarningHours*3, ""),
 	}
 
 	// 3. Load Per-SKU Overrides

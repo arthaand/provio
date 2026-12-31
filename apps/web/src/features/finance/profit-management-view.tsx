@@ -462,7 +462,7 @@ export function ProfitManagementView() {
   return (
     <div className="space-y-5 pb-10">
       <EnterprisePageHeader
-        category="PROVIO FINANCE · PROFIT MANAGEMENT & ALLOCATION"
+        category="PROViO FINANCE · PROFIT MANAGEMENT & ALLOCATION"
         title="Profit Management"
         description="Kelola, alokasikan, pantau, dan proyeksikan distribusi laba bersih terealisasi (Reinvestment, Retained Earnings, Owner Dividend, Reserve Fund, Marketing & Growth) berbasis ledger."
         actions={
