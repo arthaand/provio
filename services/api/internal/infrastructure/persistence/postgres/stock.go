@@ -144,12 +144,21 @@ func (s *StockStore) CreateProduct(ctx context.Context, merchantID string, in re
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO products
 			    (id, merchant_id, internal_sku, name, barcode, brand, category, subcategory,
-			     category_id, subcategory_id, category_code, uom, product_type, tracking_type)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::uuid, $10::uuid, $11, $12, $13, $14)`,
+			     category_id, subcategory_id, category_code, uom, product_type, tracking_type, image_url, video_url)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::uuid, $10::uuid, $11, $12, $13, $14, $15, $16)`,
 			productID, merchantID, in.InternalSKU, in.Name, nullStr(in.Barcode), nullStr(in.Brand),
 			nullStr(in.Category), nullStr(in.Subcategory), nullStr(in.CategoryID), nullStr(in.SubcategoryID),
-			nullStr(in.CategoryCode), in.UOM, in.ProductType, in.TrackingType); err != nil {
+			nullStr(in.CategoryCode), in.UOM, in.ProductType, in.TrackingType, nullStr(in.ImageURL), nullStr(in.VideoURL)); err != nil {
 			return mapError("product", err)
+		}
+		// Gallery of marketplace-hosted images, in order; the first is primary.
+		for i, u := range in.ImageURLs {
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO product_images (id, merchant_id, product_id, image_url, sort_order, is_primary)
+				VALUES (uuid_generate_v7(), $1, $2, $3, $4, $5)`,
+				merchantID, productID, u, i, i == 0); err != nil {
+				return mapError("product image", err)
+			}
 		}
 		for _, v := range in.Variants {
 			vid, err := newUUID()
@@ -162,10 +171,10 @@ func (s *StockStore) CreateProduct(ctx context.Context, merchantID string, in re
 			}
 			if _, err := tx.Exec(ctx, `
 				INSERT INTO product_variants
-				    (id, merchant_id, product_id, sku, barcode, attributes, unit, weight_grams, length_mm, width_mm, height_mm)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+				    (id, merchant_id, product_id, sku, barcode, attributes, unit, weight_grams, length_mm, width_mm, height_mm, image_url)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
 				vid, merchantID, productID, v.SKU, nullStr(v.Barcode), attrs, v.Unit,
-				v.WeightGrams, v.LengthMM, v.WidthMM, v.HeightMM); err != nil {
+				v.WeightGrams, v.LengthMM, v.WidthMM, v.HeightMM, nullStr(v.ImageURL)); err != nil {
 				return mapError("variant "+v.SKU, err)
 			}
 		}

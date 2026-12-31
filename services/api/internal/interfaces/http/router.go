@@ -47,6 +47,7 @@ type Deps struct {
 	ChannelIntegration  *channelintegration.Service
 	SyncHub             *synchub.Service
 	Mappings            *catalogapp.MappingService
+	CategoryMappings    *catalogapp.CategoryMappingService // nil disables the marketplace category routes
 	Inventory           *inventoryapp.Service
 	Sync                *syncapp.Service
 	Recon               *reconapp.Service
@@ -544,6 +545,17 @@ func NewRouter(d Deps) http.Handler {
 		mux.Handle("GET /api/v1/orders", protectedAnyModule(salesMods, dom.PermIntegrationsRead, ci.listUnifiedOrders))
 		// Marketplace airway bills (resi) of selected orders; calls Shopee, so
 		// it answers 409 while the marketplace integration is switched off.
+		// Product images & videos go straight to a connected marketplace store;
+		// PROViO keeps only the returned URL (409 while the integration is off).
+		media := &marketplaceMediaHandlers{ci: ci}
+		mux.Handle("POST /api/v1/marketplace-media", protectedModule(dom.ModulePROVIO, dom.PermCatalogWrite, media.upload))
+		if d.CategoryMappings != nil {
+			cm := &categoryMappingHandlers{svc: d.CategoryMappings, ci: ci}
+			mux.Handle("GET /api/v1/marketplace-categories", protectedModule(dom.ModulePROVIO, dom.PermCatalogRead, cm.search))
+			mux.Handle("POST /api/v1/marketplace-categories/sync", protectedModule(dom.ModulePROVIO, dom.PermCatalogWrite, cm.sync))
+			mux.Handle("GET /api/v1/category-mappings", protectedModule(dom.ModulePROVIO, dom.PermCatalogRead, cm.suggestions))
+			mux.Handle("PUT /api/v1/category-mappings", protectedModule(dom.ModulePROVIO, dom.PermCatalogWrite, cm.save))
+		}
 		awb := &airwayBillHandlers{ci: ci}
 		mux.Handle("POST /api/v1/orders/airway-bills", protectedAnyModule(salesMods, dom.PermIntegrationsRead, awb.airwayBills))
 		// Arranging a Shopee shipment (pickup / drop-off) changes the order at

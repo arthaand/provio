@@ -17,6 +17,7 @@ import {
   OrderShippingSection,
   orderStatusLabel,
   type OrderDetail,
+  InstantShippingBadge,
 } from "./order-details";
 import { OrderNetProfit } from "./order-profit";
 import { FEATURE_ORDER_PROFIT, useFeature } from "@/lib/auth/features";
@@ -142,6 +143,7 @@ export function OrderDetailPanel({
                 {copied ? tr("shipping.copied") : null}
               </button>
               <EnterpriseStatusBadge status={order.canonicalStatus} label={orderStatusLabel(order.canonicalStatus, tr)} />
+              <InstantShippingBadge carrier={order.carrier} className="rounded-full px-2 text-[11px]" />
               {logistics && (
                 <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-bold", logistics.className)}>{logistics.label}</span>
               )}

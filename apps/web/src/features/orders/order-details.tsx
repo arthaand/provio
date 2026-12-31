@@ -1,6 +1,6 @@
 "use client";
 
-import { Clock, ZoomIn } from "lucide-react";
+import { Clock, Zap, ZoomIn } from "lucide-react";
 import { useState } from "react";
 import { formatIDR } from "@/lib/enterprise/mock-data";
 import { useLocale } from "@/lib/i18n";
@@ -284,6 +284,33 @@ export function OrderShippingSection({ order }: { order: OrderDetail }) {
 /**
  * The ship-by deadline, red so it stands out; solid red once it has passed.
  */
+// Shopee's instant / same-day services ("Instant", "Instan", "Same Day", "Sameday", GoSend,
+// GrabExpress, "2 Jam", "Kilat"). Shopee sends no flag for them; the service name tells.
+const INSTANT_SHIPPING = /\b(instan|instant|same\s?-?day|sameday|kilat|gosend|go-send|grab\s?express|\d+\s?jam)\b/i;
+
+/** Whether the order goes out by an instant or same-day courier (to hand over first). */
+export function isInstantShipping(carrier?: string): boolean {
+  return !!carrier && INSTANT_SHIPPING.test(carrier);
+}
+
+/** "⚡ Kilat" mark of an instant or same-day shipment. */
+export function InstantShippingBadge({ carrier, className }: { carrier?: string; className?: string }) {
+  const { tr } = useLocale();
+  if (!isInstantShipping(carrier)) return null;
+  return (
+    <span
+      title={tr("shipping.instantHint", { carrier: carrier ?? "" })}
+      className={cn(
+        "inline-flex shrink-0 items-center gap-0.5 rounded-md bg-[#F97316] px-1.5 py-0.5 text-[10.5px] leading-tight font-extrabold text-white uppercase shadow-xs",
+        className,
+      )}
+    >
+      <Zap className="h-3 w-3 fill-current" />
+      {tr("shipping.instant")}
+    </span>
+  );
+}
+
 export function ShipByBadge({ shipBy }: { shipBy?: string }) {
   const { tr, locale } = useLocale();
   const label = formatShipBy(shipBy, locale);

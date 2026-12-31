@@ -86,6 +86,7 @@ func APIDeps(pool *pgxpool.Pool, mods *Modules, cookieSecure bool, logger *slog.
 		return httpapi.Deps{}, err
 	}
 	d.ChannelIntegration = mods.Channels.Service
+	d.CategoryMappings = catalogapp.NewCategoryMappingService(postgres.NewCategoryMappingStore(pool), mods.Channels.Service)
 	d.SyncHub = mods.SyncHub
 	d.Insight, d.Growth, d.Finance, d.Commerce, d.Demand = mods.Insight, mods.Growth, mods.Finance, mods.Commerce, mods.Demand
 	d.Notifications, d.Push, d.Reports = mods.Notifications, mods.Push, mods.Reports

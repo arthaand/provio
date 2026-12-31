@@ -15,6 +15,7 @@ import {
   ShipByBadge,
   StockLeftChip,
   type OrderItem,
+  InstantShippingBadge,
 } from "./order-details";
 import { loadedProfit, OrderNetProfit } from "./order-profit";
 
@@ -103,7 +104,10 @@ function ShippingCell({ r, tr }: { r: OrderRow; tr: Tr }) {
   const info = logisticsInfo(r.logisticsStatus, tr);
   return (
     <div className="flex min-w-0 flex-col items-start gap-1">
-      <p className="max-w-full truncate text-[12.5px] font-semibold text-[#0F172A]">{r.carrier || "—"}</p>
+      <div className="flex max-w-full min-w-0 flex-wrap items-center gap-1">
+        <InstantShippingBadge carrier={r.carrier} />
+        <p className="max-w-full truncate text-[12.5px] font-semibold text-[#0F172A]">{r.carrier || "—"}</p>
+      </div>
       {info && <span className={cn("rounded px-1.5 py-0.5 text-[10.5px] font-bold", info.className)}>{info.label}</span>}
       {r.canonicalStatus === "READY_TO_SHIP" && <ShipByBadge shipBy={r.shipBy} />}
     </div>
@@ -234,6 +238,7 @@ export function OrderMobileCard({ r, tr, locale }: { r: OrderRow; tr: Tr; locale
         </div>
       )}
       <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+        <InstantShippingBadge carrier={r.carrier} />
         {r.carrier && <span className="font-semibold text-[#0F172A]">{r.carrier}</span>}
         {info && <span className={cn("rounded px-1.5 py-0.5 text-[10.5px] font-bold", info.className)}>{info.label}</span>}
         {r.canonicalStatus === "READY_TO_SHIP" && <ShipByBadge shipBy={r.shipBy} />}

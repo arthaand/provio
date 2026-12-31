@@ -52,6 +52,7 @@ import {
   EnterprisePageHeader,
 } from "@/components/enterprise/enterprise-ui";
 import { api, errorMessage } from "@/lib/api/client";
+import { useLocale } from "@/lib/i18n";
 import { useSession } from "@/lib/auth/session";
 import { formatIDR, formatIDRCompact } from "@/lib/enterprise/mock-data";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
@@ -209,28 +210,30 @@ function returnOnHPP(profit: number, cogs: number): string {
 }
 
 /** What marketplace_fees of an order consists of, under the names the P&L uses. */
-function orderFees(row: ProfitSettlement): { label: string; value: number }[] {
+type Translate = (idText: string, enText: string, params?: Record<string, string | number>) => string;
+
+function orderFees(row: ProfitSettlement, t: Translate): { label: string; value: number }[] {
   const other =
     row.other_charges - row.processing_fee - row.tax_withheld - row.affiliate_fee - row.shipping_program_fee - row.seller_voucher;
   return [
-    { label: "Biaya Administrasi", value: row.commission_fee },
-    { label: "Biaya Layanan (program)", value: row.service_fee },
-    { label: "Biaya Transaksi (pembayaran)", value: row.transaction_fee },
-    { label: "Ongkir ditanggung seller", value: Math.max(0, row.shipping_fee - row.shipping_rebate) },
-    { label: "Ongkir Retur", value: row.return_shipping_fee },
-    { label: "Komisi Affiliate", value: row.affiliate_fee },
-    { label: "Program Hemat Biaya Kirim", value: row.shipping_program_fee },
-    { label: "Proses Pesanan", value: row.processing_fee },
-    { label: "Pajak", value: row.tax_withheld },
-    { label: "Voucher Toko", value: row.seller_voucher },
-    { label: other < 0 ? "Kompensasi & penyesuaian" : "Biaya Lainnya", value: other },
+    { label: t("Biaya Administrasi", "Admin Fee"), value: row.commission_fee },
+    { label: t("Biaya Layanan (program)", "Service Fee (programme)"), value: row.service_fee },
+    { label: t("Biaya Transaksi (pembayaran)", "Transaction Fee (payment)"), value: row.transaction_fee },
+    { label: t("Ongkir ditanggung seller", "Shipping paid by seller"), value: Math.max(0, row.shipping_fee - row.shipping_rebate) },
+    { label: t("Ongkir Retur", "Return Shipping"), value: row.return_shipping_fee },
+    { label: t("Komisi Affiliate", "Affiliate Commission"), value: row.affiliate_fee },
+    { label: t("Program Hemat Biaya Kirim", "Shipping Saver Programme"), value: row.shipping_program_fee },
+    { label: t("Proses Pesanan", "Order Processing"), value: row.processing_fee },
+    { label: t("Pajak", "Tax"), value: row.tax_withheld },
+    { label: t("Voucher Toko", "Store Voucher"), value: row.seller_voucher },
+    { label: other < 0 ? t("Kompensasi & penyesuaian", "Compensation & adjustments") : t("Biaya Lainnya", "Other Fees"), value: other },
   ].filter((f) => Math.abs(f.value) >= 1);
 }
 
 /** Shopee charges these only days after the sale, so an open order may still get them. */
-function feesToCome(row: ProfitSettlement): string[] {
+function feesToCome(row: ProfitSettlement, t: Translate): string[] {
   if (!row.channel.toLowerCase().includes("shopee") || row.order_status === "COMPLETED" || row.order_status === "TO_RETURN") return [];
-  return [...(row.affiliate_fee ? [] : ["Komisi Affiliate"]), ...(row.shipping_program_fee ? [] : ["Program Hemat Biaya Kirim"])];
+  return [...(row.affiliate_fee ? [] : [t("Komisi Affiliate", "Affiliate Commission")]), ...(row.shipping_program_fee ? [] : [t("Program Hemat Biaya Kirim", "Shipping Saver Programme")])];
 }
 
 type ProfitSettlementPage = {
@@ -239,6 +242,14 @@ type ProfitSettlementPage = {
   ad_spend: number;
   /** Spent on products nobody ordered that day: part of the period's costs, of no order. */
   ads_without_orders: number;
+};
+
+const CANCEL_REASONS_EN: Record<string, string> = {
+  OUT_OF_STOCK: "Out of stock",
+  NOT_SHIPPED: "Not shipped on time",
+  BUYER: "Cancelled by buyer",
+  FAILED_DELIVERY: "Delivery failed or parcel lost",
+  OTHER: "Other",
 };
 
 const CANCEL_REASONS: Record<string, string> = {
@@ -251,62 +262,68 @@ const CANCEL_REASONS: Record<string, string> = {
 
 /** Why Seller Center shows more sales than PROViO does. */
 function ShopeeSalesBox({ sales, refund, net }: { sales: NonNullable<FinanceOverview["shopee_sales"]>; refund: number; net: number }) {
+  const { t, locale } = useLocale();
   const ours = sales.reasons.filter((r) => r.reason === "OUT_OF_STOCK" || r.reason === "NOT_SHIPPED");
   const line = "flex items-center justify-between gap-2";
   return (
     <div className="mt-2 rounded-xl border border-[#E2E8F0] px-3 py-2.5 text-[12.5px] text-[#475569]">
-      <p className="mb-1 font-bold text-[#0F172A]">Cocokkan dengan Shopee</p>
+      <p className="mb-1 font-bold text-[#0F172A]">{t("Cocokkan dengan Shopee", "Match with Shopee")}</p>
       <div className={line}>
-        <span>Penjualan versi Shopee ({formatNumber(sales.orders)} pesanan)</span>
+        <span>{t("Penjualan versi Shopee ({n} pesanan)", "Sales per Shopee ({n} orders)", { n: formatNumber(sales.orders) })}</span>
         <span className="shrink-0 font-mono">{formatIDR(sales.sales)}</span>
       </div>
       <div className={cn(line, "mt-0.5")}>
-        <span>Pesanan batal ({formatNumber(sales.cancelled_orders)} pesanan)</span>
+        <span>{t("Pesanan batal ({n} pesanan)", "Cancelled orders ({n} orders)", { n: formatNumber(sales.cancelled_orders) })}</span>
         <span className="shrink-0 font-mono">{formatIDR(-sales.cancelled || 0)}</span>
       </div>
       {sales.reasons.map((r) => (
         <div key={r.reason} className={cn(line, "mt-0.5 pl-3 text-[12px] text-[#64748B]")}>
           <span>
-            {CANCEL_REASONS[r.reason] ?? r.reason} ({formatNumber(r.orders)})
+            {(locale === "en" ? CANCEL_REASONS_EN : CANCEL_REASONS)[r.reason] ?? r.reason} ({formatNumber(r.orders)})
           </span>
           <span className="shrink-0 font-mono">{formatIDR(-r.amount || 0)}</span>
         </div>
       ))}
       {sales.other_orders > 0 && (
         <div className={cn(line, "mt-0.5")}>
-          <span>Penjualan di luar Shopee ({formatNumber(sales.other_orders)} pesanan)</span>
+          <span>{t("Penjualan di luar Shopee ({n} pesanan)", "Sales outside Shopee ({n} orders)", { n: formatNumber(sales.other_orders) })}</span>
           <span className="shrink-0 font-mono">{formatIDR(sales.other_channels)}</span>
         </div>
       )}
       {Math.abs(sales.adjustment) >= 1 && (
         <div className={cn(line, "mt-0.5")}>
-          <span>Diskon tingkat pesanan &amp; penyesuaian</span>
+          <span>{t("Diskon tingkat pesanan & penyesuaian", "Order-level discounts & adjustments")}</span>
           <span className="shrink-0 font-mono">{formatIDR(sales.adjustment)}</span>
         </div>
       )}
       <div className={cn(line, "mt-0.5")}>
-        <span>Refund &amp; retur dalam proses</span>
+        <span>{t("Refund & retur dalam proses", "Refunds & returns in progress")}</span>
         <span className="shrink-0 font-mono">{formatIDR(-refund || 0)}</span>
       </div>
       <div className={cn(line, "mt-1.5 font-bold text-[#0F172A]")}>
-        <span>Penjualan Bersih PROViO</span>
+        <span>{t("Penjualan Bersih PROViO", "PROViO Net Sales")}</span>
         <span className="shrink-0 font-mono">{formatIDR(net)}</span>
       </div>
       {ours.length > 0 && (
         <p className="mt-1.5 text-[11.5px] leading-relaxed text-[#B45309]">
-          {formatNumber(ours.reduce((n, r) => n + r.orders, 0))} pesanan senilai {formatIDR(ours.reduce((n, r) => n + r.amount, 0))} batal karena stok
-          habis atau terlambat dikirim.
+          {t("{n} pesanan senilai {amount} batal karena stok habis atau terlambat dikirim.", "{n} orders worth {amount} were cancelled for being out of stock or shipped late.", {
+            n: formatNumber(ours.reduce((n, r) => n + r.orders, 0)),
+            amount: formatIDR(ours.reduce((n, r) => n + r.amount, 0)),
+          })}
         </p>
       )}
       <p className="mt-1.5 text-[11.5px] leading-relaxed text-[#64748B]">
-        Shopee ikut menghitung pesanan yang sudah dibayar atau COD lalu batal. Samakan tanggalnya saat membandingkan: &ldquo;30 hari terakhir&rdquo; di
-        Shopee berakhir kemarin, di PROViO termasuk hari ini.
+        {t(
+          "Shopee ikut menghitung pesanan yang sudah dibayar atau COD lalu batal. Samakan tanggalnya saat membandingkan: “30 hari terakhir” di Shopee berakhir kemarin, di PROViO termasuk hari ini.",
+          "Shopee also counts orders that were paid or COD and then cancelled. Match the dates when comparing: “last 30 days” on Shopee ends yesterday, on PROViO it includes today.",
+        )}
       </p>
     </div>
   );
 }
 
 export default function FinanceOverviewPage() {
+  const { t } = useLocale();
   const me = useSession();
   const queryClient = useQueryClient();
   const { activeStore, selectedStoreScope, setSelectedStoreScope, visibleStores, canViewAllStores } = useSellerStores();
@@ -350,6 +367,7 @@ export default function FinanceOverviewPage() {
   const [feeDetailKey, setFeeDetailKey] = useState<"affiliate" | "program" | null>(null);
   const [profitDialogOpen, setProfitDialogOpen] = useState(false);
   const [profitChartPeriod, setProfitChartPeriod] = useState<"Hari" | "Minggu" | "Bulan">("Hari");
+  const periodLabel = (p: "Hari" | "Minggu" | "Bulan") => (p === "Hari" ? t("Hari", "Day") : p === "Minggu" ? t("Minggu", "Week") : t("Bulan", "Month"));
   const [profitTransactionSearch, setProfitTransactionSearch] = useState("");
   const [profitHover, setProfitHover] = useState<{ row: ProfitSettlement; left: number; top: number } | null>(null);
   const profitHoverTimeout = useRef<number | null>(null);
@@ -414,12 +432,12 @@ export default function FinanceOverviewPage() {
   const ov = overviewQuery.data;
   const storeScopeLabel =
     selectedStoreScope === "NONE"
-      ? "Belum Ada Akses Store"
+      ? t("Belum Ada Akses Store", "No Store Access Yet")
       : activeStore
         ? `${activeStore.storeCode} · ${activeStore.storeName}`
         : !canViewAllStores
-          ? `Semua Store Diizinkan (${visibleStores.length} Store)`
-          : `Semua Store Seller (${visibleStores.length} Store)`;
+          ? t("Semua Store Diizinkan ({n} Store)", "All Permitted Stores ({n} Stores)", { n: visibleStores.length })
+          : t("Semua Store Seller ({n} Store)", "All Seller Stores ({n} Stores)", { n: visibleStores.length });
 
   const totalOpex =
     (ov?.configured_cost_rules_amt ?? 0) +
@@ -492,7 +510,7 @@ export default function FinanceOverviewPage() {
     const rect = target.getBoundingClientRect();
     const width = 320;
     // Grows with the fee lines; the pop-up itself never exceeds the window and scrolls.
-    const height = Math.min(window.innerHeight - 24, 396 + orderFees(row).length * 21 + (feesToCome(row).length > 0 ? 38 : 0));
+    const height = Math.min(window.innerHeight - 24, 396 + orderFees(row, t).length * 21 + (feesToCome(row, t).length > 0 ? 38 : 0));
     const left = Math.max(12, Math.min(rect.right - width, window.innerWidth - width - 12));
     const top = rect.top > height + 20
       ? rect.top - height - 12
@@ -610,7 +628,7 @@ export default function FinanceOverviewPage() {
         method: "PUT",
         body: {
           items: payload.items,
-          note: "Diperbarui dari PROViO Finance (Rekonsiliasi SKU Tanpa Harga Modal)",
+          note: t("Diperbarui dari PROViO Finance (Rekonsiliasi SKU Tanpa Harga Modal)", "Updated from PROViO Finance (SKUs Without Cost Price reconciliation)"),
         },
       });
     },
@@ -625,7 +643,10 @@ export default function FinanceOverviewPage() {
       });
       setHppFeedback({
         tone: "ok",
-        text: `Berhasil menyimpan HPP untuk ${formatNumber(vars.items.length)} SKU (${formatNumber(res.updated)} diperbarui). Laporan Laba Rugi telah disegarkan.`,
+        text: t("Berhasil menyimpan HPP untuk {n} SKU ({u} diperbarui). Laporan Laba Rugi telah disegarkan.", "COGS saved for {n} SKUs ({u} updated). The profit & loss report has been refreshed.", {
+          n: formatNumber(vars.items.length),
+          u: formatNumber(res.updated),
+        }),
       });
       await queryClient.invalidateQueries({ queryKey: ["provio-finance-overview"] });
     },
@@ -633,7 +654,7 @@ export default function FinanceOverviewPage() {
       setSavingRowKey(null);
       setHppFeedback({
         tone: "err",
-        text: `Gagal menyimpan HPP: ${errorMessage(err)}`,
+        text: `${t("Gagal menyimpan HPP", "Could not save COGS")}: ${errorMessage(err)}`,
       });
     },
   });
@@ -669,60 +690,60 @@ export default function FinanceOverviewPage() {
     if (!ov) return [];
     const base = Math.max(1, ov.net_sales);
     return [
-      { key: "gross", label: "Penjualan Kotor (Gross Sales)", amount: ov.gross_sales, pct: (ov.gross_sales / base) * 100, tone: "neutral" },
-      { key: "disc", label: "Diskon Seller", amount: -ov.seller_discounts, pct: (ov.seller_discounts / base) * 100, tone: "deduct" },
+      { key: "gross", label: t("Penjualan Kotor (Gross Sales)", "Gross Sales"), amount: ov.gross_sales, pct: (ov.gross_sales / base) * 100, tone: "neutral" },
+      { key: "disc", label: t("Diskon Seller", "Seller Discounts"), amount: -ov.seller_discounts, pct: (ov.seller_discounts / base) * 100, tone: "deduct" },
       { key: "refund", label: "Refund", amount: -ov.refund_total, pct: (ov.refund_total / base) * 100, tone: "deduct" },
       ...((ov.returning_total ?? 0) > 0
         ? [
             {
               key: "returning",
-              label: `Retur dalam proses (${formatNumber(ov.returning_orders ?? 0)} pesanan, refund belum dicatat Shopee)`,
+              label: t("Retur dalam proses ({n} pesanan, refund belum dicatat Shopee)", "Returns in progress ({n} orders, refund not yet recorded by Shopee)", { n: formatNumber(ov.returning_orders ?? 0) }),
               amount: -(ov.returning_total ?? 0),
               pct: ((ov.returning_total ?? 0) / base) * 100,
               tone: "deduct",
             },
           ]
         : []),
-      { key: "net", label: "Penjualan Bersih (Net Sales)", amount: ov.net_sales, pct: 100, tone: "subtotal" },
-      { key: "cogs", label: "Harga Pokok Penjualan (HPP / COGS)", amount: -ov.cogs, pct: (ov.cogs / base) * 100, tone: "deduct" },
-      { key: "mp_fee", label: "Potongan Biaya Marketplace", amount: -ov.total_marketplace_fees, pct: (ov.total_marketplace_fees / base) * 100, tone: "deduct" },
-      { key: "gp", label: "Laba Kotor (Gross Profit)", amount: ov.gross_profit, pct: (ov.gross_profit / base) * 100, tone: "subtotal" },
-      { key: "ads", label: `Biaya Iklan Marketplace${ov.ad_tax > 0 ? ` (termasuk PPN 11% ${formatIDR(ov.ad_tax)})` : ""}`, amount: -ov.ad_spend, pct: (ov.ad_spend / base) * 100, tone: "deduct" },
-      { key: "rules", label: `Aturan Biaya Operasional (Cost Management · ${ov.active_cost_rules_count} aturan)`, amount: -ov.configured_cost_rules_amt, pct: (ov.configured_cost_rules_amt / base) * 100, tone: "deduct" },
-      { key: "exp", label: `Jurnal Pengeluaran Aktual (Expense Ledger · ${ov.posted_expenses_count} transaksi)`, amount: -ov.posted_expenses_amt, pct: (ov.posted_expenses_amt / base) * 100, tone: "deduct" },
+      { key: "net", label: t("Penjualan Bersih (Net Sales)", "Net Sales"), amount: ov.net_sales, pct: 100, tone: "subtotal" },
+      { key: "cogs", label: t("Harga Pokok Penjualan (HPP / COGS)", "Cost of Goods Sold (COGS)"), amount: -ov.cogs, pct: (ov.cogs / base) * 100, tone: "deduct" },
+      { key: "mp_fee", label: t("Potongan Biaya Marketplace", "Marketplace Fee Deductions"), amount: -ov.total_marketplace_fees, pct: (ov.total_marketplace_fees / base) * 100, tone: "deduct" },
+      { key: "gp", label: t("Laba Kotor (Gross Profit)", "Gross Profit"), amount: ov.gross_profit, pct: (ov.gross_profit / base) * 100, tone: "subtotal" },
+      { key: "ads", label: `${t("Biaya Iklan Marketplace", "Marketplace Ad Costs")}${ov.ad_tax > 0 ? ` (${t("termasuk PPN 11%", "incl. 11% VAT")} ${formatIDR(ov.ad_tax)})` : ""}`, amount: -ov.ad_spend, pct: (ov.ad_spend / base) * 100, tone: "deduct" },
+      { key: "rules", label: t("Aturan Biaya Operasional (Cost Management · {n} aturan)", "Operating Cost Rules (Cost Management · {n} rules)", { n: ov.active_cost_rules_count }), amount: -ov.configured_cost_rules_amt, pct: (ov.configured_cost_rules_amt / base) * 100, tone: "deduct" },
+      { key: "exp", label: t("Jurnal Pengeluaran Aktual (Expense Ledger · {n} transaksi)", "Actual Expense Journal (Expense Ledger · {n} transactions)", { n: ov.posted_expenses_count }), amount: -ov.posted_expenses_amt, pct: (ov.posted_expenses_amt / base) * 100, tone: "deduct" },
       ...((ov.asset_depreciation_amt ?? 0) > 0
-        ? [{ key: "depr", label: "Beban Penyusutan & Amortisasi (Asset Management)", amount: -(ov.asset_depreciation_amt ?? 0), pct: ((ov.asset_depreciation_amt ?? 0) / base) * 100, tone: "deduct" as const }]
+        ? [{ key: "depr", label: t("Beban Penyusutan & Amortisasi (Asset Management)", "Depreciation & Amortisation (Asset Management)"), amount: -(ov.asset_depreciation_amt ?? 0), pct: ((ov.asset_depreciation_amt ?? 0) / base) * 100, tone: "deduct" as const }]
         : []),
       ...((ov.asset_maintenance_amt ?? 0) > 0
-        ? [{ key: "maint", label: "Beban Pemeliharaan Aset (Asset Management)", amount: -(ov.asset_maintenance_amt ?? 0), pct: ((ov.asset_maintenance_amt ?? 0) / base) * 100, tone: "deduct" as const }]
+        ? [{ key: "maint", label: t("Beban Pemeliharaan Aset (Asset Management)", "Asset Maintenance (Asset Management)"), amount: -(ov.asset_maintenance_amt ?? 0), pct: ((ov.asset_maintenance_amt ?? 0) / base) * 100, tone: "deduct" as const }]
         : []),
       ...((ov.loan_interest_penalty_amt ?? 0) > 0
-        ? [{ key: "int", label: "Beban Bunga & Denda Pinjaman (Liability Management)", amount: -(ov.loan_interest_penalty_amt ?? 0), pct: ((ov.loan_interest_penalty_amt ?? 0) / base) * 100, tone: "deduct" as const }]
+        ? [{ key: "int", label: t("Beban Bunga & Denda Pinjaman (Liability Management)", "Loan Interest & Penalties (Liability Management)"), amount: -(ov.loan_interest_penalty_amt ?? 0), pct: ((ov.loan_interest_penalty_amt ?? 0) / base) * 100, tone: "deduct" as const }]
         : []),
     ];
-  }, [ov]);
+  }, [ov, t]);
 
   const feeBreakdown = useMemo(() => {
     if (!ov) return [];
     const base = Math.max(1, ov.net_sales);
     const fees: { key: string; label: string; value: number; later?: number }[] = [
-      { key: "commission", label: "Biaya Administrasi", value: ov.commission_fees },
-      { key: "service", label: "Biaya Layanan (program)", value: ov.service_fees },
-      { key: "transaction", label: "Biaya Transaksi (pembayaran)", value: ov.transaction_fees },
-      { key: "shipping", label: "Ongkir ditanggung seller", value: ov.shipping_net_cost },
-      { key: "return_shipping", label: "Ongkir Retur", value: ov.return_shipping_cost },
+      { key: "commission", label: t("Biaya Administrasi", "Admin Fee"), value: ov.commission_fees },
+      { key: "service", label: t("Biaya Layanan (program)", "Service Fee (programme)"), value: ov.service_fees },
+      { key: "transaction", label: t("Biaya Transaksi (pembayaran)", "Transaction Fee (payment)"), value: ov.transaction_fees },
+      { key: "shipping", label: t("Ongkir ditanggung seller", "Shipping paid by seller"), value: ov.shipping_net_cost },
+      { key: "return_shipping", label: t("Ongkir Retur", "Return Shipping"), value: ov.return_shipping_cost },
       // Always listed: Shopee charges these two days after the sale, so Rp 0 may not last.
-      { key: "affiliate", label: "Komisi Affiliate", value: ov.affiliate_fees, later: ov.upcoming?.affiliate },
-      { key: "program", label: "Program Hemat Biaya Kirim", value: ov.shipping_program_fees, later: ov.upcoming?.shipping_program },
+      { key: "affiliate", label: t("Komisi Affiliate", "Affiliate Commission"), value: ov.affiliate_fees, later: ov.upcoming?.affiliate },
+      { key: "program", label: t("Program Hemat Biaya Kirim", "Shipping Saver Programme"), value: ov.shipping_program_fees, later: ov.upcoming?.shipping_program },
       ...[
-        { key: "processing", label: "Proses Pesanan", value: ov.processing_fees },
-        { key: "tax", label: "Pajak", value: ov.tax_withheld },
-        { key: "voucher", label: "Voucher Toko", value: ov.seller_vouchers },
-        { key: "other", label: ov.other_charges < 0 ? "Kompensasi & penyesuaian Shopee" : "Biaya Lainnya", value: ov.other_charges },
+        { key: "processing", label: t("Proses Pesanan", "Order Processing"), value: ov.processing_fees },
+        { key: "tax", label: t("Pajak", "Tax"), value: ov.tax_withheld },
+        { key: "voucher", label: t("Voucher Toko", "Store Voucher"), value: ov.seller_vouchers },
+        { key: "other", label: ov.other_charges < 0 ? t("Kompensasi & penyesuaian Shopee", "Shopee compensation & adjustments") : t("Biaya Lainnya", "Other Fees"), value: ov.other_charges },
       ].filter((f) => f.value),
     ];
     return fees.map((f) => ({ ...f, pct: (f.value / base) * 100 }));
-  }, [ov]);
+  }, [ov, t]);
 
   return (
     <div className="space-y-5">
@@ -730,7 +751,7 @@ export default function FinanceOverviewPage() {
         shortOnPhone
         category="PROVIO FINANCE · FINANCIAL & COST GOVERNANCE"
         title="Profit & Loss"
-        description="Pendapatan, biaya dan laba bersih"
+        description={t("Pendapatan, biaya dan laba bersih", "Revenue, costs and net profit")}
         actions={
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
             {/* On a phone the toolbar right above already names the store. */}
@@ -750,7 +771,7 @@ export default function FinanceOverviewPage() {
 
       {overviewQuery.isError && (
         <div className="rounded-2xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-[13px] font-medium text-[#B91C1C]">
-          Gagal memuat data PROViO Finance: {errorMessage(overviewQuery.error)}
+          {t("Gagal memuat data PROViO Finance", "Could not load PROViO Finance data")}: {errorMessage(overviewQuery.error)}
         </div>
       )}
 
@@ -760,7 +781,7 @@ export default function FinanceOverviewPage() {
         <div className="flex flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-3.5 shadow-xs">
           <div>
             <div className="flex items-center justify-between gap-2.5">
-              <p className="text-[12px] font-semibold text-[#475569]">Penjualan Bersih</p>
+              <p className="text-[12px] font-semibold text-[#475569]">{t("Penjualan Bersih", "Net Sales")}</p>
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#BAE6FD]/70 bg-[#F0F9FF] text-[#0284C7]">
                 <TrendingUp className="h-3.5 w-3.5" />
               </span>
@@ -776,10 +797,10 @@ export default function FinanceOverviewPage() {
           </div>
           <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-[#F1F5F9] pt-2 text-[11px] text-[#64748B]">
             <span className="font-semibold text-[#334155] tabular-nums">
-              {formatNumber(ov?.total_orders ?? 0)} pesanan
+              {formatNumber(ov?.total_orders ?? 0)} {t("pesanan", "orders")}
             </span>
             <span className="text-[#CBD5E1]">•</span>
-            <span className="tabular-nums">{formatNumber(ov?.total_units ?? 0)} unit terjual</span>
+            <span className="tabular-nums">{formatNumber(ov?.total_units ?? 0)} {t("unit terjual", "units sold")}</span>
           </div>
         </div>
 
@@ -787,7 +808,7 @@ export default function FinanceOverviewPage() {
         <div className="flex flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-3.5 shadow-xs">
           <div>
             <div className="flex items-center justify-between gap-2.5">
-              <p className="text-[12px] font-semibold text-[#475569]">Dana Escrow Cair</p>
+              <p className="text-[12px] font-semibold text-[#475569]">{t("Dana Escrow Cair", "Escrow Released")}</p>
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#A7F3D0]/80 bg-[#ECFDF5] text-[#059669]">
                 <CheckCircle2 className="h-3.5 w-3.5" />
               </span>
@@ -806,7 +827,7 @@ export default function FinanceOverviewPage() {
               <strong className="font-semibold text-[#334155] tabular-nums">
                 {formatNumber(ov?.confirmed_orders_count ?? 0)}
               </strong>{" "}
-              pesanan telah cair
+              {t("pesanan telah cair", "orders paid out")}
             </span>
             <span className="font-mono text-[10.5px] text-[#94A3B8] tabular-nums">
               {formatIDR(ov?.confirmed_escrow ?? 0)}
@@ -818,7 +839,7 @@ export default function FinanceOverviewPage() {
         <div className="flex flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-3.5 shadow-xs">
           <div>
             <div className="flex items-center justify-between gap-2.5">
-              <p className="text-[12px] font-semibold text-[#475569]">Piutang Settlement</p>
+              <p className="text-[12px] font-semibold text-[#475569]">{t("Piutang Settlement", "Settlement Receivables")}</p>
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#FDE68A] bg-[#FFFBEB] text-[#D97706]">
                 <Wallet className="h-3.5 w-3.5" />
               </span>
@@ -828,7 +849,7 @@ export default function FinanceOverviewPage() {
                 {formatIDRCompact(ov?.estimated_pending_escrow ?? 0)}
               </p>
               <span className="inline-flex items-center rounded-md border border-[#FDE68A] bg-[#FFFBEB] px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-[#B45309]">
-                PROSES CAIR
+                {t("PROSES CAIR", "PAYING OUT")}
               </span>
             </div>
           </div>
@@ -837,7 +858,7 @@ export default function FinanceOverviewPage() {
               <strong className="font-semibold text-[#334155] tabular-nums">
                 {formatNumber(ov?.pending_settlement_orders ?? 0)}
               </strong>{" "}
-              pesanan menunggu cair
+              {t("pesanan menunggu cair", "orders awaiting payout")}
             </span>
             <span className="font-mono text-[10.5px] text-[#94A3B8] tabular-nums">
               {formatIDR(ov?.estimated_pending_escrow ?? 0)}
@@ -849,7 +870,7 @@ export default function FinanceOverviewPage() {
         <div className="flex flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-3.5 shadow-xs">
           <div>
             <div className="flex items-center justify-between gap-2.5">
-              <p className="text-[12px] font-semibold text-[#475569]">Potongan Marketplace</p>
+              <p className="text-[12px] font-semibold text-[#475569]">{t("Potongan Marketplace", "Marketplace Deductions")}</p>
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#FECDD3] bg-[#FFF1F2] text-[#E11D48]">
                 <Receipt className="h-3.5 w-3.5" />
               </span>
@@ -864,7 +885,7 @@ export default function FinanceOverviewPage() {
             </div>
           </div>
           <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1.5 border-t border-[#F1F5F9] pt-2 text-[11px] text-[#64748B]">
-            <span>Komisi, layanan &amp; transaksi</span>
+            <span>{t("Komisi, layanan & transaksi", "Commission, service & transaction")}</span>
             <span className="font-mono text-[10.5px] text-[#94A3B8] tabular-nums">
               {formatIDR(ov?.total_marketplace_fees ?? 0)}
             </span>
@@ -875,7 +896,7 @@ export default function FinanceOverviewPage() {
         <div className="flex flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-3.5 shadow-xs">
           <div>
             <div className="flex items-center justify-between gap-2.5">
-              <p className="text-[12px] font-semibold text-[#475569]">Biaya Operasional &amp; Iklan</p>
+              <p className="text-[12px] font-semibold text-[#475569]">{t("Biaya Operasional & Iklan", "Operating Costs & Ads")}</p>
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#C7D2FE]/80 bg-[#EEF2FF] text-[#4F46E5]">
                 <FileSpreadsheet className="h-3.5 w-3.5" />
               </span>
@@ -891,7 +912,7 @@ export default function FinanceOverviewPage() {
           </div>
           <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-[#F1F5F9] pt-2 text-[11px] text-[#64748B]">
             <span className="inline-flex items-center gap-1 rounded-md bg-[#F8FAFC] px-1.5 py-0.5 font-medium text-[#334155]">
-              <span>Iklan</span>
+              <span>{t("Iklan", "Ads")}</span>
               <strong className="font-mono font-bold text-[#0F172A] tabular-nums">
                 {formatIDRCompact(ov?.ad_spend ?? 0)}
               </strong>
@@ -920,11 +941,11 @@ export default function FinanceOverviewPage() {
               unlockProfitSound(); // browsers play sound only after a click
               setProfitDialogOpen(true);
             }}
-            aria-label="Lihat perubahan laba bersih operasional dan transaksi"
+            aria-label={t("Lihat perubahan laba bersih operasional dan transaksi", "See changes in net operating profit and transactions")}
             className="w-full cursor-pointer rounded-lg text-left transition hover:bg-white/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#059669]"
           >
             <div className="flex items-center justify-between gap-2.5">
-              <p className="text-[12px] font-bold text-[#0F172A]">Laba Bersih Operasional</p>
+              <p className="text-[12px] font-bold text-[#0F172A]">{t("Laba Bersih Operasional", "Net Operating Profit")}</p>
               <span
                 className={cn(
                   "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-white shadow-xs",
@@ -954,16 +975,16 @@ export default function FinanceOverviewPage() {
                 Net Margin {(ov?.net_margin_pct ?? 0).toFixed(2)}%
               </span>
               <span
-                title={`Laba bersih ÷ HPP${missingSkusCount > 0 ? ". Terlalu tinggi selama ada SKU tanpa HPP" : ""}`}
+                title={`${t("Laba bersih ÷ HPP", "Net profit ÷ COGS")}${missingSkusCount > 0 ? t(". Terlalu tinggi selama ada SKU tanpa HPP", ". Overstated while some SKUs have no COGS") : ""}`}
                 className="inline-flex items-center rounded-md border border-[#C7D2FE] bg-[#EEF2FF] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#3730A3] tabular-nums"
               >
-                Return on HPP {returnOnHPP(ov?.net_operating_profit ?? 0, ov?.cogs ?? 0)}
+                {t("Return on HPP", "Return on COGS")} {returnOnHPP(ov?.net_operating_profit ?? 0, ov?.cogs ?? 0)}
               </span>
             </div>
           </button>
           <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1.5 border-t border-black/[0.06] pt-2 text-[11px] text-[#475569]">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span>Setelah HPP, fee, iklan &amp; opex</span>
+              <span>{t("Setelah HPP, fee, iklan & opex", "After COGS, fees, ads & opex")}</span>
               {missingSkusCount > 0 && (
                 <button
                   type="button"
@@ -1003,12 +1024,12 @@ export default function FinanceOverviewPage() {
                 <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#8B5CF6] to-[#4F46E5] text-white shadow-md shadow-violet-500/25"><BarChart3 className="h-6 w-6" /></span>
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 id="profit-dialog-title" className="text-lg font-extrabold tracking-tight text-[#111827] sm:text-xl">Laba Bersih Operasional</h2>
+                    <h2 id="profit-dialog-title" className="text-lg font-extrabold tracking-tight text-[#111827] sm:text-xl">{t("Laba Bersih Operasional", "Net Operating Profit")}</h2>
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E8F8EF] px-2.5 py-1 text-[11px] font-semibold text-[#16803C]">
-                      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#10B981]" /> Diperbarui otomatis · 15 detik
+                      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#10B981]" /> {t("Diperbarui otomatis · 15 detik", "Auto-refreshes · 15 seconds")}
                     </span>
                   </div>
-                  <p className="mt-0.5 truncate text-xs text-[#52617A]">Periode: {bounds.from || "Semua"} – {bounds.to || "Sekarang"} · {storeScopeLabel}</p>
+                  <p className="mt-0.5 truncate text-xs text-[#52617A]">{t("Periode", "Period")}: {bounds.from || t("Semua", "All")} – {bounds.to || t("Sekarang", "Now")} · {storeScopeLabel}</p>
                 </div>
               </div>
               <div className="flex flex-wrap items-center justify-end gap-2">
@@ -1024,24 +1045,24 @@ export default function FinanceOverviewPage() {
                     }
                   }}
                   aria-pressed={soundOn}
-                  title={soundOn ? "Suara perubahan laba aktif" : "Suara perubahan laba mati"}
+                  title={soundOn ? t("Suara perubahan laba aktif", "Profit change sound on") : t("Suara perubahan laba mati", "Profit change sound off")}
                   className={cn(
                     "inline-flex h-10 items-center gap-1.5 rounded-xl border px-3 text-sm font-semibold shadow-sm transition",
                     soundOn ? "border-[#C4B5FD] bg-[#F5F3FF] text-[#6D28D9]" : "border-[#E6E2FF] bg-white text-[#64748B]",
                   )}
                 >
                   {soundOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
-                  <span className="hidden sm:inline">{soundOn ? "Suara aktif" : "Suara mati"}</span>
+                  <span className="hidden sm:inline">{soundOn ? t("Suara aktif", "Sound on") : t("Suara mati", "Sound off")}</span>
                 </button>
                 <div className="rounded-xl border border-[#E6E2FF] bg-white shadow-sm"><DateRangeSelect value={dateRange} onChange={changeDateRange} months={ov?.available_months ?? []} /></div>
                 <label className="flex h-10 items-center gap-2 rounded-xl border border-[#E6E2FF] bg-white px-3 shadow-sm">
                   <Store className="h-4 w-4 shrink-0 text-[#6D28D9]" />
-                  <select aria-label="Pilih store" value={selectedStoreScope} onChange={(e) => setSelectedStoreScope(e.target.value)} className="max-w-52 cursor-pointer truncate bg-transparent text-sm font-semibold text-[#18233B] outline-none">
-                    {(canViewAllStores || visibleStores.length > 1) && <option value="ALL">{canViewAllStores ? "Semua Store" : "Semua Store Diizinkan"} ({visibleStores.length})</option>}
+                  <select aria-label={t("Pilih store", "Choose store")} value={selectedStoreScope} onChange={(e) => setSelectedStoreScope(e.target.value)} className="max-w-52 cursor-pointer truncate bg-transparent text-sm font-semibold text-[#18233B] outline-none">
+                    {(canViewAllStores || visibleStores.length > 1) && <option value="ALL">{canViewAllStores ? t("Semua Store", "All Stores") : t("Semua Store Diizinkan", "All Permitted Stores")} ({visibleStores.length})</option>}
                     {visibleStores.map((store) => <option key={store.id} value={store.storeCode}>{store.storeName || store.storeCode}</option>)}
                   </select>
                 </label>
-                <button type="button" onClick={() => setProfitDialogOpen(false)} aria-label="Tutup popup" className="rounded-xl p-2 text-[#68738A] transition hover:bg-[#F3F2FC] hover:text-[#35247A]">
+                <button type="button" onClick={() => setProfitDialogOpen(false)} aria-label={t("Tutup popup", "Close popup")} className="rounded-xl p-2 text-[#68738A] transition hover:bg-[#F3F2FC] hover:text-[#35247A]">
                   <X className="h-5 w-5" />
                 </button>
               </div>
@@ -1053,14 +1074,14 @@ export default function FinanceOverviewPage() {
                   <div className="pointer-events-none absolute -right-10 -top-14 -z-10 h-56 w-56 rounded-full bg-fuchsia-400/45 blur-3xl" />
                   <div className="pointer-events-none absolute -bottom-16 left-1/3 -z-10 h-44 w-44 rounded-full bg-cyan-300/25 blur-3xl" />
                   <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2 text-sm font-bold text-white"><Sparkles className="h-4 w-4 text-cyan-200" /> Laba bersih sekarang</div>
+                    <div className="flex items-center gap-2 text-sm font-bold text-white"><Sparkles className="h-4 w-4 text-cyan-200" /> {t("Laba bersih sekarang", "Net profit now")}</div>
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-200/30 bg-cyan-300/20 px-3 py-1.5 text-[10px] font-extrabold tracking-wide text-cyan-50 shadow-sm shadow-cyan-950/10">
                       <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#67F3DC]" /> LIVE
                     </span>
                   </div>
                   <div className="mt-3">
                   <p key={`${ov?.net_operating_profit}-${profitDelta ?? "idle"}`} className="animate-pulse whitespace-nowrap font-mono text-3xl font-extrabold tabular-nums tracking-tight drop-shadow-sm sm:text-5xl lg:text-4xl xl:text-5xl 2xl:text-6xl" style={{ animationDuration: "1.2s", animationIterationCount: profitDelta === null ? 1 : 2 }}>
-                    {ov ? formatIDR(animatedProfit) : <span className="inline-flex items-center gap-3 text-2xl font-bold sm:text-3xl"><Loader2 className="h-7 w-7 animate-spin" /> Memuat…</span>}
+                    {ov ? formatIDR(animatedProfit) : <span className="inline-flex items-center gap-3 text-2xl font-bold sm:text-3xl"><Loader2 className="h-7 w-7 animate-spin" /> {t("Memuat…", "Loading…")}</span>}
                   </p>
                   <div className="mt-4 flex flex-wrap items-center gap-2">
                     <span className="rounded-full border border-cyan-200/20 bg-cyan-400/20 px-3.5 py-2 text-sm font-semibold text-cyan-50">Net margin <strong className="ml-1 text-base font-extrabold text-white sm:text-lg">{(ov?.net_margin_pct ?? 0).toFixed(2)}%</strong></span>
@@ -1071,22 +1092,22 @@ export default function FinanceOverviewPage() {
                         <span className="ml-1 font-sans font-extrabold">{profitDeltaTitle}</span>
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-2 text-sm font-semibold text-cyan-50/95"><Activity className="h-4 w-4" />{overviewQuery.isFetching ? "Memperbarui…" : "Pantauan realtime"}</span>
+                      <span className="inline-flex items-center gap-2 text-sm font-semibold text-cyan-50/95"><Activity className="h-4 w-4" />{overviewQuery.isFetching ? "Memperbarui…" : t("Pantauan realtime", "Live monitoring")}</span>
                     )}
                   </div>
                   </div>
                   <div className="mt-4 grid grid-cols-2 gap-y-3 border-t border-white/20 pt-4 sm:grid-cols-4 sm:divide-x sm:divide-white/20">
-                    <div className="px-3 sm:pl-0"><div className="flex items-center gap-2 text-xl font-extrabold tabular-nums"><ShoppingCart className="h-5 w-5 text-cyan-100" />{formatNumber(ov?.total_orders ?? 0)}</div><p className="mt-1 text-xs text-blue-50">Transaksi</p></div>
-                    <div className="px-3"><div className="text-sm font-extrabold tabular-nums sm:text-base">{formatIDRCompact(ov?.net_sales ?? 0)}</div><p className="mt-1 text-xs text-blue-50">Penjualan bersih</p></div>
-                    <div className="px-3"><div className="text-sm font-extrabold tabular-nums sm:text-base">{formatIDRCompact(ov?.cogs ?? 0)}</div><p className="mt-1 text-xs text-blue-50">HPP (Modal)</p></div>
-                    <div className="px-3" title="Laba bersih ÷ HPP"><div className="text-sm font-extrabold tabular-nums sm:text-base">{returnOnHPP(ov?.net_operating_profit ?? 0, ov?.cogs ?? 0)}</div><p className="mt-1 text-xs text-blue-50">Return on HPP</p></div>
+                    <div className="px-3 sm:pl-0"><div className="flex items-center gap-2 text-xl font-extrabold tabular-nums"><ShoppingCart className="h-5 w-5 text-cyan-100" />{formatNumber(ov?.total_orders ?? 0)}</div><p className="mt-1 text-xs text-blue-50">{t("Transaksi", "Transactions")}</p></div>
+                    <div className="px-3"><div className="text-sm font-extrabold tabular-nums sm:text-base">{formatIDRCompact(ov?.net_sales ?? 0)}</div><p className="mt-1 text-xs text-blue-50">{t("Penjualan bersih", "Net sales")}</p></div>
+                    <div className="px-3"><div className="text-sm font-extrabold tabular-nums sm:text-base">{formatIDRCompact(ov?.cogs ?? 0)}</div><p className="mt-1 text-xs text-blue-50">{t("HPP (Modal)", "COGS (Cost)")}</p></div>
+                    <div className="px-3" title={t("Laba bersih ÷ HPP", "Net profit ÷ COGS")}><div className="text-sm font-extrabold tabular-nums sm:text-base">{returnOnHPP(ov?.net_operating_profit ?? 0, ov?.cogs ?? 0)}</div><p className="mt-1 text-xs text-blue-50">{t("Return on HPP", "Return on COGS")}</p></div>
                   </div>
                 </div>
                 <div className="rounded-[22px] border border-[#E9E6FA] bg-white p-4 shadow-sm sm:p-5">
                   <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
-                    <h3 className="flex items-center gap-2 text-base font-extrabold text-[#172033]"><TrendingUp className="h-5 w-5 text-[#7C3AED]" /> Perubahan laba per {profitChartPeriod.toLowerCase()}</h3>
+                    <h3 className="flex items-center gap-2 text-base font-extrabold text-[#172033]"><TrendingUp className="h-5 w-5 text-[#7C3AED]" /> {t("Perubahan laba per", "Profit change per")} {periodLabel(profitChartPeriod).toLowerCase()}</h3>
                     <div className="flex items-center rounded-xl border border-[#EAE7F7] bg-[#FAF9FF] p-1">
-                      {(["Hari", "Minggu", "Bulan"] as const).map((period) => <button key={period} type="button" onClick={() => setProfitChartPeriod(period)} className={cn("rounded-lg px-3 py-1.5 text-xs font-bold transition", profitChartPeriod === period ? "bg-gradient-to-r from-[#7C3AED] to-[#5B21B6] text-white shadow-sm" : "text-[#44506A] hover:bg-white")}>{period}</button>)}
+                      {(["Hari", "Minggu", "Bulan"] as const).map((period) => <button key={period} type="button" onClick={() => setProfitChartPeriod(period)} className={cn("rounded-lg px-3 py-1.5 text-xs font-bold transition", profitChartPeriod === period ? "bg-gradient-to-r from-[#7C3AED] to-[#5B21B6] text-white shadow-sm" : "text-[#44506A] hover:bg-white")}>{periodLabel(period)}</button>)}
                     </div>
                   </div>
                   <div className="h-[245px] sm:h-[270px]">
@@ -1096,8 +1117,8 @@ export default function FinanceOverviewPage() {
                         <CartesianGrid stroke="#E9EAF5" strokeDasharray="4 4" vertical={false} />
                         <XAxis dataKey="date" tick={{ fontSize: 10, fill: "#63708A" }} tickLine={false} axisLine={false} minTickGap={24} />
                         <YAxis tick={{ fontSize: 10, fill: "#63708A" }} tickLine={false} axisLine={false} tickFormatter={(v: number) => formatIDRCompact(v)} width={68} />
-                        <Tooltip formatter={(value) => formatIDR(Number(value ?? 0))} labelFormatter={(label) => `Tanggal ${label}`} />
-                        <Area type="monotone" dataKey="net_profit" name="Laba Bersih Operasional" stroke="#7C3AED" strokeWidth={3} fill="url(#profitDialogGradient)" activeDot={{ r: 6, stroke: "white", strokeWidth: 3, fill: "#7C3AED" }} isAnimationActive animationDuration={900} />
+                        <Tooltip formatter={(value) => formatIDR(Number(value ?? 0))} labelFormatter={(label) => `${t("Tanggal", "Date")} ${label}`} />
+                        <Area type="monotone" dataKey="net_profit" name={t("Laba Bersih Operasional", "Net Operating Profit")} stroke="#7C3AED" strokeWidth={3} fill="url(#profitDialogGradient)" activeDot={{ r: 6, stroke: "white", strokeWidth: 3, fill: "#7C3AED" }} isAnimationActive animationDuration={900} />
                       </AreaChart>
                     </ResponsiveContainer>
                   </div>
@@ -1106,36 +1127,40 @@ export default function FinanceOverviewPage() {
 
               <div className="mt-4 overflow-hidden rounded-[22px] border border-[#E8E6F6] bg-white shadow-sm">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#ECEAF7] px-4 py-3.5 sm:px-5">
-                  <div className="flex min-w-0 items-center gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F1EAFE] text-[#6D28D9]"><ShoppingCart className="h-5 w-5" /></span><div><h3 className="text-base font-extrabold text-[#172033]">Transaksi penjualan yang berkontribusi</h3><p className="mt-0.5 text-xs text-[#5F6C84]">Profit bersih setelah HPP, biaya marketplace, iklan produk yang dipesan, biaya per pesanan, dan bagian biaya tetap menurut penjualan.</p>
+                  <div className="flex min-w-0 items-center gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F1EAFE] text-[#6D28D9]"><ShoppingCart className="h-5 w-5" /></span><div><h3 className="text-base font-extrabold text-[#172033]">{t("Transaksi penjualan yang berkontribusi", "Contributing sales transactions")}</h3><p className="mt-0.5 text-xs text-[#5F6C84]">{t("Profit bersih setelah HPP, biaya marketplace, iklan produk yang dipesan, biaya per pesanan, dan bagian biaya tetap menurut penjualan.", "Net profit after COGS, marketplace fees, ads of the ordered products, per-order costs and a share of fixed costs by sales.")}</p>
                   {(profitTransactionsQuery.data?.ads_without_orders ?? 0) > 0 && (
                     <p className="mt-0.5 text-xs text-[#B45309]">
-                      {formatIDR(profitTransactionsQuery.data!.ads_without_orders)} dari {formatIDR(profitTransactionsQuery.data!.ad_spend)} biaya iklan terpakai untuk produk yang tidak ada pesanannya di hari yang sama. Biaya ini mengurangi laba periode, tetapi tidak dibebankan ke pesanan.
+                      {t(
+                        "{a} dari {b} biaya iklan terpakai untuk produk yang tidak ada pesanannya di hari yang sama. Biaya ini mengurangi laba periode, tetapi tidak dibebankan ke pesanan.",
+                        "{a} of {b} in ad costs went to products with no orders that same day. It lowers the period's profit but is not charged to any order.",
+                        { a: formatIDR(profitTransactionsQuery.data!.ads_without_orders), b: formatIDR(profitTransactionsQuery.data!.ad_spend) },
+                      )}
                     </p>
                   )}</div></div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <label className="flex h-10 w-full items-center gap-2 rounded-xl border border-[#E7E6F1] bg-white px-3 sm:w-72"><Search className="h-4 w-4 shrink-0 text-[#8893A9]" /><input value={profitTransactionSearch} onChange={(e) => setProfitTransactionSearch(e.target.value)} placeholder="Cari no. pesanan atau produk…" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[#8C97AA]" /></label>
-                    <span title={`${formatNumber(profitTransactionsQuery.data?.total ?? 0)} transaksi`} className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#EFEDFA] bg-white px-3 text-sm font-extrabold text-[#172033] shadow-sm"><span className="text-xs font-semibold text-[#5F6C84]">Total penghasilan</span><span className="font-mono tabular-nums">{formatIDR((ov?.net_sales ?? 0) - (ov?.total_marketplace_fees ?? 0))}</span></span>
+                    <label className="flex h-10 w-full items-center gap-2 rounded-xl border border-[#E7E6F1] bg-white px-3 sm:w-72"><Search className="h-4 w-4 shrink-0 text-[#8893A9]" /><input value={profitTransactionSearch} onChange={(e) => setProfitTransactionSearch(e.target.value)} placeholder={t("Cari no. pesanan atau produk…", "Search order no. or product…")} className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[#8C97AA]" /></label>
+                    <span title={`${formatNumber(profitTransactionsQuery.data?.total ?? 0)} ${t("transaksi", "transactions")}`} className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#EFEDFA] bg-white px-3 text-sm font-extrabold text-[#172033] shadow-sm"><span className="text-xs font-semibold text-[#5F6C84]">{t("Total penghasilan", "Total income")}</span><span className="font-mono tabular-nums">{formatIDR((ov?.net_sales ?? 0) - (ov?.total_marketplace_fees ?? 0))}</span></span>
                   </div>
                 </div>
                 {profitTransactionsQuery.isLoading ? (
-                  <div className="flex h-28 items-center justify-center gap-2 text-sm text-[#64748B]"><Loader2 className="h-4 w-4 animate-spin" /> Memuat transaksi…</div>
+                  <div className="flex h-28 items-center justify-center gap-2 text-sm text-[#64748B]"><Loader2 className="h-4 w-4 animate-spin" /> {t("Memuat transaksi…", "Loading transactions…")}</div>
                 ) : visibleProfitTransactions.length === 0 ? (
-                  <div className="px-4 py-10 text-center text-sm text-[#64748B]">{profitTransactionSearch ? "Tidak ada transaksi atau produk yang cocok dengan pencarian." : "Belum ada transaksi pada periode ini."}</div>
+                  <div className="px-4 py-10 text-center text-sm text-[#64748B]">{profitTransactionSearch ? t("Tidak ada transaksi atau produk yang cocok dengan pencarian.", "No transaction or product matches the search.") : t("Belum ada transaksi pada periode ini.", "No transactions in this period yet.")}</div>
                 ) : (
                   <div className="max-h-72 overflow-y-auto">
                     <div className="min-w-[1000px]">
-                    <div className="sticky top-0 z-10 grid grid-cols-[1.1fr_1.2fr_1fr_1fr_0.8fr_1.1fr] gap-3 border-b border-[#ECEAF7] bg-[#FAF9FE] px-5 py-2.5 text-[11px] font-bold uppercase tracking-wide text-[#52617A]"><span>No. Pesanan</span><span>Produk</span><span>Store · Marketplace</span><span>Waktu · Status</span><span className="text-right">Return on HPP</span><span className="text-right">Profit Bersih</span></div>
+                    <div className="sticky top-0 z-10 grid grid-cols-[1.1fr_1.2fr_1fr_1fr_0.8fr_1.1fr] gap-3 border-b border-[#ECEAF7] bg-[#FAF9FE] px-5 py-2.5 text-[11px] font-bold uppercase tracking-wide text-[#52617A]"><span>{t("No. Pesanan", "Order No.")}</span><span>{t("Produk", "Product")}</span><span>{t("Store · Marketplace", "Store · Marketplace")}</span><span>{t("Waktu · Status", "Time · Status")}</span><span className="text-right">{t("Return on HPP", "Return on COGS")}</span><span className="text-right">{t("Profit Bersih", "Net Profit")}</span></div>
                     {visibleProfitTransactions.map((row) => (
                       <div key={row.order_id} className="grid grid-cols-[1.1fr_1.2fr_1fr_1fr_0.8fr_1.1fr] items-center gap-3 border-b border-[#F0EFF7] px-5 py-3 last:border-0 hover:bg-[#FCFBFF]">
-                        <div className="flex min-w-0 items-center gap-2.5"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F1EAFE] text-[#6D28D9]"><ShoppingCart className="h-4 w-4" /></span><p className="truncate text-sm font-bold text-[#18233B]">{row.external_order_sn || `Pesanan ${row.order_id.slice(0, 8)}`}</p></div>
-                        <div className="min-w-0">{row.product_names?.length ? <><p className="truncate text-sm font-semibold text-[#28354D]">{row.product_names[0]}</p>{row.product_names.length > 1 && <p className="mt-0.5 text-[10px] font-semibold text-[#7B8497]">+{row.product_names.length - 1} produk lainnya</p>}</> : <p className="text-xs italic text-[#929CAF]">Nama produk belum tersedia</p>}</div>
+                        <div className="flex min-w-0 items-center gap-2.5"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F1EAFE] text-[#6D28D9]"><ShoppingCart className="h-4 w-4" /></span><p className="truncate text-sm font-bold text-[#18233B]">{row.external_order_sn || `${t("Pesanan", "Order")} ${row.order_id.slice(0, 8)}`}</p></div>
+                        <div className="min-w-0">{row.product_names?.length ? <><p className="truncate text-sm font-semibold text-[#28354D]">{row.product_names[0]}</p>{row.product_names.length > 1 && <p className="mt-0.5 text-[10px] font-semibold text-[#7B8497]">+{row.product_names.length - 1} {t("produk lainnya", "more products")}</p>}</> : <p className="text-xs italic text-[#929CAF]">{t("Nama produk belum tersedia", "Product name not available yet")}</p>}</div>
                         <div className="min-w-0"><p className="truncate text-sm font-semibold text-[#26344D]">{row.store_name}</p><p className="truncate text-[11px] text-[#78849A]">{row.channel}{row.shop_name && row.shop_name !== row.store_name ? ` · ${row.shop_name}` : ""}</p></div>
-                        <div><p className="text-xs text-[#53617A]">{row.order_date}</p><span className="mt-1 inline-flex items-center gap-1 rounded-full bg-[#E8F8EF] px-2 py-0.5 text-[10px] font-bold text-[#16803C]">● {row.verification_status === "CONFIRMED" ? "Terverifikasi" : "Estimasi"}</span></div>
+                        <div><p className="text-xs text-[#53617A]">{row.order_date}</p><span className="mt-1 inline-flex items-center gap-1 rounded-full bg-[#E8F8EF] px-2 py-0.5 text-[10px] font-bold text-[#16803C]">● {row.verification_status === "CONFIRMED" ? t("Terverifikasi", "Verified") : t("Estimasi", "Estimated")}</span></div>
                         <div className="text-right">
                           <p className={cn("font-mono text-sm font-extrabold tabular-nums", !(row.cogs > 0) ? "text-[#8994A8]" : row.profit_contribution >= 0 ? "text-[#3730A3]" : "text-[#DC2626]")}>{returnOnHPP(row.profit_contribution, row.cogs)}</p>
-                          <p className={cn("text-[10px]", row.missing_hpp ? "font-semibold text-[#B45309]" : "text-[#8994A8]")}>{!(row.cogs > 0) ? "HPP belum diisi" : row.missing_hpp ? "HPP belum lengkap" : `HPP ${formatIDR(row.cogs)}`}</p>
+                          <p className={cn("text-[10px]", row.missing_hpp ? "font-semibold text-[#B45309]" : "text-[#8994A8]")}>{!(row.cogs > 0) ? t("HPP belum diisi", "COGS not filled") : row.missing_hpp ? t("HPP belum lengkap", "COGS incomplete") : `HPP ${formatIDR(row.cogs)}`}</p>
                         </div>
-                        <div className="text-right"><button type="button" onMouseEnter={(e) => showProfitHover(row, e.currentTarget)} onMouseLeave={scheduleHideProfitHover} onFocus={(e) => showProfitHover(row, e.currentTarget)} onBlur={scheduleHideProfitHover} onClick={(e) => showProfitHover(row, e.currentTarget)} aria-label={`Profit bersih ${formatIDR(row.profit_contribution)}. Tampilkan rincian perhitungan`} aria-describedby={profitHover?.row.order_id === row.order_id ? "profit-calculation-tooltip" : undefined} className={cn("inline-flex cursor-help items-center justify-end gap-1 rounded-md font-mono text-sm font-extrabold tabular-nums underline decoration-dotted underline-offset-4 transition hover:scale-[1.03] focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400", row.profit_contribution >= 0 ? "text-[#16803C] decoration-[#86CDA8]" : "text-[#DC2626] decoration-[#FCA5A5]")}>{row.profit_contribution >= 0 ? <ArrowUpRight className="h-3.5 w-3.5" /> : <ArrowDownRight className="h-3.5 w-3.5" />}{formatIDR(row.profit_contribution)}</button><p className="text-[10px] text-[#8994A8]">Hover untuk rincian · Penerimaan {formatIDRCompact(row.expected_net_payout)}</p></div>
+                        <div className="text-right"><button type="button" onMouseEnter={(e) => showProfitHover(row, e.currentTarget)} onMouseLeave={scheduleHideProfitHover} onFocus={(e) => showProfitHover(row, e.currentTarget)} onBlur={scheduleHideProfitHover} onClick={(e) => showProfitHover(row, e.currentTarget)} aria-label={t("Profit bersih {amount}. Tampilkan rincian perhitungan", "Net profit {amount}. Show the calculation", { amount: formatIDR(row.profit_contribution) })} aria-describedby={profitHover?.row.order_id === row.order_id ? "profit-calculation-tooltip" : undefined} className={cn("inline-flex cursor-help items-center justify-end gap-1 rounded-md font-mono text-sm font-extrabold tabular-nums underline decoration-dotted underline-offset-4 transition hover:scale-[1.03] focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400", row.profit_contribution >= 0 ? "text-[#16803C] decoration-[#86CDA8]" : "text-[#DC2626] decoration-[#FCA5A5]")}>{row.profit_contribution >= 0 ? <ArrowUpRight className="h-3.5 w-3.5" /> : <ArrowDownRight className="h-3.5 w-3.5" />}{formatIDR(row.profit_contribution)}</button><p className="text-[10px] text-[#8994A8]">{t("Hover untuk rincian · Penerimaan", "Hover for details · Income")} {formatIDRCompact(row.expected_net_payout)}</p></div>
                       </div>
                     ))}
                     </div>
@@ -1161,28 +1186,28 @@ export default function FinanceOverviewPage() {
           <div className="bg-gradient-to-r from-violet-700 via-violet-600 to-indigo-600 px-4 py-3 text-white">
             <div className="flex items-center gap-2.5">
               <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-white/15"><Calculator className="h-4.5 w-4.5" /></span>
-              <div className="min-w-0"><p className="text-sm font-bold">Rincian Profit Bersih</p><p className="truncate text-[11px] text-violet-100">Pesanan {profitHover.row.external_order_sn}</p></div>
+              <div className="min-w-0"><p className="text-sm font-bold">{t("Rincian Profit Bersih", "Net Profit Breakdown")}</p><p className="truncate text-[11px] text-violet-100">{t("Pesanan", "Order")} {profitHover.row.external_order_sn}</p></div>
             </div>
           </div>
           <div className="space-y-2.5 px-4 py-3 text-xs">
-            <div className="flex items-center justify-between gap-3"><span className="font-semibold text-slate-600">Penjualan bersih</span><span className="font-mono font-bold tabular-nums text-emerald-700">{formatIDR(profitHover.row.net_sales ?? 0)}</span></div>
+            <div className="flex items-center justify-between gap-3"><span className="font-semibold text-slate-600">{t("Penjualan bersih", "Net sales")}</span><span className="font-mono font-bold tabular-nums text-emerald-700">{formatIDR(profitHover.row.net_sales ?? 0)}</span></div>
             <div className="my-1 border-t border-dashed border-slate-200" />
             {[
               ["HPP", profitHover.row.cogs],
-              ["Biaya marketplace", profitHover.row.marketplace_fees],
-              ["Iklan produk ini", profitHover.row.allocated_ad_spend],
-              ...(profitHover.row.per_order_costs > 0 ? [["Biaya per pesanan", profitHover.row.per_order_costs]] : []),
-              ["Bagian gaji & biaya tetap", profitHover.row.allocated_operating_costs - (profitHover.row.per_order_costs ?? 0)],
+              [t("Biaya marketplace", "Marketplace fees"), profitHover.row.marketplace_fees],
+              [t("Iklan produk ini", "Ads for this product"), profitHover.row.allocated_ad_spend],
+              ...(profitHover.row.per_order_costs > 0 ? [[t("Biaya per pesanan", "Per-order costs"), profitHover.row.per_order_costs]] : []),
+              [t("Bagian gaji & biaya tetap", "Share of salaries & fixed costs"), profitHover.row.allocated_operating_costs - (profitHover.row.per_order_costs ?? 0)],
             ].map(([label, amount]) => (
               <div key={String(label)}>
                 <div className="flex items-center justify-between gap-3"><span className="flex items-center gap-1.5 text-slate-500"><span className="flex h-4 w-4 items-center justify-center rounded-full bg-rose-50 text-[11px] font-bold text-rose-500">−</span>{label}</span><span className="font-mono font-semibold tabular-nums text-slate-700">{formatIDR(Number(amount ?? 0))}</span></div>
-                {label === "Biaya marketplace" && (
+                {label === t("Biaya marketplace", "Marketplace fees") && (
                   <div className="ml-2 mt-1.5 space-y-1 border-l-2 border-slate-200 pl-3 text-[11px] text-slate-500">
-                    {orderFees(profitHover.row).map((f) => (
+                    {orderFees(profitHover.row, t).map((f) => (
                       <div key={f.label} className="flex items-center justify-between gap-3"><span>{f.label}</span><span className="font-mono tabular-nums">{formatIDR(f.value)}</span></div>
                     ))}
-                    {feesToCome(profitHover.row).length > 0 && (
-                      <p className="leading-relaxed text-amber-700">{feesToCome(profitHover.row).join(" dan ")} bisa menyusul.</p>
+                    {feesToCome(profitHover.row, t).length > 0 && (
+                      <p className="leading-relaxed text-amber-700">{feesToCome(profitHover.row, t).join(t(" dan ", " and "))} {t("bisa menyusul.", "may still follow.")}</p>
                     )}
                   </div>
                 )}
@@ -1191,24 +1216,27 @@ export default function FinanceOverviewPage() {
             <p className="pl-5.5 text-[11px] leading-relaxed text-slate-500">
               {profitHover.row.ad_product_spend > 0
                 ? profitHover.row.ad_product_orders > 1
-                  ? `Iklan produknya hari itu ${formatIDR(profitHover.row.ad_product_spend)} termasuk PPN, dibagi ${formatNumber(profitHover.row.ad_product_orders)} pesanan menurut nilai penjualan.`
-                  : "Seluruh iklan produknya hari itu termasuk PPN, karena hanya ada satu pesanan."
-                : "Tidak ada biaya iklan untuk produknya hari itu."}
+                  ? t("Iklan produknya hari itu {amount} termasuk PPN, dibagi {n} pesanan menurut nilai penjualan.", "That day's ads for its products, {amount} including VAT, split over {n} orders by sales value.", {
+                          amount: formatIDR(profitHover.row.ad_product_spend),
+                          n: formatNumber(profitHover.row.ad_product_orders),
+                        })
+                  : t("Seluruh iklan produknya hari itu termasuk PPN, karena hanya ada satu pesanan.", "All of that day's ads for its products, including VAT, since there was only one order.")
+                : t("Tidak ada biaya iklan untuk produknya hari itu.", "No ad costs for its products that day.")}
             </p>
           </div>
           <div className="mx-4 mb-2 flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs">
-            <p className="font-bold text-slate-700">Total penghasilan</p>
+            <p className="font-bold text-slate-700">{t("Total penghasilan", "Total income")}</p>
             <p className="font-mono font-bold tabular-nums text-slate-800">{formatIDR((profitHover.row.net_sales ?? 0) - (profitHover.row.marketplace_fees ?? 0))}</p>
           </div>
           <div className="mx-4 mb-4 flex items-center justify-between gap-2 rounded-xl border border-emerald-100 bg-gradient-to-r from-emerald-50 to-teal-50 px-3.5 py-3">
-            <div><p className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-emerald-800">Profit bersih</p><p className="mt-0.5 text-[10px] text-emerald-700">Penjualan − seluruh biaya</p></div>
+            <div><p className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-emerald-800">{t("Profit bersih", "Net profit")}</p><p className="mt-0.5 text-[10px] text-emerald-700">{t("Penjualan − seluruh biaya", "Sales − all costs")}</p></div>
             <p className={cn("font-mono text-base font-extrabold tabular-nums", profitHover.row.profit_contribution >= 0 ? "text-emerald-700" : "text-rose-600")}>{formatIDR(profitHover.row.profit_contribution)}</p>
           </div>
           <div className="-mt-2 mb-4 flex items-center justify-between gap-2 px-4 text-xs">
-            <span className="text-slate-500">Return on HPP <span className="text-[10px]">(profit ÷ HPP)</span></span>
+            <span className="text-slate-500">{t("Return on HPP", "Return on COGS")} <span className="text-[10px]">{t("(profit ÷ HPP)", "(profit ÷ COGS)")}</span></span>
             <span className="text-right">
               <span className="font-mono font-bold tabular-nums text-indigo-800">{returnOnHPP(profitHover.row.profit_contribution, profitHover.row.cogs)}</span>
-              {profitHover.row.missing_hpp && <span className="block text-[10px] font-semibold text-amber-700">Ada produk tanpa HPP</span>}
+              {profitHover.row.missing_hpp && <span className="block text-[10px] font-semibold text-amber-700">{t("Ada produk tanpa HPP", "Some products have no COGS")}</span>}
             </span>
           </div>
         </div>,
@@ -1225,24 +1253,28 @@ export default function FinanceOverviewPage() {
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-[13.5px] font-bold text-[#92400E]">
-                  Rekonsiliasi HPP / COGS: {formatNumber(missingSkusCount)} SKU Terjual Tanpa Harga Modal (HPP = Rp 0)
+                  {t("Rekonsiliasi HPP / COGS: {n} SKU Terjual Tanpa Harga Modal (HPP = Rp 0)", "COGS Reconciliation: {n} SKUs Sold Without a Cost Price (COGS = Rp 0)", { n: formatNumber(missingSkusCount) })}
                 </h2>
                 <span className="rounded-md border border-[#FDE68A] bg-white px-2 py-0.5 font-mono text-[11px] font-bold text-[#B45309] tabular-nums">
-                  Omzet terdampak {formatIDR(ov?.missing_hpp_revenue ?? 0)}
+                  {t("Omzet terdampak", "Affected revenue")} {formatIDR(ov?.missing_hpp_revenue ?? 0)}
                 </span>
               </div>
               <p className="text-[12.5px] leading-relaxed text-[#78350F]">
-                Terdapat{" "}
+                {t("Terdapat", "There are")}{" "}
                 <strong className="font-semibold text-[#92400E]">
-                  {formatNumber(ov?.missing_hpp_units_count ?? 0)} unit terjual
+                  {formatNumber(ov?.missing_hpp_units_count ?? 0)} {t("unit terjual", "units sold")}
                 </strong>{" "}
-                dari{" "}
+                {t("dari", "from")}{" "}
                 <strong className="font-semibold text-[#92400E]">
-                  {formatNumber(ov?.missing_hpp_orders_count ?? 0)} pesanan
+                  {formatNumber(ov?.missing_hpp_orders_count ?? 0)} {t("pesanan", "orders")}
                 </strong>{" "}
-                pada periode ini yang belum memiliki Harga Modal, baik di master produk, harga PO terakhir, maupun data
-                HPP Insight. SKU ini dihitung dengan <strong className="font-semibold">HPP Rp 0</strong> — perbarui HPP
-                SKU tersebut agar nilai COGS dan Laba Bersih tercatat penuh.
+                {t(
+                  "pada periode ini yang belum memiliki Harga Modal, baik di master produk, harga PO terakhir, maupun data HPP Insight. SKU ini dihitung dengan",
+                  "in this period without a cost price in the product master, the last PO price or Insight COGS data. These SKUs count with",
+                )}{" "}<strong className="font-semibold">{t("HPP Rp 0", "COGS Rp 0")}</strong>{" "}{t(
+                  "— perbarui HPP SKU tersebut agar nilai COGS dan Laba Bersih tercatat penuh.",
+                  "— update their COGS so that COGS and net profit are complete.",
+                )}
               </p>
             </div>
           </div>
@@ -1252,7 +1284,7 @@ export default function FinanceOverviewPage() {
               href="/purchase/cost"
               className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#FDE68A] bg-white px-3 text-[12px] font-semibold text-[#92400E] transition hover:bg-[#FEF3C7]"
             >
-              <span>Manajemen HPP</span>
+              <span>{t("Manajemen HPP", "COGS Management")}</span>
               <ExternalLink className="h-3.5 w-3.5" />
             </Link>
             <button
@@ -1264,7 +1296,7 @@ export default function FinanceOverviewPage() {
               className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#D97706] px-3.5 text-[12.5px] font-bold text-white shadow-xs transition hover:bg-[#B45309]"
             >
               <PackageSearch className="h-4 w-4" />
-              <span>Lihat &amp; Perbarui SKU ({formatNumber(missingSkusCount)})</span>
+              <span>{t("Lihat & Perbarui SKU", "View & Update SKUs")} ({formatNumber(missingSkusCount)})</span>
             </button>
           </div>
         </section>
@@ -1275,32 +1307,32 @@ export default function FinanceOverviewPage() {
         {[
           {
             href: "/finance/balance",
-            title: "Saldo Transaksi",
-            desc: "Cocokkan dana yang masuk ke Saldo Penjual dengan setiap pesanan.",
+            title: t("Saldo Transaksi", "Transaction Balance"),
+            desc: t("Cocokkan dana yang masuk ke Saldo Penjual dengan setiap pesanan.", "Match the funds entering the Seller Balance with each order."),
             icon: Scale,
           },
           {
             href: "/finance/settlements",
             title: "Escrow & Settlements",
-            desc: "Rekonsiliasi dana cair Shopee/Loopa vs komisi & potongan per pesanan.",
+            desc: t("Rekonsiliasi dana cair Shopee/Loopa vs komisi & potongan per pesanan.", "Reconcile Shopee/Loopa payouts against commissions & deductions per order."),
             icon: Wallet,
           },
           {
             href: "/finance/costs",
             title: "Cost Management",
-            desc: "Kelola aturan biaya tetap bulanan, per pesanan, & % pendapatan (schema finance).",
+            desc: t("Kelola aturan biaya tetap bulanan, per pesanan, & % pendapatan (schema finance).", "Manage monthly fixed, per-order & % of revenue cost rules (finance schema)."),
             icon: Calculator,
           },
           {
             href: "/finance/expenses",
             title: "Expense Ledger",
-            desc: "Catat pengeluaran aktual operasional, gaji, sewa, pajak & invoice vendor.",
+            desc: t("Catat pengeluaran aktual operasional, gaji, sewa, pajak & invoice vendor.", "Record actual operating expenses, salaries, rent, taxes & vendor invoices."),
             icon: FileSpreadsheet,
           },
           {
             href: "/growth/calculator",
             title: "Profit Calculator",
-            desc: "Simulasi harga jual, HPP, komisi marketplace, ROAS & target margin SKU.",
+            desc: t("Simulasi harga jual, HPP, komisi marketplace, ROAS & target margin SKU.", "Simulate selling price, COGS, marketplace commission, ROAS & SKU target margin."),
             icon: Coins,
           },
         ].map((card) => {
@@ -1329,9 +1361,13 @@ export default function FinanceOverviewPage() {
         <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5 xl:col-span-7">
           <div className="mb-4 flex items-center justify-between">
             <div>
-              <h2 className="text-[15px] font-bold text-[#0F172A]">Tren Penjualan Bersih, Escrow Cair & Laba Harian</h2>
+              <h2 className="text-[15px] font-bold text-[#0F172A]">{t("Tren Penjualan Bersih, Escrow Cair & Laba Harian", "Daily Net Sales, Escrow Released & Profit Trend")}</h2>
               <p className="text-[12px] text-[#64748B]">
-                Periode {ov?.from ?? (bounds.from || "—")} s/d {ov?.to ?? (bounds.to || "—")} ({ov?.days ?? 30} hari)
+                {t("Periode {from} s/d {to} ({n} hari)", "Period {from} to {to} ({n} days)", {
+                  from: ov?.from ?? (bounds.from || "—"),
+                  to: ov?.to ?? (bounds.to || "—"),
+                  n: ov?.days ?? 30,
+                })}
               </p>
             </div>
           </div>
@@ -1355,10 +1391,10 @@ export default function FinanceOverviewPage() {
                   formatter={(val: unknown, name: unknown) => [
                     formatIDR(Number(val) || 0),
                     name === "net_sales"
-                      ? "Penjualan Bersih"
+                      ? t("Penjualan Bersih", "Net Sales")
                       : name === "settled_escrow"
-                        ? "Escrow Cair"
-                        : "Laba Bersih",
+                        ? t("Escrow Cair", "Escrow Released")
+                        : t("Laba Bersih", "Net Profit"),
                   ]}
                 />
                 <Area type="monotone" dataKey="net_sales" stroke="#0284C7" strokeWidth={2} fill="url(#finSales)" />
@@ -1372,8 +1408,8 @@ export default function FinanceOverviewPage() {
         <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5 xl:col-span-5">
           <div className="mb-3 flex items-center justify-between">
             <div>
-              <h2 className="text-[15px] font-bold text-[#0F172A]">Ringkasan Laba Rugi (P&amp;L)</h2>
-              <p className="text-[12px] text-[#64748B]">Terintegrasi langsung dengan schema finance</p>
+              <h2 className="text-[15px] font-bold text-[#0F172A]">{t("Ringkasan Laba Rugi (P&L)", "Profit & Loss Summary (P&L)")}</h2>
+              <p className="text-[12px] text-[#64748B]">{t("Terintegrasi langsung dengan schema finance", "Integrated directly with the finance schema")}</p>
             </div>
           </div>
 
@@ -1444,14 +1480,13 @@ export default function FinanceOverviewPage() {
                     })}
                     {!!ov?.ads_topup && (
                       <li className="pt-1 text-[11.5px] leading-relaxed text-[#64748B]">
-                        Shopee juga memindahkan {formatIDR(ov.ads_topup)} ke saldo iklan (Isi Saldo Otomatis). Ini tidak dihitung di sini karena
-                        pemakaiannya sudah masuk Biaya Iklan.
+                        {t("Shopee juga memindahkan {amount} ke saldo iklan (Isi Saldo Otomatis). Ini tidak dihitung di sini karena pemakaiannya sudah masuk Biaya Iklan.", "Shopee also moved {amount} to the ad balance (Auto Top-up). It is not counted here because its use is already in Ad Costs.", { amount: formatIDR(ov.ads_topup) })}
                       </li>
                     )}
                     {!!ov?.unitemised_orders && (
                       <li className="flex items-start gap-1 pt-1 text-[11.5px] leading-relaxed text-[#B45309]">
                         <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
-                        Rincian {formatNumber(ov.unitemised_orders)} pesanan belum lengkap, jadi potongan sebenarnya bisa lebih besar.
+                        {t("Rincian {n} pesanan belum lengkap, jadi potongan sebenarnya bisa lebih besar.", "The breakdown of {n} orders is incomplete, so the actual deductions may be larger.", { n: formatNumber(ov.unitemised_orders) })}
                       </li>
                     )}
                   </ul>
@@ -1467,7 +1502,7 @@ export default function FinanceOverviewPage() {
                   : "bg-[#FEF2F2] text-[#B91C1C]",
               )}
             >
-              <span>Laba Bersih Operasional</span>
+              <span>{t("Laba Bersih Operasional", "Net Operating Profit")}</span>
               <span className="shrink-0 font-mono">
                 {formatIDR(ov?.net_operating_profit ?? 0)} ({(ov?.net_margin_pct ?? 0).toFixed(2)}%)
               </span>
@@ -1475,12 +1510,12 @@ export default function FinanceOverviewPage() {
             {ov?.upcoming && (
               <div className="mt-2 rounded-xl border border-[#E2E8F0] px-3 py-2.5 text-[12.5px]">
                 <div className="flex items-center justify-between gap-2 text-[#475569]">
-                  <span>Perkiraan potongan menyusul</span>
+                  <span>{t("Perkiraan potongan menyusul", "Estimated deductions still to come")}</span>
                   <span className="shrink-0 font-mono">{formatIDR(-(ov.upcoming.affiliate + ov.upcoming.shipping_program))}</span>
                 </div>
                 {[
-                  { key: "affiliate" as const, label: "Komisi Affiliate", value: ov.upcoming.affiliate },
-                  { key: "program" as const, label: "Program Hemat Biaya Kirim", value: ov.upcoming.shipping_program },
+                  { key: "affiliate" as const, label: t("Komisi Affiliate", "Affiliate Commission"), value: ov.upcoming.affiliate },
+                  { key: "program" as const, label: t("Program Hemat Biaya Kirim", "Shipping Saver Programme"), value: ov.upcoming.shipping_program },
                 ].map((f) => (
                   <div key={f.label} className="mt-0.5 flex items-center justify-between gap-2 pl-3 text-[12px] text-[#64748B]">
                     <button
@@ -1494,15 +1529,17 @@ export default function FinanceOverviewPage() {
                   </div>
                 ))}
                 <div className="mt-1.5 flex items-center justify-between gap-2 font-bold text-[#0F172A]">
-                  <span>Perkiraan laba akhir</span>
+                  <span>{t("Perkiraan laba akhir", "Estimated final profit")}</span>
                   <span className="shrink-0 font-mono">
                     {formatIDR(ov.net_operating_profit - ov.upcoming.affiliate - ov.upcoming.shipping_program)}
                   </span>
                 </div>
                 <p className="mt-1.5 text-[11.5px] leading-relaxed text-[#64748B]">
-                  Shopee baru memotong Komisi Affiliate setelah pesanan selesai, dan Program Hemat Biaya Kirim beberapa hari setelah pesanan masuk.
-                  Perkiraan untuk {formatNumber(ov.upcoming.orders)} pesanan yang belum selesai, menurut {formatNumber(ov.upcoming.sample)} pesanan
-                  selesai terakhir.
+                  {t(
+                    "Shopee baru memotong Komisi Affiliate setelah pesanan selesai, dan Program Hemat Biaya Kirim beberapa hari setelah pesanan masuk. Perkiraan untuk {n} pesanan yang belum selesai, menurut {s} pesanan selesai terakhir.",
+                    "Shopee deducts the affiliate commission only after an order completes, and the shipping saver programme a few days after it comes in. Estimated for {n} unfinished orders from the last {s} completed orders.",
+                    { n: formatNumber(ov.upcoming.orders), s: formatNumber(ov.upcoming.sample) },
+                  )}
                 </p>
               </div>
             )}
@@ -1512,7 +1549,7 @@ export default function FinanceOverviewPage() {
           {(ov?.category_breakdown?.length ?? 0) > 0 && (
             <div className="mt-4 border-t border-[#F1F5F9] pt-3">
               <p className="mb-2 text-[11.5px] font-bold tracking-wider text-[#64748B] uppercase">
-                Distribusi Biaya per Kategori (schema finance)
+                {t("Distribusi Biaya per Kategori (schema finance)", "Cost Distribution by Category (finance schema)")}
               </p>
               <div className="space-y-1.5">
                 {ov!.category_breakdown.map((cat) => (
@@ -1547,7 +1584,7 @@ export default function FinanceOverviewPage() {
           className="fixed inset-0 z-50 flex justify-end"
           role="dialog"
           aria-modal="true"
-          aria-label="Rekonsiliasi SKU Terjual Tanpa Harga Modal"
+          aria-label={t("Rekonsiliasi SKU Terjual Tanpa Harga Modal", "Reconcile SKUs Sold Without a Cost Price")}
         >
           <div className="fixed inset-0 bg-slate-900/35 backdrop-blur-[2px]" onClick={() => setMissingDrawerOpen(false)} />
           <div className="relative z-10 m-0 flex h-full w-full max-w-3xl flex-col overflow-hidden bg-white shadow-2xl sm:m-2 sm:h-[calc(100%-1rem)] sm:rounded-2xl sm:border sm:border-[#E2E8F0]">
@@ -1557,24 +1594,23 @@ export default function FinanceOverviewPage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="inline-flex items-center gap-1 rounded-md border border-[#FDE68A] bg-[#FFFBEB] px-2 py-0.5 text-[11px] font-bold text-[#B45309]">
                     <AlertTriangle className="h-3 w-3" />
-                    <span>HPP TANPA HARGA MODAL</span>
+                    <span>{t("HPP TANPA HARGA MODAL", "COGS WITHOUT COST PRICE")}</span>
                   </span>
                   <span className="text-[11.5px] font-semibold text-[#64748B]">
-                    {storeScopeLabel} · {ov?.from ?? bounds.from} s/d {ov?.to ?? bounds.to}
+                    {storeScopeLabel} · {ov?.from ?? bounds.from} {t("s/d", "to")} {ov?.to ?? bounds.to}
                   </span>
                 </div>
                 <h2 className="text-[16px] font-bold tracking-[-0.01em] text-[#0F172A]">
-                  Daftar SKU Terjual Tanpa Harga Modal (HPP = Rp 0)
+                  {t("Daftar SKU Terjual Tanpa Harga Modal (HPP = Rp 0)", "SKUs Sold Without a Cost Price (COGS = Rp 0)")}
                 </h2>
                 <p className="text-[12px] text-[#64748B]">
-                  Rumus P&amp;L Finance tetap menggunakan HPP aktual. Isi harga modal per unit di bawah ini untuk
-                  memperbarui master HPP dan riwayat biaya secara langsung.
+                  {t("Rumus P&L Finance tetap menggunakan HPP aktual. Isi harga modal per unit di bawah ini untuk memperbarui master HPP dan riwayat biaya secara langsung.", "The Finance P&L keeps using actual COGS. Fill in the unit cost below to update the COGS master and cost history directly.")}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setMissingDrawerOpen(false)}
-                aria-label="Tutup panel"
+                aria-label={t("Tutup panel", "Close panel")}
                 className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#64748B] transition hover:bg-[#F1F5F9] hover:text-[#0F172A]"
               >
                 <X className="h-4 w-4" />
@@ -1584,25 +1620,25 @@ export default function FinanceOverviewPage() {
             {/* Summary KPI Strip Inside Drawer */}
             <div className="grid grid-cols-2 gap-2.5 border-b border-[#E6ECF5] bg-white px-5 py-3 sm:grid-cols-4">
               <div className="rounded-xl border border-[#E6ECF5] bg-[#F8FAFC] px-3 py-2">
-                <p className="text-[11px] font-medium text-[#64748B]">SKU Tanpa HPP</p>
+                <p className="text-[11px] font-medium text-[#64748B]">{t("SKU Tanpa HPP", "SKUs Without COGS")}</p>
                 <p className="mt-0.5 font-mono text-[15px] font-extrabold text-[#0F172A] tabular-nums">
                   {formatNumber(missingSkusCount)} SKU
                 </p>
               </div>
               <div className="rounded-xl border border-[#E6ECF5] bg-[#F8FAFC] px-3 py-2">
-                <p className="text-[11px] font-medium text-[#64748B]">Volume Terjual</p>
+                <p className="text-[11px] font-medium text-[#64748B]">{t("Volume Terjual", "Units Sold")}</p>
                 <p className="mt-0.5 font-mono text-[15px] font-extrabold text-[#0F172A] tabular-nums">
                   {formatNumber(ov?.missing_hpp_units_count ?? 0)} unit
                 </p>
               </div>
               <div className="rounded-xl border border-[#E6ECF5] bg-[#F8FAFC] px-3 py-2">
-                <p className="text-[11px] font-medium text-[#64748B]">Omzet SKU Tanpa HPP</p>
+                <p className="text-[11px] font-medium text-[#64748B]">{t("Omzet SKU Tanpa HPP", "Revenue of SKUs Without COGS")}</p>
                 <p className="mt-0.5 font-mono text-[15px] font-extrabold text-[#B45309] tabular-nums">
                   {formatIDRCompact(ov?.missing_hpp_revenue ?? 0)}
                 </p>
               </div>
               <div className="rounded-xl border border-[#A7F3D0] bg-[#ECFDF5]/60 px-3 py-2">
-                <p className="text-[11px] font-medium text-[#065F46]">Simulasi Tambahan HPP</p>
+                <p className="text-[11px] font-medium text-[#065F46]">{t("Simulasi Tambahan HPP", "Simulated Extra COGS")}</p>
                 <p className="mt-0.5 font-mono text-[15px] font-extrabold text-[#059669] tabular-nums">
                   +{formatIDRCompact(draftCogsImpact)}
                 </p>
@@ -1617,17 +1653,17 @@ export default function FinanceOverviewPage() {
                   type="search"
                   value={missingSearch}
                   onChange={(e) => setMissingSearch(e.target.value)}
-                  placeholder="Cari kode SKU, nama produk, atau variasi..."
+                  placeholder={t("Cari kode SKU, nama produk, atau variasi...", "Search SKU code, product name or variant...")}
                   className="h-9 w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] pr-3 pl-8.5 text-[12.5px] text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#0284C7] focus:bg-white focus:outline-none"
                 />
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
                 {(
                   [
-                    { key: "ALL", label: `Semua (${formatNumber(missingItems.length)})` },
-                    { key: "MAPPED", label: `Siap Diisi (${formatNumber(editableCount)})` },
+                    { key: "ALL", label: `${t("Semua", "All")} (${formatNumber(missingItems.length)})` },
+                    { key: "MAPPED", label: `${t("Siap Diisi", "Ready to Fill")} (${formatNumber(editableCount)})` },
                     ...(unmappedCount > 0
-                      ? [{ key: "UNMAPPED" as const, label: `Belum Terpetakan (${formatNumber(unmappedCount)})` }]
+                      ? [{ key: "UNMAPPED" as const, label: `${t("Belum Terpetakan", "Unmapped")} (${formatNumber(unmappedCount)})` }]
                       : []),
                   ] as const
                 ).map((tab) => (
@@ -1670,7 +1706,7 @@ export default function FinanceOverviewPage() {
                   onClick={() => setHppFeedback(null)}
                   className="text-[11px] font-bold underline opacity-75 hover:opacity-100"
                 >
-                  Tutup
+                  {t("Tutup", "Close")}
                 </button>
               </div>
             )}
@@ -1682,13 +1718,13 @@ export default function FinanceOverviewPage() {
                   <CheckCircle2 className="h-8 w-8 text-[#059669]" />
                   <p className="text-[14px] font-bold text-[#0F172A]">
                     {missingItems.length === 0
-                      ? "Seluruh SKU Terjual Sudah Memiliki Harga Modal (HPP)"
-                      : "Tidak ada SKU yang cocok dengan pencarian"}
+                      ? t("Seluruh SKU Terjual Sudah Memiliki Harga Modal (HPP)", "Every SKU Sold Has a Cost Price (COGS)")
+                      : t("Tidak ada SKU yang cocok dengan pencarian", "No SKU matches the search")}
                   </p>
                   <p className="max-w-md text-[12px] text-[#64748B]">
                     {missingItems.length === 0
-                      ? "Tidak ditemukan penjualan dengan HPP = Rp 0 pada Store dan rentang tanggal ini."
-                      : "Coba ubah kata kunci pencarian atau filter status pemetaan di atas."}
+                      ? t("Tidak ditemukan penjualan dengan HPP = Rp 0 pada Store dan rentang tanggal ini.", "No sales with COGS = Rp 0 for this store and date range.")
+                      : t("Coba ubah kata kunci pencarian atau filter status pemetaan di atas.", "Try another search keyword or the mapping status filter above.")}
                   </p>
                 </div>
               ) : (
@@ -1729,7 +1765,7 @@ export default function FinanceOverviewPage() {
                               </span>
                             ) : (
                               <span className="rounded-md border border-[#FCD34D] bg-[#FEF3C7] px-1.5 py-0.5 text-[10.5px] font-bold text-[#B45309]">
-                                Belum Terpetakan ke Master SKU
+                                {t("Belum Terpetakan ke Master SKU", "Not Mapped to a Master SKU")}
                               </span>
                             )}
                           </div>
@@ -1740,22 +1776,22 @@ export default function FinanceOverviewPage() {
 
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-[#64748B]">
                             <span>
-                              Terjual{" "}
+                              {t("Terjual", "Sold")}{" "}
                               <strong className="font-mono font-bold text-[#0F172A] tabular-nums">
                                 {formatNumber(it.units_sold)} unit
                               </strong>{" "}
-                              ({formatNumber(it.orders_count)} pesanan)
+                              ({formatNumber(it.orders_count)} {t("pesanan", "orders")})
                             </span>
                             <span className="text-[#CBD5E1]">•</span>
                             <span>
-                              Harga jual rata-rata{" "}
+                              {t("Harga jual rata-rata", "Average selling price")}{" "}
                               <strong className="font-mono font-semibold text-[#334155] tabular-nums">
                                 {formatIDR(it.avg_selling_price)}
                               </strong>
                             </span>
                             <span className="text-[#CBD5E1]">•</span>
                             <span>
-                              Omzet{" "}
+                              {t("Omzet", "Revenue")}{" "}
                               <strong className="font-mono font-semibold text-[#0F172A] tabular-nums">
                                 {formatIDR(it.revenue_amount)}
                               </strong>
@@ -1774,8 +1810,8 @@ export default function FinanceOverviewPage() {
                                 }
                                 className="inline-flex items-center gap-1 rounded-md border border-[#A7F3D0] bg-[#ECFDF5] px-2 py-0.5 text-[11px] font-semibold text-[#065F46] transition hover:bg-[#D1FAE5]"
                               >
-                                <span>PO Terakhir: {formatIDR(it.last_po_unit_cost)}</span>
-                                <span className="font-bold underline">· Pakai</span>
+                                <span>{t("PO Terakhir", "Last PO")}: {formatIDR(it.last_po_unit_cost)}</span>
+                                <span className="font-bold underline">{t("· Pakai", "· Use")}</span>
                               </button>
                             </div>
                           )}
@@ -1804,8 +1840,8 @@ export default function FinanceOverviewPage() {
                                         handleSaveSingleRow(it);
                                       }
                                     }}
-                                    placeholder="Isi HPP / unit"
-                                    aria-label={`Harga modal untuk ${it.sku}`}
+                                    placeholder={t("Isi HPP / unit", "COGS / unit")}
+                                    aria-label={`${t("Harga modal untuk", "Cost price for")} ${it.sku}`}
                                     className="h-9 w-full rounded-lg border border-[#CBD5E1] bg-white pr-2.5 pl-8 text-right font-mono text-[12.5px] font-bold text-[#0F172A] tabular-nums placeholder:font-sans placeholder:font-normal placeholder:text-[#94A3B8] focus:border-[#059669] focus:outline-none"
                                   />
                                 </div>
@@ -1820,25 +1856,25 @@ export default function FinanceOverviewPage() {
                                   ) : (
                                     <Save className="h-3.5 w-3.5" />
                                   )}
-                                  <span>Simpan</span>
+                                  <span>{t("Simpan", "Save")}</span>
                                 </button>
                               </div>
                               {parsedCost > 0 && (
                                 <p className="text-right font-mono text-[10.5px] font-semibold text-[#059669] tabular-nums">
-                                  Total HPP periode ini: {formatIDR(rowImpact)}
+                                  {t("Total HPP periode ini", "Total COGS this period")}: {formatIDR(rowImpact)}
                                 </p>
                               )}
                             </div>
                           ) : (
                             <div className="flex flex-col items-start gap-1.5 lg:items-end">
                               <p className="text-[11px] leading-snug text-[#92400E] lg:text-right">
-                                Item pesanan belum terhubung ke varian master katalog.
+                                {t("Item pesanan belum terhubung ke varian master katalog.", "The order item is not linked to a catalogue variant yet.")}
                               </p>
                               <Link
                                 href="/sync/sku-mapping"
                                 className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#F59E0B]/50 bg-white px-2.5 text-[11.5px] font-bold text-[#92400E] transition hover:bg-[#FEF3C7]"
                               >
-                                <span>Petakan Master SKU</span>
+                                <span>{t("Petakan Master SKU", "Map Master SKU")}</span>
                                 <ExternalLink className="h-3 w-3" />
                               </Link>
                             </div>
@@ -1858,7 +1894,7 @@ export default function FinanceOverviewPage() {
                   href="/purchase/cost"
                   className="inline-flex items-center gap-1 font-semibold text-[#0284C7] hover:underline"
                 >
-                  <span>Buka Manajemen HPP Lengkap</span>
+                  <span>{t("Buka Manajemen HPP Lengkap", "Open Full COGS Management")}</span>
                   <ExternalLink className="h-3.5 w-3.5" />
                 </Link>
                 <span className="text-[#CBD5E1]">•</span>
@@ -1866,7 +1902,7 @@ export default function FinanceOverviewPage() {
                   href="/growth/calculator"
                   className="inline-flex items-center gap-1 font-semibold text-[#059669] hover:underline"
                 >
-                  <span>Simulasi Margin SKU</span>
+                  <span>{t("Simulasi Margin SKU", "SKU Margin Simulation")}</span>
                   <ExternalLink className="h-3.5 w-3.5" />
                 </Link>
               </div>
@@ -1877,7 +1913,7 @@ export default function FinanceOverviewPage() {
                   onClick={() => setMissingDrawerOpen(false)}
                   className="h-9 rounded-xl border border-[#CBD5E1] bg-white px-3.5 text-[12.5px] font-semibold text-[#334155] transition hover:bg-[#F1F5F9]"
                 >
-                  Tutup
+                  {t("Tutup", "Close")}
                 </button>
                 <button
                   type="button"
@@ -1891,7 +1927,7 @@ export default function FinanceOverviewPage() {
                     <Save className="h-4 w-4" />
                   )}
                   <span>
-                    Simpan Semua ({formatNumber(dirtyUpdates.length)} SKU
+                    {t("Simpan Semua", "Save All")} ({formatNumber(dirtyUpdates.length)} SKU
                     {draftCogsImpact > 0 ? ` · ${formatIDRCompact(draftCogsImpact)}` : ""})
                   </span>
                 </button>
@@ -1935,9 +1971,10 @@ function FeeDetailDrawer({
   upcomingAmount: number;
   onClose: () => void;
 }) {
+  const { t } = useLocale();
   const [search, setSearch] = useState("");
   const isAffiliate = feeKey === "affiliate";
-  const title = isAffiliate ? "Detail Komisi Affiliate" : "Detail Program Hemat Biaya Kirim";
+  const title = isAffiliate ? t("Detail Komisi Affiliate", "Affiliate Commission Details") : t("Detail Program Hemat Biaya Kirim", "Shipping Saver Programme Details");
 
   const query = useQuery({
     queryKey: ["provio-finance-fee-detail", feeKey, from, to, storeParam ?? "ALL"],
@@ -1988,10 +2025,10 @@ function FeeDetailDrawer({
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center rounded-md border border-[#BAE6FD] bg-[#F0F9FF] px-2 py-0.5 text-[11px] font-bold text-[#0369A1]">
-                {isAffiliate ? "KOMISI AFFILIATE" : "PROGRAM HEMAT BIAYA KIRIM"}
+                {isAffiliate ? t("KOMISI AFFILIATE", "AFFILIATE COMMISSION") : t("PROGRAM HEMAT BIAYA KIRIM", "SHIPPING SAVER PROGRAMME")}
               </span>
               <span className="text-[11.5px] font-semibold text-[#64748B]">
-                {storeScopeLabel} · {from} s/d {to}
+                {storeScopeLabel} · {from} {t("s/d", "to")} {to}
               </span>
             </div>
             <h3 className="text-[16px] font-extrabold text-[#0F172A]">{title}</h3>
@@ -1999,7 +2036,7 @@ function FeeDetailDrawer({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup"
+            aria-label={t("Tutup", "Close")}
             className="rounded-lg p-1.5 text-[#64748B] hover:bg-[#E2E8F0]/70 hover:text-[#0F172A]"
           >
             <X className="h-4 w-4" />
@@ -2008,19 +2045,19 @@ function FeeDetailDrawer({
 
         <div className="grid grid-cols-3 gap-2.5 border-b border-[#EEF2F6] bg-white px-5 py-3.5">
           <div className="rounded-xl border border-[#E6ECF5] bg-[#F8FAFC] px-3 py-2.5">
-            <p className="text-[11px] font-semibold text-[#64748B]">Total Tercatat</p>
+            <p className="text-[11px] font-semibold text-[#64748B]">{t("Total Tercatat", "Total Recorded")}</p>
             <p className="mt-0.5 font-mono text-[14px] font-extrabold text-[#DC2626]">
               {formatIDR(-totalRecorded || 0)}
             </p>
           </div>
           <div className="rounded-xl border border-[#E6ECF5] bg-[#F8FAFC] px-3 py-2.5">
-            <p className="text-[11px] font-semibold text-[#64748B]">Pesanan Terpotong</p>
+            <p className="text-[11px] font-semibold text-[#64748B]">{t("Pesanan Terpotong", "Orders Deducted")}</p>
             <p className="mt-0.5 font-mono text-[14px] font-extrabold text-[#0F172A]">
               {formatNumber(rows.length)}
             </p>
           </div>
           <div className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2.5">
-            <p className="text-[11px] font-semibold text-[#92400E]">Perkiraan Menyusul</p>
+            <p className="text-[11px] font-semibold text-[#92400E]">{t("Perkiraan Menyusul", "Estimated to Come")}</p>
             <p className="mt-0.5 font-mono text-[14px] font-extrabold text-[#B45309]">
               {upcomingAmount > 0 ? formatIDR(-upcomingAmount) : "Rp0"}
             </p>
@@ -2032,32 +2069,34 @@ function FeeDetailDrawer({
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari nomor pesanan atau nama toko…"
+            placeholder={t("Cari nomor pesanan atau nama toko…", "Search order number or store name…")}
             className="h-9 w-full rounded-xl border border-[#DCE3EE] bg-[#F8FAFC] px-3 text-[12.5px] text-[#0F172A] focus:border-[#0284C7] focus:bg-white focus:outline-none"
           />
         </div>
 
         <div className="flex-1 overflow-y-auto px-5 py-3">
           {query.isLoading ? (
-            <p className="py-10 text-center text-[12.5px] text-[#64748B]">Memuat rincian pesanan…</p>
+            <p className="py-10 text-center text-[12.5px] text-[#64748B]">{t("Memuat rincian pesanan…", "Loading order details…")}</p>
           ) : rows.length === 0 ? (
             <div className="rounded-xl border border-[#E6ECF5] bg-[#F8FAFC] p-4 text-[12.5px] text-[#475569]">
               <p className="font-semibold text-[#0F172A]">
-                Belum ada potongan {isAffiliate ? "Komisi Affiliate" : "Program Hemat Biaya Kirim"} yang tercatat pada periode ini.
+                {isAffiliate
+                  ? t("Belum ada potongan Komisi Affiliate yang tercatat pada periode ini.", "No affiliate commission deductions recorded in this period.")
+                  : t("Belum ada potongan Program Hemat Biaya Kirim yang tercatat pada periode ini.", "No shipping saver programme deductions recorded in this period.")}
               </p>
               <p className="mt-1 text-[12px] text-[#64748B]">
                 {isAffiliate
-                  ? "Shopee baru mencatat potongan Komisi Affiliate setelah pesanan berstatus selesai (Completed)."
-                  : "Shopee baru mencatat potongan Program Hemat Biaya Kirim beberapa hari setelah pesanan masuk."}
+                  ? t("Shopee baru mencatat potongan Komisi Affiliate setelah pesanan berstatus selesai (Completed).", "Shopee records the affiliate commission only once an order is Completed.")
+                  : t("Shopee baru mencatat potongan Program Hemat Biaya Kirim beberapa hari setelah pesanan masuk.", "Shopee records the shipping saver programme fee a few days after the order comes in.")}
               </p>
             </div>
           ) : (
             <table className="w-full border-collapse text-left text-[12px]">
               <thead>
                 <tr className="border-b border-[#EEF2F6] text-[10.5px] font-bold tracking-wider text-[#64748B] uppercase">
-                  <th className="py-2 pr-2">Pesanan</th>
-                  <th className="py-2 px-2 text-right">Nilai Pesanan</th>
-                  <th className="py-2 pl-2 text-right">Potongan</th>
+                  <th className="py-2 pr-2">{t("Pesanan", "Order")}</th>
+                  <th className="py-2 px-2 text-right">{t("Nilai Pesanan", "Order Value")}</th>
+                  <th className="py-2 pl-2 text-right">{t("Potongan", "Deduction")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#F1F5F9]">
@@ -2073,7 +2112,7 @@ function FeeDetailDrawer({
                         {r.product_names && r.product_names.length > 0 && (
                           <p className="mt-0.5 max-w-[360px] truncate text-[11px] text-[#475569]" title={r.product_names.join(", ")}>
                             {r.product_names[0]}
-                            {r.product_names.length > 1 ? ` (+${r.product_names.length - 1} produk)` : ""}
+                            {r.product_names.length > 1 ? ` (+${r.product_names.length - 1} ${t("produk", "products")})` : ""}
                           </p>
                         )}
                       </td>
@@ -2094,7 +2133,7 @@ function FeeDetailDrawer({
 
         <div className="flex items-center justify-between border-t border-[#EEF2F6] bg-[#FAFBFD] px-5 py-3 text-[12px]">
           <span className="text-[#64748B]">
-            Menampilkan <strong>{formatNumber(rows.length)}</strong> pesanan · Total{" "}
+            {t("Menampilkan", "Showing")} <strong>{formatNumber(rows.length)}</strong> {t("pesanan", "orders")} · Total{" "}
             <strong className="font-mono text-[#DC2626]">{formatIDR(-rowsTotal || 0)}</strong>
           </span>
           <button
@@ -2102,7 +2141,7 @@ function FeeDetailDrawer({
             onClick={onClose}
             className="h-8 rounded-lg border border-[#CBD5E1] bg-white px-3 font-semibold text-[#334155] hover:bg-[#F8FAFC]"
           >
-            Tutup
+            {t("Tutup", "Close")}
           </button>
         </div>
       </div>

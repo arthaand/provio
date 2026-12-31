@@ -245,6 +245,7 @@ func (h *stockHandlers) deleteWarehouseLocation(w http.ResponseWriter, r *http.R
 type variantDTO struct {
 	SKU         string            `json:"sku"`
 	Barcode     string            `json:"barcode"`
+	ImageURL    string            `json:"image_url"`
 	Attributes  map[string]string `json:"attributes"`
 	Unit        string            `json:"unit"`
 	WeightGrams *int              `json:"weight_grams"`
@@ -257,6 +258,8 @@ type productDTO struct {
 	InternalSKU   string       `json:"internal_sku"`
 	Name          string       `json:"name"`
 	Barcode       string       `json:"barcode"`
+	ImageURLs     []string     `json:"image_urls"`
+	VideoURL      string       `json:"video_url"`
 	Brand         string       `json:"brand"`
 	Category      string       `json:"category"`
 	Subcategory   string       `json:"subcategory"`
@@ -393,10 +396,11 @@ func (h *stockHandlers) createProduct(w http.ResponseWriter, r *http.Request) {
 		Category: req.Category, Subcategory: req.Subcategory, CategoryID: req.CategoryID,
 		SubcategoryID: req.SubcategoryID, CategoryCode: req.CategoryCode,
 		UOM: req.UOM, ProductType: req.ProductType, TrackingType: req.TrackingType,
+		ImageURLs: req.ImageURLs, VideoURL: req.VideoURL,
 	}
 	for _, v := range req.Variants {
 		in.Variants = append(in.Variants, repositories.VariantInput{
-			SKU: v.SKU, Barcode: v.Barcode, Attributes: v.Attributes, Unit: v.Unit,
+			SKU: v.SKU, Barcode: v.Barcode, ImageURL: v.ImageURL, Attributes: v.Attributes, Unit: v.Unit,
 			WeightGrams: v.WeightGrams, LengthMM: v.LengthMM, WidthMM: v.WidthMM, HeightMM: v.HeightMM,
 		})
 	}

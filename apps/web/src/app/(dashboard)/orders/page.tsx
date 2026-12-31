@@ -68,6 +68,8 @@ type UnifiedOrderRecord = {
 const MAX_PRINT = 200;
 // Same limit as the API (channelintegration.MaxShipmentsPerRequest).
 const MAX_ARRANGE = 50;
+// Courier filter value for orders without a courier yet.
+const NO_CARRIER = "__NONE__";
 
 export default function UnifiedOrdersPage() {
   const { tr, locale } = useLocale();
@@ -80,7 +82,8 @@ export default function UnifiedOrdersPage() {
   // Unified Orders opens on today's orders.
   // Unified Orders opens on the last 7 days.
   const [dateRange, setDateRange] = useState<DateRangeValue>("LAST_7_DAYS");
-  const [statusTab, setStatusTab] = useState<OrderStatusTab>("ALL");
+  // Opens on the orders still to arrange: the work of the day.
+  const [statusTab, setStatusTab] = useState<OrderStatusTab>("TO_ARRANGE");
   const [channelFilter, setChannelFilter] = useState<ChannelFilter>(null);
   const [cancelReason, setCancelReason] = useState<string | null>(null);
   const [banner, setBanner] = useState<{
@@ -163,6 +166,22 @@ export default function UnifiedOrdersPage() {
     const none = tr("shipping.cancelNoReason");
     return statusOrders.filter((o) => cancelReasonKey(o, locale, none) === cancelReason);
   }, [statusOrders, statusTab, cancelReason, tr, locale]);
+
+  // Couriers of the orders in the tab, most orders first, for the courier filter next to the search.
+  const carrierOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    let none = 0;
+    for (const o of tabOrders) {
+      const c = o.carrier?.trim();
+      if (c) counts.set(c, (counts.get(c) ?? 0) + 1);
+      else none++;
+    }
+    const opts = [...counts.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([c, n]) => ({ value: c, label: `${c} (${formatNumber(n)})` }));
+    if (none > 0) opts.push({ value: NO_CARRIER, label: `${tr("shipping.carrierNone")} (${formatNumber(none)})` });
+    return opts;
+  }, [tabOrders, tr]);
 
   // Orders that can go to the courier now.
   const readyToShip = useMemo(
@@ -350,6 +369,13 @@ export default function UnifiedOrdersPage() {
         <EnterpriseDataTable
           data={tabOrders}
           floatingBulkBar
+          filters={[{ key: "carrier", label: tr("shipping.carrierFilter"), options: carrierOptions }]}
+          filterMatcher={(r, f) => {
+            const want = f.carrier;
+            if (!want || want === "ALL") return true;
+            const c = r.carrier?.trim() ?? "";
+            return want === NO_CARRIER ? c === "" : c === want;
+          }}
           toolbarRight={
             statusTab === "CANCELLED" ? (
               <CancelReasonCounts orders={statusOrders} value={cancelReason} onChange={setCancelReason} />

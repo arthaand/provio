@@ -277,6 +277,9 @@ func (s *Service) CreateProduct(ctx context.Context, merchantID string, in repos
 	}
 
 	in.InternalSKU = skuformat.BuildParentSKUForCategoryCode(in.InternalSKU, in.CategoryCode, in.Category, in.Name, "", nil)
+	if err := cleanProductMedia(&in); err != nil {
+		return repositories.ProductView{}, err
+	}
 	if !skuPattern.MatchString(in.InternalSKU) {
 		return repositories.ProductView{}, invalid("internal_sku must be 1-100 characters without spaces")
 	}
@@ -667,4 +670,57 @@ func truncate(s string, n int) string {
 		return s
 	}
 	return s[:n]
+}
+
+// maxProductImages is the gallery limit of Shopee and TikTok Shop.
+const maxProductImages = 9
+
+// mediaURL accepts an https URL of a hosted file (marketplace CDN).
+func mediaURL(raw string) (string, bool) {
+	u := strings.TrimSpace(raw)
+	if u == "" {
+		return "", true
+	}
+	if len(u) > 2048 || !strings.HasPrefix(strings.ToLower(u), "https://") || strings.ContainsAny(u, " \t\n\"<>") {
+		return "", false
+	}
+	return u, true
+}
+
+// cleanProductMedia checks the product's image, gallery, video and variant
+// image URLs. PROViO stores only URLs of files the marketplaces host.
+func cleanProductMedia(in *repositories.ProductInput) error {
+	seen := map[string]bool{}
+	gallery := make([]string, 0, len(in.ImageURLs)+1)
+	for _, raw := range append([]string{in.ImageURL}, in.ImageURLs...) {
+		u, ok := mediaURL(raw)
+		if !ok {
+			return invalid("image urls must be https links up to 2048 characters")
+		}
+		if u != "" && !seen[u] {
+			seen[u] = true
+			gallery = append(gallery, u)
+		}
+	}
+	if len(gallery) > maxProductImages {
+		return invalid("at most %d product images", maxProductImages)
+	}
+	in.ImageURLs = gallery
+	in.ImageURL = ""
+	if len(gallery) > 0 {
+		in.ImageURL = gallery[0]
+	}
+	video, ok := mediaURL(in.VideoURL)
+	if !ok {
+		return invalid("video url must be an https link up to 2048 characters")
+	}
+	in.VideoURL = video
+	for i := range in.Variants {
+		u, ok := mediaURL(in.Variants[i].ImageURL)
+		if !ok {
+			return invalid("variant %s: image url must be an https link up to 2048 characters", in.Variants[i].SKU)
+		}
+		in.Variants[i].ImageURL = u
+	}
+	return nil
 }

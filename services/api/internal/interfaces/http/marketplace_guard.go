@@ -18,6 +18,8 @@ var marketplaceCallRoutes = []struct {
 	{http.MethodPost, regexp.MustCompile(`^/api/v1/integrations/(shopee|loopa|tiktok|shopify)/accounts/[^/]+/(refresh|sync|push-stock)$`)},
 	{http.MethodGet, regexp.MustCompile(`^/api/v1/integrations/(shopee|tiktok|shopify)/callback$`)},
 	{http.MethodGet, regexp.MustCompile(`^/api/v1/integrations/loopa/stores$`)},
+	{http.MethodPost, regexp.MustCompile(`^/api/v1/marketplace-media$`)},
+	{http.MethodPost, regexp.MustCompile(`^/api/v1/marketplace-categories/sync$`)},
 }
 
 func isMarketplaceCallRoute(r *http.Request) bool {

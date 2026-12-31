@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Barcode, Boxes, Layers, PackagePlus, RefreshCw, Sparkles, Trash2, Upload } from "lucide-react";
+import { Barcode, Boxes, Layers, PackagePlus, RefreshCw, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import {
@@ -14,7 +14,7 @@ import {
   type TableColumn,
 } from "@/components/enterprise/enterprise-ui";
 import { ChannelBadge } from "@/components/ui/marketplace-icons";
-import { api, errorMessage } from "@/lib/api/client";
+import { api } from "@/lib/api/client";
 import type { LoopaCategoryNode } from "@/lib/api/types";
 import { useCan } from "@/lib/auth/session";
 import { ENTERPRISE_WAREHOUSES, formatIDR, type MasterSkuRecord } from "@/lib/enterprise/mock-data";
@@ -22,19 +22,17 @@ import { usePurchaseStore } from "@/lib/enterprise/purchase-store";
 import {
   buildLoopaParentSku,
   buildLoopaVariantSku,
-  isValidLoopaParentSku,
   loopaCategoryCode,
   randomLoopaSuffix,
   sanitizeLoopaSuffix,
   SKU_SUFFIX_MAX,
   SKU_SUFFIX_MIN,
 } from "@/lib/sku/loopa-sku";
-import { parseSpreadsheetOnServer } from "@/lib/utils/csv-sanitize";
 import { useLocale } from "@/lib/i18n";
 import { formatNumber } from "@/lib/utils/format";
 
 export function ProductsView() {
-  const { tr } = useLocale();
+  const { tr, t } = useLocale();
   const qc = useQueryClient();
   const canWrite = useCan("catalog:write");
   const { centralInventory } = usePurchaseStore();
@@ -43,11 +41,9 @@ export function ProductsView() {
   const [activeTab, setActiveTab] = useState<"parent" | "variant">("parent");
   const [selected, setSelected] = useState<MasterSkuRecord | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
-  const [importOpen, setImportOpen] = useState(false);
   const [editHppValue, setEditHppValue] = useState<string>("");
   const [applyHppToParent, setApplyHppToParent] = useState(false);
   const [bulkSafetyOpen, setBulkSafetyOpen] = useState<MasterSkuRecord[] | null>(null);
-  const [csvText, setCsvText] = useState("");
   const [toast, setToast] = useState<string | null>(null);
 
   // Loopa Category & Subcategory tree persisted in PROVIO DB
@@ -92,27 +88,6 @@ export function ProductsView() {
   const createApiMutation = useMutation({
     mutationFn: (body: Record<string, unknown>) => api("/products", { method: "POST", body }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["products"] }),
-  });
-
-  const regenerateSkusMutation = useMutation({
-    mutationFn: () =>
-      api<{
-        categories_synced: number;
-        products_classified: number;
-        parent_skus_updated: number;
-        variant_skus_updated: number;
-      }>("/products/regenerate-skus", { method: "POST" }),
-    onSuccess: (res) => {
-      qc.invalidateQueries({ queryKey: ["products"] });
-      qc.invalidateQueries({ queryKey: ["loopa-categories"] });
-      qc.invalidateQueries({ queryKey: ["inventory-balances"] });
-      setToast(
-        `Kategori Loopa (${res.categories_synced}) tersinkron · ${res.products_classified} produk diklasifikasikan · ${res.parent_skus_updated} SKU Induk & ${res.variant_skus_updated} SKU Variasi diperbarui.`,
-      );
-    },
-    onError: (err: Error) => {
-      setToast(`Gagal sinkronisasi kategori & regenerasi SKU: ${err.message}`);
-    },
   });
 
   const updateHppMutation = useMutation({
@@ -170,6 +145,8 @@ export function ProductsView() {
     availableStock: number;
     reservedStock: number;
     mappingsCount: number;
+    /** Marketplaces the product is listed on, with the stores and number of listings. */
+    channels: { channel: string; stores: string[]; listings: number }[];
     warehouse: string;
     status: MasterSkuRecord["status"];
     sampleVariant: MasterSkuRecord;
@@ -198,6 +175,7 @@ export function ProductsView() {
           availableStock: r.availableStock,
           reservedStock: r.reservedStock,
           mappingsCount: r.mappings.length,
+          channels: [],
           warehouse: r.warehouse,
           status: r.status,
           sampleVariant: r,
@@ -217,6 +195,24 @@ export function ProductsView() {
         existing.mappingsCount += r.mappings.length;
         if (existing.availableStock > 0) existing.status = "ACTIVE";
       }
+    }
+    // Marketplaces per parent SKU, from the listings mapped to its variants.
+    const listings = new Map<string, Map<string, { stores: Set<string>; listings: number }>>();
+    for (const r of mergedSkus) {
+      const key = r.parentSku || r.sku;
+      const byChannel = listings.get(key) ?? new Map<string, { stores: Set<string>; listings: number }>();
+      for (const m of r.mappings) {
+        const ch = byChannel.get(m.channel) ?? { stores: new Set<string>(), listings: 0 };
+        if (m.storeName) ch.stores.add(m.storeName);
+        ch.listings += 1;
+        byChannel.set(m.channel, ch);
+      }
+      listings.set(key, byChannel);
+    }
+    for (const row of map.values()) {
+      row.channels = [...(listings.get(row.parentSku)?.entries() ?? [])]
+        .map(([channel, v]) => ({ channel, stores: [...v.stores].sort(), listings: v.listings }))
+        .sort((a, b) => a.channel.localeCompare(b.channel));
     }
     return Array.from(map.values());
   }, [mergedSkus]);
@@ -246,7 +242,7 @@ export function ProductsView() {
   const parentColumns: TableColumn<ParentSkuRow>[] = [
     {
       key: "parentSku",
-      header: "SKU Induk (Loopa Format)",
+      header: t("SKU Induk", "Parent SKU"),
       sortValue: (r) => r.parentSku,
       csvValue: (r) => r.parentSku,
       render: (r) => (
@@ -267,8 +263,28 @@ export function ProductsView() {
           <div>
             <p className="font-mono text-[12.5px] font-bold text-[#007AFF]">{r.parentSku}</p>
             <p className="text-[11px] text-[#64748B]">
-              <span className="font-semibold text-[#0F172A]">{r.variantCount} variasi</span> · {r.mappingsCount} listing
+              <span className="font-semibold text-[#0F172A]">{t("{n} variasi", r.variantCount === 1 ? "{n} variant" : "{n} variants", { n: r.variantCount })}</span> ·{" "}
+              {t("{n} listing", r.mappingsCount === 1 ? "{n} listing" : "{n} listings", { n: r.mappingsCount })}
             </p>
+            <div className="mt-1 flex flex-wrap items-center gap-1">
+              {r.channels.length === 0 ? (
+                <span className="rounded bg-[#F1F5F9] px-1.5 py-px text-[10.5px] font-medium text-[#64748B]">
+                  {t("Belum terhubung ke marketplace", "Not linked to a marketplace")}
+                </span>
+              ) : (
+                r.channels.map((c) => (
+                  <span
+                    key={c.channel}
+                    title={`${c.channel}${c.stores.length ? ` · ${c.stores.join(", ")}` : ""} · ${t("{n} listing", c.listings === 1 ? "{n} listing" : "{n} listings", { n: c.listings })}`}
+                    aria-label={`${c.channel}: ${t("{n} listing", c.listings === 1 ? "{n} listing" : "{n} listings", { n: c.listings })}`}
+                    className="inline-flex items-center gap-0.5 rounded-md border border-[#E2E8F0] bg-white py-px pr-1.5 pl-0.5"
+                  >
+                    <ChannelBadge channel={c.channel} className="h-4 w-4 rounded" />
+                    <span className="text-[10px] font-bold text-[#334155] tabular-nums">{c.listings}</span>
+                  </span>
+                ))
+              )}
+            </div>
           </div>
         </div>
       ),
@@ -450,61 +466,10 @@ export function ProductsView() {
     setToast(`Master SKU ${variantSku} (SKU Induk: ${parentSku}) berhasil ditambahkan.`);
   }
 
-  function handleBulkImport() {
-    const lines = csvText
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter(Boolean);
-    if (lines.length === 0) return;
-    const imported: MasterSkuRecord[] = lines.map((line, idx) => {
-      const [rawParentSku, name, variant, barcode, cost] = line.split(",").map((x) => x?.trim() ?? "");
-      const prodName = name || "Imported Omnichannel Product";
-      const parentSku = isValidLoopaParentSku(rawParentSku.toUpperCase())
-        ? rawParentSku.toUpperCase()
-        : buildLoopaParentSku("Apparel", rawParentSku, prodName);
-      const varLabel = variant || "Default";
-      const varSku = buildLoopaVariantSku(parentSku, varLabel);
-      return {
-        id: `imp-${Date.now()}-${idx}`,
-        parentSku,
-        sku: varSku,
-        productName: prodName,
-        variant: varLabel,
-        barcode: barcode || `899799000${idx + 10}`,
-        brand: "Imported",
-        category: "Apparel",
-        isBundle: false,
-        costPrice: Number(cost) || 65000,
-        sellingPrice: (Number(cost) || 65000) * 2,
-        minStock: 30,
-        safetyStock: 20,
-        reorderPoint: 60,
-        physicalStock: 100,
-        damagedStock: 0,
-        quarantinedStock: 0,
-        incomingStock: 0,
-        reservedStock: 0,
-        availableStock: 80,
-        allocatedStock: 0,
-        warehouse: "WH-JKT-01",
-        binLocation: "Z-A-R01-B01",
-        dailyVelocity: 5,
-        daysWithoutSale: 0,
-        turnoverRatio: 6,
-        status: "ACTIVE",
-        mappings: [],
-      };
-    });
-    setLocalSkus((prev) => [...imported, ...prev]);
-    setCsvText("");
-    setImportOpen(false);
-    setToast(`${imported.length} SKU berformat Loopa berhasil diimpor dari CSV.`);
-  }
-
   const columns: TableColumn<MasterSkuRecord>[] = [
     {
       key: "sku",
-      header: "SKU Variasi & SKU Induk (Loopa Format)",
+      header: t("SKU Variasi & SKU Induk", "Variant SKU & Parent SKU"),
       sortValue: (r) => r.sku,
       csvValue: (r) => `${r.sku} (Induk: ${r.parentSku ?? r.sku})`,
       render: (r) => (
@@ -645,25 +610,6 @@ export function ProductsView() {
         actions={
           canWrite && (
             <>
-              <button
-                type="button"
-                disabled={regenerateSkusMutation.isPending}
-                onClick={() => regenerateSkusMutation.mutate()}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#B3D7FF] bg-[#E6F2FF] px-3.5 text-[12.5px] font-semibold text-[#007AFF] hover:bg-[#CCE4FF] disabled:opacity-60"
-              >
-                <Sparkles className="h-3.5 w-3.5" />
-                <span>
-                  {regenerateSkusMutation.isPending ? "Menyinkronkan..." : "Sync Kategori & SKU Loopa"}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setImportOpen(true)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white px-3.5 text-[12.5px] font-semibold text-[#1E293B] hover:bg-[#F8FAFC]"
-              >
-                <Upload className="h-3.5 w-3.5" />
-                <span>Bulk Import CSV/XLSX</span>
-              </button>
               <Link
                 href="/products/new"
                 className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 text-[12.5px] font-semibold text-white hover:bg-[#0062CC]"
@@ -1018,7 +964,7 @@ export function ProductsView() {
       <DetailDrawer
         open={createOpen}
         onClose={() => setCreateOpen(false)}
-        title="Create Master SKU (Format Loopa)"
+        title={t("Buat Master SKU", "Create Master SKU")}
         subtitle="SKU Induk mengikuti format SKU-{KATEGORI5}{SUFFIX} dan SKU Variasi diturunkan otomatis mengikuti variasi produk"
       >
         <form id="create-sku-form" onSubmit={handleCreateSku} className="space-y-4">
@@ -1035,7 +981,7 @@ export function ProductsView() {
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-[12px] font-semibold text-[#1E293B]">SKU Induk (Format Loopa) *</label>
+              <label className="mb-1 block text-[12px] font-semibold text-[#1E293B]">{t("SKU Induk", "Parent SKU")} *</label>
               <div className="flex h-10 items-center overflow-hidden rounded-xl border border-[#CBD5E1] bg-white">
                 <span className="flex h-full items-center border-r border-[#E2E8F0] bg-[#F8FAFC] px-2.5 font-mono text-[12px] font-bold text-[#007AFF]">
                   {skuPrefix}
@@ -1224,51 +1170,6 @@ export function ProductsView() {
             </button>
           </div>
         </form>
-      </DetailDrawer>
-
-      {/* Bulk CSV Import Drawer */}
-      <DetailDrawer
-        open={importOpen}
-        onClose={() => setImportOpen(false)}
-        title="Bulk Import Master SKU (CSV / XLSX)"
-        subtitle="Format baris: SKU, Product Name, Variant, Barcode, CostPrice (parsing .xlsx via Go excelize/v2)"
-      >
-        <div className="space-y-4">
-          <p className="rounded-xl bg-[#F8FAFC] p-3 font-mono text-[12px] text-[#475569]">
-            SKU-APPAR7K2QA, Heavy Fleece Hoodie, Heather Grey, XL, 8997012499101, 135000
-          </p>
-          <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-[#E2E8F0] px-3 text-[12.5px] font-semibold text-[#334155] hover:bg-[#F8FAFC]">
-            <Upload className="h-4 w-4" />
-            <span>Pilih berkas .xlsx / .csv</span>
-            <input
-              type="file"
-              accept=".xlsx,.csv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (!file) return;
-                void parseSpreadsheetOnServer(file)
-                  .then((parsed) => setCsvText(parsed.csv_text))
-                  .catch((err) => setToast(errorMessage(err)));
-                e.target.value = "";
-              }}
-            />
-          </label>
-          <textarea
-            rows={7}
-            value={csvText}
-            onChange={(e) => setCsvText(e.target.value)}
-            placeholder="Tempel baris CSV di sini..."
-            className="w-full rounded-xl border border-[#CBD5E1] p-3 font-mono text-[12.5px]"
-          />
-          <button
-            type="button"
-            onClick={handleBulkImport}
-            className="h-10 w-full rounded-xl bg-[#007AFF] font-semibold text-white hover:bg-[#0062CC]"
-          >
-            Proses Bulk Import
-          </button>
-        </div>
       </DetailDrawer>
 
       {/* Delete / Archive Product Confirmation */}

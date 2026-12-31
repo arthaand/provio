@@ -6,11 +6,19 @@ import Link from "next/link";
 import { createPortal } from "react-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DemandShell, PaginationFooter, useDemandEngine } from "@/features/demand/demand-shell";
-import { formatPctID, PROFIT_IMPACT_HELP, PROFIT_PRIORITIES, ProfitImpact, type ProfitPriority } from "@/features/demand/profit-priority";
+import {
+  formatPctID,
+  priorityText,
+  profitImpactHelp,
+  PROFIT_PRIORITIES,
+  ProfitImpact,
+  type ProfitPriority,
+} from "@/features/demand/profit-priority";
 import { fmtIDR, type SKUDemandProfile } from "@/features/demand/types";
 import { useSuppliers, type Supplier } from "@/features/purchase/api";
 import { ProductThumb } from "@/features/purchase/ui";
 import { api, errorMessage } from "@/lib/api/client";
+import { useLocale } from "@/lib/i18n";
 import { cn } from "@/lib/utils/format";
 
 const REORDER_POINT_PDF_COLUMNS = [
@@ -25,8 +33,9 @@ const REORDER_POINT_PDF_COLUMNS = [
     label: "Prioritas Profit",
     section: "Profit & Finance",
     align: "left",
-    value: (s: SKUDemandProfile) => {
-      const pLabel = PROFIT_PRIORITIES.find((p) => p.key === s.profit_priority)?.label || s.profit_priority || "";
+    value: (s: SKUDemandProfile, en = false) => {
+      const pr = PROFIT_PRIORITIES.find((p) => p.key === s.profit_priority);
+      const pLabel = (en ? pr?.labelEn : pr?.label) || s.profit_priority || "";
       const parts = [
         pLabel,
         s.margin_pct != null ? `Margin ${formatPctID(s.margin_pct)}` : "",
@@ -45,14 +54,50 @@ const REORDER_POINT_PDF_COLUMNS = [
   { key: "on_hand_stock", label: "Stok Gudang", section: "Stok & Perencanaan", align: "right", value: (s: SKUDemandProfile) => `${s.on_hand_stock.toLocaleString("id-ID")} unit` },
   { key: "reserved_stock", label: "Stok Reserved", section: "Stok & Perencanaan", align: "right", value: (s: SKUDemandProfile) => `${s.reserved_stock.toLocaleString("id-ID")} unit` },
   { key: "incoming_stock", label: "PO Berjalan", section: "Stok & Perencanaan", align: "right", value: (s: SKUDemandProfile) => `${s.incoming_stock.toLocaleString("id-ID")} unit` },
-  { key: "daily_demand", label: "Daily Demand", section: "Stok & Perencanaan", align: "right", value: (s: SKUDemandProfile) => `${s.forecast_daily_demand.toLocaleString("id-ID", { maximumFractionDigits: 2 })}/hari` },
-  { key: "lead_time", label: "Lead Time", section: "Stok & Perencanaan", align: "right", value: (s: SKUDemandProfile) => `${s.supplier_lead_time_days} hari` },
+  { key: "daily_demand", label: "Daily Demand", section: "Stok & Perencanaan", align: "right", value: (s: SKUDemandProfile, en = false) => `${s.forecast_daily_demand.toLocaleString("id-ID", { maximumFractionDigits: 2 })}${en ? "/day" : "/hari"}` },
+  { key: "lead_time", label: "Lead Time", section: "Stok & Perencanaan", align: "right", value: (s: SKUDemandProfile, en = false) => `${s.supplier_lead_time_days} ${en ? "days" : "hari"}` },
   { key: "safety_stock", label: "Safety Stock", section: "Stok & Perencanaan", align: "right", value: (s: SKUDemandProfile) => `${s.recommended_safety_stock.toLocaleString("id-ID")} unit` },
   { key: "reorder_point", label: "Reorder Point", section: "Stok & Perencanaan", align: "right", value: (s: SKUDemandProfile) => `${s.calculated_reorder_point.toLocaleString("id-ID")} unit` },
   { key: "projected_inventory", label: "Projected Inv Pos", section: "Stok & Perencanaan", align: "right", value: (s: SKUDemandProfile) => `${s.projected_inventory_position.toLocaleString("id-ID")} unit` },
-  { key: "replenishment", label: "Replenishment Qty", section: "Stok & Perencanaan", align: "right", value: (s: SKUDemandProfile) => isReplenishmentNeeded(s) ? `+${getDefaultReplenishmentQty(s).toLocaleString("id-ID")} unit` : coveredLabel(s) },
+  { key: "replenishment", label: "Replenishment Qty", section: "Stok & Perencanaan", align: "right", value: (s: SKUDemandProfile, en = false) => isReplenishmentNeeded(s) ? `+${getDefaultReplenishmentQty(s).toLocaleString("id-ID")} unit` : coveredLabel(s, en) },
   { key: "required_date", label: "Required Order Date", section: "Stok & Perencanaan", align: "left", value: (s: SKUDemandProfile) => s.required_purchase_date || "—" },
 ] as const;
+
+// English labels of the PDF columns and their sections (the Indonesian ones are on the columns).
+const PDF_LABEL_EN: Record<string, string> = {
+  product_image: "Product Image",
+  parent_sku: "Parent SKU",
+  product_name: "Product Name",
+  supplier_product_link: "Product Link",
+  sku: "Variant SKU",
+  variant_name: "Variant Name",
+  profit_priority: "Profit Priority",
+  profit_impact: "Profit Impact",
+  margin_pct: "Margin (Finance)",
+  return_on_hpp_pct: "Return on COGS (Finance)",
+  unit_cost: "COGS / Unit",
+  supplier: "Supplier",
+  warehouse: "Warehouse",
+  available_stock: "Available Stock",
+  on_hand_stock: "On-hand Stock",
+  reserved_stock: "Reserved Stock",
+  incoming_stock: "Open POs",
+  daily_demand: "Daily Demand",
+  lead_time: "Lead Time",
+  safety_stock: "Safety Stock",
+  reorder_point: "Reorder Point",
+  projected_inventory: "Projected Inv Pos",
+  replenishment: "Replenishment Qty",
+  required_date: "Required Order Date",
+};
+const PDF_SECTION_EN: Record<string, string> = {
+  "Produk Induk": "Parent Product",
+  Variasi: "Variant",
+  "Profit & Finance": "Profit & Finance",
+  "Stok & Perencanaan": "Stock & Planning",
+};
+const pdfLabel = (c: { key: string; label: string }, en: boolean) => (en ? (PDF_LABEL_EN[c.key] ?? c.label) : c.label);
+const pdfSection = (section: string, en: boolean) => (en ? (PDF_SECTION_EN[section] ?? section) : section);
 
 const DEFAULT_REORDER_POINT_PDF_COLUMNS = [
   "parent_sku",
@@ -152,11 +197,11 @@ function getSupplierProductLinks(sku: SKUDemandProfile, suppliers: Supplier[]): 
 }
 
 /** "1 Feb" style date for an ETA (YYYY-MM-DD); "" when absent or invalid. */
-function formatEtaShort(eta?: string) {
+function formatEtaShort(eta?: string, en = false) {
   if (!eta) return "";
   const d = new Date(`${eta}T00:00:00`);
   if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleDateString("id-ID", { day: "numeric", month: "short" });
+  return d.toLocaleDateString(en ? "en-GB" : "id-ID", { day: "numeric", month: "short" });
 }
 
 /**
@@ -164,12 +209,12 @@ function formatEtaShort(eta?: string) {
  * "Menunggu PO +60 · ETA 1 Feb" instead of "Cukup", so an empty shelf is not
  * mistaken for a healthy one.
  */
-function coveredLabel(sku: SKUDemandProfile) {
+function coveredLabel(sku: SKUDemandProfile, en = false) {
   if (sku.available_stock <= 0 && sku.incoming_stock > 0) {
-    const eta = formatEtaShort(sku.incoming_eta);
-    return `Menunggu PO +${sku.incoming_stock.toLocaleString("id-ID")}${eta ? ` · ETA ${eta}` : ""}`;
+    const eta = formatEtaShort(sku.incoming_eta, en);
+    return `${en ? "Awaiting PO" : "Menunggu PO"} +${sku.incoming_stock.toLocaleString("id-ID")}${eta ? ` · ETA ${eta}` : ""}`;
   }
-  return "Cukup";
+  return en ? "Sufficient" : "Cukup";
 }
 
 function isReplenishmentNeeded(sku: SKUDemandProfile) {
@@ -527,6 +572,8 @@ function StockoutPredictionBody() {
 // ============================================================================
 function ReorderPointBody() {
   const { report, isDark, filter, openSKUDrawer } = useDemandEngine();
+  const { t, locale } = useLocale();
+  const en = locale === "en";
   const queryClient = useQueryClient();
   const [selectedIDs, setSelectedIDs] = useState<string[]>([]);
   const [filteredProductKeys, setFilteredProductKeys] = useState<string[]>([]);
@@ -687,7 +734,11 @@ function ReorderPointBody() {
       setSelectedIDs([]);
       setFilteredProductKeys([]);
       setBudgetDialogOpen(false);
-      setBanner(`${ids.length.toLocaleString("id-ID")} rekomendasi Replenishment berhasil dikirim ke antrean PROViO Procure.`);
+      setBanner(
+        t("{n} rekomendasi Replenishment berhasil dikirim ke antrean PROViO Procure.", "{n} replenishment recommendations sent to the PROViO Procure queue.", {
+          n: ids.length.toLocaleString("id-ID"),
+        }),
+      );
       queryClient.invalidateQueries({ queryKey: ["PROVIO-demand-report"] });
       queryClient.invalidateQueries({ queryKey: ["procure-demand-replenishments"] });
     },
@@ -713,7 +764,7 @@ function ReorderPointBody() {
       const group = groups.get(key) ?? {
         key,
         parentSKU: parentSKU || "—",
-        productName: sku.product_name || "Produk tanpa nama",
+        productName: sku.product_name || t("Produk tanpa nama", "Unnamed product"),
         imageURL: sku.image_url,
         variantIDs: [],
         searchText: "",
@@ -724,7 +775,7 @@ function ReorderPointBody() {
       groups.set(key, group);
     }
     return Array.from(groups.values());
-  }, [allSortedSkus]);
+  }, [allSortedSkus, t]);
 
   const filteredProductKeySet = useMemo(() => new Set(filteredProductKeys), [filteredProductKeys]);
   const filteredVariantIDSet = useMemo(() => {
@@ -782,13 +833,13 @@ function ReorderPointBody() {
     if (supplierFilter === "__UNASSIGNED__") {
       return {
         key: "__UNASSIGNED__",
-        label: "Tanpa Supplier",
+        label: t("Tanpa Supplier", "No supplier"),
         count: supplierFilterOptions.unassignedCount,
         images: supplierFilterOptions.unassignedImages,
       };
     }
     return supplierFilterOptions.items.find((opt) => opt.key === supplierFilter) ?? null;
-  }, [supplierFilter, supplierFilterOptions]);
+  }, [supplierFilter, supplierFilterOptions, t]);
 
   const skus = useMemo(
     () =>
@@ -936,12 +987,17 @@ function ReorderPointBody() {
     () => selectedSkus.reduce((total, sku) => total + (adjustedQuantities[sku.variant_id] ?? 0), 0),
     [selectedSkus, adjustedQuantities],
   );
+  // Procure refuses a zero quantity, so the send waits until every SKU has at least 1.
+  const zeroQtyCount = useMemo(
+    () => selectedSkus.filter((sku) => (adjustedQuantities[sku.variant_id] ?? 0) <= 0).length,
+    [selectedSkus, adjustedQuantities],
+  );
   const hasManualOverrides = Object.keys(quantityOverrides).length > 0;
   const effectiveBudgetTarget = hasManualOverrides ? adjustedHPP : Math.max(budgetTarget, adjustedHPP);
   const stockoutQtyValues = selectedOutOfStockQtyOneSkus.map((sku) => stockoutSliderQuantities[sku.variant_id] ?? getBudgetInitialQty(sku));
   const stockoutQtyRangeLabel = stockoutQtyValues.length > 0
     ? `${stockoutQtyValues.reduce((min, qty) => Math.min(min, qty), Number.POSITIVE_INFINITY)}–${stockoutQtyValues.reduce((max, qty) => Math.max(max, qty), 0)} unit`
-    : "Pilih SKU stok 0";
+    : t("Pilih SKU stok 0", "Select out-of-stock SKUs");
 
   if (!report) return null;
 
@@ -1019,11 +1075,11 @@ function ReorderPointBody() {
     const columns = REORDER_POINT_PDF_COLUMNS.filter((column) => pdfColumns.includes(column.key));
     setPdfError(null);
     if (rowsToExport.length === 0) {
-      setPdfError("Centang minimal satu SKU pada tabel terlebih dahulu sebelum mengunduh PDF.");
+      setPdfError(t("Centang minimal satu SKU pada tabel terlebih dahulu sebelum mengunduh PDF.", "Tick at least one SKU in the table before downloading the PDF."));
       return;
     }
     if (columns.length === 0) {
-      setPdfError("Pilih minimal satu kolom pada menu Kolom PDF.");
+      setPdfError(t("Pilih minimal satu kolom pada menu Kolom PDF.", "Pick at least one column in the PDF Columns menu."));
       return;
     }
 
@@ -1060,7 +1116,7 @@ function ReorderPointBody() {
         : rawVariantColumns;
 
       const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
-      const generatedAt = new Date().toLocaleString("id-ID");
+      const generatedAt = new Date().toLocaleString(en ? "en-GB" : "id-ID");
       const pageWidth = doc.internal.pageSize.getWidth();
       const pageHeight = doc.internal.pageSize.getHeight();
       const leftMargin = 12;
@@ -1086,7 +1142,9 @@ function ReorderPointBody() {
       doc.setFontSize(8.2);
       doc.setTextColor(186, 200, 224);
       doc.text(
-        `PROViO Demand Engine · Periode analisis ${filter.days} hari · Proyeksi ${filter.horizonDays} hari · Dicetak ${generatedAt}`,
+        en
+          ? `PROViO Demand Engine · Analysis period ${filter.days} days · Projection ${filter.horizonDays} days · Printed ${generatedAt}`
+          : `PROViO Demand Engine · Periode analisis ${filter.days} hari · Proyeksi ${filter.horizonDays} hari · Dicetak ${generatedAt}`,
         leftMargin,
         17.5,
       );
@@ -1096,7 +1154,9 @@ function ReorderPointBody() {
       doc.setFontSize(10);
       doc.setTextColor(255, 255, 255);
       doc.text(
-        `${productGroups.length.toLocaleString("id-ID")} SKU Induk · ${rowsToExport.length.toLocaleString("id-ID")} SKU Variasi`,
+        en
+          ? `${productGroups.length.toLocaleString("id-ID")} Parent SKUs · ${rowsToExport.length.toLocaleString("id-ID")} Variant SKUs`
+          : `${productGroups.length.toLocaleString("id-ID")} SKU Induk · ${rowsToExport.length.toLocaleString("id-ID")} SKU Variasi`,
         pageWidth - rightMargin,
         11,
         { align: "right" },
@@ -1105,7 +1165,7 @@ function ReorderPointBody() {
       doc.setFontSize(8.2);
       doc.setTextColor(147, 197, 253);
       doc.text(
-        `Total Replenishment: +${totalReplenishUnits.toLocaleString("id-ID")} unit · Estimasi HPP: ${fmtIDR(totalEstimatedHpp)}`,
+        `Total Replenishment: +${totalReplenishUnits.toLocaleString("id-ID")} unit · ${en ? "Estimated COGS" : "Estimasi HPP"}: ${fmtIDR(totalEstimatedHpp)}`,
         pageWidth - rightMargin,
         17.5,
         { align: "right" },
@@ -1130,12 +1190,12 @@ function ReorderPointBody() {
         if (productInfoColumns.length > 0) {
           const productInfoRow = Object.fromEntries(productInfoColumns.map((column) => {
             if (column.key === "supplier_product_link") {
-              return [column.key, productLinks.length > 0 ? productLinks.join("\n") : "Belum ada link produk"];
+              return [column.key, productLinks.length > 0 ? productLinks.join("\n") : en ? "No product link yet" : "Belum ada link produk"];
             }
             if (column.key === "parent_sku") {
               return [column.key, product.parent_sku || product.sku || "—"];
             }
-            return [column.key, String(column.value(product))];
+            return [column.key, String(column.value(product, en))];
           })) as Record<string, string>;
 
           const hasParentCol = productInfoColumns.some((c) => c.key === "parent_sku");
@@ -1161,7 +1221,7 @@ function ReorderPointBody() {
 
           autoTable(doc, {
             startY: cursorY,
-            columns: productInfoColumns.map((column) => ({ header: column.label, dataKey: column.key })),
+            columns: productInfoColumns.map((column) => ({ header: pdfLabel(column, en), dataKey: column.key })),
             body: [productInfoRow],
             theme: "grid",
             headStyles: {
@@ -1200,7 +1260,7 @@ function ReorderPointBody() {
           const pdfVariantHeaders = [
             { header: "No", dataKey: "__no" },
             ...variantColumns.map((column) => ({
-              header: combineImageWithSku && column.key === "sku" ? "Gambar & SKU Variasi" : column.label,
+              header: combineImageWithSku && column.key === "sku" ? (en ? "Image & Variant SKU" : "Gambar & SKU Variasi") : pdfLabel(column, en),
               dataKey: column.key,
             })),
           ];
@@ -1213,7 +1273,7 @@ function ReorderPointBody() {
               } else if (column.key === "replenishment" && quantityOverrides?.[sku.variant_id] != null) {
                 row[column.key] = `+${quantityOverrides[sku.variant_id].toLocaleString("id-ID")} unit`;
               } else {
-                row[column.key] = column.value(sku);
+                row[column.key] = column.value(sku, en);
               }
             }
             return row;
@@ -1311,7 +1371,9 @@ function ReorderPointBody() {
         doc.setFontSize(7.5);
         doc.setTextColor(148, 163, 184);
         doc.text(
-          `PROViO Reorder Point & Replenishment · ${productGroups.length} SKU Induk (${rowsToExport.length} SKU Variasi) · Halaman ${i} dari ${totalPages}`,
+          en
+            ? `PROViO Reorder Point & Replenishment · ${productGroups.length} Parent SKUs (${rowsToExport.length} Variant SKUs) · Page ${i} of ${totalPages}`
+            : `PROViO Reorder Point & Replenishment · ${productGroups.length} SKU Induk (${rowsToExport.length} SKU Variasi) · Halaman ${i} dari ${totalPages}`,
           pageWidth / 2,
           pageHeight - 6,
           { align: "center" },
@@ -1320,7 +1382,7 @@ function ReorderPointBody() {
 
       doc.save(`reorder-point-${new Date().toISOString().slice(0, 10)}.pdf`);
     } catch (error) {
-      setPdfError(`Gagal membuat PDF: ${errorMessage(error)}`);
+      setPdfError(`${t("Gagal membuat PDF", "Could not create the PDF")}: ${errorMessage(error)}`);
     } finally {
       setIsExportingPdf(false);
     }
@@ -1339,7 +1401,7 @@ function ReorderPointBody() {
               href="/purchase/orders/new?from=demand"
               className="inline-flex items-center gap-1 rounded-lg bg-[#007AFF] px-3 py-1 text-[11.5px] font-bold text-white hover:bg-[#0062CC]"
             >
-              <span>Review & Buat PO Sekarang</span>
+              <span>{t("Review & Buat PO Sekarang", "Review & Create PO Now")}</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
             <button
@@ -1347,7 +1409,7 @@ function ReorderPointBody() {
               onClick={() => setBanner(null)}
               className="text-[11px] font-bold text-emerald-700 hover:underline"
             >
-              Tutup
+              {t("Tutup", "Close")}
             </button>
           </div>
         </div>
@@ -1355,10 +1417,10 @@ function ReorderPointBody() {
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {[
-          { label: "SKU dianalisis", value: allSortedSkus.length, note: "Total variasi produk", icon: Boxes, tone: isDark ? "bg-blue-500/10 text-blue-300" : "bg-blue-50 text-blue-600" },
-          { label: "Perlu replenishment", value: needReplenishmentIDs.length, note: "Termasuk stok kosong", icon: AlertTriangle, tone: isDark ? "bg-amber-500/10 text-amber-300" : "bg-amber-50 text-amber-600" },
-          { label: "Stok habis", value: outOfStockCount, note: "Stok tersedia 0", icon: PackageX, tone: isDark ? "bg-rose-500/10 text-rose-300" : "bg-rose-50 text-rose-600" },
-          { label: "Estimasi HPP pilihan", value: fmtIDR(estimatedSelectedHPP), note: `${selectedSkus.length} SKU · ${selectedTotalReplenishQty.toLocaleString("id-ID")} unit`, icon: Coins, tone: isDark ? "bg-emerald-500/10 text-emerald-300" : "bg-emerald-50 text-emerald-600" },
+          { label: t("SKU dianalisis", "SKUs analysed"), value: allSortedSkus.length, note: t("Total variasi produk", "Total product variants"), icon: Boxes, tone: isDark ? "bg-blue-500/10 text-blue-300" : "bg-blue-50 text-blue-600" },
+          { label: t("Perlu replenishment", "Need replenishment"), value: needReplenishmentIDs.length, note: t("Termasuk stok kosong", "Including out of stock"), icon: AlertTriangle, tone: isDark ? "bg-amber-500/10 text-amber-300" : "bg-amber-50 text-amber-600" },
+          { label: t("Stok habis", "Out of stock"), value: outOfStockCount, note: t("Stok tersedia 0", "Available stock 0"), icon: PackageX, tone: isDark ? "bg-rose-500/10 text-rose-300" : "bg-rose-50 text-rose-600" },
+          { label: t("Estimasi HPP pilihan", "Estimated COGS of selection"), value: fmtIDR(estimatedSelectedHPP), note: `${selectedSkus.length} SKU · ${selectedTotalReplenishQty.toLocaleString("id-ID")} unit`, icon: Coins, tone: isDark ? "bg-emerald-500/10 text-emerald-300" : "bg-emerald-50 text-emerald-600" },
         ].map((card) => {
           const Icon = card.icon;
           return (
@@ -1391,7 +1453,9 @@ function ReorderPointBody() {
         <div className="space-y-1.5">
           <p className={cn("text-sm font-bold", isDark ? "text-slate-100" : "text-slate-900")}>Reorder Point & Replenishment</p>
           <p className="text-xs text-slate-500">
-            Rumus: <strong>Reorder Point = (Average Daily Demand × Supplier Lead Time) + Safety Stock</strong>. Purchase Order tidak dibuat otomatis — rekomendasi dikirim ke <strong>PROViO Procure</strong>.
+            {t("Rumus", "Formula")}: <strong>Reorder Point = (Average Daily Demand × Supplier Lead Time) + Safety Stock</strong>.{" "}
+            {t("Purchase Order tidak dibuat otomatis — rekomendasi dikirim ke", "Purchase orders are not created automatically — recommendations go to")}{" "}
+            <strong>PROViO Procure</strong>.
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -1410,8 +1474,8 @@ function ReorderPointBody() {
               )}
             >
               {onlyNeedsReplenishment
-                ? `Filter Aktif: Perlu Replenishment (${needReplenishmentIDs.length.toLocaleString("id-ID")})`
-                : `Tampilkan Perlu Replenishment Saja (${needReplenishmentIDs.length.toLocaleString("id-ID")})`}
+                ? t("Filter Aktif: Perlu Replenishment ({n})", "Active filter: Needs replenishment ({n})", { n: needReplenishmentIDs.length.toLocaleString("id-ID") })
+                : t("Tampilkan Perlu Replenishment Saja ({n})", "Show only needing replenishment ({n})", { n: needReplenishmentIDs.length.toLocaleString("id-ID") })}
             </button>
 
             {needReplenishmentIDs.length > 0 && (
@@ -1425,7 +1489,7 @@ function ReorderPointBody() {
                     : "border-blue-200 bg-blue-50/70 text-[#007AFF] hover:bg-blue-100/70",
                 )}
               >
-                Pilih Semua yang Perlu Replenishment ({needReplenishmentIDs.length.toLocaleString("id-ID")})
+                {t("Pilih Semua yang Perlu Replenishment ({n})", "Select all needing replenishment ({n})", { n: needReplenishmentIDs.length.toLocaleString("id-ID") })}
               </button>
             )}
 
@@ -1435,7 +1499,7 @@ function ReorderPointBody() {
                 onClick={() => setSelectedIDs(highIDs)}
                 className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11.5px] font-semibold text-rose-700 transition hover:bg-rose-100"
               >
-                Pilih Prioritas Tinggi ({highIDs.length.toLocaleString("id-ID")})
+                {t("Pilih Prioritas Tinggi ({n})", "Select high priority ({n})", { n: highIDs.length.toLocaleString("id-ID") })}
               </button>
             )}
 
@@ -1450,8 +1514,8 @@ function ReorderPointBody() {
               )}
             >
               {allFilteredSelected
-                ? `Batalkan Pilih Semua (${skus.length.toLocaleString("id-ID")})`
-                : `Pilih Semua SKU (${skus.length.toLocaleString("id-ID")})`}
+                ? t("Batalkan Pilih Semua ({n})", "Unselect all ({n})", { n: skus.length.toLocaleString("id-ID") })
+                : t("Pilih Semua SKU ({n})", "Select all SKUs ({n})", { n: skus.length.toLocaleString("id-ID") })}
             </button>
 
             {selectedIDs.length > 0 && (
@@ -1464,7 +1528,7 @@ function ReorderPointBody() {
                 }}
                 className="text-[11.5px] font-semibold text-rose-600 hover:underline"
               >
-                Reset Pilihan ({selectedIDs.length.toLocaleString("id-ID")})
+                {t("Reset Pilihan ({n})", "Clear selection ({n})", { n: selectedIDs.length.toLocaleString("id-ID") })}
               </button>
             )}
           </div>
@@ -1497,7 +1561,7 @@ function ReorderPointBody() {
               )}
             >
               <Columns3 className="h-3.5 w-3.5 text-[#007AFF]" />
-              <span>Kolom PDF</span>
+              <span>{t("Kolom PDF", "PDF Columns")}</span>
               <span className={cn(
                 "rounded-md px-1.5 py-0.5 text-[10.5px] font-bold tabular-nums",
                 isDark ? "bg-slate-800 text-slate-300" : "bg-slate-200/70 text-slate-700",
@@ -1510,7 +1574,11 @@ function ReorderPointBody() {
               type="button"
               disabled={isExportingPdf}
               onClick={() => void downloadPDF()}
-              title={selectedSkus.length === 0 ? "Pilih minimal 1 SKU pada tabel untuk mengunduh PDF" : `Unduh PDF untuk ${selectedSkus.length} SKU terpilih`}
+              title={
+                selectedSkus.length === 0
+                  ? t("Pilih minimal 1 SKU pada tabel untuk mengunduh PDF", "Select at least 1 SKU in the table to download the PDF")
+                  : t("Unduh PDF untuk {n} SKU terpilih", "Download the PDF for {n} selected SKUs", { n: selectedSkus.length })
+              }
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-[10px] px-3.5 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-60",
                 selectedSkus.length > 0
@@ -1523,10 +1591,10 @@ function ReorderPointBody() {
               {isExportingPdf ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileDown className="h-3.5 w-3.5" />}
               <span>
                 {isExportingPdf
-                  ? "Menyiapkan PDF..."
+                  ? t("Menyiapkan PDF...", "Preparing PDF...")
                   : selectedSkus.length > 0
-                    ? `Unduh PDF (${selectedSkus.length.toLocaleString("id-ID")} SKU)`
-                    : "Unduh PDF"}
+                    ? t("Unduh PDF ({n} SKU)", "Download PDF ({n} SKUs)", { n: selectedSkus.length.toLocaleString("id-ID") })
+                    : t("Unduh PDF", "Download PDF")}
               </span>
             </button>
           </div>
@@ -1536,7 +1604,7 @@ function ReorderPointBody() {
               ref={pdfColumnMenuRef}
               id="reorder-point-pdf-column-menu"
               role="dialog"
-              aria-label="Pilih kolom PDF"
+              aria-label={t("Pilih kolom PDF", "Choose PDF columns")}
               style={{
                 position: "fixed",
                 top: pdfColumnMenuPosition.top,
@@ -1554,13 +1622,13 @@ function ReorderPointBody() {
                 isDark ? "border-slate-800 bg-slate-950/60" : "border-slate-100 bg-slate-50/80",
               )}>
                 <div>
-                  <p className="text-xs font-bold">Pengaturan Kolom PDF</p>
-                  <p className="text-[10.5px] text-slate-500">{pdfColumns.length} dari {REORDER_POINT_PDF_COLUMNS.length} kolom aktif</p>
+                  <p className="text-xs font-bold">{t("Pengaturan Kolom PDF", "PDF Column Settings")}</p>
+                  <p className="text-[10.5px] text-slate-500">{t("{n} dari {total} kolom aktif", "{n} of {total} columns on", { n: pdfColumns.length, total: REORDER_POINT_PDF_COLUMNS.length })}</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setPdfColumnMenuOpen(false)}
-                  aria-label="Tutup menu kolom PDF"
+                  aria-label={t("Tutup menu kolom PDF", "Close the PDF column menu")}
                   className="rounded-lg p-1 text-slate-400 hover:bg-slate-200/60 hover:text-slate-600 dark:hover:bg-slate-800"
                 >
                   <X className="h-3.5 w-3.5" />
@@ -1579,7 +1647,7 @@ function ReorderPointBody() {
                     isDark ? "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700" : "border-blue-200 bg-blue-50 text-[#007AFF] hover:bg-blue-100",
                   )}
                 >
-                  Ringkas (Default)
+                  {t("Ringkas (Default)", "Compact (Default)")}
                 </button>
                 <button
                   type="button"
@@ -1589,14 +1657,14 @@ function ReorderPointBody() {
                     isDark ? "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50",
                   )}
                 >
-                  Pilih Semua
+                  {t("Pilih Semua", "Select all")}
                 </button>
                 <button
                   type="button"
                   onClick={() => setPdfColumns([])}
                   className="ml-auto font-semibold text-slate-400 hover:text-rose-600"
                 >
-                  Reset
+                  {t("Reset", "Reset")}
                 </button>
               </div>
 
@@ -1605,7 +1673,7 @@ function ReorderPointBody() {
                   const sectionCols = REORDER_POINT_PDF_COLUMNS.filter((c) => c.section === section);
                   return (
                     <div key={section}>
-                      <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">{section}</p>
+                      <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">{pdfSection(section, en)}</p>
                       <div className="grid grid-cols-2 gap-1">
                         {sectionCols.map((column) => {
                           const checked = pdfColumns.includes(column.key);
@@ -1631,7 +1699,7 @@ function ReorderPointBody() {
                                   : current.filter((key) => key !== column.key))}
                                 className="h-3.5 w-3.5 shrink-0 rounded border-slate-300 text-[#007AFF]"
                               />
-                              <span className="truncate">{column.label}</span>
+                              <span className="truncate">{pdfLabel(column, en)}</span>
                             </label>
                           );
                         })}
@@ -1658,18 +1726,18 @@ function ReorderPointBody() {
               className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-700 disabled:opacity-60"
             >
               {sendBulkMut.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-              Kirim {selectedSkus.length.toLocaleString("id-ID")} SKU ke PROViO Procure
+              {t("Kirim {n} SKU ke PROViO Procure", "Send {n} SKUs to PROViO Procure", { n: selectedSkus.length.toLocaleString("id-ID") })}
             </button>
           )}
           {selectedSkus.length > 0 && (
             <div
-              title="Estimasi kuantitas replenishment × biaya per unit (HPP), belum termasuk biaya tambahan."
+              title={t("Estimasi kuantitas replenishment × biaya per unit (HPP), belum termasuk biaya tambahan.", "Estimated replenishment quantity × unit cost (COGS), excluding extra costs.")}
               className={cn(
                 "rounded-xl border px-3.5 py-2 text-xs",
                 isDark ? "border-slate-700 bg-slate-900" : "border-slate-200 bg-white",
               )}
             >
-              <span className="mr-2 text-slate-500">Estimasi total HPP</span>
+              <span className="mr-2 text-slate-500">{t("Estimasi total HPP", "Estimated total COGS")}</span>
               <strong className="tabular-nums">{fmtIDR(estimatedSelectedHPP)}</strong>
             </div>
           )}
@@ -1690,7 +1758,7 @@ function ReorderPointBody() {
             <span>{pdfError}</span>
           </span>
           <button type="button" onClick={() => setPdfError(null)} className="text-[11px] underline">
-            Tutup
+            {t("Tutup", "Close")}
           </button>
         </div>
       )}
@@ -1700,7 +1768,7 @@ function ReorderPointBody() {
           className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-[2px]"
           role="dialog"
           aria-modal="true"
-          aria-label="Detail Data Penjualan & Demand"
+          aria-label={t("Detail Data Penjualan & Demand", "Sales & demand details")}
           onClick={() => setSalesDetailSku(null)}
         >
           <div
@@ -1712,19 +1780,19 @@ function ReorderPointBody() {
                 <ProductThumb src={salesDetailSku.image_url} alt={salesDetailSku.product_name} size={44} />
                 <div className="min-w-0">
                   <p className="text-[10.5px] font-bold tracking-wider text-[#007AFF] uppercase">
-                    Data Penjualan &amp; Demand · {salesDetailSku.period_days} Hari Terakhir
+                    {t("Data Penjualan & Demand · {n} Hari Terakhir", "Sales & Demand · Last {n} Days", { n: salesDetailSku.period_days })}
                   </p>
                   <h3 className="truncate text-sm font-bold text-slate-900">{salesDetailSku.product_name}</h3>
                   <p className="truncate font-mono text-[11px] text-slate-500">
                     {salesDetailSku.sku} · {salesDetailSku.variant_name || "Default"}
-                    {salesDetailSku.parent_sku ? ` · Induk: ${salesDetailSku.parent_sku}` : ""}
+                    {salesDetailSku.parent_sku ? ` · ${t("Induk", "Parent")}: ${salesDetailSku.parent_sku}` : ""}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setSalesDetailSku(null)}
-                aria-label="Tutup detail penjualan"
+                aria-label={t("Tutup detail penjualan", "Close sales details")}
                 className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
               >
                 <X className="h-4 w-4" />
@@ -1734,26 +1802,26 @@ function ReorderPointBody() {
             <div className="space-y-4 overflow-y-auto px-5 py-4 text-xs">
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                  <p className="text-[10.5px] font-semibold text-slate-500">Total Terjual</p>
+                  <p className="text-[10.5px] font-semibold text-slate-500">{t("Total Terjual", "Total Sold")}</p>
                   <p className="mt-1 text-base font-extrabold tabular-nums text-slate-900">
                     {salesDetailSku.total_observed_units.toLocaleString("id-ID")} unit
                   </p>
                   <p className="mt-0.5 text-[10.5px] text-slate-500">
-                    {salesDetailSku.total_orders.toLocaleString("id-ID")} pesanan
+                    {salesDetailSku.total_orders.toLocaleString("id-ID")} {t("pesanan", "orders")}
                   </p>
                 </div>
                 <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-3">
-                  <p className="text-[10.5px] font-semibold text-blue-700">Demand Harian</p>
+                  <p className="text-[10.5px] font-semibold text-blue-700">{t("Demand Harian", "Daily Demand")}</p>
                   <p className="mt-1 text-base font-extrabold tabular-nums text-blue-900">
-                    {salesDetailSku.forecast_daily_demand.toFixed(2)}/hr
+                    {salesDetailSku.forecast_daily_demand.toFixed(2)}/{t("hr", "day")}
                   </p>
                   <p className="mt-0.5 text-[10.5px] text-blue-700">
-                    Obs: {salesDetailSku.observed_daily_demand.toFixed(2)}/hr
+                    Obs: {salesDetailSku.observed_daily_demand.toFixed(2)}/{t("hr", "day")}
                   </p>
                 </div>
                 <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">
                   <p className="text-[10.5px] font-semibold text-emerald-700">
-                    Prediksi {salesDetailSku.forecast_horizon_days} Hari
+                    {t("Prediksi {n} Hari", "{n}-Day Forecast", { n: salesDetailSku.forecast_horizon_days })}
                   </p>
                   <p className="mt-1 text-base font-extrabold tabular-nums text-emerald-900">
                     {salesDetailSku.predicted_units.toLocaleString("id-ID")} unit
@@ -1763,7 +1831,7 @@ function ReorderPointBody() {
                   </p>
                 </div>
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                  <p className="text-[10.5px] font-semibold text-slate-500">Tren vs Periode Lalu</p>
+                  <p className="text-[10.5px] font-semibold text-slate-500">{t("Tren vs Periode Lalu", "Trend vs Previous Period")}</p>
                   <p
                     className={cn(
                       "mt-1 text-base font-extrabold tabular-nums",
@@ -1774,7 +1842,7 @@ function ReorderPointBody() {
                     {salesDetailSku.demand_growth_pct.toFixed(1)}%
                   </p>
                   <p className="mt-0.5 text-[10.5px] text-slate-500">
-                    Lalu: {salesDetailSku.prev_period_units.toLocaleString("id-ID")} unit
+                    {t("Lalu", "Previous")}: {salesDetailSku.prev_period_units.toLocaleString("id-ID")} unit
                   </p>
                 </div>
               </div>
@@ -1782,20 +1850,20 @@ function ReorderPointBody() {
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="rounded-xl border border-slate-200 p-3.5">
                   <div className="flex items-center justify-between">
-                    <span className="font-bold text-slate-800">Penjualan Organik</span>
+                    <span className="font-bold text-slate-800">{t("Penjualan Organik", "Organic Sales")}</span>
                     <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-[10.5px] font-bold text-emerald-700">
-                      {salesDetailSku.organic_velocity.toFixed(2)}/hr
+                      {salesDetailSku.organic_velocity.toFixed(2)}/{t("hr", "day")}
                     </span>
                   </div>
                   <dl className="mt-2.5 space-y-1.5 text-[11.5px]">
                     <div className="flex justify-between">
-                      <dt className="text-slate-500">Unit Terjual</dt>
+                      <dt className="text-slate-500">{t("Unit Terjual", "Units Sold")}</dt>
                       <dd className="font-bold tabular-nums text-slate-900">
-                        {salesDetailSku.organic_units.toLocaleString("id-ID")} unit ({salesDetailSku.organic_orders.toLocaleString("id-ID")} pesanan)
+                        {salesDetailSku.organic_units.toLocaleString("id-ID")} unit ({salesDetailSku.organic_orders.toLocaleString("id-ID")} {t("pesanan", "orders")})
                       </dd>
                     </div>
                     <div className="flex justify-between">
-                      <dt className="text-slate-500">Omzet Organik</dt>
+                      <dt className="text-slate-500">{t("Omzet Organik", "Organic Revenue")}</dt>
                       <dd className="font-bold tabular-nums text-slate-900">{fmtIDR(salesDetailSku.organic_revenue)}</dd>
                     </div>
                   </dl>
@@ -1803,20 +1871,20 @@ function ReorderPointBody() {
 
                 <div className="rounded-xl border border-slate-200 p-3.5">
                   <div className="flex items-center justify-between">
-                    <span className="font-bold text-slate-800">Penjualan Iklan (Paid Ads)</span>
+                    <span className="font-bold text-slate-800">{t("Penjualan Iklan (Paid Ads)", "Ad Sales (Paid Ads)")}</span>
                     <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[10.5px] font-bold text-amber-700">
-                      {salesDetailSku.paid_ads_velocity.toFixed(2)}/hr · {salesDetailSku.paid_share_pct.toFixed(0)}%
+                      {salesDetailSku.paid_ads_velocity.toFixed(2)}/{t("hr", "day")} · {salesDetailSku.paid_share_pct.toFixed(0)}%
                     </span>
                   </div>
                   <dl className="mt-2.5 space-y-1.5 text-[11.5px]">
                     <div className="flex justify-between">
-                      <dt className="text-slate-500">Unit dari Iklan</dt>
+                      <dt className="text-slate-500">{t("Unit dari Iklan", "Units from Ads")}</dt>
                       <dd className="font-bold tabular-nums text-slate-900">
                         {salesDetailSku.paid_ads_units.toLocaleString("id-ID")} unit
                       </dd>
                     </div>
                     <div className="flex justify-between">
-                      <dt className="text-slate-500">Omzet / Biaya Iklan</dt>
+                      <dt className="text-slate-500">{t("Omzet / Biaya Iklan", "Revenue / Ad Spend")}</dt>
                       <dd className="font-bold tabular-nums text-slate-900">
                         {fmtIDR(salesDetailSku.paid_ads_revenue)} / {fmtIDR(salesDetailSku.ad_spend)}
                       </dd>
@@ -1827,35 +1895,35 @@ function ReorderPointBody() {
 
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-[11.5px] text-slate-600">
                 <span>
-                  Hari aktif berstok: <strong className="text-slate-900">{salesDetailSku.active_in_stock_days} hari</strong> · Hari stok kosong:{" "}
+                  {t("Hari aktif berstok", "Days in stock")}: <strong className="text-slate-900">{salesDetailSku.active_in_stock_days} {t("hari", "days")}</strong> · {t("Hari stok kosong", "Days out of stock")}:{" "}
                   <strong className={salesDetailSku.stockout_days_detected > 0 ? "text-rose-600" : "text-slate-900"}>
-                    {salesDetailSku.stockout_days_detected} hari
+                    {salesDetailSku.stockout_days_detected} {t("hari", "days")}
                   </strong>
                 </span>
                 <span>
-                  Adjusted Demand: <strong className="font-mono text-slate-900">{salesDetailSku.adjusted_daily_demand.toFixed(2)}/hr</strong>
+                  Adjusted Demand: <strong className="font-mono text-slate-900">{salesDetailSku.adjusted_daily_demand.toFixed(2)}/{t("hr", "day")}</strong>
                 </span>
               </div>
 
               <div className="overflow-hidden rounded-xl border border-slate-200">
                 <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-3.5 py-2">
                   <span className="text-[11px] font-bold tracking-wider text-slate-600 uppercase">
-                    Riwayat Transaksi ({salesTxItems.length})
+                    {t("Riwayat Transaksi ({n})", "Transaction History ({n})", { n: salesTxItems.length })}
                   </span>
-                  <span className="text-[10.5px] text-slate-500">Maks. 100 transaksi terbaru</span>
+                  <span className="text-[10.5px] text-slate-500">{t("Maks. 100 transaksi terbaru", "Latest 100 transactions max")}</span>
                 </div>
                 <div className="max-h-60 overflow-y-auto">
                   {salesTxLoading ? (
-                    <p className="px-3.5 py-6 text-center text-slate-500">Memuat riwayat transaksi…</p>
+                    <p className="px-3.5 py-6 text-center text-slate-500">{t("Memuat riwayat transaksi…", "Loading transaction history…")}</p>
                   ) : salesTxItems.length === 0 ? (
                     <p className="px-3.5 py-6 text-center text-slate-500">
-                      Belum ada transaksi tercatat untuk SKU ini dalam {salesDetailSku.period_days} hari terakhir.
+                      {t("Belum ada transaksi tercatat untuk SKU ini dalam {n} hari terakhir.", "No transactions recorded for this SKU in the last {n} days.", { n: salesDetailSku.period_days })}
                     </p>
                   ) : (
                     <table className="w-full border-collapse text-left text-[11.5px]">
                       <thead className="sticky top-0 bg-white text-[10px] font-bold tracking-wider text-slate-500 uppercase shadow-[0_1px_0_0_#e2e8f0]">
                         <tr>
-                          <th className="px-3 py-2">Pesanan</th>
+                          <th className="px-3 py-2">{t("Pesanan", "Order")}</th>
                           <th className="px-2 py-2 text-right">Qty</th>
                           <th className="px-3 py-2 text-right">Total</th>
                         </tr>
@@ -1890,7 +1958,7 @@ function ReorderPointBody() {
                 onClick={() => setSalesDetailSku(null)}
                 className="h-8 rounded-lg border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
               >
-                Tutup
+                {t("Tutup", "Close")}
               </button>
             </div>
           </div>
@@ -1912,14 +1980,14 @@ function ReorderPointBody() {
           >
             <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
               <div>
-                <h2 id="replenishment-budget-title" className="text-base font-bold text-slate-900">Sesuaikan Budget Replenishment</h2>
-                <p className="mt-1 text-xs text-slate-500">Kuantitas setiap SKU disesuaikan agar estimasi total HPP tidak melewati budget.</p>
+                <h2 id="replenishment-budget-title" className="text-base font-bold text-slate-900">{t("Sesuaikan Budget Replenishment", "Adjust Replenishment Budget")}</h2>
+                <p className="mt-1 text-xs text-slate-500">{t("Kuantitas setiap SKU disesuaikan agar estimasi total HPP tidak melewati budget.", "Each SKU's quantity is adjusted so the estimated total COGS stays within the budget.")}</p>
               </div>
               <button
                 type="button"
                 disabled={sendBulkMut.isPending}
                 onClick={() => setBudgetDialogOpen(false)}
-                aria-label="Tutup penyesuaian budget"
+                aria-label={t("Tutup penyesuaian budget", "Close budget adjustment")}
                 className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 disabled:opacity-50"
               >
                 <X className="h-4 w-4" />
@@ -1929,17 +1997,17 @@ function ReorderPointBody() {
             <div className="space-y-4 overflow-y-auto px-5 py-4">
               <div className="grid gap-3 sm:grid-cols-3">
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                  <p className="text-[11px] text-slate-500">SKU terpilih &amp; Total Qty</p>
+                  <p className="text-[11px] text-slate-500">{t("SKU terpilih & Total Qty", "Selected SKUs & Total Qty")}</p>
                   <p className="mt-1 text-sm font-bold tabular-nums text-slate-900">
                     {selectedSkus.length} SKU · {totalAdjustedQty.toLocaleString("id-ID")} unit
                   </p>
                 </div>
                 <div className="rounded-xl border border-blue-200 bg-blue-50 p-3">
-                  <p className="text-[11px] text-blue-700">Budget target</p>
+                  <p className="text-[11px] text-blue-700">{t("Budget target", "Target budget")}</p>
                   <p className="mt-1 text-sm font-bold tabular-nums text-blue-900">{fmtIDR(effectiveBudgetTarget)}</p>
                 </div>
                 <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3">
-                  <p className="text-[11px] text-emerald-700">Estimasi total HPP · qty disesuaikan</p>
+                  <p className="text-[11px] text-emerald-700">{t("Estimasi total HPP · qty disesuaikan", "Estimated total COGS · adjusted qty")}</p>
                   <p className="mt-1 text-sm font-bold tabular-nums text-emerald-900">{fmtIDR(adjustedHPP)}</p>
                 </div>
               </div>
@@ -1947,7 +2015,7 @@ function ReorderPointBody() {
               <div className="grid gap-3 lg:grid-cols-2">
                 <div className="rounded-xl border border-slate-200 p-4">
                   <div className="flex flex-wrap items-center gap-3 text-xs">
-                    <span className="shrink-0 font-semibold text-slate-700">Budget replenishment</span>
+                    <span className="shrink-0 font-semibold text-slate-700">{t("Budget replenishment", "Replenishment budget")}</span>
                     <input
                       type="range"
                       min={0}
@@ -1959,7 +2027,7 @@ function ReorderPointBody() {
                         setQuantityOverrides({});
                         setBudgetPercent(Number(event.target.value));
                       }}
-                      aria-label="Atur budget replenishment"
+                      aria-label={t("Atur budget replenishment", "Set the replenishment budget")}
                       aria-valuetext={fmtIDR(budgetTarget)}
                       className="h-2 min-w-28 flex-1 cursor-pointer accent-[#007AFF] disabled:cursor-not-allowed"
                     />
@@ -1967,16 +2035,16 @@ function ReorderPointBody() {
                   </div>
                   <div className="mt-1 flex justify-between text-[10px] text-slate-500">
                     <span>Min. {fmtIDR(minimumBudget)}</span>
-                    <span>Rekomendasi {fmtIDR(budgetMaximum)}</span>
-                    <span>Maks. {fmtIDR(budgetSliderMaximum)}</span>
+                    <span>{t("Rekomendasi", "Recommended")} {fmtIDR(budgetMaximum)}</span>
+                    <span>{t("Maks.", "Max.")} {fmtIDR(budgetSliderMaximum)}</span>
                   </div>
-                  <p className="mt-2 text-[10.5px] text-slate-500">100% = rekomendasi awal; budget dapat dinaikkan hingga 200%.</p>
+                  <p className="mt-2 text-[10.5px] text-slate-500">{t("100% = rekomendasi awal; budget dapat dinaikkan hingga 200%.", "100% = the initial recommendation; the budget can go up to 200%.")}</p>
                 </div>
 
                 {selectedOutOfStockQtyOneSkus.length > 0 && (
                   <div className="rounded-xl border border-rose-200 bg-rose-50/40 p-4">
                     <div className="flex flex-wrap items-center gap-3 text-xs">
-                      <span className="shrink-0 font-semibold text-rose-700">Qty khusus Habis · stok 0</span>
+                      <span className="shrink-0 font-semibold text-rose-700">{t("Qty khusus Habis · stok 0", "Qty for out-of-stock items")}</span>
                       <input
                         type="range"
                         min={0}
@@ -1987,13 +2055,17 @@ function ReorderPointBody() {
                           setQuantityOverrides({});
                           setStockoutQtyPercent(Number(event.target.value));
                         }}
-                        aria-label="Naikkan kuantitas khusus produk Habis dengan stok 0"
+                        aria-label={t("Naikkan kuantitas khusus produk Habis dengan stok 0", "Raise the quantity of out-of-stock products only")}
                         aria-valuetext={stockoutQtyRangeLabel}
                         className="h-2 min-w-28 flex-1 cursor-pointer accent-rose-600"
                       />
                       <span className="shrink-0 text-right font-bold tabular-nums text-rose-700">{stockoutQtyRangeLabel}</span>
                     </div>
-                    <p className="mt-2 text-[10.5px] text-rose-700">Slider hanya mengubah {selectedOutOfStockQtyOneSkus.length} SKU stok 0 dengan Qty Budget awal 1; SKU dengan rekomendasi lebih dari 1 tetap mengikuti Replenishment Qty.</p>
+                    <p className="mt-2 text-[10.5px] text-rose-700">{t(
+                      "Slider hanya mengubah {n} SKU stok 0 dengan Qty Budget awal 1; SKU dengan rekomendasi lebih dari 1 tetap mengikuti Replenishment Qty.",
+                      "The slider only changes the {n} out-of-stock SKUs that start at a budget qty of 1; SKUs recommended above 1 keep the replenishment qty.",
+                      { n: selectedOutOfStockQtyOneSkus.length },
+                    )}</p>
                   </div>
                 )}
               </div>
@@ -2003,17 +2075,17 @@ function ReorderPointBody() {
                   <table className="w-full text-left text-xs">
                     <thead className="sticky top-0 z-10 bg-slate-50 text-[10px] uppercase text-slate-500">
                       <tr>
-                        <th className="px-3 py-2">Produk / Variasi</th>
-                        <th className="px-3 py-2 text-right">Qty Awal</th>
-                        <th className="px-3 py-2 text-right">Qty Budget</th>
-                        <th className="px-3 py-2 text-right">Estimasi HPP</th>
+                        <th className="px-3 py-2">{t("Produk / Variasi", "Product / Variant")}</th>
+                        <th className="px-3 py-2 text-right">{t("Qty Awal", "Initial Qty")}</th>
+                        <th className="px-3 py-2 text-right">{t("Qty Budget", "Budget Qty")}</th>
+                        <th className="px-3 py-2 text-right">{t("Estimasi HPP", "Estimated COGS")}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {selectedSkus.map((sku) => {
                         const qty = adjustedQuantities[sku.variant_id] ?? 0;
                         return (
-                          <tr key={sku.variant_id}>
+                          <tr key={sku.variant_id} className={qty <= 0 ? "bg-rose-50/60" : undefined}>
                             <td className="px-3 py-2">
                               <div className="flex min-w-0 items-center gap-2">
                                 <ProductThumb src={sku.image_url} alt={sku.product_name} size={40} />
@@ -2022,7 +2094,7 @@ function ReorderPointBody() {
                                   <span className="block truncate text-[10px] text-slate-500">{sku.sku} · {sku.variant_name || "Default"}</span>
                                   {sku.available_stock <= 0 && (
                                     <span className="mt-0.5 inline-flex rounded-full bg-rose-50 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-rose-600">
-                                      Habis · stok 0
+                                      {t("Habis · stok 0", "Out of stock · 0")}
                                     </span>
                                   )}
                                 </div>
@@ -2035,7 +2107,7 @@ function ReorderPointBody() {
                                   type="button"
                                   disabled={qty <= 1}
                                   onClick={() => updateBudgetQuantity(sku, qty - 1)}
-                                  aria-label={`Kurangi qty budget ${sku.product_name}`}
+                                  aria-label={`${t("Kurangi qty budget", "Decrease budget qty")} ${sku.product_name}`}
                                   className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
                                 >
                                   −
@@ -2047,13 +2119,16 @@ function ReorderPointBody() {
                                   step={1}
                                   value={qty}
                                   onChange={(event) => updateBudgetQuantity(sku, event.target.value)}
-                                  aria-label={`Qty budget untuk ${sku.product_name} ${sku.variant_name || "Default"}`}
-                                  className="h-7 w-16 rounded-lg border border-slate-200 px-2 text-right font-bold tabular-nums text-slate-900 outline-none focus:border-[#007AFF]"
+                                  aria-label={`${t("Qty budget untuk", "Budget qty for")} ${sku.product_name} ${sku.variant_name || "Default"}`}
+                                  aria-invalid={qty <= 0}
+                                  className={`h-7 w-16 rounded-lg border px-2 text-right font-bold tabular-nums text-slate-900 outline-none focus:border-[#007AFF] ${
+                                    qty <= 0 ? "border-rose-400 bg-rose-50" : "border-slate-200"
+                                  }`}
                                 />
                                 <button
                                   type="button"
                                   onClick={() => updateBudgetQuantity(sku, qty + 1)}
-                                  aria-label={`Tambah qty budget ${sku.product_name}`}
+                                  aria-label={`${t("Tambah qty budget", "Increase budget qty")} ${sku.product_name}`}
                                   className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-sm font-bold text-slate-700 hover:bg-slate-50"
                                 >
                                   +
@@ -2067,7 +2142,7 @@ function ReorderPointBody() {
                     </tbody>
                     <tfoot className="sticky bottom-0 border-t border-slate-200 bg-slate-50 font-bold text-slate-900">
                       <tr>
-                        <td className="px-3 py-2">Total ({selectedSkus.length} SKU)</td>
+                        <td className="px-3 py-2">{t("Total ({n} SKU)", "Total ({n} SKUs)", { n: selectedSkus.length })}</td>
                         <td className="px-3 py-2 text-right tabular-nums text-slate-600">
                           {selectedTotalReplenishQty.toLocaleString("id-ID")}
                         </td>
@@ -2086,6 +2161,15 @@ function ReorderPointBody() {
               {pdfError && <p id="pdf-export-error" role="alert" className="text-xs font-semibold text-rose-600">{pdfError}</p>}
             </div>
 
+            {zeroQtyCount > 0 && (
+              <p id="zero-qty-hint" role="status" className="border-t border-rose-100 bg-rose-50 px-5 py-2 text-xs font-semibold text-rose-700">
+                {t(
+                  "{n} SKU masih qty 0. Naikkan qty minimal 1 (tombol + atau ketik qty), atau naikkan budget, sebelum dikirim ke Procure.",
+                  "{n} SKUs still have qty 0. Raise each to at least 1 (the + button or type a qty), or raise the budget, before sending to Procure.",
+                  { n: zeroQtyCount.toLocaleString("id-ID") },
+                )}
+              </p>
+            )}
             <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 px-5 py-3">
               <button
                 type="button"
@@ -2093,7 +2177,7 @@ function ReorderPointBody() {
                 onClick={() => setBudgetDialogOpen(false)}
                 className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
               >
-                Batal
+                {t("Batal", "Cancel")}
               </button>
               <button
                 type="button"
@@ -2102,16 +2186,18 @@ function ReorderPointBody() {
                 className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-semibold text-[#007AFF] hover:bg-blue-100 disabled:opacity-50"
               >
                 {isExportingPdf ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileDown className="h-3.5 w-3.5" />}
-                Unduh PDF
+                {t("Unduh PDF", "Download PDF")}
               </button>
               <button
                 type="button"
-                disabled={sendBulkMut.isPending || selectedSkus.length === 0}
+                disabled={sendBulkMut.isPending || selectedSkus.length === 0 || zeroQtyCount > 0}
+                aria-describedby={zeroQtyCount > 0 ? "zero-qty-hint" : undefined}
+                title={zeroQtyCount > 0 ? t("Ada SKU dengan qty 0", "Some SKUs have qty 0") : undefined}
                 onClick={() => sendBulkMut.mutate({ ids: selectedSkus.map((sku) => sku.variant_id), quantities: adjustedQuantities })}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0066D6] disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0066D6] disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {sendBulkMut.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-                Kirim ke Procure
+                {t("Kirim ke Procure", "Send to Procure")}
               </button>
             </div>
           </section>
@@ -2121,7 +2207,7 @@ function ReorderPointBody() {
 
       {priorityStats.size > 0 && (
         <div>
-          <div role="group" aria-label="Filter prioritas profit" className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+          <div role="group" aria-label={t("Filter prioritas profit", "Profit priority filter")} className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
             {PROFIT_PRIORITIES.map((p) => {
               const v = priorityStats.get(p.key);
               const on = priority === p.key;
@@ -2131,7 +2217,7 @@ function ReorderPointBody() {
                   type="button"
                   aria-pressed={on}
                   disabled={!v}
-                  title={p.hint}
+                  title={priorityText(p, locale).hint}
                   onClick={() => {
                     setPriority(on ? "" : p.key);
                     setPage(1);
@@ -2146,7 +2232,7 @@ function ReorderPointBody() {
                   )}
                 >
                   <span>
-                    <span className={cn("inline-block rounded-md px-2 py-0.5 text-[10.5px] font-bold", p.tone)}>{p.label}</span>
+                    <span className={cn("inline-block rounded-md px-2 py-0.5 text-[10.5px] font-bold", p.tone)}>{priorityText(p, locale).label}</span>
                     <span className="mt-1 block text-slate-500">{(v?.ids.length ?? 0).toLocaleString("id-ID")} SKU</span>
                   </span>
                   <span className="text-sm font-bold tabular-nums">{p.key === "UNKNOWN" ? "—" : fmtIDR(v?.impact ?? 0)}</span>
@@ -2154,7 +2240,7 @@ function ReorderPointBody() {
               );
             })}
           </div>
-          <p className="mt-1.5 text-[11px] text-slate-500">{PROFIT_IMPACT_HELP}</p>
+          <p className="mt-1.5 text-[11px] text-slate-500">{profitImpactHelp(locale)}</p>
         </div>
       )}
 
@@ -2167,7 +2253,7 @@ function ReorderPointBody() {
       >
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <label htmlFor="reorder-product-search" className={cn("text-xs font-semibold", isDark ? "text-slate-200" : "text-slate-700")}>
-            Cari SKU &amp; Filter Supplier
+            {t("Cari SKU & Filter Supplier", "Search SKU & Filter Supplier")}
           </label>
           <div className="flex flex-wrap items-center gap-2">
             <div ref={supplierPickerRef} className="relative w-[260px]">
@@ -2175,7 +2261,7 @@ function ReorderPointBody() {
               <input
                 type="text"
                 role="combobox"
-                aria-label="Filter berdasarkan supplier"
+                aria-label={t("Filter berdasarkan supplier", "Filter by supplier")}
                 aria-expanded={supplierPickerOpen}
                 value={supplierPickerOpen ? supplierSearchQuery : activeSupplierOption ? activeSupplierOption.label : ""}
                 onFocus={() => {
@@ -2186,7 +2272,7 @@ function ReorderPointBody() {
                   setSupplierSearchQuery(event.target.value);
                   setSupplierPickerOpen(true);
                 }}
-                placeholder={`Semua Supplier (${allSortedSkus.length.toLocaleString("id-ID")} SKU)`}
+                placeholder={t("Semua Supplier ({n} SKU)", "All suppliers ({n} SKUs)", { n: allSortedSkus.length.toLocaleString("id-ID") })}
                 className={cn(
                   "h-8 w-full rounded-lg border pr-7 pl-8 text-[11.5px] font-medium outline-none transition-colors",
                   isDark
@@ -2197,7 +2283,7 @@ function ReorderPointBody() {
               {(supplierFilter || supplierSearchQuery) && (
                 <button
                   type="button"
-                  aria-label="Reset filter supplier"
+                  aria-label={t("Reset filter supplier", "Reset supplier filter")}
                   onClick={() => {
                     setSupplierFilter("");
                     setSupplierSearchQuery("");
@@ -2213,7 +2299,7 @@ function ReorderPointBody() {
               {supplierPickerOpen && (
                 <div
                   role="listbox"
-                  aria-label="Daftar supplier"
+                  aria-label={t("Daftar supplier", "Supplier list")}
                   className={cn(
                     "absolute right-0 z-30 mt-1.5 max-h-72 w-80 overflow-y-auto rounded-xl border p-1.5 shadow-lg",
                     isDark ? "border-slate-700 bg-slate-900" : "border-slate-200 bg-white",
@@ -2238,7 +2324,7 @@ function ReorderPointBody() {
                           : "text-slate-700 hover:bg-slate-50",
                     )}
                   >
-                    <span>Semua Supplier</span>
+                    <span>{t("Semua Supplier", "All suppliers")}</span>
                     <span className="text-[10.5px] text-slate-400 tabular-nums">
                       {allSortedSkus.length.toLocaleString("id-ID")} SKU
                     </span>
@@ -2246,7 +2332,7 @@ function ReorderPointBody() {
 
                   {matchingSupplierOptions.length === 0 ? (
                     <p className="px-2.5 py-3 text-center text-[11.5px] text-slate-400">
-                      Supplier tidak ditemukan.
+                      {t("Supplier tidak ditemukan.", "No supplier found.")}
                     </p>
                   ) : (
                     matchingSupplierOptions.map((opt) => {
@@ -2300,7 +2386,7 @@ function ReorderPointBody() {
 
                   {supplierFilterOptions.unassignedCount > 0 &&
                     (!supplierSearchQuery.trim() ||
-                      "tanpa supplier".includes(supplierSearchQuery.trim().toLocaleLowerCase())) && (
+                      t("tanpa supplier", "no supplier").toLocaleLowerCase().includes(supplierSearchQuery.trim().toLocaleLowerCase())) && (
                       <button
                         type="button"
                         onClick={() => {
@@ -2328,16 +2414,16 @@ function ReorderPointBody() {
                                 <ProductThumb
                                   key={`unassigned-img-${idx}`}
                                   src={src}
-                                  alt="Tanpa Supplier"
+                                  alt={t("Tanpa Supplier", "No supplier")}
                                   size={24}
                                   className="ring-1 ring-white dark:ring-slate-900"
                                 />
                               ))
                             ) : (
-                              <ProductThumb src={undefined} alt="Tanpa Supplier" size={24} />
+                              <ProductThumb src={undefined} alt={t("Tanpa Supplier", "No supplier")} size={24} />
                             )}
                           </div>
-                          <span className="truncate">Tanpa Supplier</span>
+                          <span className="truncate">{t("Tanpa Supplier", "No supplier")}</span>
                         </div>
                         <span className="shrink-0 text-[10.5px] text-slate-400 tabular-nums">
                           {supplierFilterOptions.unassignedCount.toLocaleString("id-ID")} SKU
@@ -2356,7 +2442,7 @@ function ReorderPointBody() {
                 }}
                 className="text-[11px] font-semibold text-[#007AFF] hover:underline"
               >
-                Tampilkan Semua Produk ({allSortedSkus.length.toLocaleString("id-ID")} SKU)
+                {t("Tampilkan Semua Produk ({n} SKU)", "Show all products ({n} SKUs)", { n: allSortedSkus.length.toLocaleString("id-ID") })}
               </button>
             )}
           </div>
@@ -2368,7 +2454,7 @@ function ReorderPointBody() {
             id="reorder-product-search"
             type="search"
             role="combobox"
-            aria-label="Cari produk berdasarkan SKU, SKU Induk, atau nama produk"
+            aria-label={t("Cari produk berdasarkan SKU, SKU Induk, atau nama produk", "Search products by SKU, parent SKU or product name")}
             aria-autocomplete="list"
             aria-expanded={productPickerOpen}
             aria-controls="reorder-product-options"
@@ -2378,7 +2464,7 @@ function ReorderPointBody() {
               setProductSearchQuery(event.target.value);
               setProductPickerOpen(true);
             }}
-            placeholder="Cari SKU, SKU Induk, atau nama produk..."
+            placeholder={t("Cari SKU, SKU Induk, atau nama produk...", "Search SKU, parent SKU or product name...")}
             className={cn(
               "h-10 w-full rounded-xl border py-2 pr-10 pl-10 text-xs outline-none focus:border-[#007AFF] focus:ring-2 focus:ring-[#007AFF]/10",
               isDark ? "border-slate-700 bg-slate-950 text-slate-100 placeholder:text-slate-500" : "border-slate-200 bg-slate-50 text-slate-800 placeholder:text-slate-400",
@@ -2387,7 +2473,7 @@ function ReorderPointBody() {
           {productSearchQuery && (
             <button
               type="button"
-              aria-label="Hapus pencarian produk"
+              aria-label={t("Hapus pencarian produk", "Clear product search")}
               onClick={() => {
                 setProductSearchQuery("");
                 setProductPickerOpen(true);
@@ -2402,7 +2488,7 @@ function ReorderPointBody() {
             <div
               id="reorder-product-options"
               role="listbox"
-              aria-label="Hasil pencarian produk"
+              aria-label={t("Hasil pencarian produk", "Product search results")}
               aria-multiselectable="true"
               className={cn(
                 "absolute top-full right-0 left-0 z-50 mt-1.5 flex max-h-80 flex-col overflow-hidden rounded-xl border shadow-2xl",
@@ -2411,7 +2497,7 @@ function ReorderPointBody() {
             >
               <div className="overflow-y-auto p-1.5">
                 {matchingProductOptions.length === 0 ? (
-                  <p className="px-3 py-4 text-center text-xs text-slate-500">Produk tidak ditemukan.</p>
+                  <p className="px-3 py-4 text-center text-xs text-slate-500">{t("Produk tidak ditemukan.", "No product found.")}</p>
                 ) : matchingProductOptions.map((option) => {
                   const isActiveFilter = filteredProductKeySet.has(option.key);
                   const selectedCount = option.variantIDs.filter((id) => selectedSet.has(id)).length;
@@ -2440,8 +2526,9 @@ function ReorderPointBody() {
                       <ProductThumb src={option.imageURL} alt={option.productName} size={38} />
                       <span className="min-w-0 flex-1">
                         <span className={cn("block truncate text-xs font-semibold", isDark ? "text-slate-100" : "text-slate-800")}>{option.productName}</span>
-                        <span className="mt-0.5 block truncate text-[10px] text-slate-500">SKU Induk · {option.parentSKU}</span>
-                        <span className="mt-0.5 block text-[10px] text-slate-400">{option.variantIDs.length} variasi{isActiveFilter ? ` · Ditampilkan (${selectedCount} dipilih)` : ""}</span>
+                        <span className="mt-0.5 block truncate text-[10px] text-slate-500">{t("SKU Induk", "Parent SKU")} · {option.parentSKU}</span>
+                        <span className="mt-0.5 block text-[10px] text-slate-400">{t("{n} variasi", "{n} variants", { n: option.variantIDs.length })}
+                          {isActiveFilter ? ` · ${t("Ditampilkan ({n} dipilih)", "Shown ({n} selected)", { n: selectedCount })}` : ""}</span>
                       </span>
                     </button>
                   );
@@ -2451,13 +2538,13 @@ function ReorderPointBody() {
                 "flex items-center justify-between border-t px-3 py-1.5 text-[10.5px]",
                 isDark ? "border-slate-800 bg-slate-950/70 text-slate-400" : "border-slate-100 bg-slate-50 text-slate-500",
               )}>
-                <span>Klik produk untuk menampilkan SKU-nya di tabel</span>
+                <span>{t("Klik produk untuk menampilkan SKU-nya di tabel", "Click a product to show its SKUs in the table")}</span>
                 <button
                   type="button"
                   onClick={() => setProductPickerOpen(false)}
                   className="font-semibold text-[#007AFF] hover:underline"
                 >
-                  Tutup
+                  {t("Tutup", "Close")}
                 </button>
               </div>
             </div>
@@ -2466,12 +2553,12 @@ function ReorderPointBody() {
 
         {selectedProductOptions.length > 0 ? (
           <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-semibold text-slate-500">Filter aktif:</span>
+            <span className="text-[11px] font-semibold text-slate-500">{t("Filter aktif:", "Active filter:")}</span>
             {selectedProductOptions.map((option) => (
               <button
                 key={option.key}
                 type="button"
-                title={`Hapus filter ${option.productName}`}
+                title={`${t("Hapus filter", "Remove filter")} ${option.productName}`}
                 onClick={() => removeFilteredProduct(option)}
                 className={cn(
                   "inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold shadow-2xs transition",
@@ -2489,7 +2576,7 @@ function ReorderPointBody() {
           </div>
         ) : (
           <p className="mt-1.5 text-[10.5px] text-slate-500">
-            Pilih satu atau beberapa produk pada Cari SKU untuk menampilkan hanya SKU produk tersebut di tabel.
+            {t("Pilih satu atau beberapa produk pada Cari SKU untuk menampilkan hanya SKU produk tersebut di tabel.", "Pick one or more products in Search SKU to show only their SKUs in the table.")}
           </p>
         )}
       </div>
@@ -2505,14 +2592,14 @@ function ReorderPointBody() {
           )}
         >
           <span>
-            Seluruh <strong>{visibleSkus.length} SKU</strong> di halaman ini telah dipilih.
+            {t("Seluruh", "All")} <strong>{visibleSkus.length} SKU</strong> {t("di halaman ini telah dipilih.", "on this page are selected.")}
           </span>
           <button
             type="button"
             onClick={selectAllFiltered}
             className="font-bold text-[#007AFF] hover:underline"
           >
-            Pilih seluruh {skus.length.toLocaleString("id-ID")} SKU di semua halaman
+            {t("Pilih seluruh {n} SKU di semua halaman", "Select all {n} SKUs on every page", { n: skus.length.toLocaleString("id-ID") })}
           </button>
         </div>
       )}
@@ -2528,14 +2615,17 @@ function ReorderPointBody() {
           isDark ? "border-slate-800 bg-slate-900" : "border-slate-100 bg-white",
         )}>
           <div>
-            <h2 className={cn("text-sm font-bold", isDark ? "text-slate-100" : "text-slate-900")}>Daftar Reorder Point</h2>
+            <h2 className={cn("text-sm font-bold", isDark ? "text-slate-100" : "text-slate-900")}>{t("Daftar Reorder Point", "Reorder Point List")}</h2>
             <p className="mt-0.5 text-[11px] text-slate-500">
-              Menampilkan {visibleSkus.length.toLocaleString("id-ID")} dari {skus.length.toLocaleString("id-ID")} SKU
+              {t("Menampilkan {n} dari {total} SKU", "Showing {n} of {total} SKUs", {
+                n: visibleSkus.length.toLocaleString("id-ID"),
+                total: skus.length.toLocaleString("id-ID"),
+              })}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-[10.5px]">
             <span className={cn("rounded-full px-2.5 py-1 font-semibold", isDark ? "bg-slate-800 text-slate-300" : "bg-slate-100 text-slate-600")}>
-              {filter.days} hari data · {filter.horizonDays} hari proyeksi
+              {t("{d} hari data · {h} hari proyeksi", "{d} days of data · {h} days projected", { d: filter.days, h: filter.horizonDays })}
             </span>
             {selectedSkus.length > 0 && (
               <span className="rounded-full bg-blue-50 px-2.5 py-1 font-bold text-[#007AFF] dark:bg-blue-950/50 dark:text-blue-300">
@@ -2556,8 +2646,8 @@ function ReorderPointBody() {
                 <th className="w-[40px] px-2.5 py-2.5 text-center">
                   <input
                     type="checkbox"
-                    aria-label="Pilih semua di halaman ini"
-                    title="Pilih semua di halaman ini"
+                    aria-label={t("Pilih semua di halaman ini", "Select all on this page")}
+                    title={t("Pilih semua di halaman ini", "Select all on this page")}
                     checked={allVisibleSelected}
                     ref={(el) => {
                       if (el) el.indeterminate = someVisibleSelected && !allVisibleSelected;
@@ -2566,8 +2656,8 @@ function ReorderPointBody() {
                     className="h-3.5 w-3.5 cursor-pointer rounded border-slate-300 text-[#007AFF]"
                   />
                 </th>
-                <th className="w-[26%] px-2 py-2.5">Produk / Variasi / PO</th>
-                <th className="w-[21%] px-2 py-2.5" title={PROFIT_IMPACT_HELP}>Prioritas Profit</th>
+                <th className="w-[26%] px-2 py-2.5">{t("Produk / Variasi / PO", "Product / Variant / PO")}</th>
+                <th className="w-[21%] px-2 py-2.5" title={profitImpactHelp(locale)}>{t("Prioritas Profit", "Profit Priority")}</th>
                 <th className="w-[7%] px-1.5 py-2.5 text-right" title="Forecast Daily Demand">Demand</th>
                 <th className="w-[6%] px-1.5 py-2.5 text-right" title="Supplier Lead Time">Lead</th>
                 <th className="w-[6%] px-1.5 py-2.5 text-right" title="Recommended Safety Stock">Safety</th>
@@ -2616,8 +2706,8 @@ function ReorderPointBody() {
                                   href={href}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  title={`Link produk supplier · grup SKU Induk ${s.parent_sku || "—"}: ${url}`}
-                                  aria-label={`Buka link produk supplier grup SKU Induk ${s.parent_sku || "—"}`}
+                                  title={`${t("Link produk supplier · grup SKU Induk", "Supplier product link · parent SKU group")} ${s.parent_sku || "—"}: ${url}`}
+                                  aria-label={`${t("Buka link produk supplier grup SKU Induk", "Open the supplier product link of parent SKU group")} ${s.parent_sku || "—"}`}
                                   onClick={(event) => event.stopPropagation()}
                                   className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded text-[#007AFF] hover:bg-blue-500/10 dark:text-blue-400"
                                 >
@@ -2636,8 +2726,8 @@ function ReorderPointBody() {
                                     href={href}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    title={`Link produk supplier · grup SKU Induk ${s.parent_sku || "—"}: ${url}`}
-                                    aria-label={`Buka link produk supplier grup SKU Induk ${s.parent_sku || "—"}, link ${index + 1}`}
+                                    title={`${t("Link produk supplier · grup SKU Induk", "Supplier product link · parent SKU group")} ${s.parent_sku || "—"}: ${url}`}
+                                    aria-label={`${t("Buka link produk supplier grup SKU Induk", "Open the supplier product link of parent SKU group")} ${s.parent_sku || "—"}, link ${index + 1}`}
                                     onClick={(event) => event.stopPropagation()}
                                     className="inline-flex items-center gap-0.5 rounded bg-blue-50 px-1 py-0.5 text-[9.5px] font-semibold text-[#007AFF] hover:bg-blue-100 dark:bg-blue-950/50 dark:text-blue-400"
                                   >
@@ -2648,7 +2738,7 @@ function ReorderPointBody() {
                               })}
                             </div>
                           )}
-                          <CopyableDemandValue label="Induk" value={s.parent_sku || ""} />
+                          <CopyableDemandValue label={t("Induk", "Parent")} value={s.parent_sku || ""} />
                           <CopyableDemandValue label="SKU" value={s.sku} />
                           <p className="truncate text-[10px] text-slate-500">
                             <span className="font-medium text-slate-600 dark:text-slate-300">{s.variant_name?.trim() || "Default"}</span>
@@ -2676,13 +2766,13 @@ function ReorderPointBody() {
                           event.stopPropagation();
                           setSalesDetailSku(s);
                         }}
-                        title="Klik untuk melihat detail data penjualan & demand"
+                        title={t("Klik untuk melihat detail data penjualan & demand", "Click to see sales & demand details")}
                         className="inline-flex items-center justify-end rounded-md px-1.5 py-0.5 font-semibold text-[#007AFF] underline decoration-[#BAE6FD] underline-offset-2 transition hover:bg-blue-50 hover:decoration-[#007AFF] dark:text-blue-400 dark:hover:bg-blue-950/50"
                       >
-                        {s.forecast_daily_demand.toFixed(2)}/hr
+                        {s.forecast_daily_demand.toFixed(2)}/{t("hr", "day")}
                       </button>
                     </td>
-                    <td className="px-1.5 py-2 text-right align-middle tabular-nums">{s.supplier_lead_time_days}h</td>
+                    <td className="px-1.5 py-2 text-right align-middle tabular-nums">{s.supplier_lead_time_days}{t("h", "d")}</td>
                     <td className="px-1.5 py-2 text-right align-middle tabular-nums">{s.recommended_safety_stock}</td>
                     <td className="px-1.5 py-2 text-right align-middle font-bold tabular-nums">{s.calculated_reorder_point}</td>
                     <td className="px-1.5 py-2 text-right align-middle font-semibold tabular-nums">
@@ -2697,21 +2787,24 @@ function ReorderPointBody() {
                           // spills into the Order Date column.
                           <span
                             className="inline-flex max-w-full flex-col items-end text-right leading-tight text-amber-600 dark:text-amber-400"
-                            title={`${coveredLabel(s)} — stok kosong; kebutuhan sudah ditutup PO yang sedang berjalan. Pastikan PO tiba tepat waktu.`}
+                            title={`${coveredLabel(s, en)} — ${t(
+                              "stok kosong; kebutuhan sudah ditutup PO yang sedang berjalan. Pastikan PO tiba tepat waktu.",
+                              "out of stock; the need is covered by an open PO. Make sure it arrives on time.",
+                            )}`}
                           >
-                            <span className="text-[11px] font-semibold tracking-tight">Menunggu PO</span>
+                            <span className="text-[11px] font-semibold tracking-tight">{t("Menunggu PO", "Awaiting PO")}</span>
                             <span className="text-[10px] font-medium opacity-90">
                               <span className="whitespace-nowrap">+{s.incoming_stock.toLocaleString("id-ID")}</span>
-                              {formatEtaShort(s.incoming_eta) && (
+                              {formatEtaShort(s.incoming_eta, en) && (
                                 <>
                                   {" · "}
-                                  <span className="whitespace-nowrap">ETA {formatEtaShort(s.incoming_eta)}</span>
+                                  <span className="whitespace-nowrap">ETA {formatEtaShort(s.incoming_eta, en)}</span>
                                 </>
                               )}
                             </span>
                           </span>
                         ) : (
-                          <span className="text-emerald-600">Cukup</span>
+                          <span className="text-emerald-600">{t("Cukup", "Sufficient")}</span>
                         )
                       )}
                     </td>
@@ -2739,7 +2832,7 @@ function ReorderPointBody() {
             isDark ? "border-slate-800 bg-slate-900/80" : "border-slate-200 bg-white shadow-2xs",
           )}
         >
-          <h3 className="text-sm font-bold">Riwayat Pengiriman Rekomendasi ke PROViO Procure</h3>
+          <h3 className="text-sm font-bold">{t("Riwayat Pengiriman Rekomendasi ke PROViO Procure", "Recommendations Sent to PROViO Procure")}</h3>
           <div className="mt-2.5 space-y-2 text-xs">
             {report.replenishment_queue.slice(0, 8).map((rq) => (
               <div
@@ -2751,7 +2844,7 @@ function ReorderPointBody() {
                   <strong>{rq.sku}</strong> ({rq.product_name})
                 </div>
                 <div className="tabular-nums">
-                  Qty: <strong>+{rq.recommended_qty} unit</strong> · Est. {fmtIDR(rq.recommended_qty * rq.estimated_unit_cost)} · Target Order:{" "}
+                  Qty: <strong>+{rq.recommended_qty} unit</strong> · Est. {fmtIDR(rq.recommended_qty * rq.estimated_unit_cost)} · {t("Target Order", "Target order")}:{" "}
                   {rq.required_purchase_date} ·{" "}
                   <span className="rounded bg-blue-500/10 px-2 py-0.5 text-[10.5px] font-bold text-[#007AFF]">
                     {rq.status}
@@ -3159,6 +3252,7 @@ function SafetyStockBody() {
 }
 
 function CopyableDemandValue({ label, value }: { label: string; value: string }) {
+  const { t } = useLocale();
   const [copied, setCopied] = useState(false);
   const available = value.length > 0;
 
@@ -3166,8 +3260,8 @@ function CopyableDemandValue({ label, value }: { label: string; value: string })
     <button
       type="button"
       disabled={!available}
-      title={available ? `Salin ${label}: ${value}` : `${label} tidak tersedia`}
-      aria-label={available ? `Salin ${label} ${value}` : `${label} tidak tersedia`}
+      title={available ? `${t("Salin", "Copy")} ${label}: ${value}` : `${label} ${t("tidak tersedia", "not available")}`}
+      aria-label={available ? `${t("Salin", "Copy")} ${label} ${value}` : `${label} ${t("tidak tersedia", "not available")}`}
       onClick={(event) => {
         event.stopPropagation();
         if (!available) return;
@@ -3207,11 +3301,15 @@ export function StockoutPredictionView() {
 }
 
 export function ReorderPointView() {
+  const { t } = useLocale();
   return (
     <DemandShell
       title="Reorder Point & Replenishment"
       breadcrumb="Reorder Point"
-      description="Perhitungan titik pemesanan ulang berbasis Lead Time Supplier & Safety Stock, terhubung ke PROViO Procure."
+      description={t(
+        "Perhitungan titik pemesanan ulang berbasis Lead Time Supplier & Safety Stock, terhubung ke PROViO Procure.",
+        "Reorder point calculation based on supplier lead time & safety stock, connected to PROViO Procure.",
+      )}
     >
       <ReorderPointBody />
     </DemandShell>
@@ -3248,6 +3346,7 @@ function StockInfo({
     recommended_safety_stock: number;
   };
 }) {
+  const { t } = useLocale();
   const daily = s.forecast_daily_demand;
   const lead = s.supplier_lead_time_days;
   const days = s.stock_coverage_days;
@@ -3257,35 +3356,46 @@ function StockInfo({
   let tone: string;
   let extra = "";
   if (s.available_stock <= 0) {
-    label = "Habis";
+    label = t("Habis", "Out of stock");
     tone = "bg-rose-500/15 text-rose-600";
   } else if (daily > 0 && days < lead) {
     if (s.incoming_stock > 0 && withPO >= lead) {
-      label = "Menunggu PO";
+      label = t("Menunggu PO", "Awaiting PO");
       tone = "bg-amber-500/15 text-amber-700";
-      extra = `PO ${s.incoming_stock} unit menutup lead time`;
+      extra = t("PO {n} unit menutup lead time", "PO of {n} units covers the lead time", { n: s.incoming_stock });
     } else {
-      label = "Habis sebelum barang datang";
+      label = t("Habis sebelum barang datang", "Runs out before stock arrives");
       tone = "bg-rose-500/15 text-rose-600";
-      extra = `kosong ±${Math.ceil(lead - (s.incoming_stock > 0 ? withPO : days))} hari`;
+      extra = t("kosong ±{n} hari", "empty for ±{n} days", { n: Math.ceil(lead - (s.incoming_stock > 0 ? withPO : days)) });
     }
   } else if (daily > 0 && days < lead + safetyDays) {
-    label = "Pesan sekarang";
+    label = t("Pesan sekarang", "Order now");
     tone = "bg-amber-500/15 text-amber-700";
   } else {
-    label = "Aman";
+    label = t("Aman", "Safe");
     tone = "bg-emerald-500/15 text-emerald-700";
   }
-  const cover = days > 0 && days < 999 ? `cukup ${Math.round(days)} hari` : "";
+  const cover = days > 0 && days < 999 ? t("cukup {n} hari", "lasts {n} days", { n: Math.round(days) }) : "";
   return (
     <div
       className="mt-1 text-[10px] leading-snug tabular-nums text-slate-500"
-      title={`Stok fisik ${s.on_hand_stock}, dipesan ${s.reserved_stock}, tersedia ${s.available_stock}${s.incoming_stock > 0 ? `, PO masuk ${s.incoming_stock}` : ""} · lead time ${lead} hari, safety stock ${s.recommended_safety_stock} unit`}
+      title={t(
+        "Stok fisik {onHand}, dipesan {reserved}, tersedia {available}{po} · lead time {lead} hari, safety stock {safety} unit",
+        "On hand {onHand}, reserved {reserved}, available {available}{po} · lead time {lead} days, safety stock {safety} units",
+        {
+          onHand: s.on_hand_stock,
+          reserved: s.reserved_stock,
+          available: s.available_stock,
+          po: s.incoming_stock > 0 ? `, ${t("PO masuk", "incoming PO")} ${s.incoming_stock}` : "",
+          lead,
+          safety: s.recommended_safety_stock,
+        },
+      )}
     >
       <div className="flex flex-wrap items-center gap-1.5">
         <span className={cn("inline-block rounded px-1.5 py-0.5 font-bold", tone)}>{label}</span>
         <span>
-          Stok {s.available_stock}
+          {t("Stok", "Stock")} {s.available_stock}
           {cover && ` · ${cover}`}
         </span>
       </div>

@@ -52,6 +52,11 @@ export const shippingDict: TranslationDict = {
   orderNo: { id: "No. Pesanan", en: "Order No." },
   destination: { id: "Tujuan", en: "Destination" },
   shipBy: { id: "Kirim sebelum", en: "Ship by" },
+  instant: { id: "Kilat", en: "Instant" },
+  instantHint: {
+    id: "Pengiriman kilat ({carrier}): kurir instan / same day, siapkan & serahkan paling dulu",
+    en: "Instant delivery ({carrier}): instant / same-day courier, pack and hand over first",
+  },
   warehouse: { id: "Gudang", en: "Warehouse" },
   weight: { id: "Berat", en: "Weight" },
   items: { id: "Isi paket", en: "Contents" },
@@ -174,6 +179,8 @@ export const shippingDict: TranslationDict = {
   res_MAPPING_REQUIRED: { id: "Perlu mapping SKU", en: "SKU mapping needed" },
   marketplaceStatus: { id: "Status marketplace: {status}", en: "Marketplace status: {status}" },
   channelFilter: { id: "Channel", en: "Channel" },
+  carrierFilter: { id: "Ekspedisi", en: "Courier" },
+  carrierNone: { id: "Belum ada ekspedisi", en: "No courier yet" },
   historyMarketplace: { id: "Status asli {channel}: {status}", en: "{channel} status: {status}" },
   historyCancelled: {
     id: "Pesanan dibatalkan sebelum dikirim; {qty} unit dikembalikan ke stok tersedia.",

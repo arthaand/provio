@@ -32,6 +32,7 @@ import {
 } from "@/features/purchase/ui";
 import { useWarehouses } from "@/features/stock/queries";
 import { api, errorMessage } from "@/lib/api/client";
+import { useLocale } from "@/lib/i18n";
 import { useCan } from "@/lib/auth/session";
 import { formatIDR, type MasterSkuRecord } from "@/lib/enterprise/mock-data";
 import { usePurchaseStore } from "@/lib/enterprise/purchase-store";
@@ -60,6 +61,7 @@ function computeTotals(lines: DraftLine[], discount: number, taxPct: number, shi
 
 /** Create (no poId) or edit a purchase order on its own page. */
 export function PurchaseOrderFormView({ poId }: { poId?: string }) {
+  const { t } = useLocale();
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
@@ -88,11 +90,16 @@ export function PurchaseOrderFormView({ poId }: { poId?: string }) {
         query: { status: "PENDING_PROCURE_REVIEW", store_id: demandStoreQueryParam },
       }),
     enabled: !editing && selectedStoreScope !== "NONE",
+    // Opened from the Demand Engine: always re-read the queue. The cached list (staleTime 15s) can
+    // predate the request just sent, and prefilling from it leaves the form empty.
+    refetchOnMount: fromDemand ? "always" : true,
   });
 
   const [storeId, setStoreId] = useState<string>("ALL");
   const [storeInitDone, setStoreInitDone] = useState(false);
   const [demandPrefillDone, setDemandPrefillDone] = useState(false);
+  // Requested replenishment requests that are no longer pending (already a PO, rejected, other store).
+  const [demandPrefillMissing, setDemandPrefillMissing] = useState(0);
   const [selectedDemandReqIds, setSelectedDemandReqIds] = useState<string[]>([]);
   const [demandRecIds, setDemandRecIds] = useState<string[]>([]);
   const [supplierId, setSupplierId] = useState("");
@@ -309,26 +316,37 @@ export function PurchaseOrderFormView({ poId }: { poId?: string }) {
     setDemandRecIds(recs.map((r) => r.id));
   }
 
-  // Auto-prefill selected request(s) when opened from Demand Engine / Purchase Orders (?from=demand&requests=...)
+  // Auto-prefill selected request(s) when opened from Demand Engine / Purchase Orders (?from=demand&requests=...).
+  // It waits for a fresh fetch: the cached list can predate a request just sent from the Demand Engine,
+  // and a prefill from it would leave the form empty for good. It also waits for suppliers and
+  // warehouses, so the request's supplier is used instead of the default first one.
+  const demandDataReady =
+    demandReplQuery.isSuccess &&
+    demandReplQuery.isFetchedAfterMount &&
+    !demandReplQuery.isFetching &&
+    !suppliersQuery.isLoading &&
+    !warehousesQuery.isLoading;
   useEffect(() => {
-    if (!fromDemand || demandPrefillDone || !demandReplQuery.isSuccess) return;
-    if (pendingDemandRequests.length === 0) {
-      setDemandPrefillDone(true);
-      return;
-    }
+    if (!fromDemand || demandPrefillDone || !demandDataReady) return;
     const paramIds = requestedIdsParam
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
+    if (pendingDemandRequests.length === 0) {
+      if (paramIds.length > 0) setDemandPrefillMissing(paramIds.length);
+      setDemandPrefillDone(true);
+      return;
+    }
     const validIds =
       paramIds.length > 0
         ? pendingDemandRequests.filter((r) => paramIds.includes(r.request_id)).map((r) => r.request_id)
         : pendingDemandRequests.map((r) => r.request_id);
+    setDemandPrefillMissing(paramIds.length > 0 ? paramIds.length - validIds.length : 0);
 
     applyDemandRequestsSelection(validIds);
     setDemandPrefillDone(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fromDemand, demandPrefillDone, demandReplQuery.isSuccess, pendingDemandRequests, requestedIdsParam, productById, suppliers, warehouses]);
+  }, [fromDemand, demandPrefillDone, demandDataReady, pendingDemandRequests, requestedIdsParam, productById, suppliers, warehouses]);
 
   const poPolicy = useApprovalPolicy("PURCHASE_ORDER");
   const totals = useMemo(
@@ -544,8 +562,22 @@ export function PurchaseOrderFormView({ poId }: { poId?: string }) {
           )}
         </div>
       )}
-      {fromDemand && demandReplQuery.isLoading && (
-        <LoadingCard text="Mengisi SKU otomatis dari Rekomendasi Replenishment Demand Engine..." />
+      {fromDemand && !demandPrefillDone && !demandReplQuery.isError && (
+        <LoadingCard text={t("Mengisi SKU otomatis dari Rekomendasi Replenishment Demand Engine...", "Filling in SKUs from the Demand Engine replenishment recommendations...")} />
+      )}
+      {fromDemand && demandReplQuery.isError && (
+        <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-[12.5px] font-semibold text-rose-700">
+          {t("Gagal memuat Rekomendasi Replenishment", "Could not load the replenishment recommendations")}: {errorMessage(demandReplQuery.error)}
+        </div>
+      )}
+      {fromDemand && demandPrefillDone && demandPrefillMissing > 0 && (
+        <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-[12.5px] font-semibold text-amber-800">
+          {t(
+            "{n} request rekomendasi tidak ditemukan di antrean “Menunggu Review Procure” untuk Store yang dipilih (mungkin sudah menjadi PO, ditolak, atau milik Store lain). Ganti Store di atas atau pilih rekomendasi lain di bawah.",
+            "{n} recommendation requests are not in the “Pending Procure Review” queue for the selected store (already a PO, rejected, or another store's). Change the store above or pick another recommendation below.",
+            { n: demandPrefillMissing },
+          )}
+        </div>
       )}
       {!editing && pendingDemandRequests.length > 0 && (
         <div className="rounded-2xl border border-[#B3D7FF] bg-[#F8FAFF] p-4">

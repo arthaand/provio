@@ -135,6 +135,8 @@ type ProductInput struct {
 	Name          string
 	Barcode       string
 	ImageURL      string
+	ImageURLs     []string // gallery, hosted by a marketplace; the first is ImageURL
+	VideoURL      string   // hosted by a marketplace
 	Brand         string
 	Category      string
 	Subcategory   string

@@ -63,3 +63,5 @@ jobs:
       - run: npm ci --legacy-peer-deps
       - run: npm run typecheck
       - run: npm run lint
+      # New UI text must be bilingual (Indonesian + English); see CLAUDE.md "Multilanguage".
+      - run: npm run lint:i18n

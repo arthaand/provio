@@ -226,7 +226,12 @@ export function DemandShell({
         },
       }),
     onSuccess: () => {
-      setProcureMsg("Rekomendasi Replenishment berhasil dikirim ke antrean PROViO Procure (1 request baru dibuat).");
+      setProcureMsg(
+        t(
+          "Rekomendasi Replenishment berhasil dikirim ke antrean PROViO Procure (1 request baru dibuat).",
+          "Replenishment recommendation sent to the PROViO Procure queue (1 new request created).",
+        ),
+      );
       queryClient.invalidateQueries({ queryKey: ["PROVIO-demand-report"] });
       queryClient.invalidateQueries({ queryKey: ["procure-demand-replenishments"] });
     },
@@ -358,12 +363,12 @@ export function DemandShell({
                 isDark ? "border-slate-700 bg-slate-950 text-white" : "border-slate-200 bg-slate-50 text-slate-800",
               )}
             >
-              <option value="7">Histori 7 Hari</option>
-              <option value="14">Histori 14 Hari</option>
-              <option value="30">Histori 30 Hari</option>
-              <option value="60">Histori 60 Hari</option>
-              <option value="90">Histori 90 Hari</option>
-              <option value="CUSTOM">Rentang Tanggal Kustom</option>
+              <option value="7">{t("Histori 7 Hari", "7-Day History")}</option>
+              <option value="14">{t("Histori 14 Hari", "14-Day History")}</option>
+              <option value="30">{t("Histori 30 Hari", "30-Day History")}</option>
+              <option value="60">{t("Histori 60 Hari", "60-Day History")}</option>
+              <option value="90">{t("Histori 90 Hari", "90-Day History")}</option>
+              <option value="CUSTOM">{t("Rentang Tanggal Kustom", "Custom Date Range")}</option>
             </select>
           </div>
 
@@ -371,8 +376,8 @@ export function DemandShell({
             <div className="flex flex-wrap items-center gap-1">
               <input
                 type="month"
-                aria-label="Pilih bulan"
-                title="Pilih bulan penuh"
+                aria-label={t("Pilih bulan", "Choose month")}
+                title={t("Pilih bulan penuh", "Choose a full month")}
                 value={(() => {
                   const ym = filter.dateFrom.slice(0, 7);
                   if (!/^\d{4}-\d{2}$/.test(ym)) return "";
@@ -420,11 +425,11 @@ export function DemandShell({
                 isDark ? "border-slate-700 bg-slate-950" : "border-blue-200 bg-blue-50/50",
               )}
             >
-              <option value={7}>Forecast Horizon: 7 Hari</option>
-              <option value={14}>Forecast Horizon: 14 Hari</option>
-              <option value={30}>Forecast Horizon: 30 Hari</option>
-              <option value={60}>Forecast Horizon: 60 Hari</option>
-              <option value={90}>Forecast Horizon: 90 Hari</option>
+              <option value={7}>{t("Forecast Horizon: 7 Hari", "Forecast Horizon: 7 Days")}</option>
+              <option value={14}>{t("Forecast Horizon: 14 Hari", "Forecast Horizon: 14 Days")}</option>
+              <option value={30}>{t("Forecast Horizon: 30 Hari", "Forecast Horizon: 30 Days")}</option>
+              <option value={60}>{t("Forecast Horizon: 60 Hari", "Forecast Horizon: 60 Days")}</option>
+              <option value={90}>{t("Forecast Horizon: 90 Hari", "Forecast Horizon: 90 Days")}</option>
             </select>
           )}
 
@@ -436,7 +441,7 @@ export function DemandShell({
               isDark ? "border-slate-700 bg-slate-950 text-white" : "border-slate-200 bg-slate-50 text-slate-800",
             )}
           >
-            <option value="ALL">Semua Marketplace</option>
+            <option value="ALL">{t("Semua Marketplace", "All Marketplaces")}</option>
             {(report?.filter_options.marketplaces ?? ["SHOPEE", "LOOPA", "TIKTOK_SHOP", "TOKOPEDIA"]).map((mp) => (
               <option key={mp} value={mp}>
                 {mp}
@@ -452,7 +457,7 @@ export function DemandShell({
               isDark ? "border-slate-700 bg-slate-950 text-white" : "border-slate-200 bg-slate-50 text-slate-800",
             )}
           >
-            <option value="ALL">Semua Warehouse</option>
+            <option value="ALL">{t("Semua Warehouse", "All Warehouses")}</option>
             {(report?.filter_options.warehouses ?? []).map((w) => (
               <option key={w.id} value={w.id}>
                 {w.label}
@@ -468,7 +473,7 @@ export function DemandShell({
               isDark ? "border-slate-700 bg-slate-950 text-white" : "border-slate-200 bg-slate-50 text-slate-800",
             )}
           >
-            <option value="">Semua Kategori Produk</option>
+            <option value="">{t("Semua Kategori Produk", "All Product Categories")}</option>
             {(report?.filter_options.categories ?? []).map((cat) => (
               <option key={cat} value={cat}>
                 {cat}
@@ -483,7 +488,7 @@ export function DemandShell({
                 type="text"
                 value={filter.search}
                 onChange={(e) => setFilter((f) => ({ ...f, search: e.target.value }))}
-                placeholder="Cari SKU atau nama produk..."
+                placeholder={t("Cari SKU atau nama produk...", "Search SKU or product name...")}
                 className={cn(
                   "w-full rounded-lg border py-1.5 pr-2.5 pl-8 text-[12px] outline-none focus:border-[#007AFF]",
                   isDark ? "border-slate-700 bg-slate-950 text-white" : "border-slate-200 bg-slate-50 text-slate-900",
@@ -513,7 +518,7 @@ export function DemandShell({
                 {s.attribution_window ? ` (${s.attribution_window})` : ""}
               </span>
             ))}
-            <span className="text-slate-400">· Periode: {report.analysis_period}</span>
+            <span className="text-slate-400">· {t("Periode", "Period")}: {report.analysis_period}</span>
           </div>
         )}
 
@@ -521,11 +526,11 @@ export function DemandShell({
         <div className="mt-4">
           {reportQuery.error ? (
             <div className="rounded-2xl border border-rose-300 bg-rose-50 p-4 text-xs text-rose-700">
-              Gagal memuat Demand Engine: {errorMessage(reportQuery.error)}
+              {t("Gagal memuat Demand Engine", "Could not load the Demand Engine")}: {errorMessage(reportQuery.error)}
             </div>
           ) : reportQuery.isLoading ? (
             <div className="flex h-60 items-center justify-center gap-2 text-sm text-slate-400">
-              <Loader2 className="h-5 w-5 animate-spin text-[#007AFF]" /> Menghitung Demand Intelligence & Forecasting SKU...
+              <Loader2 className="h-5 w-5 animate-spin text-[#007AFF]" /> {t("Menghitung Demand Intelligence & Forecasting SKU...", "Calculating SKU demand intelligence & forecasts...")}
             </div>
           ) : (
             children
@@ -549,7 +554,7 @@ export function DemandShell({
                     {drawerSKU.product_name} ({drawerSKU.variant_name})
                   </h2>
                   <p className="mt-0.5 text-xs text-slate-500">
-                    {drawerSKU.store_name} · {drawerSKU.marketplace} · {drawerSKU.warehouse_name} · Kategori:{" "}
+                    {drawerSKU.store_name} · {drawerSKU.marketplace} · {drawerSKU.warehouse_name} · {t("Kategori", "Category")}:{" "}
                     {drawerSKU.category}
                   </p>
                 </div>
@@ -571,7 +576,7 @@ export function DemandShell({
                   { label: "Total Observed", val: `${drawerSKU.total_observed_units} unit`, sub: `${drawerSKU.observed_daily_demand}/hr` },
                   { label: "Organic Demand", val: `${drawerSKU.organic_units} unit`, sub: `${drawerSKU.organic_velocity}/hr` },
                   { label: "Paid Ads Demand", val: `${drawerSKU.paid_ads_units} unit`, sub: `${drawerSKU.paid_ads_velocity}/hr` },
-                  { label: "Unattributed", val: `${drawerSKU.unattributed_units} unit`, sub: `Sumber: ${drawerSKU.primary_demand_source}` },
+                  { label: "Unattributed", val: `${drawerSKU.unattributed_units} unit`, sub: `${t("Sumber", "Source")}: ${drawerSKU.primary_demand_source}` },
                 ].map((c) => (
                   <div
                     key={c.label}
@@ -612,14 +617,14 @@ export function DemandShell({
                     <tr>
                       <th className="py-1.5">Horizon</th>
                       <th className="py-1.5 text-right">Predicted Units</th>
-                      <th className="py-1.5 text-right">Rentang (80% CI)</th>
-                      <th className="py-1.5 text-right">Kebutuhan Tambah Stok</th>
+                      <th className="py-1.5 text-right">{t("Rentang (80% CI)", "Range (80% CI)")}</th>
+                      <th className="py-1.5 text-right">{t("Kebutuhan Tambah Stok", "Stock to Add")}</th>
                     </tr>
                   </thead>
                   <tbody className={cn("divide-y", isDark ? "divide-slate-800" : "divide-slate-200")}>
                     {drawerSKU.horizons.map((h) => (
                       <tr key={h.horizon_days}>
-                        <td className="py-1.5 font-semibold">{h.horizon_days} Hari</td>
+                        <td className="py-1.5 font-semibold">{h.horizon_days} {t("Hari", "Days")}</td>
                         <td className={cn("py-1.5 text-right font-bold tabular-nums", isDark ? "text-sky-400" : "text-[#007AFF]")}>
                           {h.predicted_units.toLocaleString("id-ID")} unit
                         </td>
@@ -643,11 +648,11 @@ export function DemandShell({
                 )}
               >
                 <p className={cn("font-bold uppercase tracking-wider", isDark ? "text-sky-400" : "text-[#007AFF]")}>
-                  Posisi Stok PROVIO & Parameter Perencanaan
+                  {t("Posisi Stok PROVIO & Parameter Perencanaan", "PROViO Stock Position & Planning Parameters")}
                 </p>
                 <div className="grid grid-cols-3 gap-2">
                   <div>
-                    <span className="text-slate-400">Available (Siap Jual)</span>
+                    <span className="text-slate-400">{t("Available (Siap Jual)", "Available (Ready to Sell)")}</span>
                     <p className="font-bold text-sm">{drawerSKU.available_stock} unit</p>
                   </div>
                   <div>
@@ -657,15 +662,15 @@ export function DemandShell({
                     </p>
                   </div>
                   <div>
-                    <span className="text-slate-400">Incoming PO (Belum Tiba)</span>
+                    <span className="text-slate-400">{t("Incoming PO (Belum Tiba)", "Incoming PO (Not Arrived)")}</span>
                     <p className={cn("font-bold text-sm", isDark ? "text-emerald-400" : "text-emerald-600")}>
                       {drawerSKU.incoming_stock} unit
                     </p>
                   </div>
                 </div>
                 <p className={cn("pt-1", isDark ? "text-slate-300" : "text-slate-500")}>
-                  <strong>Stock Coverage:</strong> {drawerSKU.stock_coverage_days.toFixed(1)} hari ({drawerSKU.coverage_status}) ·{" "}
-                  <strong>Reorder Point:</strong> {drawerSKU.calculated_reorder_point} unit (Lead Time {drawerSKU.supplier_lead_time_days} hari)
+                  <strong>Stock Coverage:</strong> {drawerSKU.stock_coverage_days.toFixed(1)} {t("hari", "days")} ({drawerSKU.coverage_status}) ·{" "}
+                  <strong>Reorder Point:</strong> {drawerSKU.calculated_reorder_point} unit (Lead Time {drawerSKU.supplier_lead_time_days} {t("hari", "days")})
                 </p>
                 <p className={isDark ? "text-slate-300" : "text-slate-500"}>
                   <strong>Safety Stock ({drawerSKU.safety_stock_method}):</strong> {drawerSKU.recommended_safety_stock} unit —{" "}
@@ -676,9 +681,9 @@ export function DemandShell({
               {/* Handoff Action to PROViO Procure */}
               <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t pt-4" style={{ borderColor: isDark ? "#1E293B" : "#E2E8F0" }}>
                 <div className="text-xs">
-                  <span className="text-slate-400">Rekomendasi Replenishment ke PROViO Procure:</span>
+                  <span className="text-slate-400">{t("Rekomendasi Replenishment ke PROViO Procure:", "Replenishment recommendation for PROViO Procure:")}</span>
                   <p className="font-bold text-[#007AFF]">
-                    +{Math.max(10, drawerSKU.recommended_order_qty || drawerSKU.recommended_safety_stock)} unit · Estimasi{" "}
+                    +{Math.max(10, drawerSKU.recommended_order_qty || drawerSKU.recommended_safety_stock)} unit · {t("Estimasi", "Estimated")}{" "}
                     {fmtIDR(
                       Math.max(10, drawerSKU.recommended_order_qty || drawerSKU.recommended_safety_stock) *
                       drawerSKU.unit_cost,
@@ -692,7 +697,7 @@ export function DemandShell({
                   className="inline-flex items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0066D6] disabled:opacity-60"
                 >
                   {sendProcureMut.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-                  Kirim Rekomendasi ke PROViO Procure
+                  {t("Kirim Rekomendasi ke PROViO Procure", "Send Recommendation to PROViO Procure")}
                 </button>
               </div>
             </div>
@@ -754,6 +759,7 @@ export function PaginationFooter({
   onPageChange: (p: number) => void;
   isDark: boolean;
 }) {
+  const { t } = useLocale();
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
   return (
     <div
@@ -763,7 +769,7 @@ export function PaginationFooter({
       )}
     >
       <span>
-        Menampilkan {totalItems === 0 ? 0 : (page - 1) * pageSize + 1}–{Math.min(page * pageSize, totalItems)} dari{" "}
+        {t("Menampilkan", "Showing")} {totalItems === 0 ? 0 : (page - 1) * pageSize + 1}–{Math.min(page * pageSize, totalItems)} {t("dari", "of")}{" "}
         <strong className={isDark ? "text-slate-200" : "text-slate-800"}>{totalItems}</strong> SKU
       </span>
       <div className="flex items-center gap-1.5">
