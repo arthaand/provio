@@ -81,6 +81,62 @@ function imageSize(file: File): Promise<{ w: number; h: number }> {
   });
 }
 
+/**
+ * Duration and frame size read from the MP4/MOV header (moov > mvhd, trak >
+ * tkhd). Unlike a <video> element this needs no codec, so it also works in
+ * browsers without H.264/AAC. Null when the file has no readable header.
+ */
+export function readMp4Info(buf: ArrayBuffer): { w: number; h: number; seconds: number } | null {
+  const dv = new DataView(buf);
+  const type = (o: number) => String.fromCharCode(dv.getUint8(o + 4), dv.getUint8(o + 5), dv.getUint8(o + 6), dv.getUint8(o + 7));
+  // Box [start, end) list of a container.
+  function* boxes(start: number, end: number): Generator<{ t: string; body: number; end: number }> {
+    let o = start;
+    while (o + 8 <= end) {
+      let size = dv.getUint32(o);
+      let header = 8;
+      if (size === 1) {
+        if (o + 16 > end) return;
+        size = Number(dv.getBigUint64(o + 8));
+        header = 16;
+      } else if (size === 0) {
+        size = end - o;
+      }
+      if (size < header || o + size > end) return;
+      yield { t: type(o), body: o + header, end: o + size };
+      o += size;
+    }
+  }
+  let seconds = 0;
+  let w = 0;
+  let h = 0;
+  for (const top of boxes(0, buf.byteLength)) {
+    if (top.t !== "moov") continue;
+    for (const b of boxes(top.body, top.end)) {
+      if (b.t === "mvhd") {
+        const v1 = dv.getUint8(b.body) === 1;
+        const timescale = dv.getUint32(b.body + (v1 ? 20 : 12));
+        const duration = v1 ? Number(dv.getBigUint64(b.body + 24)) : dv.getUint32(b.body + 16);
+        if (timescale > 0) seconds = duration / timescale;
+      }
+      if (b.t === "trak") {
+        for (const tk of boxes(b.body, b.end)) {
+          if (tk.t !== "tkhd") continue;
+          const off = tk.body + (dv.getUint8(tk.body) === 1 ? 88 : 76);
+          if (off + 8 > tk.end) continue;
+          const tw = dv.getUint32(off) / 65536;
+          const th = dv.getUint32(off + 4) / 65536;
+          if (tw > 0 && th > 0 && w === 0) {
+            w = Math.round(tw);
+            h = Math.round(th);
+          }
+        }
+      }
+    }
+  }
+  return seconds > 0 && w > 0 ? { w, h, seconds } : null;
+}
+
 function videoMeta(file: File): Promise<{ w: number; h: number; seconds: number }> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
@@ -120,7 +176,7 @@ export async function checkMediaFile(file: File, kind: MediaKind, rules: MediaRu
       }
       return null;
     }
-    const { w, h, seconds } = await videoMeta(file);
+    const { w, h, seconds } = readMp4Info(await file.arrayBuffer()) ?? (await videoMeta(file));
     if (seconds < rules.minSeconds || seconds > rules.maxSeconds) {
       return t("Durasi {s} detik di luar batas {a}–{b} detik.", "Duration {s} seconds is outside {a}–{b} seconds.", {
         s: Math.round(seconds),

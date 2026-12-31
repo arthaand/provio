@@ -276,6 +276,14 @@ func (s *Service) CreateProduct(ctx context.Context, merchantID string, in repos
 		}
 	}
 
+	switch in.Status = strings.ToUpper(strings.TrimSpace(in.Status)); in.Status {
+	case "":
+		in.Status = "ACTIVE"
+	case "DRAFT", "ACTIVE", "INACTIVE":
+	default:
+		return repositories.ProductView{}, invalid("status must be DRAFT, ACTIVE or INACTIVE")
+	}
+
 	in.InternalSKU = skuformat.BuildParentSKUForCategoryCode(in.InternalSKU, in.CategoryCode, in.Category, in.Name, "", nil)
 	if err := cleanProductMedia(&in); err != nil {
 		return repositories.ProductView{}, err

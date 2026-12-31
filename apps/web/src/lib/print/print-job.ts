@@ -22,7 +22,11 @@ function cleanupOldJobs(now: number) {
   }
 }
 
-/** Opens the print page for these orders; returns false when the browser blocked the tab. */
+/**
+ * Opens the print page for these orders in a new tab. When the browser blocks
+ * the tab (pop-up blockers, browsers embedded in IDEs), the print page opens
+ * in this tab instead, so printing still works; it links back to the orders.
+ */
 export function openShippingPrint(orderIds: string[], doc: ShippingDoc): boolean {
   const ids = [...new Set(orderIds.filter(Boolean))];
   if (ids.length === 0) return false;
@@ -41,8 +45,10 @@ export function openShippingPrint(orderIds: string[], doc: ShippingDoc): boolean
       params.set("ids", ids.join(",")); // storage blocked: fall back to the URL
     }
   }
-  const tab = window.open(`/orders/print?${params.toString()}`, "_blank");
-  return tab !== null;
+  const url = `/orders/print?${params.toString()}`;
+  const tab = window.open(url, "_blank");
+  if (tab === null) window.location.assign(url);
+  return true;
 }
 
 /** The order ids of a print page URL (job key or ids list). */

@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestCategoryCodeMatchesLoopaRules(t *testing.T) {
+func TestCategoryCodeMatchesRules(t *testing.T) {
 	cases := []struct {
 		category string
 		fallback string
@@ -33,7 +33,7 @@ func TestNormalizeOrBuildParentSKU(t *testing.T) {
 		t.Fatalf("got %q, want SKU-KEMEJ7K2QA", got)
 	}
 
-	// BuildParentSKUForCategoryCode replaces outdated SKU-APPAR prefix with authoritative Loopa subcategory code
+	// BuildParentSKUForCategoryCode replaces outdated SKU-APPAR prefix with authoritative PROViO subcategory code
 	rebuilt := BuildParentSKUForCategoryCode("SKU-APPAR7K2QA", "CASHP", "Handphone & Tablet", "Casing iPhone 14", "SHOPEE:1", nil)
 	if rebuilt != "SKU-CASHP7K2QA" {
 		t.Fatalf("got %q, want SKU-CASHP7K2QA", rebuilt)
@@ -42,7 +42,7 @@ func TestNormalizeOrBuildParentSKU(t *testing.T) {
 	gotA := NormalizeOrBuildParentSKU("SHP-12345678", "Kemeja", "Kemeja Pria", "SHOPEE:12345678", nil)
 	gotB := NormalizeOrBuildParentSKU("SHP-12345678", "Kemeja", "Kemeja Pria", "SHOPEE:12345678", nil)
 	if !IsValidParentSKU(gotA) {
-		t.Fatalf("expected valid Loopa Parent SKU, got %q", gotA)
+		t.Fatalf("expected valid Parent SKU, got %q", gotA)
 	}
 	if !strings.HasPrefix(gotA, "SKU-KEMEJ") {
 		t.Fatalf("expected prefix SKU-KEMEJ, got %q", gotA)
@@ -56,7 +56,7 @@ func TestNormalizeOrBuildParentSKU(t *testing.T) {
 		return taken[s]
 	})
 	if gotC == gotA || !IsValidParentSKU(gotC) {
-		t.Fatalf("expected distinct valid Loopa Parent SKU, got %q", gotC)
+		t.Fatalf("expected distinct valid Parent SKU, got %q", gotC)
 	}
 }
 
@@ -105,7 +105,7 @@ func TestBuildVariantSKU(t *testing.T) {
 	}
 }
 
-func TestClassifyProductAgainstLoopaTree(t *testing.T) {
+func TestClassifyProductAgainstCategoryTree(t *testing.T) {
 	sampleCatalog := []CategoryItem{
 		{ID: "r-hanta", Code: "HANTA", Name: "Handphone & Tablet", Slug: "handphone-tablet", Level: 0},
 		{ID: "s-cashp", ParentID: "r-hanta", Code: "CASHP", Name: "Casing HP", Slug: "casing-hp", Level: 1, IsLeaf: true},

@@ -269,6 +269,7 @@ type productDTO struct {
 	UOM           string       `json:"uom"`
 	ProductType   string       `json:"product_type"`
 	TrackingType  string       `json:"tracking_type"`
+	Status        string       `json:"status"`
 	Variants      []variantDTO `json:"variants"`
 }
 
@@ -396,7 +397,7 @@ func (h *stockHandlers) createProduct(w http.ResponseWriter, r *http.Request) {
 		Category: req.Category, Subcategory: req.Subcategory, CategoryID: req.CategoryID,
 		SubcategoryID: req.SubcategoryID, CategoryCode: req.CategoryCode,
 		UOM: req.UOM, ProductType: req.ProductType, TrackingType: req.TrackingType,
-		ImageURLs: req.ImageURLs, VideoURL: req.VideoURL,
+		ImageURLs: req.ImageURLs, VideoURL: req.VideoURL, Status: req.Status,
 	}
 	for _, v := range req.Variants {
 		in.Variants = append(in.Variants, repositories.VariantInput{

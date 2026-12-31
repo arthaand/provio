@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Download, ExternalLink, Printer, RefreshCw } from "lucide-react";
+import { ArrowLeft, Download, ExternalLink, Printer, RefreshCw } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Code128Barcode } from "@/components/print/code128-barcode";
@@ -72,7 +72,13 @@ function ShippingPrint() {
   const initialDoc = search.get("doc");
   const [doc, setDoc] = useState<ShippingDoc>(initialDoc === "manifest" || initialDoc === "awb" ? initialDoc : "labels");
   const [paper, setPaper] = useState<Paper>("thermal");
-  const ids = useMemo(() => readShippingPrintIds(new URLSearchParams(search.toString())), [search]);
+  // A bulk job keeps its ids in localStorage, which the server render cannot
+  // read: read them after mount so server and browser render the same page.
+  const [readIds, setReadIds] = useState<string[] | null>(null);
+  useEffect(() => {
+    setReadIds(readShippingPrintIds(new URLSearchParams(search.toString())));
+  }, [search]);
+  const ids = useMemo(() => readIds ?? [], [readIds]);
 
   const query = useQuery({
     queryKey: ["shipping-labels", ids],
@@ -125,6 +131,20 @@ function ShippingPrint() {
 
       <div className="no-print sticky top-0 z-10 border-b border-[#CBD5E1] bg-white/95 px-4 py-3 backdrop-blur">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-3">
+          <a
+            href="/orders"
+            onClick={(e) => {
+              // Opened in a new tab: close it; opened in this tab: go back to the orders.
+              if (window.opener) {
+                e.preventDefault();
+                window.close();
+              }
+            }}
+            className="inline-flex items-center gap-1 rounded-lg border border-[#DCE3EE] px-2.5 py-1.5 text-[12.5px] font-semibold text-[#475569] hover:bg-[#F1F5F9]"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            {tr("shipping.backToOrders")}
+          </a>
           <strong className="text-[15px] text-[#0F172A]">{tr("shipping.pageTitle")}</strong>
           <div className="inline-flex rounded-xl border border-[#DCE3EE] p-0.5 text-[12.5px] font-semibold">
             {(["labels", "manifest", "awb"] as const).map((d) => (
@@ -184,6 +204,8 @@ function ShippingPrint() {
       <main className="mx-auto max-w-5xl px-4 py-6 print:max-w-none print:p-0">
         {ids.length > 0 && doc === "awb" ? (
           <AirwayBills ids={ids} />
+        ) : readIds === null ? (
+          <p className="no-print rounded-xl bg-white p-6 text-[13px] text-[#475569]">{tr("shipping.loading")}</p>
         ) : ids.length === 0 ? (
           <p className="no-print rounded-xl bg-white p-6 text-[13px] text-[#475569]">{tr("shipping.noIds")}</p>
         ) : query.isLoading ? (
@@ -512,14 +534,16 @@ function AirwayBills({ ids }: { ids: string[] }) {
                     <p className="mt-0.5 truncate font-mono text-[11px] text-[#64748B]">{f.order_sns.join(", ")}</p>
                   </div>
                   <div className="flex shrink-0 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => window.open(f.url, "_blank")}
+                    {/* A plain link: browsers allow it where window.open is blocked. */}
+                    <a
+                      href={f.url}
+                      target="_blank"
+                      rel="noopener"
                       className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F172A] px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-[#1E293B]"
                     >
                       <ExternalLink className="h-3.5 w-3.5" />
                       {tr("shipping.awbOpen")}
-                    </button>
+                    </a>
                     <a
                       href={f.url}
                       download={`resi-shopee-${docLabel(f.document_type).replaceAll("/", "-")}-${f.order_sns[0] ?? "batch"}.pdf`}

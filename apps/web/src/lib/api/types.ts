@@ -238,7 +238,7 @@ export type ProductVariant = {
   status: string;
 };
 
-export type LoopaCategoryNode = {
+export type ProductCategoryNode = {
   id: string;
   parent_id?: string;
   code: string;
@@ -250,7 +250,7 @@ export type LoopaCategoryNode = {
   sort_order: number;
   is_leaf: boolean;
   is_active: boolean;
-  subcategories?: LoopaCategoryNode[];
+  subcategories?: ProductCategoryNode[];
 };
 
 export type Product = {

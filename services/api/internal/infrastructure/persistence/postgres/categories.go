@@ -15,7 +15,7 @@ type queryable interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 }
 
-func loadLoopaCatalogItems(ctx context.Context, q queryable) []skuformat.CategoryItem {
+func loadCategoryItems(ctx context.Context, q queryable) []skuformat.CategoryItem {
 	rows, err := q.Query(ctx, `
 		SELECT id::text, COALESCE(parent_id::text, ''), code, name, slug,
 		       COALESCE(icon, ''), COALESCE(color, ''), level, sort_order, is_leaf, is_active
@@ -41,7 +41,7 @@ func loadLoopaCatalogItems(ctx context.Context, q queryable) []skuformat.Categor
 }
 
 func (s *StockStore) ListCategories(ctx context.Context) ([]repositories.CategoryNode, error) {
-	items := loadLoopaCatalogItems(ctx, s.pool)
+	items := loadCategoryItems(ctx, s.pool)
 	if len(items) == 0 {
 		return []repositories.CategoryNode{}, nil
 	}
@@ -159,11 +159,11 @@ func (s *StockStore) UpsertCategories(ctx context.Context, roots []repositories.
 	return total, err
 }
 
-// ReclassifyAndRegenerateSKUs classifies all products for merchantID against the Loopa product_categories
-// catalog by product name and regenerates SKU Induk + SKU Variasi using Loopa's exact 5-letter subcategory codes.
+// ReclassifyAndRegenerateSKUs classifies all products for merchantID against the PROViO product_categories
+// catalog by product name and regenerates SKU Induk + SKU Variasi using PROViO's exact 5-letter subcategory codes.
 func (s *StockStore) ReclassifyAndRegenerateSKUs(ctx context.Context, merchantID string) (repositories.RegenerateSKUsResult, error) {
 	var out repositories.RegenerateSKUsResult
-	catalog := loadLoopaCatalogItems(ctx, s.pool)
+	catalog := loadCategoryItems(ctx, s.pool)
 	if len(catalog) == 0 {
 		return out, fmt.Errorf("tabel product_categories masih kosong; sinkronkan kategori Loopa terlebih dahulu")
 	}
@@ -236,7 +236,7 @@ func (s *StockStore) ReclassifyAndRegenerateSKUs(ctx context.Context, merchantID
 		updates := make([]prodUpdate, 0, len(prods))
 
 		for _, pr := range prods {
-			// Classify primarily from product name (unless an explicit Loopa subcategory UUID was manually chosen by user)
+			// Classify primarily from product name (unless an explicit PROViO subcategory UUID was manually chosen by user)
 			res := skuformat.ClassifyProduct(pr.name, pr.category, pr.subcategory, "", pr.subcategoryID, catalog)
 			code := res.EffectiveCode()
 			newParent := skuformat.BuildParentSKUForCategoryCode(

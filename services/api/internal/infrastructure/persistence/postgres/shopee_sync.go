@@ -89,7 +89,7 @@ func (s *ChannelIntegrationStore) UpsertSyncedCatalog(
 				LIMIT 1`, sellerID, integrationStoreID).Scan(&invChannelID)
 		}
 
-		loopaCatalog := loadLoopaCatalogItems(ctx, tx)
+		categoryItems := loadCategoryItems(ctx, tx)
 
 		for _, item := range items {
 			extProdID := strconv.FormatInt(item.ItemID, 10)
@@ -99,7 +99,7 @@ func (s *ChannelIntegrationStore) UpsertSyncedCatalog(
 				cat = "General"
 			}
 
-			classified := skuformat.ClassifyProduct(name, cat, "", "", "", loopaCatalog)
+			classified := skuformat.ClassifyProduct(name, cat, "", "", "", categoryItems)
 			if classified.CategoryName != "" {
 				cat = classified.CategoryName
 			}

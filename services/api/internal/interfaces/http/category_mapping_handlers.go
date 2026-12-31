@@ -19,14 +19,14 @@ type categoryMappingHandlers struct {
 	ci  *shopeeHandlers // integration error mapping for the sync
 }
 
-// search: GET /api/v1/marketplace-categories?channel=SHOPEE&q=kaos&limit=30
+// search: GET /api/v1/marketplace-categories?channel=SHOPEE&q=kaos&limit=30[&scope=root]
 func (h *categoryMappingHandlers) search(w http.ResponseWriter, r *http.Request) {
 	if _, ok := requirePrincipal(w, r); !ok {
 		return
 	}
 	q := r.URL.Query()
 	limit, _ := strconv.Atoi(q.Get("limit"))
-	items, err := h.svc.SearchCategories(r.Context(), q.Get("channel"), q.Get("q"), limit)
+	items, err := h.svc.SearchCategories(r.Context(), q.Get("channel"), q.Get("q"), q.Get("scope") == "root", limit)
 	if err != nil {
 		writeDomainError(w, err)
 		return
@@ -95,4 +95,23 @@ func (h *categoryMappingHandlers) sync(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeJSON(w, http.StatusOK, map[string]any{"channel_code": channel, "synced": n})
 	}
+}
+
+// create: POST /api/v1/categories {name, parent_id?, channel_code?, external_category_id?}
+func (h *categoryMappingHandlers) create(w http.ResponseWriter, r *http.Request) {
+	p, ok := requirePrincipal(w, r)
+	if !ok {
+		return
+	}
+	var req catalogapp.NewCategoryInput
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_json", "body tidak valid")
+		return
+	}
+	cat, err := h.svc.CreateCategory(r.Context(), p.MerchantID, req)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, cat)
 }

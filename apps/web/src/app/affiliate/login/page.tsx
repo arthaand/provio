@@ -261,14 +261,15 @@ function AffiliateLoginForm() {
           </p>
           <span className="w-[52px]" aria-hidden />
         </div>
-        {/* Left showcase panel — deep elegant royal blue */}
-        <div className="relative hidden flex-col justify-between overflow-hidden bg-gradient-to-br from-[#0062cc] via-[#007aff] to-[#40a0ff] p-9 text-white lg:col-span-6 lg:flex">
+        {/* Showcase panel — deep elegant royal blue. Left of the form on desktop,
+            below it on mobile so the form stays first. */}
+        <div className="relative order-last flex flex-col justify-between overflow-hidden bg-gradient-to-br from-[#0062cc] via-[#007aff] to-[#40a0ff] p-6 text-white sm:p-9 lg:order-none lg:col-span-6">
           <div className="pointer-events-none absolute -right-12 -top-12 h-64 w-64 rounded-full bg-sky-300/20 blur-2xl" />
           <div className="pointer-events-none absolute -bottom-16 -left-10 h-60 w-60 rounded-full bg-blue-400/20 blur-2xl" />
 
-          {/* Brand */}
+          {/* Brand (the form has its own brand header on mobile) */}
           <div className="relative">
-            <div className="flex items-center gap-3">
+            <div className="hidden items-center gap-3 lg:flex">
               <ProvioAppIcon className="h-10 w-10" priority />
               <div className="flex flex-col">
                 <div className="text-base font-extrabold leading-none tracking-tight text-white">
@@ -281,12 +282,12 @@ function AffiliateLoginForm() {
               </div>
             </div>
 
-            <div className="mt-8 inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-medium text-blue-50 backdrop-blur">
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-medium text-blue-50 backdrop-blur lg:mt-8">
               <Sparkles className="h-3.5 w-3.5 text-[#ffd60a] drop-shadow-[0_0_6px_rgba(255,214,10,0.8)]" />
               Program Kemitraan Resmi PROViO
             </div>
 
-            <h1 className="mt-4 text-3xl font-bold leading-tight tracking-tight">
+            <h1 className="mt-4 text-2xl font-bold leading-tight tracking-tight sm:text-3xl">
               Ubah Jaringan Seller Anda Menjadi{" "}
               <span className="text-sky-200">Penghasilan Berulang</span>
             </h1>
@@ -298,7 +299,7 @@ function AffiliateLoginForm() {
             </p>
 
             {/* Preview commission card */}
-            <div className="mt-7 rounded-2xl border border-white/20 bg-white/10 p-4 backdrop-blur-md">
+            <div className="mt-6 rounded-2xl border border-white/20 bg-white/10 p-4 backdrop-blur-md sm:mt-7">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-xs font-medium text-blue-50">
                   <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] bg-gradient-to-br from-[#30d158] to-[#00b894] text-white shadow-[0_4px_12px_-2px_rgba(48,209,88,0.6)] ring-1 ring-white/40">
@@ -317,13 +318,13 @@ function AffiliateLoginForm() {
                 </div>
                 <div>
                   <div className="text-[11px] text-blue-200">Min. Tarik</div>
-                  <div className="mt-0.5 text-lg font-bold text-white">
+                  <div className="mt-0.5 text-base font-bold whitespace-nowrap text-white sm:text-lg">
                     Rp 50rb
                   </div>
                 </div>
                 <div>
                   <div className="text-[11px] text-blue-200">Tracking</div>
-                  <div className="mt-0.5 text-lg font-bold text-sky-200">
+                  <div className="mt-0.5 text-base font-bold text-sky-200 sm:text-lg">
                     Real-time
                   </div>
                 </div>
@@ -332,7 +333,7 @@ function AffiliateLoginForm() {
           </div>
 
           {/* Perks footer */}
-          <div className="relative mt-8 space-y-2.5 border-t border-white/15 pt-5 text-xs text-blue-50/90">
+          <div className="relative mt-6 space-y-2.5 border-t border-white/15 pt-5 text-xs text-blue-50/90 sm:mt-8">
             <div className="flex items-center gap-2.5">
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] bg-gradient-to-br from-[#ffd60a] to-[#ff9f0a] shadow-[0_4px_14px_-2px_rgba(255,159,10,0.65)] text-white ring-1 ring-white/40">
                 <BadgePercent className="h-4 w-4" strokeWidth={2.3} />

@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Printer, RefreshCw } from "lucide-react";
 import { useMemo, useState } from "react";
-import { EnterpriseDataTable, EnterprisePageHeader } from "@/components/enterprise/enterprise-ui";
+import { ConfirmDialog, EnterpriseDataTable, EnterprisePageHeader } from "@/components/enterprise/enterprise-ui";
 import {
   dateRangeBounds,
   dateRangeMatcher,
@@ -68,6 +68,8 @@ type UnifiedOrderRecord = {
 const MAX_PRINT = 200;
 // Same limit as the API (channelintegration.MaxShipmentsPerRequest).
 const MAX_ARRANGE = 50;
+// AUTO: pickup where Shopee offers it, else drop-off (per order).
+type ArrangeMethod = "AUTO" | "PICKUP" | "DROPOFF";
 // Courier filter value for orders without a courier yet.
 const NO_CARRIER = "__NONE__";
 
@@ -86,6 +88,15 @@ export default function UnifiedOrdersPage() {
   const [statusTab, setStatusTab] = useState<OrderStatusTab>("TO_ARRANGE");
   const [channelFilter, setChannelFilter] = useState<ChannelFilter>(null);
   const [cancelReason, setCancelReason] = useState<string | null>(null);
+  // Bulk arrange waiting for the user's confirmation (an in-app dialog: browsers
+  // embedded in IDEs block window.confirm and answer "cancel" silently).
+  const [pendingArrange, setPendingArrange] = useState<{
+    ids: string[];
+    skipped: number;
+    method: ArrangeMethod;
+    clear: () => void;
+  } | null>(null);
+  const [arranging, setArranging] = useState(false);
   const [banner, setBanner] = useState<{
     tone: "ok" | "warn";
     msg: string;
@@ -206,14 +217,14 @@ export default function UnifiedOrdersPage() {
 
   // Bulk arrange: Shopee orders that still need it, after an explicit confirm
   // (the request changes the orders at Shopee).
-  function arrangeBulk(rows: UnifiedOrderRecord[], method: "PICKUP" | "DROPOFF"): boolean {
+  function arrangeBulk(rows: UnifiedOrderRecord[], method: ArrangeMethod, clear: () => void) {
     const ids = rows.filter(needsArranging).map((r) => r.id);
     if (ids.length === 0) {
       setBanner({
         tone: "warn",
         msg: tr("shipping.bulkArrangeResult", { ok: 0, fail: rows.length }),
       });
-      return false;
+      return;
     }
     if (ids.length > MAX_ARRANGE) {
       setBanner({
@@ -223,36 +234,47 @@ export default function UnifiedOrdersPage() {
           count: ids.length,
         }),
       });
-      return false;
+      return;
     }
-    const label = method === "PICKUP" ? tr("shipping.methodPickup") : tr("shipping.methodDropoff");
-    if (!window.confirm(tr("shipping.bulkArrangeConfirm", { count: ids.length, method: label }))) return false;
-    void api<ArrangeShipmentsResult>("/orders/arrange-shipment", {
-      method: "POST",
-      body: { order_ids: ids, method },
-    })
-      .then((res) => {
-        const ok = res.results.filter((r) => r.ok).length;
-        const failed = res.results.filter((r) => !r.ok);
-        const detail = failed
-          .slice(0, 3)
-          .map((r) => `${r.order_sn}: ${r.detail}`)
-          .join(" · ");
-        setBanner({
-          tone: failed.length ? "warn" : "ok",
-          msg: `${tr("shipping.bulkArrangeResult", { ok, fail: failed.length + (rows.length - ids.length) })}${detail ? ` ${detail}` : ""}`,
-        });
-        void ordersQuery.refetch();
-      })
-      .catch((err: unknown) =>
-        setBanner({
-          tone: "warn",
-          msg: tr("shipping.arrangedFail", {
-            detail: err instanceof Error ? err.message : String(err),
-          }),
+    setPendingArrange({ ids, skipped: rows.length - ids.length, method, clear });
+  }
+
+  async function runBulkArrange() {
+    const job = pendingArrange;
+    if (!job) return;
+    setPendingArrange(null);
+    setArranging(true);
+    setBanner({ tone: "ok", msg: tr("shipping.arranging") });
+    try {
+      const res = await api<ArrangeShipmentsResult>("/orders/arrange-shipment", {
+        method: "POST",
+        body: { order_ids: job.ids, method: job.method },
+      });
+      const ok = res.results.filter((r) => r.ok).length;
+      const failed = res.results.filter((r) => !r.ok);
+      // The same reason for many orders is shown once, with how many it hit.
+      const reasons = new Map<string, string[]>();
+      for (const r of failed) reasons.set(r.detail, [...(reasons.get(r.detail) ?? []), r.order_sn]);
+      const detail = [...reasons.entries()]
+        .slice(0, 3)
+        .map(([why, sns]) => `${why} (${sns.length > 2 ? `${sns.slice(0, 2).join(", ")} +${sns.length - 2}` : sns.join(", ")})`)
+        .join(" · ");
+      setBanner({
+        tone: failed.length || job.skipped || res.missing ? "warn" : "ok",
+        msg: `${tr("shipping.bulkArrangeResult", { ok, fail: failed.length + job.skipped + (res.missing ?? 0) })}${detail ? ` ${detail}` : ""}`,
+      });
+      if (ok > 0) job.clear();
+      void ordersQuery.refetch();
+    } catch (err: unknown) {
+      setBanner({
+        tone: "warn",
+        msg: tr("shipping.arrangedFail", {
+          detail: err instanceof Error ? err.message : String(err),
         }),
-      );
-    return true;
+      });
+    } finally {
+      setArranging(false);
+    }
   }
 
   function handleCancelOrder(orderId: string) {
@@ -424,15 +446,21 @@ export default function UnifiedOrdersPage() {
               },
             },
             {
+              label: tr("shipping.bulkArrangeAuto"),
+              onExecute: (rows, clear) => {
+                if (!arranging) arrangeBulk(rows, "AUTO", clear);
+              },
+            },
+            {
               label: tr("shipping.bulkArrangePickup"),
               onExecute: (rows, clear) => {
-                if (arrangeBulk(rows, "PICKUP")) clear();
+                if (!arranging) arrangeBulk(rows, "PICKUP", clear);
               },
             },
             {
               label: tr("shipping.bulkArrangeDropoff"),
               onExecute: (rows, clear) => {
-                if (arrangeBulk(rows, "DROPOFF")) clear();
+                if (!arranging) arrangeBulk(rows, "DROPOFF", clear);
               },
             },
             {
@@ -466,6 +494,27 @@ export default function UnifiedOrdersPage() {
           )}
         />
       </OrderProfitPeriod>
+      <ConfirmDialog
+        open={!!pendingArrange}
+        onClose={() => setPendingArrange(null)}
+        onConfirm={() => void runBulkArrange()}
+        title={tr("shipping.arrangeConfirm")}
+        description={
+          pendingArrange
+            ? tr("shipping.bulkArrangeConfirm", {
+                count: pendingArrange.ids.length,
+                method:
+                  pendingArrange.method === "AUTO"
+                    ? tr("shipping.methodAuto")
+                    : pendingArrange.method === "PICKUP"
+                      ? tr("shipping.methodPickup")
+                      : tr("shipping.methodDropoff"),
+              }) +
+              (pendingArrange.skipped > 0 ? ` ${tr("shipping.bulkArrangeSkipped", { count: pendingArrange.skipped })}` : "")
+            : ""
+        }
+        confirmLabel={tr("shipping.arrangeConfirm")}
+      />
     </div>
   );
 }

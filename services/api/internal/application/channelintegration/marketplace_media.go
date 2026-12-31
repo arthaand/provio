@@ -140,6 +140,16 @@ func CheckMarketplaceMedia(channel string, kind MediaKind, data []byte) (int, in
 		return 0, 0, fmt.Errorf("%w: format %s tidak diterima (boleh: %s)", ErrMediaRejected, mime, strings.Join(rules.Formats, ", "))
 	}
 	if kind != MediaImage {
+		w, h, secs, ok := mp4Info(data)
+		if !ok {
+			return 0, 0, fmt.Errorf("%w: video tidak bisa dibaca", ErrMediaRejected)
+		}
+		if secs < float64(rules.MinSeconds) || secs > float64(rules.MaxSeconds) {
+			return 0, 0, fmt.Errorf("%w: durasi %.0f detik di luar batas %d–%d detik", ErrMediaRejected, secs, rules.MinSeconds, rules.MaxSeconds)
+		}
+		if max(w, h) > rules.MaxSide {
+			return 0, 0, fmt.Errorf("%w: resolusi %d×%d melebihi maksimum %d px", ErrMediaRejected, w, h, rules.MaxSide)
+		}
 		return 0, 0, nil
 	}
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))

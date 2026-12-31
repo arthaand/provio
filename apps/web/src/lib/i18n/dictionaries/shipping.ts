@@ -2,6 +2,7 @@ import type { TranslationDict } from "../types";
 
 // Package labels and courier handover sheets (/orders, /orders/print).
 export const shippingDict: TranslationDict = {
+  backToOrders: { id: "Pesanan", en: "Orders" },
   bulkLabels: { id: "Cetak label pengiriman", en: "Print shipping labels" },
   bulkManifest: { id: "Cetak serah terima ekspedisi", en: "Print courier handover" },
   printReady: { id: "Cetak siap kirim ({count})", en: "Print ready to ship ({count})" },
@@ -42,8 +43,8 @@ export const shippingDict: TranslationDict = {
     en: "{count} not found or outside your store access",
   },
   notAwb: {
-    id: "Label paket PROViO untuk identifikasi paket & picking. Resi resmi marketplace tetap dicetak dari Seller Center.",
-    en: "PROViO package label for identification and picking. The marketplace airway bill is still printed from Seller Center.",
+    id: "Label paket PROViO untuk identifikasi paket & picking. Resi resmi Shopee dicetak di tab \"Resi resmi Shopee\" setelah pengiriman diatur.",
+    en: "PROViO package label for identification and picking. The official Shopee airway bill is printed in the \"Shopee airway bills\" tab once the shipment is arranged.",
   },
   labelNotAwb: { id: "Label paket PROViO · bukan resi marketplace", en: "PROViO package label · not a marketplace AWB" },
   carrier: { id: "Ekspedisi", en: "Courier" },
@@ -100,6 +101,7 @@ export const shippingDict: TranslationDict = {
   arrangeLoading: { id: "Mengambil opsi pengiriman dari Shopee…", en: "Loading shipping options from Shopee…" },
   arrangeUnavailable: { id: "Opsi pengiriman tidak tersedia:", en: "Shipping options unavailable:" },
   methodPickup: { id: "Pickup (kurir menjemput)", en: "Pickup (courier collects)" },
+  methodAuto: { id: "pickup bila kurir menawarkannya, selain itu drop-off", en: "pickup where the courier offers it, otherwise drop-off" },
   methodDropoff: { id: "Drop-off (antar ke agen)", en: "Drop-off (bring to an agent)" },
   pickupAddress: { id: "Alamat pickup", en: "Pickup address" },
   pickupSlot: { id: "Jadwal pickup", en: "Pickup time" },
@@ -111,11 +113,16 @@ export const shippingDict: TranslationDict = {
   arranging: { id: "Mengatur pengiriman…", en: "Arranging shipment…" },
   arrangedOk: { id: "Pengiriman diatur: {detail}. Resi akan terbit dalam beberapa saat.", en: "Shipment arranged: {detail}. The airway bill will be issued shortly." },
   arrangedFail: { id: "Gagal mengatur pengiriman: {detail}", en: "Could not arrange the shipment: {detail}" },
+  bulkArrangeAuto: { id: "Atur pengiriman (otomatis)", en: "Arrange shipment (automatic)" },
   bulkArrangePickup: { id: "Atur pengiriman: pickup", en: "Arrange shipment: pickup" },
   bulkArrangeDropoff: { id: "Atur pengiriman: drop-off", en: "Arrange shipment: drop-off" },
   bulkArrangeConfirm: {
     id: "Atur pengiriman {count} pesanan Shopee dengan {method}? Pesanan di Shopee akan berubah ke status siap diambil kurir. Pickup memakai alamat pickup utama dan jadwal yang disarankan Shopee.",
     en: "Arrange the shipment of {count} Shopee orders by {method}? The orders change at Shopee. Pickup uses the main pickup address and Shopee's recommended time.",
+  },
+  bulkArrangeSkipped: {
+    id: "{count} pesanan lain dilewati karena bukan pesanan Shopee yang perlu diatur.",
+    en: "{count} other orders are skipped: they are not Shopee orders waiting to be arranged.",
   },
   bulkArrangeResult: { id: "Atur pengiriman: {ok} berhasil, {fail} gagal.", en: "Arrange shipment: {ok} done, {fail} failed." },
   bulkArrangeTooMany: { id: "Maksimal {max} pesanan per atur pengiriman; {count} dipilih.", en: "At most {max} orders per request; {count} selected." },

@@ -2,7 +2,9 @@ package finance
 
 import (
 	"context"
+	"encoding/json"
 	"math"
+	"sort"
 	"strings"
 	"time"
 
@@ -58,6 +60,39 @@ type CalculatorDefaults struct {
 // CalculatorDefaults returns the rates of the last 30 days for the scope, and those of
 // the variant with the SKU when given.
 func (m *Module) CalculatorDefaults(ctx context.Context, sc Scope, sku string) (CalculatorDefaults, error) {
+	// The 30-day rates move slowly but cost a full Finance breakdown (~0.5 s at
+	// 2k orders a month), and the product pages ask for them on every visit.
+	key := calcDefaultsCacheKey(sc, sku)
+	if m.cache != nil {
+		if raw, ok, err := m.cache.Get(ctx, key); err == nil && ok {
+			var cached CalculatorDefaults
+			if json.Unmarshal(raw, &cached) == nil {
+				return cached, nil
+			}
+		}
+	}
+	out, err := computeCalculatorDefaults(ctx, m, sc, sku)
+	if err == nil && m.cache != nil {
+		if raw, mErr := json.Marshal(out); mErr == nil {
+			_ = m.cache.SetEx(ctx, key, raw, calcDefaultsCacheTTL)
+		}
+	}
+	return out, err
+}
+
+const calcDefaultsCacheTTL = 10 * time.Minute
+
+// calcDefaultsCacheKey separates merchants, store scopes and SKUs; InvalidateCaches
+// drops a merchant's entries with the "provio:finance:calcdefaults:<merchant>:*" pattern.
+func calcDefaultsCacheKey(sc Scope, sku string) string {
+	allowed := append([]string(nil), sc.AllowedStoreIDs...)
+	sort.Strings(allowed)
+	return "provio:finance:calcdefaults:" + sc.MerchantID + ":" + sc.StoreID + ":" + strings.Join(allowed, ",") +
+		":" + strings.ToUpper(strings.TrimSpace(sku))
+}
+
+// computeCalculatorDefaults is a function, not a method, so the module type does not grow.
+func computeCalculatorDefaults(ctx context.Context, m *Module, sc Scope, sku string) (CalculatorDefaults, error) {
 	wib := time.FixedZone("WIB", 7*3600)
 	to := time.Now().In(wib)
 	from := to.AddDate(0, 0, -29)

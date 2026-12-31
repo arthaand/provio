@@ -5,7 +5,7 @@ import (
 	"unicode"
 )
 
-// CategoryItem represents a Loopa Category or Subcategory synced into PROVIO's product_categories table.
+// CategoryItem represents a PROViO Category or Subcategory synced into PROVIO's product_categories table.
 type CategoryItem struct {
 	ID         string `json:"id"`
 	ParentID   string `json:"parent_id,omitempty"`
@@ -22,7 +22,7 @@ type CategoryItem struct {
 	IsActive   bool   `json:"is_active"`
 }
 
-// ClassificationResult holds the resolved Loopa root category, subcategory, and authoritative 5-letter SKU code.
+// ClassificationResult holds the resolved PROViO root category, subcategory, and authoritative 5-letter SKU code.
 type ClassificationResult struct {
 	CategoryID      string
 	CategoryName    string
@@ -32,7 +32,7 @@ type ClassificationResult struct {
 	SubcategoryCode string
 }
 
-// EffectiveCode returns the Loopa 5-letter subcategory code when resolved (matching Loopa Seller Center's
+// EffectiveCode returns the PROViO 5-letter subcategory code when resolved (matching PROViO's
 // ProductForm.js behavior), falling back to the root category code.
 func (r ClassificationResult) EffectiveCode() string {
 	if len(r.SubcategoryCode) == CategoryCodeLen && isAllUpperAlpha(r.SubcategoryCode) {
@@ -52,10 +52,10 @@ type subcategoryRule struct {
 	priority int // tie-breaker boost for highly specific subcategories
 }
 
-// Comprehensive Indonesian + English product-name rules aligned 1:1 with Loopa's official category tree.
-var loopaKeywordRules = []subcategoryRule{
+// Comprehensive Indonesian + English product-name rules aligned 1:1 with PROViO's official category tree.
+var categoryKeywordRules = []subcategoryRule{
 	// =========================================================================
-	// 1. Gantungan Kunci (GANKU) — 16 official Loopa subcategories
+	// 1. Gantungan Kunci (GANKU) — 16 official PROViO subcategories
 	// =========================================================================
 	{
 		rootSlug: "gantungan-kunci", subName: "Lanyard & Tali", priority: 18,
@@ -593,7 +593,7 @@ var loopaKeywordRules = []subcategoryRule{
 	},
 }
 
-// ClassifyProduct resolves the most relevant Loopa root Category & Subcategory (and its exact 5-letter code)
+// ClassifyProduct resolves the most relevant PROViO root Category & Subcategory (and its exact 5-letter code)
 // from PROVIO's synced product_categories catalog.
 func ClassifyProduct(
 	productName, currentCategory, currentSubcategory, requestedCategoryID, requestedSubcategoryID string,
@@ -683,7 +683,7 @@ func ClassifyProduct(
 		}
 	}
 
-	// 4. Score productName against Loopa keyword/phrase rules & subcategory token overlap
+	// 4. Score productName against PROViO keyword/phrase rules & subcategory token overlap
 	if best, score := scoreProductAgainstSubcategories(productName, subs, rootsByID); score > 0 {
 		return makeResult(best)
 	}
@@ -710,7 +710,7 @@ func ClassifyProduct(
 		}
 	}
 
-	// 6. Safe fallback to Merchandise / Alat Tulis / Atasan depending on available Loopa subcategories
+	// 6. Safe fallback to Merchandise / Alat Tulis / Atasan depending on available PROViO subcategories
 	for _, fallbackName := range []string{"Merchandise", "Dekorasi", "Atasan", "Kaos"} {
 		for _, sub := range subs {
 			if strings.EqualFold(sub.Name, fallbackName) {
@@ -776,7 +776,7 @@ func scoreProductAgainstSubcategories(productName string, subs []CategoryItem, r
 			}
 		}
 
-		for _, rule := range loopaKeywordRules {
+		for _, rule := range categoryKeywordRules {
 			if rule.rootSlug != "" && rootSlug != "" && rule.rootSlug != rootSlug {
 				continue
 			}

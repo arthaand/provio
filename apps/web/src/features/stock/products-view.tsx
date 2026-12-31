@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Barcode, Boxes, Layers, PackagePlus, RefreshCw, Trash2 } from "lucide-react";
+import { Boxes, Layers, PackagePlus, RefreshCw, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import {
@@ -10,26 +10,44 @@ import {
   EnterpriseDataTable,
   EnterpriseKpiCard,
   EnterprisePageHeader,
-  EnterpriseStatusBadge,
   type TableColumn,
 } from "@/components/enterprise/enterprise-ui";
 import { ChannelBadge } from "@/components/ui/marketplace-icons";
 import { api } from "@/lib/api/client";
-import type { LoopaCategoryNode } from "@/lib/api/types";
+import type { MarketplaceChannel } from "@/features/stock/marketplace-media";
+import { estimateProfit, useProfitModel } from "@/features/stock/profit-estimate";
+import { ProductVariantsPanel } from "@/features/stock/product-variants-panel";
+import type { ProductCategoryNode } from "@/lib/api/types";
 import { useCan } from "@/lib/auth/session";
 import { ENTERPRISE_WAREHOUSES, formatIDR, type MasterSkuRecord } from "@/lib/enterprise/mock-data";
 import { usePurchaseStore } from "@/lib/enterprise/purchase-store";
 import {
-  buildLoopaParentSku,
-  buildLoopaVariantSku,
-  loopaCategoryCode,
-  randomLoopaSuffix,
-  sanitizeLoopaSuffix,
+  buildParentSku,
+  buildVariantSku,
+  skuCategoryCode,
+  randomSkuSuffix,
+  sanitizeSkuSuffix,
   SKU_SUFFIX_MAX,
   SKU_SUFFIX_MIN,
-} from "@/lib/sku/loopa-sku";
+} from "@/lib/sku/provio-sku";
 import { useLocale } from "@/lib/i18n";
 import { formatNumber } from "@/lib/utils/format";
+
+const PROFIT_CHANNELS: MarketplaceChannel[] = ["SHOPEE", "TIKTOK_SHOP"];
+
+/** The marketplace of a channel listing ("Shopee", "TIKTOK_SHOP", …). */
+function marketplaceOf(channel: string): MarketplaceChannel | null {
+  const c = channel.toUpperCase();
+  if (c.includes("TIKTOK")) return "TIKTOK_SHOP";
+  if (c.includes("SHOPEE")) return "SHOPEE";
+  return null;
+}
+
+/** A status filter value matches the product status (draft/active/inactive) or the stock status. */
+function matchesStatus(productStatus: string | undefined, stock: string, filter: string): boolean {
+  if (filter === "LOW_STOCK" || filter === "OUT_OF_STOCK") return stock === filter;
+  return (productStatus || "ACTIVE").toUpperCase() === filter;
+}
 
 export function ProductsView() {
   const { tr, t } = useLocale();
@@ -39,22 +57,22 @@ export function ProductsView() {
 
   const [localSkus, setLocalSkus] = useState<MasterSkuRecord[]>([]);
   const [activeTab, setActiveTab] = useState<"parent" | "variant">("parent");
-  const [selected, setSelected] = useState<MasterSkuRecord | null>(null);
+  // The row opened below itself (no drawer): a parent SKU, or a variant in the variant tab.
+  const [expandedParent, setExpandedParent] = useState<string | null>(null);
+  const [expandedVariant, setExpandedVariant] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
-  const [editHppValue, setEditHppValue] = useState<string>("");
-  const [applyHppToParent, setApplyHppToParent] = useState(false);
   const [bulkSafetyOpen, setBulkSafetyOpen] = useState<MasterSkuRecord[] | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
-  // Loopa Category & Subcategory tree persisted in PROVIO DB
+  // PROViO master category & subcategory tree
   const categoriesQuery = useQuery({
-    queryKey: ["loopa-categories"],
-    queryFn: () => api<{ items: LoopaCategoryNode[] }>("/categories"),
+    queryKey: ["product-categories"],
+    queryFn: () => api<{ items: ProductCategoryNode[] }>("/categories"),
   });
-  const loopaCategories = useMemo(() => categoriesQuery.data?.items ?? [], [categoriesQuery.data]);
+  const productCategories = useMemo(() => categoriesQuery.data?.items ?? [], [categoriesQuery.data]);
 
-  // Create SKU form state (following Loopa SKU Induk & SKU Variasi format)
-  const [skuSuffix, setSkuSuffix] = useState(() => randomLoopaSuffix(5));
+  // Create SKU form state (PROViO SKU Induk & SKU Variasi format)
+  const [skuSuffix, setSkuSuffix] = useState(() => randomSkuSuffix(5));
   const [formName, setFormName] = useState("");
   const [formVariant, setFormVariant] = useState("");
   const [formBarcode, setFormBarcode] = useState("");
@@ -68,8 +86,8 @@ export function ProductsView() {
   const [formIsBundle, setFormIsBundle] = useState(false);
 
   const activeCategory = useMemo(
-    () => loopaCategories.find((c) => c.id === selectedCatId) ?? loopaCategories[0] ?? null,
-    [loopaCategories, selectedCatId],
+    () => productCategories.find((c) => c.id === selectedCatId) ?? productCategories[0] ?? null,
+    [productCategories, selectedCatId],
   );
   const activeSubcategories = useMemo(() => activeCategory?.subcategories ?? [], [activeCategory]);
   const activeSubcategory = useMemo(
@@ -77,13 +95,13 @@ export function ProductsView() {
     [activeSubcategories, selectedSubId],
   );
   const activeCategoryCode =
-    activeSubcategory?.code || activeCategory?.code || loopaCategoryCode("General", formName);
+    activeSubcategory?.code || activeCategory?.code || skuCategoryCode("General", formName);
   const formCategory = activeCategory?.name || "General";
   const formSubcategory = activeSubcategory?.name || "";
 
   const skuPrefix = `SKU-${activeCategoryCode}`;
   const computedParentSku = `${skuPrefix}${skuSuffix}`;
-  const computedVariantSku = buildLoopaVariantSku(computedParentSku, formVariant);
+  const computedVariantSku = buildVariantSku(computedParentSku, formVariant);
 
   const createApiMutation = useMutation({
     mutationFn: (body: Record<string, unknown>) => api("/products", { method: "POST", body }),
@@ -107,18 +125,6 @@ export function ProductsView() {
     },
   });
 
-  async function handleSaveSingleHpp(e: React.FormEvent) {
-    e.preventDefault();
-    if (!selected) return;
-    const val = Number(editHppValue);
-    if (Number.isNaN(val) || val < 0) return;
-    await updateHppMutation.mutateAsync([
-      applyHppToParent && selected.parentSku
-        ? { parent_sku: selected.parentSku, cost_price: val }
-        : { variant_id: selected.id, sku: selected.sku, cost_price: val },
-    ]);
-    setSelected((prev) => (prev ? { ...prev, costPrice: val } : null));
-  }
 
   const mergedSkus = useMemo(
     () => [
@@ -149,6 +155,7 @@ export function ProductsView() {
     channels: { channel: string; stores: string[]; listings: number }[];
     warehouse: string;
     status: MasterSkuRecord["status"];
+    productStatus?: string;
     sampleVariant: MasterSkuRecord;
   };
 
@@ -178,6 +185,7 @@ export function ProductsView() {
           channels: [],
           warehouse: r.warehouse,
           status: r.status,
+          productStatus: r.productStatus,
           sampleVariant: r,
         });
       } else {
@@ -239,38 +247,122 @@ export function ProductsView() {
     }
   }
 
+  const statusFilterOptions = [
+    { value: "DRAFT", label: t("Draft", "Draft") },
+    { value: "ACTIVE", label: t("Aktif", "Active") },
+    { value: "INACTIVE", label: t("Nonaktif", "Inactive") },
+    { value: "LOW_STOCK", label: t("Stok menipis", "Low stock") },
+    { value: "OUT_OF_STOCK", label: t("Stok habis", "Out of stock") },
+  ];
+
+  // Estimated profit per unit after marketplace fees and Cost Management, on the
+  // marketplace the product is listed on (Shopee when it is not listed yet).
+  const profitModel = useProfitModel(PROFIT_CHANNELS);
+  /** Profit used to sort the column: the same estimate the cell shows (first marketplace). */
+  const profitSortValue = (price: number, hpp: number, channels: string[]) => {
+    if (price <= 0) return Number.NEGATIVE_INFINITY;
+    const ch = channels.map(marketplaceOf).find((c): c is MarketplaceChannel => c !== null) ?? "SHOPEE";
+    const fee = profitModel.fees[ch];
+    return fee ? estimateProfit(price, hpp, fee, null, profitModel.other).profit : price - hpp;
+  };
+  const profitCell = (price: number, hpp: number, channels: string[]) => {
+    if (price <= 0) return <span className="text-[11.5px] text-[#94A3B8]">—</span>;
+    const linked = [...new Set(channels.map(marketplaceOf).filter((c): c is MarketplaceChannel => c !== null))];
+    const shown = linked.length > 0 ? linked : (["SHOPEE"] as MarketplaceChannel[]);
+    const lines = shown
+      .map((ch) => {
+        const fee = profitModel.fees[ch];
+        return fee ? { ch, r: estimateProfit(price, hpp, fee, null, profitModel.other) } : null;
+      })
+      .filter((x): x is { ch: MarketplaceChannel; r: ReturnType<typeof estimateProfit> } => x !== null);
+    if (lines.length === 0) return <span className="text-[11.5px] text-[#94A3B8]">…</span>;
+    const main = lines[0].r;
+    const good = main.profit > 0;
+    return (
+      <div
+        title={lines
+          .map(
+            ({ ch, r }) =>
+              `${ch === "SHOPEE" ? "Shopee" : "TikTok Shop"}: ${formatIDR(Math.round(r.profit))} (${r.pct.toFixed(1)}%) · ${t("potongan", "fees")} ${formatIDR(Math.round(r.fees))} · ${t("biaya lain", "other costs")} ${formatIDR(Math.round(r.other))}`,
+          )
+          .join("\n")}
+        className="text-right"
+      >
+        <p className={good ? "font-mono text-[12.5px] font-bold whitespace-nowrap text-[#047857]" : "font-mono text-[12.5px] font-bold whitespace-nowrap text-[#B91C1C]"}>
+          {formatIDR(Math.round(main.profit))}
+        </p>
+        <p className="text-[10.5px] whitespace-nowrap text-[#64748B]">
+          {main.pct.toFixed(1)}% · {lines.map((l) => (l.ch === "SHOPEE" ? "Shopee" : "TikTok")).join(" / ")}
+          {hpp <= 0 ? ` · ${t("HPP kosong", "no COGS")}` : ""}
+        </p>
+      </div>
+    );
+  };
+  const statusCell = (productStatus: string | undefined, stock: MasterSkuRecord["status"]) => {
+    const ps = (productStatus || "ACTIVE").toUpperCase();
+    const badge =
+      ps === "DRAFT"
+        ? { label: t("Draft", "Draft"), cls: "bg-[#F1F5F9] text-[#475569]" }
+        : ps === "INACTIVE"
+          ? { label: t("Nonaktif", "Inactive"), cls: "bg-[#FEF3C7] text-[#92400E]" }
+          : { label: t("Aktif", "Active"), cls: "bg-[#DCFCE7] text-[#166534]" };
+    const stockNote =
+      stock === "OUT_OF_STOCK" ? t("Stok habis", "Out of stock") : stock === "LOW_STOCK" ? t("Stok menipis", "Low stock") : null;
+    return (
+      <div>
+        <span className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-bold ${badge.cls}`}>{badge.label}</span>
+        {stockNote && <p className={stock === "OUT_OF_STOCK" ? "mt-0.5 text-[10.5px] font-semibold text-[#DC2626]" : "mt-0.5 text-[10.5px] font-semibold text-[#D97706]"}>{stockNote}</p>}
+      </div>
+    );
+  };
+  const thumb = (url: string | undefined, alt: string, code: string) =>
+    url ? (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img src={url} alt={alt} loading="lazy" className="h-10 w-10 shrink-0 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] object-cover" />
+    ) : (
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] font-mono text-[9.5px] font-bold text-[#007AFF]">
+        {code.slice(0, 5)}
+      </div>
+    );
+  const priceCell = (min: number, max: number, hpp: number) => (
+    <div className="text-right">
+      <p className="font-mono text-[12.5px] font-bold whitespace-nowrap text-[#007AFF]">
+        {min === max ? formatIDR(min) : `${formatIDR(min)}–${formatIDR(max)}`}
+      </p>
+      <p className="text-[10.5px] whitespace-nowrap text-[#64748B]">HPP {formatIDR(hpp)}</p>
+    </div>
+  );
+  const stockCell = (available: number, physical: number, reserved?: number) => (
+    <div className="text-right">
+      <p className="font-mono text-[12.5px] font-bold text-[#059669]">{formatNumber(available)}</p>
+      <p className="text-[10.5px] whitespace-nowrap text-[#64748B]">
+        {t("fisik {n}", "on hand {n}", { n: formatNumber(physical) })}
+        {reserved ? ` · ${t("dipesan {n}", "reserved {n}", { n: formatNumber(reserved) })}` : ""}
+      </p>
+    </div>
+  );
+
   const parentColumns: TableColumn<ParentSkuRow>[] = [
     {
-      key: "parentSku",
-      header: t("SKU Induk", "Parent SKU"),
-      sortValue: (r) => r.parentSku,
-      csvValue: (r) => r.parentSku,
+      key: "product",
+      header: t("Produk", "Product"),
+      width: "40%",
+      sortValue: (r) => r.productName,
+      csvValue: (r) => `${r.parentSku} · ${r.productName}`,
       render: (r) => (
-        <div className="flex items-center gap-2.5">
-          {r.imageUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={r.imageUrl}
-              alt={r.productName}
-              loading="lazy"
-              className="h-10 w-10 shrink-0 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] object-cover"
-            />
-          ) : (
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] font-mono text-[10px] font-bold text-[#007AFF]">
-              {(r.categoryCode || loopaCategoryCode(r.category, r.productName)).slice(0, 5)}
-            </div>
-          )}
-          <div>
-            <p className="font-mono text-[12.5px] font-bold text-[#007AFF]">{r.parentSku}</p>
-            <p className="text-[11px] text-[#64748B]">
-              <span className="font-semibold text-[#0F172A]">{t("{n} variasi", r.variantCount === 1 ? "{n} variant" : "{n} variants", { n: r.variantCount })}</span> ·{" "}
-              {t("{n} listing", r.mappingsCount === 1 ? "{n} listing" : "{n} listings", { n: r.mappingsCount })}
+        <div className="flex min-w-0 items-center gap-2.5">
+          {thumb(r.imageUrl, r.productName, r.categoryCode || skuCategoryCode(r.category, r.productName))}
+          <div className="min-w-0">
+            <p className="truncate text-[13px] font-semibold text-[#0F172A]" title={r.productName}>
+              {r.productName}
             </p>
-            <div className="mt-1 flex flex-wrap items-center gap-1">
+            <p className="truncate text-[11px] text-[#64748B]">
+              <span className="font-mono font-bold text-[#007AFF]">{r.parentSku}</span> ·{" "}
+              {t("{n} variasi", r.variantCount === 1 ? "{n} variant" : "{n} variants", { n: r.variantCount })} · {r.subcategory ? `${r.category} › ${r.subcategory}` : r.category}
+            </p>
+            <div className="mt-0.5 flex flex-wrap items-center gap-1">
               {r.channels.length === 0 ? (
-                <span className="rounded bg-[#F1F5F9] px-1.5 py-px text-[10.5px] font-medium text-[#64748B]">
-                  {t("Belum terhubung ke marketplace", "Not linked to a marketplace")}
-                </span>
+                <span className="text-[10.5px] text-[#94A3B8]">{t("Belum terhubung ke marketplace", "Not linked to a marketplace")}</span>
               ) : (
                 r.channels.map((c) => (
                   <span
@@ -279,7 +371,7 @@ export function ProductsView() {
                     aria-label={`${c.channel}: ${t("{n} listing", c.listings === 1 ? "{n} listing" : "{n} listings", { n: c.listings })}`}
                     className="inline-flex items-center gap-0.5 rounded-md border border-[#E2E8F0] bg-white py-px pr-1.5 pl-0.5"
                   >
-                    <ChannelBadge channel={c.channel} className="h-4 w-4 rounded" />
+                    <ChannelBadge channel={c.channel} className="h-3.5 w-3.5 rounded" />
                     <span className="text-[10px] font-bold text-[#334155] tabular-nums">{c.listings}</span>
                   </span>
                 ))
@@ -290,111 +382,71 @@ export function ProductsView() {
       ),
     },
     {
-      key: "productName",
-      header: "Product Name",
-      sortValue: (r) => r.productName,
-      csvValue: (r) => r.productName,
-      render: (r) => (
-        <div className="max-w-[260px]">
-          <p className="truncate font-semibold text-[#0F172A]">{r.productName}</p>
-          <p className="truncate text-[11.5px] text-[#64748B]">{r.brand}</p>
-        </div>
-      ),
-    },
-    {
-      key: "category",
-      header: "Kategori Loopa",
-      sortValue: (r) => `${r.category} ${r.subcategory ?? ""}`,
-      csvValue: (r) => (r.subcategory ? `${r.category} > ${r.subcategory}` : r.category),
-      render: (r) => (
-        <div className="max-w-[200px]">
-          <p className="truncate text-[12.5px] font-semibold text-[#0F172A]">{r.category}</p>
-          <p className="truncate text-[11px] text-[#64748B]">
-            {r.subcategory || "—"}
-            {r.categoryCode ? (
-              <span className="ml-1.5 rounded bg-[#E6F2FF] px-1 py-0.5 font-mono text-[10px] font-bold text-[#007AFF]">
-                {r.categoryCode}
-              </span>
-            ) : null}
-          </p>
-        </div>
-      ),
-    },
-    {
       key: "sellingPrice",
-      header: "Selling Price",
+      header: t("Harga / HPP", "Price / COGS"),
       align: "right",
+      width: "15%",
       sortValue: (r) => r.minSellingPrice,
       csvValue: (r) => r.minSellingPrice,
-      render: (r) => (
-        <span className="whitespace-nowrap font-bold text-[#007AFF]">
-          {r.minSellingPrice === r.maxSellingPrice
-            ? formatIDR(r.minSellingPrice)
-            : `${formatIDR(r.minSellingPrice)} – ${formatIDR(r.maxSellingPrice)}`}
-        </span>
-      ),
+      render: (r) => priceCell(r.minSellingPrice, r.maxSellingPrice, r.costPrice),
     },
     {
-      key: "costPrice",
-      header: "Cost Price (HPP)",
+      key: "profit",
+      header: t("Est. Profit", "Est. Profit"),
       align: "right",
-      sortValue: (r) => r.costPrice,
-      csvValue: (r) => r.costPrice,
-      render: (r) => <span className="font-medium text-[#64748B]">{formatIDR(r.costPrice)}</span>,
-    },
-    {
-      key: "physicalStock",
-      header: "Total Physical",
-      align: "right",
-      sortValue: (r) => r.physicalStock,
-      csvValue: (r) => r.physicalStock,
-      render: (r) => <span className="font-semibold text-[#0F172A]">{formatNumber(r.physicalStock)}</span>,
+      width: "15%",
+      sortValue: (r) => profitSortValue(r.minSellingPrice, r.costPrice, r.channels.map((c) => c.channel)),
+      render: (r) => profitCell(r.minSellingPrice, r.costPrice, r.channels.map((c) => c.channel)),
     },
     {
       key: "availableStock",
-      header: "Total Available",
+      header: t("Stok Tersedia", "Available"),
       align: "right",
+      width: "12%",
       sortValue: (r) => r.availableStock,
       csvValue: (r) => r.availableStock,
-      render: (r) => <span className="font-bold text-[#059669]">{formatNumber(r.availableStock)}</span>,
+      render: (r) => stockCell(r.availableStock, r.physicalStock),
     },
     {
       key: "status",
-      header: "Status",
-      sortValue: (r) => r.status,
-      csvValue: (r) => r.status,
-      render: (r) => <EnterpriseStatusBadge status={r.status} />,
+      header: t("Status", "Status"),
+      width: canWrite ? "11%" : "18%",
+      sortValue: (r) => r.productStatus || "ACTIVE",
+      csvValue: (r) => r.productStatus || "ACTIVE",
+      render: (r) => statusCell(r.productStatus, r.status),
     },
     ...(canWrite
       ? [
-        {
-          key: "actions",
-          header: "Aksi",
-          align: "right" as const,
-          render: (r: ParentSkuRow) => (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setDeleteTarget(r);
-              }}
-              className="inline-flex items-center gap-1 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-1 text-[11.5px] font-semibold text-[#DC2626] hover:bg-[#FEE2E2]"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              <span>Hapus</span>
-            </button>
-          ),
-        },
-      ]
+          {
+            key: "actions",
+            header: "",
+            align: "right" as const,
+            width: "7%",
+            render: (r: ParentSkuRow) => (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setDeleteTarget(r);
+                }}
+                aria-label={t("Hapus {sku}", "Delete {sku}", { sku: r.parentSku })}
+                title={t("Hapus", "Delete")}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#94A3B8] hover:bg-[#FEF2F2] hover:text-[#DC2626]"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            ),
+          },
+        ]
       : []),
   ];
 
   async function handleCreateSku(e: React.FormEvent) {
     e.preventDefault();
     if (skuSuffix.length < SKU_SUFFIX_MIN || !formName.trim()) return;
-    const parentSku = buildLoopaParentSku(activeCategoryCode, skuSuffix, formName);
+    const parentSku = buildParentSku(activeCategoryCode, skuSuffix, formName);
     const variantLabel = formVariant.trim() || "Default";
-    const variantSku = buildLoopaVariantSku(parentSku, variantLabel);
+    const variantSku = buildVariantSku(parentSku, variantLabel);
     const barcodeVal = formBarcode.trim() || `89970${Math.floor(10000000 + Math.random() * 89999999)}`;
     const newRecord: MasterSkuRecord = {
       id: `local-${Date.now()}`,
@@ -459,7 +511,7 @@ export function ProductsView() {
       // Keep optimistic UI record when running in showcase mode
     }
     setCreateOpen(false);
-    setSkuSuffix(randomLoopaSuffix(5));
+    setSkuSuffix(randomSkuSuffix(5));
     setFormName("");
     setFormVariant("");
     setFormBarcode("");
@@ -469,28 +521,19 @@ export function ProductsView() {
   const columns: TableColumn<MasterSkuRecord>[] = [
     {
       key: "sku",
-      header: t("SKU Variasi & SKU Induk", "Variant SKU & Parent SKU"),
+      header: t("Variasi", "Variant"),
+      width: "30%",
       sortValue: (r) => r.sku,
-      csvValue: (r) => `${r.sku} (Induk: ${r.parentSku ?? r.sku})`,
+      csvValue: (r) => `${r.sku} (${r.parentSku ?? r.sku})`,
       render: (r) => (
-        <div className="flex items-center gap-2.5">
-          {r.imageUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={r.imageUrl}
-              alt={r.productName}
-              loading="lazy"
-              className="h-10 w-10 shrink-0 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] object-cover"
-            />
-          ) : (
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] font-mono text-[10px] font-bold text-[#007AFF]">
-              {r.isBundle ? "BDL" : (r.categoryCode || loopaCategoryCode(r.category, r.productName)).slice(0, 5)}
-            </div>
-          )}
-          <div>
-            <p className="font-mono text-[12.5px] font-bold text-[#0F172A]">{r.sku}</p>
-            <p className="font-mono text-[11px] text-[#64748B]">
-              Induk: <span className="font-semibold text-[#007AFF]">{r.parentSku || r.sku}</span> · {r.mappings.length} ch
+        <div className="flex min-w-0 items-center gap-2.5">
+          {thumb(r.imageUrl, r.productName, r.categoryCode || skuCategoryCode(r.category, r.productName))}
+          <div className="min-w-0">
+            <p className="truncate font-mono text-[12.5px] font-bold text-[#0F172A]" title={r.sku}>
+              {r.sku}
+            </p>
+            <p className="truncate text-[11px] text-[#64748B]">
+              {r.variant} · <span className="font-mono">{r.barcode}</span>
             </p>
           </div>
         </div>
@@ -498,108 +541,70 @@ export function ProductsView() {
     },
     {
       key: "productName",
-      header: "Product Name",
+      header: t("Produk", "Product"),
+      width: "22%",
       sortValue: (r) => r.productName,
       csvValue: (r) => r.productName,
       render: (r) => (
-        <div className="max-w-[230px]">
-          <p className="truncate font-semibold text-[#0F172A]">{r.productName}</p>
-          <p className="truncate text-[11.5px] text-[#64748B]">{r.brand}</p>
-        </div>
-      ),
-    },
-    {
-      key: "variant",
-      header: "Variant",
-      sortValue: (r) => r.variant,
-      csvValue: (r) => r.variant,
-      render: (r) => <span className="text-[12.5px] text-[#334155]">{r.variant}</span>,
-    },
-    {
-      key: "barcode",
-      header: "Barcode",
-      csvValue: (r) => r.barcode,
-      render: (r) => (
-        <span className="inline-flex items-center gap-1 font-mono text-[12px] text-[#475569]">
-          <Barcode className="h-3.5 w-3.5 text-[#94A3B8]" />
-          {r.barcode}
-        </span>
-      ),
-    },
-    {
-      key: "category",
-      header: "Kategori Loopa",
-      sortValue: (r) => `${r.category} ${r.subcategory ?? ""}`,
-      csvValue: (r) => (r.subcategory ? `${r.category} > ${r.subcategory}` : r.category),
-      render: (r) => (
-        <div className="max-w-[200px]">
-          <p className="truncate text-[12.5px] font-semibold text-[#0F172A]">{r.category}</p>
+        <div className="min-w-0">
+          <p className="truncate text-[12.5px] font-semibold text-[#0F172A]" title={r.productName}>
+            {r.productName}
+          </p>
           <p className="truncate text-[11px] text-[#64748B]">
-            {r.subcategory ? `${r.subcategory}` : "—"}
-            {r.categoryCode ? (
-              <span className="ml-1.5 rounded bg-[#E6F2FF] px-1 py-0.5 font-mono text-[10px] font-bold text-[#007AFF]">
-                {r.categoryCode}
-              </span>
-            ) : null}
+            <span className="font-mono text-[#007AFF]">{r.parentSku || r.sku}</span> · {r.subcategory ? `${r.category} › ${r.subcategory}` : r.category}
           </p>
         </div>
       ),
     },
     {
       key: "sellingPrice",
-      header: "Selling Price",
+      header: t("Harga / HPP", "Price / COGS"),
       align: "right",
+      width: "13%",
       sortValue: (r) => r.sellingPrice,
       csvValue: (r) => r.sellingPrice,
-      render: (r) => <span className="font-bold text-[#007AFF]">{formatIDR(r.sellingPrice)}</span>,
+      render: (r) => priceCell(r.sellingPrice, r.sellingPrice, r.costPrice),
     },
     {
-      key: "costPrice",
-      header: "Cost Price",
+      key: "profit",
+      header: t("Est. Profit", "Est. Profit"),
       align: "right",
-      sortValue: (r) => r.costPrice,
-      csvValue: (r) => r.costPrice,
-      render: (r) => <span className="font-medium text-[#64748B]">{formatIDR(r.costPrice)}</span>,
-    },
-    {
-      key: "physicalStock",
-      header: "Physical Stock",
-      align: "right",
-      sortValue: (r) => r.physicalStock,
-      csvValue: (r) => r.physicalStock,
-      render: (r) => <span className="font-semibold text-[#0F172A]">{formatNumber(r.physicalStock)}</span>,
+      width: "13%",
+      sortValue: (r) => profitSortValue(r.sellingPrice, r.costPrice, r.mappings.map((m) => m.channel)),
+      render: (r) => profitCell(r.sellingPrice, r.costPrice, r.mappings.map((m) => m.channel)),
     },
     {
       key: "availableStock",
-      header: "Available Stock",
+      header: t("Stok Tersedia", "Available"),
       align: "right",
+      width: "12%",
       sortValue: (r) => r.availableStock,
       csvValue: (r) => r.availableStock,
-      render: (r) => <span className="font-bold text-[#059669]">{formatNumber(r.availableStock)}</span>,
-    },
-    {
-      key: "reservedStock",
-      header: "Reserved Stock",
-      align: "right",
-      sortValue: (r) => r.reservedStock,
-      csvValue: (r) => r.reservedStock,
-      render: (r) => <span className="font-medium text-[#007AFF]">{formatNumber(r.reservedStock)}</span>,
-    },
-    {
-      key: "warehouse",
-      header: "Warehouse",
-      sortValue: (r) => r.warehouse,
-      csvValue: (r) => r.warehouse,
-      render: (r) => <span className="font-mono text-[12px] font-semibold text-[#334155]">{r.warehouse}</span>,
+      render: (r) => stockCell(r.availableStock, r.physicalStock, r.reservedStock),
     },
     {
       key: "status",
-      header: "Status",
-      sortValue: (r) => r.status,
-      csvValue: (r) => r.status,
-      render: (r) => <EnterpriseStatusBadge status={r.status} />,
+      header: t("Status", "Status"),
+      width: "10%",
+      sortValue: (r) => r.productStatus || "ACTIVE",
+      csvValue: (r) => r.productStatus || "ACTIVE",
+      render: (r) => statusCell(r.productStatus, r.status),
     },
   ];
+
+  // Every variant of a parent SKU, opened under the clicked row.
+  const variantsPanel = (parentSku: string, focusId?: string) => (
+    <ProductVariantsPanel
+      variants={mergedSkus.filter((m) => (m.parentSku || m.sku) === parentSku)}
+      focusId={focusId}
+      canWrite={canWrite}
+      saving={updateHppMutation.isPending}
+      onSaveHpp={(items) => updateHppMutation.mutateAsync(items)}
+      profitCell={profitCell}
+      statusCell={statusCell}
+      onPriceSaved={() => void qc.invalidateQueries({ queryKey: ["products"] })}
+    />
+  );
 
   return (
     <div className="space-y-5">
@@ -699,8 +704,9 @@ export function ProductsView() {
         <EnterpriseDataTable
           data={parentSkus}
           columns={parentColumns}
+          fitWidth
           getRowId={(r) => r.id}
-          searchPlaceholder="Cari SKU Induk (SKU-...), nama produk, atau kategori Loopa..."
+          searchPlaceholder={t("Cari SKU Induk (SKU-...), nama produk, atau kategori…", "Search parent SKU (SKU-...), product name or category…")}
           searchMatcher={(r, q) =>
             r.parentSku.toLowerCase().includes(q) ||
             r.productName.toLowerCase().includes(q) ||
@@ -718,30 +724,25 @@ export function ProductsView() {
             },
             {
               key: "status",
-              label: "Status",
-              options: [
-                { value: "ACTIVE", label: "Active" },
-                { value: "LOW_STOCK", label: "Low Stock" },
-                { value: "OUT_OF_STOCK", label: "Out of Stock" },
-              ],
+              label: t("Status", "Status"),
+              options: statusFilterOptions,
             },
           ]}
           filterMatcher={(r, f) => {
             if (f.category && f.category !== "ALL" && r.category !== f.category) return false;
-            if (f.status && f.status !== "ALL" && r.status !== f.status) return false;
+            if (f.status && f.status !== "ALL" && !matchesStatus(r.productStatus, r.status, f.status)) return false;
             return true;
           }}
           exportFilename="PROVIO-sku-induk.csv"
-          onRowClick={(r) => {
-            setSelected(r.sampleVariant);
-            setEditHppValue(String(r.costPrice || 0));
-            setApplyHppToParent(true);
-          }}
+          onRowClick={(r) => setExpandedParent((cur) => (cur === r.id ? null : r.id))}
+          expandedRowId={expandedParent}
+          renderExpanded={(r) => variantsPanel(r.parentSku)}
         />
       ) : (
         <EnterpriseDataTable
           data={mergedSkus}
           columns={columns}
+          fitWidth
           getRowId={(r) => r.id}
           searchPlaceholder="Cari SKU Variasi, SKU Induk (SKU-...), nama produk, varian, atau barcode..."
           searchMatcher={(r, q) =>
@@ -769,18 +770,14 @@ export function ProductsView() {
             },
             {
               key: "status",
-              label: "Status",
-              options: [
-                { value: "ACTIVE", label: "Active" },
-                { value: "LOW_STOCK", label: "Low Stock" },
-                { value: "OUT_OF_STOCK", label: "Out of Stock" },
-              ],
+              label: t("Status", "Status"),
+              options: statusFilterOptions,
             },
           ]}
           filterMatcher={(r, f) => {
             if (f.category && f.category !== "ALL" && r.category !== f.category) return false;
             if (f.warehouse && f.warehouse !== "ALL" && r.warehouse !== f.warehouse) return false;
-            if (f.status && f.status !== "ALL" && r.status !== f.status) return false;
+            if (f.status && f.status !== "ALL" && !matchesStatus(r.productStatus, r.status, f.status)) return false;
             return true;
           }}
           bulkActions={[
@@ -800,165 +797,11 @@ export function ProductsView() {
             },
           ]}
           exportFilename="PROVIO-master-sku.csv"
-          onRowClick={(r) => {
-            setSelected(r);
-            setEditHppValue(String(r.costPrice || 0));
-            setApplyHppToParent(false);
-          }}
+          onRowClick={(r) => setExpandedVariant((cur) => (cur === r.id ? null : r.id))}
+          expandedRowId={expandedVariant}
+          renderExpanded={(r) => variantsPanel(r.parentSku || r.sku, r.id)}
         />
       )}
-
-      {/* Detail & Edit SKU Drawer */}
-      <DetailDrawer
-        open={!!selected}
-        onClose={() => setSelected(null)}
-        title={selected ? `${selected.sku} — ${selected.productName}` : ""}
-        subtitle={
-          selected
-            ? `SKU Induk: ${selected.parentSku || selected.sku} · Variasi: ${selected.variant} · Barcode ${selected.barcode}`
-            : ""
-        }
-        badge={selected && <EnterpriseStatusBadge status={selected.status} />}
-      >
-        {selected && (
-          <>
-            {selected.imageUrl && (
-              <div className="flex items-center gap-3.5 rounded-xl border border-[#E6ECF5] bg-white p-3">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={selected.imageUrl}
-                  alt={selected.productName}
-                  className="h-20 w-20 shrink-0 rounded-lg border border-[#E2E8F0] object-cover"
-                />
-                <div className="min-w-0">
-                  <p className="text-[13px] font-bold text-[#0F172A]">{selected.productName}</p>
-                  <p className="mt-0.5 text-[11.5px] text-[#64748B]">
-                    {selected.category}
-                    {selected.subcategory ? ` › ${selected.subcategory}` : ""}
-                    {selected.categoryCode ? ` [${selected.categoryCode}]` : ""}
-                  </p>
-                </div>
-              </div>
-            )}
-            <div className="grid grid-cols-2 gap-3 rounded-xl border border-[#E6ECF5] bg-[#F8FAFC] p-4 sm:grid-cols-4">
-              <div>
-                <p className="text-[11px] text-[#64748B]">Cost Price</p>
-                <p className="font-bold text-[#0F172A]">{formatIDR(selected.costPrice)}</p>
-              </div>
-              <div>
-                <p className="text-[11px] text-[#64748B]">Selling Price</p>
-                <p className="font-bold text-[#0F172A]">{formatIDR(selected.sellingPrice)}</p>
-              </div>
-              <div>
-                <p className="text-[11px] text-[#64748B]">Safety / Min Stock</p>
-                <p className="font-bold text-[#0F172A]">
-                  {selected.safetyStock} / {selected.minStock}
-                </p>
-              </div>
-              <div>
-                <p className="text-[11px] text-[#64748B]">Reorder Point</p>
-                <p className="font-bold text-[#007AFF]">{selected.reorderPoint} unit</p>
-              </div>
-            </div>
-
-            {canWrite && (
-              <form
-                onSubmit={handleSaveSingleHpp}
-                className="space-y-3 rounded-xl border border-[#CCE4FF] bg-[#F8FAFC] p-4"
-              >
-                <div className="flex items-center justify-between">
-                  <p className="text-[12.5px] font-bold text-[#0F172A]">Input / Edit HPP (Cost Price)</p>
-                  {selected.sellingPrice > 0 && Number(editHppValue) > 0 && (
-                    <span className="rounded-md bg-[#ECFDF5] px-2 py-0.5 text-[11px] font-semibold text-[#059669]">
-                      Margin:{" "}
-                      {Math.round(((selected.sellingPrice - Number(editHppValue)) / selected.sellingPrice) * 100)}%
-                    </span>
-                  )}
-                </div>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="number"
-                    min={0}
-                    step="100"
-                    value={editHppValue}
-                    onChange={(e) => setEditHppValue(e.target.value)}
-                    placeholder="Contoh: 35000"
-                    className="h-9 flex-1 rounded-lg border border-[#CBD5E1] bg-white px-3 font-mono text-[13px] font-semibold"
-                  />
-                  <button
-                    type="submit"
-                    disabled={updateHppMutation.isPending}
-                    className="h-9 rounded-lg bg-[#007AFF] px-4 text-[12.5px] font-semibold text-white hover:bg-[#0062CC] disabled:opacity-60"
-                  >
-                    {updateHppMutation.isPending ? "Menyimpan..." : "Simpan HPP"}
-                  </button>
-                </div>
-                {selected.parentSku && (
-                  <label className="flex items-center gap-2 text-[12px] text-[#475569]">
-                    <input
-                      type="checkbox"
-                      checked={applyHppToParent}
-                      onChange={(e) => setApplyHppToParent(e.target.checked)}
-                      className="h-3.5 w-3.5 rounded accent-[#007AFF]"
-                    />
-                    <span>
-                      Terapkan HPP ini ke semua varian produk{" "}
-                      <strong className="font-mono text-[#0F172A]">{selected.parentSku}</strong>
-                    </span>
-                  </label>
-                )}
-              </form>
-            )}
-
-            {selected.isBundle && selected.bundleComponents && (
-              <div className="rounded-xl border border-[#CCE4FF] bg-[#E6F2FF] p-3.5">
-                <p className="text-[12px] font-bold text-[#004A99]">Komponen Produk Bundle (BOM)</p>
-                <ul className="mt-1.5 list-inside list-disc text-[12.5px] text-[#003D80]">
-                  {selected.bundleComponents.map((c) => (
-                    <li key={c}>{c}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            <div>
-              <p className="mb-2 text-[12px] font-bold tracking-wide text-[#475569] uppercase">
-                1-to-N Marketplace SKU Mappings ({selected.mappings.length})
-              </p>
-              {selected.mappings.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-[#CBD5E1] p-4 text-center text-[12.5px] text-[#64748B]">
-                  Belum ada listing marketplace terhubung ke SKU ini.
-                </p>
-              ) : (
-                <div className="space-y-2">
-                  {selected.mappings.map((m) => (
-                    <div
-                      key={`${m.channel}-${m.externalProductId}-${m.externalVariantId}`}
-                      className="flex items-center justify-between rounded-xl border border-[#E6ECF5] px-3.5 py-2.5"
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <ChannelBadge channel={m.channel} className="h-6 w-6 rounded-md" />
-                        <div>
-                          <p className="text-[13px] font-semibold text-[#0F172A]">{m.storeName}</p>
-                          <p className="text-[11px] text-[#64748B]">
-                            Item #{m.externalProductId} · Seller SKU: {m.externalSku}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="text-right">
-                        <p className="text-[12px] font-bold text-[#0F172A]">
-                          Allocated: {formatNumber(m.allocatedQty)} | Confirmed: {formatNumber(m.confirmedQty)}
-                        </p>
-                        <EnterpriseStatusBadge status={m.syncStatus} />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </>
-        )}
-      </DetailDrawer>
 
       {/* Create SKU Drawer */}
       <DetailDrawer
@@ -991,7 +834,7 @@ export function ProductsView() {
                   minLength={SKU_SUFFIX_MIN}
                   maxLength={SKU_SUFFIX_MAX}
                   value={skuSuffix}
-                  onChange={(e) => setSkuSuffix(sanitizeLoopaSuffix(e.target.value))}
+                  onChange={(e) => setSkuSuffix(sanitizeSkuSuffix(e.target.value))}
                   placeholder="7K2QA"
                   className="h-full min-w-0 flex-1 px-2.5 font-mono text-[13px] font-bold uppercase focus:outline-none"
                 />
@@ -1000,7 +843,7 @@ export function ProductsView() {
                 </span>
                 <button
                   type="button"
-                  onClick={() => setSkuSuffix(randomLoopaSuffix(5))}
+                  onClick={() => setSkuSuffix(randomSkuSuffix(5))}
                   title="Acak ulang 5 karakter A-Z/0-9"
                   className="flex h-full items-center border-l border-[#E2E8F0] px-2 text-[#475569] hover:bg-[#F8FAFC]"
                 >
@@ -1035,21 +878,21 @@ export function ProductsView() {
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-[12px] font-semibold text-[#1E293B]">Kategori Loopa *</label>
+              <label className="mb-1 block text-[12px] font-semibold text-[#1E293B]">{t("Kategori PROViO", "PROViO Category")} *</label>
               <select
                 value={activeCategory?.id ?? ""}
                 onChange={(e) => {
                   const nextCatId = e.target.value;
                   setSelectedCatId(nextCatId);
-                  const nextCat = loopaCategories.find((c) => c.id === nextCatId);
+                  const nextCat = productCategories.find((c) => c.id === nextCatId);
                   setSelectedSubId(nextCat?.subcategories?.[0]?.id ?? "");
                 }}
                 className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-[13px]"
               >
-                {loopaCategories.length === 0 ? (
-                  <option value="">Memuat kategori Loopa...</option>
+                {productCategories.length === 0 ? (
+                  <option value="">{t("Memuat kategori…", "Loading categories…")}</option>
                 ) : (
-                  loopaCategories.map((c) => (
+                  productCategories.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name} [{c.code}]
                     </option>
@@ -1058,7 +901,7 @@ export function ProductsView() {
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-[12px] font-semibold text-[#1E293B]">Sub-Kategori Loopa *</label>
+              <label className="mb-1 block text-[12px] font-semibold text-[#1E293B]">{t("Sub-Kategori PROViO", "PROViO Sub-category")} *</label>
               <select
                 value={activeSubcategory?.id ?? ""}
                 onChange={(e) => setSelectedSubId(e.target.value)}

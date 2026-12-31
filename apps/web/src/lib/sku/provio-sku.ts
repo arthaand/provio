@@ -1,5 +1,5 @@
-// Canonical Loopa SKU Induk & SKU Variasi formatter for PROVIO Web UI
-// Mirrors Loopa Seller Center (useProductForm.js) & Go domain/skuformat:
+// Canonical PROViO SKU Induk & SKU Variasi formatter for the web UI
+// Mirrors the Go domain/skuformat package:
 //   - SKU Induk   : SKU-{CAT5}{SUFFIX}  (e.g. SKU-KEMEJ7K2QA, SUFFIX = 5..16 chars [A-Z0-9])
 //   - SKU Variasi : {SKU_INDUK} (non-variant) or {SKU_INDUK}-{OPT1}-{OPT2} (variant options <= 3 chars each)
 
@@ -27,7 +27,7 @@ function extractAlphaWords(text: string): string[] {
     .filter(Boolean);
 }
 
-export function loopaCategoryCode(category: string, fallbackProductName = ""): string {
+export function skuCategoryCode(category: string, fallbackProductName = ""): string {
   const trimmed = String(category || "").trim();
   if (/^[A-Z]{5}$/.test(trimmed)) return trimmed;
 
@@ -60,7 +60,7 @@ export function loopaCategoryCode(category: string, fallbackProductName = ""): s
   return (code + "XXXXX").slice(0, 5);
 }
 
-export function randomLoopaSuffix(length = 5): string {
+export function randomSkuSuffix(length = 5): string {
   const n = Math.min(SKU_SUFFIX_MAX, Math.max(SKU_SUFFIX_MIN, length));
   const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
   const rand = new Uint32Array(n);
@@ -72,21 +72,21 @@ export function randomLoopaSuffix(length = 5): string {
   return Array.from(rand, (r) => chars[r % chars.length]).join("");
 }
 
-export function sanitizeLoopaSuffix(value: string): string {
+export function sanitizeSkuSuffix(value: string): string {
   return String(value || "")
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, "")
     .slice(0, SKU_SUFFIX_MAX);
 }
 
-export function isValidLoopaParentSku(sku: string): boolean {
+export function isValidParentSku(sku: string): boolean {
   return /^SKU-[A-Z]{5}[A-Z0-9]{5,16}$/.test(String(sku || "").trim());
 }
 
-export function buildLoopaParentSku(category: string, suffix: string, fallbackProductName = ""): string {
-  const prefix = `SKU-${loopaCategoryCode(category, fallbackProductName)}`;
-  const cleanSuffix = sanitizeLoopaSuffix(suffix);
-  const finalSuffix = cleanSuffix.length >= SKU_SUFFIX_MIN ? cleanSuffix : randomLoopaSuffix(5);
+export function buildParentSku(category: string, suffix: string, fallbackProductName = ""): string {
+  const prefix = `SKU-${skuCategoryCode(category, fallbackProductName)}`;
+  const cleanSuffix = sanitizeSkuSuffix(suffix);
+  const finalSuffix = cleanSuffix.length >= SKU_SUFFIX_MIN ? cleanSuffix : randomSkuSuffix(5);
   return `${prefix}${finalSuffix}`;
 }
 
@@ -141,7 +141,7 @@ function smartOptionToken(opt: string): string {
   return words.length >= 3 ? `${p1}${p2}${words[2].slice(0, 1)}` : `${p1}${p2}`;
 }
 
-export function buildLoopaVariantSku(parentSku: string, variation: string, forceVariant = false): string {
+export function buildVariantSku(parentSku: string, variation: string, forceVariant = false): string {
   const base = String(parentSku || "").trim().toUpperCase();
   const varClean = String(variation || "").trim();
   if (

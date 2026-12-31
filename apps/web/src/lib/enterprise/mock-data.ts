@@ -65,6 +65,8 @@ export type MasterSkuRecord = {
   daysWithoutSale: number;
   turnoverRatio: number;
   status: "ACTIVE" | "LOW_STOCK" | "OUT_OF_STOCK" | "INACTIVE";
+  /** The product's own status from the API: DRAFT (not posted), ACTIVE or INACTIVE. */
+  productStatus?: string;
   mappings: ChannelListingMap[];
 };
 

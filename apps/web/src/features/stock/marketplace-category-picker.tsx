@@ -1,10 +1,10 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, RefreshCw, Search, Wand2 } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { Check, Search, Wand2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ChannelBadge } from "@/components/ui/marketplace-icons";
-import { api, ApiError, errorMessage } from "@/lib/api/client";
+import { api } from "@/lib/api/client";
 import { useLocale } from "@/lib/i18n";
 import type { MarketplaceChannel } from "./marketplace-media";
 
@@ -86,7 +86,6 @@ export function MarketplaceCategoryPicker({
   value,
   suggestion,
   catalogCount,
-  syncAccountId,
   provioCategoryName,
   onChange,
 }: {
@@ -94,12 +93,10 @@ export function MarketplaceCategoryPicker({
   value: CategoryChoice | undefined;
   suggestion: Suggestion | undefined;
   catalogCount: number;
-  syncAccountId: string | undefined;
   provioCategoryName: string;
   onChange: (c: CategoryChoice) => void;
 }) {
   const { t } = useLocale();
-  const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [debounced, setDebounced] = useState("");
@@ -114,19 +111,6 @@ export function MarketplaceCategoryPicker({
     enabled: open && catalogCount > 0,
     staleTime: 60_000,
   });
-
-  const sync = useMutation({
-    mutationFn: () => api<{ synced: number }>("/marketplace-categories/sync", { method: "POST", body: { channel_account_id: syncAccountId } }),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["category-mappings"] });
-      void qc.invalidateQueries({ queryKey: ["marketplace-categories", channel] });
-    },
-  });
-  const syncError = sync.error
-    ? sync.error instanceof ApiError && sync.error.code === "marketplace_integration_disabled"
-      ? t("Integrasi marketplace sedang nonaktif di lingkungan ini, jadi kategori tidak bisa diambil.", "Marketplace integration is off in this environment, so categories cannot be fetched.")
-      : `${t("Gagal mengambil kategori", "Fetching categories failed")}: ${errorMessage(sync.error)}`
-    : null;
 
   const name = CHANNEL_NAME[channel];
 
@@ -148,21 +132,13 @@ export function MarketplaceCategoryPicker({
       </div>
 
       {catalogCount === 0 ? (
-        <div className="space-y-2">
-          <p className="text-[12px] text-[#92400E]">
-            {t("Daftar kategori {ch} belum diambil dari marketplace.", "The {ch} category list has not been fetched from the marketplace yet.", { ch: name })}
-          </p>
-          <button
-            type="button"
-            disabled={!syncAccountId || sync.isPending}
-            onClick={() => sync.mutate()}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#BAE6FD] bg-white px-3 text-[12px] font-semibold text-[#0369A1] hover:bg-[#F0F9FF] disabled:opacity-50"
-          >
-            <RefreshCw className={sync.isPending ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} />
-            {sync.isPending ? t("Mengambil kategori…", "Fetching categories…") : t("Ambil kategori {ch}", "Fetch {ch} categories", { ch: name })}
-          </button>
-          {syncError && <p className="text-[11.5px] font-semibold text-[#B91C1C]">{syncError}</p>}
-        </div>
+        <p className="text-[12px] text-[#92400E]">
+          {t(
+            "Daftar kategori {ch} belum tersedia di PROViO. Hubungkan toko {ch} agar kategorinya bisa ditarik.",
+            "The {ch} category list is not in PROViO yet. Connect a {ch} store so its categories can be pulled.",
+            { ch: name },
+          )}
+        </p>
       ) : (
         <div className="relative">
           <button

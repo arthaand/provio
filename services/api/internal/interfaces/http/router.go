@@ -48,6 +48,7 @@ type Deps struct {
 	SyncHub             *synchub.Service
 	Mappings            *catalogapp.MappingService
 	CategoryMappings    *catalogapp.CategoryMappingService // nil disables the marketplace category routes
+	SellingPrices       *catalogapp.SellingPriceService    // nil disables the selling price route
 	Inventory           *inventoryapp.Service
 	Sync                *syncapp.Service
 	Recon               *reconapp.Service
@@ -350,6 +351,12 @@ func NewRouter(d Deps) http.Handler {
 		mux.Handle("PUT /api/v1/products/variants/cost-price", requireAuth(audit(RequireAnyModule(dom.ModuleProcure, dom.ModuleFinance, dom.ModulePROVIO)(RequireStoreAccess(
 			RequireAnyPermission(dom.PermCatalogWrite, dom.PermIntegrationsWrite, dom.PermInventoryWrite)(refreshInsight(st.bulkUpdateVariantCostPrices)),
 		)))))
+		if d.SellingPrices != nil {
+			sp := &sellingPriceHandlers{svc: d.SellingPrices}
+			mux.Handle("PUT /api/v1/products/variants/selling-price", requireAuth(audit(RequireModule(dom.ModulePROVIO)(RequireStoreAccess(
+				RequireAnyPermission(dom.PermCatalogWrite)(http.HandlerFunc(sp.update)),
+			)))))
+		}
 		mux.Handle("POST /api/v1/products", protectedModule(dom.ModulePROVIO, dom.PermCatalogWrite, st.createProduct))
 		mux.Handle("GET /api/v1/products", protected(dom.PermCatalogRead, st.listProducts))
 		mux.Handle("GET /api/v1/products/{productId}", protected(dom.PermCatalogRead, st.getProduct))
@@ -555,6 +562,7 @@ func NewRouter(d Deps) http.Handler {
 			mux.Handle("POST /api/v1/marketplace-categories/sync", protectedModule(dom.ModulePROVIO, dom.PermCatalogWrite, cm.sync))
 			mux.Handle("GET /api/v1/category-mappings", protectedModule(dom.ModulePROVIO, dom.PermCatalogRead, cm.suggestions))
 			mux.Handle("PUT /api/v1/category-mappings", protectedModule(dom.ModulePROVIO, dom.PermCatalogWrite, cm.save))
+			mux.Handle("POST /api/v1/categories", protectedModule(dom.ModulePROVIO, dom.PermCatalogWrite, cm.create))
 		}
 		awb := &airwayBillHandlers{ci: ci}
 		mux.Handle("POST /api/v1/orders/airway-bills", protectedAnyModule(salesMods, dom.PermIntegrationsRead, awb.airwayBills))

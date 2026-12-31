@@ -24,9 +24,12 @@ var _ repositories.CategoryMappingRepository = (*CategoryMappingStore)(nil)
 
 // SearchMarketplaceCategories matches every word of the query against the
 // category path; an empty query lists the first leaves alphabetically.
-func (s *CategoryMappingStore) SearchMarketplaceCategories(ctx context.Context, channel, query string, limit int) ([]repositories.MarketplaceCategory, error) {
+func (s *CategoryMappingStore) SearchMarketplaceCategories(ctx context.Context, channel, query string, roots bool, limit int) ([]repositories.MarketplaceCategory, error) {
 	args := []any{channel, limit}
-	where := ""
+	where := " AND is_leaf"
+	if roots {
+		where = " AND parent_external_id = ''"
+	}
 	for _, w := range strings.Fields(strings.ToLower(query)) {
 		args = append(args, "%"+strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(w)+"%")
 		where += fmt.Sprintf(" AND lower(path) LIKE $%d", len(args))
@@ -34,7 +37,7 @@ func (s *CategoryMappingStore) SearchMarketplaceCategories(ctx context.Context, 
 	rows, err := s.pool.Query(ctx, `
 		SELECT channel_code, external_id, parent_external_id, name, path, is_leaf
 		FROM inventory.marketplace_categories
-		WHERE channel_code = $1 AND is_leaf`+where+`
+		WHERE channel_code = $1`+where+`
 		ORDER BY length(path), path
 		LIMIT $2`, args...)
 	if err != nil {
@@ -156,4 +159,46 @@ func (s *CategoryMappingStore) UpsertCategoryMapping(ctx context.Context, mercha
 		return repositories.ErrNotFound // the PROViO category does not exist
 	}
 	return nil
+}
+
+const productCategoryCols = `id::text, COALESCE(parent_id::text, ''), code, name, slug, level, is_leaf`
+
+func scanProductCategory(row pgx.Row) (repositories.ProductCategory, error) {
+	var c repositories.ProductCategory
+	err := row.Scan(&c.ID, &c.ParentID, &c.Code, &c.Name, &c.Slug, &c.Level, &c.IsLeaf)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return c, repositories.ErrNotFound
+	}
+	return c, err
+}
+
+func (s *CategoryMappingStore) GetProductCategory(ctx context.Context, id string) (repositories.ProductCategory, error) {
+	return scanProductCategory(s.pool.QueryRow(ctx, `SELECT `+productCategoryCols+`
+		FROM inventory.product_categories WHERE id::text = $1 AND is_active`, id))
+}
+
+func (s *CategoryMappingStore) FindProductCategory(ctx context.Context, parentID, name string) (repositories.ProductCategory, error) {
+	return scanProductCategory(s.pool.QueryRow(ctx, `SELECT `+productCategoryCols+`
+		FROM inventory.product_categories
+		WHERE is_active AND lower(name) = lower($2) AND COALESCE(parent_id::text, '') = $1
+		LIMIT 1`, parentID, name))
+}
+
+func (s *CategoryMappingStore) CreateProductCategory(ctx context.Context, c repositories.ProductCategory) (repositories.ProductCategory, bool, error) {
+	var parent any
+	if c.ParentID != "" {
+		parent = c.ParentID
+	}
+	out, err := scanProductCategory(s.pool.QueryRow(ctx, `
+		INSERT INTO inventory.product_categories (id, parent_id, code, name, slug, level, sort_order, is_leaf, is_active)
+		SELECT gen_random_uuid(), $1::uuid, $2, $3, $4, $5,
+		       COALESCE((SELECT max(sort_order) + 1 FROM inventory.product_categories WHERE parent_id IS NOT DISTINCT FROM $1::uuid), 1),
+		       $6, true
+		WHERE NOT EXISTS (SELECT 1 FROM inventory.product_categories WHERE code = $2 OR slug = $4)
+		ON CONFLICT DO NOTHING
+		RETURNING `+productCategoryCols, parent, c.Code, c.Name, c.Slug, c.Level, c.IsLeaf))
+	if errors.Is(err, repositories.ErrNotFound) {
+		return out, false, nil
+	}
+	return out, err == nil, err
 }

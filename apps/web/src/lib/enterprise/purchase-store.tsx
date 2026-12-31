@@ -257,6 +257,7 @@ export function PurchaseProvider({ children }: { children: React.ReactNode }) {
           dailyVelocity: dailyVel,
           daysWithoutSale: sold90d > 0 ? 0 : 30,
           turnoverRatio: turnover,
+          productStatus: p.status,
           status:
             v.status !== "ACTIVE"
               ? "INACTIVE"

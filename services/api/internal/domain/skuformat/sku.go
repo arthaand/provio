@@ -1,7 +1,7 @@
-// Package skuformat implements Loopa's canonical SKU Induk (Parent SKU) and
+// Package skuformat implements PROViO's canonical SKU Induk (Parent SKU) and
 // SKU Variasi (Variant SKU) formatting rules for PROVIO Central Product Master.
 //
-// Format Specification (aligned 1:1 with Loopa Seller Center & catalog-service):
+// Format Specification (aligned 1:1 with PROViO catalog):
 //   - Category Code : 5 uppercase letters A–Z derived from category/product words
 //     (e.g. "Kemeja" -> "KEMEJ", "Fashion Pria" -> "FASPR", "Apparel" -> "APPAR").
 //   - SKU Induk     : SKU-{CAT5}{SUFFIX} where SUFFIX is 5–16 chars of [A-Z0-9]
@@ -48,13 +48,13 @@ var genericCategories = map[string]bool{
 	"LAINNYA":       true,
 }
 
-// IsValidParentSKU reports whether sku strictly follows Loopa's SKU Induk format:
+// IsValidParentSKU reports whether sku strictly follows PROViO's SKU Induk format:
 // SKU-{5 uppercase letters A-Z}{5..16 uppercase A-Z0-9}, e.g. SKU-KEMEJ7K2QA.
 func IsValidParentSKU(sku string) bool {
 	return parentSKURegex.MatchString(strings.TrimSpace(sku))
 }
 
-// ParentSKUCategoryCode extracts the 5-letter category code from a valid Loopa SKU Induk
+// ParentSKUCategoryCode extracts the 5-letter category code from a valid PROViO SKU Induk
 // (e.g. "SKU-CASHP7K2QA" -> "CASHP"), returning "" when invalid.
 func ParentSKUCategoryCode(sku string) string {
 	trimmed := strings.ToUpper(strings.TrimSpace(sku))
@@ -64,7 +64,7 @@ func ParentSKUCategoryCode(sku string) string {
 	return trimmed[4:9]
 }
 
-// IsValidVariantSKU reports whether sku is a valid Loopa SKU Variasi for parentSKU
+// IsValidVariantSKU reports whether sku is a valid PROViO SKU Variasi for parentSKU
 // (either equal to parentSKU for non-variant products, or prefixed with parentSKU+"-").
 func IsValidVariantSKU(sku, parentSKU string) bool {
 	sku = strings.TrimSpace(sku)
@@ -93,7 +93,7 @@ func IsValidVariantSKU(sku, parentSKU string) bool {
 	return !strings.HasPrefix(rest, "-") && !strings.HasSuffix(rest, "-") && !strings.Contains(rest, "--")
 }
 
-// CategoryCode computes Loopa's 5-letter A–Z category code from category name,
+// CategoryCode computes PROViO's 5-letter A–Z category code from category name,
 // falling back to productName when category is empty or generic.
 func CategoryCode(category, fallbackProductName string) string {
 	catClean := strings.TrimSpace(category)
@@ -149,7 +149,7 @@ func DeterministicSuffix(seed string, n int) string {
 }
 
 // NormalizeOrBuildParentSKU validates an existing SKU Induk or builds a canonical
-// Loopa SKU Induk (SKU-{CAT5}{SUFFIX}) that satisfies uniqueness via isTaken.
+// PROViO SKU Induk (SKU-{CAT5}{SUFFIX}) that satisfies uniqueness via isTaken.
 func NormalizeOrBuildParentSKU(rawSKU, category, productName, seed string, isTaken func(string) bool) string {
 	trimmed := strings.ToUpper(strings.TrimSpace(rawSKU))
 	if IsValidParentSKU(trimmed) && (isTaken == nil || !isTaken(trimmed)) {
@@ -158,7 +158,7 @@ func NormalizeOrBuildParentSKU(rawSKU, category, productName, seed string, isTak
 	return BuildParentSKUForCategoryCode(rawSKU, "", category, productName, seed, isTaken)
 }
 
-// BuildParentSKUForCategoryCode builds or updates a Loopa SKU Induk using Loopa's authoritative
+// BuildParentSKUForCategoryCode builds or updates a PROViO SKU Induk using PROViO's authoritative
 // 5-letter subcategory/category code (exactCode). If rawSKU had a mismatched category code
 // (such as legacy "SKU-APPAR..." for a Casing HP product), it replaces the prefix with "SKU-" + exactCode!
 func BuildParentSKUForCategoryCode(rawSKU, exactCode, fallbackCategory, productName, seed string, isTaken func(string) bool) string {
@@ -215,7 +215,7 @@ func BuildParentSKUForCategoryCode(rawSKU, exactCode, fallbackCategory, productN
 	return prefix + RandomSuffix(8)
 }
 
-// BuildVariantSKU generates a canonical Loopa SKU Variasi from parentSKU and variationName.
+// BuildVariantSKU generates a canonical PROViO SKU Variasi from parentSKU and variationName.
 //   - Single / Default non-variant product -> parentSKU (e.g. "SKU-KEMEJ7K2QA")
 //   - Variant product ("Hitam, XL")        -> "SKU-KEMEJ7K2QA-HIT-XL"
 func BuildVariantSKU(parentSKU, variationName string, hasMultipleVariants bool, isTaken func(string) bool) string {
@@ -514,7 +514,7 @@ func alphaWords(name string) []string {
 	return words
 }
 
-// buildFiveLetterCode mirrors Loopa catalog-service's baseCategoryCode word distribution.
+// buildFiveLetterCode mirrors PROViO's baseCategoryCode word distribution.
 func buildFiveLetterCode(words []string) string {
 	var alloc []int
 	switch n := len(words); {

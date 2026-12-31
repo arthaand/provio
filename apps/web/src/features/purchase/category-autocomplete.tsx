@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/api/client";
-import type { LoopaCategoryNode } from "@/lib/api/types";
+import type { ProductCategoryNode } from "@/lib/api/types";
 import { cn } from "@/lib/utils/format";
 import { inputCls } from "./ui";
 
@@ -32,7 +32,7 @@ export function CategoryAutocomplete({
   const [active, setActive] = useState(0);
   const categoriesQuery = useQuery({
     queryKey: ["categories"],
-    queryFn: () => api<{ items: LoopaCategoryNode[] }>("/categories"),
+    queryFn: () => api<{ items: ProductCategoryNode[] }>("/categories"),
     staleTime: 5 * 60_000,
   });
 

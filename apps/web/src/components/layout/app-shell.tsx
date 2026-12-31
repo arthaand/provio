@@ -411,7 +411,9 @@ function workspaceFor(pathname: string): Workspace {
       }
     }
   }
-  return best?.ws ?? WORKSPACES.find((ws) => ws.id === "PROVIO") ?? WORKSPACES[0];
+  // The dashboard (where login lands) shows the PROViO Commerce menu; other pages no module owns show Inventory.
+  const fallback = pathname === "/dashboard" ? "commerce" : "PROVIO";
+  return best?.ws ?? WORKSPACES.find((ws) => ws.id === fallback) ?? WORKSPACES[0];
 }
 
 function isOwnerOrMerchantUser(me: { is_owner?: boolean; role_code?: string }): boolean {

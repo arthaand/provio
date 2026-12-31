@@ -508,7 +508,7 @@ func (s *ChannelIntegrationStore) UpsertSyncedLoopaCatalog(
 				LIMIT 1`, sellerID, integrationStoreID).Scan(&invChannelID)
 		}
 
-		loopaCatalog := loadLoopaCatalogItems(ctx, tx)
+		loopaCatalog := loadCategoryItems(ctx, tx)
 
 		for _, item := range items {
 			extProdID := strings.TrimSpace(item.ProductID)

@@ -146,6 +146,7 @@ type ProductInput struct {
 	UOM           string
 	ProductType   string
 	TrackingType  string
+	Status        string // DRAFT (PROViO only, not posted), ACTIVE or INACTIVE; empty = ACTIVE
 	Variants      []VariantInput
 }
 

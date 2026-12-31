@@ -187,7 +187,7 @@
   "src/features/stock/ledger-view.tsx": 1,
   "src/features/stock/opname-view.tsx": 11,
   "src/features/stock/opname/opname-session-view.tsx": 17,
-  "src/features/stock/products-view.tsx": 11,
+  "src/features/stock/products-view.tsx": 6,
   "src/features/stock/reservations-view.tsx": 17,
   "src/features/stock/warehouses-view.tsx": 5,
   "src/features/stores/stores-view.tsx": 14,

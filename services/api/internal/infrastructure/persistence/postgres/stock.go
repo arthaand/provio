@@ -144,11 +144,11 @@ func (s *StockStore) CreateProduct(ctx context.Context, merchantID string, in re
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO products
 			    (id, merchant_id, internal_sku, name, barcode, brand, category, subcategory,
-			     category_id, subcategory_id, category_code, uom, product_type, tracking_type, image_url, video_url)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::uuid, $10::uuid, $11, $12, $13, $14, $15, $16)`,
+			     category_id, subcategory_id, category_code, uom, product_type, tracking_type, image_url, video_url, status)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::uuid, $10::uuid, $11, $12, $13, $14, $15, $16, COALESCE(NULLIF($17, ''), 'ACTIVE'))`,
 			productID, merchantID, in.InternalSKU, in.Name, nullStr(in.Barcode), nullStr(in.Brand),
 			nullStr(in.Category), nullStr(in.Subcategory), nullStr(in.CategoryID), nullStr(in.SubcategoryID),
-			nullStr(in.CategoryCode), in.UOM, in.ProductType, in.TrackingType, nullStr(in.ImageURL), nullStr(in.VideoURL)); err != nil {
+			nullStr(in.CategoryCode), in.UOM, in.ProductType, in.TrackingType, nullStr(in.ImageURL), nullStr(in.VideoURL), in.Status); err != nil {
 			return mapError("product", err)
 		}
 		// Gallery of marketplace-hosted images, in order; the first is primary.
