@@ -4,13 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Printer, RefreshCw } from "lucide-react";
 import { useMemo, useState } from "react";
 import { ConfirmDialog, EnterpriseDataTable, EnterprisePageHeader } from "@/components/enterprise/enterprise-ui";
-import {
-  dateRangeBounds,
-  dateRangeMatcher,
-  DateRangeSelect,
-  monthsOf,
-  type DateRangeValue,
-} from "@/components/enterprise/date-range-filter";
+import { dateRangeBounds, dateRangeMatcher, DateRangeSelect, monthsOf, type DateRangeValue } from "@/components/enterprise/date-range-filter";
 import { api } from "@/lib/api/client";
 import { useCan, useSession } from "@/lib/auth/session";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
@@ -25,6 +19,7 @@ import { OrderProfitPeriod, type ProfitPeriod } from "@/features/orders/order-pr
 import { type ChannelFilter, matchesChannel, ReadyToShipCards } from "@/features/orders/ready-to-ship-cards";
 import { inStatusTab, OrderStatusTabs, type OrderStatusTab } from "@/features/orders/status-tabs";
 import { needsArranging, type OrderItem } from "@/features/orders/order-details";
+import { BookingsTable, isActiveBooking, type ShopeeBooking } from "@/features/orders/bookings-table";
 import { cn, formatNumber } from "@/lib/utils/format";
 
 type CanonicalOrderStatus = "UNPAID" | "READY_TO_SHIP" | "PROCESSED" | "SHIPPED" | "COMPLETED" | "CANCELLED" | "TO_RETURN";
@@ -86,6 +81,13 @@ export default function UnifiedOrdersPage() {
   const [dateRange, setDateRange] = useState<DateRangeValue>("LAST_7_DAYS");
   // Opens on the orders still to arrange: the work of the day.
   const [statusTab, setStatusTab] = useState<OrderStatusTab>("TO_ARRANGE");
+  // Shopee bookings ("Pesanan Kilat"): their own list, synced from Shopee by the worker.
+  const bookingsQuery = useQuery({
+    queryKey: ["shopee-bookings", selectedStoreScope],
+    queryFn: () => api<{ items: ShopeeBooking[] }>("/orders/bookings"),
+    refetchInterval: 60_000,
+  });
+  const kilatActive = useMemo(() => (bookingsQuery.data?.items ?? []).filter(isActiveBooking).length, [bookingsQuery.data]);
   const [channelFilter, setChannelFilter] = useState<ChannelFilter>(null);
   const [cancelReason, setCancelReason] = useState<string | null>(null);
   // Bulk arrange waiting for the user's confirmation (an in-app dialog: browsers
@@ -154,9 +156,7 @@ export default function UnifiedOrdersPage() {
   // Store scope, date range and the channel picked on a card apply to the tabs and the table.
   const scopedOrders = useMemo(() => {
     const inRange = dateRangeMatcher(dateRange);
-    return orders.filter(
-      (o) => matchesActiveStoreScope(o.sellerStoreCode) && inRange(o.orderDate) && matchesChannel(o.channel, channelFilter),
-    );
+    return orders.filter((o) => matchesActiveStoreScope(o.sellerStoreCode) && inRange(o.orderDate) && matchesChannel(o.channel, channelFilter));
   }, [orders, matchesActiveStoreScope, dateRange, channelFilter]);
 
   // Net profit per order is computed as on the dashboard, for this date range and store.
@@ -385,115 +385,134 @@ export default function UnifiedOrdersPage() {
           setStatusTab(tab);
           setCancelReason(null);
         }}
+        kilatCount={kilatActive}
       />
 
-      <OrderProfitPeriod value={profitPeriod}>
-        <EnterpriseDataTable
-          data={tabOrders}
-          floatingBulkBar
-          filters={[{ key: "carrier", label: tr("shipping.carrierFilter"), options: carrierOptions }]}
-          filterMatcher={(r, f) => {
-            const want = f.carrier;
-            if (!want || want === "ALL") return true;
-            const c = r.carrier?.trim() ?? "";
-            return want === NO_CARRIER ? c === "" : c === want;
-          }}
-          toolbarRight={
-            statusTab === "CANCELLED" ? (
-              <CancelReasonCounts orders={statusOrders} value={cancelReason} onChange={setCancelReason} />
-            ) : undefined
-          }
-          columns={columns}
-          getRowId={(r) => r.id}
-          searchPlaceholder={tr("commerce.ordersSearchPlaceholder")}
-          searchMatcher={(r, q) =>
-            r.externalOrderSn.toLowerCase().includes(q) ||
-            r.sku.toLowerCase().includes(q) ||
-            r.sellerStoreCode.toLowerCase().includes(q) ||
-            r.channel.toLowerCase().includes(q) ||
-            (r.packageNumber ?? "").toLowerCase().includes(q) ||
-            (r.items ?? []).some(
-              (it) =>
-                it.productName.toLowerCase().includes(q) ||
-                it.variationName.toLowerCase().includes(q) ||
-                it.sku.toLowerCase().includes(q) ||
-                it.externalSku.toLowerCase().includes(q),
-            )
-          }
-          bulkActions={[
-            {
-              label: tr("shipping.bulkLabels"),
-              onExecute: (rows, clear) => {
-                if (
-                  printShipping(
-                    rows.map((r) => r.id),
-                    "labels",
-                  )
-                )
-                  clear();
-              },
-            },
-            {
-              label: tr("shipping.bulkManifest"),
-              onExecute: (rows, clear) => {
-                if (
-                  printShipping(
-                    rows.map((r) => r.id),
-                    "manifest",
-                  )
-                )
-                  clear();
-              },
-            },
-            {
-              label: tr("shipping.bulkArrangeAuto"),
-              onExecute: (rows, clear) => {
-                if (!arranging) arrangeBulk(rows, "AUTO", clear);
-              },
-            },
-            {
-              label: tr("shipping.bulkArrangePickup"),
-              onExecute: (rows, clear) => {
-                if (!arranging) arrangeBulk(rows, "PICKUP", clear);
-              },
-            },
-            {
-              label: tr("shipping.bulkArrangeDropoff"),
-              onExecute: (rows, clear) => {
-                if (!arranging) arrangeBulk(rows, "DROPOFF", clear);
-              },
-            },
-            {
-              label: tr("shipping.bulkAwb"),
-              onExecute: (rows, clear) => {
-                if (
-                  printShipping(
-                    rows.map((r) => r.id),
-                    "awb",
-                  )
-                )
-                  clear();
-              },
-            },
-          ]}
-          exportFilename="PROVIO-unified-orders.csv"
-          onRowClick={(r) => setExpandedId((cur) => (cur === r.id ? null : r.id))}
-          expandedRowId={expandedId}
-          fitWidth
-          mobileCard={(r) => <OrderMobileCard r={r} tr={tr} locale={locale} />}
-          renderExpanded={(r) => (
-            <OrderDetailPanel
-              order={r}
-              onClose={() => setExpandedId(null)}
-              onPrint={(doc) => printShipping([r.id], doc)}
-              onCancel={() => handleCancelOrder(r.id)}
-              onArranged={(res) => {
-                if (res.ok) void ordersQuery.refetch();
-              }}
-            />
-          )}
-        />
-      </OrderProfitPeriod>
+      {statusTab === "KILAT" ? (
+        <BookingsTable bookings={bookingsQuery.data?.items ?? []} isLoading={bookingsQuery.isLoading} error={bookingsQuery.error} />
+      ) : (
+        <OrderProfitPeriod value={profitPeriod}>
+          <EnterpriseDataTable
+            data={tabOrders}
+            floatingBulkBar
+            filters={[{ key: "carrier", label: tr("shipping.carrierFilter"), options: carrierOptions }]}
+            filterMatcher={(r, f) => {
+              const want = f.carrier;
+              if (!want || want === "ALL") return true;
+              const c = r.carrier?.trim() ?? "";
+              return want === NO_CARRIER ? c === "" : c === want;
+            }}
+            toolbarRight={
+              statusTab === "CANCELLED" ? <CancelReasonCounts orders={statusOrders} value={cancelReason} onChange={setCancelReason} /> : undefined
+            }
+            columns={columns}
+            getRowId={(r) => r.id}
+            searchPlaceholder={tr("commerce.ordersSearchPlaceholder")}
+            searchMatcher={(r, q) =>
+              r.externalOrderSn.toLowerCase().includes(q) ||
+              r.sku.toLowerCase().includes(q) ||
+              r.sellerStoreCode.toLowerCase().includes(q) ||
+              r.channel.toLowerCase().includes(q) ||
+              (r.packageNumber ?? "").toLowerCase().includes(q) ||
+              (r.items ?? []).some(
+                (it) =>
+                  it.productName.toLowerCase().includes(q) ||
+                  it.variationName.toLowerCase().includes(q) ||
+                  it.sku.toLowerCase().includes(q) ||
+                  it.externalSku.toLowerCase().includes(q),
+              )
+            }
+            bulkActions={[
+              // Labels and the courier handover follow the arranged shipment: not on "to arrange".
+              ...(statusTab !== "TO_ARRANGE"
+                ? [
+                    {
+                      label: tr("shipping.bulkLabels"),
+                      onExecute: (rows: UnifiedOrderRecord[], clear: () => void) => {
+                        if (
+                          printShipping(
+                            rows.map((r) => r.id),
+                            "labels",
+                          )
+                        )
+                          clear();
+                      },
+                    },
+                    {
+                      label: tr("shipping.bulkManifest"),
+                      onExecute: (rows: UnifiedOrderRecord[], clear: () => void) => {
+                        if (
+                          printShipping(
+                            rows.map((r) => r.id),
+                            "manifest",
+                          )
+                        )
+                          clear();
+                      },
+                    },
+                  ]
+                : []),
+              // Arranging only fits orders still to arrange: not offered on the other tabs
+              // (awaiting pickup, shipped, completed, returns, cancelled, unpaid).
+              ...(statusTab === "TO_ARRANGE" || statusTab === "ALL"
+                ? [
+                    {
+                      label: tr("shipping.bulkArrangeAuto"),
+                      onExecute: (rows: UnifiedOrderRecord[], clear: () => void) => {
+                        if (!arranging) arrangeBulk(rows, "AUTO", clear);
+                      },
+                    },
+                    {
+                      label: tr("shipping.bulkArrangePickup"),
+                      onExecute: (rows: UnifiedOrderRecord[], clear: () => void) => {
+                        if (!arranging) arrangeBulk(rows, "PICKUP", clear);
+                      },
+                    },
+                    {
+                      label: tr("shipping.bulkArrangeDropoff"),
+                      onExecute: (rows: UnifiedOrderRecord[], clear: () => void) => {
+                        if (!arranging) arrangeBulk(rows, "DROPOFF", clear);
+                      },
+                    },
+                  ]
+                : []),
+              // The official airway bill exists once the shipment is arranged: only on that tab.
+              ...(statusTab === "TO_PICKUP"
+                ? [
+                    {
+                      label: tr("shipping.bulkAwb"),
+                      onExecute: (rows: UnifiedOrderRecord[], clear: () => void) => {
+                        if (
+                          printShipping(
+                            rows.map((r) => r.id),
+                            "awb",
+                          )
+                        )
+                          clear();
+                      },
+                    },
+                  ]
+                : []),
+            ]}
+            exportFilename="PROVIO-unified-orders.csv"
+            onRowClick={(r) => setExpandedId((cur) => (cur === r.id ? null : r.id))}
+            expandedRowId={expandedId}
+            fitWidth
+            mobileCard={(r) => <OrderMobileCard r={r} tr={tr} locale={locale} />}
+            renderExpanded={(r) => (
+              <OrderDetailPanel
+                order={r}
+                onClose={() => setExpandedId(null)}
+                onPrint={(doc) => printShipping([r.id], doc)}
+                onCancel={() => handleCancelOrder(r.id)}
+                onArranged={(res) => {
+                  if (res.ok) void ordersQuery.refetch();
+                }}
+              />
+            )}
+          />
+        </OrderProfitPeriod>
+      )}
       <ConfirmDialog
         open={!!pendingArrange}
         onClose={() => setPendingArrange(null)}
@@ -509,8 +528,7 @@ export default function UnifiedOrdersPage() {
                     : pendingArrange.method === "PICKUP"
                       ? tr("shipping.methodPickup")
                       : tr("shipping.methodDropoff"),
-              }) +
-              (pendingArrange.skipped > 0 ? ` ${tr("shipping.bulkArrangeSkipped", { count: pendingArrange.skipped })}` : "")
+              }) + (pendingArrange.skipped > 0 ? ` ${tr("shipping.bulkArrangeSkipped", { count: pendingArrange.skipped })}` : "")
             : ""
         }
         confirmLabel={tr("shipping.arrangeConfirm")}

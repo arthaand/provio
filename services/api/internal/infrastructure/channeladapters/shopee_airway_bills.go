@@ -2,6 +2,7 @@ package channeladapters
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"sort"
@@ -189,13 +190,37 @@ func (l shopeeLogistics) AirwayBills(ctx context.Context, a channelintegration.S
 			dl[i] = shopee.DocumentOrder{OrderSN: sn, PackageNumber: pkgOf[sn]}
 		}
 		pdf, err := l.lg.DownloadDocuments(ctx, auth, t, dl)
-		if err != nil {
+		if err == nil {
+			out.Documents = append(out.Documents, channelintegration.ShopeeAirwayBillDoc{DocumentType: t, OrderSNs: sns, PDF: pdf})
+			continue
+		}
+		if len(dl) == 1 || !isMixedChannelDownload(err) {
 			for _, sn := range sns {
 				failed(sn, "unduh resi gagal: "+shopeeErr(err).Error())
 			}
 			continue
 		}
-		out.Documents = append(out.Documents, channelintegration.ShopeeAirwayBillDoc{DocumentType: t, OrderSNs: sns, PDF: pdf})
+		// Shopee downloads one logistics channel (courier) per file: packages of
+		// different couriers are downloaded one by one, a PDF each.
+		for _, o := range dl {
+			one, err := l.lg.DownloadDocuments(ctx, auth, t, []shopee.DocumentOrder{o})
+			if err != nil {
+				failed(o.OrderSN, "unduh resi gagal: "+shopeeErr(err).Error())
+				continue
+			}
+			out.Documents = append(out.Documents, channelintegration.ShopeeAirwayBillDoc{DocumentType: t, OrderSNs: []string{o.OrderSN}, PDF: one})
+		}
 	}
 	return out, nil
+}
+
+// isMixedChannelDownload is Shopee refusing to put packages of different
+// logistics channels in one file ("packages_can_not_download_together").
+func isMixedChannelDownload(err error) bool {
+	var api *shopee.APIError
+	if !errors.As(err, &api) {
+		return false
+	}
+	return strings.Contains(strings.ToLower(api.Code+" "+api.Message), "can_not_download_together") ||
+		strings.Contains(strings.ToLower(api.Message), "different channel")
 }

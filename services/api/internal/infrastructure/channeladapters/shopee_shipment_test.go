@@ -57,3 +57,32 @@ func TestShopeeShippingOptionsAndArrange(t *testing.T) {
 		t.Fatalf("drop-off body = %v", shipBody)
 	}
 }
+
+// An order that is not split: Shopee refuses the package number, and the
+// shipment is arranged again without it.
+func TestShopeeArrangeRetriesWithoutPackageNumber(t *testing.T) {
+	var bodies []map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		var body map[string]any
+		_ = json.Unmarshal(raw, &body)
+		bodies = append(bodies, body)
+		if body["package_number"] != nil {
+			_, _ = w.Write([]byte(`{"error":"logistics.ship_order_not_need_pacakge_number","message":"Please don't request with package_number for this unsplit order.","response":{}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"error":"","response":{}}`))
+	}))
+	defer srv.Close()
+	signer, _ := shopee.NewSigner(1, "key")
+	client, _ := shopee.NewClient(srv.URL, srv.Client(), signer)
+	var api channelintegration.ShopeeShipmentAPI = newShopeeSession(client, signer)
+	auth := channelintegration.ShopeeShopAuth{ShopID: 7, AccessToken: "tok"}
+
+	if err := api.ArrangeShipment(context.Background(), auth, "O1", "P1", channelintegration.ShopeeShipmentChoice{Method: channelintegration.ShipMethodDropoff}); err != nil {
+		t.Fatalf("arrange after retry: %v", err)
+	}
+	if len(bodies) != 2 || bodies[0]["package_number"] != "P1" || bodies[1]["package_number"] != nil {
+		t.Fatalf("calls = %v", bodies)
+	}
+}

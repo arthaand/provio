@@ -23,10 +23,13 @@ import (
 //   - O5: create refuses it;
 //   - O6: task FAILED.
 type fakeShopeeLogistics struct {
-	mu        sync.Mutex
-	polls     int
-	created   []map[string]any
-	downloads []map[string]any
+	// mixedChannels: the orders use different couriers, so Shopee refuses to
+	// download more than one package in a file.
+	mixedChannels bool
+	mu            sync.Mutex
+	polls         int
+	created       []map[string]any
+	downloads     []map[string]any
 }
 
 func (f *fakeShopeeLogistics) handler(t *testing.T) http.HandlerFunc {
@@ -99,6 +102,10 @@ func (f *fakeShopeeLogistics) handler(t *testing.T) http.HandlerFunc {
 			reply(map[string]any{"result_list": list})
 		case shopee.DownloadShippingDocumentPath:
 			f.downloads = append(f.downloads, body)
+			if f.mixedChannels && len(orders()) > 1 {
+				_, _ = w.Write([]byte(`{"error":"logistics.packages_can_not_download_together","message":"Packages can not download together. Detail: different channel_id"}`))
+				return
+			}
 			_, _ = w.Write([]byte("%PDF-1.4 " + body["shipping_document_type"].(string)))
 		default:
 			t.Errorf("unexpected Shopee call %s", r.URL.Path)
@@ -198,5 +205,33 @@ func TestShopeeAirwayBillsGivesUpOnProcessing(t *testing.T) {
 		[]channelintegration.ShopeeAirwayBillOrder{{OrderSN: "S1", PackageNumber: "P"}})
 	if err != nil || len(out.Documents) != 0 || len(out.Failed) != 1 || !strings.Contains(out.Failed[0].Reason, "masih diproses") {
 		t.Fatalf("still processing = %+v, %v", out, err)
+	}
+}
+
+// Orders of different couriers: one PDF each instead of a refused batch.
+func TestShopeeAirwayBillsMixedCouriers(t *testing.T) {
+	fake := &fakeShopeeLogistics{mixedChannels: true}
+	srv := httptest.NewServer(fake.handler(t))
+	defer srv.Close()
+	signer, _ := shopee.NewSigner(1, "key")
+	client, _ := shopee.NewClient(srv.URL, srv.Client(), signer)
+	session := newShopeeSession(client, signer)
+	session.shopeeLogistics.sleep = func(context.Context, time.Duration) error { return nil }
+
+	var api channelintegration.ShopeeLogisticsAPI = session
+	orders := []channelintegration.ShopeeAirwayBillOrder{{OrderSN: "O7", PackageNumber: "P7"}, {OrderSN: "O8", PackageNumber: "P8"}}
+	out, err := api.AirwayBills(context.Background(), channelintegration.ShopeeShopAuth{ShopID: 7, AccessToken: "tok"}, orders)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Failed) != 0 || len(out.Documents) != 2 {
+		t.Fatalf("documents = %+v, failed = %+v", out.Documents, out.Failed)
+	}
+	got := []string{out.Documents[0].OrderSNs[0], out.Documents[1].OrderSNs[0]}
+	if strings.Join(got, ",") != "O7,O8" || !strings.HasPrefix(string(out.Documents[0].PDF), "%PDF") {
+		t.Fatalf("documents = %+v", out.Documents)
+	}
+	if len(fake.downloads) != 3 { // the refused batch, then one per order
+		t.Fatalf("downloads = %d", len(fake.downloads))
 	}
 }

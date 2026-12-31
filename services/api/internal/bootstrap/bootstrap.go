@@ -75,7 +75,8 @@ func ChannelIntegration(pool *pgxpool.Pool, logger *slog.Logger) (Channels, erro
 		WithShopifySupport(repo, channeladapters.NewShopifyGateway()).
 		WithIntegrationSwitch(marketplaceguard.Enabled).
 		WithURLPolicy(netguard.ChannelURLPolicy{}).
-		WithAirwayBillOrders(postgres.NewAirwayBillOrderStore(pool))
+		WithAirwayBillOrders(postgres.NewAirwayBillOrderStore(pool)).
+		WithShopeeBookings(postgres.NewBookingStore(pool))
 	return out, nil
 }
 

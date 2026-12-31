@@ -2,6 +2,7 @@ package workers
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"strings"
 	"time"
@@ -23,6 +24,7 @@ const (
 	lockMaintenance int64 = 884202
 	lockOrderEvents int64 = 884203
 	lockAdsSync     int64 = 884204
+	lockBookingSync int64 = 884231
 )
 
 // Deps are the services the shared background loops use. Nil members switch
@@ -58,6 +60,18 @@ func StartCore(ctx context.Context, d Deps) {
 		orderStock := postgres.NewOrderStockStore(d.Pool)
 		go runOrderSync(ctx, d, orderStock)
 		go runOrderEvents(ctx, d, orderStock)
+		// Shopee bookings ("Pesanan Kilat") have their own endpoints: polled apart from orders.
+		go every(ctx, 20*time.Second, 2*time.Minute, func() {
+			bctx, cancel := context.WithTimeout(ctx, 4*time.Minute)
+			defer cancel()
+			WithAdvisoryLock(bctx, d.Pool, lockBookingSync, func() {
+				for _, mid := range ActiveMerchantIDs(bctx, d.Pool) {
+					if err := d.Channels.SyncShopeeBookings(bctx, mid); err != nil && !errors.Is(err, channelintegration.ErrIntegrationDisabled) {
+						d.Logger.Warn("shopee booking sync failed", "merchant_id", mid, "err", err)
+					}
+				}
+			})
+		})
 		d.Logger.Info("order polling and webhook consumer enabled", "poll", "per Sync Settings (default 45s)", "webhooks", "5s")
 	}
 	if d.SyncHub != nil && d.Stock != nil {

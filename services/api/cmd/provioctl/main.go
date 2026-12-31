@@ -129,6 +129,8 @@ func main() {
 		err = optimizeDBCLI(os.Args[2:])
 	case "add-shopee-variants":
 		err = addShopeeVariantsCLI(os.Args[2:])
+	case "shopee-bookings":
+		err = shopeeBookingsCLI(os.Args[2:])
 	case "map-shopee-categories":
 		err = mapShopeeCategoriesCLI(os.Args[2:])
 	case "sync-marketplace-categories":

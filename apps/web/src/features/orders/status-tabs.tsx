@@ -9,6 +9,7 @@ import { cn, formatNumber } from "@/lib/utils/format";
 export type OrderStatusTab =
   | "ALL"
   | "UNPAID"
+  | "KILAT" // Shopee bookings ("Pesanan Kilat"): its own data, not orders
   | "TO_ARRANGE"
   | "TO_PICKUP"
   | "SHIPPED"
@@ -19,6 +20,7 @@ export type OrderStatusTab =
 export const ORDER_STATUS_TABS: OrderStatusTab[] = [
   "ALL",
   "UNPAID",
+  "KILAT",
   "TO_ARRANGE",
   "TO_PICKUP",
   "SHIPPED",
@@ -41,6 +43,8 @@ export function inStatusTab(o: StatusRow, tab: OrderStatusTab): boolean {
       return true;
     case "UNPAID":
       return o.canonicalStatus === "UNPAID";
+    case "KILAT":
+      return false; // bookings are listed apart (bookings-table.tsx)
     case "TO_ARRANGE":
       return o.canonicalStatus === "READY_TO_SHIP" && !arranged(o.logisticsStatus);
     case "TO_PICKUP":
@@ -60,21 +64,26 @@ export function OrderStatusTabs({
   rows,
   value,
   onChange,
+  kilatCount = 0,
 }: {
   rows: StatusRow[];
   value: OrderStatusTab;
   onChange: (tab: OrderStatusTab) => void;
+  /** Kilat bookings still to handle (to arrange or awaiting pickup). */
+  kilatCount?: number;
 }) {
   const { tr } = useLocale();
   const counts = Object.fromEntries(ORDER_STATUS_TABS.map((t) => [t, rows.filter((r) => inStatusTab(r, t)).length])) as Record<
     OrderStatusTab,
     number
   >;
+  counts.KILAT = kilatCount;
   // To arrange: red (the seller must act); awaiting pickup: green (ready, the
   // courier comes); returns: amber.
   const urgent: OrderStatusTab[] = ["TO_ARRANGE"];
   const ready: OrderStatusTab[] = ["TO_PICKUP"];
   const attention: OrderStatusTab[] = ["TO_RETURN"];
+  const kilat: OrderStatusTab[] = ["KILAT"];
   return (
     <div role="tablist" aria-label={tr("shipping.tabsLabel")} className="flex gap-1 overflow-x-auto border-b border-[#E2E8F0]">
       {ORDER_STATUS_TABS.map((t) => {
@@ -96,15 +105,17 @@ export function OrderStatusTabs({
             <span
               className={cn(
                 "min-w-[22px] rounded-full px-1.5 py-0.5 text-center text-[11px] font-bold",
-                urgent.includes(t) && n > 0
-                  ? "bg-[#DC2626] text-white shadow-[0_1px_4px_rgba(220,38,38,0.35)]"
-                  : ready.includes(t) && n > 0
-                    ? "bg-[#16A34A] text-white shadow-[0_1px_4px_rgba(22,163,74,0.35)]"
-                    : active
-                    ? "bg-[#007AFF] text-white"
-                    : attention.includes(t) && n > 0
-                      ? "bg-[#FEF3C7] text-[#92400E]"
-                      : "bg-[#F1F5F9] text-[#64748B]",
+                kilat.includes(t) && n > 0
+                  ? "bg-[#F97316] text-white shadow-[0_1px_4px_rgba(249,115,22,0.35)]"
+                  : urgent.includes(t) && n > 0
+                    ? "bg-[#DC2626] text-white shadow-[0_1px_4px_rgba(220,38,38,0.35)]"
+                    : ready.includes(t) && n > 0
+                      ? "bg-[#16A34A] text-white shadow-[0_1px_4px_rgba(22,163,74,0.35)]"
+                      : active
+                        ? "bg-[#007AFF] text-white"
+                        : attention.includes(t) && n > 0
+                          ? "bg-[#FEF3C7] text-[#92400E]"
+                          : "bg-[#F1F5F9] text-[#64748B]",
               )}
             >
               {formatNumber(n)}

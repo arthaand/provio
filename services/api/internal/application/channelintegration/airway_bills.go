@@ -123,7 +123,8 @@ type AirwayBillsResult struct {
 // the Service so shopeeChannel does not grow.
 type shopeeFulfilment struct {
 	*shopeeChannel
-	orders AirwayBillOrderReader
+	orders   AirwayBillOrderReader
+	bookings BookingStore // Shopee bookings ("Pesanan Kilat"); nil turns them off
 }
 
 // WithAirwayBillOrders injects the order reader used to print airway bills.

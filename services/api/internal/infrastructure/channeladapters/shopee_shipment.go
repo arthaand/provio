@@ -2,6 +2,7 @@ package channeladapters
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -25,6 +26,9 @@ func joinPlace(parts ...string) string {
 // ShippingOptions maps get_shipping_parameter to the application's options.
 func (l shopeeLogistics) ShippingOptions(ctx context.Context, a channelintegration.ShopeeShopAuth, orderSN, packageNumber string) (channelintegration.ShopeeShippingOptions, error) {
 	p, err := l.lg.ShippingParameter(ctx, ShopeeAuth(a), orderSN, packageNumber)
+	if packageNumber != "" && isUnsplitPackageError(err) {
+		p, err = l.lg.ShippingParameter(ctx, ShopeeAuth(a), orderSN, "")
+	}
 	if err != nil {
 		return channelintegration.ShopeeShippingOptions{}, shopeeErr(err)
 	}
@@ -69,5 +73,22 @@ func (l shopeeLogistics) ArrangeShipment(ctx context.Context, a channelintegrati
 	default:
 		req.Dropoff = &shopee.ShipDropoff{BranchID: c.BranchID, SenderRealName: c.SenderName}
 	}
-	return shopeeErr(l.lg.ShipOrder(ctx, ShopeeAuth(a), req))
+	err := l.lg.ShipOrder(ctx, ShopeeAuth(a), req)
+	if req.PackageNumber != "" && isUnsplitPackageError(err) {
+		// The order was never split: Shopee wants it without the package number.
+		req.PackageNumber = ""
+		err = l.lg.ShipOrder(ctx, ShopeeAuth(a), req)
+	}
+	return shopeeErr(err)
+}
+
+// isUnsplitPackageError is Shopee refusing a package_number for an order that
+// is not split into packages ("ship_order_not_need_pacakge_number", sic).
+func isUnsplitPackageError(err error) bool {
+	var api *shopee.APIError
+	if !errors.As(err, &api) {
+		return false
+	}
+	code := strings.ToLower(api.Code)
+	return strings.Contains(code, "not_need_pac") || strings.Contains(code, "not_need_package")
 }

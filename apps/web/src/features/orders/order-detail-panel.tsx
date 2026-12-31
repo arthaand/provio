@@ -9,6 +9,7 @@ import { useLocale } from "@/lib/i18n";
 import type { ShippingDoc } from "@/lib/print/print-job";
 import { cn, formatNumber } from "@/lib/utils/format";
 import { ArrangeShipmentPanel, type ArrangedShipment } from "./arrange-shipment-panel";
+import { inStatusTab } from "./status-tabs";
 import {
   CancelReason,
   logisticsInfo,
@@ -176,7 +177,8 @@ export function OrderDetailPanel({
                 <Printer className="h-3.5 w-3.5" />
                 {tr("shipping.printOneManifest")}
               </button>
-              {isShopee && (
+              {/* The official airway bill exists once the shipment is arranged (awaiting pickup). */}
+              {isShopee && inStatusTab(order, "TO_PICKUP") && (
                 <button
                   type="button"
                   onClick={() => onPrint("awb")}

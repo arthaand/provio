@@ -80,7 +80,7 @@ func (ShopeeGateway) Connect(cfg channelintegration.ShopeeAppConfig) (channelint
 }
 
 func newShopeeSession(client *shopee.Client, signer *shopee.Signer) *shopeeSession {
-	return &shopeeSession{c: client, signer: signer, now: time.Now, shopeeLogistics: newShopeeLogistics(client), shopeeMedia: newShopeeMedia(client), shopeeCategories: shopeeCategories{c: client}}
+	return &shopeeSession{c: client, signer: signer, now: time.Now, shopeeLogistics: newShopeeLogistics(client), shopeeMedia: newShopeeMedia(client), shopeeCategories: shopeeCategories{c: client}, shopeeBookings: shopeeBookings{bk: shopee.NewBookings(client)}}
 }
 
 type shopeeSession struct {
@@ -90,6 +90,7 @@ type shopeeSession struct {
 	shopeeLogistics  // airway bills (channelintegration.ShopeeLogisticsAPI)
 	shopeeMedia      // product image & video uploads (channelintegration.ShopeeMediaAPI)
 	shopeeCategories // category tree (channelintegration.ShopeeCategoryAPI)
+	shopeeBookings   // bookings, "Pesanan Kilat" (channelintegration.ShopeeBookingAPI)
 }
 
 var _ channelintegration.ShopeeLogisticsAPI = (*shopeeSession)(nil)
