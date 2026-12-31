@@ -24,6 +24,7 @@ func shopeeBookingsCLI(args []string) error {
 	days := fs.Int("days", 14, "days back to list (max 15)")
 	sns := fs.String("sn", "", "booking_sn to read in detail, comma separated")
 	doSync := fs.Bool("sync", false, "run the booking sync into PROViO's database instead of printing")
+	param := fs.String("param", "", "print get_booking_shipping_parameter of this booking_sn (read only)")
 	_ = fs.Parse(args)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
@@ -79,6 +80,11 @@ func shopeeBookingsCLI(args []string) error {
 	auth := channeladapters.ShopeeAuth(shopAuth)
 	bk := shopee.NewBookings(cli)
 	fmt.Printf("shop: %s\n", name)
+	if *param != "" {
+		_, raw, err := bk.ShippingParameter(ctx, auth, *param)
+		fmt.Printf("get_booking_shipping_parameter %s\nraw: %s\n", *param, truncateRunes(string(raw), 6000))
+		return err
+	}
 
 	if *days < 1 || *days > 15 {
 		*days = 14

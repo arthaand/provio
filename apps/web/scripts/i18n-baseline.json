@@ -60,7 +60,7 @@
   "src/app/affiliate/(panel)/payouts/page.tsx": 7,
   "src/app/affiliate/(panel)/profile/page.tsx": 13,
   "src/app/affiliate/(panel)/referrals/page.tsx": 8,
-  "src/app/affiliate/login/page.tsx": 12,
+  "src/app/affiliate/login/page.tsx": 11,
   "src/app/backoffice/(panel)/affiliates/page.tsx": 29,
   "src/app/backoffice/login/page.tsx": 3,
   "src/app/loading.tsx": 1,

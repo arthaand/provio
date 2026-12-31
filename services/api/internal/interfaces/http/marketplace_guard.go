@@ -20,6 +20,7 @@ var marketplaceCallRoutes = []struct {
 	{http.MethodGet, regexp.MustCompile(`^/api/v1/integrations/loopa/stores$`)},
 	{http.MethodPost, regexp.MustCompile(`^/api/v1/marketplace-media$`)},
 	{http.MethodPost, regexp.MustCompile(`^/api/v1/marketplace-categories/sync$`)},
+	{http.MethodPost, regexp.MustCompile(`^/api/v1/orders/bookings/arrange$`)},
 }
 
 func isMarketplaceCallRoute(r *http.Request) bool {

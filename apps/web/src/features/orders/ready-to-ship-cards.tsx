@@ -34,7 +34,9 @@ function CardButton({ active, onClick, title, children }: { active: boolean; onC
       onClick={onClick}
       className={cn(
         "block rounded-2xl text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007AFF]",
-        active ? "ring-2 ring-[#007AFF] shadow-[0_6px_18px_-8px_rgba(0,122,255,0.55)]" : "opacity-90 hover:-translate-y-px hover:opacity-100 hover:shadow-md",
+        active
+          ? "ring-2 ring-[#007AFF] shadow-[0_6px_18px_-8px_rgba(0,122,255,0.55)]"
+          : "opacity-90 hover:-translate-y-px hover:opacity-100 hover:shadow-md",
       )}
     >
       {children}
@@ -55,10 +57,13 @@ function counts(orders: OrderLike[]) {
  */
 export function ReadyToShipCards({
   orders,
+  channelCounts,
   active,
   onSelect,
 }: {
   orders: OrderLike[];
+  /** Shipments due per marketplace from the server; the orders are counted when absent. */
+  channelCounts?: { channel: string; arrange: number; pickup: number }[];
   active: ChannelFilter;
   onSelect: (f: ChannelFilter) => void;
 }) {
@@ -79,14 +84,23 @@ export function ReadyToShipCards({
       if (cur) cur.accounts += 1;
       else byKey.set(key, { name, code: a.channel_code, accounts: 1 });
     }
-    return [...byKey.entries()].map(([key, m]) => ({
-      ...m,
-      ...counts(orders.filter((o) => norm(o.channel) === key || norm(o.channel) === norm(m.code))),
-      key,
-    }));
-  }, [accounts.data, orders]);
+    const countsOf = (key: string, code: string) => {
+      if (!channelCounts) return counts(orders.filter((o) => norm(o.channel) === key || norm(o.channel) === norm(code)));
+      const c = channelCounts.filter((x) => norm(x.channel) === key || norm(x.channel) === norm(code));
+      const arrange = c.reduce((n, x) => n + x.arrange, 0);
+      const pickup = c.reduce((n, x) => n + x.pickup, 0);
+      return { total: arrange + pickup, arrange, pickup };
+    };
+    return [...byKey.entries()].map(([key, m]) => ({ ...m, ...countsOf(key, m.code), key }));
+  }, [accounts.data, orders, channelCounts]);
 
-  const total = counts(orders);
+  const total = channelCounts
+    ? (() => {
+        const arrange = channelCounts.reduce((n, x) => n + x.arrange, 0);
+        const pickup = channelCounts.reduce((n, x) => n + x.pickup, 0);
+        return { total: arrange + pickup, arrange, pickup };
+      })()
+    : counts(orders);
 
   return (
     <div className="-mx-3.5 flex snap-x scroll-px-3.5 gap-3 overflow-x-auto px-3.5 pt-1 pb-1.5 [scrollbar-width:none] sm:mx-0 sm:pt-0 sm:grid sm:grid-cols-[repeat(auto-fill,minmax(200px,1fr))] sm:gap-3.5 sm:overflow-visible sm:px-0 sm:pb-0 [&::-webkit-scrollbar]:hidden [&>*]:min-w-[170px] [&>*]:snap-start sm:[&>*]:min-w-0">
@@ -118,9 +132,7 @@ export function ReadyToShipCards({
           </CardButton>
         );
       })}
-      {accounts.isSuccess && marketplaces.length === 0 && (
-        <EnterpriseKpiCard label={tr("shipping.kpiNoMarketplace")} value="—" tone="default" />
-      )}
+      {accounts.isSuccess && marketplaces.length === 0 && <EnterpriseKpiCard label={tr("shipping.kpiNoMarketplace")} value="—" tone="default" />}
     </div>
   );
 }

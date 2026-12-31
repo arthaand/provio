@@ -123,8 +123,8 @@ export const commerceDict: TranslationDict = {
     en: "Unified Marketplace Orders",
   },
   ordersDesc: {
-    id: "Alur terpadu Marketplace → Channel Connector → Order Normalization & Deduplication → Atomic Stock Reservation → Fulfillment.",
-    en: "End-to-end flow: Marketplace → Channel Connector → Order Normalization & Deduplication → Atomic Stock Reservation → Fulfillment.",
+    id: "Proses, atur pengiriman, dan cetak resi semua pesanan marketplace di satu tempat.",
+    en: "Process, ship and print labels for every marketplace order in one place.",
   },
   reloadOrders: { id: "Muat ulang pesanan", en: "Reload orders" },
   close: { id: "Tutup", en: "Close" },

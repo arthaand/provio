@@ -550,8 +550,12 @@ func NewRouter(d Deps) http.Handler {
 		mux.Handle("POST /api/v1/integrations/shopify/accounts/{accountId}/disconnect", protectedAnyModule(salesMods, dom.PermIntegrationsWrite, ci.disconnectShopeeAccount))
 		mux.Handle("GET /api/v1/integrations/mappings", protectedAnyModule([]string{dom.ModuleCommerce, dom.ModulePROVIO, dom.ModuleProcure, dom.ModuleInsight}, dom.PermIntegrationsRead, ci.listChannelMappings))
 		mux.Handle("GET /api/v1/orders", protectedAnyModule(salesMods, dom.PermIntegrationsRead, ci.listUnifiedOrders))
+		op := &orderPageHandlers{ci: ci}
+		mux.Handle("GET /api/v1/orders/summary", protectedAnyModule(salesMods, dom.PermIntegrationsRead, op.summary))
+		mux.Handle("GET /api/v1/orders/{orderId}/raw", protectedAnyModule(salesMods, dom.PermIntegrationsRead, op.raw))
 		bk := &bookingHandlers{ci: ci}
 		mux.Handle("GET /api/v1/orders/bookings", protectedAnyModule(salesMods, dom.PermIntegrationsRead, bk.list))
+		mux.Handle("POST /api/v1/orders/bookings/arrange", protectedAnyModule(salesMods, dom.PermIntegrationsWrite, bk.arrange))
 		// Marketplace airway bills (resi) of selected orders; calls Shopee, so
 		// it answers 409 while the marketplace integration is switched off.
 		// Product images & videos go straight to a connected marketplace store;

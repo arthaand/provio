@@ -47,6 +47,27 @@ func unixOrZero(sec int64) time.Time {
 	return time.Unix(sec, 0).UTC()
 }
 
+// BookingShippingOptions maps get_booking_shipping_parameter.
+func (b shopeeBookings) BookingShippingOptions(ctx context.Context, a channelintegration.ShopeeShopAuth, bookingSN string) (channelintegration.ShopeeShippingOptions, error) {
+	p, _, err := b.bk.ShippingParameter(ctx, ShopeeAuth(a), bookingSN)
+	if err != nil {
+		return channelintegration.ShopeeShippingOptions{}, shopeeErr(err)
+	}
+	return shippingOptionsOf(p), nil
+}
+
+// ShipBooking calls ship_booking with the chosen pickup or drop-off.
+func (b shopeeBookings) ShipBooking(ctx context.Context, a channelintegration.ShopeeShopAuth, bookingSN string, c channelintegration.ShopeeShipmentChoice) error {
+	req := shopee.ShipBookingRequest{BookingSN: bookingSN}
+	switch c.Method {
+	case channelintegration.ShipMethodPickup:
+		req.Pickup = &shopee.ShipPickup{AddressID: c.AddressID, PickupTimeID: c.PickupTimeID}
+	default:
+		req.Dropoff = &shopee.ShipDropoff{BranchID: c.BranchID, SenderRealName: c.SenderName}
+	}
+	return shopeeErr(b.bk.Ship(ctx, ShopeeAuth(a), req))
+}
+
 // Bookings maps get_booking_detail.
 func (b shopeeBookings) Bookings(ctx context.Context, a channelintegration.ShopeeShopAuth, bookingSNs []string) ([]channelintegration.ShopeeBooking, error) {
 	list, _, err := b.bk.Detail(ctx, ShopeeAuth(a), bookingSNs)

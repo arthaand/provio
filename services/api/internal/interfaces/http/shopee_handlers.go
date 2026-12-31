@@ -476,6 +476,11 @@ func (h *shopeeHandlers) syncAllShopeeAccounts(w http.ResponseWriter, r *http.Re
 }
 
 func (h *shopeeHandlers) listUnifiedOrders(w http.ResponseWriter, r *http.Request) {
+	// ?tab=…: one tab, filtered in SQL, without the raw payloads (orders page).
+	if r.URL.Query().Has("tab") {
+		(&orderPageHandlers{ci: h}).list(w, r)
+		return
+	}
 	p, ok := requirePrincipal(w, r)
 	if !ok {
 		return

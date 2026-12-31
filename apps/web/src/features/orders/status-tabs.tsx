@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
 
@@ -20,8 +21,8 @@ export type OrderStatusTab =
 export const ORDER_STATUS_TABS: OrderStatusTab[] = [
   "ALL",
   "UNPAID",
-  "KILAT",
   "TO_ARRANGE",
+  "KILAT",
   "TO_PICKUP",
   "SHIPPED",
   "COMPLETED",
@@ -65,19 +66,36 @@ export function OrderStatusTabs({
   value,
   onChange,
   kilatCount = 0,
+  bookingCounts = {},
+  counts: serverCounts,
 }: {
   rows: StatusRow[];
   value: OrderStatusTab;
   onChange: (tab: OrderStatusTab) => void;
   /** Kilat bookings still to handle (to arrange or awaiting pickup). */
   kilatCount?: number;
+  /** Kilat bookings shown under other tabs (shipped, completed, cancelled), added to their counts. */
+  bookingCounts?: Partial<Record<OrderStatusTab, number>>;
+  /** Order counts per tab from the server (GET /orders/summary); rows are counted when absent. */
+  counts?: Partial<Record<OrderStatusTab, number>>;
 }) {
   const { tr } = useLocale();
+  // On a phone the tab strip scrolls: keep the selected tab in view.
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    strip.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
+  }, [value]);
   const counts = Object.fromEntries(ORDER_STATUS_TABS.map((t) => [t, rows.filter((r) => inStatusTab(r, t)).length])) as Record<
     OrderStatusTab,
     number
   >;
+  if (serverCounts) {
+    for (const t of ORDER_STATUS_TABS) counts[t] = serverCounts[t] ?? 0;
+  }
   counts.KILAT = kilatCount;
+  for (const [tab, n] of Object.entries(bookingCounts) as [OrderStatusTab, number][]) {
+    if (tab !== "KILAT") counts[tab] += n;
+  }
   // To arrange: red (the seller must act); awaiting pickup: green (ready, the
   // courier comes); returns: amber.
   const urgent: OrderStatusTab[] = ["TO_ARRANGE"];
@@ -85,7 +103,14 @@ export function OrderStatusTabs({
   const attention: OrderStatusTab[] = ["TO_RETURN"];
   const kilat: OrderStatusTab[] = ["KILAT"];
   return (
-    <div role="tablist" aria-label={tr("shipping.tabsLabel")} className="flex gap-1 overflow-x-auto border-b border-[#E2E8F0]">
+    <div
+      ref={strip}
+      role="tablist"
+      aria-label={tr("shipping.tabsLabel")}
+      // Wraps onto a second line on narrow screens instead of scrolling sideways.
+      // Phones and tablets wrap onto a second line; desktops keep one row.
+      className="flex flex-wrap gap-x-0.5 gap-y-1 border-b border-[#E2E8F0] sm:gap-x-1 lg:flex-nowrap lg:gap-x-0 xl:gap-x-1"
+    >
       {ORDER_STATUS_TABS.map((t) => {
         const active = value === t;
         const n = counts[t];
@@ -97,7 +122,7 @@ export function OrderStatusTabs({
             aria-selected={active}
             onClick={() => onChange(t)}
             className={cn(
-              "-mb-px flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-[13px] font-semibold transition",
+              "-mb-px flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-2 py-2 text-[12.5px] font-semibold transition sm:px-3 sm:py-2.5 sm:text-[13px] lg:px-2 xl:px-3",
               active ? "border-[#007AFF] text-[#007AFF]" : "border-transparent text-[#475569] hover:text-[#0F172A]",
             )}
           >
@@ -105,8 +130,10 @@ export function OrderStatusTabs({
             <span
               className={cn(
                 "min-w-[22px] rounded-full px-1.5 py-0.5 text-center text-[11px] font-bold",
-                kilat.includes(t) && n > 0
-                  ? "bg-[#F97316] text-white shadow-[0_1px_4px_rgba(249,115,22,0.35)]"
+                kilat.includes(t)
+                  ? n > 0
+                    ? "bg-[#F97316] text-white shadow-[0_1px_4px_rgba(249,115,22,0.35)]"
+                    : "bg-[#FFEDD5] text-[#C2410C]"
                   : urgent.includes(t) && n > 0
                     ? "bg-[#DC2626] text-white shadow-[0_1px_4px_rgba(220,38,38,0.35)]"
                     : ready.includes(t) && n > 0

@@ -38,3 +38,22 @@ func (h *bookingHandlers) list(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
+
+// arrange: POST /api/v1/orders/bookings/arrange {booking_ids, method}
+func (h *bookingHandlers) arrange(w http.ResponseWriter, r *http.Request) {
+	p, ok := requirePrincipal(w, r)
+	if !ok {
+		return
+	}
+	var req channelintegration.ArrangeBookingsRequest
+	if !decodeJSONLimit(w, r, &req, 64<<10) {
+		return
+	}
+	awb := &airwayBillHandlers{ci: h.ci}
+	res, err := h.ci.svc.ArrangeShopeeBookings(r.Context(), p.MerchantID, req, awb.scope(r, p))
+	if err != nil {
+		awb.writeShipmentError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}

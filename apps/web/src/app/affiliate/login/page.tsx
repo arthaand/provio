@@ -14,13 +14,14 @@ import {
   Mail,
   Phone,
   Repeat,
-  ShieldCheck,
   Sparkles,
   TrendingUp,
+  Megaphone,
   User,
   Wallet,
 } from "lucide-react";
 import { api } from "@/lib/api/client";
+import { useLocale } from "@/lib/i18n";
 import { aff, affErrorMessage } from "@/features/affiliate/api";
 import { ProvioAppIcon } from "@/components/brand/provio";
 import { InstallAppItem } from "@/features/pwa/pwa";
@@ -39,6 +40,7 @@ function safeAffiliateNext(raw: string | null): string {
 }
 
 function AffiliateLoginForm() {
+  const { t } = useLocale();
   const router = useRouter();
   const params = useSearchParams();
   const next = safeAffiliateNext(params.get("next"));
@@ -354,9 +356,12 @@ function AffiliateLoginForm() {
             </div>
             <div className="flex items-center gap-2.5">
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] bg-gradient-to-br from-[#bf5af2] to-[#7d3cff] shadow-[0_4px_14px_-2px_rgba(191,90,242,0.65)] text-white ring-1 ring-white/40">
-                <ShieldCheck className="h-4 w-4" strokeWidth={2.3} />
+                <Megaphone className="h-4 w-4" strokeWidth={2.3} />
               </span>
-              Akun &amp; sesi terpisah penuh dari dashboard merchant
+              {t(
+                "Template promosi siap pakai: gambar & caption menarik, tinggal salin dan bagikan",
+                "Ready-made promo templates: eye-catching images & captions, just copy and share",
+              )}
             </div>
           </div>
         </div>

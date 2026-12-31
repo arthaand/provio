@@ -76,7 +76,8 @@ func ChannelIntegration(pool *pgxpool.Pool, logger *slog.Logger) (Channels, erro
 		WithIntegrationSwitch(marketplaceguard.Enabled).
 		WithURLPolicy(netguard.ChannelURLPolicy{}).
 		WithAirwayBillOrders(postgres.NewAirwayBillOrderStore(pool)).
-		WithShopeeBookings(postgres.NewBookingStore(pool))
+		WithShopeeBookings(postgres.NewBookingStore(pool)).
+		WithUnifiedOrderQueries(postgres.NewUnifiedOrderQueryStore(pool))
 	return out, nil
 }
 

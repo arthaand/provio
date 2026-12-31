@@ -1,10 +1,12 @@
 "use client";
 
 import { Check, ChevronDown, Code2, Copy, Package, Printer, RotateCcw, TrendingUp, Wallet, X, XCircle } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { EnterpriseStatusBadge } from "@/components/enterprise/enterprise-ui";
 import { ChannelBadge } from "@/components/ui/marketplace-icons";
 import { formatIDR } from "@/lib/enterprise/mock-data";
+import { api } from "@/lib/api/client";
 import { useLocale } from "@/lib/i18n";
 import type { ShippingDoc } from "@/lib/print/print-job";
 import { cn, formatNumber } from "@/lib/utils/format";
@@ -38,7 +40,7 @@ export type OrderPanelData = OrderDetail & {
   incomeStatus: "CONFIRMED" | "ESTIMATED";
   reservationStatus: string;
   quantity: number;
-  rawPayload: Record<string, unknown>;
+  rawPayload?: Record<string, unknown> | null;
   history: { at: string; status: string; actor: string; note: string }[];
 };
 
@@ -108,6 +110,13 @@ export function OrderDetailPanel({
   const { tr, locale } = useLocale();
   const showProfit = useFeature(FEATURE_ORDER_PROFIT);
   const [showRaw, setShowRaw] = useState(false);
+  // The raw marketplace payload is heavy: the list leaves it out, it loads when opened.
+  const rawQuery = useQuery({
+    queryKey: ["order-raw", order.id],
+    queryFn: () => api<{ rawPayload: Record<string, unknown> }>(`/orders/${order.id}/raw`),
+    enabled: showRaw && !order.rawPayload,
+    staleTime: 5 * 60_000,
+  });
   const [copied, setCopied] = useState(false);
   const items = order.items ?? [];
   const qty = items.length ? items.reduce((n, it) => n + it.quantity, 0) : order.quantity;
@@ -145,14 +154,10 @@ export function OrderDetailPanel({
               </button>
               <EnterpriseStatusBadge status={order.canonicalStatus} label={orderStatusLabel(order.canonicalStatus, tr)} />
               <InstantShippingBadge carrier={order.carrier} className="rounded-full px-2 text-[11px]" />
-              {logistics && (
-                <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-bold", logistics.className)}>{logistics.label}</span>
-              )}
+              {logistics && <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-bold", logistics.className)}>{logistics.label}</span>}
             </div>
             <p className="mt-0.5 text-[12px] text-[#64748B]">
-              <span className="rounded-sm bg-[#E6F2FF] px-1.5 py-0.5 font-mono text-[10.5px] font-bold text-[#007AFF]">
-                {order.sellerStoreCode}
-              </span>{" "}
+              <span className="rounded-sm bg-[#E6F2FF] px-1.5 py-0.5 font-mono text-[10.5px] font-bold text-[#007AFF]">{order.sellerStoreCode}</span>{" "}
               {order.sellerStoreName || order.channelAccountName} · {order.channelAccountName} ·{" "}
               {tr("shipping.orderedAt", { at: formatWhen(order.orderDate, locale) })}
             </p>
@@ -320,7 +325,7 @@ export function OrderDetailPanel({
             <div className="border-t border-[#E2E8F0] p-3">
               <p className="mb-2 text-[11px] text-[#64748B]">{tr("shipping.rawNote")}</p>
               <pre className="max-h-[420px] overflow-auto rounded-lg bg-[#0F172A] p-3.5 font-mono text-[11.5px] text-[#E2E8F0]">
-                {JSON.stringify(order.rawPayload, null, 2)}
+                {rawQuery.isLoading ? tr("shipping.loading") : JSON.stringify(rawQuery.data?.rawPayload ?? order.rawPayload ?? {}, null, 2)}
               </pre>
             </div>
           )}

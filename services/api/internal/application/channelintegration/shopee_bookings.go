@@ -3,6 +3,7 @@ package channelintegration
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"time"
 )
@@ -58,6 +59,10 @@ type ShopeeBookingAPI interface {
 	BookingSNs(ctx context.Context, auth ShopeeShopAuth, from, to time.Time) ([]string, error)
 	// Bookings reads the bookings with these booking_sn.
 	Bookings(ctx context.Context, auth ShopeeShopAuth, bookingSNs []string) ([]ShopeeBooking, error)
+	// BookingShippingOptions is how a booking may ship (get_booking_shipping_parameter).
+	BookingShippingOptions(ctx context.Context, auth ShopeeShopAuth, bookingSN string) (ShopeeShippingOptions, error)
+	// ShipBooking arranges the booking's shipment (ship_booking).
+	ShipBooking(ctx context.Context, auth ShopeeShopAuth, bookingSN string, choice ShopeeShipmentChoice) error
 }
 
 // BookingView is a stored booking for the orders page.
@@ -88,6 +93,124 @@ type BookingStore interface {
 	UpsertBookings(ctx context.Context, sellerID, sellerStoreID, channelAccountID string, bookings []ShopeeBooking) error
 	// ListBookings returns the bookings of the seller (store filter: ids or codes, comma separated; "" = all).
 	ListBookings(ctx context.Context, sellerID, storeFilter string) ([]BookingView, error)
+	// BookingsByID loads bookings of the seller within the store scope.
+	BookingsByID(ctx context.Context, sellerID string, ids []string, scope AirwayBillScope) ([]StoredBooking, error)
+}
+
+// StoredBooking is what arranging a booking needs.
+type StoredBooking struct {
+	ID               string
+	BookingSN        string
+	Status           string
+	ChannelAccountID string
+	SellerStoreID    string
+}
+
+// ArrangeBookingsRequest arranges the shipment of stored bookings.
+type ArrangeBookingsRequest struct {
+	BookingIDs []string `json:"booking_ids"`
+	Method     string   `json:"method"` // AUTO (default), PICKUP or DROPOFF
+}
+
+// ArrangeShopeeBookings arranges each booking that still waits for it
+// (READY_TO_SHIP), then re-reads it so it moves to "awaiting pickup" at once.
+// A failure of one booking does not stop the others.
+func (f *shopeeFulfilment) ArrangeShopeeBookings(ctx context.Context, sellerID string, req ArrangeBookingsRequest, scope AirwayBillScope) (ArrangeShipmentsResult, error) {
+	if !f.integrationEnabled() {
+		return ArrangeShipmentsResult{}, ErrIntegrationDisabled
+	}
+	f.mu.RLock()
+	store := f.bookings
+	f.mu.RUnlock()
+	if store == nil {
+		return ArrangeShipmentsResult{}, ErrAirwayBillsUnavailable
+	}
+	ids := make([]string, 0, len(req.BookingIDs))
+	seen := map[string]bool{}
+	for _, raw := range req.BookingIDs {
+		id := strings.ToLower(strings.TrimSpace(raw))
+		if id == "" || seen[id] {
+			continue
+		}
+		if !orderIDPattern.MatchString(id) {
+			return ArrangeShipmentsResult{}, fmt.Errorf("%w: booking id %q", ErrInvalidInput, raw)
+		}
+		seen[id] = true
+		ids = append(ids, id)
+	}
+	if len(ids) == 0 || len(ids) > MaxShipmentsPerRequest {
+		return ArrangeShipmentsResult{}, fmt.Errorf("%w: pilih 1 sampai %d Pesanan Kilat", ErrInvalidInput, MaxShipmentsPerRequest)
+	}
+	method := strings.ToUpper(strings.TrimSpace(req.Method))
+	switch method {
+	case "", ShipMethodAuto, ShipMethodPickup, ShipMethodDropoff:
+	default:
+		return ArrangeShipmentsResult{}, fmt.Errorf("%w: metode %q", ErrInvalidInput, req.Method)
+	}
+	rows, err := store.BookingsByID(ctx, sellerID, ids, scope)
+	if err != nil {
+		return ArrangeShipmentsResult{}, err
+	}
+	shops, err := f.connectedShopeeShops(ctx, sellerID)
+	if err != nil {
+		return ArrangeShipmentsResult{}, err
+	}
+	shopByAccount := make(map[string]shopeeShop, len(shops))
+	for _, sh := range shops {
+		shopByAccount[sh.acc.ChannelAccountID] = sh
+	}
+	res := ArrangeShipmentsResult{Results: []ArrangedShipment{}, Missing: len(ids) - len(rows)}
+	arranged := map[string][]string{} // account -> booking_sn to re-read
+	for _, b := range rows {
+		r := ArrangedShipment{OrderID: b.ID, OrderSN: b.BookingSN}
+		if !strings.EqualFold(b.Status, BookingReadyToShip) {
+			r.Detail = fmt.Sprintf("hanya Pesanan Kilat yang perlu diatur yang bisa diatur (status %s)", b.Status)
+			res.Results = append(res.Results, r)
+			continue
+		}
+		shop, ok := shopByAccount[b.ChannelAccountID]
+		api, okAPI := shop.api.(ShopeeBookingAPI)
+		if !ok || !okAPI {
+			r.Detail = "akun Shopee Pesanan Kilat ini tidak tersambung; sambungkan ulang di Integrasi Marketplace"
+			res.Results = append(res.Results, r)
+			continue
+		}
+		opt, err := api.BookingShippingOptions(ctx, shop.auth, b.BookingSN)
+		if err != nil {
+			r.Detail = "Shopee tidak memberi opsi pengiriman: " + err.Error()
+			res.Results = append(res.Results, r)
+			continue
+		}
+		choice, detail, err := chooseShipment(opt, ArrangeShipmentRequest{Method: method})
+		if err != nil {
+			r.Detail = err.Error()
+			res.Results = append(res.Results, r)
+			continue
+		}
+		if err := api.ShipBooking(ctx, shop.auth, b.BookingSN, choice); err != nil {
+			f.logger.Warn("shopee ship booking failed", "account_id", b.ChannelAccountID, "booking_sn", b.BookingSN, "err", err)
+			r.Detail = "Shopee menolak: " + err.Error()
+			res.Results = append(res.Results, r)
+			continue
+		}
+		r.OK, r.Method, r.Detail = true, choice.Method, detail
+		res.Results = append(res.Results, r)
+		arranged[b.ChannelAccountID] = append(arranged[b.ChannelAccountID], b.BookingSN)
+	}
+	// Re-read the arranged bookings: their new status shows at once.
+	for accountID, sns := range arranged {
+		shop := shopByAccount[accountID]
+		api, _ := shop.api.(ShopeeBookingAPI)
+		fresh, err := api.Bookings(ctx, shop.auth, sns)
+		if err != nil {
+			f.logger.Warn("re-read of arranged shopee bookings failed", "account_id", accountID, "err", err)
+			continue
+		}
+		if err := store.UpsertBookings(ctx, sellerID, shop.acc.SellerStoreID, accountID, fresh); err != nil {
+			f.logger.Warn("arranged shopee bookings not saved", "account_id", accountID, "err", err)
+		}
+	}
+	return res, nil
 }
 
 // WithShopeeBookings injects the booking store; without it bookings are off.

@@ -16,6 +16,9 @@ import (
 const (
 	GetBookingListPath   = "/api/v2/order/get_booking_list"
 	GetBookingDetailPath = "/api/v2/order/get_booking_detail"
+	// Arranging a booking's shipment, like an order's but keyed by booking_sn.
+	BookingShippingParameterPath = "/api/v2/logistics/get_booking_shipping_parameter"
+	ShipBookingPath              = "/api/v2/logistics/ship_booking"
 	// MaxBookingDetail is how many booking_sn one detail call takes.
 	MaxBookingDetail = 50
 )
@@ -136,4 +139,49 @@ func (b Bookings) Detail(ctx context.Context, auth ShopAuth, bookingSNs []string
 		list = append(list, d)
 	}
 	return list, env.Response, nil
+}
+
+// ShippingParameter returns how a booking may ship (same shape as an order's).
+func (b Bookings) ShippingParameter(ctx context.Context, auth ShopAuth, bookingSN string) (ShippingParameter, json.RawMessage, error) {
+	if strings.TrimSpace(bookingSN) == "" {
+		return ShippingParameter{}, nil, fmt.Errorf("%w: booking_sn is required", ErrInvalidRequest)
+	}
+	q := url.Values{}
+	q.Set("booking_sn", bookingSN)
+	var env envelope[json.RawMessage]
+	if err := b.c.doShopGET(ctx, auth, BookingShippingParameterPath, q, &env); err != nil {
+		return ShippingParameter{}, nil, err
+	}
+	if err := env.err(); err != nil {
+		return ShippingParameter{}, env.Response, err
+	}
+	var p ShippingParameter
+	if len(env.Response) > 0 {
+		if err := json.Unmarshal(env.Response, &p); err != nil {
+			return ShippingParameter{}, env.Response, fmt.Errorf("decode booking shipping parameter: %w", err)
+		}
+	}
+	return p, env.Response, nil
+}
+
+// ShipBookingRequest arranges a booking by pickup or drop-off.
+type ShipBookingRequest struct {
+	BookingSN string       `json:"booking_sn"`
+	Pickup    *ShipPickup  `json:"pickup,omitempty"`
+	Dropoff   *ShipDropoff `json:"dropoff,omitempty"`
+}
+
+// Ship arranges the booking's shipment. Exactly one of Pickup and Dropoff is set.
+func (b Bookings) Ship(ctx context.Context, auth ShopAuth, req ShipBookingRequest) error {
+	if strings.TrimSpace(req.BookingSN) == "" {
+		return fmt.Errorf("%w: booking_sn is required", ErrInvalidRequest)
+	}
+	if (req.Pickup == nil) == (req.Dropoff == nil) {
+		return fmt.Errorf("%w: set either pickup or dropoff", ErrInvalidRequest)
+	}
+	var out envelope[map[string]any]
+	if err := NewLogistics(b.c).post(ctx, auth, ShipBookingPath, req, &out); err != nil {
+		return err
+	}
+	return out.err()
 }

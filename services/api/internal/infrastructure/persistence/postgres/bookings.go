@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -128,6 +129,31 @@ func (s *BookingStore) ListBookings(ctx context.Context, sellerID, storeFilter s
 		_ = json.Unmarshal(items, &v.Items)
 		v.ShipBy, v.PickupDoneAt, v.BookedAt = fmtTime(shipBy), fmtTime(pickup), fmtTime(booked)
 		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+func (s *BookingStore) BookingsByID(ctx context.Context, sellerID string, ids []string, scope channelintegration.AirwayBillScope) ([]channelintegration.StoredBooking, error) {
+	allowed := strings.Join(scope.AllowedStores, ",")
+	rows, err := s.pool.Query(ctx, `
+		SELECT b.id::text, b.booking_sn, b.booking_status, b.channel_account_id::text, COALESCE(b.seller_store_id::text, '')
+		FROM commerce.channel_bookings b
+		LEFT JOIN commerce.seller_stores ss ON ss.id = b.seller_store_id
+		WHERE b.merchant_id = $1::uuid AND b.id::text = ANY($2::text[])
+		  AND ($3 = '' OR b.seller_store_id::text = $3 OR UPPER(COALESCE(ss.store_code, '')) = UPPER($3))
+		  AND (NOT $4 OR b.seller_store_id::text = ANY(string_to_array($5, ',')) OR UPPER(COALESCE(ss.store_code, '')) = ANY(string_to_array(UPPER($5), ',')))`,
+		sellerID, ids, strings.TrimSpace(scope.StoreID), scope.Restricted, allowed)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []channelintegration.StoredBooking{}
+	for rows.Next() {
+		var b channelintegration.StoredBooking
+		if err := rows.Scan(&b.ID, &b.BookingSN, &b.Status, &b.ChannelAccountID, &b.SellerStoreID); err != nil {
+			return nil, err
+		}
+		out = append(out, b)
 	}
 	return out, rows.Err()
 }

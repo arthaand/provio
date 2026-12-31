@@ -88,16 +88,17 @@ const SUB_CHANNELS = [
   { code: "EVENT", label: "Event / Bazaar" },
 ] as const;
 
+// QRIS, bank transfer and EDC are not available yet: shown, but cannot be picked.
 const PAYMENT_METHODS = [
-  { code: "CASH", label: "Tunai", mdrPct: 0 },
-  { code: "QRIS", label: "QRIS", mdrPct: 0.7 },
-  { code: "TRANSFER", label: "Transfer Bank", mdrPct: 0 },
-  { code: "EDC", label: "Kartu EDC", mdrPct: 1.5 },
-  { code: "TEMPO", label: "Tempo (Piutang)", mdrPct: 0 },
+  { code: "CASH", label: "Tunai", mdrPct: 0, disabled: false },
+  { code: "QRIS", label: "QRIS", mdrPct: 0.7, disabled: true },
+  { code: "TRANSFER", label: "Transfer Bank", mdrPct: 0, disabled: true },
+  { code: "EDC", label: "Kartu EDC", mdrPct: 1.5, disabled: true },
+  { code: "TEMPO", label: "Tempo (Piutang)", mdrPct: 0, disabled: false },
 ] as const;
 
 export default function MiniPosPage() {
-  const { tr } = useLocale();
+  const { tr, t } = useLocale();
   const me = useSession();
   const qc = useQueryClient();
   const { activeStore, selectedStoreScope } = useSellerStores();
@@ -759,15 +760,20 @@ export default function MiniPosPage() {
                   <button
                     key={pm.code}
                     type="button"
+                    disabled={pm.disabled}
+                    title={pm.disabled ? t("Belum tersedia", "Not available yet") : undefined}
                     onClick={() => {
+                      if (pm.disabled) return;
                       setPaymentMethod(pm.code);
                       if (pm.mdrPct > 0) setAutoMdr(true);
                     }}
                     className={cn(
                       "rounded-lg border px-2.5 py-1 text-[11.5px] font-bold transition",
-                      paymentMethod === pm.code
-                        ? "border-[#0F172A] bg-[#0F172A] text-white"
-                        : "border-[#DCE3EE] bg-white text-[#475569] hover:bg-[#F8FAFC]",
+                      pm.disabled
+                        ? "cursor-not-allowed border-[#E2E8F0] bg-[#F1F5F9] text-[#94A3B8] line-through decoration-1"
+                        : paymentMethod === pm.code
+                          ? "border-[#0F172A] bg-[#0F172A] text-white"
+                          : "border-[#DCE3EE] bg-white text-[#475569] hover:bg-[#F8FAFC]",
                     )}
                   >
                     {pm.label}

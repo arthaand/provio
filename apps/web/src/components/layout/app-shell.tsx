@@ -1089,16 +1089,17 @@ function TrafficLights({
   onZoom: () => void;
 }) {
   const dot = "flex h-3 w-3 items-center justify-center rounded-full ring-[0.5px] ring-black/20";
-  const glyph = "h-2 w-2 text-black/55 opacity-0 transition-opacity group-hover:opacity-100";
+  const glyph = "h-2 w-2 text-white/90 opacity-0 transition-opacity group-hover:opacity-100";
   return (
+    // Window controls: blue, orange and green.
     <div className="group flex items-center gap-2">
-      <span className={cn(dot, "bg-[#FF5F57]")} aria-hidden="true">
+      <span className={cn(dot, "bg-gradient-to-br from-[#40A9FF] to-[#007AFF]")} aria-hidden="true">
         <X className={glyph} strokeWidth={3} />
       </span>
       <button
         type="button"
         onClick={onMinimize}
-        className={cn(dot, "bg-[#FEBC2E]")}
+        className={cn(dot, "bg-gradient-to-br from-[#FFC24D] to-[#FF9F0A]")}
         aria-label={collapsed ? "Perluas sidebar" : "Ciutkan sidebar"}
         title={collapsed ? "Perluas sidebar" : "Ciutkan sidebar"}
       >
@@ -1107,7 +1108,7 @@ function TrafficLights({
       <button
         type="button"
         onClick={onZoom}
-        className={cn(dot, "bg-[#28C840]")}
+        className={cn(dot, "bg-gradient-to-br from-[#5EE08A] to-[#30C25B]")}
         aria-label={zoomed ? "Keluar dari layar penuh" : "Layar penuh"}
         title={zoomed ? "Keluar dari layar penuh" : "Layar penuh"}
       >

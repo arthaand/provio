@@ -19,7 +19,7 @@ import { OrderProfitPeriod, type ProfitPeriod } from "@/features/orders/order-pr
 import { type ChannelFilter, matchesChannel, ReadyToShipCards } from "@/features/orders/ready-to-ship-cards";
 import { inStatusTab, OrderStatusTabs, type OrderStatusTab } from "@/features/orders/status-tabs";
 import { needsArranging, type OrderItem } from "@/features/orders/order-details";
-import { BookingsTable, isActiveBooking, type ShopeeBooking } from "@/features/orders/bookings-table";
+import { bookingTab, BookingsTable, type ShopeeBooking } from "@/features/orders/bookings-table";
 import { cn, formatNumber } from "@/lib/utils/format";
 
 type CanonicalOrderStatus = "UNPAID" | "READY_TO_SHIP" | "PROCESSED" | "SHIPPED" | "COMPLETED" | "CANCELLED" | "TO_RETURN";
@@ -48,7 +48,7 @@ type UnifiedOrderRecord = {
   incomeStatus: "CONFIRMED" | "ESTIMATED";
   paymentMethod: string;
   orderDate: string;
-  rawPayload: Record<string, unknown>;
+  rawPayload?: Record<string, unknown> | null;
   items?: OrderItem[];
   carrier?: string;
   packageNumber?: string;
@@ -65,6 +65,13 @@ const MAX_PRINT = 200;
 const MAX_ARRANGE = 50;
 // AUTO: pickup where Shopee offers it, else drop-off (per order).
 type ArrangeMethod = "AUTO" | "PICKUP" | "DROPOFF";
+/** GET /orders/summary: tab counts of the range, shipments due per marketplace (every date), months with orders. */
+type OrderSummary = {
+  tabs: Partial<Record<OrderStatusTab, number>>;
+  channels: { channel: string; arrange: number; pickup: number }[];
+  months: string[];
+};
+
 // Courier filter value for orders without a courier yet.
 const NO_CARRIER = "__NONE__";
 
@@ -87,7 +94,21 @@ export default function UnifiedOrdersPage() {
     queryFn: () => api<{ items: ShopeeBooking[] }>("/orders/bookings"),
     refetchInterval: 60_000,
   });
-  const kilatActive = useMemo(() => (bookingsQuery.data?.items ?? []).filter(isActiveBooking).length, [bookingsQuery.data]);
+  // Bookings per tab: still handled under "Pesanan Kilat", the others with the orders of their tab.
+  const bookingsByTab = useMemo(() => {
+    const out: Partial<Record<OrderStatusTab, ShopeeBooking[]>> = {};
+    for (const b of bookingsQuery.data?.items ?? []) {
+      const tab = bookingTab(b);
+      if (tab) (out[tab] ??= []).push(b);
+    }
+    return out;
+  }, [bookingsQuery.data]);
+  const bookingCounts = useMemo(
+    () => Object.fromEntries(Object.entries(bookingsByTab).map(([t, list]) => [t, list.length])) as Partial<Record<OrderStatusTab, number>>,
+    [bookingsByTab],
+  );
+  const kilatActive = bookingCounts.KILAT ?? 0;
+  const tabBookings = statusTab === "KILAT" ? [] : (bookingsByTab[statusTab] ?? []);
   const [channelFilter, setChannelFilter] = useState<ChannelFilter>(null);
   const [cancelReason, setCancelReason] = useState<string | null>(null);
   // Bulk arrange waiting for the user's confirmation (an in-app dialog: browsers
@@ -99,6 +120,8 @@ export default function UnifiedOrdersPage() {
     clear: () => void;
   } | null>(null);
   const [arranging, setArranging] = useState(false);
+  // Kilat bookings waiting for the user's confirmation before ship_booking.
+  const [pendingKilat, setPendingKilat] = useState<{ ids: string[]; clear: () => void } | null>(null);
   const [banner, setBanner] = useState<{
     tone: "ok" | "warn";
     msg: string;
@@ -111,14 +134,33 @@ export default function UnifiedOrdersPage() {
         ? activeStore?.id || selectedStoreScope
         : undefined;
 
+  // One tab at a time, filtered by the server (tab, date range, marketplace):
+  // the data is pulled when a tab is opened, not every order at once.
+  const range = dateRangeBounds(dateRange);
+  const channelParam = channelFilter ? channelFilter.code || channelFilter.name : "";
   const ordersQuery = useQuery({
-    queryKey: ["unified-orders", me.user_id, selectedStoreScope],
+    queryKey: ["unified-orders", me.user_id, selectedStoreScope, statusTab, range.from, range.to, channelParam],
     queryFn: () =>
       api<{ items: Array<Omit<UnifiedOrderRecord, "history">> }>("/orders", {
-        query: { store_id: storeFilterParam },
+        query: { store_id: storeFilterParam, tab: statusTab, from: range.from, to: range.to, channel: channelParam },
+      }),
+    enabled: canRead && selectedStoreScope !== "NONE" && statusTab !== "KILAT",
+    staleTime: 30_000,
+  });
+  // Tab counts, shipments due per marketplace and the months with orders, counted by the server.
+  const summaryQuery = useQuery({
+    queryKey: ["unified-orders-summary", me.user_id, selectedStoreScope, range.from, range.to, channelParam],
+    queryFn: () =>
+      api<OrderSummary>("/orders/summary", {
+        query: { store_id: storeFilterParam, from: range.from, to: range.to, channel: channelParam },
       }),
     enabled: canRead && selectedStoreScope !== "NONE",
+    staleTime: 30_000,
   });
+  const refreshOrders = () => {
+    refreshOrders();
+    void summaryQuery.refetch();
+  };
 
   const lastUpdatedText = useMemo(() => {
     if (!ordersQuery.dataUpdatedAt) return "";
@@ -151,7 +193,7 @@ export default function UnifiedOrdersPage() {
     });
   }, [ordersQuery.data, localOverrides, tr]);
 
-  const availableMonths = useMemo(() => monthsOf(orders.map((o) => o.orderDate)), [orders]);
+  const availableMonths = useMemo(() => monthsOf((summaryQuery.data?.months ?? []).map((m) => `${m}-01`)), [summaryQuery.data]);
 
   // Store scope, date range and the channel picked on a card apply to the tabs and the table.
   const scopedOrders = useMemo(() => {
@@ -195,10 +237,16 @@ export default function UnifiedOrdersPage() {
   }, [tabOrders, tr]);
 
   // Orders that can go to the courier now.
-  const readyToShip = useMemo(
-    () => scopedOrders.filter((o) => o.canonicalStatus === "READY_TO_SHIP" || o.canonicalStatus === "PROCESSED"),
-    [scopedOrders],
-  );
+  const readyCount = (summaryQuery.data?.tabs.TO_ARRANGE ?? 0) + (summaryQuery.data?.tabs.TO_PICKUP ?? 0);
+  async function printReady() {
+    const res = await api<{ items: Array<{ id: string }> }>("/orders", {
+      query: { store_id: storeFilterParam, tab: "READY", from: range.from, to: range.to, channel: channelParam },
+    });
+    printShipping(
+      res.items.map((o) => o.id),
+      "labels",
+    );
+  }
 
   function printShipping(orderIds: string[], doc: ShippingDoc): boolean {
     if (orderIds.length > MAX_PRINT) {
@@ -264,13 +312,46 @@ export default function UnifiedOrdersPage() {
         msg: `${tr("shipping.bulkArrangeResult", { ok, fail: failed.length + job.skipped + (res.missing ?? 0) })}${detail ? ` ${detail}` : ""}`,
       });
       if (ok > 0) job.clear();
-      void ordersQuery.refetch();
+      refreshOrders();
     } catch (err: unknown) {
       setBanner({
         tone: "warn",
         msg: tr("shipping.arrangedFail", {
           detail: err instanceof Error ? err.message : String(err),
         }),
+      });
+    } finally {
+      setArranging(false);
+    }
+  }
+
+  async function runKilatArrange() {
+    const job = pendingKilat;
+    if (!job) return;
+    setPendingKilat(null);
+    setArranging(true);
+    setBanner({ tone: "ok", msg: tr("shipping.arranging") });
+    try {
+      const res = await api<ArrangeShipmentsResult>("/orders/bookings/arrange", {
+        method: "POST",
+        body: { booking_ids: job.ids, method: "AUTO" },
+      });
+      const ok = res.results.filter((r) => r.ok).length;
+      const failed = res.results.filter((r) => !r.ok);
+      const detail = failed
+        .slice(0, 3)
+        .map((r) => `${r.order_sn}: ${r.detail}`)
+        .join(" · ");
+      setBanner({
+        tone: failed.length || res.missing ? "warn" : "ok",
+        msg: `${tr("shipping.kilatArrangeResult", { ok, fail: failed.length + (res.missing ?? 0) })}${detail ? ` ${detail}` : ""}`,
+      });
+      if (ok > 0) job.clear();
+      void bookingsQuery.refetch();
+    } catch (err: unknown) {
+      setBanner({
+        tone: "warn",
+        msg: tr("shipping.arrangedFail", { detail: err instanceof Error ? err.message : String(err) }),
       });
     } finally {
       setArranging(false);
@@ -324,31 +405,31 @@ export default function UnifiedOrdersPage() {
         title={tr("commerce.ordersTitle")}
         description={tr("commerce.ordersDesc")}
         actions={
-          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
+          <div className="flex w-full items-center gap-2 sm:w-auto sm:flex-wrap sm:justify-end">
             <DateRangeSelect value={dateRange} onChange={setDateRange} months={availableMonths} />
             <div className="flex shrink-0 items-center gap-2">
               <button
                 type="button"
-                onClick={() =>
-                  printShipping(
-                    readyToShip.map((o) => o.id),
-                    "labels",
-                  )
-                }
-                disabled={readyToShip.length === 0}
+                onClick={() => void printReady()}
+                disabled={readyCount === 0}
                 title={tr("shipping.printReadyTitle", { max: MAX_PRINT })}
+                aria-label={tr("shipping.printReady", { count: formatNumber(readyCount) })}
                 className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white px-3 text-[12.5px] font-semibold whitespace-nowrap text-[#0F172A] transition hover:bg-[#F8FAFC] disabled:opacity-50"
               >
                 <Printer className="h-4 w-4" />
-                <span>
+                {/* Phones: icon and count only, so the header stays on one row. */}
+                <span className="hidden sm:inline">
                   {tr("shipping.printReady", {
-                    count: formatNumber(readyToShip.length),
+                    count: formatNumber(readyCount),
                   })}
+                </span>
+                <span className="sm:hidden" aria-hidden>
+                  {formatNumber(readyCount)}
                 </span>
               </button>
               <button
                 type="button"
-                onClick={() => void ordersQuery.refetch()}
+                onClick={refreshOrders}
                 disabled={ordersQuery.isFetching}
                 aria-label={tr("commerce.reloadOrders")}
                 title={lastUpdatedText ? `${tr("commerce.reloadOrders")} · ${lastUpdatedText}` : tr("commerce.reloadOrders")}
@@ -376,21 +457,29 @@ export default function UnifiedOrdersPage() {
       )}
 
       {/* Orders to ship, in total and per connected marketplace (all dates). */}
-      <ReadyToShipCards orders={storeOrders} active={channelFilter} onSelect={setChannelFilter} />
+      <ReadyToShipCards orders={storeOrders} channelCounts={summaryQuery.data?.channels} active={channelFilter} onSelect={setChannelFilter} />
 
       <OrderStatusTabs
         rows={scopedOrders}
+        counts={summaryQuery.data?.tabs}
         value={statusTab}
         onChange={(tab) => {
           setStatusTab(tab);
           setCancelReason(null);
         }}
         kilatCount={kilatActive}
+        bookingCounts={bookingCounts}
       />
 
       {statusTab === "KILAT" ? (
-        <BookingsTable bookings={bookingsQuery.data?.items ?? []} isLoading={bookingsQuery.isLoading} error={bookingsQuery.error} />
-      ) : (
+        <BookingsTable
+          bookings={bookingsByTab.KILAT ?? []}
+          isLoading={bookingsQuery.isLoading}
+          error={bookingsQuery.error}
+          arranging={arranging}
+          onArrange={(rows, clear) => setPendingKilat({ ids: rows.map((r) => r.id), clear })}
+        />
+      ) : tabOrders.length === 0 && tabBookings.length > 0 && !ordersQuery.isLoading ? null : (
         <OrderProfitPeriod value={profitPeriod}>
           <EnterpriseDataTable
             data={tabOrders}
@@ -424,7 +513,7 @@ export default function UnifiedOrdersPage() {
             }
             bulkActions={[
               // Labels and the courier handover follow the arranged shipment: not on "to arrange".
-              ...(statusTab !== "TO_ARRANGE"
+              ...(statusTab !== "TO_ARRANGE" && statusTab !== "UNPAID"
                 ? [
                     {
                       label: tr("shipping.bulkLabels"),
@@ -506,13 +595,22 @@ export default function UnifiedOrdersPage() {
                 onPrint={(doc) => printShipping([r.id], doc)}
                 onCancel={() => handleCancelOrder(r.id)}
                 onArranged={(res) => {
-                  if (res.ok) void ordersQuery.refetch();
+                  if (res.ok) refreshOrders();
                 }}
               />
             )}
           />
         </OrderProfitPeriod>
       )}
+      {tabBookings.length > 0 && <BookingsTable bookings={tabBookings} isLoading={false} error={null} asSection />}
+      <ConfirmDialog
+        open={!!pendingKilat}
+        onClose={() => setPendingKilat(null)}
+        onConfirm={() => void runKilatArrange()}
+        title={tr("shipping.kilatArrangeBulk")}
+        description={pendingKilat ? tr("shipping.kilatArrangeConfirm", { count: pendingKilat.ids.length }) : ""}
+        confirmLabel={tr("shipping.arrangeConfirm")}
+      />
       <ConfirmDialog
         open={!!pendingArrange}
         onClose={() => setPendingArrange(null)}

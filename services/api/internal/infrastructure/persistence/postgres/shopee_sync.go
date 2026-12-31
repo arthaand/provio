@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"github.com/jackc/pgx/v5/pgxpool"
 	"context"
 	"encoding/json"
 	"errors"
@@ -677,7 +678,19 @@ func (s *ChannelIntegrationStore) TouchChannelSynced(ctx context.Context, seller
 }
 
 func (s *ChannelIntegrationStore) ListUnifiedOrders(ctx context.Context, sellerID, sellerStoreID string) ([]channelintegration.UnifiedOrderView, error) {
-	rows, err := s.pool.Query(ctx, `
+	return queryUnifiedOrders(ctx, s.pool, sellerID, sellerStoreID, channelintegration.UnifiedOrderFilter{IncludeRaw: true})
+}
+
+// queryUnifiedOrders lists the orders of the unified orders page. The filter
+// narrows them to a status tab, a date range (WIB days) and a marketplace in
+// SQL, so the page only downloads the orders it shows.
+func queryUnifiedOrders(ctx context.Context, pool *pgxpool.Pool, sellerID, sellerStoreID string, f channelintegration.UnifiedOrderFilter) ([]channelintegration.UnifiedOrderView, error) {
+	where, args := unifiedOrderWhere(f, 3)
+	rawCol := "o.raw_payload"
+	if !f.IncludeRaw {
+		rawCol = "NULL::jsonb"
+	}
+	rows, err := pool.Query(ctx, `
 		WITH page_orders AS (
 		    SELECT o.id,
 		           o.merchant_id,
@@ -700,7 +713,7 @@ func (s *ChannelIntegrationStore) ListUnifiedOrders(ctx context.Context, sellerI
 		    FROM orders o
 		    LEFT JOIN seller_stores ss ON ss.id = o.seller_store_id AND ss.seller_id = o.merchant_id
 		    WHERE o.merchant_id = $1
-		      AND ($2 = '' OR o.seller_store_id::text = ANY(string_to_array($2, ',')) OR UPPER(COALESCE(ss.store_code, '')) = ANY(string_to_array(UPPER($2), ',')))
+		      AND ($2 = '' OR o.seller_store_id::text = ANY(string_to_array($2, ',')) OR UPPER(COALESCE(ss.store_code, '')) = ANY(string_to_array(UPPER($2), ',')))`+where+`
 		    ORDER BY o.order_date DESC
 		    LIMIT 2500
 		),
@@ -735,14 +748,14 @@ func (s *ChannelIntegrationStore) ListUnifiedOrders(ctx context.Context, sellerI
 		       COALESCE(mfd.verification_status, 'ESTIMATED'),
 		       COALESCE(NULLIF(o.payment_method, ''), sc.name || ' Escrow'),
 		       o.order_date,
-		       o.raw_payload
+		       `+rawCol+`
 		FROM page_orders o
 		JOIN sales_channels sc ON sc.id = o.sales_channel_id
 		LEFT JOIN marketplace_fee_details mfd ON mfd.order_id = o.id AND mfd.merchant_id = o.merchant_id
 		LEFT JOIN channel_accounts ca ON ca.id = o.channel_account_id AND ca.merchant_id = o.merchant_id
 		LEFT JOIN warehouses w ON w.id = o.warehouse_id AND w.merchant_id = o.merchant_id
 		LEFT JOIN item_summary first_item ON first_item.order_id = o.id
-		ORDER BY o.order_date DESC`, sellerID, strings.TrimSpace(sellerStoreID))
+		ORDER BY o.order_date DESC`, append([]any{sellerID, strings.TrimSpace(sellerStoreID)}, args...)...)
 	if err != nil {
 		return nil, fmt.Errorf("query unified orders: %w", err)
 	}
@@ -777,13 +790,15 @@ func (s *ChannelIntegrationStore) ListUnifiedOrders(ctx context.Context, sellerI
 		default:
 			v.ReservationStatus = "RESERVED"
 		}
-		v.RawPayload = SanitizeOrderPayloadForDisplay(rawJSON)
+		if f.IncludeRaw {
+			v.RawPayload = SanitizeOrderPayloadForDisplay(rawJSON)
+		}
 		out = append(out, v)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	return out, attachUnifiedOrderDetails(ctx, s.pool, sellerID, out)
+	return out, attachUnifiedOrderDetails(ctx, pool, sellerID, out)
 }
 
 func (s *ChannelIntegrationStore) ListSalesOrders(ctx context.Context, sellerID, sellerStoreID string) ([]channelintegration.SalesOrderView, error) {

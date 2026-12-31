@@ -125,6 +125,8 @@ type shopeeFulfilment struct {
 	*shopeeChannel
 	orders   AirwayBillOrderReader
 	bookings BookingStore // Shopee bookings ("Pesanan Kilat"); nil turns them off
+	// orderQueries reads the unified orders page one tab at a time.
+	orderQueries UnifiedOrderQueries
 }
 
 // WithAirwayBillOrders injects the order reader used to print airway bills.

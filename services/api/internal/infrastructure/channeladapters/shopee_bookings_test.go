@@ -2,6 +2,8 @@ package channeladapters
 
 import (
 	"context"
+	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -49,5 +51,42 @@ func TestShopeeBookings(t *testing.T) {
 		b.HubCity != "KOTA SURABAYA" || b.ShipBy.Unix() != 1798727434 || b.BookedAt.Unix() != 1798643763 || !b.PickupDoneAt.IsZero() ||
 		len(b.Items) != 1 || b.Items[0].Quantity != 2 || b.Items[0].ModelSKU != "SKU-DASIXO4BZP-01HI" || b.FulfillmentFlag != "fulfilled_by_seller" || len(b.Raw) == 0 {
 		t.Fatalf("booking = %+v", b)
+	}
+}
+
+// A Kilat booking ships by drop-off only (Shopee's real answer), and
+// ship_booking carries the booking_sn instead of an order_sn.
+func TestShopeeBookingArrange(t *testing.T) {
+	var shipBody map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case shopee.BookingShippingParameterPath:
+			if r.URL.Query().Get("booking_sn") != "261230AASCRQ7MT6FIU" {
+				t.Errorf("booking_sn = %q", r.URL.Query().Get("booking_sn"))
+			}
+			_, _ = w.Write([]byte(`{"error":"","response":{"info_needed":{"dropoff":[]},"dropoff":{}}}`))
+		case shopee.ShipBookingPath:
+			raw, _ := io.ReadAll(r.Body)
+			_ = json.Unmarshal(raw, &shipBody)
+			_, _ = w.Write([]byte(`{"error":"","response":{}}`))
+		default:
+			t.Errorf("unexpected call %s", r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+	signer, _ := shopee.NewSigner(1, "key")
+	client, _ := shopee.NewClient(srv.URL, srv.Client(), signer)
+	var api channelintegration.ShopeeBookingAPI = newShopeeSession(client, signer)
+	auth := channelintegration.ShopeeShopAuth{ShopID: 7, AccessToken: "tok"}
+
+	opt, err := api.BookingShippingOptions(context.Background(), auth, "261230AASCRQ7MT6FIU")
+	if err != nil || opt.Pickup || !opt.Dropoff || len(opt.DropoffFields) != 0 {
+		t.Fatalf("options = %+v %v", opt, err)
+	}
+	if err := api.ShipBooking(context.Background(), auth, "261230AASCRQ7MT6FIU", channelintegration.ShopeeShipmentChoice{Method: channelintegration.ShipMethodDropoff}); err != nil {
+		t.Fatal(err)
+	}
+	if shipBody["booking_sn"] != "261230AASCRQ7MT6FIU" || shipBody["dropoff"] == nil || shipBody["pickup"] != nil || shipBody["order_sn"] != nil {
+		t.Fatalf("ship_booking body = %v", shipBody)
 	}
 }
