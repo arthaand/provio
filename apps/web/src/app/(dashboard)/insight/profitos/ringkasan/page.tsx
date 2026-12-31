@@ -4,12 +4,13 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/features/insight/auth-context";
 import Topbar from "@/features/insight/components/Topbar";
-import { DateRangeSelect, dateRangeBounds, type DateRangeValue } from "@/components/enterprise/date-range-filter";
+import { DateRangeSelect, dateRangeBounds } from "@/components/enterprise/date-range-filter";
 import "@/features/insight/styles/sales.css";
 import "@/features/insight/styles/ad-cost.css";
 import "@/features/insight/styles/adengine.css";
 import "@/features/insight/styles/profitos.css";
 import "@/features/insight/styles/executive.css";
+import { useResponsiveDateRange } from "@/features/dashboard/use-responsive-date-range";
 
 // Executive Report: one page over the PROViO Insight modules for a period.
 // Money comes from the ProfitOS overview calculated like PROViO Finance
@@ -133,7 +134,7 @@ async function getJSON<T>(authFetch: (u: string) => Promise<Response>, url: stri
 
 export default function ExecutiveReportPage() {
   const { authFetch } = useAuth();
-  const [range, setRange] = useState<DateRangeValue>("LAST_30_DAYS");
+  const [range, setRange] = useResponsiveDateRange("LAST_30_DAYS");
   const [basis, setBasis] = useState<Basis>("active");
   const [ov, setOv] = useState<Overview | null>(null);
   const [finance, setFinance] = useState(true);
@@ -154,7 +155,7 @@ export default function ExecutiveReportPage() {
     } catch {
       /* storage unavailable */
     }
-  }, []);
+  }, [setRange]);
   const remember = (key: string, v: string) => {
     try {
       sessionStorage.setItem(key, v);

@@ -1,10 +1,10 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Printer, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { useMemo, useState } from "react";
 import { ConfirmDialog, EnterpriseDataTable, EnterprisePageHeader } from "@/components/enterprise/enterprise-ui";
-import { dateRangeBounds, dateRangeMatcher, DateRangeSelect, monthsOf, type DateRangeValue } from "@/components/enterprise/date-range-filter";
+import { dateRangeBounds, dateRangeMatcher, DateRangeSelect, monthsOf } from "@/components/enterprise/date-range-filter";
 import { api } from "@/lib/api/client";
 import { useCan, useSession } from "@/lib/auth/session";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
@@ -21,6 +21,7 @@ import { inStatusTab, OrderStatusTabs, type OrderStatusTab } from "@/features/or
 import { needsArranging, type OrderItem } from "@/features/orders/order-details";
 import { bookingTab, BookingsTable, type ShopeeBooking } from "@/features/orders/bookings-table";
 import { cn, formatNumber } from "@/lib/utils/format";
+import { useResponsiveDateRange } from "@/features/dashboard/use-responsive-date-range";
 
 type CanonicalOrderStatus = "UNPAID" | "READY_TO_SHIP" | "PROCESSED" | "SHIPPED" | "COMPLETED" | "CANCELLED" | "TO_RETURN";
 
@@ -83,9 +84,8 @@ export default function UnifiedOrdersPage() {
   const [localOverrides, setLocalOverrides] = useState<Record<string, Partial<UnifiedOrderRecord>>>({});
   // The order whose detail is open inline under its row (accordion).
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  // Unified Orders opens on today's orders.
-  // Unified Orders opens on the last 7 days.
-  const [dateRange, setDateRange] = useState<DateRangeValue>("LAST_7_DAYS");
+  // Phones: period from the bottom dock (Hari Ini / 7H / 30H / Bulan / Tanggal); wider screens keep their own.
+  const [dateRange, setDateRange] = useResponsiveDateRange("LAST_7_DAYS");
   // Opens on the orders still to arrange: the work of the day.
   const [statusTab, setStatusTab] = useState<OrderStatusTab>("TO_ARRANGE");
   // Shopee bookings ("Pesanan Kilat"): their own list, synced from Shopee by the worker.
@@ -236,18 +236,6 @@ export default function UnifiedOrdersPage() {
     return opts;
   }, [tabOrders, tr]);
 
-  // Orders that can go to the courier now.
-  const readyCount = (summaryQuery.data?.tabs.TO_ARRANGE ?? 0) + (summaryQuery.data?.tabs.TO_PICKUP ?? 0);
-  async function printReady() {
-    const res = await api<{ items: Array<{ id: string }> }>("/orders", {
-      query: { store_id: storeFilterParam, tab: "READY", from: range.from, to: range.to, channel: channelParam },
-    });
-    printShipping(
-      res.items.map((o) => o.id),
-      "labels",
-    );
-  }
-
   function printShipping(orderIds: string[], doc: ShippingDoc): boolean {
     if (orderIds.length > MAX_PRINT) {
       setBanner({
@@ -393,7 +381,7 @@ export default function UnifiedOrdersPage() {
   );
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 max-sm:space-y-3.5">
       <EnterprisePageHeader
         category={
           activeStore
@@ -404,39 +392,13 @@ export default function UnifiedOrdersPage() {
         }
         title={tr("commerce.ordersTitle")}
         description={tr("commerce.ordersDesc")}
+        phonePeriod
+        hideActionsOnPhone
         actions={
           <div className="flex w-full items-center gap-2 sm:w-auto sm:flex-wrap sm:justify-end">
-            <DateRangeSelect value={dateRange} onChange={setDateRange} months={availableMonths} />
-            <div className="flex shrink-0 items-center gap-2">
-              <button
-                type="button"
-                onClick={() => void printReady()}
-                disabled={readyCount === 0}
-                title={tr("shipping.printReadyTitle", { max: MAX_PRINT })}
-                aria-label={tr("shipping.printReady", { count: formatNumber(readyCount) })}
-                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white px-3 text-[12.5px] font-semibold whitespace-nowrap text-[#0F172A] transition hover:bg-[#F8FAFC] disabled:opacity-50"
-              >
-                <Printer className="h-4 w-4" />
-                {/* Phones: icon and count only, so the header stays on one row. */}
-                <span className="hidden sm:inline">
-                  {tr("shipping.printReady", {
-                    count: formatNumber(readyCount),
-                  })}
-                </span>
-                <span className="sm:hidden" aria-hidden>
-                  {formatNumber(readyCount)}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={refreshOrders}
-                disabled={ordersQuery.isFetching}
-                aria-label={tr("commerce.reloadOrders")}
-                title={lastUpdatedText ? `${tr("commerce.reloadOrders")} · ${lastUpdatedText}` : tr("commerce.reloadOrders")}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#DCE3EE] bg-white text-[#475569] transition hover:bg-[#F8FAFC] hover:text-[#0F172A] disabled:opacity-60"
-              >
-                <RefreshCw className={cn("h-4 w-4", ordersQuery.isFetching && "animate-spin")} />
-              </button>
+            {/* Phones pick the period in the bottom dock. */}
+            <div className="max-sm:hidden">
+              <DateRangeSelect value={dateRange} onChange={setDateRange} months={availableMonths} />
             </div>
           </div>
         }
@@ -459,6 +421,9 @@ export default function UnifiedOrdersPage() {
       {/* Orders to ship, in total and per connected marketplace (all dates). */}
       <ReadyToShipCards orders={storeOrders} channelCounts={summaryQuery.data?.channels} active={channelFilter} onSelect={setChannelFilter} />
 
+      {/* Status tabs with the refresh button on their right */}
+      <div className="flex items-end gap-2 max-sm:items-start">
+        <div className="min-w-0 flex-1">
       <OrderStatusTabs
         rows={scopedOrders}
         counts={summaryQuery.data?.tabs}
@@ -470,6 +435,18 @@ export default function UnifiedOrdersPage() {
         kilatCount={kilatActive}
         bookingCounts={bookingCounts}
       />
+        </div>
+        <button
+          type="button"
+          onClick={refreshOrders}
+          disabled={ordersQuery.isFetching}
+          aria-label={tr("commerce.reloadOrders")}
+          title={lastUpdatedText ? `${tr("commerce.reloadOrders")} · ${lastUpdatedText}` : tr("commerce.reloadOrders")}
+          className="mb-1 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#DCE3EE] bg-white text-[#475569] shadow-xs transition hover:bg-[#F8FAFC] hover:text-[#0F172A] disabled:opacity-60 max-sm:mb-0"
+        >
+          <RefreshCw className={cn("h-4 w-4", ordersQuery.isFetching && "animate-spin")} />
+        </button>
+      </div>
 
       {statusTab === "KILAT" ? (
         <BookingsTable
@@ -512,35 +489,6 @@ export default function UnifiedOrdersPage() {
               )
             }
             bulkActions={[
-              // Labels and the courier handover follow the arranged shipment: not on "to arrange".
-              ...(statusTab !== "TO_ARRANGE" && statusTab !== "UNPAID"
-                ? [
-                    {
-                      label: tr("shipping.bulkLabels"),
-                      onExecute: (rows: UnifiedOrderRecord[], clear: () => void) => {
-                        if (
-                          printShipping(
-                            rows.map((r) => r.id),
-                            "labels",
-                          )
-                        )
-                          clear();
-                      },
-                    },
-                    {
-                      label: tr("shipping.bulkManifest"),
-                      onExecute: (rows: UnifiedOrderRecord[], clear: () => void) => {
-                        if (
-                          printShipping(
-                            rows.map((r) => r.id),
-                            "manifest",
-                          )
-                        )
-                          clear();
-                      },
-                    },
-                  ]
-                : []),
               // Arranging only fits orders still to arrange: not offered on the other tabs
               // (awaiting pickup, shipped, completed, returns, cancelled, unpaid).
               ...(statusTab === "TO_ARRANGE" || statusTab === "ALL"

@@ -2,6 +2,7 @@
 
 import {
   Boxes,
+  CalendarDays,
   Calculator,
   CheckCircle2,
   ClipboardCheck,
@@ -27,6 +28,8 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useState } from "react";
+import { MobilePageHero, useMobileHeroChips } from "@/components/enterprise/mobile-page-hero";
+import { usePageMeta } from "@/components/layout/page-meta-context";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
 import { translateUI, useLocale } from "@/lib/i18n";
 import { cn } from "@/lib/utils/format";
@@ -75,6 +78,23 @@ const GROWTH_TABS = [
   { href: "/growth/executions", label: "Execution History", icon: History },
   { href: "/growth/settings", label: "Settings", icon: Settings },
 ];
+
+function GrowthMobileHero({ title, periodDays }: { title: string; periodDays: number | null }) {
+  const { t } = useLocale();
+  const meta = usePageMeta();
+  const chips = useMobileHeroChips({ store: true });
+  if (periodDays !== null) {
+    chips.unshift({ icon: CalendarDays, label: t("{n} hari terakhir", "Last {n} days", { n: periodDays }) });
+  }
+  return (
+    <MobilePageHero
+      eyebrow={meta?.workspaceName}
+      title={meta?.exact ? meta.title : title}
+      icon={meta?.icon}
+      chips={chips}
+    />
+  );
+}
 
 export function GrowthShell({
   title,
@@ -146,9 +166,11 @@ export function GrowthShell({
         activeStoreLabel,
       }}
     >
+      {/* Phones: standard blue title banner (same as every menu) */}
+      <GrowthMobileHero title={translateUI(title, locale)} periodDays={hidePeriod ? null : periodDays} />
       <div
         className={cn(
-          "rounded-3xl border p-4 transition-colors sm:p-6",
+          "rounded-3xl border p-4 transition-colors max-sm:mt-3 sm:p-6",
           isDark
             ? "border-slate-800 bg-[#0B1120] text-slate-100 shadow-2xl"
             : "border-blue-100/80 bg-white text-[#1D1D1F] shadow-sm",
@@ -157,7 +179,7 @@ export function GrowthShell({
         {/* Top Enterprise Header */}
         <div className="flex flex-col justify-between gap-4 border-b pb-4 lg:flex-row lg:items-center"
              style={{ borderColor: isDark ? "rgba(148,163,184,0.14)" : "rgba(15,23,42,0.07)" }}>
-          <div>
+          <div className="max-sm:sr-only">
             <div className="mb-1.5 flex flex-wrap items-center gap-2">
               <span
                 className={cn(

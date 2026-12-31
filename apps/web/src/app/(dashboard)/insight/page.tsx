@@ -37,6 +37,7 @@ import {
   Geography,
   Marker
 } from "react-simple-maps";
+import { useResponsiveDateRange } from "@/features/dashboard/use-responsive-date-range";
 
 const geoUrl = "https://raw.githubusercontent.com/superpikar/indonesia-geojson/master/indonesia.geojson";
 export default function DashboardPage() {
@@ -93,7 +94,7 @@ export default function DashboardPage() {
 
   // Date Filter States
   const INSIGHT_RANGE_KEY = 'provio_insight_dashboard_range';
-  const [dateRange, setDateRange] = useState<DateRangeValue>(() => {
+  const [dateRange, setDateRange] = useResponsiveDateRange(() => {
     if (typeof window === 'undefined') return 'LAST_30_DAYS';
     try {
       const saved = sessionStorage.getItem(INSIGHT_RANGE_KEY);

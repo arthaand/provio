@@ -11,8 +11,8 @@ export const commerceDict: TranslationDict = {
     en: "Commerce Overview & Sales Channels",
   },
   overviewDesc: {
-    id: "Pusat kendali seluruh kanal penjualan omnichannel: pesanan Marketplace (Shopee, Loopa, TikTok Shop, Tokopedia), Mode Kasir Cepat (Mini POS), serta Pesanan Manual / Offline (WhatsApp, B2B, Event).",
-    en: "Central hub for all omnichannel sales: Marketplace orders (Shopee, Loopa, TikTok Shop, Tokopedia), Quick Cashier Mode (Mini POS), and Manual / Offline Orders (WhatsApp, B2B, Event).",
+    id: "Pusat kendali seluruh kanal penjualan omnichannel: pesanan Marketplace (Shopee, Loopa, TikTok Shop, Tokopedia), Kasir Cepat, serta Pesanan Manual / Offline (WhatsApp, B2B, Event).",
+    en: "Central hub for all omnichannel sales: Marketplace orders (Shopee, Loopa, TikTok Shop, Tokopedia), Quick Cashier, and Manual / Offline Orders (WhatsApp, B2B, Event).",
   },
   openPosBtn: { id: "Buka Mini POS", en: "Open Mini POS" },
   noStoreAccess: { id: "Belum Ada Akses Store", en: "No Store Access" },
@@ -51,7 +51,7 @@ export const commerceDict: TranslationDict = {
     id: "{count} pelanggan offline/B2B",
     en: "{count} offline/B2B customers",
   },
-  quickPosTitle: { id: "Mode Kasir Cepat (Mini POS)", en: "Quick Cashier Mode (Mini POS)" },
+  quickPosTitle: { id: "Kasir Cepat", en: "Quick Cashier" },
   quickPosDesc: {
     id: "Transaksi kasir toko fisik / walk-in instan: pilih SKU, potong stok gudang otomatis & masuk Finance.",
     en: "Instant walk-in / retail checkout: pick SKUs, auto-deduct warehouse stock, and sync to Finance.",
@@ -170,13 +170,13 @@ export const commerceDict: TranslationDict = {
 
   // Mini POS (/commerce/pos)
   posCategory: {
-    id: "PROVIO COMMERCE · MODE KASIR CEPAT (MINI POS)",
-    en: "PROVIO COMMERCE · QUICK CASHIER MODE (MINI POS)",
+    id: "PROVIO COMMERCE · KASIR CEPAT",
+    en: "PROVIO COMMERCE · QUICK CASHIER",
   },
-  posTitle: { id: "Mode Kasir Cepat (Mini POS)", en: "Quick Cashier Mode (Mini POS)" },
+  posTitle: { id: "Kasir Cepat", en: "Quick Cashier" },
   posDesc: {
-    id: "Transaksi penjualan langsung di toko fisik, WhatsApp, bazaar, maupun grosir: stok gudang terpotong otomatis, tersinkron ke marketplace, dan langsung tercatat di PROViO Finance.",
-    en: "Direct sales checkout for retail stores, WhatsApp, events, or wholesale: auto-deducts warehouse stock, syncs to marketplaces, and posts directly to PROViO Finance.",
+    id: "Jual langsung di toko, WhatsApp, bazaar, atau grosir. Stok, marketplace, dan Finance ikut terbarui otomatis.",
+    en: "Sell in store, on WhatsApp, at events, or wholesale. Stock, marketplaces, and Finance update automatically.",
   },
   posHistoryBtn: { id: "Riwayat & Import CSV/Excel", en: "History & CSV/Excel Import" },
   posSalesStore: { id: "Store Penjualan", en: "Sales Store" },
@@ -236,6 +236,41 @@ export const commerceDict: TranslationDict = {
   },
   posSaveError: { id: "Gagal menyimpan transaksi:", en: "Failed to save transaction:" },
   posViewReceipts: { id: "Lihat Daftar Nota →", en: "View Receipts →" },
+  posReceiptSaved: {
+    id: "Nota {invoice} tersimpan ({amount}). Stok dan laporan Finance sudah diperbarui.",
+    en: "Receipt {invoice} saved ({amount}). Stock and Finance reports are updated.",
+  },
+  posLoadingWarehouses: { id: "Memuat gudang...", en: "Loading warehouses..." },
+  posNoWarehouse: { id: "Belum ada gudang aktif", en: "No active warehouse yet" },
+  posUnitsAvailable: { id: "{count} unit tersedia", en: "{count} units available" },
+  posSearching: { id: "Mencari SKU...", en: "Searching SKUs..." },
+  posNotFound: { id: "SKU atau produk tidak ditemukan.", en: "No SKU or product found." },
+  posCost: { id: "HPP", en: "COGS" },
+  posChannelWalkIn: { id: "Toko Fisik (Walk-in)", en: "Physical Store (Walk-in)" },
+  posChannelWhatsapp: { id: "WhatsApp / Chat", en: "WhatsApp / Chat" },
+  posChannelB2b: { id: "B2B / Grosir", en: "B2B / Wholesale" },
+  posChannelEvent: { id: "Event / Bazaar", en: "Event / Bazaar" },
+  posPayCash: { id: "Tunai", en: "Cash" },
+  posPayQris: { id: "QRIS", en: "QRIS" },
+  posPayTransfer: { id: "Transfer Bank", en: "Bank Transfer" },
+  posPayEdc: { id: "Kartu EDC", en: "EDC Card" },
+  posPayTempo: { id: "Tempo (Piutang)", en: "Credit (Receivable)" },
+  // Phone layout (< md)
+  posMCartBar: { id: "{count} item", en: "{count} items" },
+  posMPay: { id: "Bayar", en: "Pay" },
+  posMCheckoutTitle: { id: "Checkout", en: "Checkout" },
+  posMClose: { id: "Tutup", en: "Close" },
+  posMMoreDetails: { id: "Pelanggan, diskon & catatan", en: "Customer, discount & notes" },
+  posMCustomItem: { id: "Item custom", en: "Custom item" },
+  posMEmptyBar: { id: "Keranjang kosong", en: "Cart is empty" },
+  posPageRange: { id: "{from}–{to} dari {total}", en: "{from}–{to} of {total}" },
+  posPageOf: { id: "Hal {page} / {pages}", en: "Page {page} / {pages}" },
+  posPrevPage: { id: "Halaman sebelumnya", en: "Previous page" },
+  posNextPage: { id: "Halaman berikutnya", en: "Next page" },
+  posCatalogCapped: {
+    id: "Menampilkan {count} SKU teratas. Cari nama atau SKU untuk produk lain.",
+    en: "Showing the top {count} SKUs. Search by name or SKU for other products.",
+  },
 
   // Offline Orders (/commerce/offline-orders)
   offlineCategory: {
@@ -250,7 +285,7 @@ export const commerceDict: TranslationDict = {
     id: "Kelola seluruh transaksi di luar marketplace (WhatsApp, B2B/Grosir, Toko Fisik, Event/Bazaar), pelunasan piutang tempo, serta upload rekap penjualan offline via CSV/Excel.",
     en: "Manage all off-marketplace transactions (WhatsApp, B2B/Wholesale, Retail, Events), credit receivable settlements, and CSV/Excel offline sales imports.",
   },
-  offlinePosBtn: { id: "Mode Kasir Cepat (POS)", en: "Quick Cashier (POS)" },
+  offlinePosBtn: { id: "Kasir Cepat", en: "Quick Cashier" },
   offlineCreateBtn: { id: "Buat Pesanan Manual", en: "Create Manual Order" },
   offlineTabList: {
     id: "Daftar Transaksi & Piutang Tempo",

@@ -45,6 +45,7 @@ import { usePurchaseStore } from "@/lib/enterprise/purchase-store";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
 import { useLocale } from "@/lib/i18n";
 import { formatNumber } from "@/lib/utils/format";
+import { useResponsiveDateRange } from "@/features/dashboard/use-responsive-date-range";
 
 
 export default function ConsolidatedAnalyticsPage() {
@@ -64,7 +65,7 @@ export default function ConsolidatedAnalyticsPage() {
   const tenantWarehouses = useMemo(() => whQuery.data?.items ?? [], [whQuery.data]);
 
   // 6 Required Consolidated Filters (Section 14): Date Range, Seller, Store, Channel, Warehouse, Product Category
-  const [dateRange, setDateRange] = useState("LAST_30_DAYS");
+  const [dateRange, setDateRange] = useResponsiveDateRange("LAST_30_DAYS");
   const todayKey = useMemo(() => toLocalDateKey(new Date()), []);
   const currentMonthKey = todayKey.slice(0, 7);
   const activeBounds = useMemo(() => dateRangeBounds(dateRange), [dateRange]);
@@ -214,7 +215,8 @@ export default function ConsolidatedAnalyticsPage() {
       {/* ==================== 6 GLOBAL CONSOLIDATED FILTERS ==================== */}
       <section className="space-y-3 rounded-2xl border border-[#E6ECF5] bg-white p-3.5">
         {/* Direct Date Filter Row (Presets + Dari / Sampai Date Inputs) */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#F1F5F9] pb-3">
+        {/* Date presets and custom range: phones use the bottom dock instead. */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#F1F5F9] pb-3 max-sm:hidden">
           <div className="flex flex-wrap items-center gap-1.5">
             {[
               { code: "TODAY", label: "Hari Ini" },

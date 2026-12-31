@@ -6,7 +6,7 @@ export const omnichannelDict: TranslationDict = {
     id: "SELLER · MULTI-STORE & MARKETPLACE GOVERNANCE",
     en: "SELLER · MULTI-STORE & MARKETPLACE GOVERNANCE",
   },
-  storesTitle: { id: "Seller Stores Management", en: "Seller Stores Management" },
+  storesTitle: { id: "Manajemen Toko", en: "Store Management" },
   storesDesc: {
     id: "Satu Seller dapat mengelola banyak Store dengan ID, nama, dan kode unik. Setiap Store dapat menautkan banyak marketplace, memiliki laporan penjualan sendiri, serta mendukung inventori Terpusat atau Per Store & Warehouse.",
     en: "One Seller can manage multiple Stores with unique IDs, names, and codes. Each Store links multiple marketplaces, tracks its own sales reports, and supports Centralized or Per-Store & Warehouse inventory.",

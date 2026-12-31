@@ -45,6 +45,7 @@ import { useCan } from "@/lib/auth/session";
 import { formatIDR, formatIDRCompact } from "@/lib/enterprise/mock-data";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
 import { cn, formatNumber } from "@/lib/utils/format";
+import { useResponsiveDateRange } from "@/features/dashboard/use-responsive-date-range";
 
 type Category = {
   id: string;
@@ -172,14 +173,14 @@ export function ProfitManagementView() {
   const canWrite = canWriteA || canWriteB;
   const { selectedStoreScope } = useSellerStores();
   const [tab, setTab] = useState<TabKey>("overview");
-  const [dateRange, setDateRange] = useState<DateRangeValue>("LAST_30_DAYS");
+  const [dateRange, setDateRange] = useResponsiveDateRange("LAST_30_DAYS");
   useEffect(() => {
     const sp = new URLSearchParams(window.location.search);
     const t = sp.get("tab") as TabKey | null;
     if (t && TABS.some((x) => x.key === t)) setTab(t);
     const dr = sp.get("date_range");
     if (dr) setDateRange(dr);
-  }, []);
+  }, [setDateRange]);
   const selectTab = (next: TabKey) => {
     setTab(next);
     if (typeof window !== "undefined") {

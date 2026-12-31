@@ -1,7 +1,7 @@
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Edit3, ExternalLink, Layers, Link2, Plus, Power, RefreshCw, ShieldCheck, Store, Unlink } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { Edit3, ExternalLink, Layers, Link2, Plus, Power, ShieldCheck, Store, Unlink } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -14,11 +14,12 @@ import {
   type TableColumn,
 } from "@/components/enterprise/enterprise-ui";
 import { ChannelBadge } from "@/components/ui/marketplace-icons";
-import { api, errorMessage } from "@/lib/api/client";
+import { api } from "@/lib/api/client";
 import type { Page, Warehouse } from "@/lib/api/types";
 import { useCan, useSession } from "@/lib/auth/session";
-import { formatIDR } from "@/lib/enterprise/mock-data";
-import { SALES_ORDERS_QUERY_KEY, useSalesOrders } from "@/lib/enterprise/sales-orders";
+import { useIsPhone } from "@/features/dashboard/use-responsive-date-range";
+import { formatIDR, formatIDRCompact } from "@/lib/enterprise/mock-data";
+import { useSalesOrders } from "@/lib/enterprise/sales-orders";
 import {
   useSellerStores,
   type SellerStoreEntity,
@@ -34,24 +35,20 @@ type EnrichedStoreRow = SellerStoreEntity & {
 };
 
 export function StoresView() {
-  const { tr } = useLocale();
+  const { tr, t } = useLocale();
+  const isPhone = useIsPhone();
   const {
     visibleStores,
     sellerInventoryMode,
     setSellerInventoryMode,
     upsertStore,
     createSellerStoreAsync,
-    startShopeeOAuth,
     toggleStoreStatus,
-    connectMarketplaceToStore,
     disconnectMarketplaceFromStore,
   } = useSellerStores();
   const { allOrders } = useSalesOrders();
   const router = useRouter();
-  const queryClient = useQueryClient();
   const canReadCatalog = useCan("catalog:read");
-  const canWriteIntegrations = useCan("integrations:write");
-  const [syncingAll, setSyncingAll] = useState(false);
   const warehousesQuery = useQuery({
     queryKey: ["warehouses", "stores-form"],
     queryFn: () => api<Page<Warehouse>>("/warehouses"),
@@ -62,7 +59,6 @@ export function StoresView() {
   const [detailStore, setDetailStore] = useState<EnrichedStoreRow | null>(null);
   const [storeFormOpen, setStoreFormOpen] = useState(false);
   const [editingStoreId, setEditingStoreId] = useState<string | undefined>(undefined);
-  const [connectMpStore, setConnectMpStore] = useState<SellerStoreEntity | null>(null);
   const [toast, setToast] = useState<{ tone: "ok" | "err"; msg: string } | null>(null);
 
   // Store Form State
@@ -74,49 +70,6 @@ export function StoresView() {
   const [maxConn, setMaxConn] = useState(6);
 
   // Connect Marketplace Form State
-  const [mpChannel, setMpChannel] = useState("Shopee");
-  const [mpAccName, setMpAccName] = useState("");
-  const [mpAccId, setMpAccId] = useState("");
-
-  async function handleSyncShopeeAll() {
-    setSyncingAll(true);
-    try {
-      const res = await api<{
-        items: Array<{
-          shop_name: string;
-          products_synced: number;
-          variants_synced: number;
-          orders_synced: number;
-          escrows_confirmed: number;
-          warnings: string[];
-        }>;
-      }>("/integrations/shopee/sync-all", { method: "POST", body: { days_back: 90 } });
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["seller-stores"] }),
-        queryClient.invalidateQueries({ queryKey: ["channel-accounts"] }),
-        queryClient.invalidateQueries({ queryKey: ["products"] }),
-        queryClient.invalidateQueries({ queryKey: ["inventory-balances"] }),
-        queryClient.invalidateQueries({ queryKey: ["channel-mappings"] }),
-        queryClient.invalidateQueries({ queryKey: ["unified-orders"] }),
-        queryClient.invalidateQueries({ queryKey: SALES_ORDERS_QUERY_KEY }),
-        queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
-      ]);
-      const msg = (res.items ?? [])
-        .map(
-          (x) =>
-            `${x.shop_name}: ${x.products_synced} produk (${x.variants_synced} SKU), ${x.orders_synced} pesanan (${x.escrows_confirmed} escrow)`,
-        )
-        .join("; ");
-      setToast({
-        tone: "ok",
-        msg: msg ? `Sinkronisasi Shopee selesai — ${msg}.` : "Tidak ada akun Shopee aktif untuk disinkronkan.",
-      });
-    } catch (err) {
-      setToast({ tone: "err", msg: errorMessage(err) });
-    } finally {
-      setSyncingAll(false);
-    }
-  }
 
   const me = useSession();
   const subQuery = useQuery({
@@ -177,13 +130,13 @@ export function StoresView() {
         maxMarketplaceConnections: maxConn,
       });
       if (!created.ok) {
-        setToast({ tone: "err", msg: created.error ?? "Gagal menyimpan Store ke database." });
+        setToast({ tone: "err", msg: created.error ?? t("Gagal menyimpan toko ke database.", "Could not save the store to the database.") });
         return;
       }
       setStoreFormOpen(false);
       setToast({
         tone: "ok",
-        msg: `Store baru ${storeCode.toUpperCase()} (${storeName}) berhasil disimpan ke PostgreSQL.`,
+        msg: t("Toko baru {code} ({name}) berhasil disimpan.", "New store {code} ({name}) saved.", { code: storeCode.toUpperCase(), name: storeName }),
       });
       return;
     }
@@ -197,47 +150,24 @@ export function StoresView() {
       maxMarketplaceConnections: maxConn,
     });
     if (!res.ok) {
-      setToast({ tone: "err", msg: res.error ?? "Gagal menyimpan Store." });
+      setToast({ tone: "err", msg: res.error ?? t("Gagal menyimpan toko.", "Could not save the store.") });
       return;
     }
     setStoreFormOpen(false);
     setToast({
       tone: "ok",
-      msg: `Store ${storeCode.toUpperCase()} berhasil diperbarui.`,
+      msg: t("Toko {code} berhasil diperbarui.", "Store {code} updated.", { code: storeCode.toUpperCase() }),
     });
   }
 
-  async function handleConnectMp(e: React.FormEvent) {
-    e.preventDefault();
-    if (!connectMpStore) return;
-    if (mpChannel === "Shopee") {
-      const oauthRes = await startShopeeOAuth(connectMpStore.id, "/stores");
-      if (!oauthRes.ok) {
-        setToast({ tone: "err", msg: oauthRes.error ?? "Gagal memulai otorisasi Shopee OAuth." });
-      }
-      return;
-    }
-    if (mpChannel === "Loopa Store") {
-      setConnectMpStore(null);
-      router.push("/integrations");
-      return;
-    }
-    const res = connectMarketplaceToStore({
-      storeCode: connectMpStore.storeCode,
-      channel: mpChannel,
-      accountName: mpAccName,
-      accountIdentifier: mpAccId,
-    });
-    if (!res.ok) {
-      setToast({ tone: "err", msg: res.error ?? "Gagal menghubungkan marketplace." });
-      return;
-    }
-    setConnectMpStore(null);
-    setMpAccName("");
-    setMpAccId("");
+  function handleToggleStatus(r: EnrichedStoreRow) {
+    toggleStoreStatus(r.id);
     setToast({
       tone: "ok",
-      msg: `Akun ${mpChannel} berhasil ditautkan ke ${connectMpStore.storeName} sesuai aturan kepemilikan tunggal.`,
+      msg:
+        r.status === "ACTIVE"
+          ? t("Toko {code} dinonaktifkan sementara (sinkronisasi stok & pesanan baru dihentikan).", "Store {code} paused (stock and new-order sync stopped).", { code: r.storeCode })
+          : t("Toko {code} diaktifkan kembali.", "Store {code} reactivated.", { code: r.storeCode }),
     });
   }
 
@@ -292,10 +222,10 @@ export function StoresView() {
               status={r.status === "SUSPENDED" ? "SUSPENDED" : "ACTIVE"}
               label={
                 r.status === "SUSPENDED"
-                  ? "Deactivated"
+                  ? t("Nonaktif", "Deactivated")
                   : effective === "CENTRALIZED"
-                    ? "Terpusat (Seller)"
-                    : "Per Store & WH"
+                    ? t("Terpusat (Seller)", "Centralized (seller)")
+                    : t("Per toko & gudang", "Per store & warehouse")
               }
             />
             <p className="mt-0.5 text-[11px] text-[#64748B]">
@@ -321,34 +251,17 @@ export function StoresView() {
         <div className="inline-flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
           <button
             type="button"
-            onClick={() => setConnectMpStore(r)}
-            className="inline-flex items-center gap-1 rounded-lg bg-[#E6F2FF] px-2.5 py-1 text-[11.5px] font-semibold text-[#007AFF] hover:bg-[#CCE4FF]"
-          >
-            <Link2 className="h-3 w-3" />
-            <span>+ Marketplace</span>
-          </button>
-          <button
-            type="button"
             onClick={() => openEditStore(r)}
             className="rounded-lg border border-[#DCE3EE] p-1 text-[#475569] hover:bg-[#F8FAFC]"
-            title="Edit Store"
+            title={t("Ubah toko", "Edit store")}
           >
             <Edit3 className="h-3.5 w-3.5" />
           </button>
           <button
             type="button"
-            onClick={() => {
-              toggleStoreStatus(r.id);
-              setToast({
-                tone: "ok",
-                msg:
-                  r.status === "ACTIVE"
-                    ? `Store ${r.storeCode} dinonaktifkan sementara (sinkronisasi stok & order baru dihentikan).`
-                    : `Store ${r.storeCode} diaktifkan kembali.`,
-              });
-            }}
+            onClick={() => handleToggleStatus(r)}
             className="rounded-lg border border-[#DCE3EE] p-1 text-[#475569] hover:bg-[#F8FAFC]"
-            title={r.status === "ACTIVE" ? "Deactivate Store" : "Activate Store"}
+            title={r.status === "ACTIVE" ? t("Nonaktifkan toko", "Deactivate store") : t("Aktifkan toko", "Activate store")}
           >
             <Power className={cn("h-3.5 w-3.5", r.status === "ACTIVE" ? "text-[#059669]" : "text-[#DC2626]")} />
           </button>
@@ -358,14 +271,14 @@ export function StoresView() {
   ];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 max-sm:space-y-3.5">
       <EnterprisePageHeader
         category={tr("omnichannel.storesCategory")}
         title={tr("omnichannel.storesTitle")}
         description={tr("omnichannel.storesDesc")}
         actions={
           <>
-            <div className="inline-flex rounded-xl border border-[#DCE3EE] bg-white p-1">
+            <div className="inline-flex rounded-xl border border-[#DCE3EE] bg-white p-1 max-sm:grid max-sm:w-full max-sm:grid-cols-2">
               <button
                 type="button"
                 onClick={() => setSellerInventoryMode("CENTRALIZED")}
@@ -389,27 +302,16 @@ export function StoresView() {
                 {tr("omnichannel.perStoreWh")}
               </button>
             </div>
-            {canWriteIntegrations && (
-              <button
-                type="button"
-                disabled={syncingAll}
-                onClick={() => void handleSyncShopeeAll()}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#EE4D2D] px-3.5 text-[12.5px] font-semibold text-white hover:bg-[#D73211] disabled:opacity-60"
-              >
-                <RefreshCw className={cn("h-3.5 w-3.5", syncingAll && "animate-spin")} />
-                <span>{syncingAll ? tr("omnichannel.syncing") : tr("omnichannel.syncShopeeData")}</span>
-              </button>
-            )}
             <button
               type="button"
               disabled={storeLimitReached}
               title={
                 storeLimitReached
-                  ? `Batas ${maxStores} toko paket ${sub?.plan_name ?? ""} sudah tercapai.`
+                  ? t("Batas {n} toko paket {plan} sudah tercapai.", "The {plan} plan limit of {n} stores is reached.", { n: maxStores, plan: sub?.plan_name ?? "" })
                   : undefined
               }
               onClick={openCreateStore}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 text-[12.5px] font-semibold text-white hover:bg-[#0062CC] disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 text-[12.5px] font-semibold text-white hover:bg-[#0062CC] disabled:cursor-not-allowed disabled:opacity-50 max-sm:h-10 max-sm:flex-1 max-sm:justify-center"
             >
               <Plus className="h-4 w-4" />
               <span>{tr("omnichannel.createStore")}</span>
@@ -428,11 +330,11 @@ export function StoresView() {
           )}
         >
           <span>
-            Kuota toko paket <strong>{sub.plan_name}</strong>:{" "}
+            {t("Kuota toko paket", "Store quota for plan")} <strong>{sub.plan_name}</strong>:{" "}
             <strong className="tabular-nums">
-              {formatNumber(usedStores)} / {maxStores > 0 ? formatNumber(maxStores) : "Unlimited"}
+              {formatNumber(usedStores)} / {maxStores > 0 ? formatNumber(maxStores) : t("Tanpa batas", "Unlimited")}
             </strong>
-            {storeLimitReached ? " — batas tercapai, upgrade paket untuk menambah toko." : ""}
+            {storeLimitReached ? t(" — batas tercapai, upgrade paket untuk menambah toko.", " — limit reached, upgrade your plan to add stores.") : ""}
           </span>
         </div>
       )}
@@ -453,7 +355,7 @@ export function StoresView() {
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3.5 max-sm:gap-2.5 lg:grid-cols-4">
         <EnterpriseKpiCard
           label={tr("omnichannel.kpiTotalStores")}
           value={formatNumber(enriched.length)}
@@ -469,13 +371,13 @@ export function StoresView() {
         />
         <EnterpriseKpiCard
           label={tr("omnichannel.kpiConsolidatedSales")}
-          value={formatIDR(enriched.reduce((s, r) => s + r.netSales, 0))}
+          value={(isPhone ? formatIDRCompact : formatIDR)(enriched.reduce((s, r) => s + r.netSales, 0))}
           subtext={tr("omnichannel.kpiConsolidatedSalesSub")}
         />
         <EnterpriseKpiCard
           label={tr("omnichannel.kpiConsolidatedOrders")}
           value={formatNumber(enriched.reduce((s, r) => s + r.ordersCount, 0))}
-          subtext={`Mode: ${sellerInventoryMode === "CENTRALIZED" ? "Terpusat" : "Store + WH"}`}
+          subtext={t("Mode: {mode}", "Mode: {mode}", { mode: sellerInventoryMode === "CENTRALIZED" ? t("Terpusat", "Centralized") : t("Toko + gudang", "Store + warehouse") })}
           icon={<Layers className="h-4 w-4" />}
           tone="emerald"
         />
@@ -493,6 +395,97 @@ export function StoresView() {
         }
         exportFilename="PROVIO-seller-stores.csv"
         onRowClick={(r) => setDetailStore(r)}
+        mobileCard={(r) => {
+          const effective = r.inventoryMode === "INHERIT_SELLER" ? sellerInventoryMode : r.inventoryMode;
+          const active = r.status !== "SUSPENDED";
+          return (
+            <div className="space-y-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span
+                    className={cn(
+                      "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl",
+                      active ? "bg-gradient-to-br from-[#DBEAFE] to-[#EFF6FF] text-[#2563EB]" : "bg-[#F1F5F9] text-[#94A3B8]",
+                    )}
+                  >
+                    <Store className="h-5 w-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-[13.5px] font-bold text-[#0F172A]">{r.storeName}</p>
+                    <span className="mt-0.5 inline-block rounded-md bg-[#E6F2FF] px-1.5 py-0.5 font-mono text-[10.5px] font-extrabold text-[#007AFF]">
+                      {r.storeCode}
+                    </span>
+                  </div>
+                </div>
+                <span
+                  className={cn(
+                    "shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-bold",
+                    active ? "bg-[#ECFDF5] text-[#047857]" : "bg-[#FEF2F2] text-[#DC2626]",
+                  )}
+                >
+                  {active ? t("Aktif", "Active") : t("Nonaktif", "Inactive")}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#F8FAFC] p-2.5">
+                <div className="min-w-0">
+                  <p className="text-[10px] font-semibold tracking-wide text-[#94A3B8] uppercase">{t("Penjualan bersih", "Net sales")}</p>
+                  <p className="truncate font-mono text-[15px] font-extrabold text-[#0F172A] tabular-nums">{formatIDRCompact(r.netSales)}</p>
+                  <p className="text-[10.5px] text-[#64748B]">{t("{n} pesanan", "{n} orders", { n: formatNumber(r.ordersCount) })}</p>
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[10px] font-semibold tracking-wide text-[#94A3B8] uppercase">{t("Marketplace", "Marketplaces")}</p>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                    {r.marketplaces.length === 0 ? (
+                      <span className="text-[11px] text-[#94A3B8]">{t("Belum ada", "None yet")}</span>
+                    ) : (
+                      r.marketplaces.map((m) => (
+                        <ChannelBadge key={m.id} channel={m.channel} className="h-5 w-5 rounded-[5px]" />
+                      ))
+                    )}
+                  </div>
+                  <p className="mt-0.5 text-[10.5px] text-[#64748B]">
+                    {t("{n}/{max} akun", "{n}/{max} accounts", { n: r.marketplaces.length, max: r.maxMarketplaceConnections })}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#EFF6FF] px-2 py-0.5 font-semibold text-[#1D4ED8]">
+                  <Layers className="h-3 w-3" />
+                  {effective === "CENTRALIZED" ? t("Stok terpusat", "Centralized stock") : t("Per toko & gudang", "Per store & warehouse")}
+                </span>
+                {r.sharedWarehouses.length > 0 && (
+                  <span className="truncate rounded-full bg-[#F1F5F9] px-2 py-0.5 font-semibold text-[#475569]">
+                    WH: {r.sharedWarehouses.map((w) => w.warehouseCode).join(", ")}
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2" onClick={(e) => e.stopPropagation()}>
+                <button
+                  type="button"
+                  onClick={() => openEditStore(r)}
+                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white text-[12px] font-semibold text-[#334155] active:scale-[0.98]"
+                >
+                  <Edit3 className="h-3.5 w-3.5" />
+                  {t("Ubah toko", "Edit store")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleToggleStatus(r)}
+                  className={cn(
+                    "inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border text-[12px] font-semibold active:scale-[0.98]",
+                    active ? "border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]" : "border-[#A7F3D0] bg-[#ECFDF5] text-[#047857]",
+                  )}
+                >
+                  <Power className="h-3.5 w-3.5" />
+                  {active ? t("Nonaktifkan", "Deactivate") : t("Aktifkan", "Activate")}
+                </button>
+              </div>
+            </div>
+          );
+        }}
       />
 
       {/* Store Detail Drawer */}
@@ -500,22 +493,22 @@ export function StoresView() {
         open={!!detailStore}
         onClose={() => setDetailStore(null)}
         title={detailStore ? `${detailStore.storeCode} — ${detailStore.storeName}` : ""}
-        subtitle={detailStore ? `Store ID: ${detailStore.id}` : ""}
+        subtitle={detailStore ? t("ID toko: {id}", "Store ID: {id}", { id: detailStore.id }) : ""}
         badge={detailStore && <EnterpriseStatusBadge status={detailStore.status} />}
       >
         {detailStore && (
           <div className="space-y-4">
             <div className="grid grid-cols-3 gap-3 rounded-xl bg-[#F8FAFC] p-4 text-center">
               <div>
-                <p className="text-[11px] text-[#64748B]">Store Orders</p>
+                <p className="text-[11px] text-[#64748B]">{t("Pesanan toko", "Store orders")}</p>
                 <p className="text-[16px] font-extrabold text-[#0F172A]">{detailStore.ordersCount}</p>
               </div>
               <div>
-                <p className="text-[11px] text-[#64748B]">Store Net Sales</p>
+                <p className="text-[11px] text-[#64748B]">{t("Penjualan bersih", "Net sales")}</p>
                 <p className="text-[16px] font-extrabold text-[#007AFF]">{formatIDR(detailStore.netSales)}</p>
               </div>
               <div>
-                <p className="text-[11px] text-[#64748B]">Rata-rata per Pesanan</p>
+                <p className="text-[11px] text-[#64748B]">{t("Rata-rata per pesanan", "Average per order")}</p>
                 <p className="text-[16px] font-extrabold text-[#0F172A]">
                   {formatIDR(detailStore.ordersCount > 0 ? detailStore.netSales / detailStore.ordersCount : 0)}
                 </p>
@@ -524,7 +517,10 @@ export function StoresView() {
 
             <div>
               <p className="mb-2 text-[12px] font-bold tracking-wide text-[#475569] uppercase">
-                Akun Marketplace Milik Store Ini ({detailStore.marketplaces.length} / {detailStore.maxMarketplaceConnections})
+                {t("Akun marketplace toko ini ({n} / {max})", "This store's marketplace accounts ({n} / {max})", {
+                  n: detailStore.marketplaces.length,
+                  max: detailStore.maxMarketplaceConnections,
+                })}
               </p>
               <div className="space-y-2">
                 {detailStore.marketplaces.map((m) => (
@@ -548,13 +544,13 @@ export function StoresView() {
                           setDetailStore(null);
                           setToast({
                             tone: "ok",
-                            msg: `Koneksi ${m.accountName} (${m.channel}) dilepas dari ${detailStore.storeCode}.`,
+                            msg: t("Koneksi {name} ({channel}) dilepas dari {code}.", "{name} ({channel}) disconnected from {code}.", { name: m.accountName, channel: m.channel, code: detailStore.storeCode }),
                           });
                         }}
                         className="inline-flex items-center gap-1 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-2 py-1 text-[11px] font-semibold text-[#B91C1C] hover:bg-[#FEE2E2]"
                       >
                         <Unlink className="h-3 w-3" />
-                        <span>Disconnect</span>
+                        <span>{t("Putuskan", "Disconnect")}</span>
                       </button>
                     </div>
                   </div>
@@ -564,7 +560,7 @@ export function StoresView() {
 
             <div>
               <p className="mb-2 text-[12px] font-bold tracking-wide text-[#475569] uppercase">
-                Shared Warehouses Melayani Store Ini (Tanpa Duplikasi Physical Stock)
+                {t("Gudang bersama untuk toko ini (stok fisik tidak digandakan)", "Shared warehouses serving this store (no duplicated physical stock)")}
               </p>
               <div className="space-y-1.5">
                 {detailStore.sharedWarehouses.map((sw) => (
@@ -591,13 +587,13 @@ export function StoresView() {
       <DetailDrawer
         open={storeFormOpen}
         onClose={() => setStoreFormOpen(false)}
-        title={editingStoreId ? "Edit Seller Store" : "Create New Store"}
-        subtitle="Setiap Store wajib memiliki kode unik dan dapat mengatur mode pengelolaan inventori sendiri"
+        title={editingStoreId ? t("Ubah toko", "Edit store") : t("Buat toko baru", "Create new store")}
+        subtitle={t("Setiap toko wajib memiliki kode unik dan dapat mengatur mode pengelolaan stok sendiri", "Each store needs a unique code and can set its own stock management mode")}
       >
         <form onSubmit={(e) => void handleSaveStore(e)} className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-[12px] font-semibold">Unique Store Code *</label>
+              <label className="mb-1 block text-[12px] font-semibold">{t("Kode toko unik *", "Unique store code *")}</label>
               <input
                 required
                 value={storeCode}
@@ -606,37 +602,55 @@ export function StoresView() {
                 className="h-10 w-full rounded-xl border border-[#CBD5E1] px-3 font-mono text-[13px] uppercase"
               />
             </div>
-            <div>
-              <label className="mb-1 block text-[12px] font-semibold">Batas Kuota Marketplace</label>
-              <input
-                type="number"
-                min={1}
-                max={30}
-                value={maxConn}
-                onChange={(e) => setMaxConn(Math.max(1, Number(e.target.value)))}
-                className="h-10 w-full rounded-xl border border-[#CBD5E1] px-3 text-[13px]"
-              />
-            </div>
+            {(() => {
+              // Read-only: remaining marketplace slots for this store (quota is not editable here).
+              const used = editingStoreId
+                ? (visibleStores.find((st) => st.id === editingStoreId)?.marketplaces.length ?? 0)
+                : 0;
+              const remaining = Math.max(0, maxConn - used);
+              return (
+                <div>
+                  <label htmlFor="store-mp-quota-left" className="mb-1 block text-[12px] font-semibold">
+                    {t("Sisa Kuota Marketplace", "Marketplace Quota Left")}
+                  </label>
+                  <div
+                    id="store-mp-quota-left"
+                    aria-readonly="true"
+                    className={cn(
+                      "flex h-10 w-full items-center justify-between rounded-xl border px-3 text-[13px]",
+                      remaining === 0 ? "border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]" : "border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A]",
+                    )}
+                  >
+                    <span className="font-bold tabular-nums">
+                      {t("{n} akun", "{n} accounts", { n: formatNumber(remaining) })}
+                    </span>
+                    <span className="text-[11px] text-[#64748B] tabular-nums">
+                      {t("dari {max}", "of {max}", { max: formatNumber(maxConn) })}
+                    </span>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
           <div>
-            <label className="mb-1 block text-[12px] font-semibold">Store Name *</label>
+            <label className="mb-1 block text-[12px] font-semibold">{t("Nama toko *", "Store name *")}</label>
             <input
               required
               value={storeName}
               onChange={(e) => setStoreName(e.target.value)}
-              placeholder="Masukkan nama Store..."
+              placeholder={t("Masukkan nama toko...", "Enter store name...")}
               className="h-10 w-full rounded-xl border border-[#CBD5E1] px-3 text-[13px]"
             />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-[12px] font-semibold">Primary Warehouse</label>
+              <label className="mb-1 block text-[12px] font-semibold">{t("Gudang utama", "Primary warehouse")}</label>
               <select
                 value={primaryWarehouse}
                 onChange={(e) => setPrimaryWarehouse(e.target.value)}
                 className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-[13px]"
               >
-                <option value="">— Belum dipilih —</option>
+                <option value="">{t("— Belum dipilih —", "— Not selected —")}</option>
                 {liveWarehouses.map((w) => (
                   <option key={w.id} value={w.id}>
                     {w.code} — {w.name}
@@ -645,15 +659,15 @@ export function StoresView() {
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-[12px] font-semibold">Mode Pengelolaan Inventory</label>
+              <label className="mb-1 block text-[12px] font-semibold">{t("Mode pengelolaan stok", "Stock management mode")}</label>
               <select
                 value={inventoryMode}
                 onChange={(e) => setInventoryMode(e.target.value as StoreInventorySetting)}
                 className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-2.5 text-[12.5px]"
               >
-                <option value="INHERIT_SELLER">Ikuti Default Seller</option>
-                <option value="CENTRALIZED">Terpusat (Shared Pool)</option>
-                <option value="BY_STORE_WAREHOUSE">Terpisah per Store & WH</option>
+                <option value="INHERIT_SELLER">{t("Ikuti default seller", "Follow seller default")}</option>
+                <option value="CENTRALIZED">{t("Terpusat (stok bersama)", "Centralized (shared pool)")}</option>
+                <option value="BY_STORE_WAREHOUSE">{t("Terpisah per toko & gudang", "Separate per store & warehouse")}</option>
               </select>
             </div>
           </div>
@@ -665,94 +679,18 @@ export function StoresView() {
           </button>
         </form>
       </DetailDrawer>
-
-      {/* Connect Marketplace Account to Store Drawer */}
-      <DetailDrawer
-        open={!!connectMpStore}
-        onClose={() => setConnectMpStore(null)}
-        title={connectMpStore ? `Hubungkan Marketplace → ${connectMpStore.storeName}` : ""}
-        subtitle="Satu akun marketplace hanya boleh terhubung ke satu Store dan tunduk pada kuota integrasi Store"
-      >
-        <form onSubmit={(e) => void handleConnectMp(e)} className="space-y-4">
-          <div>
-            <label className="mb-1 block text-[12px] font-semibold">Marketplace *</label>
-            <select
-              value={mpChannel}
-              onChange={(e) => setMpChannel(e.target.value)}
-              className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-[13px]"
-            >
-              <option value="Shopee">Shopee (OAuth 2.0 Open Platform)</option>
-              <option value="Tokopedia">Tokopedia</option>
-              <option value="TikTok Shop">TikTok Shop</option>
-              <option value="Lazada">Lazada</option>
-              <option value="Loopa Store">Loopa Store</option>
-              <option value="Shopify">Shopify</option>
-              <option value="WooCommerce">WooCommerce</option>
-              <option value="Offline POS">Offline POS</option>
-            </select>
-          </div>
-          {mpChannel === "Shopee" ? (
-            <div className="rounded-xl border border-[#FFEDD5] bg-[#FFF7ED] p-3.5 text-[12.5px] text-[#9A3412]">
-              Akun Shopee dihubungkan melalui halaman otorisasi resmi <strong>Shopee Open Platform v2</strong>. Klik
-              tombol di bawah untuk mengarahkan ke <code>/api/v2/shop/auth_partner</code>.
-            </div>
-          ) : mpChannel === "Loopa Store" ? (
-            <div className="rounded-xl border border-[#CCE4FF] bg-[#E6F2FF] p-3.5 text-[12.5px] text-[#003D80]">
-              Toko Loopa dihubungkan melalui kontrak omnichannel <code>PROVIO-providers</code> ↔{" "}
-              <code>catalog-service</code> dengan tanda tangan HMAC-SHA256 &amp; enkripsi AES-256-GCM. Klik tombol di
-              bawah untuk memilih toko Loopa aktif di halaman Channel Integration.
-            </div>
-          ) : (
-            <>
-              <div>
-                <label className="mb-1 block text-[12px] font-semibold">Nama Akun Toko di Marketplace *</label>
-                <input
-                  required
-                  value={mpAccName}
-                  onChange={(e) => setMpAccName(e.target.value)}
-                  placeholder="Masukkan nama akun toko marketplace..."
-                  className="h-10 w-full rounded-xl border border-[#CBD5E1] px-3 text-[13px]"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-[12px] font-semibold">Unique Account / Shop ID *</label>
-                <input
-                  required
-                  value={mpAccId}
-                  onChange={(e) => setMpAccId(e.target.value)}
-                  placeholder="Masukkan ID unik toko marketplace..."
-                  className="h-10 w-full rounded-xl border border-[#CBD5E1] px-3 font-mono text-[13px]"
-                />
-              </div>
-            </>
-          )}
-          <button
-            type="submit"
-            className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[#007AFF] font-semibold text-white hover:bg-[#0062CC]"
-          >
-            {(mpChannel === "Shopee" || mpChannel === "Loopa Store") && <ExternalLink className="h-4 w-4" />}
-            <span>
-              {mpChannel === "Shopee"
-                ? "Connect Shopee via OAuth 2.0"
-                : mpChannel === "Loopa Store"
-                  ? "Buka Integrasi Loopa (PROVIO-providers)"
-                  : "Validasi Kepemilikan & Hubungkan"}
-            </span>
-          </button>
-        </form>
-      </DetailDrawer>
     </div>
   );
 }
 
 export function StoreDetailView({ storeId }: { storeId: string }) {
-  const { tr } = useLocale();
+  const { tr, t } = useLocale();
   return (
     <div className="space-y-4">
       <EnterprisePageHeader
-        category="SELLER · STORE DETAIL"
-        title={`Store Detail · ${storeId}`}
-        description="Kelola daftar lengkap Store dan integrasi marketplace Anda melalui halaman Seller Stores Management."
+        category={t("SELLER · DETAIL TOKO", "SELLER · STORE DETAIL")}
+        title={t("Detail toko · {id}", "Store detail · {id}", { id: storeId })}
+        description={t("Kelola daftar lengkap toko dan integrasi marketplace Anda di halaman Manajemen Toko.", "Manage your full list of stores and marketplace integrations on the Store Management page.")}
         actions={
           <Link
             href="/stores"

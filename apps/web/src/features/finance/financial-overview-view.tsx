@@ -46,6 +46,7 @@ import { api } from "@/lib/api/client";
 import { useLocale } from "@/lib/i18n";
 import { formatIDR, formatIDRCompact } from "@/lib/enterprise/mock-data";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
+import { useResponsiveDateRange } from "@/features/dashboard/use-responsive-date-range";
 
 type MetricWithTrend = {
   current: number;
@@ -238,7 +239,7 @@ export function FinancialOverviewView() {
   const { t, locale } = useLocale();
   const bt = (text: string) => backendText(text, locale);
   const { selectedStoreScope } = useSellerStores();
-  const [dateRange, setDateRange] = useState<string>("LAST_30_DAYS");
+  const [dateRange, setDateRange] = useResponsiveDateRange("LAST_30_DAYS");
   const months = useMemo(() => monthsOf([]), []);
   const [forceRefreshTick, setForceRefreshTick] = useState(0);
   const [selectedCard, setSelectedCard] = useState<SummaryCardKey | null>(null);

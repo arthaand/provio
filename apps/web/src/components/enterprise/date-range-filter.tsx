@@ -289,6 +289,7 @@ export function DateRangeSelect({
   align = "end",
   forceSheet = false,
   hideAllOption = false,
+  showOnPhone = false,
   renderTrigger,
 }: {
   value: DateRangeValue;
@@ -301,6 +302,11 @@ export function DateRangeSelect({
   forceSheet?: boolean;
   /** Hide the "Semua Waktu" (All Time) preset option. */
   hideAllOption?: boolean;
+  /**
+   * Phones normally hide this picker: the period is chosen in the bottom dock instead
+   * (pair it with `useResponsiveDateRange`). Set true to keep it visible on phones.
+   */
+  showOnPhone?: boolean;
   /** Custom trigger element replacing the default pill button. */
   renderTrigger?: (props: { open: boolean; toggle: () => void; label: string }) => ReactNode;
 }) {
@@ -700,7 +706,7 @@ export function DateRangeSelect({
   );
 
   return (
-    <div ref={boxRef} className={cn("relative", className)}>
+    <div ref={boxRef} className={cn("relative", !forceSheet && !showOnPhone && "max-sm:hidden", className)}>
       {renderTrigger ? (
         renderTrigger({
           open,

@@ -97,6 +97,7 @@ import { useCan, useSession } from "@/lib/auth/session";
 import { ProvioAIChat } from "@/components/ai/provio-ai-chat";
 import { LanguageSwitcher, NAV_LABELS, SECTION_LABELS, SETTINGS_LABELS, useLocale } from "@/lib/i18n";
 import { PurchaseProvider } from "@/lib/enterprise/purchase-store";
+import { PageMetaProvider, type PageMeta } from "@/components/layout/page-meta-context";
 import { SellerStoreProvider, useSellerStores } from "@/lib/enterprise/seller-store-context";
 import { cn } from "@/lib/utils/format";
 
@@ -124,7 +125,7 @@ export const SECTIONS: NavSection[] = [
     items: [
       { href: "/commerce", label: "Commerce Overview", icon: LayoutDashboard, permission: "integrations:read", exact: true },
       { href: "/orders", label: "Marketplace Orders", icon: ClipboardList, permission: "inventory:read" },
-      { href: "/commerce/pos", label: "Mode Kasir Cepat (Mini POS)", icon: Calculator, permission: "inventory:read" },
+      { href: "/commerce/pos", label: "Mode Kasir", icon: Calculator, permission: "inventory:read" },
       { href: "/returns", label: "Order Returns", icon: Undo2, permission: "inventory:read" },
     ],
   },
@@ -132,7 +133,7 @@ export const SECTIONS: NavSection[] = [
     id: "commerce-channels",
     title: "OMNICHANNEL",
     items: [
-      { href: "/stores", label: "Seller Stores", icon: Store, permission: "integrations:read" },
+      { href: "/stores", label: "Store Management", icon: Store, permission: "integrations:read" },
       { href: "/integrations", label: "Marketplace Integration", icon: Plug, permission: "integrations:read" },
       { href: "/channel-rules", label: "Channel Allocation Rules", icon: ShieldCheck, permission: "inventory:read" },
     ],
@@ -650,6 +651,17 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               ? SETTINGS_LABELS["/profile"][locale]
               : workspace.name);
 
+  // Shared with pages (phone title banner in EnterprisePageHeader / MobilePageHero).
+  const pageMeta: PageMeta = {
+    workspaceName: workspace.name,
+    title: pageTitle,
+    exact: currentItem
+      ? pathname === currentItem.href
+      : pathname === "/dashboard" || pathname === "/settings" || pathname === "/profile" || pathname === "/settings/reports",
+    icon: currentItem?.icon ?? workspace.icon,
+    storeScoped: !isActive("/settings") && !isActive("/profile"),
+  };
+
   const renderSidebar = (isMobile: boolean) => {
     const compact = !isMobile && collapsed;
     return (
@@ -1038,7 +1050,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                   </p>
                 </div>
               ) : (
-                children
+                <PageMetaProvider value={pageMeta}>{children}</PageMetaProvider>
               )}
             </div>
           </main>

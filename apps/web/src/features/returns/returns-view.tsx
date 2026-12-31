@@ -11,8 +11,12 @@ import {
   EnterprisePageHeader,
   type TableColumn,
 } from "@/components/enterprise/enterprise-ui";
+import { dateRangeBounds } from "@/components/enterprise/date-range-filter";
 import { ChannelBadge } from "@/components/ui/marketplace-icons";
+import { useDashboardDate } from "@/features/dashboard/dashboard-date-context";
+import { useIsPhone } from "@/features/dashboard/use-responsive-date-range";
 import { api, errorMessage } from "@/lib/api/client";
+import { useSellerStores } from "@/lib/enterprise/seller-store-context";
 import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
 
@@ -46,13 +50,14 @@ type OrderReturn = {
 
 type Warehouse = { id: string; code: string; name: string; status: string };
 
-const STATUS_LABEL: Record<OrderReturn["status"], string> = {
-  AWAITING: "Menunggu diterima",
-  RECEIVED: "Diterima",
-  CLOSED: "Ditutup",
+const STATUS_LABEL_KEY: Record<OrderReturn["status"], string> = {
+  AWAITING: "commerce.returnsStatusAwaiting",
+  RECEIVED: "commerce.returnsStatusReceived",
+  CLOSED: "commerce.returnsStatusClosed",
 };
 
 function StatusPill({ status }: { status: OrderReturn["status"] }) {
+  const { tr } = useLocale();
   return (
     <span
       className={cn(
@@ -62,7 +67,7 @@ function StatusPill({ status }: { status: OrderReturn["status"] }) {
         status === "CLOSED" && "bg-[#F1F5F9] text-[#475569]",
       )}
     >
-      {STATUS_LABEL[status]}
+      {tr(STATUS_LABEL_KEY[status])}
     </span>
   );
 }
@@ -88,7 +93,7 @@ function wibDaysAgoKey(days: number): string {
 }
 
 export function ReturnsView() {
-  const { tr } = useLocale();
+  const { tr, t } = useLocale();
   const queryClient = useQueryClient();
   const returnsQuery = useQuery({
     queryKey: ["returns"],
@@ -98,10 +103,27 @@ export function ReturnsView() {
     queryKey: ["warehouses"],
     queryFn: () => api<{ items: Warehouse[] }>("/warehouses"),
   });
-  const rows = useMemo(() => returnsQuery.data?.items ?? [], [returnsQuery.data]);
+  // Global store (header switcher / bottom dock "Store"): the API returns every store, so scope here.
+  const { selectedStoreScope, activeStore, visibleStores, canViewAllStores } = useSellerStores();
+  const rows = useMemo(() => {
+    const all = returnsQuery.data?.items ?? [];
+    if (selectedStoreScope === "NONE") return [];
+    const matches = (r: OrderReturn, st: { id: string; storeCode: string }) =>
+      r.store_id === st.id || (!!r.store_code && r.store_code.toUpperCase() === st.storeCode.toUpperCase());
+    if (activeStore) return all.filter((r) => matches(r, activeStore));
+    if (!canViewAllStores) return all.filter((r) => visibleStores.some((st) => matches(r, st)));
+    return all;
+  }, [returnsQuery.data, selectedStoreScope, activeStore, visibleStores, canViewAllStores]);
+  const globalStorePicked = !!activeStore;
   const warehouses = (warehousesQuery.data?.items ?? []).filter((w) => w.status === "ACTIVE");
 
   const [selectedStore, setSelectedStore] = useState<string>("ALL");
+  // A new global store selection starts from "all" in the page's own store chips.
+  const [storeScopeSeen, setStoreScopeSeen] = useState(selectedStoreScope);
+  if (storeScopeSeen !== selectedStoreScope) {
+    setStoreScopeSeen(selectedStoreScope);
+    setSelectedStore("ALL");
+  }
   const [dateField, setDateField] = useState<"created_at" | "order_date">("created_at");
   const [dateFrom, setDateFrom] = useState<string>("");
   const [dateTo, setDateTo] = useState<string>("");
@@ -112,16 +134,24 @@ export function ReturnsView() {
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<{ tone: "ok" | "err"; msg: string } | null>(null);
 
+  // Phones: the period comes from the bottom dock (Hari Ini / 7H / 30H / Bulan / Tanggal), by return date.
+  const isPhone = useIsPhone();
+  const { dateRange: dockRange } = useDashboardDate();
+  const dockBounds = useMemo(() => dateRangeBounds(dockRange), [dockRange]);
+  const effFrom = isPhone ? dockBounds.from : dateFrom;
+  const effTo = isPhone ? dockBounds.to : dateTo;
+  const effField = isPhone ? "created_at" : dateField;
+
   const dateFilteredRows = useMemo(() => {
-    if (!dateFrom && !dateTo) return rows;
+    if (!effFrom && !effTo) return rows;
     return rows.filter((r) => {
-      const key = toWibDateKey(dateField === "order_date" ? r.order_date : r.created_at);
+      const key = toWibDateKey(effField === "order_date" ? r.order_date : r.created_at);
       if (!key) return false;
-      if (dateFrom && key < dateFrom) return false;
-      if (dateTo && key > dateTo) return false;
+      if (effFrom && key < effFrom) return false;
+      if (effTo && key > effTo) return false;
       return true;
     });
-  }, [rows, dateField, dateFrom, dateTo]);
+  }, [rows, effField, effFrom, effTo]);
 
   const storeGroups = useMemo(() => {
     const map = new Map<string, { key: string; label: string; total: number; awaiting: number; awaitingUnits: number }>();
@@ -338,11 +368,13 @@ export function ReturnsView() {
   ];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 max-sm:space-y-3">
       <EnterprisePageHeader
         category={tr("commerce.returnsCategory")}
         title={tr("commerce.returnsTitle")}
         description={tr("commerce.returnsDesc")}
+        phonePeriod
+        hideActionsOnPhone
         actions={
           <button
             type="button"
@@ -372,15 +404,16 @@ export function ReturnsView() {
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-[#E6ECF5] bg-white px-3.5 py-2.5">
-        <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#64748B]">
+      {/* Date filter: wider screens only; phones use the bottom dock period. */}
+      <div className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-[#E6ECF5] bg-white px-3.5 py-2.5 max-sm:hidden">
+        <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#64748B] max-sm:col-span-1">
           <Calendar className="h-3.5 w-3.5 text-[#007AFF]" />
           {tr("commerce.returnsDateLabel")}
         </span>
         <select
           value={dateField}
           onChange={(e) => setDateField(e.target.value as "created_at" | "order_date")}
-          className="h-8 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2 text-[12px] font-medium text-[#334155]"
+          className="h-8 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2 text-[12px] font-medium text-[#334155] max-sm:h-9 max-sm:w-full"
         >
           <option value="created_at">{tr("commerce.returnsDateCreated")}</option>
           <option value="order_date">{tr("commerce.returnsDateOrder")}</option>
@@ -390,17 +423,17 @@ export function ReturnsView() {
           value={dateFrom}
           max={dateTo || undefined}
           onChange={(e) => setDateFrom(e.target.value)}
-          className="h-8 rounded-lg border border-[#E2E8F0] bg-white px-2 text-[12px] text-[#0F172A]"
+          className="h-8 rounded-lg border border-[#E2E8F0] bg-white px-2 text-[12px] text-[#0F172A] max-sm:h-9 max-sm:w-full max-sm:min-w-0"
         />
-        <span className="text-[12px] text-[#94A3B8]">—</span>
+        <span className="text-[12px] text-[#94A3B8] max-sm:hidden">—</span>
         <input
           type="date"
           value={dateTo}
           min={dateFrom || undefined}
           onChange={(e) => setDateTo(e.target.value)}
-          className="h-8 rounded-lg border border-[#E2E8F0] bg-white px-2 text-[12px] text-[#0F172A]"
+          className="h-8 rounded-lg border border-[#E2E8F0] bg-white px-2 text-[12px] text-[#0F172A] max-sm:h-9 max-sm:w-full max-sm:min-w-0"
         />
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5 max-sm:col-span-2 max-sm:-mx-3 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:px-3 max-sm:pb-0.5 max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden">
           {[
             { label: tr("commerce.returnsPresetAll"), from: "", to: "" },
             { label: tr("commerce.returnsPresetToday"), from: wibDaysAgoKey(0), to: wibDaysAgoKey(0) },
@@ -422,7 +455,7 @@ export function ReturnsView() {
                   setDateTo(preset.to);
                 }}
                 className={cn(
-                  "rounded-lg border px-2.5 py-1 text-[11.5px] font-semibold transition",
+                  "rounded-lg border px-2.5 py-1 text-[11.5px] font-semibold transition max-sm:shrink-0 max-sm:rounded-full max-sm:px-3 max-sm:py-1.5 max-sm:whitespace-nowrap",
                   active
                     ? "border-[#007AFF] bg-[#007AFF] text-white"
                     : "border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:bg-[#EFF6FF]",
@@ -435,9 +468,10 @@ export function ReturnsView() {
         </div>
       </div>
 
-      {storeGroups.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#E6ECF5] bg-white px-3.5 py-2.5">
-          <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#64748B]">
+      {/* Per-store chips: only when the global selection covers several stores (phones use the dock Store picker). */}
+      {storeGroups.length > 1 && !globalStorePicked && (
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#E6ECF5] bg-white px-3.5 py-2.5 max-sm:hidden">
+          <span className="inline-flex shrink-0 items-center gap-1.5 text-[12px] font-semibold text-[#64748B]">
             <Store className="h-3.5 w-3.5 text-[#007AFF]" />
             {tr("commerce.returnsFilterStore")}
           </span>
@@ -445,7 +479,7 @@ export function ReturnsView() {
             type="button"
             onClick={() => setSelectedStore("ALL")}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-xl border px-3 py-1 text-[12px] font-semibold transition",
+              "inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1 text-[12px] font-semibold whitespace-nowrap transition max-sm:rounded-full max-sm:py-1.5",
               selectedStore === "ALL"
                 ? "border-[#007AFF] bg-[#007AFF] text-white"
                 : "border-[#E2E8F0] bg-[#F8FAFC] text-[#334155] hover:bg-[#EFF6FF]",
@@ -464,7 +498,7 @@ export function ReturnsView() {
                 type="button"
                 onClick={() => setSelectedStore(sg.key)}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-xl border px-3 py-1 text-[12px] font-semibold transition",
+                  "inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1 text-[12px] font-semibold whitespace-nowrap transition max-sm:rounded-full max-sm:py-1.5",
                   active
                     ? "border-[#007AFF] bg-[#007AFF] text-white"
                     : "border-[#E2E8F0] bg-[#F8FAFC] text-[#334155] hover:bg-[#EFF6FF]",
@@ -480,7 +514,59 @@ export function ReturnsView() {
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+      {/* Phones: featured "awaiting" card + mini stats + quick status chips */}
+      {(() => {
+        const aw = storeRows.filter((r) => r.status === "AWAITING");
+        const rc = storeRows.filter((r) => r.status === "RECEIVED");
+        const cl = storeRows.filter((r) => r.status === "CLOSED");
+        const backToStock = rc.reduce((s, r) => s + (r.adds_stock ? r.qty_sellable : 0), 0);
+        const damaged = rc.reduce((s, r) => s + r.qty_damaged, 0);
+        return (
+          <div className="space-y-2.5 sm:hidden">
+            {/* One row: awaiting (highlighted) + back to stock + damaged + closed */}
+            <div className="grid grid-cols-4 gap-1.5">
+              <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#F59E0B] to-[#EA580C] p-2.5 text-white shadow-md shadow-orange-500/20">
+                <span aria-hidden className="absolute -top-5 -right-5 h-14 w-14 rounded-full bg-white/15" />
+                <div className="relative flex items-start justify-between">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/20 ring-1 ring-white/30">
+                    <Undo2 className="h-3.5 w-3.5" />
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void returnsQuery.refetch()}
+                    aria-label={tr("commerce.returnsReload")}
+                    title={tr("commerce.returnsReload")}
+                    className="-mt-0.5 -mr-0.5 flex h-6 w-6 items-center justify-center rounded-md text-white/90 active:scale-95"
+                  >
+                    <RefreshCw className={cn("h-3.5 w-3.5", returnsQuery.isFetching && "animate-spin")} />
+                  </button>
+                </div>
+                <p className="relative mt-1.5 text-[17px] leading-none font-extrabold tabular-nums">{formatNumber(aw.length)}</p>
+                <p className="relative mt-1 truncate text-[10.5px] font-semibold text-white/90">{t("Menunggu", "Awaiting")}</p>
+                <p className="relative truncate text-[9.5px] font-medium text-white/80 tabular-nums">
+                  {t("{n} unit", "{n} units", { n: formatNumber(aw.reduce((s, r) => s + r.qty_expected, 0)) })}
+                </p>
+              </div>
+              {[
+                { label: tr("commerce.returnsKpiBackToStock"), value: backToStock, cls: "text-[#047857]", icon: PackageCheck, bg: "bg-[#ECFDF5]" },
+                { label: tr("commerce.returnsKpiDamaged"), value: damaged, cls: "text-[#DC2626]", icon: PackageX, bg: "bg-[#FEF2F2]" },
+                { label: tr("commerce.returnsKpiClosed"), value: cl.length, cls: "text-[#475569]", icon: Undo2, bg: "bg-[#F1F5F9]" },
+              ].map((k) => (
+                <div key={k.label} className="rounded-2xl border border-[#E6ECF5] bg-white p-2.5">
+                  <span className={cn("flex h-7 w-7 items-center justify-center rounded-lg", k.bg, k.cls)}>
+                    <k.icon className="h-3.5 w-3.5" />
+                  </span>
+                  <p className={cn("mt-1.5 text-[17px] leading-none font-extrabold tabular-nums", k.cls)}>{formatNumber(k.value)}</p>
+                  <p className="mt-1 line-clamp-2 text-[10.5px] leading-tight font-medium text-[#64748B]">{k.label}</p>
+                </div>
+              ))}
+            </div>
+
+          </div>
+        );
+      })()}
+
+      <div className="grid grid-cols-2 gap-3.5 max-sm:hidden lg:grid-cols-4">
         <EnterpriseKpiCard
           label={tr("commerce.returnsKpiAwaiting")}
           value={formatNumber(awaiting.length)}
@@ -537,6 +623,15 @@ export function ReturnsView() {
           ]}
           filterMatcher={(r, f) => !f.status || f.status === "ALL" || r.status === f.status}
           exportFilename="PROVIO-retur-pesanan.csv"
+          mobileCard={(r) => (
+            <ReturnMobileCard
+              r={r}
+              t={t}
+              tr={tr}
+              onReceive={() => openReceive(r)}
+              onClose={() => setClosing(r)}
+            />
+          )}
         />
       )}
 
@@ -659,6 +754,118 @@ export function ReturnsView() {
         notePlaceholder="Alasan: refund tanpa barang kembali, barang hilang di ekspedisi, ..."
         onConfirm={(note) => void submitClose(note)}
       />
+    </div>
+  );
+}
+
+function ReturnMobileCard({
+  r,
+  t,
+  tr,
+  onReceive,
+  onClose,
+}: {
+  r: OrderReturn;
+  t: (id: string, en: string, params?: Record<string, string | number>) => string;
+  tr: (key: string, params?: Record<string, string | number>) => string;
+  onReceive: () => void;
+  onClose: () => void;
+}) {
+  const shortDate = (iso: string | null) =>
+    iso ? new Date(iso).toLocaleDateString("id-ID", { day: "numeric", month: "short", timeZone: "Asia/Jakarta" }) : "—";
+  return (
+    <div className="relative space-y-2 pl-2.5">
+      <span
+        aria-hidden
+        className={cn(
+          "absolute inset-y-0.5 left-0 w-1 rounded-full",
+          r.status === "AWAITING" ? "bg-[#F59E0B]" : r.status === "RECEIVED" ? "bg-[#10B981]" : "bg-[#CBD5E1]",
+        )}
+      />
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex min-w-0 items-start gap-2">
+          <ChannelBadge channel={r.channel_code} className="mt-0.5 h-6 w-6 shrink-0 rounded-[6px]" />
+          <div className="min-w-0">
+            <p className="truncate font-mono text-[12.5px] font-bold text-[#0F172A]">{r.order_sn}</p>
+            <p className="text-[11px] text-[#64748B]">
+              {r.source === "RETURN" ? tr("commerce.returnsSourceBuyer") : tr("commerce.returnsSourceFailed")} ·{" "}
+              {shortDate(r.created_at)}
+            </p>
+          </div>
+        </div>
+        <StatusPill status={r.status} />
+      </div>
+
+      <div className="rounded-xl bg-[#F8FAFC] px-2.5 py-2">
+        <p className="line-clamp-2 text-[12px] leading-snug font-semibold text-[#0F172A]">{r.product_name}</p>
+        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10.5px]">
+          <span className="rounded bg-white px-1.5 py-0.5 font-mono font-semibold text-[#475569] ring-1 ring-[#E2E8F0]">{r.sku}</span>
+          {r.variant_name && <span className="truncate text-[#64748B]">{r.variant_name}</span>}
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+        {r.status === "RECEIVED" ? (
+          <>
+            <span className="rounded-full bg-[#ECFDF5] px-2 py-0.5 font-semibold text-[#047857]">
+              {t("{n} layak", "{n} sellable", { n: r.qty_sellable })}
+            </span>
+            <span
+              className={cn(
+                "rounded-full px-2 py-0.5 font-semibold",
+                r.qty_damaged > 0 ? "bg-[#FEF2F2] text-[#DC2626]" : "bg-[#F1F5F9] text-[#94A3B8]",
+              )}
+            >
+              {t("{n} rusak", "{n} damaged", { n: r.qty_damaged })}
+            </span>
+          </>
+        ) : (
+          <span className="rounded-full bg-[#FFF7ED] px-2 py-0.5 font-semibold text-[#B45309]">
+            {t("{n} unit diretur", "{n} units returned", { n: formatNumber(r.qty_expected) })}
+          </span>
+        )}
+        <span className="inline-flex items-center gap-1 rounded-full bg-[#F1F5F9] px-2 py-0.5 font-semibold text-[#334155]">
+          <Store className="h-3 w-3 text-[#007AFF]" />
+          {r.store_name || r.store_code || t("Tanpa toko", "No store")}
+        </span>
+        {r.warehouse_code && (
+          <span className="rounded-full bg-[#F1F5F9] px-2 py-0.5 font-semibold text-[#475569]">{r.warehouse_code}</span>
+        )}
+        {!r.adds_stock && (
+          <span className="rounded-full bg-[#FFFBEB] px-2 py-0.5 font-semibold text-[#B45309]">{tr("commerce.returnsCogsOnly")}</span>
+        )}
+      </div>
+
+      {r.status === "AWAITING" ? (
+        <div className="grid grid-cols-2 gap-2 pt-0.5">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onReceive();
+            }}
+            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-[#007AFF] text-[12px] font-semibold text-white hover:bg-[#0062CC]"
+          >
+            <PackageCheck className="h-4 w-4" />
+            {tr("commerce.returnsReceiveBtn")}
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onClose();
+            }}
+            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white text-[12px] font-semibold text-[#475569] hover:bg-[#F8FAFC]"
+          >
+            <PackageX className="h-4 w-4" />
+            {tr("commerce.returnsCloseBtn")}
+          </button>
+        </div>
+      ) : (
+        <p className="text-[10.5px] text-[#94A3B8]">
+          {t("Diproses {date}", "Handled {date}", { date: formatDate(r.handled_at) })}
+        </p>
+      )}
     </div>
   );
 }

@@ -120,7 +120,7 @@ export const PROVIO_MODULES: {
     {
       code: "COMMERCE",
       name: "PROViO Commerce",
-      subtitle: "Omnichannel, Marketplace Orders, Product & Inventory Sync, Pesanan Manual / Offline, Mode Kasir Cepat (Mini POS) & Returns",
+      subtitle: "Omnichannel, Marketplace Orders, Product & Inventory Sync, Pesanan Manual / Offline, Kasir Cepat & Returns",
       badgeBg: "bg-[#FFF7ED] border-[#FED7AA]",
       badgeText: "text-[#C2410C]",
       icon: Store,

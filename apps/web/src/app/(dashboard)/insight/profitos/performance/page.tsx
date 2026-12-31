@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DetailDrawer } from "@/components/enterprise/enterprise-ui";
-import { DateRangeSelect, dateRangeBounds, type DateRangeValue } from "@/components/enterprise/date-range-filter";
+import { DateRangeSelect, dateRangeBounds } from "@/components/enterprise/date-range-filter";
 import { Pager, SortTh, compareBy, downloadCSV, useSort } from "@/features/insight/adengine/shared";
 import { useAuth } from "@/features/insight/auth-context";
 import Topbar from "@/features/insight/components/Topbar";
@@ -13,6 +13,7 @@ import "@/features/insight/styles/adengine.css";
 import "@/features/insight/styles/profitos.css";
 import { financeFigures, productKey, rescore, rfmOfLabel, type FinanceCost } from "@/features/insight/profitos-finance";
 import "@/features/insight/styles/executive.css";
+import { useResponsiveDateRange } from "@/features/dashboard/use-responsive-date-range";
 
 // Product Profitability: profit per product for the period and order basis
 // of ProfitOS Overview (same API, so the numbers add up across pages).
@@ -128,7 +129,7 @@ function marginGroup(p: Product): MarginGroup {
 
 export default function ProductProfitabilityPage() {
   const { authFetch } = useAuth();
-  const [range, setRange] = useState<DateRangeValue>("LAST_30_DAYS");
+  const [range, setRange] = useResponsiveDateRange("LAST_30_DAYS");
   const [basis, setBasis] = useState<Basis>("active");
   const [data, setData] = useState<Overview | null>(null);
   const [loading, setLoading] = useState(true);
@@ -152,7 +153,7 @@ export default function ProductProfitabilityPage() {
     } catch {
       /* storage unavailable */
     }
-  }, []);
+  }, [setRange]);
   const remember = (key: string, v: string) => {
     try {
       sessionStorage.setItem(key, v);

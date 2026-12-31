@@ -32,9 +32,9 @@ export const NAV_LABELS: TranslationDict = {
   // Commerce
   "/commerce": { id: "Ringkasan Commerce", en: "Commerce Overview" },
   "/orders": { id: "Pesanan Marketplace", en: "Marketplace Orders" },
-  "/commerce/pos": { id: "Mode Kasir Cepat (Mini POS)", en: "Quick Cashier (Mini POS)" },
+  "/commerce/pos": { id: "Mode Kasir", en: "Cashier Mode" },
   "/returns": { id: "Retur Pesanan", en: "Order Returns" },
-  "/stores": { id: "Toko Seller", en: "Seller Stores" },
+  "/stores": { id: "Manajemen Toko", en: "Store Management" },
   "/integrations": { id: "Integrasi Marketplace", en: "Marketplace Integration" },
   "/channel-rules": { id: "Aturan Alokasi Channel", en: "Channel Allocation Rules" },
   // SyncHub

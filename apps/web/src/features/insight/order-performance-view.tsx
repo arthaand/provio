@@ -33,7 +33,6 @@ import {
 } from "recharts";
 import {
   DateRangeSelect,
-  type DateRangeValue,
   dateRangeBounds,
   monthsOf,
 } from "@/components/enterprise/date-range-filter";
@@ -43,6 +42,7 @@ import { formatIDR, formatIDRCompact } from "@/lib/enterprise/mock-data";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
 import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
+import { useResponsiveDateRange } from "@/features/dashboard/use-responsive-date-range";
 
 type OrderPerfReport = {
   from: string;
@@ -197,7 +197,7 @@ export function OrderPerformanceView() {
   const { tr } = useLocale();
   const { activeStore, selectedStoreScope } = useSellerStores();
   const [section, setSection] = useState<SectionKey>("overview");
-  const [dateRange, setDateRange] = useState<DateRangeValue>("LAST_30_DAYS");
+  const [dateRange, setDateRange] = useResponsiveDateRange("LAST_30_DAYS");
   const [channel, setChannel] = useState("ALL");
   const [status, setStatus] = useState("ALL");
   const [skuSearch, setSkuSearch] = useState("");

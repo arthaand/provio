@@ -1,0 +1,1 @@
+DROP INDEX IF EXISTS commerce.order_items_merchant_internal_sku_idx;

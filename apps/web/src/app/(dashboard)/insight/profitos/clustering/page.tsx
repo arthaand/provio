@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { DateRangeSelect, dateRangeBounds, type DateRangeValue } from "@/components/enterprise/date-range-filter";
+import { DateRangeSelect, dateRangeBounds } from "@/components/enterprise/date-range-filter";
 import { Pager, SortTh, compareBy, downloadCSV, useSort } from "@/features/insight/adengine/shared";
 import { useAuth } from "@/features/insight/auth-context";
 import Topbar from "@/features/insight/components/Topbar";
@@ -11,6 +11,7 @@ import "@/features/insight/styles/adengine.css";
 import "@/features/insight/styles/profitos.css";
 import "@/features/insight/styles/segmentation.css";
 import { fetchFinanceCosts, financeFigures, productKey, rescore, rfmOfLabel, variantKey } from "@/features/insight/profitos-finance";
+import { useResponsiveDateRange } from "@/features/dashboard/use-responsive-date-range";
 
 // Performance Segmentation: products (parent) and variants (SKU) grouped by
 // their performance score, for the period and order basis of ProfitOS. Revenue,
@@ -109,7 +110,7 @@ const PAGE_SIZE = 20;
 
 export default function SegmentationPage() {
   const { authFetch } = useAuth();
-  const [range, setRange] = useState<DateRangeValue>("LAST_30_DAYS");
+  const [range, setRange] = useResponsiveDateRange("LAST_30_DAYS");
   const [basis, setBasis] = useState<Basis>("active");
   const [level, setLevel] = useState<Level>("parent");
   const [ov, setOv] = useState<Overview | null>(null);
@@ -132,7 +133,7 @@ export default function SegmentationPage() {
     } catch {
       /* storage unavailable */
     }
-  }, []);
+  }, [setRange]);
   const remember = (key: string, v: string) => {
     try {
       sessionStorage.setItem(key, v);

@@ -12,6 +12,7 @@ import { useSession } from "@/lib/auth/session";
 import { formatIDR } from "@/lib/enterprise/mock-data";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
 import { cn, formatNumber } from "@/lib/utils/format";
+import { useResponsiveDateRange } from "@/features/dashboard/use-responsive-date-range";
 
 type PayoutStatus = "MATCHED" | "DIFFERENT" | "LATE" | "WAITING" | "UNKNOWN";
 type Category = "ORDER" | "ADJUSTMENT" | "AFFILIATE" | "ADS" | "PAYMENT" | "OTHER" | "ADVANCE" | "LOAN" | "WITHDRAWAL";
@@ -223,7 +224,7 @@ export default function FinanceBalancePage() {
   const TYPE = en ? TYPE_EN : TYPE_ID;
   const me = useSession();
   const { activeStore, selectedStoreScope } = useSellerStores();
-  const [dateRange, setDateRange] = useState<DateRangeValue>("LAST_30_DAYS");
+  const [dateRange, setDateRange] = useResponsiveDateRange("LAST_30_DAYS");
   const [view, setView] = useState<"orders" | "movements">("orders");
   const [status, setStatus] = useState<PayoutStatus | "CHECK" | "">("CHECK");
   const [category, setCategory] = useState<Category | "">("");
@@ -240,7 +241,7 @@ export default function FinanceBalancePage() {
     } catch {
       // Without browser storage the default stays.
     }
-  }, [rangeKey]);
+  }, [rangeKey, setDateRange]);
   function changeRange(value: DateRangeValue) {
     setDateRange(value);
     try {

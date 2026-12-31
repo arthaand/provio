@@ -1,7 +1,6 @@
 package postgres
 
 import (
-	"github.com/jackc/pgx/v5/pgxpool"
 	"context"
 	"encoding/json"
 	"errors"
@@ -679,126 +678,6 @@ func (s *ChannelIntegrationStore) TouchChannelSynced(ctx context.Context, seller
 
 func (s *ChannelIntegrationStore) ListUnifiedOrders(ctx context.Context, sellerID, sellerStoreID string) ([]channelintegration.UnifiedOrderView, error) {
 	return queryUnifiedOrders(ctx, s.pool, sellerID, sellerStoreID, channelintegration.UnifiedOrderFilter{IncludeRaw: true})
-}
-
-// queryUnifiedOrders lists the orders of the unified orders page. The filter
-// narrows them to a status tab, a date range (WIB days) and a marketplace in
-// SQL, so the page only downloads the orders it shows.
-func queryUnifiedOrders(ctx context.Context, pool *pgxpool.Pool, sellerID, sellerStoreID string, f channelintegration.UnifiedOrderFilter) ([]channelintegration.UnifiedOrderView, error) {
-	where, args := unifiedOrderWhere(f, 3)
-	rawCol := "o.raw_payload"
-	if !f.IncludeRaw {
-		rawCol = "NULL::jsonb"
-	}
-	rows, err := pool.Query(ctx, `
-		WITH page_orders AS (
-		    SELECT o.id,
-		           o.merchant_id,
-		           o.sales_channel_id,
-		           o.seller_store_id,
-		           o.channel_account_id,
-		           o.warehouse_id,
-		           o.external_order_sn,
-		           o.idempotency_key,
-		           o.external_status,
-		           o.order_status,
-		           o.shipping_city,
-		           o.shipping_province,
-		           o.payment_method,
-		           o.buyer_paid_amount,
-		           o.order_date,
-		           o.raw_payload,
-		           ss.store_code AS seller_store_code,
-		           ss.store_name AS seller_store_name
-		    FROM orders o
-		    LEFT JOIN seller_stores ss ON ss.id = o.seller_store_id AND ss.seller_id = o.merchant_id
-		    WHERE o.merchant_id = $1
-		      AND ($2 = '' OR o.seller_store_id::text = ANY(string_to_array($2, ',')) OR UPPER(COALESCE(ss.store_code, '')) = ANY(string_to_array(UPPER($2), ',')))`+where+`
-		    ORDER BY o.order_date DESC
-		    LIMIT 2500
-		),
-		item_summary AS (
-		    SELECT oi.order_id,
-		           (array_agg(oi.internal_sku ORDER BY oi.created_at ASC))[1] AS internal_sku,
-		           (array_agg(oi.external_sku ORDER BY oi.created_at ASC))[1] AS external_sku,
-		           (array_agg(oi.product_name ORDER BY oi.created_at ASC))[1] AS product_name,
-		           COALESCE(sum(oi.quantity), 1)::int AS total_qty
-		    FROM order_items oi
-		    JOIN page_orders po ON po.id = oi.order_id AND po.merchant_id = oi.merchant_id
-		    GROUP BY oi.order_id
-		)
-		SELECT o.id::text,
-		       o.external_order_sn,
-		       COALESCE(o.idempotency_key, lower(sc.name) || '|' || o.external_order_sn),
-		       COALESCE(o.seller_store_code, 'UNASSIGNED'),
-		       COALESCE(o.seller_store_name, 'Unassigned Store'),
-		       sc.name,
-		       COALESCE(ca.store_name, sc.name),
-		       COALESCE(o.external_status, o.order_status),
-		       o.order_status,
-		       COALESCE(w.code, 'WH-UTAMA'),
-		       COALESCE(o.shipping_city, '—'),
-		       COALESCE(o.shipping_province, 'ID'),
-		       COALESCE(first_item.internal_sku, '—'),
-		       COALESCE(first_item.external_sku, '—'),
-		       COALESCE(first_item.product_name, '—'),
-		       COALESCE(first_item.total_qty, 1),
-		       o.buyer_paid_amount::float8,
-		       mfd.escrow_amount::float8,
-		       COALESCE(mfd.verification_status, 'ESTIMATED'),
-		       COALESCE(NULLIF(o.payment_method, ''), sc.name || ' Escrow'),
-		       o.order_date,
-		       `+rawCol+`
-		FROM page_orders o
-		JOIN sales_channels sc ON sc.id = o.sales_channel_id
-		LEFT JOIN marketplace_fee_details mfd ON mfd.order_id = o.id AND mfd.merchant_id = o.merchant_id
-		LEFT JOIN channel_accounts ca ON ca.id = o.channel_account_id AND ca.merchant_id = o.merchant_id
-		LEFT JOIN warehouses w ON w.id = o.warehouse_id AND w.merchant_id = o.merchant_id
-		LEFT JOIN item_summary first_item ON first_item.order_id = o.id
-		ORDER BY o.order_date DESC`, append([]any{sellerID, strings.TrimSpace(sellerStoreID)}, args...)...)
-	if err != nil {
-		return nil, fmt.Errorf("query unified orders: %w", err)
-	}
-	defer rows.Close()
-
-	out := []channelintegration.UnifiedOrderView{}
-	for rows.Next() {
-		var (
-			v       channelintegration.UnifiedOrderView
-			ordDate time.Time
-			rawJSON []byte
-		)
-		if err := rows.Scan(
-			&v.ID, &v.ExternalOrderSN, &v.IdempotencyKey,
-			&v.SellerStoreCode, &v.SellerStoreName,
-			&v.Channel, &v.ChannelAccountName,
-			&v.ExternalStatus, &v.CanonicalStatus,
-			&v.WarehouseCode, &v.DestinationCity, &v.DestinationZone,
-			&v.SKU, &v.ExternalSKU, &v.ProductName, &v.Quantity,
-			&v.BuyerPaidAmount, &v.EstimatedIncome, &v.IncomeStatus, &v.PaymentMethod, &ordDate, &rawJSON,
-		); err != nil {
-			return nil, fmt.Errorf("scan unified order: %w", err)
-		}
-		// Keep the absolute instant and timezone explicit; clients render it in
-		// the merchant's display timezone instead of inheriting the server TZ.
-		v.OrderDate = ordDate.UTC().Format(time.RFC3339Nano)
-		switch v.CanonicalStatus {
-		case "COMPLETED", "SHIPPED":
-			v.ReservationStatus = "COMMITTED"
-		case "CANCELLED":
-			v.ReservationStatus = "RELEASED"
-		default:
-			v.ReservationStatus = "RESERVED"
-		}
-		if f.IncludeRaw {
-			v.RawPayload = SanitizeOrderPayloadForDisplay(rawJSON)
-		}
-		out = append(out, v)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return out, attachUnifiedOrderDetails(ctx, pool, sellerID, out)
 }
 
 func (s *ChannelIntegrationStore) ListSalesOrders(ctx context.Context, sellerID, sellerStoreID string) ([]channelintegration.SalesOrderView, error) {

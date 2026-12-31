@@ -11,35 +11,26 @@ import {
   ShoppingBag,
   Store,
   TrendingUp,
-  Users,
 } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import {
-  Area,
-  AreaChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import { useMemo } from "react";
 import {
   dateRangeBounds,
   DateRangeSelect,
-  type DateRangeValue,
 } from "@/components/enterprise/date-range-filter";
 import {
   EnterprisePageHeader,
   EnterpriseStatusBadge,
 } from "@/components/enterprise/enterprise-ui";
 import { ChannelBadge } from "@/components/ui/marketplace-icons";
+import { SalesChannelTrendChart } from "@/features/commerce/sales-channel-trend-chart";
 import { api, errorMessage } from "@/lib/api/client";
 import { useSession } from "@/lib/auth/session";
 import { formatIDR, formatIDRCompact } from "@/lib/enterprise/mock-data";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
 import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
+import { useResponsiveDateRange } from "@/features/dashboard/use-responsive-date-range";
 
 type ChannelPerformanceRow = {
   channel_code: string;
@@ -102,10 +93,11 @@ type CommerceOverview = {
 };
 
 export default function CommerceOverviewPage() {
-  const { tr } = useLocale();
+  const { tr, t } = useLocale();
   const me = useSession();
   const { activeStore, selectedStoreScope, visibleStores, canViewAllStores } = useSellerStores();
-  const [dateRange, setDateRange] = useState<DateRangeValue>("LAST_30_DAYS");
+  // Phones: period from the bottom dock (Hari Ini / 7H / 30H / Bulan / Tanggal); wider screens keep their own.
+  const [dateRange, setDateRange] = useResponsiveDateRange("LAST_30_DAYS");
   const bounds = useMemo(() => dateRangeBounds(dateRange), [dateRange]);
 
   const storeParam =
@@ -144,11 +136,13 @@ export default function CommerceOverviewPage() {
     (ov?.net_sales ?? 0) > 0 ? (((ov?.offline_net_sales ?? 0) / (ov?.net_sales ?? 1)) * 100).toFixed(1) : "0.0";
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 md:space-y-5">
       <EnterprisePageHeader
         category={tr("commerce.overviewCategory")}
         title={tr("commerce.overviewTitle")}
         description={tr("commerce.overviewDesc")}
+        phonePeriod
+        hideActionsOnPhone
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#FED7AA] bg-[#FFF7ED] px-3 text-[12px] font-semibold text-[#C2410C]">
@@ -156,13 +150,6 @@ export default function CommerceOverviewPage() {
               <span>{storeScopeLabel}</span>
             </span>
             <DateRangeSelect value={dateRange} onChange={setDateRange} months={ov?.available_months ?? []} />
-            <Link
-              href="/commerce/pos"
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#EA580C] px-3.5 text-[12.5px] font-semibold text-white hover:bg-[#C2410C]"
-            >
-              <Calculator className="h-4 w-4" />
-              <span>{tr("commerce.openPosBtn")}</span>
-            </Link>
           </div>
         }
       />
@@ -174,132 +161,114 @@ export default function CommerceOverviewPage() {
       )}
 
       {/* 6 Executive KPIs (3x2 Grid) */}
-      <section className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-        <div className="flex flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-xs">
+      <section className="grid grid-cols-2 gap-2.5 sm:gap-3.5 lg:grid-cols-3">
+        <div className="flex flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-xs col-span-2 max-sm:p-3.5">
           <div>
             <div className="flex items-center justify-between gap-3">
-              <p className="text-[12.5px] font-semibold text-[#475569]">{tr("commerce.totalNetSales")}</p>
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#FED7AA] bg-[#FFF7ED] text-[#EA580C]">
+              <p className="text-[12.5px] font-semibold text-[#475569] max-sm:text-[11.5px] max-sm:leading-tight">{tr("commerce.totalNetSales")}</p>
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border max-sm:h-7 max-sm:w-7 max-sm:rounded-lg border-[#FED7AA] bg-[#FFF7ED] text-[#EA580C]">
                 <TrendingUp className="h-4 w-4" />
               </span>
             </div>
             <div className="mt-2 flex flex-wrap items-baseline gap-2">
-              <p className="font-mono text-[24px] font-extrabold tracking-[-0.02em] text-[#0F172A] tabular-nums">
+              <p className="font-mono text-[24px] font-extrabold tracking-[-0.02em] max-sm:text-[22px] text-[#0F172A] tabular-nums">
                 {formatIDRCompact(ov?.net_sales ?? 0)}
               </p>
-              <span className="font-mono text-[11.5px] text-[#94A3B8] tabular-nums">{formatIDR(ov?.net_sales ?? 0)}</span>
+              <span className="font-mono text-[11.5px] text-[#94A3B8] tabular-nums max-sm:text-[10.5px]">{formatIDR(ov?.net_sales ?? 0)}</span>
             </div>
           </div>
-          <div className="mt-3 flex items-center gap-2 border-t border-[#F1F5F9] pt-2.5 text-[12px] text-[#64748B]">
+          <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-0.5 border-t border-[#F1F5F9] pt-2.5 text-[12px] max-sm:mt-2 max-sm:pt-2 max-sm:text-[10.5px] text-[#64748B]">
             <strong className="font-semibold text-[#334155] tabular-nums">{tr("commerce.ordersCountLabel", { count: formatNumber(ov?.total_orders ?? 0) })}</strong>
             <span className="text-[#CBD5E1]">•</span>
             <span className="tabular-nums">{tr("commerce.unitsSoldLabel", { count: formatNumber(ov?.total_units ?? 0) })}</span>
           </div>
         </div>
 
-        <div className="flex flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-xs">
+        <div className="flex flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-xs max-sm:p-3">
           <div>
             <div className="flex items-center justify-between gap-3">
-              <p className="text-[12.5px] font-semibold text-[#475569]">{tr("commerce.mpOnlineSales")}</p>
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#BAE6FD] bg-[#F0F9FF] text-[#0284C7]">
+              <p className="text-[12.5px] font-semibold text-[#475569] max-sm:text-[11.5px] max-sm:leading-tight">{tr("commerce.mpOnlineSales")}</p>
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border max-sm:h-7 max-sm:w-7 max-sm:rounded-lg border-[#BAE6FD] bg-[#F0F9FF] text-[#0284C7]">
                 <ShoppingBag className="h-4 w-4" />
               </span>
             </div>
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              <p className="font-mono text-[24px] font-extrabold tracking-[-0.02em] text-[#0F172A] tabular-nums">
+              <p className="font-mono text-[24px] font-extrabold tracking-[-0.02em] max-sm:text-[17px] text-[#0F172A] tabular-nums">
                 {formatIDRCompact(ov?.marketplace_net_sales ?? 0)}
               </p>
-              <span className="rounded-md border border-[#BAE6FD] bg-[#F0F9FF] px-2 py-0.5 font-mono text-[11px] font-bold text-[#0369A1]">
+              <span className="rounded-md border border-[#BAE6FD] bg-[#F0F9FF] px-2 py-0.5 font-mono text-[11px] font-bold max-sm:px-1.5 max-sm:text-[10px] text-[#0369A1]">
                 {tr("commerce.sharePctLabel", { pct: mpSharePct })}
               </span>
             </div>
           </div>
-          <div className="mt-3 flex items-center justify-between border-t border-[#F1F5F9] pt-2.5 text-[12px] text-[#64748B]">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 border-t border-[#F1F5F9] pt-2.5 text-[12px] max-sm:mt-2 max-sm:pt-2 max-sm:text-[10.5px] text-[#64748B]">
             <span>{tr("commerce.mpOrdersCount", { count: formatNumber(ov?.marketplace_orders ?? 0) })}</span>
             <span className="font-mono text-[11px] text-[#94A3B8]">{formatNumber(ov?.marketplace_units ?? 0)} unit</span>
           </div>
         </div>
 
-        <div className="flex flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-xs">
+        <div className="flex flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-xs max-sm:p-3">
           <div>
             <div className="flex items-center justify-between gap-3">
-              <p className="text-[12.5px] font-semibold text-[#475569]">{tr("commerce.offlinePosSales")}</p>
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] text-[#059669]">
+              <p className="text-[12.5px] font-semibold text-[#475569] max-sm:text-[11.5px] max-sm:leading-tight">{tr("commerce.offlinePosSales")}</p>
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border max-sm:h-7 max-sm:w-7 max-sm:rounded-lg border-[#A7F3D0] bg-[#ECFDF5] text-[#059669]">
                 <Calculator className="h-4 w-4" />
               </span>
             </div>
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              <p className="font-mono text-[24px] font-extrabold tracking-[-0.02em] text-[#0F172A] tabular-nums">
+              <p className="font-mono text-[24px] font-extrabold tracking-[-0.02em] max-sm:text-[17px] text-[#0F172A] tabular-nums">
                 {formatIDRCompact(ov?.offline_net_sales ?? 0)}
               </p>
-              <span className="rounded-md border border-[#A7F3D0] bg-[#ECFDF5] px-2 py-0.5 font-mono text-[11px] font-bold text-[#065F46]">
+              <span className="rounded-md border border-[#A7F3D0] bg-[#ECFDF5] px-2 py-0.5 font-mono text-[11px] font-bold max-sm:px-1.5 max-sm:text-[10px] text-[#065F46]">
                 {tr("commerce.sharePctLabel", { pct: offSharePct })}
               </span>
             </div>
           </div>
-          <div className="mt-3 flex items-center justify-between border-t border-[#F1F5F9] pt-2.5 text-[12px] text-[#64748B]">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 border-t border-[#F1F5F9] pt-2.5 text-[12px] max-sm:mt-2 max-sm:pt-2 max-sm:text-[10.5px] text-[#64748B]">
             <span>{tr("commerce.offlineNotesCount", { count: formatNumber(ov?.offline_orders ?? 0) })}</span>
             <span className="font-mono text-[11px] text-[#94A3B8]">{formatNumber(ov?.offline_units ?? 0)} unit</span>
           </div>
         </div>
 
-        <div className="flex flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-xs">
+        <div className="flex flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-xs max-sm:p-3">
           <div>
             <div className="flex items-center justify-between gap-3">
-              <p className="text-[12.5px] font-semibold text-[#475569]">{tr("commerce.aovTitle")}</p>
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#DDD6FE] bg-[#F5F3FF] text-[#6D28D9]">
+              <p className="text-[12.5px] font-semibold text-[#475569] max-sm:text-[11.5px] max-sm:leading-tight">{tr("commerce.aovTitle")}</p>
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border max-sm:h-7 max-sm:w-7 max-sm:rounded-lg border-[#DDD6FE] bg-[#F5F3FF] text-[#6D28D9]">
                 <ClipboardList className="h-4 w-4" />
               </span>
             </div>
-            <p className="mt-2 font-mono text-[24px] font-extrabold tracking-[-0.02em] text-[#0F172A] tabular-nums">
+            <p className="mt-2 font-mono text-[24px] font-extrabold tracking-[-0.02em] max-sm:text-[17px] text-[#0F172A] tabular-nums">
               {formatIDR(ov?.avg_order_value ?? 0)}
             </p>
           </div>
-          <div className="mt-3 flex items-center justify-between border-t border-[#F1F5F9] pt-2.5 text-[12px] text-[#64748B]">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 border-t border-[#F1F5F9] pt-2.5 text-[12px] max-sm:mt-2 max-sm:pt-2 max-sm:text-[10.5px] text-[#64748B]">
             <span>{tr("commerce.grossSalesPeriod")}</span>
             <span className="font-mono text-[11px] font-semibold text-[#334155]">{formatIDRCompact(ov?.gross_sales ?? 0)}</span>
           </div>
         </div>
 
-        <div className="flex flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-xs">
+        <div className="flex flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-xs max-sm:p-3">
           <div>
             <div className="flex items-center justify-between gap-3">
-              <p className="text-[12.5px] font-semibold text-[#475569]">{tr("commerce.tempoReceivables")}</p>
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#FDE68A] bg-[#FFFBEB] text-[#D97706]">
+              <p className="text-[12.5px] font-semibold text-[#475569] max-sm:text-[11.5px] max-sm:leading-tight">{tr("commerce.tempoReceivables")}</p>
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border max-sm:h-7 max-sm:w-7 max-sm:rounded-lg border-[#FDE68A] bg-[#FFFBEB] text-[#D97706]">
                 <Clock className="h-4 w-4" />
               </span>
             </div>
-            <p className="mt-2 font-mono text-[24px] font-extrabold tracking-[-0.02em] text-[#0F172A] tabular-nums">
+            <p className="mt-2 font-mono text-[24px] font-extrabold tracking-[-0.02em] max-sm:text-[17px] text-[#0F172A] tabular-nums">
               {formatIDRCompact(ov?.pending_tempo_amount ?? 0)}
             </p>
           </div>
-          <div className="mt-3 flex items-center justify-between border-t border-[#F1F5F9] pt-2.5 text-[12px] text-[#64748B]">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 border-t border-[#F1F5F9] pt-2.5 text-[12px] max-sm:mt-2 max-sm:pt-2 max-sm:text-[10.5px] text-[#64748B]">
             <span>{tr("commerce.invoicesPending", { count: formatNumber(ov?.pending_tempo_orders ?? 0) })}</span>
           </div>
         </div>
 
-        <div className="flex flex-col justify-between rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-xs">
-          <div>
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-[12.5px] font-semibold text-[#475569]">{tr("commerce.channelsCustomersTitle")}</p>
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-[#334155]">
-                <Users className="h-4 w-4" />
-              </span>
-            </div>
-            <p className="mt-2 font-mono text-[24px] font-extrabold tracking-[-0.02em] text-[#0F172A] tabular-nums">
-              {tr("commerce.channelAccountsCount", { count: formatNumber(ov?.connected_channels_count ?? 0) })}
-            </p>
-          </div>
-          <div className="mt-3 flex items-center gap-2 border-t border-[#F1F5F9] pt-2.5 text-[12px] text-[#64748B]">
-            <span>{tr("commerce.activeStoresCount", { count: formatNumber(ov?.active_stores_count ?? 0) })}</span>
-            <span className="text-[#CBD5E1]">•</span>
-            <span>{tr("commerce.offlineCustomersCount", { count: formatNumber(ov?.customers_count ?? 0) })}</span>
-          </div>
-        </div>
       </section>
 
       {/* Quick Navigation Strip Across PROViO Commerce */}
-      <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <section className="grid grid-cols-3 gap-2.5 sm:gap-3">
         {[
           {
             href: "/commerce/pos",
@@ -325,16 +294,19 @@ export default function CommerceOverviewPage() {
             <Link
               key={card.href}
               href={card.href}
-              className="group flex items-start justify-between gap-3 rounded-2xl border border-[#E6ECF5] bg-white p-4 transition hover:border-[#EA580C]/40 hover:shadow-sm"
+              className="group flex items-start justify-between gap-3 rounded-2xl border border-[#E6ECF5] bg-white p-4 transition hover:border-[#EA580C]/40 hover:shadow-sm max-sm:flex-col max-sm:items-center max-sm:justify-center max-sm:gap-1.5 max-sm:px-2 max-sm:py-3 max-sm:text-center"
             >
-              <div className="space-y-1">
-                <div className="inline-flex items-center gap-2 text-[13.5px] font-bold text-[#0F172A] group-hover:text-[#EA580C]">
-                  <Icon className="h-4 w-4 text-[#EA580C]" />
+              <div className="space-y-1 max-sm:flex max-sm:flex-col max-sm:items-center">
+                <span className="hidden h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#FFF7ED] to-[#FFEDD5] text-[#EA580C] max-sm:flex">
+                  <Icon className="h-5 w-5" />
+                </span>
+                <div className="inline-flex items-center gap-2 text-[13.5px] font-bold text-[#0F172A] group-hover:text-[#EA580C] max-sm:text-[11.5px] max-sm:leading-tight">
+                  <Icon className="h-4 w-4 text-[#EA580C] max-sm:hidden" />
                   <span>{card.title}</span>
                 </div>
-                <p className="text-[12px] leading-relaxed text-[#64748B]">{card.desc}</p>
+                <p className="text-[12px] leading-relaxed text-[#64748B] max-sm:hidden">{card.desc}</p>
               </div>
-              <ArrowRight className="mt-0.5 h-4 w-4 shrink-0 text-[#94A3B8] transition group-hover:translate-x-0.5 group-hover:text-[#EA580C]" />
+              <ArrowRight className="mt-0.5 h-4 w-4 shrink-0 text-[#94A3B8] transition group-hover:translate-x-0.5 group-hover:text-[#EA580C] max-sm:hidden" />
             </Link>
           );
         })}
@@ -342,7 +314,7 @@ export default function CommerceOverviewPage() {
 
       {/* Daily Trend + Channel Breakdown */}
       <section className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-        <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5 xl:col-span-7">
+        <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5 max-sm:p-4 xl:col-span-7">
           <div className="mb-4 flex items-center justify-between">
             <div>
               <h2 className="text-[15px] font-bold text-[#0F172A]">{tr("commerce.dailyTrendTitle")}</h2>
@@ -355,36 +327,10 @@ export default function CommerceOverviewPage() {
               </p>
             </div>
           </div>
-          <div className="h-[290px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={ov?.daily_trend ?? []}>
-                <defs>
-                  <linearGradient id="comMp" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#0284C7" stopOpacity={0.24} />
-                    <stop offset="95%" stopColor="#0284C7" stopOpacity={0} />
-                  </linearGradient>
-                  <linearGradient id="comOff" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#EA580C" stopOpacity={0.28} />
-                    <stop offset="95%" stopColor="#EA580C" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#EEF2F6" />
-                <XAxis dataKey="date" tick={{ fontSize: 11, fill: "#64748B" }} tickFormatter={(v: string) => v.slice(5)} />
-                <YAxis tick={{ fontSize: 11, fill: "#64748B" }} tickFormatter={(v: number) => formatIDRCompact(v)} width={76} />
-                <Tooltip
-                  formatter={(val: unknown, name: unknown) => [
-                    formatIDR(Number(val) || 0),
-                    name === "marketplace_sales" ? "Marketplace Online" : "Offline & Mini POS",
-                  ]}
-                />
-                <Area type="monotone" dataKey="marketplace_sales" stroke="#0284C7" strokeWidth={2} fill="url(#comMp)" />
-                <Area type="monotone" dataKey="offline_sales" stroke="#EA580C" strokeWidth={2.2} fill="url(#comOff)" />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
+          <SalesChannelTrendChart data={ov?.daily_trend ?? []} isLoading={query.isLoading} />
         </div>
 
-        <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5 xl:col-span-5">
+        <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5 max-sm:p-4 xl:col-span-5">
           <div className="mb-3">
             <h2 className="text-[15px] font-bold text-[#0F172A]">{tr("commerce.channelContribTitle")}</h2>
             <p className="text-[12px] text-[#64748B]">{tr("commerce.channelContribDesc")}</p>
@@ -407,7 +353,10 @@ export default function CommerceOverviewPage() {
                       <div>
                         <p className="text-[13px] font-bold text-[#0F172A]">{ch.channel_label}</p>
                         <p className="text-[11px] text-[#64748B]">
-                          {formatNumber(ch.orders)} pesanan · {formatNumber(ch.units)} unit
+                          {t("{orders} pesanan · {units} unit", "{orders} orders · {units} units", {
+                            orders: formatNumber(ch.orders),
+                            units: formatNumber(ch.units),
+                          })}
                         </p>
                       </div>
                     </div>
@@ -437,7 +386,7 @@ export default function CommerceOverviewPage() {
       </section>
 
       {/* Recent Sales Across All Channels */}
-      <section className="rounded-2xl border border-[#E6ECF5] bg-white p-5">
+      <section className="rounded-2xl border border-[#E6ECF5] bg-white p-5 max-sm:p-4">
         <div className="mb-3 flex items-center justify-between">
           <div>
             <h2 className="text-[15px] font-bold text-[#0F172A]">{tr("commerce.recentTxTitle")}</h2>
@@ -447,7 +396,38 @@ export default function CommerceOverviewPage() {
             {tr("commerce.viewAllOrders")}
           </Link>
         </div>
-        <div className="overflow-x-auto">
+        {/* Mobile: card list */}
+        <ul className="divide-y divide-[#F1F5F9] sm:hidden">
+          {(ov?.recent_orders ?? []).length === 0 ? (
+            <li className="py-8 text-center text-[12.5px] text-[#64748B]">{tr("commerce.noTransactionsYet")}</li>
+          ) : (
+            ov!.recent_orders.map((r) => (
+              <li key={r.order_id} className="flex items-center gap-3 py-2.5">
+                <ChannelBadge
+                  channel={r.channel_category === "POS" ? "OFFLINE_POS" : r.channel_code}
+                  className="h-8 w-8 shrink-0"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-mono text-[12px] font-bold text-[#0F172A]">{r.external_order_sn}</p>
+                  <p className="truncate text-[11px] text-[#64748B]">
+                    {r.channel_label} · {r.order_date}
+                    {r.customer_name ? ` · ${r.customer_name}` : ""}
+                  </p>
+                </div>
+                <div className="shrink-0 text-right">
+                  <p className="font-mono text-[12.5px] font-extrabold text-[#0F172A] tabular-nums">
+                    {formatIDRCompact(r.buyer_paid_amount)}
+                  </p>
+                  <div className="mt-0.5 flex justify-end">
+                    <EnterpriseStatusBadge status={r.order_status} />
+                  </div>
+                </div>
+              </li>
+            ))
+          )}
+        </ul>
+
+        <div className="overflow-x-auto max-sm:hidden">
           <table className="w-full text-left text-[12.5px]">
             <thead>
               <tr className="border-b border-[#EEF2F6] text-[11px] font-bold tracking-wider text-[#64748B] uppercase">

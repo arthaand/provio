@@ -109,7 +109,8 @@ export function OrderStatusTabs({
       aria-label={tr("shipping.tabsLabel")}
       // Wraps onto a second line on narrow screens instead of scrolling sideways.
       // Phones and tablets wrap onto a second line; desktops keep one row.
-      className="flex flex-wrap gap-x-0.5 gap-y-1 border-b border-[#E2E8F0] sm:gap-x-1 lg:flex-nowrap lg:gap-x-0 xl:gap-x-1"
+      // Phones: rounded pill chips that wrap neatly.
+      className="flex flex-wrap gap-x-0.5 gap-y-1 border-b border-[#E2E8F0] max-sm:gap-1.5 max-sm:border-b-0 sm:gap-x-1 lg:flex-nowrap lg:gap-x-0 xl:gap-x-1"
     >
       {ORDER_STATUS_TABS.map((t) => {
         const active = value === t;
@@ -123,7 +124,10 @@ export function OrderStatusTabs({
             onClick={() => onChange(t)}
             className={cn(
               "-mb-px flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-2 py-2 text-[12.5px] font-semibold transition sm:px-3 sm:py-2.5 sm:text-[13px] lg:px-2 xl:px-3",
-              active ? "border-[#007AFF] text-[#007AFF]" : "border-transparent text-[#475569] hover:text-[#0F172A]",
+              "max-sm:mb-0 max-sm:rounded-full max-sm:border max-sm:px-3 max-sm:py-1.5 max-sm:text-[12px]",
+              active
+                ? "border-[#007AFF] text-[#007AFF] max-sm:bg-[#EFF6FF] max-sm:shadow-[0_1px_4px_rgba(0,122,255,0.18)]"
+                : "border-transparent text-[#475569] hover:text-[#0F172A] max-sm:border-[#E2E8F0] max-sm:bg-white",
             )}
           >
             {tr(`shipping.tab_${t}`)}

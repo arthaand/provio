@@ -168,14 +168,6 @@ export function OrderDetailPanel({
             <>
               <button
                 type="button"
-                onClick={() => onPrint("labels")}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F172A] px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-[#1E293B]"
-              >
-                <Printer className="h-3.5 w-3.5" />
-                {tr("shipping.printOne")}
-              </button>
-              <button
-                type="button"
                 onClick={() => onPrint("manifest")}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCE3EE] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
               >

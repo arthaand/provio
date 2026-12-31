@@ -27,7 +27,7 @@ const MODULE_INFO: {
     {
       code: "COMMERCE",
       name: "PROViO Commerce",
-      desc: "Omnichannel, Marketplace Orders, Product & Inventory Sync, Pesanan Manual / Offline, Mode Kasir Cepat (Mini POS) & Retur",
+      desc: "Omnichannel, Marketplace Orders, Product & Inventory Sync, Pesanan Manual / Offline, Kasir Cepat & Retur",
       icon: Store,
       activeClass: "border-[#FED7AA] bg-[#FFF7ED] text-[#C2410C]",
     },

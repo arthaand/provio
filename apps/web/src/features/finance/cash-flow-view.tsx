@@ -39,6 +39,7 @@ import { EnterprisePageHeader } from "@/components/enterprise/enterprise-ui";
 import { api } from "@/lib/api/client";
 import { formatIDR, formatIDRCompact } from "@/lib/enterprise/mock-data";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
+import { useResponsiveDateRange } from "@/features/dashboard/use-responsive-date-range";
 
 type CashTab =
   | "overview"
@@ -203,7 +204,7 @@ export function CashFlowView() {
   const qc = useQueryClient();
   const { selectedStoreScope } = useSellerStores();
   const [activeTab, setActiveTab] = useState<CashTab>("overview");
-  const [dateRange, setDateRange] = useState<string>("LAST_30_DAYS");
+  const [dateRange, setDateRange] = useResponsiveDateRange("LAST_30_DAYS");
   const months = useMemo(() => monthsOf([]), []);
   const [forceRefreshTick, setForceRefreshTick] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);

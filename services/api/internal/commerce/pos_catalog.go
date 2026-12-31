@@ -108,11 +108,13 @@ func (m *Module) ListPosCatalog(ctx context.Context, sc Scope, warehouseID, sear
 
 	whFilter := strings.TrimSpace(warehouseID)
 	if whFilter != "" {
-		var resolvedWH string
-		_ = m.pool.QueryRow(ctx, `
-			SELECT id::text FROM inventory.warehouses
-			WHERE merchant_id = $1 AND (id::text = $2 OR UPPER(code) = UPPER($2))
-			LIMIT 1`, sc.MerchantID, whFilter).Scan(&resolvedWH)
+		// Resolve through the Inventory contract (ID or code); unknown -> no warehouse filter.
+		resolvedWH := ""
+		if m.warehouses != nil {
+			if wh, ok, err := m.warehouses.ResolveWarehouse(ctx, sc.MerchantID, whFilter); err == nil && ok {
+				resolvedWH = wh.ID
+			}
+		}
 		whFilter = resolvedWH
 	}
 
@@ -121,37 +123,73 @@ func (m *Module) ListPosCatalog(ctx context.Context, sc Scope, warehouseID, sear
 		q = "%" + s + "%"
 	}
 
+	// Pick the page first (filter + stock sort only), then resolve price, cost and image for those
+	// 250 rows. Running the lateral lookups for every variant took ~30s on a 10k-variant merchant.
 	rows, err := m.pool.Query(ctx, `
+		WITH page AS (
+			SELECT
+				pv.id, pv.product_id, pv.merchant_id, pv.sku,
+				pv.variant_name, pv.attributes, pv.selling_price, pv.cost_price, pv.image_url AS pv_image_url,
+				p.name AS p_name, p.category AS p_category, p.image_url AS p_image_url,
+				COALESCE(bal.on_hand_qty, 0)::int AS on_hand_qty,
+				COALESCE(bal.avail_qty, 0)::int AS avail_qty
+			FROM inventory.product_variants pv
+			JOIN inventory.products p ON p.id = pv.product_id AND p.merchant_id = pv.merchant_id
+			LEFT JOIN LATERAL (
+				SELECT
+					SUM(b.on_hand)::int AS on_hand_qty,
+					SUM(GREATEST(0, b.on_hand - b.damaged - COALESCE(b.quarantined, 0) - COALESCE(b.locked, 0) - b.reserved))::int AS avail_qty
+				FROM inventory.inventory_balances b
+				WHERE b.merchant_id = pv.merchant_id
+				  AND b.variant_id = pv.id
+				  AND b.seller_store_id IS NULL
+				  AND ($2 = '' OR b.warehouse_id = $2::uuid)
+			) bal ON true
+			WHERE pv.merchant_id = $1
+			  AND pv.status <> 'ARCHIVED'
+			  AND p.status <> 'ARCHIVED'
+			  AND ($3 = '%' OR pv.sku ILIKE $3 OR p.name ILIKE $3 OR COALESCE(pv.variant_name, '') ILIKE $3)
+			  -- Store scope: only variants listed on a channel account of the selected/allowed store(s).
+			  AND (NOT $4::bool OR EXISTS (
+				SELECT 1
+				FROM inventory.channel_product_mappings m
+				JOIN commerce.channel_accounts ca ON ca.id = m.channel_account_id AND ca.merchant_id = m.merchant_id
+				WHERE m.merchant_id = pv.merchant_id
+				  AND m.variant_id = pv.id
+				  AND ca.seller_store_id = ANY($5::uuid[])
+			  ))
+			ORDER BY COALESCE(bal.avail_qty, 0) DESC, p.name ASC, pv.sku ASC
+			LIMIT 250
+		)
 		SELECT
-			pv.id::text,
-			pv.product_id::text,
-			pv.sku,
-			COALESCE(p.name, pv.sku) AS prod_name,
-			COALESCE(NULLIF(pv.variant_name, ''), pv.attributes->>'variation', 'Default') AS var_name,
-			COALESCE(p.category, 'General') AS cat_name,
+			pg.id::text,
+			pg.product_id::text,
+			pg.sku,
+			COALESCE(pg.p_name, pg.sku) AS prod_name,
+			COALESCE(NULLIF(pg.variant_name, ''), pg.attributes->>'variation', 'Default') AS var_name,
+			COALESCE(pg.p_category, 'General') AS cat_name,
 			COALESCE(
-				NULLIF(pv.selling_price, 0),
-				NULLIF((CASE WHEN COALESCE(pv.attributes->>'selling_price', '') ~ '^[0-9]+(\.[0-9]+)?$' THEN (pv.attributes->>'selling_price')::numeric ELSE 0 END), 0),
+				NULLIF(pg.selling_price, 0),
+				NULLIF((CASE WHEN COALESCE(pg.attributes->>'selling_price', '') ~ '^[0-9]+(\.[0-9]+)?$' THEN (pg.attributes->>'selling_price')::numeric ELSE 0 END), 0),
 				recent_deal.deal_price,
 				0
 			)::float8 AS sell_price,
-			COALESCE(NULLIF(pv.cost_price, 0), pc.cogs, 0)::float8 AS cost_price,
-			COALESCE(bal.on_hand_qty, 0)::int AS on_hand_qty,
-			COALESCE(bal.avail_qty, 0)::int AS avail_qty,
+			COALESCE(NULLIF(pg.cost_price, 0), pc.cogs, 0)::float8 AS cost_price,
+			pg.on_hand_qty,
+			pg.avail_qty,
 			COALESCE(
-				NULLIF(pv.image_url, ''),
-				NULLIF(p.image_url, ''),
+				NULLIF(pg.pv_image_url, ''),
+				NULLIF(pg.p_image_url, ''),
 				NULLIF(img.image_url, ''),
 				NULLIF(cp.image_url, ''),
 				''
 			) AS image_url
-		FROM inventory.product_variants pv
-		JOIN inventory.products p ON p.id = pv.product_id AND p.merchant_id = pv.merchant_id
+		FROM page pg
 		LEFT JOIN LATERAL (
 			SELECT pi.image_url
 			FROM inventory.product_images pi
-			WHERE pi.merchant_id = pv.merchant_id
-			  AND pi.product_id = pv.product_id
+			WHERE pi.merchant_id = pg.merchant_id
+			  AND pi.product_id = pg.product_id
 			  AND COALESCE(pi.image_url, '') <> ''
 			ORDER BY pi.is_primary DESC, pi.sort_order ASC
 			LIMIT 1
@@ -159,43 +197,39 @@ func (m *Module) ListPosCatalog(ctx context.Context, sc Scope, warehouseID, sear
 		LEFT JOIN LATERAL (
 			SELECT cp_row.image_url
 			FROM inventory.channel_products cp_row
-			WHERE cp_row.merchant_id = pv.merchant_id
-			  AND cp_row.master_product_id = pv.product_id
+			WHERE cp_row.merchant_id = pg.merchant_id
+			  AND cp_row.master_product_id = pg.product_id
 			  AND COALESCE(cp_row.image_url, '') <> ''
 			LIMIT 1
 		) cp ON true
 		LEFT JOIN LATERAL (
-			SELECT
-				SUM(b.on_hand)::int AS on_hand_qty,
-				SUM(GREATEST(0, b.on_hand - b.damaged - COALESCE(b.quarantined, 0) - COALESCE(b.locked, 0) - b.reserved))::int AS avail_qty
-			FROM inventory.inventory_balances b
-			WHERE b.merchant_id = pv.merchant_id
-			  AND b.variant_id = pv.id
-			  AND b.seller_store_id IS NULL
-			  AND ($2 = '' OR b.warehouse_id = $2::uuid)
-		) bal ON true
-		LEFT JOIN LATERAL (
-			SELECT oi.deal_price::float8 AS deal_price
-			FROM commerce.order_items oi
-			WHERE oi.merchant_id = pv.merchant_id
-			  AND (oi.variant_id = pv.id OR oi.internal_sku = pv.sku)
-			  AND oi.deal_price > 0
-			ORDER BY oi.created_at DESC
+			SELECT d.deal_price
+			FROM (
+				(SELECT oi.deal_price::float8 AS deal_price, oi.created_at
+				 FROM commerce.order_items oi
+				 WHERE oi.merchant_id = pg.merchant_id AND oi.variant_id = pg.id AND oi.deal_price > 0
+				 ORDER BY oi.created_at DESC
+				 LIMIT 1)
+				UNION ALL
+				(SELECT oi.deal_price::float8, oi.created_at
+				 FROM commerce.order_items oi
+				 WHERE oi.merchant_id = pg.merchant_id AND oi.internal_sku = pg.sku AND oi.deal_price > 0
+				 ORDER BY oi.created_at DESC
+				 LIMIT 1)
+			) d
+			ORDER BY d.created_at DESC
 			LIMIT 1
 		) recent_deal ON true
 		LEFT JOIN LATERAL (
+			-- Each OR arm matches its own index (merchant+variant where cogs > 0, merchant+variation_sku).
 			SELECT pc_row.cogs::float8 AS cogs
 			FROM insight.product_cost pc_row
-			WHERE pc_row.merchant_id = pv.merchant_id
-			  AND (pc_row.variant_id = pv.id OR pc_row.variation_sku = pv.sku)
+			WHERE pc_row.merchant_id = pg.merchant_id
+			  AND ((pc_row.variant_id = pg.id AND pc_row.cogs > 0) OR pc_row.variation_sku = pg.sku)
+			ORDER BY (pc_row.variant_id = pg.id) DESC NULLS LAST
 			LIMIT 1
 		) pc ON true
-		WHERE pv.merchant_id = $1
-		  AND pv.status <> 'ARCHIVED'
-		  AND p.status <> 'ARCHIVED'
-		  AND ($3 = '%' OR pv.sku ILIKE $3 OR p.name ILIKE $3 OR COALESCE(pv.variant_name, '') ILIKE $3)
-		ORDER BY COALESCE(bal.avail_qty, 0) DESC, p.name ASC, pv.sku ASC
-		LIMIT 250`, sc.MerchantID, whFilter, q)
+		ORDER BY pg.avail_qty DESC, pg.p_name ASC, pg.sku ASC`, sc.MerchantID, whFilter, q, filterStores, storeUUIDs)
 	if err != nil {
 		return out, fmt.Errorf("list commerce catalog variants: %w", err)
 	}

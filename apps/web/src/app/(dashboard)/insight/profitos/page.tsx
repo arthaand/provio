@@ -10,6 +10,7 @@ import "@/features/insight/styles/sales.css";
 import "@/features/insight/styles/ad-cost.css";
 import "@/features/insight/styles/adengine.css";
 import "@/features/insight/styles/profitos.css";
+import { useResponsiveDateRange } from "@/features/dashboard/use-responsive-date-range";
 
 // ProfitOS Overview: profit and loss of a period calculated like PROViO Finance
 // (GET /api/v1/finance/profit-overview; on the active basis the same figures as
@@ -258,7 +259,7 @@ function TrendChart({ days, unit }: { days: Daily[]; unit: Unit }) {
 
 export default function ProfitOSOverviewPage() {
   const { authFetch } = useAuth();
-  const [range, setRange] = useState<DateRangeValue>("LAST_30_DAYS");
+  const [range, setRange] = useResponsiveDateRange("LAST_30_DAYS");
   const [data, setData] = useState<Overview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -279,7 +280,7 @@ export default function ProfitOSOverviewPage() {
     } catch {
       /* storage unavailable */
     }
-  }, []);
+  }, [setRange]);
   function changeBasis(v: Basis) {
     setBasis(v);
     try {

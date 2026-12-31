@@ -5,6 +5,7 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Download,
@@ -12,10 +13,12 @@ import {
   LoaderCircle,
   RotateCcw,
   Search,
+  SlidersHorizontal,
   TriangleAlert,
   X,
 } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { AutoMobilePageHero } from "@/components/enterprise/mobile-page-hero";
 import { translateUI } from "@/lib/i18n/auto-translate";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { escapeCsvCell } from "@/lib/utils/csv-sanitize";
@@ -29,6 +32,10 @@ export function EnterprisePageHeader({
   description,
   actions,
   shortOnPhone = false,
+  hideTextOnPhone = false,
+  phonePeriod = false,
+  phoneStore = true,
+  hideActionsOnPhone = false,
 }: {
   category?: string;
   title: string;
@@ -36,24 +43,39 @@ export function EnterprisePageHeader({
   actions?: React.ReactNode;
   /** Leaves the category and description out on phones, so the figures come first. */
   shortOnPhone?: boolean;
+  /** @deprecated Phones always show the blue title banner instead of this text block. */
+  hideTextOnPhone?: boolean;
+  /** Banner chip with the shared period (bottom dock). Only for pages that read `useDashboardDate()`. */
+  phonePeriod?: boolean;
+  /** Banner chip with the selected seller store (default on; hidden automatically on settings/profile). */
+  phoneStore?: boolean;
+  /** Hides `actions` on phones, e.g. when they are only filters already offered by the bottom dock. */
+  hideActionsOnPhone?: boolean;
 }) {
   const { locale } = useLocale();
+  void hideTextOnPhone;
+  const translatedTitle = translateUI(title, locale);
   return (
-    <div className="mb-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-      <div>
+    <div className="mb-5 flex flex-col justify-between gap-3 max-sm:mb-4 sm:flex-row sm:items-center">
+      {/* Phones: standard blue banner with the menu name (MobilePageHero). */}
+      <AutoMobilePageHero title={translatedTitle} period={phonePeriod} store={phoneStore} />
+      {/* From sm up: category, title and description. On phones kept for screen readers only. */}
+      <div className="max-sm:sr-only">
         {category && (
           <p className={cn("mb-1 text-[11px] font-semibold tracking-[0.04em] text-[#8E8E93] uppercase", shortOnPhone && "hidden sm:block")}>
             {category}
           </p>
         )}
         <h1 className={cn("leading-tight font-bold tracking-[-0.022em] text-[#1D1D1F] sm:text-[26px]", shortOnPhone ? "text-[20px]" : "text-[24px]")}>
-          {translateUI(title, locale)}
+          {translatedTitle}
         </h1>
         <p className={cn("mt-1 max-w-3xl text-[13px] leading-relaxed text-[#6E6E73]", shortOnPhone && "hidden sm:block")}>
           {translateUI(description, locale)}
         </p>
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2.5">{actions}</div>}
+      {actions && (
+        <div className={cn("flex flex-wrap items-center gap-2.5", hideActionsOnPhone && "max-sm:hidden")}>{actions}</div>
+      )}
     </div>
   );
 }
@@ -563,10 +585,11 @@ export function EnterpriseDataTable<T>({
   return (
     <div className="overflow-hidden rounded-2xl border border-black/[0.06] bg-white shadow-xs">
       {/* Filter & Search Toolbar */}
-      <div className="flex flex-col gap-2.5 border-b border-black/[0.06] px-3.5 py-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-1 flex-wrap items-center gap-2.5">
+      {/* Phones: one wrapping row — search full width, then filters / reset / extra / export side by side. */}
+      <div className="flex flex-col gap-2.5 border-b border-black/[0.06] px-3.5 py-3 max-sm:flex-row max-sm:flex-wrap max-sm:items-center max-sm:gap-2 max-sm:px-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-1 flex-wrap items-center gap-2.5 max-sm:contents">
           {searchMatcher && (
-            <div className="relative min-w-[230px] flex-1 sm:max-w-xs">
+            <div className="relative min-w-[230px] flex-1 max-sm:min-w-0 max-sm:basis-full sm:max-w-xs">
               <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-black/40" />
               <input
                 type="search"
@@ -576,32 +599,55 @@ export function EnterpriseDataTable<T>({
                   setPage(1);
                 }}
                 placeholder={translateUI(searchPlaceholder, locale)}
-                className="h-8 w-full rounded-lg border border-transparent bg-black/[0.05] pr-3 pl-8 text-[13px] text-[#1D1D1F] placeholder:text-black/40 focus:bg-white"
+                className="h-8 w-full rounded-lg border border-transparent bg-black/[0.05] pr-3 pl-8 text-[13px] text-[#1D1D1F] placeholder:text-black/40 focus:bg-white max-sm:h-10 max-sm:rounded-xl max-sm:text-[14px]"
               />
             </div>
           )}
 
-          {filters.map((f) => (
-            <select
-              key={f.key}
-              aria-label={f.label}
-              value={activeFilters[f.key] ?? "ALL"}
-              onChange={(e) => {
-                setActiveFilters((prev) => ({ ...prev, [f.key]: e.target.value }));
-                setPage(1);
-              }}
-              className="h-8 rounded-md border border-black/[0.1] bg-white px-2.5 text-[12.5px] text-[#1D1D1F] shadow-xs"
-            >
-              <option value="ALL">
-                {f.label}: {t("Semua", "All")}
-              </option>
-              {f.options.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          ))}
+          {filters.map((f) => {
+            const value = activeFilters[f.key] ?? "ALL";
+            const on = value !== "ALL";
+            const label = translateUI(f.label, locale);
+            return (
+              <div key={f.key} className="relative max-sm:min-w-0 max-sm:flex-1">
+                <SlidersHorizontal
+                  className={cn(
+                    "pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2",
+                    on ? "text-[#007AFF]" : "text-black/40",
+                  )}
+                />
+                <select
+                  aria-label={label}
+                  value={value}
+                  onChange={(e) => {
+                    setActiveFilters((prev) => ({ ...prev, [f.key]: e.target.value }));
+                    setPage(1);
+                  }}
+                  className={cn(
+                    "h-8 w-full cursor-pointer appearance-none rounded-full border pr-8 pl-8 text-[12.5px] font-semibold shadow-xs transition focus:ring-2 focus:ring-[#007AFF]/20 focus:outline-none max-sm:h-10 max-sm:text-[13px]",
+                    on
+                      ? "border-[#007AFF]/40 bg-[#EBF4FF] text-[#0062CC]"
+                      : "border-black/[0.1] bg-white text-[#1D1D1F] hover:border-black/20 hover:bg-black/[0.02]",
+                  )}
+                >
+                  <option value="ALL">
+                    {label}: {t("Semua", "All")}
+                  </option>
+                  {f.options.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {label}: {opt.label}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  className={cn(
+                    "pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2",
+                    on ? "text-[#007AFF]" : "text-black/40",
+                  )}
+                />
+              </div>
+            );
+          })}
 
           {hasFilterActive && (
             <button
@@ -619,16 +665,18 @@ export function EnterpriseDataTable<T>({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 max-sm:contents">
           {toolbarRight}
           <button
             type="button"
             onClick={() => exportRowsToCSV(exportFilename, columns, sorted)}
             disabled={sorted.length === 0}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-black/[0.1] bg-white px-2.5 text-[12.5px] font-medium text-[#1D1D1F] shadow-xs transition hover:bg-black/[0.03] disabled:opacity-50"
+            aria-label="Export CSV"
+            title="Export CSV"
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-black/[0.1] bg-white px-2.5 text-[12.5px] font-medium text-[#1D1D1F] shadow-xs transition hover:bg-black/[0.03] disabled:opacity-50 max-sm:ml-auto max-sm:h-9 max-sm:w-9 max-sm:shrink-0 max-sm:justify-center max-sm:rounded-lg max-sm:px-0"
           >
-            <Download className="h-3.5 w-3.5 text-black/55" />
-            <span>Export CSV</span>
+            <Download className="h-3.5 w-3.5 text-black/55 max-sm:h-4 max-sm:w-4" />
+            <span className="max-sm:hidden">Export CSV</span>
           </button>
         </div>
       </div>
@@ -670,7 +718,7 @@ export function EnterpriseDataTable<T>({
         <div
           role="toolbar"
           aria-label={t("Aksi untuk item dipilih", "Actions for selected items")}
-          className="fixed inset-x-3 bottom-[calc(84px+env(safe-area-inset-bottom))] z-40 flex items-center gap-2.5 rounded-2xl border border-[#CCE4FF] bg-[#E6F2FF]/95 py-2 pr-2 pl-3.5 shadow-[0_14px_40px_-10px_rgba(15,23,42,0.45)] backdrop-blur md:inset-x-auto md:bottom-6 md:left-1/2 md:w-max md:max-w-[calc(100vw-2rem)] md:-translate-x-1/2 lg:left-[calc(50%+130px)] lg:max-w-[calc(100vw-300px)]"
+          className="fixed bottom-[calc(84px+env(safe-area-inset-bottom))] left-1/2 z-40 flex w-max max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-2.5 rounded-2xl border border-[#CCE4FF] bg-[#E6F2FF]/95 py-2 pr-2 pl-3.5 shadow-[0_14px_40px_-10px_rgba(15,23,42,0.45)] backdrop-blur md:bottom-6 md:max-w-[calc(100vw-2rem)] lg:left-[calc(50%+130px)] lg:max-w-[calc(100vw-300px)]"
         >
           <span className="flex shrink-0 items-center gap-1.5 text-[12.5px] font-semibold whitespace-nowrap text-[#004A99]">
             <span className="rounded-full bg-[#007AFF] px-2 py-0.5 text-[12px] font-bold text-white tabular-nums">
@@ -678,14 +726,14 @@ export function EnterpriseDataTable<T>({
             </span>
             <span className="hidden sm:inline">{t("item dipilih", "items selected")}</span>
           </span>
-          <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div className="flex min-w-0 flex-1 items-center justify-center-safe gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {bulkActions.map((ba) => (
               <button
                 key={ba.label}
                 type="button"
                 onClick={() => ba.onExecute(selectedRows, () => setSelectedIds(new Set()))}
                 className={cn(
-                  "h-8 shrink-0 rounded-lg px-3 text-[12px] font-semibold whitespace-nowrap transition",
+                  "inline-flex h-8 shrink-0 items-center justify-center rounded-lg px-3 text-center text-[12px] font-semibold whitespace-nowrap transition",
                   ba.tone === "danger"
                     ? "bg-[#DC2626] text-white hover:bg-[#B91C1C]"
                     : "bg-[#007AFF] text-white hover:bg-[#0062CC]",

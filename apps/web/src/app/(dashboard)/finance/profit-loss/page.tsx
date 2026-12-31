@@ -57,6 +57,7 @@ import { useSession } from "@/lib/auth/session";
 import { formatIDR, formatIDRCompact } from "@/lib/enterprise/mock-data";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
 import { cn, formatNumber } from "@/lib/utils/format";
+import { useResponsiveDateRange } from "@/features/dashboard/use-responsive-date-range";
 
 type DailyFinancePoint = {
   date: string;
@@ -327,7 +328,7 @@ export default function FinanceOverviewPage() {
   const me = useSession();
   const queryClient = useQueryClient();
   const { activeStore, selectedStoreScope, setSelectedStoreScope, visibleStores, canViewAllStores } = useSellerStores();
-  const [dateRange, setDateRange] = useState<DateRangeValue>("TODAY");
+  const [dateRange, setDateRange] = useResponsiveDateRange("TODAY");
   const dateRangeStorageKey = `provio_finance_date_range:${me.user_id}`;
   const bounds = useMemo(() => dateRangeBounds(dateRange), [dateRange]);
 
@@ -349,7 +350,7 @@ export default function FinanceOverviewPage() {
     } catch {
       // Keep the in-memory default if browser storage is unavailable.
     }
-  }, [dateRangeStorageKey]);
+  }, [dateRangeStorageKey, setDateRange]);
 
   function changeDateRange(value: DateRangeValue) {
     setDateRange(value);

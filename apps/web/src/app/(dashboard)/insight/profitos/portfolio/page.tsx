@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { DateRangeSelect, dateRangeBounds, type DateRangeValue } from "@/components/enterprise/date-range-filter";
+import { DateRangeSelect, dateRangeBounds } from "@/components/enterprise/date-range-filter";
 import { downloadCSV } from "@/features/insight/adengine/shared";
 import { useAuth } from "@/features/insight/auth-context";
 import Topbar from "@/features/insight/components/Topbar";
@@ -11,6 +11,7 @@ import "@/features/insight/styles/adengine.css";
 import "@/features/insight/styles/profitos.css";
 import { fetchFinanceCosts, financeFigures, productKey, variantKey } from "@/features/insight/profitos-finance";
 import "@/features/insight/styles/portfolio.css";
+import { useResponsiveDateRange } from "@/features/dashboard/use-responsive-date-range";
 
 // Product Portfolio: every product (or variant) placed by revenue (x) and net
 // profit margin (y) for the period and order basis of ProfitOS; dot size is
@@ -263,7 +264,7 @@ function PortfolioChart({
 
 export default function PortfolioPage() {
   const { authFetch } = useAuth();
-  const [range, setRange] = useState<DateRangeValue>("LAST_30_DAYS");
+  const [range, setRange] = useResponsiveDateRange("LAST_30_DAYS");
   const [basis, setBasis] = useState<Basis>("active");
   const [level, setLevel] = useState<Level>("parent");
   const [ov, setOv] = useState<Overview | null>(null);
@@ -284,7 +285,7 @@ export default function PortfolioPage() {
     } catch {
       /* storage unavailable */
     }
-  }, []);
+  }, [setRange]);
   const remember = (key: string, v: string) => {
     try {
       sessionStorage.setItem(key, v);

@@ -75,7 +75,7 @@ export const shippingDict: TranslationDict = {
   handedBy: { id: "Diserahkan oleh (gudang)", en: "Handed over by (warehouse)" },
   receivedBy: { id: "Diterima oleh (kurir)", en: "Received by (courier)" },
   signName: { id: "Nama, tanda tangan, tanggal & jam", en: "Name, signature, date & time" },
-  bulkAwb: { id: "Cetak resi resmi Shopee", en: "Print Shopee airway bills" },
+  bulkAwb: { id: "Cetak Resi Pengiriman", en: "Print shipping labels" },
   printOneAwb: { id: "Resi Shopee", en: "Shopee AWB" },
   docAwb: { id: "Resi resmi Shopee", en: "Shopee airway bill" },
   awbNote: {
@@ -113,9 +113,9 @@ export const shippingDict: TranslationDict = {
   arranging: { id: "Mengatur pengiriman…", en: "Arranging shipment…" },
   arrangedOk: { id: "Pengiriman diatur: {detail}. Resi akan terbit dalam beberapa saat.", en: "Shipment arranged: {detail}. The airway bill will be issued shortly." },
   arrangedFail: { id: "Gagal mengatur pengiriman: {detail}", en: "Could not arrange the shipment: {detail}" },
-  bulkArrangeAuto: { id: "Atur pengiriman (otomatis)", en: "Arrange shipment (automatic)" },
-  bulkArrangePickup: { id: "Atur pengiriman: pickup", en: "Arrange shipment: pickup" },
-  bulkArrangeDropoff: { id: "Atur pengiriman: drop-off", en: "Arrange shipment: drop-off" },
+  bulkArrangeAuto: { id: "Atur otomatis", en: "Arrange automatically" },
+  bulkArrangePickup: { id: "Atur pickup", en: "Arrange pickup" },
+  bulkArrangeDropoff: { id: "Atur drop-off", en: "Arrange drop-off" },
   bulkArrangeConfirm: {
     id: "Atur pengiriman {count} pesanan Shopee dengan {method}? Pesanan di Shopee akan berubah ke status siap diambil kurir. Pickup memakai alamat pickup utama dan jadwal yang disarankan Shopee.",
     en: "Arrange the shipment of {count} Shopee orders by {method}? The orders change at Shopee. Pickup uses the main pickup address and Shopee's recommended time.",

@@ -6,7 +6,6 @@ import { useMemo, useState } from "react";
 import {
   dateRangeBounds,
   DateRangeSelect,
-  type DateRangeValue,
 } from "@/components/enterprise/date-range-filter";
 import {
   EnterpriseDataTable,
@@ -21,6 +20,7 @@ import { useSession } from "@/lib/auth/session";
 import { formatIDR, formatIDRCompact } from "@/lib/enterprise/mock-data";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
 import { formatNumber } from "@/lib/utils/format";
+import { useResponsiveDateRange } from "@/features/dashboard/use-responsive-date-range";
 
 type SettlementRow = {
   order_id: string;
@@ -61,7 +61,7 @@ type SettlementPage = {
 export default function FinanceSettlementsPage() {
   const me = useSession();
   const { activeStore, selectedStoreScope } = useSellerStores();
-  const [dateRange, setDateRange] = useState<DateRangeValue>("LAST_30_DAYS");
+  const [dateRange, setDateRange] = useResponsiveDateRange("LAST_30_DAYS");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "CONFIRMED" | "ESTIMATED">("ALL");
   const [search, setSearch] = useState("");
   const bounds = useMemo(() => dateRangeBounds(dateRange), [dateRange]);
