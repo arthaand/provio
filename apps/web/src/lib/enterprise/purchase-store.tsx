@@ -225,6 +225,7 @@ export function PurchaseProvider({ children }: { children: React.ReactNode }) {
 
         return {
           id: v.id,
+          productId: p.id,
           parentSku: p.internal_sku,
           sku: v.sku,
           productName: p.name,

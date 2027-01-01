@@ -369,6 +369,7 @@ func NewRouter(d Deps) http.Handler {
 		mux.Handle("POST /api/v1/products", protectedModule(dom.ModulePROVIO, dom.PermCatalogWrite, st.createProduct))
 		mux.Handle("GET /api/v1/products", protected(dom.PermCatalogRead, st.listProducts))
 		mux.Handle("GET /api/v1/products/{productId}", protected(dom.PermCatalogRead, st.getProduct))
+		mux.Handle("PUT /api/v1/products/{productId}", protectedModule(dom.ModulePROVIO, dom.PermCatalogWrite, st.updateProduct))
 		mux.Handle("DELETE /api/v1/products/{productId}", protectedModule(dom.ModulePROVIO, dom.PermCatalogWrite, st.deleteProduct))
 		mux.Handle("GET /api/v1/inventory/balances", protected(dom.PermInventoryRead, st.balances))
 		mux.Handle("GET /api/v1/inventory/intelligence", protectedAnyModule([]string{dom.ModulePROVIO, dom.ModuleInsight}, dom.PermInventoryRead, st.inventoryIntelligence))
@@ -571,6 +572,7 @@ func NewRouter(d Deps) http.Handler {
 		bk := &bookingHandlers{ci: ci}
 		mux.Handle("GET /api/v1/orders/bookings", protectedAnyModule(salesMods, dom.PermIntegrationsRead, bk.list))
 		mux.Handle("POST /api/v1/orders/bookings/arrange", protectedAnyModule(salesMods, dom.PermIntegrationsWrite, bk.arrange))
+		mux.Handle("POST /api/v1/orders/bookings/airway-bills", protectedAnyModule(salesMods, dom.PermIntegrationsRead, bk.airwayBills))
 		// Marketplace airway bills (resi) of selected orders; calls Shopee, so
 		// it answers 409 while the marketplace integration is switched off.
 		// Product images & videos go straight to a connected marketplace store;

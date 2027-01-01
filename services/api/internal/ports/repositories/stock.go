@@ -97,6 +97,36 @@ type VariantInput struct {
 	HeightMM    *int
 }
 
+// ProductUpdate edits a master product (Master SKU). SKU codes are not editable: they key marketplace
+// mappings, the ledger and reports. Variants are matched by ID and must belong to the product.
+type ProductUpdate struct {
+	Name          string
+	Brand         string
+	Barcode       string
+	Category      string
+	Subcategory   string
+	CategoryID    string
+	SubcategoryID string
+	CategoryCode  string
+	UOM           string
+	ImageURL      string
+	Status        string // DRAFT | ACTIVE | INACTIVE
+	Variants      []VariantUpdate
+}
+
+// VariantUpdate edits one variant's details (not its SKU).
+type VariantUpdate struct {
+	ID          string
+	Barcode     string
+	ImageURL    string
+	Attributes  map[string]string
+	Unit        string
+	WeightGrams *int
+	LengthMM    *int
+	WidthMM     *int
+	HeightMM    *int
+}
+
 type CategoryNode struct {
 	ID            string         `json:"id"`
 	ParentID      string         `json:"parent_id,omitempty"`

@@ -197,11 +197,17 @@ func (l *Logistics) DownloadDocuments(ctx context.Context, auth ShopAuth, docTyp
 	if docType != "" {
 		body["shipping_document_type"] = docType
 	}
+	return l.download(ctx, auth, DownloadShippingDocumentPath, body)
+}
+
+// download posts a document download request and returns the file (a PDF).
+// Shopee answers with the file itself, or with a JSON error envelope.
+func (l *Logistics) download(ctx context.Context, auth ShopAuth, path string, body map[string]any) ([]byte, error) {
 	raw, err := json.Marshal(body)
 	if err != nil {
 		return nil, fmt.Errorf("encode request: %w", err)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, l.c.signedURL(DownloadShippingDocumentPath, auth, nil), bytes.NewReader(raw))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, l.c.signedURL(path, auth, nil), bytes.NewReader(raw))
 	if err != nil {
 		return nil, err
 	}

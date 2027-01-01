@@ -1128,3 +1128,81 @@ html.dark .provio-skeleton {
     transform: translateX(400%) skewX(-12deg);
   }
 }
+
+/* Dark mode: table pagination, order tabs/chips and other light tints used on /orders */
+html.dark .to-\[\#FAFAFC\] {
+  --tw-gradient-to: #111827 !important;
+}
+html.dark .bg-\[\#FAFAFC\],
+html.dark .bg-\[\#F2F2F7\] {
+  background-color: rgb(255 255 255 / 0.07) !important;
+}
+html.dark .hover\:bg-\[\#F2F2F7\]:hover,
+html.dark .hover\:bg-black\/\[0\.02\]:hover {
+  background-color: rgb(255 255 255 / 0.08) !important;
+}
+html.dark .bg-black\/\[0\.02\],
+html.dark .bg-black\/\[0\.03\] {
+  background-color: rgb(255 255 255 / 0.04) !important;
+}
+html.dark .bg-black\/\[0\.06\] {
+  background-color: rgb(255 255 255 / 0.1) !important;
+}
+html.dark .border-black\/\[0\.12\] {
+  border-color: rgb(71 85 105 / 0.85) !important;
+}
+html.dark .divide-black\/\[0\.06\] > :not(:last-child) {
+  border-color: rgb(51 65 85 / 0.78) !important;
+}
+html.dark .bg-\[\#F0FDF4\] {
+  background-color: rgb(16 185 129 / 0.18) !important;
+}
+html.dark .border-\[\#BBF7D0\] {
+  border-color: rgb(16 185 129 / 0.4) !important;
+}
+html.dark .bg-\[\#EFF6FF\] {
+  background-color: rgb(37 99 235 / 0.22) !important;
+}
+html.dark .border-\[\#007AFF\]\/40 {
+  border-color: rgb(59 130 246 / 0.55) !important;
+}
+
+/* Dark mode: shared table pagination, phone status tabs and order cards */
+html.dark .to-\[\#FAFAFC\] {
+  --tw-gradient-to: #111827 !important;
+}
+html.dark .bg-\[\#FAFAFC\],
+html.dark .bg-\[\#EFF6FF\] {
+  background-color: #182234 !important;
+}
+html.dark .bg-\[\#F2F2F7\],
+html.dark .bg-black\/\[0\.06\] {
+  background-color: rgb(255 255 255 / 0.1) !important;
+}
+html.dark .bg-black\/\[0\.02\],
+html.dark .bg-black\/\[0\.03\] {
+  background-color: rgb(255 255 255 / 0.05) !important;
+}
+html.dark .hover\:bg-\[\#F2F2F7\]:hover,
+html.dark .hover\:bg-black\/\[0\.02\]:hover {
+  background-color: rgb(255 255 255 / 0.08) !important;
+}
+html.dark .border-black\/\[0\.12\],
+html.dark .divide-black\/\[0\.06\] > :not(:last-child) {
+  border-color: rgb(51 65 85 / 0.78) !important;
+}
+html.dark .text-\[\#8E8E93\] {
+  color: #94a3b8 !important;
+}
+html.dark .text-\[\#AEAEB2\] {
+  color: #64748b !important;
+}
+html.dark .bg-\[\#F0FDF4\] {
+  background-color: rgb(16 185 129 / 0.18) !important;
+}
+html.dark .border-\[\#BBF7D0\] {
+  border-color: rgb(16 185 129 / 0.4) !important;
+}
+html.dark .border-\[\#007AFF\]\/40 {
+  border-color: rgb(59 130 246 / 0.55) !important;
+}

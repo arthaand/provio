@@ -235,6 +235,9 @@ export type ProductVariant = {
   attributes: Record<string, string> | null;
   unit: string;
   weight_grams: number | null;
+  length_mm?: number | null;
+  width_mm?: number | null;
+  height_mm?: number | null;
   status: string;
 };
 

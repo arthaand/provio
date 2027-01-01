@@ -14,6 +14,7 @@ type InventoryIntelligenceRow struct {
 	ParentSKU       string  `json:"parent_sku"`
 	SKU             string  `json:"sku"`
 	ProductName     string  `json:"product_name"`
+	ImageURL        string  `json:"image_url"` // variant image, else product image
 	Variant         string  `json:"variant"`
 	Category        string  `json:"category"`
 	Brand           string  `json:"brand"`
@@ -72,6 +73,7 @@ base AS (
            p.internal_sku AS parent_sku,
            pv.sku,
            p.name AS product_name,
+           COALESCE(NULLIF(pv.image_url, ''), NULLIF(p.image_url, ''), '') AS image_url,
            COALESCE(NULLIF(pv.variant_name, ''), NULLIF(pv.attributes->>'variation', ''), 'Default') AS variant,
            COALESCE(NULLIF(p.category, ''), 'General') AS category,
            COALESCE(NULLIF(p.brand, ''), '—') AS brand,
@@ -185,7 +187,7 @@ func (s *StockStore) ListInventoryIntelligence(
 		SELECT id, product_id, parent_sku, sku, product_name, variant, category, brand,
 		       warehouse_id, warehouse, on_hand, reserved_stock, damaged_stock, quarantined_stock,
 		       incoming_stock, safety_stock, available_stock, cost_price, selling_price,
-		       sold_90d, days_without_sale, var_status
+		       sold_90d, days_without_sale, var_status, image_url
 		FROM base
 		WHERE `+filterClause+`
 		ORDER BY `+orderClause+`
@@ -205,7 +207,7 @@ func (s *StockStore) ListInventoryIntelligence(
 			&r.ID, &r.ProductID, &r.ParentSKU, &r.SKU, &r.ProductName, &r.Variant, &r.Category, &r.Brand,
 			&r.WarehouseID, &r.Warehouse, &r.PhysicalStock, &r.ReservedStock, &r.DamagedStock, &r.QuarantinedStock,
 			&r.IncomingStock, &r.SafetyStock, &r.AvailableStock, &r.CostPrice, &r.SellingPrice,
-			&r.Sold90d, &r.DaysWithoutSale, &varStatus,
+			&r.Sold90d, &r.DaysWithoutSale, &varStatus, &r.ImageURL,
 		); err != nil {
 			return res, fmt.Errorf("scan inventory intelligence row: %w", err)
 		}

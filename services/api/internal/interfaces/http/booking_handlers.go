@@ -57,3 +57,26 @@ func (h *bookingHandlers) arrange(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, res)
 }
+
+// airwayBills: POST /api/v1/orders/bookings/airway-bills {booking_ids}. One PDF
+// per Shopee shop and document type, and the bookings that could not be
+// printed with the reason (same shape as the order airway bills).
+func (h *bookingHandlers) airwayBills(w http.ResponseWriter, r *http.Request) {
+	p, ok := requirePrincipal(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		BookingIDs []string `json:"booking_ids"`
+	}
+	if !decodeJSONLimit(w, r, &req, 64<<10) {
+		return
+	}
+	awb := &airwayBillHandlers{ci: h.ci}
+	res, err := h.ci.svc.ShopeeBookingAirwayBills(r.Context(), p.MerchantID, req.BookingIDs, awb.scope(r, p))
+	if err != nil {
+		awb.writeShipmentError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}

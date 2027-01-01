@@ -157,7 +157,7 @@ export const SECTIONS: NavSection[] = [
     items: [
       { href: "/products", label: "Master SKU", icon: Package, permission: "catalog:read" },
       { href: "/inventory", label: "Stock Management", icon: Boxes, permission: "inventory:read" },
-      { href: "/allocation", label: "Stock Allocation", icon: SlidersHorizontal, permission: "inventory:read" },
+      // Stock Allocation (/allocation) is turned off for now; the URL redirects to Stock Management.
       { href: "/reservations", label: "Stock Reservation", icon: ClipboardList, permission: "inventory:read" },
       { href: "/ledger", label: "Stock Movement", icon: History, permission: "inventory:read" },
       { href: "/stock-adjustment", label: "Stock Adjustment", icon: ClipboardCheck, permission: "inventory:read" },
@@ -2073,7 +2073,9 @@ function MobileBottomDock({
   onOpenDashboard?: () => void;
 }) {
   const router = useRouter();
+  const { t } = useLocale();
   const isDashboard = pathname === "/dashboard";
+  const isOrders = pathname === "/orders" || pathname.startsWith("/orders/");
   const { dateRange, setDateRange, triggerRefresh, months, currentMonthValue } = useDashboardDate();
 
   const isToday = dateRange === "TODAY";
@@ -2195,22 +2197,25 @@ function MobileBottomDock({
           </div>
 
           {/* =================================================================
-            RIGHT WING: Bulan | Tanggal | Store
+            RIGHT WING: Order | Tanggal | Store
         ================================================================= */}
           <div className="relative z-20 flex min-w-0 flex-1 items-center gap-0.5 pl-1">
-            <button
-              type="button"
-              onClick={() => setDateRange(currentMonthValue)}
+            <Link
+              href="/orders"
+              aria-current={isOrders ? "page" : undefined}
               className={cn(
                 "relative flex h-[46px] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl px-1 transition active:scale-96",
-                isMonth ? "bg-[#EBF4FF] text-[#007AFF]" : "text-[#64748B] hover:text-[#0F172A]",
+                isOrders ? "bg-[#EBF4FF] text-[#007AFF]" : "text-[#64748B] hover:text-[#0F172A]",
               )}
             >
-              <PeriodDockGlyph kind="month" active={isMonth} />
+              <ClipboardList
+                className={cn("h-[18px] w-[18px] transition-colors", isOrders ? "text-[#007AFF]" : "text-[#475569]")}
+                strokeWidth={2}
+              />
               <span className="truncate text-[9.5px] leading-none font-semibold tracking-tight whitespace-nowrap">
-                Bulan
+                {t("Order", "Orders")}
               </span>
-            </button>
+            </Link>
 
             <DateRangeSelect
               value={dateRange}

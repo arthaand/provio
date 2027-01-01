@@ -44,6 +44,51 @@ function CardButton({ active, onClick, title, children }: { active: boolean; onC
   );
 }
 
+/** Phone chip: label and count on one line, the split below in small type. */
+function Chip({
+  active,
+  onClick,
+  icon,
+  label,
+  total,
+  arrange,
+  pickup,
+  urgent = false,
+}: {
+  active: boolean;
+  onClick: () => void;
+  icon: React.ReactNode;
+  label: string;
+  total: number;
+  arrange: number;
+  pickup: number;
+  urgent?: boolean;
+}) {
+  const { tr } = useLocale();
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={cn(
+        "flex min-w-[calc(50%-4px)] flex-1 shrink-0 snap-start items-center gap-2.5 rounded-2xl border px-3 py-2.5 text-left shadow-xs transition active:scale-[0.98]",
+        active ? "border-[#007AFF] bg-[#EBF4FF]" : "border-black/[0.08] bg-white",
+      )}
+    >
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F2F2F7]">{icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className={cn("block truncate text-[12.5px] font-semibold", active ? "text-[#007AFF]" : "text-[#3A3A3C]")}>{label}</span>
+        <span className={cn("block text-[22px] leading-tight font-bold tabular-nums", urgent ? "text-[#FF3B30]" : active ? "text-[#007AFF]" : "text-[#1D1D1F]")}>
+          {formatNumber(total)}
+        </span>
+        <span className="block truncate text-[11px] leading-tight text-[#8E8E93]">
+          {tr("shipping.kpiToShipSub", { arrange: formatNumber(arrange), pickup: formatNumber(pickup) })}
+        </span>
+      </span>
+    </button>
+  );
+}
+
 function counts(orders: OrderLike[]) {
   const arrange = orders.filter((o) => inStatusTab(o, "TO_ARRANGE")).length;
   const pickup = orders.filter((o) => inStatusTab(o, "TO_PICKUP")).length;
@@ -103,7 +148,35 @@ export function ReadyToShipCards({
     : counts(orders);
 
   return (
-    <div className="-mx-3.5 flex snap-x scroll-px-3.5 gap-3 overflow-x-auto px-3.5 pt-1 pb-1.5 [scrollbar-width:none] sm:mx-0 sm:pt-0 sm:grid sm:grid-cols-[repeat(auto-fill,minmax(200px,1fr))] sm:gap-3.5 sm:overflow-visible sm:px-0 sm:pb-0 [&::-webkit-scrollbar]:hidden [&>*]:min-w-[170px] [&>*]:snap-start sm:[&>*]:min-w-0">
+    <>
+      <div className="-mx-3.5 flex snap-x scroll-px-3.5 gap-2 overflow-x-auto px-3.5 pb-0.5 [scrollbar-width:none] sm:hidden [&::-webkit-scrollbar]:hidden">
+        <Chip
+          active={!active}
+          onClick={() => onSelect(null)}
+          icon={<Truck className={cn("h-5 w-5", total.total > 0 ? "text-[#FF3B30]" : "text-[#007AFF]")} />}
+          label={tr("shipping.kpiToShip")}
+          total={total.total}
+          arrange={total.arrange}
+          pickup={total.pickup}
+          urgent={total.total > 0}
+        />
+        {marketplaces.map((m) => {
+          const on = !!active && norm(active.name) === m.key;
+          return (
+            <Chip
+              key={m.key}
+              active={on}
+              onClick={() => onSelect(on ? null : { name: m.name, code: m.code })}
+              icon={<ChannelBadge channel={m.name} className="h-6 w-6 rounded-md" />}
+              label={m.name}
+              total={m.total}
+              arrange={m.arrange}
+              pickup={m.pickup}
+            />
+          );
+        })}
+      </div>
+    <div className="hidden grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3.5 sm:grid">
       <CardButton active={!active} onClick={() => onSelect(null)} title={tr("shipping.cardAllChannels")}>
         <EnterpriseKpiCard
           label={tr("shipping.kpiToShip")}
@@ -134,5 +207,6 @@ export function ReadyToShipCards({
       })}
       {accounts.isSuccess && marketplaces.length === 0 && <EnterpriseKpiCard label={tr("shipping.kpiNoMarketplace")} value="—" tone="default" />}
     </div>
+    </>
   );
 }

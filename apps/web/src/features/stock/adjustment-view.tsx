@@ -1,9 +1,8 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, Check, Loader2, Plus, RefreshCw, Search, ShieldCheck, X } from "lucide-react";
-import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { AlertCircle, Check, Plus, RefreshCw, ShieldCheck, X } from "lucide-react";
+import { useMemo, useState } from "react";
 import {
   ConfirmDialog,
   DetailDrawer,
@@ -14,20 +13,13 @@ import {
   type TableColumn,
 } from "@/components/enterprise/enterprise-ui";
 import { useApprovalPolicy } from "@/features/settings/approval-api";
+import { type AdjustmentType, CreateAdjustmentDrawer } from "@/features/stock/adjustment-create-drawer";
 import { useWarehouses } from "@/features/stock/queries";
 import { api, errorMessage } from "@/lib/api/client";
 import { useCan, useSession } from "@/lib/auth/session";
 import { formatIDR } from "@/lib/enterprise/mock-data";
 import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
-
-type AdjustmentType =
-  | "CORRECTION"
-  | "RECOUNT_GAIN"
-  | "FOUND"
-  | "RECOUNT_LOSS"
-  | "DAMAGE"
-  | "EXPIRED_WRITEOFF";
 
 type StockAdjustmentItem = {
   id: string;
@@ -57,21 +49,6 @@ type StockAdjustmentItem = {
   applied_at: string | null;
 };
 
-type InventoryLookupRow = {
-  id: string;
-  sku: string;
-  parent_sku: string;
-  product_name: string;
-  variant: string;
-  warehouse_id: string;
-  warehouse: string;
-  physical_stock: number;
-  reserved_stock: number;
-  damaged_stock: number;
-  available_stock: number;
-  cost_price: number;
-};
-
 const TYPE_LABELS: Record<AdjustmentType, string> = {
   CORRECTION: "Count Correction",
   RECOUNT_GAIN: "Surplus / Recount Gain",
@@ -95,7 +72,7 @@ function formatDateTime(iso: string | null | undefined): string {
 }
 
 export function StockAdjustmentView() {
-  const { tr } = useLocale();
+  const { t, tr } = useLocale();
   const qc = useQueryClient();
   const me = useSession();
   const canRead = useCan("inventory:read");
@@ -122,78 +99,7 @@ export function StockAdjustmentView() {
     decision: "APPLIED" | "REJECTED";
   } | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
-  const [warehouseId, setWarehouseId] = useState("");
-  const [skuInput, setSkuInput] = useState("");
-  const [debouncedSku, setDebouncedSku] = useState("");
-  const [pickedItem, setPickedItem] = useState<InventoryLookupRow | null>(null);
-  const [adjType, setAdjType] = useState<AdjustmentType>("CORRECTION");
-  const [adjustedQtyText, setAdjustedQtyText] = useState("0");
-  const [reason, setReason] = useState("");
   const [toast, setToast] = useState<{ tone: "success" | "error"; text: string } | null>(null);
-
-  useEffect(() => {
-    if (!warehouseId && warehouses.length > 0) {
-      setWarehouseId(warehouses[0].id);
-    }
-  }, [warehouseId, warehouses]);
-
-  useEffect(() => {
-    const t = setTimeout(() => setDebouncedSku(skuInput.trim()), 200);
-    return () => clearTimeout(t);
-  }, [skuInput]);
-
-  const lookupQuery = useQuery({
-    queryKey: ["inventory-intelligence", "adj-lookup", debouncedSku],
-    queryFn: () =>
-      api<{ items: InventoryLookupRow[] }>("/inventory/intelligence", {
-        query: { q: debouncedSku, limit: 25 },
-      }),
-    enabled: createOpen && canRead,
-  });
-
-  const candidateSkus = useMemo(() => {
-    const raw = lookupQuery.data?.items ?? [];
-    // Prefer row matching the selected warehouse when multiple warehouse balances exist for one SKU.
-    const bySku = new Map<string, InventoryLookupRow>();
-    for (const item of raw) {
-      const key = item.sku.toUpperCase();
-      const existing = bySku.get(key);
-      if (!existing) {
-        bySku.set(key, item);
-      } else if (warehouseId && item.warehouse_id === warehouseId && existing.warehouse_id !== warehouseId) {
-        bySku.set(key, item);
-      }
-    }
-    return Array.from(bySku.values());
-  }, [lookupQuery.data, warehouseId]);
-
-  const matchedItem = useMemo(() => {
-    const norm = skuInput.trim().toUpperCase();
-    if (!norm) return null;
-    if (pickedItem && pickedItem.sku.toUpperCase() === norm) {
-      if (!warehouseId || !pickedItem.warehouse_id || pickedItem.warehouse_id === warehouseId) {
-        return pickedItem;
-      }
-    }
-    return candidateSkus.find((x) => x.sku.toUpperCase() === norm) ?? null;
-  }, [skuInput, pickedItem, candidateSkus, warehouseId]);
-
-  const currentSystemQty = useMemo(() => {
-    if (!matchedItem) return null;
-    if (warehouseId && matchedItem.warehouse_id && matchedItem.warehouse_id !== warehouseId) {
-      return 0;
-    }
-    return matchedItem.physical_stock;
-  }, [matchedItem, warehouseId]);
-
-  const parsedAdjustedQty = useMemo(() => {
-    if (adjustedQtyText.trim() === "") return NaN;
-    const n = Number(adjustedQtyText);
-    return Number.isInteger(n) && n >= 0 ? n : NaN;
-  }, [adjustedQtyText]);
-
-  const previewDelta =
-    currentSystemQty !== null && !Number.isNaN(parsedAdjustedQty) ? parsedAdjustedQty - currentSystemQty : null;
 
   async function invalidateInventoryQueries() {
     await Promise.all([
@@ -203,38 +109,6 @@ export function StockAdjustmentView() {
       qc.invalidateQueries({ queryKey: ["inventory-balances"] }),
     ]);
   }
-
-  const createMutation = useMutation({
-    mutationFn: (body: {
-      warehouse_id: string;
-      sku: string;
-      adjustment_type: AdjustmentType;
-      adjusted_qty: number;
-      reason: string;
-    }) => api<StockAdjustmentItem>("/stock-adjustments", { method: "POST", body }),
-    onSuccess: async (created) => {
-      await invalidateInventoryQueries();
-      setCreateOpen(false);
-      setSkuInput("");
-      setPickedItem(null);
-      setAdjustedQtyText("0");
-      setReason("");
-      if (created.status === "APPLIED") {
-        setToast({
-          tone: "success",
-          text: `${created.adjustment_no} (${created.sku}) langsung diposting ke Ledger (${created.system_qty} → ${created.adjusted_qty} pcs) & disinkronkan ke channel.`,
-        });
-      } else {
-        setToast({
-          tone: "success",
-          text: `Pengajuan ${created.adjustment_no} (${created.sku}) berhasil disimpan. Klik tombol Approve pada tabel untuk memposting ke Ledger & sinkronisasi ke Loopa.`,
-        });
-      }
-    },
-    onError: (err) => {
-      setToast({ tone: "error", text: errorMessage(err) });
-    },
-  });
 
   const decisionMutation = useMutation({
     mutationFn: ({
@@ -273,26 +147,6 @@ export function StockAdjustmentView() {
       setToast({ tone: "error", text: errorMessage(err) });
     },
   });
-
-  function submitRequest(e: React.FormEvent) {
-    e.preventDefault();
-    const chosenSku = skuInput.trim();
-    if (!chosenSku) {
-      setToast({ tone: "error", text: "Kode SKU wajib diisi." });
-      return;
-    }
-    if (Number.isNaN(parsedAdjustedQty) || parsedAdjustedQty < 0) {
-      setToast({ tone: "error", text: "Hasil hitung fisik baru harus berupa angka bulat minimal 0." });
-      return;
-    }
-    createMutation.mutate({
-      warehouse_id: warehouseId,
-      sku: chosenSku,
-      adjustment_type: adjType,
-      adjusted_qty: parsedAdjustedQty,
-      reason: reason.trim(),
-    });
-  }
 
   const columns: TableColumn<StockAdjustmentItem>[] = [
     {
@@ -640,202 +494,31 @@ export function StockAdjustmentView() {
         )}
       </DetailDrawer>
 
-      <DetailDrawer
+      <CreateAdjustmentDrawer
         open={createOpen}
-        onClose={() => !createMutation.isPending && setCreateOpen(false)}
-        title="Buat Pengajuan Stock Adjustment"
-        subtitle={
-          policy.enabled
-            ? "Pengajuan tersimpan sebagai PENDING_APPROVAL hingga disetujui (dapat diatur di Settings > Approval)"
-            : "Approval dinonaktifkan: pengajuan akan langsung diposting ke Ledger & disinkronkan ke Loopa"
-        }
-      >
-        <form onSubmit={submitRequest} className="space-y-4">
-          <div>
-            <label className="mb-1 block text-[12px] font-semibold text-[#0F172A]">Gudang *</label>
-            <select
-              required
-              value={warehouseId}
-              onChange={(e) => setWarehouseId(e.target.value)}
-              className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-[13px]"
-            >
-              {warehouses.length === 0 ? (
-                <option value="">Memuat gudang...</option>
-              ) : (
-                warehouses.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.code} — {w.name}
-                  </option>
-                ))
-              )}
-            </select>
-          </div>
-
-          <div>
-            <label className="mb-1 block text-[12px] font-semibold text-[#0F172A]">
-              Cari / Masukkan Kode SKU *
-            </label>
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-[#64748B]" />
-              <input
-                required
-                value={skuInput}
-                onChange={(e) => {
-                  setSkuInput(e.target.value);
-                  if (pickedItem && pickedItem.sku.toUpperCase() !== e.target.value.trim().toUpperCase()) {
-                    setPickedItem(null);
-                  }
-                }}
-                placeholder="Contoh: SKU-DASIXO4BZP-02HI atau nama produk..."
-                className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white pl-9 pr-3 font-mono text-[13px]"
-              />
-            </div>
-
-            {matchedItem ? (
-              <div className="mt-2 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] p-3 text-[12px]">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="font-mono font-bold text-[#1E3A8A]">{matchedItem.sku}</p>
-                    <p className="font-medium text-[#1E40AF]">
-                      {matchedItem.product_name}
-                      {matchedItem.variant && matchedItem.variant !== "Default" ? ` · ${matchedItem.variant}` : ""}
-                    </p>
-                  </div>
-                  <span className="shrink-0 rounded-lg bg-white px-2 py-0.5 font-semibold text-[#1D4ED8] shadow-xs">
-                    On-Hand: {formatNumber(currentSystemQty ?? 0)} pcs
-                  </span>
-                </div>
-                <p className="mt-1 text-[11px] text-[#3B82F6]">
-                  Reserved: {formatNumber(matchedItem.reserved_stock)} · Available:{" "}
-                  {formatNumber(matchedItem.available_stock)} · HPP: {formatIDR(matchedItem.cost_price)}
-                </p>
-              </div>
-            ) : (
-              skuInput.trim().length > 0 &&
-              candidateSkus.length > 0 && (
-                <div className="mt-1.5 max-h-48 overflow-y-auto rounded-xl border border-[#E2E8F0] bg-white shadow-sm">
-                  {candidateSkus.slice(0, 10).map((item) => (
-                    <button
-                      key={`${item.id}-${item.warehouse_id}`}
-                      type="button"
-                      onClick={() => {
-                        setSkuInput(item.sku);
-                        setPickedItem(item);
-                        const sys =
-                          warehouseId && item.warehouse_id && item.warehouse_id !== warehouseId
-                            ? 0
-                            : item.physical_stock;
-                        setAdjustedQtyText(String(sys));
-                      }}
-                      className="flex w-full items-center justify-between gap-2 border-b border-[#F1F5F9] px-3 py-2 text-left text-[12px] last:border-b-0 hover:bg-[#F8FAFC]"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate font-mono font-semibold text-[#0F172A]">{item.sku}</p>
-                        <p className="truncate text-[11px] text-[#64748B]">
-                          {item.product_name}
-                          {item.variant && item.variant !== "Default" ? ` · ${item.variant}` : ""}
-                        </p>
-                      </div>
-                      <span className="shrink-0 font-mono text-[11.5px] font-bold text-[#0F172A]">
-                        {formatNumber(
-                          warehouseId && item.warehouse_id && item.warehouse_id !== warehouseId
-                            ? 0
-                            : item.physical_stock,
-                        )}{" "}
-                        pcs
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )
-            )}
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="mb-1 block text-[12px] font-semibold text-[#0F172A]">Tipe Penyesuaian</label>
-              <select
-                value={adjType}
-                onChange={(e) => setAdjType(e.target.value as AdjustmentType)}
-                className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-[13px]"
-              >
-                <option value="CORRECTION">Count Correction (±)</option>
-                <option value="RECOUNT_GAIN">Surplus / Recount Gain (+)</option>
-                <option value="FOUND">Found Stock (+)</option>
-                <option value="RECOUNT_LOSS">Shrinkage / Loss (-)</option>
-                <option value="DAMAGE">Warehouse Damage (-)</option>
-                <option value="EXPIRED_WRITEOFF">Inventory Write-Off (-)</option>
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-[12px] font-semibold text-[#0F172A]">
-                Hasil Hitung Fisik Baru *
-              </label>
-              <input
-                type="number"
-                min={0}
-                step={1}
-                required
-                value={adjustedQtyText}
-                onChange={(e) => setAdjustedQtyText(e.target.value)}
-                className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-[13px]"
-              />
-            </div>
-          </div>
-
-          {previewDelta !== null && (
-            <div className="flex items-center justify-between rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-[12px]">
-              <span className="text-[#475569]">
-                Estimasi Perubahan: <strong>{formatNumber(currentSystemQty ?? 0)}</strong> →{" "}
-                <strong>{formatNumber(parsedAdjustedQty)}</strong> pcs
-              </span>
-              <span
-                className={cn(
-                  "font-bold",
-                  previewDelta > 0
-                    ? "text-[#059669]"
-                    : previewDelta < 0
-                      ? "text-[#DC2626]"
-                      : "text-[#64748B]",
-                )}
-              >
-                {previewDelta > 0 ? `+${formatNumber(previewDelta)}` : formatNumber(previewDelta)} unit
-              </span>
-            </div>
-          )}
-
-          <div>
-            <label className="mb-1 block text-[12px] font-semibold text-[#0F172A]">
-              Alasan & Bukti Investigasi *
-            </label>
-            <textarea
-              required
-              rows={3}
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              placeholder="Jelaskan penyebab selisih & nomor berita acara gudang..."
-              className="w-full rounded-xl border border-[#CBD5E1] bg-white p-3 text-[13px]"
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={createMutation.isPending || warehouses.length === 0}
-            className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-[#007AFF] font-semibold text-white hover:bg-[#0062CC] disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {createMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-            <span>{policy.enabled ? "Kirim untuk Approval" : "Simpan & Posting ke Ledger"}</span>
-          </button>
-
-          <p className="text-center text-[11.5px] text-[#64748B]">
-            Kebijakan persetujuan dapat diatur di{" "}
-            <Link href="/settings" className="font-semibold text-[#007AFF] hover:underline">
-              Settings &gt; Approval
-            </Link>
-            .
-          </p>
-        </form>
-      </DetailDrawer>
+        onClose={() => setCreateOpen(false)}
+        warehouses={warehouses}
+        approvalEnabled={policy.enabled}
+        onCreated={async (created, failed) => {
+          if (created.length === 0) return;
+          await invalidateInventoryQueries();
+          const applied = created.filter((c) => c.status === "APPLIED").length;
+          const nos = created.map((c) => c.adjustment_no).join(", ");
+          setToast({
+            tone: failed > 0 ? "error" : "success",
+            text:
+              (applied === created.length
+                ? t("{n} adjustment langsung diposting ke Ledger & disinkronkan ke channel: {nos}.", "{n} adjustments were posted to the Ledger & synced to the channels: {nos}.", {
+                    n: created.length,
+                    nos,
+                  })
+                : t("{n} pengajuan tersimpan dan menunggu approval: {nos}.", "{n} requests were saved and await approval: {nos}.", {
+                    n: created.length,
+                    nos,
+                  })) + (failed > 0 ? " " + t("{n} SKU gagal.", "{n} SKUs failed.", { n: failed }) : ""),
+          });
+        }}
+      />
     </div>
   );
 }

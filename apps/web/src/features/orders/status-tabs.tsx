@@ -102,15 +102,65 @@ export function OrderStatusTabs({
   const ready: OrderStatusTab[] = ["TO_PICKUP"];
   const attention: OrderStatusTab[] = ["TO_RETURN"];
   const kilat: OrderStatusTab[] = ["KILAT"];
+  // Phones: a card of two rows (5 + 4 tabs), the count big above its label.
+  const tone = (t: OrderStatusTab, n: number) =>
+    kilat.includes(t) && n > 0
+      ? { count: "text-[#EA580C]", dot: "bg-[#F97316]" }
+      : urgent.includes(t) && n > 0
+        ? { count: "text-[#DC2626]", dot: "bg-[#DC2626]" }
+        : ready.includes(t) && n > 0
+          ? { count: "text-[#16A34A]", dot: "bg-[#16A34A]" }
+          : attention.includes(t) && n > 0
+            ? { count: "text-[#B45309]", dot: "bg-[#F59E0B]" }
+            : { count: n > 0 ? "text-[#1D1D1F]" : "text-[#AEAEB2]", dot: "" };
+  const phoneTabs = (
+    <div
+      role="tablist"
+      aria-label={tr("shipping.tabsLabel")}
+      className="grid grid-cols-5 gap-1 rounded-2xl border border-black/[0.06] bg-white p-1.5 shadow-[0_2px_10px_-4px_rgba(15,23,42,0.12)] sm:hidden"
+    >
+      {ORDER_STATUS_TABS.map((t) => {
+        const active = value === t;
+        const n = counts[t];
+        const c = tone(t, n);
+        return (
+          <button
+            key={t}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={() => onChange(t)}
+            className={cn(
+              "relative flex min-w-0 flex-col items-center justify-start gap-0.5 rounded-xl px-0.5 pt-1.5 pb-1.5 transition active:scale-[0.96]",
+              active
+                ? "bg-gradient-to-b from-[#1A8CFF] to-[#007AFF] shadow-[0_4px_12px_-4px_rgba(0,122,255,0.6)]"
+                : "hover:bg-[#F2F2F7]",
+            )}
+          >
+            {c.dot && !active && <span aria-hidden="true" className={cn("absolute top-1 right-1.5 h-1.5 w-1.5 rounded-full", c.dot)} />}
+            <span className={cn("text-[17px] leading-none font-bold tabular-nums", active ? "text-white" : c.count)}>{formatNumber(n)}</span>
+            <span
+              className={cn(
+                "line-clamp-2 w-full text-center text-[10px] leading-[1.15] font-semibold [overflow-wrap:anywhere]",
+                active ? "text-white/95" : "text-[#6E6E73]",
+              )}
+            >
+              {tr(`shipping.tab_${t}`)}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
   return (
+    <>
+    {phoneTabs}
     <div
       ref={strip}
       role="tablist"
       aria-label={tr("shipping.tabsLabel")}
-      // Wraps onto a second line on narrow screens instead of scrolling sideways.
-      // Phones and tablets wrap onto a second line; desktops keep one row.
-      // Phones: rounded pill chips that wrap neatly.
-      className="flex flex-wrap gap-x-0.5 gap-y-1 border-b border-[#E2E8F0] max-sm:gap-1.5 max-sm:border-b-0 sm:gap-x-1 lg:flex-nowrap lg:gap-x-0 xl:gap-x-1"
+      // Tablets wrap onto a second line; desktops keep one row.
+      className="hidden flex-wrap gap-x-1 gap-y-1 border-b border-[#E2E8F0] sm:flex lg:flex-nowrap lg:gap-x-0 xl:gap-x-1"
     >
       {ORDER_STATUS_TABS.map((t) => {
         const active = value === t;
@@ -124,10 +174,9 @@ export function OrderStatusTabs({
             onClick={() => onChange(t)}
             className={cn(
               "-mb-px flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-2 py-2 text-[12.5px] font-semibold transition sm:px-3 sm:py-2.5 sm:text-[13px] lg:px-2 xl:px-3",
-              "max-sm:mb-0 max-sm:rounded-full max-sm:border max-sm:px-3 max-sm:py-1.5 max-sm:text-[12px]",
               active
-                ? "border-[#007AFF] text-[#007AFF] max-sm:bg-[#EFF6FF] max-sm:shadow-[0_1px_4px_rgba(0,122,255,0.18)]"
-                : "border-transparent text-[#475569] hover:text-[#0F172A] max-sm:border-[#E2E8F0] max-sm:bg-white",
+                ? "border-[#007AFF] text-[#007AFF]"
+                : "border-transparent text-[#475569] hover:text-[#0F172A]",
             )}
           >
             {tr(`shipping.tab_${t}`)}
@@ -155,5 +204,6 @@ export function OrderStatusTabs({
         );
       })}
     </div>
+    </>
   );
 }

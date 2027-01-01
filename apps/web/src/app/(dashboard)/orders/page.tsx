@@ -158,7 +158,7 @@ export default function UnifiedOrdersPage() {
     staleTime: 30_000,
   });
   const refreshOrders = () => {
-    refreshOrders();
+    void ordersQuery.refetch();
     void summaryQuery.refetch();
   };
 
@@ -421,7 +421,7 @@ export default function UnifiedOrdersPage() {
       {/* Orders to ship, in total and per connected marketplace (all dates). */}
       <ReadyToShipCards orders={storeOrders} channelCounts={summaryQuery.data?.channels} active={channelFilter} onSelect={setChannelFilter} />
 
-      {/* Status tabs with the refresh button on their right */}
+      {/* Status tabs with the refresh button on their right (hidden on phones) */}
       <div className="flex items-end gap-2 max-sm:items-start">
         <div className="min-w-0 flex-1">
       <OrderStatusTabs
@@ -442,7 +442,7 @@ export default function UnifiedOrdersPage() {
           disabled={ordersQuery.isFetching}
           aria-label={tr("commerce.reloadOrders")}
           title={lastUpdatedText ? `${tr("commerce.reloadOrders")} · ${lastUpdatedText}` : tr("commerce.reloadOrders")}
-          className="mb-1 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#DCE3EE] bg-white text-[#475569] shadow-xs transition hover:bg-[#F8FAFC] hover:text-[#0F172A] disabled:opacity-60 max-sm:mb-0"
+          className="mb-1 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#DCE3EE] bg-white text-[#475569] shadow-xs transition hover:bg-[#F8FAFC] hover:text-[#0F172A] disabled:opacity-60 max-sm:hidden"
         >
           <RefreshCw className={cn("h-4 w-4", ordersQuery.isFetching && "animate-spin")} />
         </button>

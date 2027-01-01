@@ -1,13 +1,7 @@
-import type { Metadata } from "next";
-import { Suspense } from "react";
-import { AllocationView } from "@/features/allocation/allocation-view";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Alokasi Stok · PROViO" };
-
+// Stock Allocation is turned off for now (hidden from the menu). The view stays in
+// src/features/allocation so it can be brought back; the URL sends users to Stock Management.
 export default function Page() {
-  return (
-    <Suspense>
-      <AllocationView />
-    </Suspense>
-  );
+  redirect("/inventory");
 }

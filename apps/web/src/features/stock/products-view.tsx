@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Boxes, Layers, PackagePlus, RefreshCw, Trash2 } from "lucide-react";
+import { Boxes, Layers, PackagePlus, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import {
@@ -136,6 +136,7 @@ export function ProductsView() {
 
   type ParentSkuRow = {
     id: string;
+    productId?: string;
     parentSku: string;
     productName: string;
     brand: string;
@@ -167,6 +168,7 @@ export function ProductsView() {
       if (!existing) {
         map.set(key, {
           id: `parent-${key}`,
+          productId: r.productId,
           parentSku: key,
           productName: r.productName,
           brand: r.brand,
@@ -342,6 +344,109 @@ export function ProductsView() {
     </div>
   );
 
+  const parentActions = (r: ParentSkuRow) => (
+    <span className="inline-flex items-center gap-0.5">
+      {r.productId && (
+        <Link
+          href={`/products/${r.productId}/edit`}
+          onClick={(e) => e.stopPropagation()}
+          aria-label={t("Ubah {sku}", "Edit {sku}", { sku: r.parentSku })}
+          title={t("Ubah", "Edit")}
+          className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#94A3B8] hover:bg-[#EFF6FF] hover:text-[#007AFF]"
+        >
+          <Pencil className="h-4 w-4" />
+        </Link>
+      )}
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          setDeleteTarget(r);
+        }}
+        aria-label={t("Hapus {sku}", "Delete {sku}", { sku: r.parentSku })}
+        title={t("Hapus", "Delete")}
+        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#94A3B8] hover:bg-[#FEF2F2] hover:text-[#DC2626]"
+      >
+        <Trash2 className="h-4 w-4" />
+      </button>
+    </span>
+  );
+
+  const channelChips = (channels: ParentSkuRow["channels"]) =>
+    channels.length === 0 ? (
+      <span className="text-[10.5px] text-[#94A3B8]">{t("Belum terhubung ke marketplace", "Not linked to a marketplace")}</span>
+    ) : (
+      channels.map((c) => (
+        <span
+          key={c.channel}
+          title={`${c.channel}${c.stores.length ? ` · ${c.stores.join(", ")}` : ""} · ${t("{n} listing", c.listings === 1 ? "{n} listing" : "{n} listings", { n: c.listings })}`}
+          aria-label={`${c.channel}: ${t("{n} listing", c.listings === 1 ? "{n} listing" : "{n} listings", { n: c.listings })}`}
+          className="inline-flex items-center gap-0.5 rounded-md border border-[#E2E8F0] bg-white py-px pr-1.5 pl-0.5"
+        >
+          <ChannelBadge channel={c.channel} className="h-3.5 w-3.5 rounded" />
+          <span className="text-[10px] font-bold text-[#334155] tabular-nums">{c.listings}</span>
+        </span>
+      ))
+    );
+
+  /** Phone card: the same facts as the table row, stacked. */
+  const mobileFacts = (items: [string, React.ReactNode][]) => (
+    <div className="mt-2 grid grid-cols-3 gap-1.5">
+      {items.map(([label, node]) => (
+        <div key={label} className="min-w-0 rounded-lg bg-[#F8FAFC] px-2 py-1.5 [&_.text-right]:text-left">
+          <p className="truncate text-[9.5px] font-bold tracking-wide text-[#94A3B8] uppercase">{label}</p>
+          <div className="min-w-0 overflow-hidden">{node}</div>
+        </div>
+      ))}
+    </div>
+  );
+
+  const parentMobileCard = (r: ParentSkuRow) => (
+    <div>
+      <div className="flex items-start gap-2.5">
+        {thumb(r.imageUrl, r.productName, r.categoryCode || skuCategoryCode(r.category, r.productName))}
+        <div className="min-w-0 flex-1">
+          <p className="line-clamp-2 text-[13px] leading-snug font-semibold text-[#0F172A]">{r.productName}</p>
+          <p className="truncate text-[11px] text-[#64748B]">
+            <span className="font-mono font-bold text-[#007AFF]">{r.parentSku}</span> ·{" "}
+            {t("{n} variasi", r.variantCount === 1 ? "{n} variant" : "{n} variants", { n: r.variantCount })}
+          </p>
+        </div>
+        {canWrite && <div className="-mt-1 -mr-1 shrink-0">{parentActions(r)}</div>}
+      </div>
+      <div className="mt-1.5 flex flex-wrap items-center gap-1">
+        {statusCell(r.productStatus, r.status)}
+        {channelChips(r.channels)}
+      </div>
+      {mobileFacts([
+        [t("Harga / HPP", "Price / COGS"), priceCell(r.minSellingPrice, r.maxSellingPrice, r.costPrice)],
+        [t("Est. Profit", "Est. Profit"), profitCell(r.minSellingPrice, r.costPrice, r.channels.map((c) => c.channel))],
+        [t("Stok", "Stock"), stockCell(r.availableStock, r.physicalStock)],
+      ])}
+    </div>
+  );
+
+  const variantMobileCard = (r: MasterSkuRecord) => (
+    <div>
+      <div className="flex items-start gap-2.5">
+        {thumb(r.imageUrl, r.productName, r.categoryCode || skuCategoryCode(r.category, r.productName))}
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-mono text-[12.5px] font-bold text-[#0F172A]">{r.sku}</p>
+          <p className="line-clamp-1 text-[12px] font-semibold text-[#334155]">{r.productName}</p>
+          <p className="truncate text-[11px] text-[#64748B]">
+            {r.variant} · <span className="font-mono">{r.barcode}</span>
+          </p>
+        </div>
+        <div className="shrink-0">{statusCell(r.productStatus, r.status)}</div>
+      </div>
+      {mobileFacts([
+        [t("Harga / HPP", "Price / COGS"), priceCell(r.sellingPrice, r.sellingPrice, r.costPrice)],
+        [t("Est. Profit", "Est. Profit"), profitCell(r.sellingPrice, r.costPrice, r.mappings.map((m) => m.channel))],
+        [t("Stok", "Stock"), stockCell(r.availableStock, r.physicalStock, r.reservedStock)],
+      ])}
+    </div>
+  );
+
   const parentColumns: TableColumn<ParentSkuRow>[] = [
     {
       key: "product",
@@ -360,23 +465,7 @@ export function ProductsView() {
               <span className="font-mono font-bold text-[#007AFF]">{r.parentSku}</span> ·{" "}
               {t("{n} variasi", r.variantCount === 1 ? "{n} variant" : "{n} variants", { n: r.variantCount })} · {r.subcategory ? `${r.category} › ${r.subcategory}` : r.category}
             </p>
-            <div className="mt-0.5 flex flex-wrap items-center gap-1">
-              {r.channels.length === 0 ? (
-                <span className="text-[10.5px] text-[#94A3B8]">{t("Belum terhubung ke marketplace", "Not linked to a marketplace")}</span>
-              ) : (
-                r.channels.map((c) => (
-                  <span
-                    key={c.channel}
-                    title={`${c.channel}${c.stores.length ? ` · ${c.stores.join(", ")}` : ""} · ${t("{n} listing", c.listings === 1 ? "{n} listing" : "{n} listings", { n: c.listings })}`}
-                    aria-label={`${c.channel}: ${t("{n} listing", c.listings === 1 ? "{n} listing" : "{n} listings", { n: c.listings })}`}
-                    className="inline-flex items-center gap-0.5 rounded-md border border-[#E2E8F0] bg-white py-px pr-1.5 pl-0.5"
-                  >
-                    <ChannelBadge channel={c.channel} className="h-3.5 w-3.5 rounded" />
-                    <span className="text-[10px] font-bold text-[#334155] tabular-nums">{c.listings}</span>
-                  </span>
-                ))
-              )}
-            </div>
+            <div className="mt-0.5 flex flex-wrap items-center gap-1">{channelChips(r.channels)}</div>
           </div>
         </div>
       ),
@@ -421,21 +510,8 @@ export function ProductsView() {
             key: "actions",
             header: "",
             align: "right" as const,
-            width: "7%",
-            render: (r: ParentSkuRow) => (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setDeleteTarget(r);
-                }}
-                aria-label={t("Hapus {sku}", "Delete {sku}", { sku: r.parentSku })}
-                title={t("Hapus", "Delete")}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#94A3B8] hover:bg-[#FEF2F2] hover:text-[#DC2626]"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
-            ),
+            width: "9%",
+            render: (r: ParentSkuRow) => parentActions(r),
           },
         ]
       : []),
@@ -612,6 +688,7 @@ export function ProductsView() {
         category={tr("inventory.productsCategory")}
         title={tr("inventory.productsTitle")}
         description={tr("inventory.productsDesc")}
+        shortOnPhone
         actions={
           canWrite && (
             <>
@@ -620,7 +697,7 @@ export function ProductsView() {
                 className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 text-[12.5px] font-semibold text-white hover:bg-[#0062CC]"
               >
                 <PackagePlus className="h-4 w-4" />
-                <span>Create Master SKU</span>
+                <span>{t("Buat Master SKU", "Create Master SKU")}</span>
               </Link>
             </>
           )
@@ -631,7 +708,7 @@ export function ProductsView() {
         <div className="flex items-center justify-between rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] px-4 py-2.5 text-[13px] font-medium text-[#166534]">
           <span>{toast}</span>
           <button type="button" onClick={() => setToast(null)} className="text-xs underline">
-            Tutup
+            {t("Tutup", "Close")}
           </button>
         </div>
       )}
@@ -641,13 +718,13 @@ export function ProductsView() {
         <EnterpriseKpiCard
           label={tr("inventory.productsKpiTotal")}
           value={formatNumber(mergedSkus.length)}
-          subtext="Siap skala hingga 500.000 SKU"
+          subtext={t("Siap skala hingga 500.000 SKU", "Ready to scale to 500,000 SKUs")}
           icon={<Layers className="h-4 w-4" />}
         />
         <EnterpriseKpiCard
           label={tr("inventory.productsKpiBundle")}
           value={formatNumber(mergedSkus.filter((x) => x.isBundle).length)}
-          subtext="Auto-deduct komponen BOM"
+          subtext={t("Auto-deduct komponen BOM", "BOM components auto-deducted")}
           icon={<Boxes className="h-4 w-4" />}
         />
         <EnterpriseKpiCard
@@ -659,22 +736,22 @@ export function ProductsView() {
         <EnterpriseKpiCard
           label={tr("inventory.productsKpiLowStock")}
           value={formatNumber(mergedSkus.filter((x) => x.availableStock <= x.reorderPoint).length)}
-          subtext="Rekomendasi PO otomatis aktif"
+          subtext={t("Rekomendasi PO otomatis aktif", "Automatic PO suggestions on")}
           tone="amber"
         />
       </div>
 
       {/* Tab Switcher: SKU Induk vs SKU Variasi */}
-      <div className="inline-flex rounded-xl border border-[#DCE3EE] bg-white p-1">
+      <div className="grid grid-cols-2 rounded-xl border border-[#DCE3EE] bg-white p-1 sm:inline-grid sm:w-auto">
         <button
           type="button"
           onClick={() => setActiveTab("parent")}
-          className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-[12.5px] font-semibold transition ${activeTab === "parent"
+          className={`inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-[12.5px] font-semibold transition ${activeTab === "parent"
               ? "bg-[#007AFF] text-white shadow-sm"
               : "text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
             }`}
         >
-          <span>SKU Induk</span>
+          <span>{t("SKU Induk", "Parent SKU")}</span>
           <span
             className={`rounded-md px-1.5 py-0.5 font-mono text-[11px] ${activeTab === "parent" ? "bg-white/20 text-white" : "bg-[#F1F5F9] text-[#475569]"
               }`}
@@ -685,12 +762,12 @@ export function ProductsView() {
         <button
           type="button"
           onClick={() => setActiveTab("variant")}
-          className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-[12.5px] font-semibold transition ${activeTab === "variant"
+          className={`inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-[12.5px] font-semibold transition ${activeTab === "variant"
               ? "bg-[#007AFF] text-white shadow-sm"
               : "text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
             }`}
         >
-          <span>SKU Variasi</span>
+          <span>{t("SKU Variasi", "Variant SKU")}</span>
           <span
             className={`rounded-md px-1.5 py-0.5 font-mono text-[11px] ${activeTab === "variant" ? "bg-white/20 text-white" : "bg-[#F1F5F9] text-[#475569]"
               }`}
@@ -717,7 +794,7 @@ export function ProductsView() {
           filters={[
             {
               key: "category",
-              label: "Kategori",
+              label: t("Kategori", "Category"),
               options: Array.from(new Set(parentSkus.map((s) => s.category).filter(Boolean)))
                 .sort((a, b) => a.localeCompare(b))
                 .map((cat) => ({ value: cat, label: cat })),
@@ -734,6 +811,7 @@ export function ProductsView() {
             return true;
           }}
           exportFilename="PROVIO-sku-induk.csv"
+          mobileCard={parentMobileCard}
           onRowClick={(r) => setExpandedParent((cur) => (cur === r.id ? null : r.id))}
           expandedRowId={expandedParent}
           renderExpanded={(r) => variantsPanel(r.parentSku)}
@@ -744,7 +822,10 @@ export function ProductsView() {
           columns={columns}
           fitWidth
           getRowId={(r) => r.id}
-          searchPlaceholder="Cari SKU Variasi, SKU Induk (SKU-...), nama produk, varian, atau barcode..."
+          searchPlaceholder={t(
+            "Cari SKU Variasi, SKU Induk (SKU-...), nama produk, varian, atau barcode…",
+            "Search variant SKU, parent SKU (SKU-...), product name, variant or barcode…",
+          )}
           searchMatcher={(r, q) =>
             r.sku.toLowerCase().includes(q) ||
             (r.parentSku ?? "").toLowerCase().includes(q) ||
@@ -755,14 +836,14 @@ export function ProductsView() {
           filters={[
             {
               key: "category",
-              label: "Kategori",
+              label: t("Kategori", "Category"),
               options: Array.from(new Set(mergedSkus.map((s) => s.category).filter(Boolean)))
                 .sort((a, b) => a.localeCompare(b))
                 .map((cat) => ({ value: cat, label: cat })),
             },
             {
               key: "warehouse",
-              label: "Gudang",
+              label: t("Gudang", "Warehouse"),
               options: Array.from(new Set(mergedSkus.map((s) => s.warehouse).filter(Boolean))).map((code) => ({
                 value: code,
                 label: code,
@@ -797,6 +878,7 @@ export function ProductsView() {
             },
           ]}
           exportFilename="PROVIO-master-sku.csv"
+          mobileCard={variantMobileCard}
           onRowClick={(r) => setExpandedVariant((cur) => (cur === r.id ? null : r.id))}
           expandedRowId={expandedVariant}
           renderExpanded={(r) => variantsPanel(r.parentSku || r.sku, r.id)}

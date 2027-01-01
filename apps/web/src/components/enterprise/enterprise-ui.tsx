@@ -6,8 +6,6 @@ import {
   ArrowUp,
   ArrowUpDown,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   Download,
   Inbox,
   LoaderCircle,
@@ -22,6 +20,7 @@ import { AutoMobilePageHero } from "@/components/enterprise/mobile-page-hero";
 import { translateUI } from "@/lib/i18n/auto-translate";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { escapeCsvCell } from "@/lib/utils/csv-sanitize";
+import { TablePagination } from "@/components/enterprise/table-pagination";
 import { cn, formatNumber } from "@/lib/utils/format";
 
 /* ==================== PAGE HEADER ==================== */
@@ -604,11 +603,11 @@ export function EnterpriseDataTable<T>({
   return (
     <div className="overflow-hidden rounded-2xl border border-black/[0.06] bg-white shadow-xs">
       {/* Filter & Search Toolbar */}
-      {/* Phones: one wrapping row — search full width, then filters / reset / extra / export side by side. */}
+      {/* Phones: search with the export button on its right, then filters / reset / extra on the next row. */}
       <div className="flex flex-col gap-2.5 border-b border-black/[0.06] px-3.5 py-3 max-sm:flex-row max-sm:flex-wrap max-sm:items-center max-sm:gap-2 max-sm:px-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-1 flex-wrap items-center gap-2.5 max-sm:contents">
           {searchMatcher && (
-            <div className="relative min-w-[230px] flex-1 max-sm:min-w-0 max-sm:basis-full sm:max-w-xs">
+            <div className="relative min-w-[230px] flex-1 max-sm:order-1 max-sm:min-w-0 max-sm:basis-[calc(100%-3rem)] sm:max-w-xs">
               <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-black/40" />
               <input
                 type="search"
@@ -628,7 +627,7 @@ export function EnterpriseDataTable<T>({
             const on = value !== "ALL";
             const label = translateUI(f.label, locale);
             return (
-              <div key={f.key} className="relative max-sm:min-w-0 max-sm:flex-1">
+              <div key={f.key} className="relative max-sm:order-3 max-sm:min-w-0 max-sm:flex-1">
                 <SlidersHorizontal
                   className={cn(
                     "pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2",
@@ -676,7 +675,7 @@ export function EnterpriseDataTable<T>({
                 setActiveFilters({});
                 setPage(1);
               }}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[12px] font-medium text-[#007AFF] hover:bg-[#007AFF]/[0.08]"
+              className="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[12px] font-medium text-[#007AFF] hover:bg-[#007AFF]/[0.08] max-sm:order-3 max-sm:h-10"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               <span>Reset</span>
@@ -685,14 +684,14 @@ export function EnterpriseDataTable<T>({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 max-sm:contents">
-          {toolbarRight}
+          {toolbarRight && <div className="contents max-sm:[&>*]:order-3">{toolbarRight}</div>}
           <button
             type="button"
             onClick={() => exportRowsToCSV(exportFilename, columns, sorted)}
             disabled={sorted.length === 0}
             aria-label="Export CSV"
             title="Export CSV"
-            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-black/[0.1] bg-white px-2.5 text-[12.5px] font-medium text-[#1D1D1F] shadow-xs transition hover:bg-black/[0.03] disabled:opacity-50 max-sm:ml-auto max-sm:h-9 max-sm:w-9 max-sm:shrink-0 max-sm:justify-center max-sm:rounded-lg max-sm:px-0"
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-black/[0.1] bg-white px-2.5 text-[12.5px] font-medium text-[#1D1D1F] shadow-xs transition hover:bg-black/[0.03] disabled:opacity-50 max-sm:order-2 max-sm:ml-auto max-sm:h-10 max-sm:w-10 max-sm:shrink-0 max-sm:justify-center max-sm:rounded-xl max-sm:px-0"
           >
             <Download className="h-3.5 w-3.5 text-black/55 max-sm:h-4 max-sm:w-4" />
             <span className="max-sm:hidden">Export CSV</span>
@@ -809,6 +808,29 @@ export function EnterpriseDataTable<T>({
         </div>
       ) : (
         <>
+          {mobileCard && bulkActions.length > 0 && (
+            // Phones have no table header, so "select all" lives here.
+            <label className="flex cursor-pointer items-center gap-2.5 border-b border-black/[0.06] bg-[#F8FAFC] px-3 py-2.5 md:hidden">
+              <input
+                type="checkbox"
+                checked={allPageSelected}
+                ref={(el) => {
+                  if (el) el.indeterminate = !allPageSelected && pageIds.some((id) => selectedIds.has(id));
+                }}
+                onChange={toggleSelectAllPage}
+                className="h-4 w-4 shrink-0 rounded border-[#CBD5E1] accent-[#007AFF]"
+              />
+              <span className="text-[12.5px] font-semibold text-[#1D1D1F]">
+                {allPageSelected ? t("Batalkan pilih semua", "Unselect all") : t("Pilih semua", "Select all")}
+                <span className="ml-1 font-normal text-[#8E8E93]">({formatNumber(pageIds.length)})</span>
+              </span>
+              {selectedRows.length > 0 && (
+                <span className="ml-auto rounded-full bg-[#007AFF] px-2 py-0.5 text-[11px] font-bold text-white tabular-nums">
+                  {t("{n} dipilih", "{n} selected", { n: formatNumber(selectedRows.length) })}
+                </span>
+              )}
+            </label>
+          )}
           {mobileCard && (
             <ul className="divide-y divide-black/[0.06] md:hidden">
               {paged.map((row) => {
@@ -972,57 +994,18 @@ export function EnterpriseDataTable<T>({
             </table>
           </div>
 
-          {/* Pagination Footer */}
-          <div className="flex flex-col items-center justify-between gap-3 border-t border-black/[0.06] px-4 py-2.5 text-[12px] text-[#6E6E73] sm:flex-row">
-            <div className="flex items-center gap-2">
-              <span>
-                {t("Menampilkan", "Showing")}{" "}
-                <strong className="font-semibold text-[#0F172A]">
-                  {formatNumber((safePage - 1) * pageSize + 1)}–
-                  {formatNumber(Math.min(safePage * pageSize, sorted.length))}
-                </strong>{" "}
-                {t("dari", "of")} <strong className="font-semibold text-[#0F172A]">{formatNumber(sorted.length)}</strong>{" "}
-                {t("baris", "rows")}
-              </span>
-              <select
-                aria-label={t("Jumlah baris per halaman", "Rows per page")}
-                value={pageSize}
-                onChange={(e) => {
-                  setPageSize(Number(e.target.value));
-                  setPage(1);
-                }}
-                className="ml-2 h-7 rounded-md border border-black/[0.1] bg-white px-2 text-[12px] text-[#1D1D1F] shadow-xs"
-              >
-                <option value={10}>10 / {t("hal", "page")}</option>
-                <option value={25}>25 / {t("hal", "page")}</option>
-                <option value={50}>50 / {t("hal", "page")}</option>
-              </select>
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                disabled={safePage <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-black/[0.1] bg-white text-black/60 shadow-xs hover:bg-black/[0.03] disabled:opacity-40"
-                aria-label="Halaman sebelumnya"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
-              <span className="px-2 font-semibold text-[#0F172A]">
-                {t("Hal", "Page")} {safePage} / {totalPages}
-              </span>
-              <button
-                type="button"
-                disabled={safePage >= totalPages}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-black/[0.1] bg-white text-black/60 shadow-xs hover:bg-black/[0.03] disabled:opacity-40"
-                aria-label="Halaman berikutnya"
-              >
-                <ChevronRight className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
+          {/* Pagination Footer (shared with other lists) */}
+          <TablePagination
+            page={safePage}
+            pages={totalPages}
+            total={sorted.length}
+            pageSize={pageSize}
+            onPage={setPage}
+            onPageSize={(n) => {
+              setPageSize(n);
+              setPage(1);
+            }}
+          />
         </>
       )}
       {/* Room under the last rows for the floating bulk bar. */}

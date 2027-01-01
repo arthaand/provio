@@ -29,6 +29,8 @@ export type ChannelListingMap = {
 
 export type MasterSkuRecord = {
   id: string;
+  /** Product (SKU Induk) id in the database; absent for local-only records. */
+  productId?: string;
   parentSku?: string;
   sku: string;
   productName: string;

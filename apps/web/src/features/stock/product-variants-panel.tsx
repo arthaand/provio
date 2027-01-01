@@ -6,7 +6,7 @@ import { ChannelBadge } from "@/components/ui/marketplace-icons";
 import type { MasterSkuRecord } from "@/lib/enterprise/mock-data";
 import { formatIDR } from "@/lib/enterprise/mock-data";
 import { useLocale } from "@/lib/i18n";
-import { formatNumber } from "@/lib/utils/format";
+import { cn, formatNumber } from "@/lib/utils/format";
 import { type PriceChange, PriceChangeDialog } from "./price-change-dialog";
 
 export type HppUpdate = { variant_id?: string; sku?: string; parent_sku?: string; cost_price: number };
@@ -128,7 +128,7 @@ export function ProductVariantsPanel({
           {t("Reorder point", "Reorder point")}: <span className="font-semibold text-[#0F172A]">{first.reorderPoint}</span>
         </span>
         {canWrite && variants.length > 1 && (
-          <span className="ml-auto inline-flex flex-wrap items-center gap-1.5">
+          <span className="ml-auto inline-flex flex-wrap items-center gap-1.5 max-md:ml-0 max-md:w-full">
             <input
               type="number"
               min={100}
@@ -137,7 +137,7 @@ export function ProductVariantsPanel({
               onChange={(e) => setAllPrice(e.target.value)}
               placeholder={t("Harga jual semua variasi", "Selling price for all variants")}
               aria-label={t("Harga jual semua variasi", "Selling price for all variants")}
-              className="h-7 w-40 rounded-md border border-[#CBD5E1] bg-white px-2 text-right font-mono text-[12px] font-bold text-[#007AFF]"
+              className="h-7 w-40 min-w-0 rounded-md border border-[#CBD5E1] bg-white px-2 text-right font-mono text-[12px] font-bold text-[#007AFF] max-md:w-auto max-md:flex-1"
             />
             <input
               type="number"
@@ -150,7 +150,7 @@ export function ProductVariantsPanel({
               }}
               placeholder={t("HPP semua variasi", "HPP for all variants")}
               aria-label={t("HPP semua variasi", "HPP for all variants")}
-              className="h-7 w-36 rounded-md border border-[#CBD5E1] bg-white px-2 text-right font-mono text-[12px]"
+              className="h-7 w-36 min-w-0 rounded-md border border-[#CBD5E1] bg-white px-2 text-right font-mono text-[12px] max-md:w-auto max-md:flex-1"
             />
             <button
               type="button"
@@ -180,8 +180,8 @@ export function ProductVariantsPanel({
       </div>
 
       {/* Variants */}
-      <table className="w-full table-fixed border-collapse text-left text-[12px]">
-        <thead>
+      <table className="w-full table-fixed border-collapse text-left text-[12px] max-md:block">
+        <thead className="max-md:hidden">
           <tr className="border-b border-[#E2E8F0] text-[10.5px] font-bold tracking-wide text-[#64748B] uppercase">
             <th className="w-[27%] py-1.5 pr-2">{t("Variasi", "Variant")}</th>
             <th className="w-[16%] py-1.5 pr-2 text-right">{t("Harga Jual", "Selling Price")}</th>
@@ -191,10 +191,16 @@ export function ProductVariantsPanel({
             <th className="w-[18%] py-1.5">{t("Marketplace", "Marketplace")}</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody className="max-md:block max-md:space-y-2">
           {variants.map((v) => (
-            <tr key={v.id} className={v.id === focusId ? "border-b border-[#F1F5F9] bg-[#F0F7FF]" : "border-b border-[#F1F5F9]"}>
-              <td className="py-2 pr-2">
+            <tr
+              key={v.id}
+              className={cn(
+                "border-b border-[#F1F5F9] max-md:grid max-md:grid-cols-2 max-md:gap-x-3 max-md:gap-y-1.5 max-md:rounded-lg max-md:border max-md:border-[#E2E8F0] max-md:p-2.5",
+                v.id === focusId && "bg-[#F0F7FF]",
+              )}
+            >
+              <td className="py-2 pr-2 max-md:col-span-2 max-md:p-0">
                 <div className="flex min-w-0 items-center gap-2">
                   {v.imageUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -213,9 +219,10 @@ export function ProductVariantsPanel({
                   <div className="ml-auto shrink-0">{statusCell(v.productStatus, v.status)}</div>
                 </div>
               </td>
-              <td className="py-2 pr-2 text-right">
+              <td className="py-2 pr-2 text-right max-md:p-0 max-md:text-left">
+                <span className="mb-0.5 block text-[9.5px] font-bold tracking-wide text-[#94A3B8] uppercase md:hidden">{t("Harga Jual", "Selling Price")}</span>
                 {canWrite ? (
-                  <div className="flex items-center justify-end gap-1">
+                  <div className="flex items-center justify-end gap-1 max-md:justify-start">
                     <input
                       type="number"
                       min={100}
@@ -257,9 +264,10 @@ export function ProductVariantsPanel({
                   <span className="font-mono font-bold whitespace-nowrap text-[#007AFF]">{formatIDR(v.sellingPrice)}</span>
                 )}
               </td>
-              <td className="py-2 pr-2 text-right">
+              <td className="py-2 pr-2 text-right max-md:p-0 max-md:text-left">
+                <span className="mb-0.5 block text-[9.5px] font-bold tracking-wide text-[#94A3B8] uppercase md:hidden">HPP</span>
                 {canWrite ? (
-                  <div className="flex items-center justify-end gap-1">
+                  <div className="flex items-center justify-end gap-1 max-md:justify-start">
                     <input
                       type="number"
                       min={0}
@@ -306,8 +314,12 @@ export function ProductVariantsPanel({
                   <span className="font-mono text-[#475569]">{formatIDR(v.costPrice)}</span>
                 )}
               </td>
-              <td className="py-2 pr-2">{profitCell(Number(priceOf(v)) || 0, Number(draftOf(v)) || 0, v.mappings.map((m) => m.channel))}</td>
-              <td className="py-2 pr-2 text-right">
+              <td className="py-2 pr-2 max-md:p-0 max-md:[&_.text-right]:text-left">
+                <span className="mb-0.5 block text-[9.5px] font-bold tracking-wide text-[#94A3B8] uppercase md:hidden">{t("Est. Profit", "Est. Profit")}</span>
+                {profitCell(Number(priceOf(v)) || 0, Number(draftOf(v)) || 0, v.mappings.map((m) => m.channel))}
+              </td>
+              <td className="py-2 pr-2 text-right max-md:p-0 max-md:text-left">
+                <span className="mb-0.5 block text-[9.5px] font-bold tracking-wide text-[#94A3B8] uppercase md:hidden">{t("Stok", "Stock")}</span>
                 <p className="font-mono font-bold text-[#059669]">{formatNumber(v.availableStock)}</p>
                 <p className="text-[10px] whitespace-nowrap text-[#64748B]">
                   {t("fisik {n}", "on hand {n}", { n: formatNumber(v.physicalStock) })}
@@ -315,7 +327,8 @@ export function ProductVariantsPanel({
                 </p>
                 <p className="truncate font-mono text-[10px] text-[#94A3B8]">{v.warehouse}</p>
               </td>
-              <td className="py-2">
+              <td className="py-2 max-md:col-span-2 max-md:p-0">
+                <span className="mb-0.5 block text-[9.5px] font-bold tracking-wide text-[#94A3B8] uppercase md:hidden">{t("Marketplace", "Marketplace")}</span>
                 {v.mappings.length === 0 ? (
                   <span className="text-[11px] text-[#94A3B8]">{t("Belum terhubung", "Not linked")}</span>
                 ) : (
