@@ -87,6 +87,7 @@ import { PRODUCTS, ProductTile, ProvioAppIcon } from "@/components/brand/provio"
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { clearTenantBrowserCache } from "@/app/providers";
 import { NotificationBell } from "@/components/layout/notification-bell";
+import { SupportChatButton } from "@/components/support/support-chat";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { ProfitWatcher } from "@/features/finance/profit-watcher";
 import { InstallAppItem } from "@/features/pwa/pwa";
@@ -259,8 +260,8 @@ export const SECTIONS: NavSection[] = [
     items: [
       { href: "/demand", label: "Demand Overview", icon: LayoutDashboard, permission: "inventory:read", exact: true },
       { href: "/demand/intelligence", label: "Demand Intelligence", icon: Layers, permission: "inventory:read" },
-      { href: "/demand/organic-velocity", label: "Organic Sales Velocity", icon: TrendingUp, permission: "inventory:read" },
-      { href: "/demand/paid-velocity", label: "Paid Ads Sales Velocity", icon: Megaphone, permission: "inventory:read" },
+      { href: "/demand/organic-velocity", label: "Organic Sales Performance", icon: TrendingUp, permission: "inventory:read" },
+      { href: "/demand/paid-velocity", label: "Paid Ads Sales Performance", icon: Megaphone, permission: "inventory:read" },
       { href: "/demand/forecast", label: "Total Demand Forecast", icon: Sparkles, permission: "inventory:read" },
       { href: "/demand/stock-coverage", label: "Coverage & Stockout", icon: Hourglass, permission: "inventory:read" },
       { href: "/demand/reorder-point", label: "Reorder Point", icon: Repeat, permission: "inventory:read" },
@@ -402,6 +403,24 @@ export const WORKSPACES: Workspace[] = [
   },
 ];
 
+// The workspace whose menu owns this path, or null when no module owns it (profile, settings, ...).
+function ownerWorkspaceFor(pathname: string): Workspace | null {
+  const owns = (prefix: string) => pathname === prefix || pathname.startsWith(prefix + "/");
+  let best: { ws: Workspace; len: number } | null = null;
+  for (const ws of WORKSPACES) {
+    for (const prefix of ws.prefixes) {
+      if (owns(prefix) && (!best || prefix.length > best.len)) {
+        best = { ws, len: prefix.length };
+      }
+    }
+  }
+  return best?.ws ?? null;
+}
+
+// Account pages no module owns keep the sidebar of the module the user came from.
+const KEEP_MENU_ROUTES = ["/profile", "/support", "/billing", "/settings"];
+const LAST_WORKSPACE_KEY = "provio_last_workspace";
+
 function workspaceFor(pathname: string): Workspace {
   const owns = (prefix: string) => pathname === prefix || pathname.startsWith(prefix + "/");
   let best: { ws: Workspace; len: number } | null = null;
@@ -477,7 +496,32 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     !me.allowed_modules || me.allowed_modules.length === 0
       ? ["PROVIO", "COMMERCE", "PROCURE", "INSIGHT", "GROWTH", "FINANCE"]
       : me.allowed_modules;
-  const rawWorkspace = workspaceFor(pathname);
+  // Remember the last module workspace so account pages (profile, settings, ...) keep its menu
+  // instead of jumping to the Inventory menu.
+  const ownedWorkspace = ownerWorkspaceFor(pathname);
+  const [lastWorkspaceId, setLastWorkspaceId] = useState<string | null>(null);
+  useEffect(() => {
+    if (ownedWorkspace) {
+      setLastWorkspaceId(ownedWorkspace.id);
+      try {
+        window.sessionStorage.setItem(LAST_WORKSPACE_KEY, ownedWorkspace.id);
+      } catch {
+        /* storage unavailable */
+      }
+    } else {
+      try {
+        const saved = window.sessionStorage.getItem(LAST_WORKSPACE_KEY);
+        if (saved) setLastWorkspaceId(saved);
+      } catch {
+        /* storage unavailable */
+      }
+    }
+  }, [ownedWorkspace]);
+  const keepsMenu = KEEP_MENU_ROUTES.some((r) => pathname === r || pathname.startsWith(r + "/"));
+  const rawWorkspace =
+    ownedWorkspace ??
+    (keepsMenu && lastWorkspaceId ? WORKSPACES.find((ws) => ws.id === lastWorkspaceId) : undefined) ??
+    workspaceFor(pathname);
   // A menu shows when the role permits it and it is not turned off for the member.
   const deniedFeatures = new Set(me.denied_features ?? []);
   const canSeeItem = (item: NavItem) => me.permissions.includes(item.permission) && !deniedFeatures.has(menuFeature(item.href));
@@ -1011,6 +1055,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
             <div className="flex shrink-0 items-center gap-1.5">
               <LanguageSwitcher />
               <ThemeToggle />
+              <SupportChatButton />
               <NotificationBell />
               <ProfitWatcher />
               <UserMenu loggingOut={loggingOut} onLogout={logout} />

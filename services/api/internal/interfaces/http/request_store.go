@@ -12,7 +12,12 @@ func requestStoreID(r *http.Request) string {
 	if id := StoreIDFrom(r.Context()); id != "" {
 		return id
 	}
-	return strings.TrimSpace(r.URL.Query().Get("store_id"))
+	id := strings.TrimSpace(r.URL.Query().Get("store_id"))
+	switch strings.ToUpper(id) {
+	case "ALL", "ALL_STORES", "NONE":
+		return "" // explicit "every store"
+	}
+	return id
 }
 
 // requestAllowedStores is the set of Seller Stores a write may touch: the chosen store, or the

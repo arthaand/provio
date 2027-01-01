@@ -92,6 +92,11 @@ func APIDeps(pool *pgxpool.Pool, mods *Modules, cookieSecure bool, logger *slog.
 	d.Insight, d.Growth, d.Finance, d.Commerce, d.Demand = mods.Insight, mods.Growth, mods.Finance, mods.Commerce, mods.Demand
 	d.Notifications, d.Push, d.Reports = mods.Notifications, mods.Push, mods.Reports
 	d.Backoffice, d.Affiliate = mods.Backoffice, mods.Affiliate
+	if mods.SupportChat != nil {
+		// Load the chat moderation dictionary now and refresh it every minute for this process.
+		mods.SupportChat.Start(context.Background())
+		d.SupportChat = mods.SupportChat
+	}
 	if mods.Redis != nil {
 		d.DistributedLimiter = mods.Redis
 	}

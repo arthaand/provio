@@ -52,6 +52,7 @@ type Modules struct {
 	Push          *pushnotify.Module
 	Notifications *notifications.Module
 	Backoffice    *backoffice.Module
+	SupportChat   *backoffice.SupportChat
 	Affiliate     *affiliate.Module
 }
 
@@ -93,6 +94,9 @@ func BuildModules(pool *pgxpool.Pool, redis *redislimiter.Limiter, logger *slog.
 	m.Notifications = notifications.New(pool)
 
 	m.Backoffice = backoffice.New(pool)
+	if pool != nil {
+		m.SupportChat = backoffice.NewSupportChat(pool)
+	}
 	if cfg, ok := midtrans.ConfigFromEnv(); ok {
 		m.Backoffice.WithPaymentGateway(paymentadapters.NewMidtrans(midtrans.New(cfg)), m.PublicWebURL+"/billing")
 		logger.Info("midtrans checkout enabled", "production", cfg.IsProduction)

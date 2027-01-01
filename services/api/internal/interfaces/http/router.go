@@ -53,20 +53,21 @@ type Deps struct {
 	Sync                *syncapp.Service
 	Recon               *reconapp.Service
 	Stock               *stockapp.Service
-	Purchasing          *purchasing.Service   // nil disables the purchase management routes
-	Insight             *insight.Module       // nil disables the PROViO Insight routes
-	Growth              *growth.Module        // nil disables the PROViO Growth (Ads Automation) routes
-	Finance             *finance.Module       // nil disables the PROViO Finance routes
-	Commerce            *commerce.Module      // nil disables the PROViO Commerce routes
-	Demand              *demand.Module        // nil disables the PROViO PROVIO Demand Engine routes
-	Approvals           *approval.Service     // Settings > Approval; nil disables the routes
-	Notifications       *notifications.Module // toolbar bell; nil disables the route
-	Push                *pushnotify.Module    // Web Push of the profit; nil disables the routes
-	Reports             *reports.Module       // Settings > Laporan Email; nil disables the routes
-	RAG                 *rag.Service          // AI RAG + Remote MCP routes; nil disables the routes
-	ChatModel           providers.ChatModel   // AI Copilot model; nil answers with built-in rules
-	Backoffice          *backoffice.Module    // PROViO platform backoffice (/api/v1/backoffice); nil disables the routes
-	Affiliate           *affiliate.Module     // PROViO affiliate portal (/api/v1/affiliate); nil disables the routes
+	Purchasing          *purchasing.Service     // nil disables the purchase management routes
+	Insight             *insight.Module         // nil disables the PROViO Insight routes
+	Growth              *growth.Module          // nil disables the PROViO Growth (Ads Automation) routes
+	Finance             *finance.Module         // nil disables the PROViO Finance routes
+	Commerce            *commerce.Module        // nil disables the PROViO Commerce routes
+	Demand              *demand.Module          // nil disables the PROViO PROVIO Demand Engine routes
+	Approvals           *approval.Service       // Settings > Approval; nil disables the routes
+	Notifications       *notifications.Module   // toolbar bell; nil disables the route
+	Push                *pushnotify.Module      // Web Push of the profit; nil disables the routes
+	Reports             *reports.Module         // Settings > Laporan Email; nil disables the routes
+	RAG                 *rag.Service            // AI RAG + Remote MCP routes; nil disables the routes
+	ChatModel           providers.ChatModel     // AI Copilot model; nil answers with built-in rules
+	Backoffice          *backoffice.Module      // PROViO platform backoffice (/api/v1/backoffice); nil disables the routes
+	SupportChat         *backoffice.SupportChat // live chat merchant users <-> PROViO team; nil disables it
+	Affiliate           *affiliate.Module       // PROViO affiliate portal (/api/v1/affiliate); nil disables the routes
 	Overview            repositories.OverviewRepository
 	OrderStock          repositories.OrderStockMonitor // nil disables the order deduction check
 	Returns             *orderreturns.Service          // nil disables the returns routes
@@ -147,10 +148,12 @@ func NewRouter(d Deps) http.Handler {
 		}
 	}
 
+	var boh *backofficeHandlers
 	if d.Backoffice != nil {
-		registerBackofficeRoutes(mux, &backofficeHandlers{
+		boh = &backofficeHandlers{
 			m: d.Backoffice, identity: d.Identity, affiliate: d.Affiliate, secureCookie: d.CookieSecure, acctLimiter: loginAcctLimiter, logger: logger,
-		}, loginIPLimiter)
+		}
+		registerBackofficeRoutes(mux, boh, loginIPLimiter)
 	}
 	if d.Affiliate != nil {
 		registerAffiliateRoutes(mux, &affiliateHandlers{
@@ -171,9 +174,15 @@ func NewRouter(d Deps) http.Handler {
 		mux.Handle("GET /api/v1/billing/config", requireAuth(http.HandlerFunc(sup.billingConfig)))
 		mux.Handle("GET /api/v1/billing/plans", requireAuth(http.HandlerFunc(sup.billingPlans)))
 		mux.Handle("POST /api/v1/payments/midtrans/notification", RateLimit(midtransWebhookLimiter)(http.HandlerFunc(midtransNotification(d.Backoffice))))
+		if d.SupportChat != nil {
+			// Per-client ceiling on chat sends; the moderator adds per-user spam limits on top.
+			chatSendLimiter := NewTokenBucketLimiter(1.0, 20).WithDistributed(d.DistributedLimiter, "http:rl:chat:send")
+			registerSupportChatRoutes(mux, &supportChatHandlers{chat: d.SupportChat, bo: boh}, requireAuth, chatSendLimiter)
+		}
 	}
 	mux.Handle("GET /api/v1/seller/members", requireAuth(http.HandlerFunc(auth.sellerMembers)))
-	mux.Handle("GET /api/v1/seller/access-reviews", requireAuth(http.HandlerFunc(auth.listAccessReviews)))
+	// Access reviews list every member's access: owners/admins only (same permission as recording one).
+	mux.Handle("GET /api/v1/seller/access-reviews", requireAuth(RequirePermission(dom.PermMerchantManage)(http.HandlerFunc(auth.listAccessReviews))))
 	mux.HandleFunc("POST /api/v1/auth/switch-seller", auth.switchMerchant)
 	mux.HandleFunc("POST /api/v1/auth/switch-merchant", auth.switchMerchant)
 	changePwHandler := RequireEncryptedAuthPayload("Data kata sandi")(http.HandlerFunc(auth.changePassword))
@@ -616,11 +625,14 @@ func NewRouter(d Deps) http.Handler {
 	}
 	if d.RAG != nil {
 		ah := &aiHandlers{rag: d.RAG, chat: d.ChatModel, mux: mux}
-		mux.Handle("GET /api/v1/ai/rag/search", requireAuth(http.HandlerFunc(ah.searchRAG)))
-		mux.Handle("POST /api/v1/ai/rag/sync-catalog", requireAuth(audit(http.HandlerFunc(ah.syncRAGCatalog))))
-		mux.Handle("POST /api/v1/ai/rag/chunks", requireAuth(audit(http.HandlerFunc(ah.upsertRAGChunk))))
-		mux.Handle("POST /api/v1/mcp", requireAuth(audit(http.HandlerFunc(ah.handleMCP))))
-		mux.Handle("POST /api/v1/ai/chat", requireAuth(http.HandlerFunc(ah.chatAI)))
+		// The knowledge base is merchant-wide and feeds every member's AI answers: reading it needs
+		// catalog:read, changing it catalog:write. Chat and MCP tools re-enter the API (or check access
+		// themselves, see ai_access.go), so they run with the caller's own modules, permissions and stores.
+		mux.Handle("GET /api/v1/ai/rag/search", protected(dom.PermCatalogRead, ah.searchRAG))
+		mux.Handle("POST /api/v1/ai/rag/sync-catalog", protected(dom.PermCatalogWrite, ah.syncRAGCatalog))
+		mux.Handle("POST /api/v1/ai/rag/chunks", protected(dom.PermCatalogWrite, ah.upsertRAGChunk))
+		mux.Handle("POST /api/v1/mcp", requireAuth(audit(RequireStoreAccess(http.HandlerFunc(ah.handleMCP)))))
+		mux.Handle("POST /api/v1/ai/chat", requireAuth(RequireStoreAccess(http.HandlerFunc(ah.chatAI))))
 	}
 
 	return withRequestID(RateLimit(d.RateLimiter)(requireJSONForUnsafeMethods(marketplaceIntegrationGuard(mux))))

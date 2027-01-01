@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"PROVIO/api/internal/domain/storescope"
 	"context"
 	"mime"
 	"net"
@@ -331,6 +332,12 @@ func RequireStoreAccess(next http.Handler) http.Handler {
 			default:
 				r = r.WithContext(context.WithValue(r.Context(), allowedStoreIDsContextKey{}, ids))
 			}
+		}
+		// Let list queries narrow to the chosen store, or to the member's allowed stores.
+		if id := StoreIDFrom(r.Context()); id != "" {
+			r = r.WithContext(storescope.With(r.Context(), []string{id}))
+		} else if ids := AllowedStoreIDsFrom(r.Context()); len(ids) > 0 {
+			r = r.WithContext(storescope.With(r.Context(), ids))
 		}
 		next.ServeHTTP(w, r)
 	})

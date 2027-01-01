@@ -148,7 +148,7 @@ export function ChangePasswordCard() {
             <KeyRound className="h-4 w-4 text-[#007AFF]" />
             <CardTitle>{hasPassword ? "Ubah Password" : "Buat Password Akun"}</CardTitle>
             <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF5] px-2 py-0.5 text-[10.5px] font-bold text-[#047857]">
-              <Lock className="h-3 w-3" /> ECDH P-256 + AES-256-GCM
+              <Lock className="h-3 w-3" /> Encrypted
             </span>
             {isDirty && (
               <span className="rounded-full border border-[#FDE68A] bg-[#FFFBEB] px-2 py-0.5 text-[10.5px] font-bold text-[#B45309]">

@@ -105,8 +105,8 @@ export const NAV_LABELS: TranslationDict = {
   // Demand Engine
   "/demand": { id: "Ringkasan Permintaan", en: "Demand Overview" },
   "/demand/intelligence": { id: "Intelijen Permintaan", en: "Demand Intelligence" },
-  "/demand/organic-velocity": { id: "Kecepatan Penjualan Organik", en: "Organic Sales Velocity" },
-  "/demand/paid-velocity": { id: "Kecepatan Penjualan Iklan", en: "Paid Ads Sales Velocity" },
+  "/demand/organic-velocity": { id: "Performa Penjualan Organik", en: "Organic Sales Performance" },
+  "/demand/paid-velocity": { id: "Performa Penjualan Iklan", en: "Paid Ads Sales Performance" },
   "/demand/forecast": { id: "Prediksi Total Permintaan", en: "Total Demand Forecast" },
   "/demand/stock-coverage": { id: "Cakupan & Risiko Habis Stok", en: "Coverage & Stockout" },
   "/demand/reorder-point": { id: "Titik Pesan Ulang (ROP)", en: "Reorder Point" },

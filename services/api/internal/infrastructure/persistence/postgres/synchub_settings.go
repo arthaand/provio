@@ -218,6 +218,9 @@ func (s *SyncHubStore) GetSyncSettings(ctx context.Context, sellerID string) ([]
 		); err != nil {
 			return nil, nil, err
 		}
+		// Rows saved before the limits existed are held to them at run time as well.
+		r.MaxRetries, r.BackoffBaseSeconds, r.RateLimitPerMinute = synchub.NormalizeSyncLimits(
+			r.ChannelCode, r.MaxRetries, r.BackoffBaseSeconds, r.RateLimitPerMinute)
 		settings = append(settings, r)
 	}
 
@@ -266,6 +269,7 @@ func (s *SyncHubStore) SaveSyncSettings(
 			if chCode != "GLOBAL" && !connected[chCode] {
 				continue
 			}
+			retries, backoff, rate := synchub.NormalizeSyncLimits(chCode, st.MaxRetries, st.BackoffBaseSeconds, st.RateLimitPerMinute)
 			_, err := tx.Exec(ctx, `
 				INSERT INTO sync_settings
 				    (id, merchant_id, channel_code, sync_mode, auto_sync_enabled, scheduled_cron, sync_interval_minutes,
@@ -289,8 +293,7 @@ func (s *SyncHubStore) SaveSyncSettings(
 				    updated_at               = now()`,
 				sellerID, chCode, st.SyncMode, st.AutoSyncEnabled,
 				st.ScheduledCron, max(1, st.SyncIntervalMinutes), st.DefaultSourceOfTruth, st.InventorySyncRule,
-				st.ConflictResolutionRule, st.SyncSellingPrice, min(12, max(1, st.MaxRetries)),
-				min(300, max(1, st.BackoffBaseSeconds)), max(10, st.RateLimitPerMinute), updBy,
+				st.ConflictResolutionRule, st.SyncSellingPrice, retries, backoff, rate, updBy,
 				normalizeOrderPullInterval(st.OrderPullIntervalSeconds),
 			)
 			if err != nil {

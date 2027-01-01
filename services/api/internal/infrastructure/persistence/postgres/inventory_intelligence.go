@@ -113,6 +113,7 @@ base AS (
           OR lower(COALESCE(pv.variant_name, pv.attributes->>'variation', '')) LIKE $3
           OR lower(COALESCE(p.category, '')) LIKE $3
       )
+      AND __STORE_SCOPE__
 )`
 
 func (s *StockStore) ListInventoryIntelligence(
@@ -144,8 +145,12 @@ func (s *StockStore) ListInventoryIntelligence(
 		orderClause = "sold_90d DESC, sku ASC"
 	}
 
+	// $4 is the store scope (Seller Stores the request may see); the CTE filters SKUs by it.
+	cte := strings.Replace(intelligenceCTE, "__STORE_SCOPE__", skuInStoreScopeSQL("pv.id", "pv.merchant_id", 4), 1)
+	scope := storeScopeArg(ctx)
+
 	var res InventoryIntelligenceResult
-	err := s.pool.QueryRow(ctx, intelligenceCTE+`
+	err := s.pool.QueryRow(ctx, cte+`
 		SELECT COUNT(*)::int,
 		       COUNT(*) FILTER (WHERE available_stock <= safety_stock)::int,
 		       COUNT(*) FILTER (WHERE days_without_sale >= 60 AND on_hand > 0)::int,
@@ -158,7 +163,7 @@ func (s *StockStore) ListInventoryIntelligence(
 		       COUNT(*) FILTER (WHERE sold_90d > 0 AND ROUND((sold_90d::numeric / 90.0) * 45.0) - available_stock - incoming_stock > 0)::int,
 		       COUNT(*) FILTER (WHERE `+filterClause+`)::int
 		FROM base`,
-		merchantID, wh, q,
+		merchantID, wh, q, scope,
 	).Scan(
 		&res.Summary.TotalSKUs,
 		&res.Summary.LowStockSKUs,
@@ -176,7 +181,7 @@ func (s *StockStore) ListInventoryIntelligence(
 		return res, fmt.Errorf("query inventory intelligence summary: %w", err)
 	}
 
-	rows, err := s.pool.Query(ctx, intelligenceCTE+`
+	rows, err := s.pool.Query(ctx, cte+`
 		SELECT id, product_id, parent_sku, sku, product_name, variant, category, brand,
 		       warehouse_id, warehouse, on_hand, reserved_stock, damaged_stock, quarantined_stock,
 		       incoming_stock, safety_stock, available_stock, cost_price, selling_price,
@@ -184,8 +189,8 @@ func (s *StockStore) ListInventoryIntelligence(
 		FROM base
 		WHERE `+filterClause+`
 		ORDER BY `+orderClause+`
-		LIMIT $4 OFFSET $5`,
-		merchantID, wh, q, limit, offset,
+		LIMIT $5 OFFSET $6`,
+		merchantID, wh, q, scope, limit, offset,
 	)
 	if err != nil {
 		return res, fmt.Errorf("query inventory intelligence rows: %w", err)

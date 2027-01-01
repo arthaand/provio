@@ -82,6 +82,9 @@ func (h *aiHandlers) executeToolByName(r *http.Request, merchantID, name string,
 		b, _ := json.Marshal(map[string]any{"items": chunks, "count": len(chunks)})
 		return string(b), nil
 	case "sync_rag_catalog":
+		if !aiCanWriteKnowledge(r) {
+			return "", errAIToolForbidden
+		}
 		cnt, err := h.rag.SyncProductCatalog(r.Context(), merchantID)
 		if err != nil {
 			return "", err
@@ -143,9 +146,17 @@ func (h *aiHandlers) executeToolByName(r *http.Request, merchantID, name string,
 		}
 		return summarizePurchaseOrders(raw, str("store_id"))
 	case "get_sku_monthly_sales":
-		return h.querySKUMonthlySales(r.Context(), merchantID, str("query"), numInt("months", 6), str("store_id"))
+		store, err := aiSalesAccess(r, str("store_id"))
+		if err != nil {
+			return "", err
+		}
+		return h.querySKUMonthlySales(r.Context(), merchantID, str("query"), numInt("months", 6), store)
 	case "get_top_variants":
-		return h.queryTopVariants(r.Context(), merchantID, str("query"), str("from"), str("to"), numInt("months", 6), str("store_id"), numInt("limit", 15))
+		store, err := aiSalesAccess(r, str("store_id"))
+		if err != nil {
+			return "", err
+		}
+		return h.queryTopVariants(r.Context(), merchantID, str("query"), str("from"), str("to"), numInt("months", 6), store, numInt("limit", 15))
 	case "list_orders":
 		if f := str("from"); f != "" {
 			q.Set("from", f)

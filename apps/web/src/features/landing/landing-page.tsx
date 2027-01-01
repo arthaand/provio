@@ -26,6 +26,7 @@ import { PRODUCTS, ProductTile, ProvioAppIcon, ProvioWordmark } from "@/componen
 import { ShopeeBadge, ShopifyBadge, TikTokBadge, TokopediaBadge } from "@/components/ui/marketplace-icons";
 import { LanguageSwitcher, useLocale } from "@/lib/i18n/locale-context";
 import { cn } from "@/lib/utils/format";
+import { SupportChatButton } from "@/components/support/support-chat";
 
 // Copy for the landing page. Every capability listed here exists in the product today.
 const COUNT_WORDS = ["nol", "satu", "dua", "tiga", "empat", "lima", "enam", "tujuh", "delapan", "sembilan"];
@@ -260,6 +261,8 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
 
   return (
     <div className="mac-wallpaper min-h-screen overflow-x-clip text-[#1D1D1F]">
+      {/* Signed-in visitors can chat with the PROViO team from here too. */}
+      {signedIn && <SupportChatButton floatingOnly />}
       {/* Navigation */}
       <header className="sticky top-0 z-40 border-b border-black/[0.06] bg-white/60 backdrop-blur-2xl backdrop-saturate-150">
         <nav className="mx-auto flex h-13 max-w-6xl items-center justify-between gap-1.5 px-2.5 sm:h-14 sm:gap-4 sm:px-6" aria-label={t("Navigasi utama", "Main navigation")}>

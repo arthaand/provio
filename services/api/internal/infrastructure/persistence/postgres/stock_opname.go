@@ -58,7 +58,13 @@ const opnameSummarySelect = `
 	           (count(*) FILTER (WHERE i.variance_qty <> 0 AND c.cost = 0))::int AS missing_cost
 	    FROM stock_opname_items i
 	    CROSS JOIN LATERAL (SELECT ` + unitCostSQL + ` AS cost) c
-	    WHERE i.opname_id = s.id AND i.merchant_id = s.merchant_id) a ON true`
+	    WHERE i.opname_id = s.id AND i.merchant_id = s.merchant_id AND __ITEM_SCOPE__) a ON true`
+
+// opnameSummarySQL scopes the item totals to the request's stores (argument $arg, a text[]), so a
+// one-store view counts only that store's SKUs. Writes still act on the whole session.
+func opnameSummarySQL(arg int) string {
+	return strings.Replace(opnameSummarySelect, "__ITEM_SCOPE__", skuInStoreScopeSQL("i.variant_id", "i.merchant_id", arg), 1)
+}
 
 func scanOpnameSummary(row pgx.Row) (repositories.OpnameSummary, error) {
 	var o repositories.OpnameSummary
@@ -94,7 +100,7 @@ func scanOpnameItem(row pgx.Row) (repositories.OpnameItem, error) {
 }
 
 func (s *StockOpnameStore) summary(ctx context.Context, q querier, merchantID, id string) (repositories.OpnameSummary, error) {
-	o, err := scanOpnameSummary(q.QueryRow(ctx, opnameSummarySelect+` WHERE s.merchant_id = $1 AND s.id = $2::uuid`, merchantID, id))
+	o, err := scanOpnameSummary(q.QueryRow(ctx, opnameSummarySQL(3)+` WHERE s.merchant_id = $1 AND s.id = $2::uuid`, merchantID, id, storeScopeArg(ctx)))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return o, repositories.ErrNotFound
 	}
@@ -102,10 +108,14 @@ func (s *StockOpnameStore) summary(ctx context.Context, q querier, merchantID, i
 }
 
 func (s *StockOpnameStore) ListOpnames(ctx context.Context, merchantID, status string, limit int) ([]repositories.OpnameSummary, error) {
-	rows, err := s.pool.Query(ctx, opnameSummarySelect+`
+	rows, err := s.pool.Query(ctx, opnameSummarySQL(4)+`
 		WHERE s.merchant_id = $1 AND ($2::text = '' OR s.status = $2::text)
+		  AND (cardinality($4::text[]) = 0
+		       OR NOT EXISTS (SELECT 1 FROM stock_opname_items si WHERE si.merchant_id = s.merchant_id AND si.opname_id = s.id)
+		       OR EXISTS (SELECT 1 FROM stock_opname_items si WHERE si.merchant_id = s.merchant_id AND si.opname_id = s.id
+		                  AND `+skuInStoreScopeSQL("si.variant_id", "si.merchant_id", 4)+`))
 		ORDER BY s.status IN ('IN_PROGRESS', 'PENDING_APPROVAL') DESC, s.started_at DESC
-		LIMIT $3`, merchantID, status, limit)
+		LIMIT $3`, merchantID, status, limit, storeScopeArg(ctx))
 	if err != nil {
 		return nil, fmt.Errorf("query opnames: %w", err)
 	}
@@ -245,7 +255,8 @@ func (s *StockOpnameStore) GetOpname(ctx context.Context, merchantID, opnameID s
 	}
 	rows, err := s.pool.Query(ctx, opnameItemSelect+`
 		WHERE i.opname_id = $1::uuid AND i.merchant_id = $2
-		ORDER BY COALESCE(p.category, ''), pv.sku`, opnameID, merchantID)
+		  AND `+skuInStoreScopeSQL("i.variant_id", "i.merchant_id", 3)+`
+		ORDER BY COALESCE(p.category, ''), pv.sku`, opnameID, merchantID, storeScopeArg(ctx))
 	if err != nil {
 		return repositories.OpnameDetail{}, fmt.Errorf("query opname items: %w", err)
 	}

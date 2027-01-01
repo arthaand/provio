@@ -37,6 +37,8 @@ const (
 	MenuAffiliates    = "affiliates"
 	MenuTickets       = "tickets"
 	MenuFeedback      = "feedback"
+	MenuChat          = "chat"
+	MenuModeration    = "moderation"
 	MenuBlogs         = "blogs"
 	MenuRBAC          = "rbac"
 
@@ -63,6 +65,8 @@ func AllMenus() []MenuDef {
 		{MenuAffiliates, "Affiliate Partner", "/backoffice/affiliates", "Bisnis"},
 		{MenuTickets, "Bantuan & Tiket", "/backoffice/tickets", "Layanan"},
 		{MenuFeedback, "Feedback User", "/backoffice/feedback", "Layanan"},
+		{MenuChat, "Live Chat", "/backoffice/chat", "Layanan"},
+		{MenuModeration, "Moderasi Chat", "/backoffice/moderation", "Layanan"},
 		{MenuBlogs, "Blog & Artikel", "/backoffice/blogs", "Konten"},
 		{MenuRBAC, "Admin & Role", "/backoffice/roles", "Sistem"},
 	}

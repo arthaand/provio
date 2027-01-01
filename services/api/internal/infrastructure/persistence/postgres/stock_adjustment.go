@@ -75,8 +75,9 @@ func (s *StockAdjustmentStore) getOne(ctx context.Context, q querier, merchantID
 func (s *StockAdjustmentStore) ListStockAdjustments(ctx context.Context, merchantID, status string, limit int) ([]repositories.StockAdjustment, error) {
 	rows, err := s.pool.Query(ctx, stockAdjustmentSelect+`
 		WHERE sa.merchant_id = $1 AND ($2::text = '' OR sa.status = $2::text)
+		  AND `+skuInStoreScopeSQL("sa.variant_id", "sa.merchant_id", 4)+`
 		ORDER BY CASE sa.status WHEN 'PENDING_APPROVAL' THEN 0 WHEN 'APPLIED' THEN 1 ELSE 2 END, sa.requested_at DESC
-		LIMIT $3`, merchantID, status, limit)
+		LIMIT $3`, merchantID, status, limit, storeScopeArg(ctx))
 	if err != nil {
 		return nil, fmt.Errorf("list stock adjustments: %w", err)
 	}

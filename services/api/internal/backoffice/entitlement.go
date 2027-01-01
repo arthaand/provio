@@ -89,6 +89,10 @@ var planCache moduleCache
 // InvalidatePlanCache drops cached plan modules after a plan or subscription change.
 func InvalidatePlanCache() { planCache.clear() }
 
+// subscriptionGrace keeps a lapsed subscription's modules for a few days, so a late renewal or a delayed
+// payment notification does not lock a paying Seller out.
+const subscriptionGrace = "3 days"
+
 // PlanModules returns the modules granted by the merchant's plan, and whether
 // the merchant has a plan at all. It is called on every authenticated request,
 // so results are cached briefly.
@@ -97,10 +101,22 @@ func (m *Module) PlanModules(ctx context.Context, merchantID string) ([]string, 
 	if v, ok := planCache.get(merchantID, now); ok {
 		return v.modules, v.hasPlan, nil
 	}
+	// A lapsed subscription (expired or cancelled, past the grace period) no longer grants its plan's
+	// modules: it falls back to the modules of the active free plan, or to none when there is no free
+	// plan. Account pages (profile, billing, support) are not module-gated, so the Seller can renew.
 	var mods []string
 	err := m.pool.QueryRow(ctx, `
-		SELECT p.modules FROM subscribe.subscriptions s JOIN subscribe.plans p ON p.id = s.plan_id
-		WHERE s.merchant_id = $1`, merchantID).Scan(&mods)
+		SELECT CASE
+		         WHEN s.status IN ('ACTIVE', 'TRIAL') AND s.expires_at + $2::interval > now() THEN p.modules
+		         ELSE COALESCE((
+		             SELECT fp.modules FROM subscribe.plans fp
+		             WHERE fp.is_active AND fp.price_monthly <= 0 AND fp.price_quarterly <= 0
+		               AND fp.price_semiannual <= 0 AND fp.price_yearly <= 0
+		             ORDER BY fp.sort_order NULLS LAST, fp.created_at
+		             LIMIT 1), '{}'::text[])
+		       END
+		FROM subscribe.subscriptions s JOIN subscribe.plans p ON p.id = s.plan_id
+		WHERE s.merchant_id = $1`, merchantID, subscriptionGrace).Scan(&mods)
 	hasPlan := true
 	if errors.Is(err, pgx.ErrNoRows) {
 		hasPlan, err = false, nil

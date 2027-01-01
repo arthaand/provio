@@ -21,11 +21,7 @@ func (h *syncHubHandlers) dashboard(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	storeID := StoreIDFrom(r.Context())
-	if storeID == "" {
-		storeID = r.URL.Query().Get("store_id")
-	}
-	sum, err := h.svc.Dashboard(r.Context(), p.MerchantID, storeID)
+	sum, err := h.svc.Dashboard(r.Context(), p.MerchantID, requestStoreID(r))
 	if err != nil {
 		h.writeErr(w, err)
 		return

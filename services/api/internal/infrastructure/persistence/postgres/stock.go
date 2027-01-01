@@ -248,7 +248,9 @@ func (s *StockStore) loadVariants(ctx context.Context, merchantID string, produc
 
 func (s *StockStore) ListProducts(ctx context.Context, merchantID, afterSKU string, limit int) ([]repositories.ProductView, error) {
 	rows, err := s.pool.Query(ctx, productSelect+`
-		WHERE merchant_id = $1 AND status <> 'ARCHIVED' AND internal_sku > $2 ORDER BY internal_sku LIMIT $3`, merchantID, afterSKU, limit)
+		WHERE merchant_id = $1 AND status <> 'ARCHIVED' AND internal_sku > $2
+		  AND `+productSkusInStoreScopeSQL("products.id", "products.merchant_id", 4)+`
+		ORDER BY internal_sku LIMIT $3`, merchantID, afterSKU, limit, storeScopeArg(ctx))
 	if err != nil {
 		return nil, fmt.Errorf("query products: %w", err)
 	}
@@ -642,8 +644,11 @@ func (s *StockStore) ListEntries(ctx context.Context, merchantID string, f repos
 		  AND ($2 = '' OR v.sku = $2)
 		  AND ($3 = '' OR e.warehouse_id::text = $3)
 		  AND ($4::timestamptz IS NULL OR e.created_at < $4)
+		  AND (cardinality($6::text[]) = 0
+		       OR (e.seller_store_id IS NOT NULL AND `+storeIDInScopeSQL("e.seller_store_id", 6)+`)
+		       OR (e.seller_store_id IS NULL AND `+skuInStoreScopeSQL("e.variant_id", "e.merchant_id", 6)+`))
 		ORDER BY e.created_at DESC, e.id DESC
-		LIMIT $5`, merchantID, f.SKU, f.WarehouseID, f.Before, f.Limit)
+		LIMIT $5`, merchantID, f.SKU, f.WarehouseID, f.Before, f.Limit, storeScopeArg(ctx))
 	if err != nil {
 		return nil, fmt.Errorf("query ledger: %w", err)
 	}
@@ -676,7 +681,8 @@ func scanBalance(row pgx.Row) (repositories.BalanceView, error) {
 func (s *StockStore) ListBalances(ctx context.Context, merchantID, sku string, limit int) ([]repositories.BalanceView, error) {
 	rows, err := s.pool.Query(ctx, balanceSelect+`
 		WHERE b.merchant_id = $1 AND ($2 = '' OR v.sku = $2)
-		ORDER BY v.sku, w.code LIMIT $3`, merchantID, sku, limit)
+		  AND `+skuInStoreScopeSQL("b.variant_id", "b.merchant_id", 4)+`
+		ORDER BY v.sku, w.code LIMIT $3`, merchantID, sku, limit, storeScopeArg(ctx))
 	if err != nil {
 		return nil, fmt.Errorf("query balances: %w", err)
 	}
@@ -875,7 +881,10 @@ func (s *StockStore) ListReservations(ctx context.Context, merchantID string, f 
 	rows, err := s.pool.Query(ctx, reservationSelect+`
 		WHERE r.merchant_id = $1 AND ($2::text = '' OR r.status = $2::text)
 		  AND ($3::text = '' OR r.order_ref = $3::text OR o.external_order_sn = $3::text)
-		ORDER BY r.created_at DESC, r.id DESC LIMIT $4`, merchantID, f.Status, f.OrderRef, f.Limit)
+		  AND (cardinality($5::text[]) = 0
+		       OR (o.seller_store_id IS NOT NULL AND `+storeIDInScopeSQL("o.seller_store_id", 5)+`)
+		       OR (o.seller_store_id IS NULL AND `+skuInStoreScopeSQL("r.variant_id", "r.merchant_id", 5)+`))
+		ORDER BY r.created_at DESC, r.id DESC LIMIT $4`, merchantID, f.Status, f.OrderRef, f.Limit, storeScopeArg(ctx))
 	if err != nil {
 		return nil, fmt.Errorf("query reservations: %w", err)
 	}

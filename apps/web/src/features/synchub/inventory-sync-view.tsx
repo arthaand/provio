@@ -36,7 +36,7 @@ import {
 } from "@/features/synchub/types";
 import { ApiError, api, errorMessage } from "@/lib/api/client";
 import type { Page, Warehouse } from "@/lib/api/types";
-import { useCan, useSession } from "@/lib/auth/session";
+import { useCan } from "@/lib/auth/session";
 import { type ApiChannelAccount, useSellerStores } from "@/lib/enterprise/seller-store-context";
 import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
@@ -45,8 +45,6 @@ type SyncMode = "FULL" | "SELECTIVE" | "SINGLE" | "BULK";
 
 // Loopa is hidden on the sync pages (same switch as Product Synchronization).
 const SHOW_LOOPA_SYNC = false;
-
-// Shared with Product Synchronization so both pages keep the same store.
 
 const ROUTE_CHANNELS: Record<InventorySyncRoutePattern, { source: string; dest: string[] }> = {
   SHOPEE_TO_PROVIO_TO_LOOPA: { source: "SHOPEE", dest: ["LOOPA"] },
@@ -78,7 +76,6 @@ const channelLabel = (ch: string) =>
 
 export function InventorySyncView() {
   const { tr, t } = useLocale();
-  const me = useSession();
   const queryClient = useQueryClient();
   const canRead = useCan("inventory:read");
   const canRun = useCan("sync:run");
