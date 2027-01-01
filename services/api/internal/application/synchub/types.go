@@ -30,8 +30,13 @@ var (
 	ErrConflictNotFound    = errors.New("synchronization conflict not found")
 	ErrInventoryAuthority  = errors.New("channel stock cannot overwrite PROViO master inventory directly; use reconciliation")
 	ErrDuplicateSKUMapping = errors.New("duplicate external SKU mapping conflict")
-	ErrVariantNotFound     = errors.New("master product variant not found")
-	ErrChannelNotConnected = errors.New("target marketplace channel is not connected")
+	// Manual / bulk SKU mapping checks (each maps to its own API error code).
+	ErrListingNotFound        = errors.New("marketplace listing not found on this account")
+	ErrListingVariantRequired = errors.New("marketplace listing has variants; choose the variant")
+	ErrListingAlreadyMapped   = errors.New("marketplace listing is already mapped to another master SKU")
+	ErrStoreAccessDenied      = errors.New("no access to this store's marketplace account")
+	ErrVariantNotFound        = errors.New("master product variant not found")
+	ErrChannelNotConnected    = errors.New("target marketplace channel is not connected")
 )
 
 // NewUUIDv7 generates an RFC 9562 time-ordered UUID v7 string.
@@ -439,6 +444,7 @@ type InventorySyncRow struct {
 	MasterSKU            string         `json:"master_sku"`
 	ProductName          string         `json:"product_name"`
 	VariantName          string         `json:"variant_name"`
+	ImageURL             string         `json:"image_url"`
 	Category             string         `json:"category"`
 	WarehouseID          string         `json:"warehouse_id"`
 	WarehouseCode        string         `json:"warehouse_code"`
@@ -504,6 +510,7 @@ type UnmappedChannelSKURow struct {
 	VariantName       string  `json:"variant_name"`
 	SellingPrice      float64 `json:"selling_price"`
 	ChannelQty        int     `json:"channel_qty"`
+	ImageURL          string  `json:"image_url"`
 	SuggestedMasterID string  `json:"suggested_master_variant_id,omitempty"`
 	SuggestedSKU      string  `json:"suggested_master_sku,omitempty"`
 }
@@ -525,6 +532,8 @@ type UpsertSKUMappingInput struct {
 	ExternalVariantID string
 	ExternalSKU       string
 	MappingMethod     string // MANUAL | BULK | AUTO_SKU
+	// AllowedStoreIDs, when set, limits the channel account to these Seller Stores (the caller's access).
+	AllowedStoreIDs []string
 }
 
 type SyncConflictRow struct {

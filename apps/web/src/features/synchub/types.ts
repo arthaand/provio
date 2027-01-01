@@ -323,6 +323,7 @@ export type InventorySyncRow = {
   master_sku: string;
   product_name: string;
   variant_name: string;
+  image_url?: string;
   category: string;
   warehouse_id: string;
   warehouse_code: string;
@@ -372,6 +373,7 @@ export type UnmappedChannelSKURow = {
   variant_name: string;
   selling_price: number;
   channel_qty: number;
+  image_url?: string;
   suggested_master_variant_id?: string;
   suggested_master_sku?: string;
 };

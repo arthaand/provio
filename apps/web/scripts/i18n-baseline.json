@@ -190,13 +190,11 @@
   "src/features/stock/warehouses-view.tsx": 5,
   "src/features/support/support-view.tsx": 25,
   "src/features/synchronization/sync-view.tsx": 3,
-  "src/features/synchub/inventory-sync-view.tsx": 30,
-  "src/features/synchub/product-sync-view.tsx": 40,
+  "src/features/synchub/product-sync-view.tsx": 5,
   "src/features/synchub/product-update-plan.tsx": 15,
   "src/features/synchub/quarantine-panel.tsx": 2,
-  "src/features/synchub/sku-mapping-view.tsx": 15,
-  "src/features/synchub/sync-dashboard-view.tsx": 7,
-  "src/features/synchub/sync-history-view.tsx": 14,
+  "src/features/synchub/sku-mapping-view.tsx": 7,
+  "src/features/synchub/sync-history-view.tsx": 9,
   "src/features/synchub/sync-settings-view.tsx": 59,
   "src/lib/enterprise/use-server-inventory.tsx": 1
 }

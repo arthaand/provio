@@ -143,13 +143,13 @@ func (f *fakeSyncStore) EnqueueInventorySyncJob(_ context.Context, in StartInven
 	}}
 	return j, nil
 }
-func (f *fakeSyncStore) ListSKUMappings(context.Context, string, string, string, string, int, int) ([]SKUMappingRow, int, error) {
+func (f *fakeSyncStore) ListSKUMappings(context.Context, string, string, string, string, string, int, int) ([]SKUMappingRow, int, error) {
 	return nil, 0, nil
 }
-func (f *fakeSyncStore) ListUnmappedChannelSKUs(context.Context, string, string) ([]UnmappedChannelSKURow, error) {
+func (f *fakeSyncStore) ListUnmappedChannelSKUs(context.Context, string, string, string, string, string) ([]UnmappedChannelSKURow, error) {
 	return nil, nil
 }
-func (f *fakeSyncStore) ListDuplicateChannelSKUs(context.Context, string) ([]DuplicateSKURow, error) {
+func (f *fakeSyncStore) ListDuplicateChannelSKUs(context.Context, string, string) ([]DuplicateSKURow, error) {
 	return nil, nil
 }
 func (f *fakeSyncStore) AutoMatchSKUs(context.Context, string, string) (int, int, error) {
@@ -161,8 +161,10 @@ func (f *fakeSyncStore) UpsertSKUMapping(context.Context, UpsertSKUMappingInput)
 func (f *fakeSyncStore) BulkUpsertSKUMappings(_ context.Context, items []UpsertSKUMappingInput) (int, error) {
 	return len(items), nil
 }
-func (f *fakeSyncStore) DeleteSKUMapping(context.Context, string, string) error { return nil }
-func (f *fakeSyncStore) ListConflicts(context.Context, string, string, string) ([]SyncConflictRow, error) {
+func (f *fakeSyncStore) DeleteSKUMapping(context.Context, string, string, string, []string) error {
+	return nil
+}
+func (f *fakeSyncStore) ListConflicts(context.Context, string, string, string, string) ([]SyncConflictRow, error) {
 	return nil, nil
 }
 func (f *fakeSyncStore) ResolveConflict(_ context.Context, in ResolveConflictInput) (SyncConflictRow, error) {
@@ -180,7 +182,7 @@ func (f *fakeSyncStore) ResolveConflict(_ context.Context, in ResolveConflictInp
 	f.conflicts[in.ConflictID] = c
 	return c, nil
 }
-func (f *fakeSyncStore) ListSyncJobs(context.Context, string, string, string, int) ([]SyncJobSummary, error) {
+func (f *fakeSyncStore) ListSyncJobs(context.Context, string, string, string, string, int) ([]SyncJobSummary, error) {
 	return nil, nil
 }
 func (f *fakeSyncStore) GetSyncJobDetail(_ context.Context, _, jobID string) (SyncJobDetail, error) {

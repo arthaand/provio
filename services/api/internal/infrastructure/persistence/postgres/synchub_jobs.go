@@ -175,7 +175,8 @@ func canonicalJobStatus(raw string) string {
 	}
 }
 
-func (s *SyncHubStore) ListSyncJobs(ctx context.Context, sellerID, statusFilter, typeFilter string, limit int) ([]synchub.SyncJobSummary, error) {
+func (s *SyncHubStore) ListSyncJobs(ctx context.Context, sellerID, storeID, statusFilter, typeFilter string, limit int) ([]synchub.SyncJobSummary, error) {
+	storeID = strings.TrimSpace(storeID)
 	stF := strings.ToUpper(strings.TrimSpace(statusFilter))
 	tpF := strings.ToUpper(strings.TrimSpace(typeFilter))
 	rows, err := s.pool.Query(ctx, `
@@ -188,8 +189,9 @@ func (s *SyncHubStore) ListSyncJobs(ctx context.Context, sellerID, statusFilter,
 		  AND EXISTS (SELECT 1 FROM seller_stores ss WHERE ss.seller_id = sj.merchant_id AND ss.status = 'ACTIVE')
 		  AND ($2 = '' OR sj.status = $2)
 		  AND ($3 = '' OR sj.job_type = $3)
+		  AND ($5 = '' OR sj.seller_store_id::text = $5)
 		ORDER BY sj.created_at DESC
-		LIMIT $4`, sellerID, stF, tpF, limit)
+		LIMIT $4`, sellerID, stF, tpF, limit, storeID)
 	if err != nil {
 		return nil, err
 	}

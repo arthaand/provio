@@ -20,25 +20,34 @@ import {
   type TableColumn,
 } from "@/components/enterprise/enterprise-ui";
 import { ChannelBadge } from "@/components/ui/marketplace-icons";
+import {
+  ChannelListingAutocomplete,
+  type ChannelListingOption,
+  listingFromRow,
+} from "@/features/synchub/channel-listing-autocomplete";
+import { MasterSkuAutocomplete, type MasterSkuOption } from "@/features/synchub/master-sku-autocomplete";
 import type {
   DuplicateSKURow,
-  InventorySyncRow,
   SKUMappingRow,
   UnmappedChannelSKURow,
 } from "@/features/synchub/types";
-import { api, errorMessage } from "@/lib/api/client";
+import { ApiError, api, errorMessage } from "@/lib/api/client";
 import { useCan } from "@/lib/auth/session";
 import { useSellerStores, type ApiChannelAccount } from "@/lib/enterprise/seller-store-context";
 import { formatIDR } from "@/lib/enterprise/mock-data";
 import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
 
+// Bulk mapping (CSV of IDs) is hidden for now; manual mapping with the listing picker replaces it.
+const SHOW_BULK_MAPPING = false;
+
 export function SkuMappingView() {
-  const { tr } = useLocale();
+  const { tr, t } = useLocale();
   const queryClient = useQueryClient();
   const canRead = useCan("mappings:read");
   const canWrite = useCan("mappings:write");
-  useSellerStores();
+  // The store chosen in the app scopes every list here (sent as X-Store-ID; lists reload on change).
+  const { activeStore } = useSellerStores();
 
   const [tab, setTab] = useState<"mapped" | "unmapped" | "duplicates">("mapped");
   const [channelFilter, setChannelFilter] = useState("");
@@ -49,11 +58,10 @@ export function SkuMappingView() {
   const [toast, setToast] = useState<{ tone: "ok" | "err"; msg: string } | null>(null);
 
   // Manual form state
-  const [masterVariantId, setMasterVariantId] = useState("");
+  const [masterSku, setMasterSku] = useState<MasterSkuOption | null>(null);
   const [channelAccountId, setChannelAccountId] = useState("");
-  const [externalProductId, setExternalProductId] = useState("");
-  const [externalVariantId, setExternalVariantId] = useState("");
-  const [externalSku, setExternalSku] = useState("");
+  // Marketplace listing picked from the account's imported (not yet mapped) listings.
+  const [listing, setListing] = useState<ChannelListingOption | null>(null);
 
   // Bulk form state: CSV / TSV lines: master_variant_id,channel_account_id,external_product_id,external_sku
   const [bulkText, setBulkText] = useState("");
@@ -85,12 +93,6 @@ export function SkuMappingView() {
     enabled: canRead,
   });
 
-  const masterVariantsQuery = useQuery({
-    queryKey: ["sync-hub", "inventory", "for-sku-picker"],
-    queryFn: () => api<{ items: InventorySyncRow[] }>("/sync-hub/inventory?limit=300"),
-    enabled: canRead && manualOpen,
-  });
-
   const accountsQuery = useQuery({
     queryKey: ["channel-accounts"],
     queryFn: () => api<{ items: ApiChannelAccount[] }>("/integrations/channel-accounts"),
@@ -101,8 +103,11 @@ export function SkuMappingView() {
   const unmappedItems = unmappedQuery.data?.items ?? [];
   const duplicateItems = duplicatesQuery.data?.items ?? [];
   const connectedAccounts = useMemo(
-    () => (accountsQuery.data?.items ?? []).filter((a) => a.connection_status === "CONNECTED"),
-    [accountsQuery.data],
+    () =>
+      (accountsQuery.data?.items ?? []).filter(
+        (a) => a.connection_status === "CONNECTED" && (!activeStore || a.seller_store_id === activeStore.id),
+      ),
+    [accountsQuery.data, activeStore],
   );
 
   async function refreshAll() {
@@ -112,6 +117,31 @@ export function SkuMappingView() {
       queryClient.invalidateQueries({ queryKey: ["sync-hub", "sku-duplicates"] }),
       queryClient.invalidateQueries({ queryKey: ["sync-hub", "dashboard"] }),
     ]);
+  }
+
+  // Bilingual text for the mapping API errors (the API sends a code plus Indonesian detail).
+  function mappingError(err: unknown): string {
+    if (err instanceof ApiError) {
+      switch (err.code) {
+        case "listing_not_found":
+          return t(
+            "Listing tidak ditemukan di akun ini. Tarik ulang katalog marketplace lalu coba lagi.",
+            "Listing not found on this account. Pull the marketplace catalogue again, then retry.",
+          );
+        case "listing_variant_required":
+          return t("Produk ini punya varian. Pilih varian listing yang tepat.", "This product has variants. Pick the exact listing variant.");
+        case "listing_already_mapped":
+          return t(
+            "Listing ini sudah dipetakan ke Master SKU lain. Hapus pemetaan itu dulu bila ingin memindahkannya.",
+            "This listing is already mapped to another master SKU. Remove that mapping first to move it.",
+          );
+        case "store_access_denied":
+          return t("Anda tidak punya akses ke toko pemilik akun marketplace ini.", "You have no access to the store that owns this marketplace account.");
+        case "state_conflict":
+          return t("Pemetaan bentrok dengan pemetaan lain. Muat ulang lalu coba lagi.", "The mapping clashes with another one. Reload and retry.");
+      }
+    }
+    return errorMessage(err);
   }
 
   async function handleAutoMatch() {
@@ -135,26 +165,33 @@ export function SkuMappingView() {
 
   async function handleSaveManual(e: React.FormEvent) {
     e.preventDefault();
+    if (!masterSku) {
+      setToast({ tone: "err", msg: t("Pilih Master SKU PROViO terlebih dahulu.", "Choose a PROViO master SKU first.") });
+      return;
+    }
+    if (!listing) {
+      setToast({ tone: "err", msg: t("Pilih listing marketplace terlebih dahulu.", "Choose a marketplace listing first.") });
+      return;
+    }
     setSaving(true);
     try {
       await api<SKUMappingRow>("/sync-hub/sku-mappings", {
         method: "POST",
         body: {
-          master_variant_id: masterVariantId,
+          master_variant_id: masterSku.variantId,
           channel_account_id: channelAccountId || connectedAccounts[0]?.id || "",
-          external_product_id: externalProductId.trim(),
-          external_variant_id: externalVariantId.trim(),
-          external_sku: externalSku.trim(),
+          external_product_id: listing.externalProductId,
+          external_variant_id: listing.externalVariantId,
+          external_sku: listing.externalSku,
         },
       });
       await refreshAll();
       setManualOpen(false);
-      setExternalProductId("");
-      setExternalVariantId("");
-      setExternalSku("");
-      setToast({ tone: "ok", msg: "Pemetaan SKU manual berhasil divalidasi dan disimpan." });
+      setListing(null);
+      setMasterSku(null);
+      setToast({ tone: "ok", msg: t("Pemetaan SKU berhasil disimpan. Stok akan dikirim ke listing ini.", "SKU mapping saved. Stock will be sent to this listing.") });
     } catch (err) {
-      setToast({ tone: "err", msg: errorMessage(err) });
+      setToast({ tone: "err", msg: mappingError(err) });
     } finally {
       setSaving(false);
     }
@@ -177,7 +214,7 @@ export function SkuMappingView() {
           external_sku: esku || "",
         };
       })
-      .filter((x) => x.master_variant_id && x.channel_account_id && x.external_sku);
+      .filter((x) => x.master_variant_id && x.channel_account_id && x.external_product_id);
 
     if (items.length === 0) {
       setToast({
@@ -196,9 +233,9 @@ export function SkuMappingView() {
       await refreshAll();
       setBulkOpen(false);
       setBulkText("");
-      setToast({ tone: "ok", msg: `Bulk SKU Mapping berhasil menerapkan ${res.applied_count} pemetaan.` });
+      setToast({ tone: "ok", msg: t("{n} pemetaan SKU diterapkan.", "{n} SKU mappings applied.", { n: res.applied_count }) });
     } catch (err) {
-      setToast({ tone: "err", msg: errorMessage(err) });
+      setToast({ tone: "err", msg: mappingError(err) });
     } finally {
       setSaving(false);
     }
@@ -208,9 +245,12 @@ export function SkuMappingView() {
     try {
       await api(`/sync-hub/sku-mappings/${mappingId}`, { method: "DELETE" });
       await refreshAll();
-      setToast({ tone: "ok", msg: "Pemetaan External SKU berhasil dihapus." });
+      setToast({
+        tone: "ok",
+        msg: t("Pemetaan dihapus. Listing itu tidak lagi menerima stok dari PROViO.", "Mapping removed. That listing no longer receives stock from PROViO."),
+      });
     } catch (err) {
-      setToast({ tone: "err", msg: errorMessage(err) });
+      setToast({ tone: "err", msg: mappingError(err) });
     }
   }
 
@@ -350,14 +390,7 @@ export function SkuMappingView() {
         canWrite ? (
           <button
             type="button"
-            onClick={() => {
-              setMasterVariantId(r.suggested_master_variant_id || "");
-              setChannelAccountId(r.channel_account_id);
-              setExternalProductId(r.external_product_id);
-              setExternalVariantId(r.external_variant_id);
-              setExternalSku(r.external_sku);
-              setManualOpen(true);
-            }}
+            onClick={() => openMapForRow(r)}
             className="inline-flex items-center gap-1 rounded-lg bg-[#007AFF] px-3 py-1.5 text-[11.5px] font-semibold text-white hover:bg-[#0062CC]"
           >
             <GitMerge className="h-3.5 w-3.5" />
@@ -367,12 +400,38 @@ export function SkuMappingView() {
     },
   ];
 
+  function openManual() {
+    setChannelAccountId(connectedAccounts[0]?.id || "");
+    setListing(null);
+    setMasterSku(null);
+    setManualOpen(true);
+  }
+  function openMapForRow(r: UnmappedChannelSKURow) {
+    // Pre-fill the suggested master SKU (shown without a photo; "Change" opens the search).
+    setMasterSku(
+      r.suggested_master_variant_id
+        ? {
+            variantId: r.suggested_master_variant_id,
+            sku: r.suggested_master_sku || "",
+            productName: r.listing_name,
+            variantName: r.variant_name,
+            imageUrl: "",
+            available: 0,
+          }
+        : null,
+    );
+    setChannelAccountId(r.channel_account_id);
+    setListing(listingFromRow(r));
+    setManualOpen(true);
+  }
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 max-sm:space-y-3">
       <EnterprisePageHeader
         category={tr("sync.mapCategory")}
         title={tr("sync.mapTitle")}
         description={tr("sync.mapDesc")}
+        hideActionsOnPhone
         actions={
           canWrite ? (
             <>
@@ -383,113 +442,161 @@ export function SkuMappingView() {
                 className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#007AFF] bg-[#E6F2FF] px-3.5 text-[12.5px] font-semibold text-[#007AFF] hover:bg-[#CCE4FF] disabled:opacity-50"
               >
                 <Sparkles className="h-4 w-4" />
-                <span>{autoMatching ? "Mencocokkan SKU..." : "Automatic SKU Matching"}</span>
+                <span>{autoMatching ? t("Mencocokkan SKU...", "Matching SKUs...") : t("Cocokkan otomatis", "Auto match")}</span>
               </button>
+              {SHOW_BULK_MAPPING && (
+                <button
+                  type="button"
+                  onClick={() => setBulkOpen(true)}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white px-3.5 text-[12.5px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+                >
+                  <Upload className="h-4 w-4 text-[#007AFF]" />
+                  <span>{t("Pemetaan massal", "Bulk mapping")}</span>
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => setBulkOpen(true)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white px-3.5 text-[12.5px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
-              >
-                <Upload className="h-4 w-4 text-[#007AFF]" />
-                <span>Bulk SKU Mapping</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setChannelAccountId(connectedAccounts[0]?.id || "");
-                  setManualOpen(true);
-                }}
+                onClick={openManual}
                 className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 text-[12.5px] font-semibold text-white hover:bg-[#0062CC]"
               >
                 <Plus className="h-4 w-4" />
-                <span>Manual SKU Mapping</span>
+                <span>{t("Pemetaan manual", "Manual mapping")}</span>
               </button>
             </>
           ) : undefined
         }
       />
 
+      {/* Phone: the three actions as one compact row */}
+      {canWrite && (
+        <div className={cn("grid gap-2 sm:hidden", SHOW_BULK_MAPPING ? "grid-cols-3" : "grid-cols-2")}>
+          <button
+            type="button"
+            disabled={autoMatching}
+            onClick={() => void handleAutoMatch()}
+            className="flex h-14 flex-col items-center justify-center gap-0.5 rounded-xl border border-[#B3D7FF] bg-[#E6F2FF] text-[11px] font-semibold text-[#007AFF] disabled:opacity-50"
+          >
+            <Sparkles className="h-4 w-4" />
+            {autoMatching ? t("Mencocokkan...", "Matching...") : t("Otomatis", "Auto")}
+          </button>
+          {SHOW_BULK_MAPPING && (
+            <button
+              type="button"
+              onClick={() => setBulkOpen(true)}
+              className="flex h-14 flex-col items-center justify-center gap-0.5 rounded-xl border border-[#DCE3EE] bg-white text-[11px] font-semibold text-[#0F172A]"
+            >
+              <Upload className="h-4 w-4 text-[#007AFF]" />
+              {t("Massal", "Bulk")}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={openManual}
+            className="flex h-14 flex-col items-center justify-center gap-0.5 rounded-xl bg-[#007AFF] text-[11px] font-semibold text-white"
+          >
+            <Plus className="h-4 w-4" />
+            {t("Manual", "Manual")}
+          </button>
+        </div>
+      )}
+
       {toast && (
         <div
           className={cn(
-            "flex items-center justify-between rounded-xl border px-4 py-2.5 text-[13px] font-medium",
+            "flex items-start justify-between rounded-xl border px-4 py-2.5 text-[13px] font-medium max-sm:px-3 max-sm:text-[12.5px]",
             toast.tone === "ok"
               ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#166534]"
               : "border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]",
           )}
         >
           <span>{toast.msg}</span>
-          <button type="button" onClick={() => setToast(null)} className="ml-3 text-xs underline">
-            Tutup
+          <button type="button" onClick={() => setToast(null)} className="ml-3 shrink-0 text-xs underline">
+            {t("Tutup", "Close")}
           </button>
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+      {/* Phone: three small tiles */}
+      <div className="grid grid-cols-3 gap-2 sm:hidden">
+        {(
+          [
+            [tr("sync.mapKpiValidated"), mappedItems.length, "text-[#059669]"],
+            [tr("sync.mapKpiUnmapped"), unmappedItems.length, unmappedItems.length > 0 ? "text-[#D97706]" : "text-[#0F172A]"],
+            [tr("sync.mapKpiDuplicate"), duplicateItems.length, duplicateItems.length > 0 ? "text-[#DC2626]" : "text-[#059669]"],
+          ] as const
+        ).map(([label, n, tone]) => (
+          <div key={label} className="min-w-0 rounded-xl border border-[#E6ECF5] bg-white px-2.5 py-2 shadow-xs">
+            <p className="truncate text-[10.5px] font-medium text-[#64748B]">{label}</p>
+            <p className={cn("text-[17px] leading-tight font-bold tabular-nums", tone)}>{formatNumber(n)}</p>
+          </div>
+        ))}
+      </div>
+      <div className="grid grid-cols-1 gap-3.5 max-sm:hidden sm:grid-cols-3">
         <EnterpriseKpiCard
           label={tr("sync.mapKpiValidated")}
           value={formatNumber(mappedItems.length)}
-          subtext="1 Master SKU → Multi External SKU"
+          subtext={t("1 Master SKU → banyak SKU marketplace", "1 master SKU → many marketplace SKUs")}
           icon={<CheckCircle2 className="h-4 w-4" />}
           tone="emerald"
         />
         <EnterpriseKpiCard
           label={tr("sync.mapKpiUnmapped")}
           value={formatNumber(unmappedItems.length)}
-          subtext="Perlu dipetakan ke Master SKU"
+          subtext={t("Perlu dipetakan ke Master SKU", "Need a master SKU")}
           icon={<GitMerge className="h-4 w-4" />}
           tone={unmappedItems.length > 0 ? "amber" : "default"}
         />
         <EnterpriseKpiCard
           label={tr("sync.mapKpiDuplicate")}
           value={formatNumber(duplicateItems.length)}
-          subtext="Dicegah oleh Unique Constraint"
+          subtext={t("SKU sama di satu akun", "Same SKU within one account")}
           icon={<AlertTriangle className="h-4 w-4" />}
           tone={duplicateItems.length > 0 ? "red" : "emerald"}
         />
       </div>
 
       {/* Tabs + Channel Filter */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-xl border border-[#DCE3EE] bg-white p-1">
+      <div className="flex flex-wrap items-center justify-between gap-3 max-sm:gap-2">
+        <div className="inline-flex rounded-xl border border-[#DCE3EE] bg-white p-1 max-sm:grid max-sm:w-full max-sm:grid-cols-3">
           <button
             type="button"
             onClick={() => setTab("mapped")}
             className={cn(
-              "rounded-lg px-3.5 py-1.5 text-[12.5px] font-bold transition",
+              "rounded-lg px-3.5 py-1.5 text-[12.5px] font-bold transition max-sm:px-1 max-sm:text-[11.5px]",
               tab === "mapped" ? "bg-[#007AFF] text-white" : "text-[#475569]",
             )}
           >
-            Validated Mappings ({formatNumber(mappedItems.length)})
+            {t("Terpetakan", "Mapped")} ({formatNumber(mappedItems.length)})
           </button>
           <button
             type="button"
             onClick={() => setTab("unmapped")}
             className={cn(
-              "rounded-lg px-3.5 py-1.5 text-[12.5px] font-bold transition",
+              "rounded-lg px-3.5 py-1.5 text-[12.5px] font-bold transition max-sm:px-1 max-sm:text-[11.5px]",
               tab === "unmapped" ? "bg-[#007AFF] text-white" : "text-[#475569]",
             )}
           >
-            Unmapped SKU Detection ({formatNumber(unmappedItems.length)})
+            {t("Belum", "Unmapped")} ({formatNumber(unmappedItems.length)})
           </button>
           <button
             type="button"
             onClick={() => setTab("duplicates")}
             className={cn(
-              "rounded-lg px-3.5 py-1.5 text-[12.5px] font-bold transition",
+              "rounded-lg px-3.5 py-1.5 text-[12.5px] font-bold transition max-sm:px-1 max-sm:text-[11.5px]",
               tab === "duplicates" ? "bg-[#007AFF] text-white" : "text-[#475569]",
             )}
           >
-            Duplicate SKU Detection ({formatNumber(duplicateItems.length)})
+            {t("Duplikat", "Duplicates")} ({formatNumber(duplicateItems.length)})
           </button>
         </div>
 
         <select
+          aria-label={t("Filter channel", "Channel filter")}
           value={channelFilter}
           onChange={(e) => setChannelFilter(e.target.value)}
-          className="h-9 rounded-xl border border-[#CBD5E1] bg-white px-3 text-[12.5px]"
+          className="h-9 rounded-xl border border-[#CBD5E1] bg-white px-3 text-[12.5px] max-sm:w-full"
         >
-          <option value="">Semua Channel (Shopee & Loopa)</option>
+          <option value="">{t("Semua Channel", "All Channels")}</option>
           <option value="SHOPEE">Shopee</option>
           <option value="LOOPA">Loopa</option>
         </select>
@@ -508,6 +615,35 @@ export function SkuMappingView() {
             r.product_name.toLowerCase().includes(q)
           }
           exportFilename="PROVIO-sku-mappings.csv"
+          mobileCard={(r) => (
+            <div className="min-w-0">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="truncate text-[13px] font-semibold text-[#0F172A]">
+                    {r.product_name}
+                    {r.variant_name && r.variant_name !== "Default" && <span className="font-normal text-[#64748B]"> · {r.variant_name}</span>}
+                  </p>
+                  <p className="truncate font-mono text-[11px] text-[#007AFF]">{r.master_sku}</p>
+                </div>
+                <EnterpriseStatusBadge status={r.validation_status || "VALIDATED"} />
+              </div>
+              <div className="mt-1.5 flex items-center gap-2 text-[11.5px] text-[#475569]">
+                <ChannelBadge channel={r.channel_code} className="h-4 w-4 shrink-0 rounded" />
+                <span className="truncate">{r.store_name}</span>
+                <span className="text-[#CBD5E1]">→</span>
+                <span className="truncate font-mono font-semibold text-[#0F172A]">{r.external_sku}</span>
+              </div>
+              {canWrite && (
+                <button
+                  type="button"
+                  onClick={() => void handleDelete(r.id)}
+                  className="mt-2 inline-flex h-7 items-center gap-1 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-2.5 text-[11.5px] font-semibold text-[#B91C1C]"
+                >
+                  <Trash2 className="h-3.5 w-3.5" /> {t("Lepas", "Unlink")}
+                </button>
+              )}
+            </div>
+          )}
         />
       )}
 
@@ -522,11 +658,44 @@ export function SkuMappingView() {
           }
           emptyTitle="Tidak ada SKU channel yang belum terpetakan"
           emptyDescription="Seluruh varian channel aktif telah memiliki pemetaan ke Master SKU PROViO."
+          mobileCard={(r) => (
+            <div className="flex min-w-0 gap-2.5">
+              <ChannelBadge channel={r.channel_code} className="mt-0.5 h-5 w-5 shrink-0 rounded-md" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[13px] font-semibold text-[#0F172A]">
+                  {r.listing_name}
+                  {r.variant_name && r.variant_name !== "Default" && <span className="font-normal text-[#64748B]"> · {r.variant_name}</span>}
+                </p>
+                <p className="truncate font-mono text-[11px] text-[#64748B]">
+                  {r.external_sku || t("(tanpa SKU)", "(no SKU)")} · {r.store_name}
+                </p>
+                <div className="mt-1 flex items-center justify-between gap-2 text-[11.5px]">
+                  <span className="text-[#475569]">
+                    {formatIDR(r.selling_price)} · {t("Stok {n}", "Stock {n}", { n: formatNumber(r.channel_qty) })}
+                  </span>
+                  {canWrite && (
+                    <button
+                      type="button"
+                      onClick={() => openMapForRow(r)}
+                      className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg bg-[#007AFF] px-2.5 text-[11.5px] font-semibold text-white"
+                    >
+                      <GitMerge className="h-3.5 w-3.5" /> {t("Petakan", "Map")}
+                    </button>
+                  )}
+                </div>
+                {r.suggested_master_sku && (
+                  <p className="mt-1 truncate text-[11px] font-semibold text-[#059669]">
+                    {t("Cocok: {sku}", "Match: {sku}", { sku: r.suggested_master_sku })}
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
         />
       )}
 
       {tab === "duplicates" && (
-        <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5 shadow-xs">
+        <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5 shadow-xs max-sm:p-3">
           {duplicateItems.length === 0 ? (
             <div className="py-10 text-center">
               <CheckCircle2 className="mx-auto h-8 w-8 text-[#059669]" />
@@ -540,13 +709,13 @@ export function SkuMappingView() {
               {duplicateItems.map((d) => (
                 <div
                   key={`${d.channel_code}-${d.store_name}-${d.external_sku}`}
-                  className="flex items-center justify-between rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-3.5 text-[12.5px]"
+                  className="flex items-center justify-between gap-2 rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-3.5 text-[12.5px] max-sm:flex-col max-sm:items-start max-sm:p-3"
                 >
-                  <div>
-                    <p className="font-mono font-bold text-[#991B1B]">
+                  <div className="min-w-0 break-words">
+                    <p className="font-mono font-bold break-all text-[#991B1B]">
                       {d.channel_code} ({d.store_name}) · External SKU: {d.external_sku}
                     </p>
-                    <p className="text-[11.5px] text-[#7F1D1D]">
+                    <p className="text-[11.5px] break-all text-[#7F1D1D]">
                       Muncul {d.occurrences}x pada listing IDs: {(d.listing_ids ?? []).join(", ")}
                     </p>
                   </div>
@@ -562,35 +731,34 @@ export function SkuMappingView() {
       <DetailDrawer
         open={manualOpen}
         onClose={() => setManualOpen(false)}
-        title="Manual SKU Mapping"
-        subtitle="Petakan satu Master SKU PROViO ke External SKU pada akun toko Shopee atau Loopa"
+        title={t("Pemetaan SKU manual", "Manual SKU mapping")}
+        subtitle={t(
+          "Hubungkan satu Master SKU PROViO dengan SKU produk di akun marketplace.",
+          "Link one PROViO master SKU to a product SKU on a marketplace account.",
+        )}
       >
         <form onSubmit={(e) => void handleSaveManual(e)} className="space-y-4">
           <div>
-            <label className="mb-1 block text-[12px] font-semibold">Pilih Master SKU PROViO *</label>
-            <select
-              required
-              value={masterVariantId}
-              onChange={(e) => setMasterVariantId(e.target.value)}
-              className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 font-mono text-[12.5px]"
-            >
-              <option value="">— Pilih Master SKU —</option>
-              {(masterVariantsQuery.data?.items ?? []).map((v) => (
-                <option key={v.variant_id} value={v.variant_id}>
-                  {v.master_sku} — {v.product_name}
-                </option>
-              ))}
-            </select>
+            <label htmlFor="manual-master-sku" className="mb-1 block text-[12px] font-semibold">
+              {t("Master SKU PROViO", "PROViO master SKU")} *
+            </label>
+            <MasterSkuAutocomplete id="manual-master-sku" required value={masterSku} onChange={setMasterSku} />
           </div>
           <div>
-            <label className="mb-1 block text-[12px] font-semibold">Akun Toko Channel *</label>
+            <label htmlFor="manual-account" className="mb-1 block text-[12px] font-semibold">
+              {t("Akun marketplace", "Marketplace account")} *
+            </label>
             <select
+              id="manual-account"
               required
               value={channelAccountId}
-              onChange={(e) => setChannelAccountId(e.target.value)}
+              onChange={(e) => {
+                setChannelAccountId(e.target.value);
+                setListing(null);
+              }}
               className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-[12.5px]"
             >
-              <option value="">— Pilih Akun Channel —</option>
+              <option value="">{t("— Pilih akun —", "— Choose account —")}</option>
               {connectedAccounts.map((acc) => (
                 <option key={acc.id} value={acc.id}>
                   {acc.channel_code} · {acc.shop_name} ({acc.account_identifier})
@@ -599,42 +767,23 @@ export function SkuMappingView() {
             </select>
           </div>
           <div>
-            <label className="mb-1 block text-[12px] font-semibold">External SKU *</label>
-            <input
-              required
-              value={externalSku}
-              onChange={(e) => setExternalSku(e.target.value)}
-              placeholder="Contoh: SP-TIE-BLK-001 atau LP-TIE-BLK-001"
-              className="h-10 w-full rounded-xl border border-[#CBD5E1] px-3 font-mono text-[12.5px]"
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="mb-1 block text-[12px] font-semibold">External Product ID *</label>
-              <input
-                required
-                value={externalProductId}
-                onChange={(e) => setExternalProductId(e.target.value)}
-                placeholder="Item / Product ID"
-                className="h-10 w-full rounded-xl border border-[#CBD5E1] px-3 font-mono text-[12px]"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-[12px] font-semibold">External Variant ID</label>
-              <input
-                value={externalVariantId}
-                onChange={(e) => setExternalVariantId(e.target.value)}
-                placeholder="Model / SKU ID (opsional)"
-                className="h-10 w-full rounded-xl border border-[#CBD5E1] px-3 font-mono text-[12px]"
-              />
-            </div>
+            <label htmlFor="manual-listing" className="mb-1 block text-[12px] font-semibold">
+              {t("Listing marketplace", "Marketplace listing")} *
+            </label>
+            <ChannelListingAutocomplete id="manual-listing" accountId={channelAccountId} value={listing} onChange={setListing} />
+            <p className="mt-1 text-[11px] text-[#64748B]">
+              {t(
+                "Hanya listing yang belum dipetakan. ID produk, ID varian dan SKU terisi otomatis dari katalog marketplace.",
+                "Only listings not mapped yet. Product ID, variant ID and SKU are filled from the marketplace catalogue.",
+              )}
+            </p>
           </div>
           <button
             type="submit"
-            disabled={saving}
+            disabled={saving || !masterSku || !listing}
             className="h-10 w-full rounded-xl bg-[#007AFF] font-semibold text-white hover:bg-[#0062CC] disabled:opacity-60"
           >
-            {saving ? "Memvalidasi & Menyimpan..." : "Validasi & Simpan Pemetaan SKU"}
+            {saving ? t("Menyimpan...", "Saving...") : t("Simpan pemetaan SKU", "Save SKU mapping")}
           </button>
         </form>
       </DetailDrawer>

@@ -233,24 +233,24 @@ type InventorySyncStore interface {
 
 // MappingStore manages master ↔ channel SKU mappings.
 type MappingStore interface {
-	ListSKUMappings(ctx context.Context, sellerID, search, channelFilter, validationFilter string, limit, offset int) ([]SKUMappingRow, int, error)
-	ListUnmappedChannelSKUs(ctx context.Context, sellerID, channelFilter string) ([]UnmappedChannelSKURow, error)
-	ListDuplicateChannelSKUs(ctx context.Context, sellerID string) ([]DuplicateSKURow, error)
+	ListSKUMappings(ctx context.Context, sellerID, storeID, search, channelFilter, validationFilter string, limit, offset int) ([]SKUMappingRow, int, error)
+	ListUnmappedChannelSKUs(ctx context.Context, sellerID, storeID, accountID, channelFilter, search string) ([]UnmappedChannelSKURow, error)
+	ListDuplicateChannelSKUs(ctx context.Context, sellerID, storeID string) ([]DuplicateSKURow, error)
 	AutoMatchSKUs(ctx context.Context, sellerID, actorUserID string) (matchedCount, conflictCount int, err error)
 	UpsertSKUMapping(ctx context.Context, in UpsertSKUMappingInput) (SKUMappingRow, error)
 	BulkUpsertSKUMappings(ctx context.Context, items []UpsertSKUMappingInput) (int, error)
-	DeleteSKUMapping(ctx context.Context, sellerID, mappingID string) error
+	DeleteSKUMapping(ctx context.Context, sellerID, actorUserID, mappingID string, allowedStores []string) error
 }
 
 // ConflictStore lists and resolves sync conflicts.
 type ConflictStore interface {
-	ListConflicts(ctx context.Context, sellerID, statusFilter, typeFilter string) ([]SyncConflictRow, error)
+	ListConflicts(ctx context.Context, sellerID, storeID, statusFilter, typeFilter string) ([]SyncConflictRow, error)
 	ResolveConflict(ctx context.Context, in ResolveConflictInput) (SyncConflictRow, error)
 }
 
 // JobQueue is the sync job queue used by the workers and the job monitor.
 type JobQueue interface {
-	ListSyncJobs(ctx context.Context, sellerID, statusFilter, typeFilter string, limit int) ([]SyncJobSummary, error)
+	ListSyncJobs(ctx context.Context, sellerID, storeID, statusFilter, typeFilter string, limit int) ([]SyncJobSummary, error)
 	GetSyncJobDetail(ctx context.Context, sellerID, jobID string) (SyncJobDetail, error)
 	TransitionJobControl(ctx context.Context, sellerID, jobID, action, actorUserID string) (SyncJobSummary, error)
 	RetryFailedJobItems(ctx context.Context, sellerID, jobID, actorUserID string) (SyncJobSummary, error)

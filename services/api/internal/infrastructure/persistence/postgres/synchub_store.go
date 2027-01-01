@@ -157,7 +157,11 @@ func syncChannelCatalogTables(ctx context.Context, tx pgx.Tx, sellerID, channelA
 	return err
 }
 
-func (s *SyncHubStore) GetDashboardSummary(ctx context.Context, sellerID, _ string) (synchub.SyncDashboardSummary, error) {
+// GetDashboardSummary builds the Sync Dashboard. With a storeID, everything that belongs to a store
+// (mappings, channel accounts, jobs, conflicts, failed items) is limited to it; the master catalogue
+// counts stay merchant-wide because products and stock are central.
+func (s *SyncHubStore) GetDashboardSummary(ctx context.Context, sellerID, storeID string) (synchub.SyncDashboardSummary, error) {
+	storeID = strings.TrimSpace(storeID)
 	out := synchub.SyncDashboardSummary{
 		ChannelStatuses:  []synchub.ChannelConnectionSummary{},
 		RecentJobs:       []synchub.SyncJobSummary{},
@@ -167,22 +171,33 @@ func (s *SyncHubStore) GetDashboardSummary(ctx context.Context, sellerID, _ stri
 	_ = s.pool.QueryRow(ctx, `SELECT count(*) FROM products WHERE merchant_id = $1 AND status <> 'ARCHIVED'`, sellerID).Scan(&out.TotalMasterProducts)
 	_ = s.pool.QueryRow(ctx, `SELECT count(*) FROM product_variants WHERE merchant_id = $1 AND status <> 'ARCHIVED'`, sellerID).Scan(&out.TotalMasterSKUs)
 	_ = s.pool.QueryRow(ctx, `
-		SELECT count(DISTINCT master_product_id)
-		FROM channel_sku_mappings
-		WHERE merchant_id = $1 AND sync_enabled = true`, sellerID).Scan(&out.TotalConnectedProducts)
+		SELECT count(DISTINCT m.master_product_id)
+		FROM channel_sku_mappings m
+		JOIN channel_accounts ca ON ca.id = m.channel_account_id AND ca.merchant_id = m.merchant_id
+		WHERE m.merchant_id = $1 AND m.sync_enabled = true
+		  AND ($2 = '' OR ca.seller_store_id::text = $2)`, sellerID, storeID).Scan(&out.TotalConnectedProducts)
 	out.ProductsNotSynced = max(0, out.TotalMasterProducts-out.TotalConnectedProducts)
 
 	_ = s.pool.QueryRow(ctx, `
 		SELECT count(*) FROM sync_jobs
-		WHERE merchant_id = $1 AND status IN ('FAILED', 'COMPLETED_WITH_ERRORS', 'PARTIALLY_FAILED')`, sellerID).Scan(&out.SyncFailedCount)
+		WHERE merchant_id = $1 AND status IN ('FAILED', 'COMPLETED_WITH_ERRORS', 'PARTIALLY_FAILED')
+		  AND ($2 = '' OR seller_store_id::text = $2)`, sellerID, storeID).Scan(&out.SyncFailedCount)
 
 	_ = s.pool.QueryRow(ctx, `
-		SELECT count(*) FROM sync_conflicts
-		WHERE merchant_id = $1 AND status IN ('OPEN', 'MANUAL_REVIEW')`, sellerID).Scan(&out.OpenConflicts)
+		SELECT count(*) FROM sync_conflicts sc
+		WHERE sc.merchant_id = $1 AND sc.status IN ('OPEN', 'MANUAL_REVIEW')
+		  AND ($2 = '' OR EXISTS (
+		        SELECT 1 FROM channel_accounts ca
+		        WHERE ca.id = sc.channel_account_id AND ca.merchant_id = sc.merchant_id AND ca.seller_store_id::text = $2)
+		      OR EXISTS (
+		        SELECT 1 FROM sync_jobs j
+		        WHERE j.id = sc.job_id AND j.merchant_id = sc.merchant_id AND j.seller_store_id::text = $2))`, sellerID, storeID).Scan(&out.OpenConflicts)
 
 	_ = s.pool.QueryRow(ctx, `
-		SELECT count(*) FROM sync_dead_letter_queue
-		WHERE merchant_id = $1 AND status = 'OPEN'`, sellerID).Scan(&out.OpenDLQCount)
+		SELECT count(*) FROM sync_dead_letter_queue d
+		WHERE d.merchant_id = $1 AND d.status = 'OPEN'
+		  AND ($2 = '' OR EXISTS (
+		        SELECT 1 FROM sync_jobs j WHERE j.id = d.job_id AND j.merchant_id = d.merchant_id AND j.seller_store_id::text = $2))`, sellerID, storeID).Scan(&out.OpenDLQCount)
 
 	// Inventory mismatches: mapped SKUs where channel_reported_qty != Available Stock (Physical - Reserved - Safety)
 	_ = s.pool.QueryRow(ctx, `
@@ -196,17 +211,19 @@ func (s *SyncHubStore) GetDashboardSummary(ctx context.Context, sellerID, _ stri
 		SELECT count(*)
 		FROM channel_product_mappings cpm
 		JOIN channel_inventory_snapshots cis ON cis.mapping_id = cpm.id AND cis.merchant_id = cpm.merchant_id
+		JOIN channel_accounts ca ON ca.id = cpm.channel_account_id AND ca.merchant_id = cpm.merchant_id
 		LEFT JOIN central c ON c.variant_id = cpm.variant_id
 		WHERE cpm.merchant_id = $1
 		  AND cpm.mapping_status = 'ACTIVE'
-		  AND cis.channel_reported_qty <> COALESCE(c.avail, 0)`, sellerID).Scan(&out.InventoryMismatches)
+		  AND ($2 = '' OR ca.seller_store_id::text = $2)
+		  AND cis.channel_reported_qty <> COALESCE(c.avail, 0)`, sellerID, storeID).Scan(&out.InventoryMismatches)
 
 	var lastSync *time.Time
 	_ = s.pool.QueryRow(ctx, `
 		SELECT GREATEST(
-		    (SELECT max(finished_at) FROM sync_jobs WHERE merchant_id = $1),
-		    (SELECT max(last_synced_at) FROM channel_accounts WHERE merchant_id = $1)
-		)`, sellerID).Scan(&lastSync)
+		    (SELECT max(finished_at) FROM sync_jobs WHERE merchant_id = $1 AND ($2 = '' OR seller_store_id::text = $2)),
+		    (SELECT max(last_synced_at) FROM channel_accounts WHERE merchant_id = $1 AND ($2 = '' OR seller_store_id::text = $2))
+		)`, sellerID, storeID).Scan(&lastSync)
 	out.LastSynchronization = lastSync
 
 	// Channel statuses across all omnichannel marketplaces
@@ -226,7 +243,8 @@ func (s *SyncHubStore) GetDashboardSummary(ctx context.Context, sellerID, _ stri
 		JOIN sales_channels sc ON sc.id = ca.sales_channel_id
 		LEFT JOIN seller_stores ss ON ss.id = ca.seller_store_id AND ss.seller_id = ca.merchant_id
 		WHERE ca.merchant_id = $1
-		ORDER BY ca.connection_status = 'CONNECTED' DESC, ca.created_at DESC`, sellerID)
+		  AND ($2 = '' OR ca.seller_store_id::text = $2)
+		ORDER BY ca.connection_status = 'CONNECTED' DESC, ca.created_at DESC`, sellerID, storeID)
 	if err == nil {
 		defer chRows.Close()
 		for chRows.Next() {
@@ -263,7 +281,7 @@ func (s *SyncHubStore) GetDashboardSummary(ctx context.Context, sellerID, _ stri
 		channelMap["SHOPIFY"],
 	}
 
-	jobs, _ := s.ListSyncJobs(ctx, sellerID, "", "", 8)
+	jobs, _ := s.ListSyncJobs(ctx, sellerID, storeID, "", "", 8)
 	if jobs != nil {
 		out.RecentJobs = jobs
 	}
@@ -275,8 +293,9 @@ func (s *SyncHubStore) GetDashboardSummary(ctx context.Context, sellerID, _ stri
 		FROM sync_job_items sji
 		JOIN sync_jobs sj ON sj.id = sji.job_id AND sj.merchant_id = sji.merchant_id
 		WHERE sji.merchant_id = $1 AND sji.status IN ('FAILED', 'CONFLICT')
+		  AND ($2 = '' OR sj.seller_store_id::text = $2)
 		ORDER BY sji.updated_at DESC
-		LIMIT 10`, sellerID)
+		LIMIT 10`, sellerID, storeID)
 	if qErr == nil {
 		defer errRows.Close()
 		for errRows.Next() {
@@ -752,6 +771,7 @@ func (s *SyncHubStore) ListInventorySyncRows(
 		       pv.sku,
 		       p.name,
 		       COALESCE(pv.variant_name, pv.attributes->>'variation', 'Default'),
+		       COALESCE(NULLIF(pv.image_url, ''), p.image_url, ''),
 		       COALESCE(p.category, 'General'),
 		       w.id::text,
 		       w.code,
@@ -794,7 +814,7 @@ func (s *SyncHubStore) ListInventorySyncRows(
 		var r synchub.InventorySyncRow
 		var updAt time.Time
 		if err := rows.Scan(
-			&r.VariantID, &r.ProductID, &r.ParentSKU, &r.MasterSKU, &r.ProductName, &r.VariantName, &r.Category,
+			&r.VariantID, &r.ProductID, &r.ParentSKU, &r.MasterSKU, &r.ProductName, &r.VariantName, &r.ImageURL, &r.Category,
 			&r.WarehouseID, &r.WarehouseCode, &r.WarehouseName,
 			&r.PhysicalStock, &r.ReservedStock, &r.SafetyStock, &updAt,
 		); err != nil {
@@ -1214,6 +1234,9 @@ func (s *SyncHubStore) validateRouteAccounts(ctx context.Context, in synchub.Sta
 			return fmt.Errorf("%w: store ini punya %d akun %s (%s); pilih akun %s yang dipakai", synchub.ErrInvalidScope, len(names), channel, strings.Join(names, ", "), role)
 		}
 		return nil
+	}
+	if err := sameAccountRouteError(ctx, s.pool, in, route); err != nil {
+		return err
 	}
 	if route.InboundChannel != "" && (storeID != "" || in.SourceAccountID != "") {
 		if err := check(route.InboundChannel, in.SourceAccountID, "sumber"); err != nil {

@@ -33,7 +33,7 @@ import {
   useSellerStores,
   type ApiChannelAccount,
 } from "@/lib/enterprise/seller-store-context";
-import { formatStoreCode } from "@/lib/enterprise/store-code";
+import { nextStoreCode } from "@/lib/enterprise/store-code";
 import { ConnectMethodChooser } from "@/features/integrations/connect-method-chooser";
 import { ShopeeConnectGuide } from "@/features/integrations/shopee-connect-guide";
 import { ShopifyConnectGuide } from "@/features/integrations/shopify-connect-guide";
@@ -340,6 +340,7 @@ export function IntegrationsView() {
   const canRead = useCan("integrations:read");
   const canWrite = useCan("integrations:write");
   const {
+    stores: allStores,
     visibleStores,
     activeStore,
     createSellerStoreAsync,
@@ -352,8 +353,12 @@ export function IntegrationsView() {
   const [selectedStoreId, setSelectedStoreId] = useState<string>("");
   const [selectedChannel, setSelectedChannel] = useState("SHOPEE");
   const [inlineStoreCode, setInlineStoreCode] = useState(() =>
-    formatStoreCode(me.merchant_id, visibleStores.length + 1),
+    nextStoreCode(me.merchant_id, allStores.map((s) => s.storeCode)),
   );
+  // The store list loads after mount: if the suggested code is already taken, move to the next free one.
+  if (allStores.some((s) => s.storeCode.toUpperCase() === inlineStoreCode.trim().toUpperCase())) {
+    setInlineStoreCode(nextStoreCode(me.merchant_id, allStores.map((s) => s.storeCode)));
+  }
   const [inlineStoreName, setInlineStoreName] = useState("");
   const [connectRedirectUrl, setConnectRedirectUrl] = useState("");
   const [pastedCallbackUrl, setPastedCallbackUrl] = useState("");
@@ -2282,7 +2287,7 @@ export function IntegrationsView() {
                 onChange={(e) => {
                   setSelectedStoreId(e.target.value);
                   if (e.target.value === NEW_STORE) {
-                    setInlineStoreCode(formatStoreCode(me.merchant_id, visibleStores.length + 1));
+                    setInlineStoreCode(nextStoreCode(me.merchant_id, allStores.map((s) => s.storeCode)));
                     setInlineStoreName("");
                   }
                 }}
@@ -2315,7 +2320,7 @@ export function IntegrationsView() {
                   required
                   value={inlineStoreCode}
                   onChange={(e) => setInlineStoreCode(e.target.value.toUpperCase())}
-                  placeholder={formatStoreCode(me.merchant_id, visibleStores.length + 1)}
+                  placeholder={nextStoreCode(me.merchant_id, allStores.map((s) => s.storeCode))}
                   className="h-9 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 font-mono text-[12.5px] uppercase"
                 />
               </div>
@@ -3327,7 +3332,7 @@ export function IntegrationsView() {
                 <input
                   value={inlineStoreCode}
                   onChange={(e) => setInlineStoreCode(e.target.value.toUpperCase())}
-                  placeholder={formatStoreCode(me.merchant_id, visibleStores.length + 1)}
+                  placeholder={nextStoreCode(me.merchant_id, allStores.map((s) => s.storeCode))}
                   className="h-9 w-full rounded-lg border border-[#CBD5E1] bg-white px-2.5 font-mono text-[12.5px]"
                 />
               </div>

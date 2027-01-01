@@ -38,7 +38,8 @@ import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
 
 function SyncHistoryContent() {
-  const { tr } = useLocale();
+  const { tr, t, locale } = useLocale();
+  const dateLocale = locale === "en" ? "en-GB" : "id-ID";
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
   const canRead = useCan("sync:read");
@@ -289,12 +290,68 @@ function SyncHistoryContent() {
     },
   ];
 
+  const running = jobs.filter((j) => isCancellableStatus(j.status)).length;
+  const succeeded = jobs.filter((j) => j.status === "COMPLETED").length;
+  const withErrors = jobs.filter((j) => j.status === "FAILED" || j.status === "COMPLETED_WITH_ERRORS").length;
+  const openConflicts = conflicts.filter((c) => c.status === "OPEN").length;
+
+  // Phone card for one sync job (tapping the card opens the detail drawer).
+  const jobCard = (r: SyncJobSummary) => {
+    const pct = r.total_items > 0 ? Math.min(100, Math.round((r.processed_items / r.total_items) * 100)) : 0;
+    return (
+      <div className="min-w-0">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="truncate text-[13px] font-bold text-[#0F172A]">{formatRouteLabel(r.route_pattern)}</p>
+            <p className="truncate text-[11px] text-[#64748B]">
+              {r.job_type === "INVENTORY_SYNC" ? t("Sinkron stok", "Stock sync") : t("Sinkron produk", "Product sync")}
+              {" · "}
+              {new Date(r.created_at).toLocaleString(dateLocale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+            </p>
+          </div>
+          <EnterpriseStatusBadge status={r.status} />
+        </div>
+        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#EEF2F7]">
+          <div
+            className={cn("h-full rounded-full", r.failed_items > 0 ? "bg-[#F59E0B]" : "bg-[#10B981]")}
+            style={{ width: `${pct}%` }}
+          />
+        </div>
+        <div className="mt-1.5 flex items-center justify-between gap-2 text-[11.5px]">
+          <span className="text-[#64748B]">
+            {formatNumber(r.processed_items)}/{formatNumber(r.total_items)} ·{" "}
+            <span className="font-semibold text-[#059669]">✓{formatNumber(r.success_items)}</span>{" "}
+            <span className={cn("font-semibold", r.failed_items > 0 ? "text-[#DC2626]" : "text-[#94A3B8]")}>✕{formatNumber(r.failed_items)}</span>
+          </span>
+          <span className="truncate text-[#94A3B8]">
+            {r.initiated_by_name || t("Sistem", "System")} · {formatDurationMs(r.duration_ms)}
+          </span>
+        </div>
+        {canRun && isCancellableStatus(r.status) && (
+          <button
+            type="button"
+            disabled={cancellingId === r.id}
+            onClick={(e) => {
+              e.stopPropagation();
+              void handleCancelJob(r.id);
+            }}
+            className="mt-2 inline-flex h-7 items-center gap-1 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-2.5 text-[11.5px] font-semibold text-[#DC2626] disabled:opacity-60"
+          >
+            <XCircle className="h-3.5 w-3.5" />
+            {cancellingId === r.id ? t("Membatalkan...", "Cancelling...") : t("Batalkan", "Cancel")}
+          </button>
+        )}
+      </div>
+    );
+  };
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 max-sm:space-y-3">
       <EnterprisePageHeader
         category={tr("sync.histCategory")}
         title={tr("sync.histTitle")}
         description={tr("sync.histDesc")}
+        hideActionsOnPhone
         actions={
           <button
             type="button"
@@ -305,7 +362,7 @@ function SyncHistoryContent() {
             className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white px-3.5 text-[12.5px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
           >
             <RefreshCw className="h-3.5 w-3.5 text-[#007AFF]" />
-            <span>Refresh</span>
+            <span>{t("Muat ulang", "Refresh")}</span>
           </button>
         }
       />
@@ -313,71 +370,94 @@ function SyncHistoryContent() {
       {toast && (
         <div
           className={cn(
-            "flex items-center justify-between rounded-xl border px-4 py-2.5 text-[13px] font-medium",
+            "flex items-start justify-between gap-3 rounded-xl border px-4 py-2.5 text-[13px] font-medium max-sm:px-3 max-sm:text-[12.5px]",
             toast.tone === "ok"
               ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#166534]"
               : "border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]",
           )}
         >
           <span>{toast.msg}</span>
-          <button type="button" onClick={() => setToast(null)} className="ml-3 text-xs underline">
-            Tutup
+          <button type="button" onClick={() => setToast(null)} className="shrink-0 text-xs underline">
+            {t("Tutup", "Close")}
           </button>
         </div>
       )}
 
+      {/* Phone: four small summary tiles */}
+      {hasAnyStore && (
+        <div className="grid grid-cols-4 gap-1.5 sm:hidden">
+          {(
+            [
+              [t("Total", "Total"), jobs.length, "text-[#0F172A]"],
+              [t("Berjalan", "Running"), running, running > 0 ? "text-[#007AFF]" : "text-[#0F172A]"],
+              [t("Berhasil", "Done"), succeeded, "text-[#059669]"],
+              [t("Error", "Errors"), withErrors, withErrors > 0 ? "text-[#DC2626]" : "text-[#0F172A]"],
+            ] as const
+          ).map(([label, n, tone]) => (
+            <div key={label} className="min-w-0 rounded-xl border border-[#E6ECF5] bg-white px-2 py-2 text-center shadow-xs">
+              <p className={cn("text-[16px] leading-tight font-bold tabular-nums", tone)}>{formatNumber(n)}</p>
+              <p className="truncate text-[10px] font-medium text-[#64748B]">{label}</p>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* Mode Switcher: Sync History vs Conflict Resolution */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-xl border border-[#DCE3EE] bg-white p-1">
+      <div className="flex flex-wrap items-center justify-between gap-3 max-sm:gap-2">
+        <div className="inline-flex rounded-xl border border-[#DCE3EE] bg-white p-1 max-sm:grid max-sm:w-full max-sm:grid-cols-2">
           <button
             type="button"
             onClick={() => setTab("history")}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-[12.5px] font-bold transition",
+              "inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-1.5 text-[12.5px] font-bold transition max-sm:px-2",
               tab === "history" ? "bg-[#007AFF] text-white" : "text-[#475569]",
             )}
           >
             <History className="h-3.5 w-3.5" />
-            <span>Sync History ({formatNumber(jobs.length)})</span>
+            <span>
+              {t("Riwayat", "History")} ({formatNumber(jobs.length)})
+            </span>
           </button>
           <button
             type="button"
             onClick={() => setTab("conflicts")}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-[12.5px] font-bold transition",
+              "inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-1.5 text-[12.5px] font-bold transition max-sm:px-2",
               tab === "conflicts" ? "bg-[#007AFF] text-white" : "text-[#475569]",
             )}
           >
             <AlertTriangle className="h-3.5 w-3.5" />
             <span>
-              Conflict Resolution ({formatNumber(conflicts.filter((c) => c.status === "OPEN").length)} Open)
+              {t("Konflik", "Conflicts")} ({formatNumber(openConflicts)})
             </span>
           </button>
         </div>
 
         {tab === "history" && (
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 max-sm:grid max-sm:w-full max-sm:grid-cols-2">
             <select
+              aria-label={t("Jenis sinkron", "Sync type")}
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value)}
-              className="h-9 rounded-xl border border-[#CBD5E1] bg-white px-3 text-[12.5px]"
+              className="h-9 rounded-xl border border-[#CBD5E1] bg-white px-3 text-[12.5px] max-sm:w-full"
             >
-              <option value="">Semua Sync Type</option>
-              <option value="PRODUCT_SYNC">PRODUCT_SYNC</option>
-              <option value="INVENTORY_SYNC">INVENTORY_SYNC</option>
+              <option value="">{t("Semua jenis", "All types")}</option>
+              <option value="PRODUCT_SYNC">{t("Sinkron produk", "Product sync")}</option>
+              <option value="INVENTORY_SYNC">{t("Sinkron stok", "Stock sync")}</option>
             </select>
             <select
+              aria-label="Status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="h-9 rounded-xl border border-[#CBD5E1] bg-white px-3 text-[12.5px]"
+              className="h-9 rounded-xl border border-[#CBD5E1] bg-white px-3 text-[12.5px] max-sm:w-full"
             >
-              <option value="">Semua Status</option>
-              <option value="PENDING">Pending</option>
-              <option value="PROCESSING">Processing</option>
-              <option value="COMPLETED">Completed</option>
-              <option value="COMPLETED_WITH_ERRORS">Completed with Errors</option>
-              <option value="FAILED">Failed</option>
-              <option value="CANCELLED">Cancelled</option>
+              <option value="">{t("Semua status", "All statuses")}</option>
+              <option value="PENDING">{t("Menunggu", "Pending")}</option>
+              <option value="PROCESSING">{t("Diproses", "Processing")}</option>
+              <option value="COMPLETED">{t("Selesai", "Completed")}</option>
+              <option value="COMPLETED_WITH_ERRORS">{t("Selesai dengan error", "Completed with errors")}</option>
+              <option value="FAILED">{t("Gagal", "Failed")}</option>
+              <option value="CANCELLED">{t("Dibatalkan", "Cancelled")}</option>
             </select>
           </div>
         )}
@@ -411,7 +491,7 @@ function SyncHistoryContent() {
           columns={columns}
           getRowId={(r) => r.id}
           onRowClick={(r) => setSelectedJobId(r.id)}
-          searchPlaceholder="Cari Sync ID, Source, Destination, atau inisiator..."
+          searchPlaceholder={t("Cari ID, sumber, tujuan, atau pengguna...", "Search ID, source, destination or user...")}
           searchMatcher={(r, q) =>
             r.id.toLowerCase().includes(q) ||
             r.source_channel.toLowerCase().includes(q) ||
@@ -419,10 +499,11 @@ function SyncHistoryContent() {
             r.initiated_by_name.toLowerCase().includes(q)
           }
           exportFilename="PROVIO-sync-history.csv"
+          mobileCard={jobCard}
         />
       ) : (
         <div className="space-y-3">
-          <div className="rounded-xl border border-[#CCE4FF] bg-[#E6F2FF] p-3.5 text-[12.5px] text-[#003D80]">
+          <div className="rounded-xl border border-[#CCE4FF] bg-[#E6F2FF] p-3.5 text-[12.5px] text-[#003D80] max-sm:p-3 max-sm:text-[11.5px]">
             <strong>Aturan Otoritas Data & Conflict Resolution:</strong> Pilih <code>Keep PROViO Data</code>,{" "}
             <code>Use Source Data</code>, atau <code>Manual Review</code>. Khusus perbedaan <strong>Inventory</strong>,
             PROViO melarang penimpaan stok master secara langsung dari stok channel dan mewajibkan modul{" "}
@@ -446,20 +527,20 @@ function SyncHistoryContent() {
               return (
                 <div
                   key={c.id}
-                  className="rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-xs"
+                  className="rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-xs max-sm:p-3"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="flex items-center gap-2.5">
-                      <ChannelBadge channel={c.channel_code} className="h-8 w-8 rounded-lg" />
-                      <div>
-                        <div className="flex items-center gap-2">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <ChannelBadge channel={c.channel_code} className="h-8 w-8 shrink-0 rounded-lg" />
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                           <span className="font-bold text-[#0F172A]">{c.product_name || c.internal_sku}</span>
                           <EnterpriseStatusBadge status={c.status} />
                           <span className="rounded bg-[#FEF3C7] px-2 py-0.5 font-mono text-[11px] font-bold text-[#92400E]">
                             {c.conflict_type} · {c.field_name}
                           </span>
                         </div>
-                        <p className="mt-0.5 font-mono text-[11.5px] text-[#64748B]">
+                        <p className="mt-0.5 font-mono text-[11.5px] break-all text-[#64748B] max-sm:text-[10.5px]">
                           Master SKU: {c.internal_sku} · External SKU: {c.external_sku || "—"} ·{" "}
                           {new Date(c.created_at).toLocaleString("id-ID")}
                         </p>
@@ -473,7 +554,7 @@ function SyncHistoryContent() {
                     )}
                   </div>
 
-                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  <div className="mt-3 grid gap-3 max-sm:gap-2 sm:grid-cols-2">
                     <div className="rounded-xl border border-[#CCE4FF] bg-[#E6F2FF]/50 p-3 text-[12px]">
                       <p className="font-bold text-[#007AFF]">Data Master PROViO</p>
                       <pre className="mt-1 overflow-x-auto font-mono text-[11.5px] text-[#0F172A]">
@@ -489,23 +570,23 @@ function SyncHistoryContent() {
                   </div>
 
                   {c.status === "OPEN" && canRun && (
-                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#EEF2F7] pt-3">
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#EEF2F7] pt-3 max-sm:flex-col max-sm:items-stretch">
                       <input
                         value={resolutionNotes[c.id] ?? ""}
                         onChange={(e) =>
                           setResolutionNotes((prev) => ({ ...prev, [c.id]: e.target.value }))
                         }
-                        placeholder="Catatan audit keputusan conflict resolution..."
-                        className="h-9 min-w-64 flex-1 rounded-xl border border-[#CBD5E1] px-3 text-[12px]"
+                        placeholder={t("Catatan keputusan (opsional)...", "Decision note (optional)...")}
+                        className="h-9 min-w-64 flex-1 rounded-xl border border-[#CBD5E1] px-3 text-[12px] max-sm:min-w-0 max-sm:w-full"
                       />
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2 max-sm:grid max-sm:grid-cols-1">
                         <button
                           type="button"
                           disabled={resolvingId === c.id}
                           onClick={() => void handleResolveConflict(c, "KEEP_PROVIO")}
                           className="rounded-xl bg-[#007AFF] px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-[#0062CC]"
                         >
-                          Keep PROViO Data
+                          {t("Pakai data PROViO", "Keep PROViO data")}
                         </button>
                         {!isInventory ? (
                           <button
@@ -514,15 +595,15 @@ function SyncHistoryContent() {
                             onClick={() => void handleResolveConflict(c, "USE_SOURCE")}
                             className="rounded-xl border border-[#DCE3EE] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
                           >
-                            Use Source Data
+                            {t("Pakai data marketplace", "Use marketplace data")}
                           </button>
                         ) : (
                           <Link
                             href="/reconciliation"
-                            className="inline-flex items-center gap-1 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-3 py-1.5 text-[12px] font-semibold text-[#92400E]"
+                            className="inline-flex items-center justify-center gap-1 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-3 py-1.5 text-[12px] font-semibold text-[#92400E]"
                           >
                             <Scale className="h-3.5 w-3.5" />
-                            <span>Buka Rekonsiliasi Stok</span>
+                            <span>{t("Buka rekonsiliasi stok", "Open stock reconciliation")}</span>
                           </Link>
                         )}
                         <button
@@ -531,7 +612,7 @@ function SyncHistoryContent() {
                           onClick={() => void handleResolveConflict(c, "MANUAL_REVIEW")}
                           className="rounded-xl border border-[#DCE3EE] bg-[#F8FAFC] px-3 py-1.5 text-[12px] font-semibold text-[#475569]"
                         >
-                          Manual Review
+                          {t("Tinjau manual", "Manual review")}
                         </button>
                       </div>
                     </div>

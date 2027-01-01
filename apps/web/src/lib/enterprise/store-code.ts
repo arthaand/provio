@@ -26,3 +26,21 @@ export function formatStoreCode(merchantId: string, sequence: number): string {
   const seq = String(Math.max(1, sequence)).padStart(3, "0");
   return `${merchantCodeTag(merchantId)}-${seq}`;
 }
+
+/**
+ * Next free store code for the merchant: highest existing {tag}-NNN number + 1,
+ * so codes keep increasing after a store is deleted and never reuse a taken code.
+ */
+export function nextStoreCode(merchantId: string, existingCodes: readonly string[]): string {
+  const prefix = `${merchantCodeTag(merchantId)}-`;
+  const taken = new Set(existingCodes.map((c) => c.trim().toUpperCase()));
+  let max = 0;
+  for (const code of taken) {
+    if (!code.startsWith(prefix)) continue;
+    const n = Number.parseInt(code.slice(prefix.length), 10);
+    if (/^\d+$/.test(code.slice(prefix.length)) && n > max) max = n;
+  }
+  let seq = max + 1;
+  while (taken.has(formatStoreCode(merchantId, seq))) seq++;
+  return formatStoreCode(merchantId, seq);
+}

@@ -335,7 +335,7 @@ func (s *Service) lastScheduledRun(ctx context.Context, sellerID, channel string
 
 	var latest time.Time
 	if s.store != nil {
-		if jobs, err := s.store.ListSyncJobs(ctx, sellerID, "", "INVENTORY_SYNC", 50); err == nil {
+		if jobs, err := s.store.ListSyncJobs(ctx, sellerID, "", "", "INVENTORY_SYNC", 50); err == nil {
 			route := outboundRouteFor(ch)
 			for _, j := range jobs {
 				if !strings.Contains(j.InitiatedByName, "Scheduler") {
@@ -607,19 +607,22 @@ func (s *Service) RunScheduledSyncTick(ctx context.Context, sellerID string) {
 	}
 }
 
-func (s *Service) ListSKUMappings(ctx context.Context, sellerID, search, channelFilter, validationFilter string, limit, offset int) ([]SKUMappingRow, int, error) {
+// storeID ("" = all stores) limits the lists to the marketplace accounts of one Seller Store.
+func (s *Service) ListSKUMappings(ctx context.Context, sellerID, storeID, search, channelFilter, validationFilter string, limit, offset int) ([]SKUMappingRow, int, error) {
 	if limit <= 0 || limit > 250 {
 		limit = 50
 	}
-	return s.store.ListSKUMappings(ctx, sellerID, search, channelFilter, validationFilter, limit, offset)
+	return s.store.ListSKUMappings(ctx, sellerID, storeID, search, channelFilter, validationFilter, limit, offset)
 }
 
-func (s *Service) ListUnmappedSKUs(ctx context.Context, sellerID, channelFilter string) ([]UnmappedChannelSKURow, error) {
-	return s.store.ListUnmappedChannelSKUs(ctx, sellerID, channelFilter)
+// ListUnmappedSKUs lists listings not mapped yet; accountID and search narrow it (used by the manual
+// mapping picker).
+func (s *Service) ListUnmappedSKUs(ctx context.Context, sellerID, storeID, accountID, channelFilter, search string) ([]UnmappedChannelSKURow, error) {
+	return s.store.ListUnmappedChannelSKUs(ctx, sellerID, storeID, accountID, channelFilter, search)
 }
 
-func (s *Service) ListDuplicateSKUs(ctx context.Context, sellerID string) ([]DuplicateSKURow, error) {
-	return s.store.ListDuplicateChannelSKUs(ctx, sellerID)
+func (s *Service) ListDuplicateSKUs(ctx context.Context, sellerID, storeID string) ([]DuplicateSKURow, error) {
+	return s.store.ListDuplicateChannelSKUs(ctx, sellerID, storeID)
 }
 
 func (s *Service) AutoMatchSKUs(ctx context.Context, sellerID, actorUserID string) (int, int, error) {
@@ -627,8 +630,8 @@ func (s *Service) AutoMatchSKUs(ctx context.Context, sellerID, actorUserID strin
 }
 
 func (s *Service) UpsertSKUMapping(ctx context.Context, in UpsertSKUMappingInput) (SKUMappingRow, error) {
-	if strings.TrimSpace(in.MasterVariantID) == "" || strings.TrimSpace(in.ChannelAccountID) == "" || strings.TrimSpace(in.ExternalSKU) == "" {
-		return SKUMappingRow{}, fmt.Errorf("%w: master_variant_id, channel_account_id, dan external_sku wajib diisi", ErrInvalidScope)
+	if strings.TrimSpace(in.MasterVariantID) == "" || strings.TrimSpace(in.ChannelAccountID) == "" || strings.TrimSpace(in.ExternalProductID) == "" {
+		return SKUMappingRow{}, fmt.Errorf("%w: master_variant_id, channel_account_id, dan external_product_id wajib diisi", ErrInvalidScope)
 	}
 	return s.store.UpsertSKUMapping(ctx, in)
 }
@@ -640,12 +643,15 @@ func (s *Service) BulkUpsertSKUMappings(ctx context.Context, items []UpsertSKUMa
 	return s.store.BulkUpsertSKUMappings(ctx, items)
 }
 
-func (s *Service) DeleteSKUMapping(ctx context.Context, sellerID, mappingID string) error {
-	return s.store.DeleteSKUMapping(ctx, sellerID, mappingID)
+// DeleteSKUMapping removes a mapping and unlinks the listing from stock pushes. allowedStores (the
+// caller's store access; empty = all) must include the mapping's account store.
+func (s *Service) DeleteSKUMapping(ctx context.Context, sellerID, actorUserID, mappingID string, allowedStores []string) error {
+	return s.store.DeleteSKUMapping(ctx, sellerID, actorUserID, mappingID, allowedStores)
 }
 
-func (s *Service) ListConflicts(ctx context.Context, sellerID, statusFilter, typeFilter string) ([]SyncConflictRow, error) {
-	return s.store.ListConflicts(ctx, sellerID, statusFilter, typeFilter)
+// ListConflicts lists data conflicts; storeID ("" = all) keeps those of one Seller Store's accounts or jobs.
+func (s *Service) ListConflicts(ctx context.Context, sellerID, storeID, statusFilter, typeFilter string) ([]SyncConflictRow, error) {
+	return s.store.ListConflicts(ctx, sellerID, storeID, statusFilter, typeFilter)
 }
 
 func (s *Service) ResolveConflict(ctx context.Context, in ResolveConflictInput) (SyncConflictRow, error) {
@@ -665,11 +671,12 @@ func (s *Service) ResolveConflict(ctx context.Context, in ResolveConflictInput) 
 	return row, err
 }
 
-func (s *Service) ListJobs(ctx context.Context, sellerID, statusFilter, typeFilter string, limit int) ([]SyncJobSummary, error) {
+// ListJobs lists sync jobs; storeID ("" = all) keeps the jobs run for one Seller Store.
+func (s *Service) ListJobs(ctx context.Context, sellerID, storeID, statusFilter, typeFilter string, limit int) ([]SyncJobSummary, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
-	return s.store.ListSyncJobs(ctx, sellerID, statusFilter, typeFilter, limit)
+	return s.store.ListSyncJobs(ctx, sellerID, storeID, statusFilter, typeFilter, limit)
 }
 
 func (s *Service) GetJobDetail(ctx context.Context, sellerID, jobID string) (SyncJobDetail, error) {

@@ -237,6 +237,7 @@ func (h *syncHubHandlers) listSKUMappings(w http.ResponseWriter, r *http.Request
 	items, total, err := h.svc.ListSKUMappings(
 		r.Context(),
 		p.MerchantID,
+		requestStoreID(r),
 		q.Get("q"),
 		q.Get("channel"),
 		q.Get("validation_status"),
@@ -255,7 +256,8 @@ func (h *syncHubHandlers) listUnmappedSKUs(w http.ResponseWriter, r *http.Reques
 	if !ok {
 		return
 	}
-	items, err := h.svc.ListUnmappedSKUs(r.Context(), p.MerchantID, r.URL.Query().Get("channel"))
+	q := r.URL.Query()
+	items, err := h.svc.ListUnmappedSKUs(r.Context(), p.MerchantID, requestStoreID(r), q.Get("account_id"), q.Get("channel"), q.Get("q"))
 	if err != nil {
 		h.writeErr(w, err)
 		return
@@ -268,7 +270,7 @@ func (h *syncHubHandlers) listDuplicateSKUs(w http.ResponseWriter, r *http.Reque
 	if !ok {
 		return
 	}
-	items, err := h.svc.ListDuplicateSKUs(r.Context(), p.MerchantID)
+	items, err := h.svc.ListDuplicateSKUs(r.Context(), p.MerchantID, requestStoreID(r))
 	if err != nil {
 		h.writeErr(w, err)
 		return
@@ -316,6 +318,7 @@ func (h *syncHubHandlers) upsertSKUMapping(w http.ResponseWriter, r *http.Reques
 		ExternalVariantID: req.ExternalVariantID,
 		ExternalSKU:       req.ExternalSKU,
 		MappingMethod:     "MANUAL",
+		AllowedStoreIDs:   requestAllowedStores(r),
 	})
 	if err != nil {
 		h.writeErr(w, err)
@@ -341,6 +344,7 @@ func (h *syncHubHandlers) bulkUpsertSKUMappings(w http.ResponseWriter, r *http.R
 	if !decodeJSONLimit(w, r, &req, 256<<10) {
 		return
 	}
+	allowed := requestAllowedStores(r)
 	in := make([]synchub.UpsertSKUMappingInput, 0, len(req.Items))
 	for _, it := range req.Items {
 		in = append(in, synchub.UpsertSKUMappingInput{
@@ -352,6 +356,7 @@ func (h *syncHubHandlers) bulkUpsertSKUMappings(w http.ResponseWriter, r *http.R
 			ExternalVariantID: it.ExternalVariantID,
 			ExternalSKU:       it.ExternalSKU,
 			MappingMethod:     "BULK",
+			AllowedStoreIDs:   allowed,
 		})
 	}
 	cnt, err := h.svc.BulkUpsertSKUMappings(r.Context(), in)
@@ -367,7 +372,7 @@ func (h *syncHubHandlers) deleteSKUMapping(w http.ResponseWriter, r *http.Reques
 	if !ok {
 		return
 	}
-	if err := h.svc.DeleteSKUMapping(r.Context(), p.MerchantID, r.PathValue("mappingId")); err != nil {
+	if err := h.svc.DeleteSKUMapping(r.Context(), p.MerchantID, p.UserID, r.PathValue("mappingId"), requestAllowedStores(r)); err != nil {
 		h.writeErr(w, err)
 		return
 	}
@@ -379,7 +384,7 @@ func (h *syncHubHandlers) listConflicts(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	items, err := h.svc.ListConflicts(r.Context(), p.MerchantID, r.URL.Query().Get("status"), r.URL.Query().Get("type"))
+	items, err := h.svc.ListConflicts(r.Context(), p.MerchantID, requestStoreID(r), r.URL.Query().Get("status"), r.URL.Query().Get("type"))
 	if err != nil {
 		h.writeErr(w, err)
 		return
@@ -420,7 +425,7 @@ func (h *syncHubHandlers) listJobs(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	limit, _ := strconv.Atoi(q.Get("limit"))
-	items, err := h.svc.ListJobs(r.Context(), p.MerchantID, q.Get("status"), q.Get("type"), limit)
+	items, err := h.svc.ListJobs(r.Context(), p.MerchantID, requestStoreID(r), q.Get("status"), q.Get("type"), limit)
 	if err != nil {
 		h.writeErr(w, err)
 		return
@@ -512,6 +517,14 @@ func (h *syncHubHandlers) writeErr(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusBadRequest, "invalid_sync_input", err.Error())
 	case errors.Is(err, synchub.ErrJobNotFound), errors.Is(err, synchub.ErrConflictNotFound), errors.Is(err, synchub.ErrVariantNotFound):
 		writeError(w, http.StatusNotFound, "not_found", err.Error())
+	case errors.Is(err, synchub.ErrListingNotFound):
+		writeError(w, http.StatusUnprocessableEntity, "listing_not_found", err.Error())
+	case errors.Is(err, synchub.ErrListingVariantRequired):
+		writeError(w, http.StatusUnprocessableEntity, "listing_variant_required", err.Error())
+	case errors.Is(err, synchub.ErrListingAlreadyMapped):
+		writeError(w, http.StatusConflict, "listing_already_mapped", err.Error())
+	case errors.Is(err, synchub.ErrStoreAccessDenied):
+		writeError(w, http.StatusForbidden, "store_access_denied", err.Error())
 	case errors.Is(err, synchub.ErrInvalidJobState), errors.Is(err, synchub.ErrDuplicateSKUMapping):
 		writeError(w, http.StatusConflict, "state_conflict", err.Error())
 	case errors.Is(err, synchub.ErrInventoryAuthority):

@@ -28,7 +28,7 @@ import {
   type SellerStoreEntity,
   type StoreInventorySetting,
 } from "@/lib/enterprise/seller-store-context";
-import { formatStoreCode, merchantCodeTag } from "@/lib/enterprise/store-code";
+import { merchantCodeTag, nextStoreCode } from "@/lib/enterprise/store-code";
 import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
 
@@ -41,6 +41,7 @@ export function StoresView() {
   const { tr, t, locale } = useLocale();
   const isPhone = useIsPhone();
   const {
+    stores: allStores,
     visibleStores,
     sellerInventoryMode,
     upsertStore,
@@ -134,7 +135,7 @@ export function StoresView() {
 
   function openCreateStore() {
     setEditingStoreId(undefined);
-    setStoreCode(formatStoreCode(me.merchant_id, visibleStores.length + 1));
+    setStoreCode(nextStoreCode(me.merchant_id, allStores.map((s) => s.storeCode)));
     setStoreName("");
     setBrandFocus("General Merchandise");
     setPrimaryWarehouse("WH-JKT-01");
@@ -915,8 +916,8 @@ export function StoresView() {
                       }}
                       placeholder={
                         locked
-                          ? formatStoreCode(me.merchant_id, visibleStores.length + 1).slice(prefix.length)
-                          : formatStoreCode(me.merchant_id, visibleStores.length + 1)
+                          ? nextStoreCode(me.merchant_id, allStores.map((s) => s.storeCode)).slice(prefix.length)
+                          : nextStoreCode(me.merchant_id, allStores.map((s) => s.storeCode))
                       }
                       className="h-full min-w-0 flex-1 bg-transparent px-2.5 font-mono text-[13px] uppercase focus:outline-none"
                     />
