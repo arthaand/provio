@@ -131,6 +131,42 @@ export async function api<T>(path: string, opts: Options = {}): Promise<T> {
   return data as T;
 }
 
+/**
+ * Downloads a file endpoint (e.g. CSV export) with the same session and store
+ * scope as api(), and saves it under the server's file name.
+ */
+export async function apiDownload(path: string, query?: Query, fallbackName = "export.csv"): Promise<void> {
+  const headers: Record<string, string> = {};
+  if (shouldAttachActiveStoreHeader(path)) headers["X-Store-ID"] = activeStoreScopeHeader;
+  let res: Response;
+  try {
+    res = await fetch(buildURL(path, query), { headers, credentials: "same-origin", cache: "no-store" });
+  } catch {
+    throw new ApiError(0, "network_error", "Tidak dapat terhubung ke server PROViO.");
+  }
+  if (!res.ok) {
+    let message = `HTTP ${res.status}`;
+    let code = "http_error";
+    try {
+      const err = ((await res.json()) as { error?: { code?: string; message?: string } }).error;
+      message = err?.message ?? message;
+      code = err?.code ?? code;
+    } catch {
+      /* not JSON */
+    }
+    throw new ApiError(res.status, code, message);
+  }
+  const name = /filename="?([^";]+)"?/i.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? fallbackName;
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
 export function errorMessage(err: unknown): string {
   if (err instanceof ApiError) {
     switch (err.status) {

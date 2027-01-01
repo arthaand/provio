@@ -1,6 +1,7 @@
 package insight
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -191,5 +192,136 @@ func TestVariantOutOfStockIsPartial(t *testing.T) {
 	}
 	if p.Recommendation.Action != ActBuyMore || p.Recovery == nil || p.Recovery.Action != RecRestock {
 		t.Errorf("%s %+v", p.Recommendation.Action, p.Recovery)
+	}
+}
+
+// Sales that fall because the shelf ran low (one unit left each day) are a stock
+// problem, not falling demand: the product is low on stock, not declining.
+func TestLowStockDropIsNotDeclining(t *testing.T) {
+	to := time.Date(2026, 12, 12, 0, 0, 0, 0, wib)
+	units := func(i int) float64 {
+		if i < 30 {
+			return 5
+		}
+		return 1
+	}
+	free := func(i int) float64 {
+		if i < 30 {
+			return 100
+		}
+		return 1 // restocked with a single unit that sells the next day
+	}
+	p := analyse(report(to, 30, 60), map[string]*trendRaw{"thin": fixture("thin", 60, units, free, 50000, 20000, 0, to)})["thin"]
+	if p.Class == ClassDeclining || p.DemandStatus == ClassDeclining {
+		t.Fatalf("a drop while only one unit was on the shelf is %s / %s (%s)", p.Class, p.DemandStatus, p.ClassReason)
+	}
+	if p.Class != ClassLowStock {
+		t.Errorf("class %s, want low stock (%s)", p.Class, p.ClassReason)
+	}
+}
+
+// Before the stock ledger starts, an item that is out on the first ledger day and has
+// not sold since is known to be out: its missing sales are not falling demand.
+func TestStockOutBeforeLedgerIsNotDeclining(t *testing.T) {
+	to := time.Date(2026, 12, 12, 0, 0, 0, 0, wib)
+	n := 60
+	units := func(i int) float64 {
+		switch {
+		case i <= 35:
+			return 6
+		case i >= 56:
+			return 6
+		}
+		return 0 // sold out on day 35, restocked on day 56
+	}
+	free := func(i int) float64 {
+		if i >= 56 {
+			return 200
+		}
+		return 0
+	}
+	r := fixture("gap", n, units, free, 50000, 20000, 0, to)
+	// The ledger only starts on day 45: earlier balances are unknown.
+	r.stockFrom = to.AddDate(0, 0, 45-n+1)
+	for i := 0; i < 45; i++ {
+		delete(r.free, to.AddDate(0, 0, i-n+1).Format("2006-01-02"))
+	}
+	p := analyse(report(to, 30, 60), map[string]*trendRaw{"gap": r})["gap"]
+	day40 := to.AddDate(0, 0, 40-n+1)
+	if got := r.state(day40, day40.Format("2006-01-02"), 0); got != AvailOut {
+		t.Errorf("day 40 (after the last sale, before the ledger) is %s, want out of stock", got)
+	}
+	if p.Class == ClassDeclining || p.DemandStatus == ClassDeclining {
+		t.Fatalf("a stock-out before the ledger reads as %s / %s (%s)", p.Class, p.DemandStatus, p.ClassReason)
+	}
+}
+
+// Four units last month and two this month is not a trend: too few units to tell a
+// drop from chance, so the product is not declining.
+func TestSmallDropIsNotDeclining(t *testing.T) {
+	to := time.Date(2026, 12, 12, 0, 0, 0, 0, wib)
+	units := func(i int) float64 {
+		if i < 30 {
+			if i%7 == 0 && i < 28 {
+				return 1
+			}
+			return 0
+		}
+		if i == 40 || i == 50 {
+			return 1
+		}
+		return 0
+	}
+	p := analyse(report(to, 30, 60), map[string]*trendRaw{"few": fixture("few", 60, units, always(50), 50000, 20000, 0, to)})["few"]
+	if p.Class == ClassDeclining || p.DemandStatus == ClassDeclining {
+		t.Fatalf("4 → 2 units reads as %s / %s (%s)", p.Class, p.DemandStatus, p.ClassReason)
+	}
+	if p.Class != ClassInsufficient || !strings.Contains(p.ClassReason, "volumenya terlalu kecil") {
+		t.Errorf("class %s, want insufficient data for too few units (%s)", p.Class, p.ClassReason)
+	}
+}
+
+// A large drop with real volume is still declining when stock was ample throughout.
+func TestLargeDropWithStockIsDeclining(t *testing.T) {
+	to := time.Date(2026, 12, 12, 0, 0, 0, 0, wib)
+	units := func(i int) float64 {
+		if i < 30 {
+			return 10
+		}
+		return 3
+	}
+	p := analyse(report(to, 30, 60), map[string]*trendRaw{"drop": fixture("drop", 60, units, always(500), 50000, 20000, 0, to)})["drop"]
+	if p.Class != ClassDeclining {
+		t.Fatalf("10 → 3 units a day with 500 in stock is %s (%s)", p.Class, p.ClassReason)
+	}
+}
+
+// With the best-selling variant out and only a variant nobody buys in stock, no sales
+// is a stock problem: the product is not dormant.
+func TestOnlySlowVariantInStockIsNotDormant(t *testing.T) {
+	to := time.Date(2026, 12, 12, 0, 0, 0, 0, wib)
+	const n = 90
+	best := &trendVariant{id: "A", name: "Hitam", active: true, units: map[string]float64{}, free: map[string]float64{}, share: 0.97}
+	slow := &trendVariant{id: "B", name: "Pink", active: true, units: map[string]float64{}, free: map[string]float64{}, stock: 40, share: 0.03}
+	r := fixture("topi", n, func(i int) float64 {
+		if i < 40 {
+			return 3
+		}
+		return 0
+	}, always(40), 50000, 20000, 0, to)
+	for i := 0; i < n; i++ {
+		k := to.AddDate(0, 0, i-n+1).Format("2006-01-02")
+		slow.free[k] = 40
+		if i < 40 {
+			best.units[k], best.free[k] = 3, float64(120-3*i)
+		}
+	}
+	r.variants = map[string]*trendVariant{"A": best, "B": slow}
+	p := analyse(report(to, 30, n), map[string]*trendRaw{"topi": r})["topi"]
+	if p.Class == ClassDormant || p.Class == ClassDead || p.DemandStatus == ClassDormant {
+		t.Fatalf("only the slow variant in stock reads as %s / %s (%s)", p.Class, p.DemandStatus, p.ClassReason)
+	}
+	if p.Class != ClassLowStock {
+		t.Errorf("class %s, want low stock (%s)", p.Class, p.ClassReason)
 	}
 }

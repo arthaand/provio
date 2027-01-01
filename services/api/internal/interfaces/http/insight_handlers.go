@@ -142,6 +142,8 @@ func decodeInsightJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 func (h *insightHandlers) routes(mux *http.ServeMux, read, write, sharedDeadStockRead, adEngineRead, adEngineWrite func(http.HandlerFunc) http.Handler) {
 	m := h.m
 
+	h.rfmRoutes(mux, read, write, adEngineRead, adEngineWrite)
+
 	mux.Handle("GET /api/v1/insight/ad-cost", adEngineRead(h.adCost))
 	mux.Handle("POST /api/v1/insight/ad-cost/sync", adEngineWrite(h.adCostSync))
 

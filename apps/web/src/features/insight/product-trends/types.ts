@@ -184,7 +184,7 @@ export const CLASS_META: Record<TrendClass, { label: string; tone: string; dot: 
   GROWING: { label: "Growing", tone: "bg-[#E8F7EE] text-[#047857] ring-[#BBF7D0]", dot: "#10B981", text: "Permintaan naik" },
   STABLE: { label: "Stable", tone: "bg-[#EAF1FF] text-[#1D4ED8] ring-[#C7D7FE]", dot: "#3B82F6", text: "Permintaan stabil" },
   SATURATED: { label: "Saturated", tone: "bg-[#F3EEFF] text-[#6D28D9] ring-[#DDD6FE]", dot: "#8B5CF6", text: "Pertumbuhan melambat, kompetisi tinggi" },
-  DECLINING: { label: "Declining", tone: "bg-[#FFF7E6] text-[#B45309] ring-[#FDE68A]", dot: "#F59E0B", text: "Permintaan turun saat stok tersedia" },
+  DECLINING: { label: "Declining", tone: "bg-[#FFF7E6] text-[#B45309] ring-[#FDE68A]", dot: "#F59E0B", text: "Permintaan turun pada hari stok cukup, bukan karena stok habis atau menipis" },
   OUT_OF_STOCK: { label: "Out of Stock", tone: "bg-[#FEE2E2] text-[#B91C1C] ring-[#FECACA]", dot: "#DC2626", text: "Stok habis, tidak bisa dijual" },
   LOW_STOCK: { label: "Low Stock", tone: "bg-[#FFEDD5] text-[#C2410C] ring-[#FED7AA]", dot: "#FB923C", text: "Stok hampir habis, permintaan masih ada" },
   DORMANT: { label: "Dormant", tone: "bg-[#F1F5F9] text-[#334155] ring-[#CBD5E1]", dot: "#64748B", text: "Tersedia, tidak ada penjualan: perlu investigasi" },

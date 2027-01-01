@@ -5,7 +5,9 @@ import { AlertTriangle, BrainCircuit, CheckCircle2, CircleSlash, Database, LifeB
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { Bar, CartesianGrid, ComposedChart, Legend, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { trendEvidence, trendReason } from "@/features/insight/product-trends/reason-i18n";
 import { api, errorMessage } from "@/lib/api/client";
+import { useLocale } from "@/lib/i18n";
 import { formatIDR } from "@/lib/enterprise/mock-data";
 import { cn, formatNumber } from "@/lib/utils/format";
 import {
@@ -82,6 +84,7 @@ export function RecoveryBadge({ value }: { value: NonNullable<TrendProduct["reco
 
 /** Product Health Decision Engine: availability first, then demand, then the status. */
 export function HealthDecision({ p, period }: { p: TrendProduct; period: number }) {
+  const { locale } = useLocale();
   const av = p.availability;
   const steps = [
     {
@@ -103,7 +106,7 @@ export function HealthDecision({ p, period }: { p: TrendProduct; period: number 
       tone: "text-[#1652F0]",
       text: av.demand_in_stock !== null ? `${num(av.demand_in_stock, 2)} unit/hari pada hari-hari stok tersedia.` : "Permintaan belum terukur.",
     },
-    { title: "3. Kondisi produk", result: CLASS_META[p.class].label, tone: "text-[#0B1437]", text: p.class_reason },
+    { title: "3. Kondisi produk", result: CLASS_META[p.class].label, tone: "text-[#0B1437]", text: trendReason(p.class_reason, locale) },
   ];
   return (
     <section className="rounded-2xl bg-white p-4 ring-1 ring-[#E3EAF6]">
@@ -122,12 +125,15 @@ export function HealthDecision({ p, period }: { p: TrendProduct; period: number 
       </ol>
       {p.evidence.length > 0 && (
         <ul className="mt-3 flex flex-wrap gap-1.5">
-          {p.evidence.map((e) => (
-            <li key={e.name} className="rounded-full bg-white px-2.5 py-1 text-[11px] ring-1 ring-[#E3EAF6]">
-              <span className="text-[#5B6B8C]">{e.name}: </span>
-              <span className={cn("font-semibold", e.positive ? "text-[#047857]" : "text-[#0B1437]")}>{e.value}</span>
-            </li>
-          ))}
+          {p.evidence.map((e) => {
+            const shown = trendEvidence(e.name, e.value, locale);
+            return (
+              <li key={e.name} className="rounded-full bg-white px-2.5 py-1 text-[11px] ring-1 ring-[#E3EAF6]">
+                <span className="text-[#5B6B8C]">{shown.name}: </span>
+                <span className={cn("font-semibold", e.positive ? "text-[#047857]" : "text-[#0B1437]")}>{shown.value}</span>
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>

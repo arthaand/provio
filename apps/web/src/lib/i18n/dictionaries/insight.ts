@@ -42,7 +42,7 @@ export const insightDict: TranslationDict = {
   },
 
   // Heat Map (/insight/heatmap)
-  heatmapTitle: { id: "Heat Map Analytics", en: "Heat Map Analytics" },
+  heatmapTitle: { id: "Peta Penjualan", en: "Sales Map" },
   heatmapDesc: {
     id: "Visualisasi intensitas penjualan, margin, konversi, dan pergerakan stok per produk, hari, dan jam.",
     en: "Visualize intensity of sales, margin, conversion, and stock movement across products, days, and hours.",

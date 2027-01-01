@@ -66,6 +66,11 @@ const (
 	deadMinDays     = 90  // available days of (almost) no sales before a product can be dead
 	deadMinHistory  = 180 // days of history: shorter, a quiet product may just be out of season
 
+	// Units a product must be expected to sell (at last period's rate) before a drop can be called declining.
+	declineMinExpected = 8
+	// Units sold over the history before variant shares say which variants usually sell.
+	variantMinUnits = 5
+
 	StageIntroduction = "INTRODUCTION"
 	StageGrowth       = "GROWTH"
 	StageMaturity     = "MATURITY"
@@ -287,6 +292,7 @@ type trendRaw struct {
 	unitCost                       float64
 	free                           map[string]float64 // free stock at the end of each day, from the ledger
 	stockFrom                      time.Time          // first day free is known
+	outSince                       time.Time          // before the ledger: known out of stock from this day (see inferOutBeforeLedger)
 	status                         string
 	listings, safety               int
 	hasBalance                     bool
@@ -302,6 +308,9 @@ func (r *trendRaw) state(d time.Time, k string, units float64) string {
 		return AvailIn
 	}
 	if r.stockFrom.IsZero() || d.Before(r.stockFrom) {
+		if !r.outSince.IsZero() && !d.Before(r.outSince) {
+			return AvailOut
+		}
 		return AvailUnknown
 	}
 	if r.free[k] > 0 {
@@ -330,6 +339,8 @@ func (r *trendRaw) shares(d time.Time, k string, units float64) (in, out, unknow
 		switch {
 		case v.units[k] > 0:
 			in += v.share
+		case !ledger && !v.outSince.IsZero() && !d.Before(v.outSince):
+			out += v.share
 		case !ledger:
 			unknown += v.share
 		case v.free[k] > 0:
@@ -339,6 +350,101 @@ func (r *trendRaw) shares(d time.Time, k string, units float64) (in, out, unknow
 		}
 	}
 	return
+}
+
+// stockOK is the part of day d's demand whose stock was on the shelf and not running low,
+// and the units those variants sold. A variant runs low when it opens the day with less
+// than two days of its usual demand (at least one unit) or sells out during the day: a
+// listing showing "1 left", or a size that is gone by noon, sells less although buyers
+// still want it. rate is the product's usual daily demand. Days before the stock ledger
+// count as fully served unless the item is known to be out (inferOutBeforeLedger).
+func (r *trendRaw) stockOK(d time.Time, k string, rate float64) (share, units float64) {
+	ledger := func(day time.Time) bool { return !r.stockFrom.IsZero() && !day.Before(r.stockFrom) }
+	prev := d.AddDate(0, 0, -1)
+	pk := prev.Format("2006-01-02")
+	enough := func(opening, closing, sold, demand float64) bool {
+		if opening < math.Max(1, 2*demand) {
+			return false
+		}
+		return !(sold > 0 && closing <= 0)
+	}
+	if len(r.variants) < 2 {
+		u := 0.0
+		if x := r.days[k]; x != nil {
+			u = x.units
+		}
+		if !ledger(d) {
+			if r.state(d, k, u) == AvailOut {
+				return 0, 0
+			}
+			return 1, r.trendUnits(u)
+		}
+		opening := r.free[k] + u // no opening balance before the ledger: rebuild it
+		if ledger(prev) {
+			opening = r.free[pk]
+		}
+		if !enough(opening, r.free[k], u, rate) {
+			return 0, 0
+		}
+		return 1, r.trendUnits(u)
+	}
+	for _, v := range r.variants {
+		if v.share == 0 {
+			continue
+		}
+		vu := v.units[k]
+		if !ledger(d) {
+			if vu == 0 && !v.outSince.IsZero() && !d.Before(v.outSince) {
+				continue
+			}
+			share += v.share
+			units += vu
+			continue
+		}
+		opening := v.free[k] + vu
+		if ledger(prev) {
+			opening = v.free[pk]
+		}
+		if enough(opening, v.free[k], vu, rate*v.share) {
+			share += v.share
+			units += vu
+		}
+	}
+	return share, r.trendUnits(units)
+}
+
+// stockOKWindow sums stockOK over the days: units sold and days (weighted by the share
+// of demand) on which stock was sufficient.
+func stockOKWindow(r *trendRaw, from, to time.Time, rate float64) (units, days float64) {
+	for d := from; !d.After(to); d = d.AddDate(0, 0, 1) {
+		s, u := r.stockOK(d, d.Format("2006-01-02"), rate)
+		units += u
+		days += s
+	}
+	return units, days
+}
+
+// stockOKMomentum is weeklyMomentum on the days with sufficient stock only.
+func stockOKMomentum(r *trendRaw, from, to time.Time, rate float64) (float64, bool) {
+	var xs, ys []float64
+	i := 0.0
+	for d := from; !d.After(to); d = d.AddDate(0, 0, 1) {
+		if s, u := r.stockOK(d, d.Format("2006-01-02"), rate); s >= 0.3 {
+			xs, ys = append(xs, i), append(ys, u/s)
+		}
+		i++
+	}
+	return slopePerWeek(xs, ys)
+}
+
+// stockedDays are the in-stock days of a window weighted by the share of demand their
+// stock could serve: a day on which only slow variants had stock is a small part of a
+// day. Products without a sales history (no variant shares) count whole days.
+func (s windowSum) stockedDays() float64 {
+	if s.inW+s.outW+s.unknownW == 0 {
+		return float64(s.inDays)
+	}
+	return s.inW
 }
 
 // availableDays are the days not known to be out of stock: demand is measured on them only.
@@ -827,6 +933,10 @@ func (m *Module) productTrendData(ctx context.Context, merchantID string, period
 			}
 		}
 	}
+	hist, _ := time.ParseInLocation("2006-01-02", rep.HistoryStart, wib)
+	for _, r := range raws {
+		inferOutBeforeLedger(r, hist)
+	}
 	hasAds := false
 	for _, r := range raws {
 		for _, d := range r.days {
@@ -837,6 +947,41 @@ func (m *Module) productTrendData(ctx context.Context, merchantID string, period
 	}
 	rep.Sources, rep.Market = trendSources(hasAds), trendMarket(hasAds)
 	return rep, raws, nil
+}
+
+// inferOutBeforeLedger marks the days before the stock ledger on which an item was
+// already out of stock. Stock only goes down through sales, so an item that is out on the
+// first ledger day and has not sold since day X has had no stock since the day after X.
+// Without this, those days count as unknown (possibly in stock) and a stock-out would
+// read as falling demand.
+func inferOutBeforeLedger(r *trendRaw, hist time.Time) {
+	if r.stockFrom.IsZero() {
+		return
+	}
+	k0 := r.stockFrom.Format("2006-01-02")
+	since := func(free float64, sold func(string) float64) time.Time {
+		if free > 0 {
+			return time.Time{}
+		}
+		for d := r.stockFrom; !d.Before(hist); d = d.AddDate(0, 0, -1) {
+			if sold(d.Format("2006-01-02")) > 0 {
+				if d.Equal(r.stockFrom) {
+					return time.Time{} // it still had stock on the first ledger day
+				}
+				return d.AddDate(0, 0, 1)
+			}
+		}
+		return time.Time{} // never sold: nothing shows it ever had stock
+	}
+	r.outSince = since(r.free[k0], func(k string) float64 {
+		if x := r.days[k]; x != nil {
+			return x.units
+		}
+		return 0
+	})
+	for _, v := range r.variants {
+		v.outSince = since(v.free[k0], func(k string) float64 { return v.units[k] })
+	}
 }
 
 // keptUnits is settlement.KeptUnitsSQL: units still a cost after returns came back.
@@ -905,6 +1050,7 @@ type trendVariant struct {
 	share         float64            // of the product's units over the loaded history
 	units         map[string]float64 // sold per day
 	free          map[string]float64 // free stock at the end of each day
+	outSince      time.Time          // before the ledger: known out of stock from this day
 }
 
 type windowSum struct {
@@ -992,6 +1138,11 @@ func weeklyMomentum(r *trendRaw, from, to time.Time) (float64, bool) {
 		}
 		i++
 	}
+	return slopePerWeek(xs, ys)
+}
+
+// slopePerWeek fits ys over xs (day numbers) and returns the change per week relative to the mean.
+func slopePerWeek(xs, ys []float64) (float64, bool) {
 	n := float64(len(xs))
 	if n < 7 {
 		return 0, false
@@ -1023,6 +1174,9 @@ func finishTrendReport(rep ProductTrendReport, raws map[string]*trendRaw) Produc
 	rep.Overview = TrendOverview{ByClass: map[string]int{}, ByStage: map[string]int{}, ByAction: map[string]int{}, ByAvailability: map[string]int{}, ByRecovery: map[string]int{}}
 	if len(raws) == 0 {
 		return rep
+	}
+	for _, r := range raws {
+		inferOutBeforeLedger(r, hist) // idempotent; also set when the data is loaded
 	}
 	// Days of the windows that hold data.
 	effFrom := from
@@ -1298,6 +1452,8 @@ func analyseProduct(rep ProductTrendReport, r *trendRaw, from, to, effFrom, prev
 				switch {
 				case v.units[k] > 0:
 					tv.InStockDays++
+				case (r.stockFrom.IsZero() || d.Before(r.stockFrom)) && !v.outSince.IsZero() && !d.Before(v.outSince):
+					tv.OutOfStockDays++
 				case r.stockFrom.IsZero() || d.Before(r.stockFrom):
 				case v.free[k] > 0:
 					tv.InStockDays++
@@ -1416,6 +1572,39 @@ func analyseProduct(rep ProductTrendReport, r *trendRaw, from, to, effFrom, prev
 		reasonTraffic += fmt.Sprintf(" Konversi iklan turun %.0f%%.", -*convDrop)
 	}
 
+	// A fall in sales only counts as falling demand when it shows on the days stock was
+	// sufficient: not out, not running low, and for the variants that sell. Judged
+	// against the product's usual demand (the higher of this period and the last).
+	usual := velocity
+	if prevAvail > 0 && prev.trend/prevAvail > usual {
+		usual = prev.trend / prevAvail
+	}
+	okUnits, okDays := stockOKWindow(r, effFrom, to, usual)
+	var okGrowth, okMom *float64
+	expected := 0.0 // units the days with sufficient stock would have sold at last period's rate
+	if rep.Comparable && okDays >= 7 {
+		if pu, pd := stockOKWindow(r, maxTime(prevFrom, hist), prevTo, usual); pd >= 7 && pu > 0 {
+			okGrowth = ptr(round1(((okUnits/okDays)/(pu/pd) - 1) * 100))
+			expected = pu / pd * okDays
+		}
+	}
+	// A drop is real only when it is larger than chance: sales on a day are roughly
+	// Poisson, so fewer units than expected − 1.645·√expected (one-sided 95%) and
+	// enough volume to tell (at least 8 units expected).
+	significant := expected >= declineMinExpected && okUnits <= expected-1.645*math.Sqrt(expected)
+	if mo, ok := stockOKMomentum(r, effFrom, to, usual); ok && cur.units >= 5 && okDays >= 7 {
+		okMom = ptr(round1(clamp(mo, -100, 200)))
+	}
+	limitedDays := float64(curDays) - okDays // out of stock or running low, weighted by demand share
+	stockHit := limitedDays >= math.Max(2, 0.1*float64(curDays)) || av.Status == AvailLow || av.Status == AvailPartial
+	if limitedDays >= 1 {
+		ev("Hari stok cukup", fmt.Sprintf("%.0f dari %d hari", okDays, curDays), limitedDays < 0.1*float64(curDays))
+	}
+	if okGrowth != nil {
+		ev("Permintaan saat stok cukup", fmt.Sprintf("%+.0f%%", *okGrowth), *okGrowth > -20)
+	}
+	stockNote := ""
+
 	introduced := !r.first.IsZero() && to.Sub(r.first) < 21*24*time.Hour
 	// No sales is judged over at least 30 days, whatever the period shown.
 	idleDays := rep.Period
@@ -1423,6 +1612,15 @@ func analyseProduct(rep ProductTrendReport, r *trendRaw, from, to, effFrom, prev
 		idleDays = 30
 	}
 	idle := sumWindow(r, maxTime(to.AddDate(0, 0, 1-idleDays), hist), to)
+	// Which variants "usually sell" is only known from enough sales; with fewer, judge the
+	// product as a whole.
+	variantEvidence := len(r.variants) > 1 && sumWindow(r, hist, to).units >= variantMinUnits
+	stocked := func(s windowSum) float64 {
+		if variantEvidence {
+			return s.stockedDays()
+		}
+		return float64(s.inDays)
+	}
 	minSeen := minObservedDays
 	if rep.Period < minSeen {
 		minSeen = rep.Period
@@ -1431,25 +1629,29 @@ func analyseProduct(rep ProductTrendReport, r *trendRaw, from, to, effFrom, prev
 	case cur.units == 0 && r.stock <= 0 && demandBefore != nil && *demandBefore > 0:
 		p.DemandStatus = ClassStable
 		p.ClassReason = fmt.Sprintf("Tidak terjual karena stok habis. Sebelum habis, permintaannya %.2f unit/hari.", *demandBefore)
+	case cur.units == 0 && r.stock > 0 && variantEvidence && idle.outW > 0 && idle.outW >= idle.inW:
+		// Stock left, but only of variants nobody buys: not a demand problem.
+		p.DemandStatus = ClassStable
+		p.ClassReason = fmt.Sprintf("Tidak terjual karena varian yang biasanya laku habis: stok yang ada hanya melayani %.0f%% permintaan produk ini.", 100*idle.inW/(idle.inW+idle.outW))
 	case cur.units == 0 && idle.units > 0:
 		p.DemandStatus = ClassStable
 		p.ClassReason = fmt.Sprintf("Tidak terjual di %d hari ini, tetapi terjual %d unit dalam %d hari terakhir: terlalu jarang untuk dibaca sebagai tren.", rep.Period, int(idle.units), idleDays)
-	case cur.units == 0 && idle.inDays < minObservedDays:
+	case cur.units == 0 && stocked(idle) < minObservedDays:
 		p.DemandStatus = ClassInsufficient
-		p.ClassReason = fmt.Sprintf("Baru %d hari terbukti tersedia dalam %d hari terakhir (butuh %d). Ketersediaan stok di hari lain belum tercatat, jadi tidak adanya penjualan belum bisa dinilai.", idle.inDays, idleDays, minObservedDays)
+		p.ClassReason = fmt.Sprintf("Baru %.0f hari terbukti tersedia dalam %d hari terakhir (butuh %d). Ketersediaan stok di hari lain belum tercatat, jadi tidak adanya penjualan belum bisa dinilai.", stocked(idle), idleDays, minObservedDays)
 	case cur.units == 0 && seasonKnown && seasonIdx <= 0.6:
 		p.DemandStatus = ClassSeasonalInactive
 		p.ClassReason = "Tidak terjual di bulan yang biasanya sepi untuk produk ini; permintaan diperkirakan kembali di musimnya."
 	// Dead needs proof: available for months, (almost) nothing sold, so it cannot earn its keep.
-	case quiet.inDays >= deadMinDays && rep.HistoryDays >= deadMinHistory && (quiet.units <= 1 || (quiet.units <= 3 && (margin == nil || *margin < 10))):
+	case stocked(quiet) >= deadMinDays && rep.HistoryDays >= deadMinHistory && (quiet.units <= 1 || (quiet.units <= 3 && (margin == nil || *margin < 10))):
 		p.DemandStatus = ClassDead
-		p.ClassReason = fmt.Sprintf("Tersedia %d hari dengan hanya %d unit terjual dalam riwayat %d hari: permintaan sangat rendah dan tidak cukup untuk menutup biaya menyimpan stok.", quiet.inDays, int(quiet.units), rep.HistoryDays)
+		p.ClassReason = fmt.Sprintf("Tersedia %.0f hari dengan hanya %d unit terjual dalam riwayat %d hari: permintaan sangat rendah dan tidak cukup untuk menutup biaya menyimpan stok.", stocked(quiet), int(quiet.units), rep.HistoryDays)
 		if !seasonKnown {
 			p.ClassReason += " Pola musiman belum bisa dipastikan (butuh 12 bulan)."
 		}
 	case cur.units == 0:
 		p.DemandStatus = ClassDormant
-		p.ClassReason = fmt.Sprintf("Tersedia %d hari dalam %d hari terakhir tanpa satu pun penjualan. Perlu dicek: tayangan, harga, listing, dan persaingan.", idle.inDays, idleDays)
+		p.ClassReason = fmt.Sprintf("Tersedia %.0f hari dalam %d hari terakhir tanpa satu pun penjualan. Perlu dicek: tayangan, harga, listing, dan persaingan.", stocked(idle), idleDays)
 		if cur.impressions == 0 {
 			p.ClassReason += " Produk ini tidak diiklankan, jadi tidak ada data tayangan."
 		}
@@ -1469,12 +1671,35 @@ func analyseProduct(rep ProductTrendReport, r *trendRaw, from, to, effFrom, prev
 		p.DemandStatus = ClassGrowing
 		p.ClassReason = "Permintaan naik pada hari-hari stok tersedia."
 	case (g <= -20 && mom <= 0) || (growth == nil && mom <= -10):
-		if cur.inDays >= minSeen {
+		okDecline := (okGrowth != nil && *okGrowth <= -20 && (okMom == nil || *okMom <= 0) && significant) ||
+			(okGrowth == nil && okMom != nil && *okMom <= -10 && cur.units >= declineMinExpected)
+		tooFew := (okGrowth != nil && *okGrowth <= -20 && !significant) || (okGrowth == nil && cur.units < declineMinExpected)
+		switch {
+		case okDecline && okDays >= float64(minSeen):
 			p.DemandStatus = ClassDeclining
-			p.ClassReason = fmt.Sprintf("Permintaan turun konsisten selama %d hari stok tersedia; hari stok habis tidak dihitung.%s", cur.inDays, reasonTraffic)
-		} else {
+			drop := ""
+			if okGrowth != nil {
+				drop = fmt.Sprintf(" %.0f%%", -*okGrowth)
+			}
+			p.ClassReason = fmt.Sprintf("Permintaan turun%s pada %.0f hari dengan stok cukup; hari stok habis atau menipis tidak dihitung, jadi penurunan ini bukan karena stok.%s", drop, okDays, reasonTraffic)
+		case stockHit:
+			// Sales fell while the shelf (or the variants that sell) ran low: restock, do not phase out.
+			p.DemandStatus = ClassStable
+			stockNote = fmt.Sprintf("Penjualan turun, tetapi stok habis atau menipis pada %.0f dari %d hari", limitedDays, curDays)
+			if av.VariantsOut > 0 && av.OutSharePct != nil {
+				stockNote += fmt.Sprintf(" (%d varian habis, %.0f%% permintaan)", av.VariantsOut, *av.OutSharePct)
+			}
+			stockNote += ". Pada hari stok cukup permintaannya tidak turun, jadi penurunan ini karena stok, bukan karena produk tidak laku."
+			p.ClassReason = stockNote
+		case tooFew && okDays >= float64(minSeen):
 			p.DemandStatus = ClassInsufficient
-			p.ClassReason = fmt.Sprintf("Penjualan terlihat turun, tetapi baru %d hari terbukti tersedia. Penurunan belum bisa dipastikan bukan karena stok.", cur.inDays)
+			p.ClassReason = fmt.Sprintf("Penjualan turun dari %d menjadi %d unit, tetapi volumenya terlalu kecil untuk memastikan penurunan permintaan (perbedaan ini masih bisa terjadi secara kebetulan).", int(prev.units), int(cur.units))
+		case okDays < float64(minSeen):
+			p.DemandStatus = ClassInsufficient
+			p.ClassReason = fmt.Sprintf("Penjualan terlihat turun, tetapi baru %.0f hari dengan stok cukup (butuh %d). Penurunan belum bisa dipastikan bukan karena stok.", okDays, minSeen)
+		default:
+			p.DemandStatus = ClassStable
+			p.ClassReason = "Penjualan sempat turun, tetapi tidak konsisten pada hari-hari stok cukup."
 		}
 	case math.Abs(g) < 15 && ((cpcChange != nil && *cpcChange >= 20) || (priceTrend != nil && *priceTrend <= -5) || (margin != nil && *margin < 5)):
 		p.DemandStatus = ClassSaturated
@@ -1515,6 +1740,9 @@ func analyseProduct(rep ProductTrendReport, r *trendRaw, from, to, effFrom, prev
 		p.ClassReason = fmt.Sprintf("Stok tinggal %d unit, cukup untuk %s, sementara permintaan %s.", r.stock, coverText(cover), strings.ToLower(classWords[p.DemandStatus]))
 	default:
 		p.Class = p.DemandStatus
+	}
+	if stockNote != "" && p.Class == ClassLowStock {
+		p.ClassReason += " " + stockNote
 	}
 	if p.Class == ClassDead || p.Class == ClassDiscontinued || p.Class == ClassDormant {
 		p.Score = 0 // set below

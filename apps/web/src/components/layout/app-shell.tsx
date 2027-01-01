@@ -4,6 +4,7 @@ import { useIsFetching } from "@tanstack/react-query";
 import {
   Undo2,
   Radar,
+  UsersRound,
   AlertTriangle,
   ArchiveX,
   ArrowLeftRight,
@@ -200,8 +201,7 @@ export const SECTIONS: NavSection[] = [
       { href: "/insight/revenue-profit", label: "Revenue & Profit Analytics", icon: TrendingUp, permission: "integrations:read" },
       { href: "/insight/heatmap", label: "Heat Map", icon: Flame, permission: "integrations:read" },
       { href: "/insight/product-trends", label: "Product Trend Intelligence", icon: Radar, permission: "integrations:read" },
-      { href: "/consolidated", label: "Consolidated Analytics", icon: BarChart3, permission: "integrations:read" },
-      { href: "/reports/channels", label: "Channel Performance", icon: BarChart3, permission: "integrations:read" },
+      { href: "/insight/loyalty-analysis", label: "Loyalty Analysis", icon: UsersRound, permission: "integrations:read" },
     ],
   },
   {

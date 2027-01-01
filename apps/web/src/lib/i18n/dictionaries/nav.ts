@@ -69,8 +69,9 @@ export const NAV_LABELS: TranslationDict = {
   // Insight
   "/insight": { id: "Dashboard Performa", en: "Performance Dashboard" },
   "/insight/revenue-profit": { id: "Analitik Omset & Profit", en: "Revenue & Profit Analytics" },
-  "/insight/heatmap": { id: "Peta Panas (Heat Map)", en: "Heat Map" },
+  "/insight/heatmap": { id: "Peta Penjualan", en: "Sales Map" },
   "/insight/product-trends": { id: "Intelijen Tren Produk", en: "Product Trend Intelligence" },
+  "/insight/loyalty-analysis": { id: "Analisis Loyalitas", en: "Loyalty Analysis" },
   "/consolidated": { id: "Analitik Konsolidasi", en: "Consolidated Analytics" },
   "/reports/channels": { id: "Performa Channel", en: "Channel Performance" },
   // ProfitOS

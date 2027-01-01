@@ -21,6 +21,7 @@ const (
 	lockBoost           int64 = 884211
 	lockPush            int64 = 884220
 	lockAuditRetention  int64 = 884221
+	lockRFM             int64 = 884222
 )
 
 // Job is one background loop of a module.
@@ -60,6 +61,21 @@ func (m *Modules) Jobs(syncConcurrency int) []Job {
 				})
 			}
 			go every(ctx, 0, 30*time.Minute, run)
+		}},
+		// RFM Analysis: today's default run per merchant (idempotent per day),
+		// segment history for the trend chart, and pruning of old runs.
+		{"rfm analysis", func(ctx context.Context) {
+			go every(ctx, 3*time.Minute, time.Hour, func() {
+				rctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
+				defer cancel()
+				locked(lockRFM)(rctx, func() {
+					for _, mid := range postgres.ConnectedMerchantIDs(rctx, m.Pool) {
+						if err := m.Insight.RunRFMDaily(insight.WithMerchant(rctx, mid), mid); err != nil {
+							m.Logger.Warn("rfm daily run failed", "merchant_id", mid, "err", err)
+						}
+					}
+				})
+			})
 		}},
 		{"business reports", func(ctx context.Context) { go m.Reports.RunScheduler(ctx, locked(lockReports)) }},
 		{"data retention", func(ctx context.Context) { m.Backoffice.StartRetentionScheduler(ctx, m.Logger) }},
