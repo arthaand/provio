@@ -267,6 +267,7 @@ export function SupplierListView() {
       </div>
 
       <EnterpriseDataTable
+        autoMobileCard
         data={suppliers}
         columns={columns}
         getRowId={(r) => r.id}

@@ -295,7 +295,7 @@ export default function DashboardPage() {
         </div>
 
         {/* KPI Grid Skeleton */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '16px', marginBottom: '24px' }}>
+        <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-5 lg:gap-4">
           {[1, 2, 3, 4, 5].map((i) => (
             <div key={i} style={{ background: 'white', borderRadius: '16px', padding: '20px', border: '1px solid #e5e7eb', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '16px' }}>
@@ -309,7 +309,7 @@ export default function DashboardPage() {
         </div>
 
         {/* Charts Grid Skeleton */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 0.8fr 1fr', gap: '16px', marginBottom: '24px' }}>
+        <div className="mb-6 grid grid-cols-1 gap-3 lg:grid-cols-[1.2fr_0.8fr_1fr] lg:gap-4">
           {/* Chart 1: Trend Chart */}
           <div style={{ background: 'white', borderRadius: '16px', padding: '20px', border: '1px solid #e5e7eb', minHeight: '300px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '20px' }}>
@@ -486,6 +486,7 @@ export default function DashboardPage() {
       <div className="db-content">
         {/* Interactive Date Filter Bar */}
         <div
+          className="pv-date-bar"
           style={{
             display: 'flex',
             flexWrap: 'wrap',
@@ -500,7 +501,7 @@ export default function DashboardPage() {
             boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)',
           }}
         >
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px' }}>
+          <div className="pv-date-presets" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px' }}>
             {[
               { code: 'TODAY', label: t('Hari Ini', 'Today') },
               { code: 'YESTERDAY', label: t('Kemarin', 'Yesterday') },
@@ -533,7 +534,7 @@ export default function DashboardPage() {
             })}
           </div>
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
+          <div className="pv-date-custom" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 600, color: '#475569' }}>
               <span>{t('Dari', 'From')}</span>
               <input
@@ -1008,7 +1009,7 @@ export default function DashboardPage() {
             <div className="chart-card-title">Top SKU Rank (Real Data) <span className="info-icon">i</span></div>
           </div>
 
-          <table className="sku-table">
+          <table className="stack-table sku-table">
             <thead>
               <tr>
                 <th style={{ width: '50px' }}>Rank</th>
@@ -1130,7 +1131,7 @@ export default function DashboardPage() {
               </button>
             </div>
             <div style={{ flex: 1, overflowY: 'auto', padding: '0 24px' }}>
-              <table className="sku-table">
+              <table className="stack-table sku-table">
                 <thead style={{ position: 'sticky', top: 0, background: 'white', zIndex: 10 }}>
                   <tr>
                     <th>Tanggal</th>
@@ -1286,7 +1287,7 @@ function CityDetailModal({ show, onClose, data, searchTerm, onSearchChange, curr
         </div>
 
         <div style={{ flex: 1, overflowY: 'auto', padding: '0' }}>
-          <table className="sku-table" style={{ fontSize: '13px' }}>
+          <table className="stack-table sku-table" style={{ fontSize: '13px' }}>
             <thead style={{ position: 'sticky', top: 0, background: 'white', zIndex: 10 }}>
               <tr>
                 <th onClick={() => handleSort('city')} style={{ cursor: 'pointer' }}>
@@ -1391,7 +1392,7 @@ function DateDetailModal({ show, onClose, date, details, loading, currentPage, o
           ) : details.length === 0 ? (
             <div style={{ padding: '40px', textAlign: 'center', color: '#64748b' }}>Tidak ada data produk untuk tanggal ini.</div>
           ) : (
-            <table className="sku-table" style={{ fontSize: '12px' }}>
+            <table className="stack-table sku-table" style={{ fontSize: '12px' }}>
               <thead style={{ position: 'sticky', top: 0, background: 'white', zIndex: 10 }}>
                 <tr>
                   <th>Produk / Variasi</th>

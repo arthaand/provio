@@ -495,7 +495,7 @@ export default function SalesProDetailView({
           )}
 
           <div style={{ overflowX: 'auto' }}>
-            <table className="sku-table">
+            <table className="stack-table sku-table">
               <thead>
                 <tr>
                   <th style={{ width: '50px', textAlign: 'center' }}>#</th>

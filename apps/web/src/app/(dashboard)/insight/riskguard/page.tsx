@@ -367,7 +367,7 @@ export default function RiskGuardDashboard() {
               <span style={{ fontSize: '11px', background: '#fee2e2', color: '#ef4444', padding: '4px 10px', borderRadius: '6px', fontWeight: '800' }}>URGENT</span>
             </div>
             <div className="riskguard-table-wrapper">
-            <table className="sku-table">
+            <table className="stack-table sku-table">
               <thead>
                 <tr>
                   <th style={{ paddingLeft: '24px' }}>Nama Produk</th>
@@ -401,7 +401,7 @@ export default function RiskGuardDashboard() {
               <span style={{ fontSize: '11px', background: '#eff6ff', color: '#3b82f6', padding: '4px 10px', borderRadius: '6px', fontWeight: '800' }}>STABLE</span>
             </div>
             <div className="riskguard-table-wrapper">
-            <table className="sku-table">
+            <table className="stack-table sku-table">
               <thead>
                 <tr>
                   <th style={{ paddingLeft: '24px' }}>Nama Produk</th>

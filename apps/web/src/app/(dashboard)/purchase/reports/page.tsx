@@ -331,6 +331,7 @@ export default function PurchaseReportsPage() {
       </div>
 
       <EnterpriseDataTable
+        autoMobileCard
         data={rows}
         columns={columns}
         getRowId={(r) => r.id}

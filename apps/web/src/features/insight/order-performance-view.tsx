@@ -474,7 +474,7 @@ export function OrderPerformanceView() {
                     Menggunakan alasan pembatalan resmi dari marketplace (`cancel_reason` &amp; `cancelled_by`).
                   </p>
                 </div>
-                <table className="w-full table-fixed border-collapse text-left text-[12px]">
+                <table className="stack-table w-full table-fixed border-collapse text-left text-[12px]">
                   <thead className="border-b border-[#EEF2F6] bg-[#F8FAFC] text-[10.5px] font-bold uppercase text-[#64748B]">
                     <tr>
                       <th className="w-[22%] px-4 py-2.5">Pesanan / Store</th>
@@ -577,7 +577,7 @@ export function OrderPerformanceView() {
               </section>
               <section className="rounded-2xl border border-[#E6ECF5] bg-white p-5 lg:col-span-7">
                 <h3 className="mb-3 text-[14px] font-bold text-[#0F172A]">Rincian Alasan Pembatalan Terbanyak</h3>
-                <table className="w-full border-collapse text-left text-[12px]">
+                <table className="stack-table w-full border-collapse text-left text-[12px]">
                   <thead className="border-b border-[#EEF2F6] text-[10.5px] font-bold uppercase text-[#64748B]">
                     <tr>
                       <th className="py-2">Alasan</th>
@@ -615,7 +615,7 @@ export function OrderPerformanceView() {
 
               <section className="rounded-2xl border border-[#E6ECF5] bg-white p-5">
                 <h3 className="mb-3 text-[14px] font-bold text-[#0F172A]">SKU Paling Sering Menyebabkan Pembatalan</h3>
-                <table className="w-full border-collapse text-left text-[12px]">
+                <table className="stack-table w-full border-collapse text-left text-[12px]">
                   <thead className="border-b border-[#EEF2F6] text-[10.5px] font-bold uppercase text-[#64748B]">
                     <tr>
                       <th className="py-2">Produk / SKU</th>
@@ -666,7 +666,7 @@ export function OrderPerformanceView() {
                     Tidak ada pesanan aktif yang mendekati atau melewati batas kirim saat ini.
                   </p>
                 ) : (
-                  <table className="w-full border-collapse text-left text-[12px]">
+                  <table className="stack-table w-full border-collapse text-left text-[12px]">
                     <thead className="border-b border-[#EEF2F6] text-[10.5px] font-bold uppercase text-[#64748B]">
                       <tr>
                         <th className="py-2">Pesanan</th>
@@ -705,7 +705,7 @@ export function OrderPerformanceView() {
                 {data.courier_performance.length === 0 ? (
                   <p className="text-[12.5px] text-[#64748B]">Data ekspedisi belum tersedia pada periode ini (Not Available).</p>
                 ) : (
-                  <table className="w-full border-collapse text-left text-[12px]">
+                  <table className="stack-table w-full border-collapse text-left text-[12px]">
                     <thead className="border-b border-[#EEF2F6] text-[10.5px] font-bold uppercase text-[#64748B]">
                       <tr>
                         <th className="py-2">Ekspedisi</th>
@@ -765,7 +765,7 @@ export function OrderPerformanceView() {
                 {data.top_return_skus.length === 0 ? (
                   <p className="text-[12.5px] text-[#64748B]">Tidak ada retur tercatat pada periode ini.</p>
                 ) : (
-                  <table className="w-full border-collapse text-left text-[12px]">
+                  <table className="stack-table w-full border-collapse text-left text-[12px]">
                     <thead className="border-b border-[#EEF2F6] text-[10.5px] font-bold uppercase text-[#64748B]">
                       <tr>
                         <th className="py-2">Produk / SKU</th>
@@ -798,7 +798,7 @@ export function OrderPerformanceView() {
               <p className="mb-4 text-[12px] text-[#64748B]">
                 Setiap marketplace memiliki target SLA pengiriman masing-masing (tidak disamaratakan).
               </p>
-              <table className="w-full border-collapse text-left text-[12px]">
+              <table className="stack-table w-full border-collapse text-left text-[12px]">
                 <thead className="border-b border-[#EEF2F6] text-[10.5px] font-bold uppercase text-[#64748B]">
                   <tr>
                     <th className="py-2">Channel</th>

@@ -661,7 +661,7 @@ export default function SalesProPage() {
               <Link href="/insight/salespro/sku-velocity?tab=induk" style={{ fontSize: '12px', color: '#2563eb', fontWeight: '600', whiteSpace: 'nowrap' }}>Lihat Detail →</Link>
             </div>
             <div>
-              <table className="sku-table" style={{ width: '100%', tableLayout: 'fixed', fontSize: '12px' }}>
+              <table className="stack-table sku-table" style={{ width: '100%', tableLayout: 'fixed', fontSize: '12px' }}>
                 <colgroup>
                   <col style={{ width: '44%' }} />
                   <col style={{ width: '16%' }} />
@@ -697,7 +697,7 @@ export default function SalesProPage() {
               <Link href="/insight/salespro/sku-velocity?tab=variasi" style={{ fontSize: '12px', color: '#2563eb', fontWeight: '600', whiteSpace: 'nowrap' }}>Lihat Detail →</Link>
             </div>
             <div>
-              <table className="sku-table" style={{ width: '100%', tableLayout: 'fixed', fontSize: '12px' }}>
+              <table className="stack-table sku-table" style={{ width: '100%', tableLayout: 'fixed', fontSize: '12px' }}>
                 <colgroup>
                   <col style={{ width: '36%' }} />
                   <col style={{ width: '24%' }} />
@@ -736,7 +736,7 @@ export default function SalesProPage() {
               <Link href="/insight/salespro/terlaris-variasi" style={{ fontSize: '12px', color: '#2563eb', fontWeight: '600', whiteSpace: 'nowrap' }}>Lihat Detail →</Link>
             </div>
             <div>
-              <table className="sku-table" style={{ width: '100%', tableLayout: 'fixed', fontSize: '12px' }}>
+              <table className="stack-table sku-table" style={{ width: '100%', tableLayout: 'fixed', fontSize: '12px' }}>
                 <colgroup>
                   <col style={{ width: '12%' }} />
                   <col style={{ width: '44%' }} />
@@ -772,7 +772,7 @@ export default function SalesProPage() {
               <Link href="/insight/salespro/range-harga" style={{ fontSize: '12px', color: '#2563eb', fontWeight: '600', whiteSpace: 'nowrap' }}>Lihat Detail →</Link>
             </div>
             <div>
-              <table className="sku-table" style={{ width: '100%', tableLayout: 'fixed', fontSize: '12px' }}>
+              <table className="stack-table sku-table" style={{ width: '100%', tableLayout: 'fixed', fontSize: '12px' }}>
                 <colgroup>
                   <col style={{ width: '38%' }} />
                   <col style={{ width: '38%' }} />
@@ -808,7 +808,7 @@ export default function SalesProPage() {
               <Link href="/insight/salespro/sku-performance?tab=induk" style={{ fontSize: '12px', color: '#2563eb', fontWeight: '600', whiteSpace: 'nowrap' }}>Lihat Detail →</Link>
             </div>
             <div>
-              <table className="sku-table" style={{ width: '100%', tableLayout: 'fixed', fontSize: '12px' }}>
+              <table className="stack-table sku-table" style={{ width: '100%', tableLayout: 'fixed', fontSize: '12px' }}>
                 <colgroup>
                   <col style={{ width: '48%' }} />
                   <col style={{ width: '26%' }} />
@@ -841,7 +841,7 @@ export default function SalesProPage() {
               <Link href="/insight/salespro/sku-performance?tab=variasi" style={{ fontSize: '12px', color: '#2563eb', fontWeight: '600', whiteSpace: 'nowrap' }}>Lihat Detail →</Link>
             </div>
             <div>
-              <table className="sku-table" style={{ width: '100%', tableLayout: 'fixed', fontSize: '12px' }}>
+              <table className="stack-table sku-table" style={{ width: '100%', tableLayout: 'fixed', fontSize: '12px' }}>
                 <colgroup>
                   <col style={{ width: '32%' }} />
                   <col style={{ width: '20%' }} />
@@ -957,7 +957,7 @@ export default function SalesProPage() {
               </button>
             </div>
             <div style={{ flex: 1, overflowY: 'auto', padding: '0 24px' }}>
-              <table className="sku-table">
+              <table className="stack-table sku-table">
                 <thead style={{ position: 'sticky', top: 0, background: 'white', zIndex: 10 }}>
                   <tr>
                     <th>Produk</th>
@@ -1101,7 +1101,7 @@ export default function SalesProPage() {
             </div>
 
             <div style={{ flex: 1, overflowY: 'auto', padding: '16px 24px' }}>
-              <table className="sku-table">
+              <table className="stack-table sku-table">
                 <thead style={{ position: 'sticky', top: 0, background: 'white', zIndex: 10 }}>
                   <tr>
                     <th>Nama Produk</th>

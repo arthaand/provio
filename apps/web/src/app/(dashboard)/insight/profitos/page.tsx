@@ -633,7 +633,7 @@ export default function ProfitOSOverviewPage() {
                       </div>
                     </div>
                     <div className={`pv-sales-table-wrap ${loading ? "is-loading" : ""}`}>
-                      <table className="pv-sales-table pv-ae-table">
+                      <table className="stack-table pv-sales-table pv-ae-table">
                         <thead>
                           <tr>
                             <th>Produk</th>

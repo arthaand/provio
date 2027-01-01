@@ -84,6 +84,7 @@ import { DashboardPeriodProvider } from "@/components/layout/dashboard-period";
 import { DateRangeSelect } from "@/components/enterprise/date-range-filter";
 import { DashboardDateProvider, useDashboardDate } from "@/features/dashboard/dashboard-date-context";
 import { DesktopStorePicker } from "@/components/layout/desktop-store-picker";
+import { useStackTableLabels } from "@/components/ui/stack-table";
 import { PRODUCTS, ProductTile, ProvioAppIcon } from "@/components/brand/provio";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { clearTenantBrowserCache } from "@/app/providers";
@@ -465,6 +466,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 }
 
 function AppShellInner({ children }: { children: React.ReactNode }) {
+  // Any table wrapped in `.stack-table` becomes one card per row on phones; this fills in the labels.
+  const mainRef = useRef<HTMLElement>(null);
+  useStackTableLabels(mainRef);
   const { locale } = useLocale();
   const me = useSession();
   const isFetching = useIsFetching();
@@ -1104,7 +1108,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           )}
 
           {/* min-h-0 lets the content scroll inside the fixed-height window instead of being clipped. */}
-          <main className="flex-1 lg:min-h-0 lg:overflow-y-auto">
+          <main ref={mainRef} className="flex-1 lg:min-h-0 lg:overflow-y-auto">
             <div className={cn(
               "mx-auto w-full max-w-[1480px] px-3.5 pt-4 pb-28 sm:px-6 sm:pt-6 md:pb-6 lg:px-7",
               switchingTarget && "pointer-events-none opacity-40 transition-opacity",

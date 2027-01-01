@@ -194,7 +194,7 @@ export default function RiskCitiesPage() {
           </div>
 
           <div style={{ overflowX: 'auto' }}>
-            <table className="premium-table">
+            <table className="stack-table premium-table">
               <thead>
                 <tr>
                   <th onClick={() => handleSort('kota')} style={{ cursor: 'pointer' }}>City {sortConfig.key === 'kota' ? (sortConfig.direction === 'asc' ? '↑' : '↓') : ''}</th>
@@ -250,7 +250,7 @@ export default function RiskCitiesPage() {
                                 Loading return details...
                               </div>
                             ) : (
-                              <table className="sku-table">
+                              <table className="stack-table sku-table">
                                 <thead>
                                   <tr>
                                     <th>Produk</th>

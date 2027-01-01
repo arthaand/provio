@@ -149,7 +149,7 @@ export default function ProcessingTimePage() {
                      </div>
                   </div>
                   <div style={{ flex: 1, overflowY: 'auto' }}>
-                     <table className="sku-table">
+                     <table className="stack-table sku-table">
                         <thead>
                            <tr>
                               <th onClick={() => handleSort('p95', 'nama_produk')} style={{ cursor: 'pointer' }}>
@@ -227,7 +227,7 @@ export default function ProcessingTimePage() {
                      </div>
                   </div>
                   <div style={{ flex: 1, overflowY: 'auto' }}>
-                     <table className="sku-table">
+                     <table className="stack-table sku-table">
                         <thead>
                            <tr>
                               <th onClick={() => handleSort('ship', 'kota')} style={{ cursor: 'pointer' }}>

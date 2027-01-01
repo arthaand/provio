@@ -5,6 +5,7 @@ import { ArrowRight } from "lucide-react";
 import { api, errorMessage } from "@/lib/api/client";
 import { cn, formatNumber } from "@/lib/utils/format";
 import { dateTime, rupiah, SOURCE_LABEL, type CostHistoryRow } from "./types";
+import { StackTableWrap } from "@/components/ui/stack-table-wrap";
 
 /** HPP changes, newest first; one SKU when variantId is given. */
 export function HppHistory({
@@ -37,7 +38,7 @@ export function HppHistory({
 
   return (
     <div className={cn(!compact && "rounded-2xl border border-[#E6ECF5] bg-white p-4")}>
-      <div className="overflow-x-auto">
+      <StackTableWrap className="overflow-x-auto">
         <table className={cn("w-full text-[12.5px]", !compact && "min-w-[880px]")}>
           <thead>
             <tr className="border-b border-[#E2E8F0] text-left text-[11px] text-[#64748B]">
@@ -93,7 +94,7 @@ export function HppHistory({
             })}
           </tbody>
         </table>
-      </div>
+      </StackTableWrap>
     </div>
   );
 }

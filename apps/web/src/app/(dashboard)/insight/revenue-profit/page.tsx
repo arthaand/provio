@@ -49,6 +49,7 @@ import { useSellerStores } from "@/lib/enterprise/seller-store-context";
 import { escapeCsvCell } from "@/lib/utils/csv-sanitize";
 import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
+import { AutoMobilePageHero } from "@/components/enterprise/mobile-page-hero";
 
 // ============================================================================
 // TypeScript Contracts Matching Go Backend (/api/v1/insight/comparison/*)
@@ -770,8 +771,9 @@ export default function RevenueProfitComparisonPage() {
       {/* ==================================================================== */}
       {/* HEADER + STORE & DATA FRESHNESS BADGES                               */}
       {/* ==================================================================== */}
-      <header className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
-        <div>
+      <AutoMobilePageHero title={tr("insight.revProfitTitle")} />
+      <header className="flex flex-col justify-between gap-3 sm:gap-4 lg:flex-row lg:items-center">
+        <div className="max-sm:sr-only">
           <p className={cn("text-[11px] font-semibold tracking-[0.06em] uppercase", darkMode ? "text-blue-400" : "text-[#2563EB]")}>
             PROViO INSIGHT · REVENUE, COST &amp; PROFITABILITY ANALYTICS
           </p>
@@ -826,16 +828,21 @@ export default function RevenueProfitComparisonPage() {
       {/* ==================================================================== */}
       <section className={cn("overflow-hidden rounded-2xl border shadow-2xs", surface)}>
         {/* Top Row: Segmented Granularity + Anchor Date + Comparison Selector */}
-        <div className="flex flex-col justify-between gap-3 p-4 xl:flex-row xl:items-center">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className={cn("inline-flex flex-wrap items-center gap-0.5 rounded-xl p-1", segTrackCls)}>
+        <div className="flex flex-col justify-between gap-3 p-3 sm:p-4 xl:flex-row xl:items-center">
+          <div className="flex flex-wrap items-center gap-2.5 max-sm:[&>input]:h-10 max-sm:[&>input]:w-full max-sm:[&>select]:h-10 max-sm:[&>select]:w-full">
+            <div
+              className={cn(
+                "flex w-full items-center gap-0.5 overflow-x-auto rounded-xl p-1 [scrollbar-width:none] sm:inline-flex sm:w-auto sm:flex-wrap [&::-webkit-scrollbar]:hidden",
+                segTrackCls,
+              )}
+            >
               {GRANULARITIES.map((g) => (
                 <button
                   key={g.value}
                   type="button"
                   onClick={() => setGranularity(g.value)}
                   className={cn(
-                    "h-7.5 rounded-lg px-3 text-[12px] font-semibold transition",
+                    "h-8 shrink-0 rounded-lg px-3 text-[12px] font-semibold whitespace-nowrap transition sm:h-7.5",
                     granularity === g.value
                       ? "bg-[#2563EB] text-white shadow-xs"
                       : darkMode
@@ -945,7 +952,7 @@ export default function RevenueProfitComparisonPage() {
             <select
               value={comparisonMode}
               onChange={(e) => setComparisonMode(e.target.value as ComparisonMode)}
-              className={cn("h-9 rounded-xl border px-3 text-[12.5px] font-semibold", inputCls)}
+              className={cn("h-9 min-w-0 rounded-xl border px-3 text-[12.5px] font-semibold max-sm:h-10 max-sm:flex-1", inputCls)}
             >
               {COMP_MODES.map((cm) => (
                 <option key={cm.value} value={cm.value}>
@@ -997,7 +1004,7 @@ export default function RevenueProfitComparisonPage() {
         {/* Second Row: Dimension Filters + Threshold Button */}
         <div
           className={cn(
-            "flex flex-col justify-between gap-2.5 border-t px-4 py-2.5 sm:flex-row sm:items-center",
+            "flex flex-col justify-between gap-2.5 border-t px-3 py-2.5 sm:flex-row sm:items-center sm:px-4",
             darkMode ? "border-slate-800 bg-slate-900/50" : "border-[#EEF2F6] bg-[#F8FAFC]/80",
           )}
         >
@@ -1010,7 +1017,7 @@ export default function RevenueProfitComparisonPage() {
             <select
               value={channel}
               onChange={(e) => setChannel(e.target.value)}
-              className={cn("h-8 rounded-lg border px-2.5 text-[12px] font-medium", inputCls)}
+              className={cn("h-8 min-w-0 rounded-lg border px-2.5 text-[12px] font-medium max-sm:h-10 max-sm:flex-1 max-sm:basis-[45%]", inputCls)}
             >
               <option value="ALL">Semua Kanal Penjualan</option>
               {(d?.filter_options?.channels ?? []).map((ch) => (
@@ -1023,7 +1030,7 @@ export default function RevenueProfitComparisonPage() {
             <select
               value={category}
               onChange={(e) => setCategory(e.target.value)}
-              className={cn("h-8 rounded-lg border px-2.5 text-[12px] font-medium", inputCls)}
+              className={cn("h-8 min-w-0 rounded-lg border px-2.5 text-[12px] font-medium max-sm:h-10 max-sm:flex-1 max-sm:basis-[45%]", inputCls)}
             >
               <option value="ALL">Semua Kategori Produk</option>
               {(d?.filter_options?.categories ?? []).map((cat) => (
@@ -1038,7 +1045,7 @@ export default function RevenueProfitComparisonPage() {
                 e.preventDefault();
                 setAppliedSku(skuSearch.trim());
               }}
-              className="relative flex items-center"
+              className="relative flex items-center max-sm:w-full"
             >
               <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-[#94A3B8]" />
               <input
@@ -1049,7 +1056,7 @@ export default function RevenueProfitComparisonPage() {
                   if (!e.target.value.trim()) setAppliedSku("");
                 }}
                 placeholder="Cari SKU / Produk (Enter)..."
-                className={cn("h-8 w-48 rounded-lg border pr-2.5 pl-8 text-[12px]", inputCls)}
+                className={cn("h-8 w-48 rounded-lg border pr-2.5 pl-8 text-[12px] max-sm:h-10 max-sm:w-full", inputCls)}
               />
             </form>
 
@@ -1363,7 +1370,7 @@ export default function RevenueProfitComparisonPage() {
           {/* ================================================================== */}
           {/* 3. COMPARISON SUMMARY & OVERALL BUSINESS PERFORMANCE               */}
           {/* ================================================================== */}
-          <section className={cn("rounded-2xl border p-5 shadow-2xs", surface)}>
+          <section className={cn("rounded-2xl border p-4 shadow-2xs sm:p-5", surface)}>
             <div className="grid grid-cols-1 gap-5 xl:grid-cols-12 xl:items-center">
               <div className="space-y-2.5 xl:col-span-8">
                 <div className="flex flex-wrap items-center gap-2.5">
@@ -1659,7 +1666,7 @@ export default function RevenueProfitComparisonPage() {
             <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
               {/* D3 Chart 1: Revenue & Profit Trend */}
               {(chartLayout === "ALL" || chartLayout === "TREND") && (
-                <div className={cn("rounded-2xl border p-5 shadow-2xs xl:col-span-7", surface)}>
+                <div className={cn("rounded-2xl border p-4 shadow-2xs sm:p-5 xl:col-span-7", surface)}>
                   <div className="mb-3 flex items-start justify-between gap-2">
                     <div>
                       <h3 className="text-[14px] font-bold">Revenue &amp; Profit Trend</h3>
@@ -1680,7 +1687,7 @@ export default function RevenueProfitComparisonPage() {
 
               {/* D3 Chart 2: Revenue vs Total Cost */}
               {(chartLayout === "ALL" || chartLayout === "TREND") && (
-                <div className={cn("rounded-2xl border p-5 shadow-2xs xl:col-span-5", surface)}>
+                <div className={cn("rounded-2xl border p-4 shadow-2xs sm:p-5 xl:col-span-5", surface)}>
                   <div className="mb-3">
                     <h3 className="text-[14px] font-bold">Revenue vs Total Cost</h3>
                     <p className={cn("text-[11.5px]", mutedText)}>
@@ -1693,7 +1700,7 @@ export default function RevenueProfitComparisonPage() {
 
               {/* D3 Chart 3: Cost Breakdown Trend */}
               {(chartLayout === "ALL" || chartLayout === "COST") && (
-                <div className={cn("rounded-2xl border p-5 shadow-2xs xl:col-span-7", surface)}>
+                <div className={cn("rounded-2xl border p-4 shadow-2xs sm:p-5 xl:col-span-7", surface)}>
                   <div className="mb-3">
                     <h3 className="text-[14px] font-bold">Cost Breakdown Trend</h3>
                     <p className={cn("text-[11.5px]", mutedText)}>
@@ -1706,7 +1713,7 @@ export default function RevenueProfitComparisonPage() {
 
               {/* D3 Chart 4: Cost Distribution (Interactive Donut + Legend) */}
               {(chartLayout === "ALL" || chartLayout === "COST") && (
-                <div className={cn("rounded-2xl border p-5 shadow-2xs xl:col-span-5", surface)}>
+                <div className={cn("rounded-2xl border p-4 shadow-2xs sm:p-5 xl:col-span-5", surface)}>
                   <div className="mb-3">
                     <h3 className="text-[14px] font-bold">Cost Distribution ({d.windows.current.label})</h3>
                     <p className={cn("text-[11.5px]", mutedText)}>
@@ -1726,7 +1733,7 @@ export default function RevenueProfitComparisonPage() {
               {(chartLayout === "ALL" || chartLayout === "COST") && (
                 <div
                   className={cn(
-                    "rounded-2xl border p-5 shadow-2xs",
+                    "rounded-2xl border p-4 shadow-2xs sm:p-5",
                     chartLayout === "COST" ? "xl:col-span-12" : "xl:col-span-6",
                     surface,
                   )}
@@ -1751,7 +1758,7 @@ export default function RevenueProfitComparisonPage() {
               {(chartLayout === "ALL" || chartLayout === "PROFITABILITY") && (
                 <div
                   className={cn(
-                    "rounded-2xl border p-5 shadow-2xs",
+                    "rounded-2xl border p-4 shadow-2xs sm:p-5",
                     chartLayout === "PROFITABILITY" ? "xl:col-span-12" : "xl:col-span-6",
                     surface,
                   )}
@@ -1771,7 +1778,7 @@ export default function RevenueProfitComparisonPage() {
           {/* ================================================================== */}
           {/* 6. COST BREAKDOWN & EFFICIENCY ANALYSIS                            */}
           {/* ================================================================== */}
-          <section ref={costSectionRef} className={cn("space-y-4 rounded-2xl border p-5 shadow-2xs", surface)}>
+          <section ref={costSectionRef} className={cn("space-y-4 rounded-2xl border p-4 shadow-2xs sm:p-5", surface)}>
             <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
               <div>
                 <h2 className="text-[16px] font-bold tracking-[-0.01em]">Cost Breakdown &amp; Efficiency Analysis</h2>
@@ -1877,7 +1884,7 @@ export default function RevenueProfitComparisonPage() {
 
             {/* 6-Category Cost Performance Table */}
             <div className={cn("overflow-x-auto rounded-xl border", darkMode ? "border-slate-800" : "border-[#EEF2F6]")}>
-              <table className="w-full text-left text-[12.5px]">
+              <table className="stack-table w-full text-left text-[12.5px]">
                 <thead>
                   <tr
                     className={cn(
@@ -1975,7 +1982,7 @@ export default function RevenueProfitComparisonPage() {
           {/* ================================================================== */}
           {/* 7. DETAILED COMPARISON TABLE (SORTABLE, FILTERABLE, DRILL-DOWN)    */}
           {/* ================================================================== */}
-          <section ref={tableSectionRef} className={cn("space-y-4 rounded-2xl border p-5 shadow-2xs", surface)}>
+          <section ref={tableSectionRef} className={cn("space-y-4 rounded-2xl border p-4 shadow-2xs sm:p-5", surface)}>
             <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
               <div>
                 <h2 className="text-[16px] font-bold tracking-[-0.01em]">Detailed Comparison Table</h2>
@@ -2037,7 +2044,7 @@ export default function RevenueProfitComparisonPage() {
             </div>
 
             <div className={cn("overflow-x-auto rounded-xl border", darkMode ? "border-slate-800" : "border-[#EEF2F6]")}>
-              <table className="w-full text-left text-[12.5px]">
+              <table className="stack-table w-full text-left text-[12.5px]">
                 <thead>
                   <tr
                     className={cn(

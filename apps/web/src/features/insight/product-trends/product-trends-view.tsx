@@ -56,6 +56,7 @@ import {
   type TrendProduct,
   type TrendStage,
 } from "./types";
+import { AutoMobilePageHero } from "@/components/enterprise/mobile-page-hero";
 
 // The statuses grouped by what they ask of the seller.
 const CLASS_GROUPS: { title: string; classes: TrendClass[] }[] = [
@@ -175,8 +176,9 @@ export function ProductTrendsView() {
 
   return (
     <div className="space-y-5 pb-24 text-[#0B1437]">
+      <AutoMobilePageHero title={tr("insight.trendsTitle")} />
       <header className="flex flex-col justify-between gap-4 xl:flex-row xl:items-center">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 max-sm:sr-only">
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#1652F0] to-[#0EA5E9] text-white shadow-md shadow-blue-500/25">
             <Radar className="h-6 w-6" />
           </span>
@@ -492,7 +494,7 @@ export function ProductTrendsView() {
           {/* 2. Product Trend Table */}
           <section className={CARD} aria-label="Product Trend Table">
             <div className="flex flex-wrap items-center gap-2 border-b border-[#E3EAF6] p-3">
-              <label className="flex h-9 min-w-[200px] flex-1 items-center gap-2 rounded-xl border border-[#DCE5F5] px-3">
+              <label className="flex h-10 min-w-0 flex-1 basis-full items-center gap-2 rounded-xl border border-[#DCE5F5] px-3 sm:h-9 sm:min-w-[200px] sm:basis-auto">
                 <Search className="h-4 w-4 text-[#7A88A8]" />
                 <input
                   value={search}
@@ -504,26 +506,26 @@ export function ProductTrendsView() {
                   className="min-w-0 flex-1 bg-transparent text-[13px] outline-none"
                 />
               </label>
-              <select value={classFilter} onChange={(e) => { setClassFilter(e.target.value as TrendClass | ""); setPage(0); }} aria-label="Klasifikasi" className="h-9 rounded-xl border border-[#DCE5F5] bg-white px-2.5 text-[12.5px]">
+              <select value={classFilter} onChange={(e) => { setClassFilter(e.target.value as TrendClass | ""); setPage(0); }} aria-label="Klasifikasi" className="h-10 min-w-0 rounded-xl border border-[#DCE5F5] bg-white px-2.5 text-[12.5px] max-sm:flex-1 max-sm:basis-[45%] sm:h-9">
                 <option value="">Semua klasifikasi</option>
                 {(Object.keys(CLASS_META) as TrendClass[]).map((c) => (
                   <option key={c} value={c}>{CLASS_META[c].label}</option>
                 ))}
               </select>
-              <select value={actionFilter} onChange={(e) => { setActionFilter(e.target.value as TrendAction | ""); setPage(0); }} aria-label="Rekomendasi" className="h-9 rounded-xl border border-[#DCE5F5] bg-white px-2.5 text-[12.5px]">
+              <select value={actionFilter} onChange={(e) => { setActionFilter(e.target.value as TrendAction | ""); setPage(0); }} aria-label="Rekomendasi" className="h-10 min-w-0 rounded-xl border border-[#DCE5F5] bg-white px-2.5 text-[12.5px] max-sm:flex-1 max-sm:basis-[45%] sm:h-9">
                 <option value="">Semua rekomendasi</option>
                 {(Object.keys(ACTION_META) as TrendAction[]).map((a) => (
                   <option key={a} value={a}>{ACTION_META[a].label}</option>
                 ))}
               </select>
-              <select value={recoveryFilter} onChange={(e) => { setRecoveryFilter(e.target.value as RecoveryAction | ""); setPage(0); }} aria-label="Recovery" className="h-9 rounded-xl border border-[#DCE5F5] bg-white px-2.5 text-[12.5px]">
+              <select value={recoveryFilter} onChange={(e) => { setRecoveryFilter(e.target.value as RecoveryAction | ""); setPage(0); }} aria-label="Recovery" className="h-10 min-w-0 rounded-xl border border-[#DCE5F5] bg-white px-2.5 text-[12.5px] max-sm:flex-1 max-sm:basis-[45%] sm:h-9">
                 <option value="">Semua recovery</option>
                 {(Object.keys(RECOVERY_META) as RecoveryAction[]).map((a) => (
                   <option key={a} value={a}>{RECOVERY_META[a].label}</option>
                 ))}
               </select>
               {channels.length > 1 && (
-                <select value={channel} onChange={(e) => { setChannel(e.target.value); setPage(0); }} aria-label="Marketplace" className="h-9 rounded-xl border border-[#DCE5F5] bg-white px-2.5 text-[12.5px]">
+                <select value={channel} onChange={(e) => { setChannel(e.target.value); setPage(0); }} aria-label="Marketplace" className="h-10 min-w-0 rounded-xl border border-[#DCE5F5] bg-white px-2.5 text-[12.5px] max-sm:flex-1 max-sm:basis-[45%] sm:h-9">
                   <option value="">Semua marketplace</option>
                   {channels.map((c) => (
                     <option key={c} value={c}>{c}</option>
@@ -536,7 +538,7 @@ export function ProductTrendsView() {
               </label>
             </div>
             <div>
-              <table className="w-full table-fixed text-[11.5px]">
+              <table className="stack-table w-full table-fixed text-[11.5px]">
                 <colgroup>
                   <col className="w-[32px]" />
                   <col className="w-[18%]" />
@@ -767,7 +769,7 @@ function ComparePanel({ products, period, storeKey, storeId, onClose }: { produc
             )}
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-[12.5px]">
+            <table className="stack-table w-full min-w-[640px] text-[12.5px]">
               <thead>
                 <tr>
                   <th className="w-44 px-2 py-2 text-left text-[11px] font-bold text-[#5B6B8C] uppercase">Indikator</th>

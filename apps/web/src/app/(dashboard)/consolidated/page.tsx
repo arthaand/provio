@@ -283,7 +283,7 @@ export default function ConsolidatedAnalyticsPage() {
         </div>
 
         {/* Store, Channel, Warehouse & Category Filters */}
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5 max-sm:[&>*:first-child]:col-span-2 max-sm:[&>button:last-child]:col-span-2 max-sm:[&>button:last-child]:justify-center max-sm:[&>select]:h-10 max-sm:[&>select]:w-full max-sm:[&>select]:min-w-0">
           <DateRangeSelect value={dateRange} onChange={syncCustomInputs} months={availableMonths} align="start" />
 
         <select
@@ -351,7 +351,7 @@ export default function ConsolidatedAnalyticsPage() {
       </section>
 
       {/* ==================== 5 CONSOLIDATED EXECUTIVE KPIS ==================== */}
-      <section className="grid grid-cols-2 gap-3.5 md:grid-cols-3 xl:grid-cols-5">
+      <section className="grid grid-cols-2 gap-2.5 sm:gap-3.5 md:grid-cols-3 xl:grid-cols-5 max-md:[&>*:last-child:nth-child(odd)]:col-span-2">
         <EnterpriseKpiCard
           label="Total Sales Across Stores"
           value={formatIDR(totalNetSales)}
@@ -450,7 +450,7 @@ export default function ConsolidatedAnalyticsPage() {
           </span>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[680px] border-collapse text-left text-[13px]">
+          <table className="stack-table w-full min-w-[680px] border-collapse text-left text-[13px]">
             <thead>
               <tr className="border-b border-[#EEF2F7] bg-[#F8FAFC] text-[11.5px] font-bold text-[#475569] uppercase">
                 <th className="px-4 py-3">Warehouse</th>

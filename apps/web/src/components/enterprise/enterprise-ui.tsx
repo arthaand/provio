@@ -454,7 +454,8 @@ export function EnterpriseDataTable<T>({
   expandedRowId = null,
   renderExpanded,
   fitWidth = false,
-  mobileCard,
+  mobileCard: mobileCardProp,
+  autoMobileCard = false,
   serverPagination,
 }: {
   data: T[];
@@ -486,6 +487,11 @@ export function EnterpriseDataTable<T>({
   /** Below the md breakpoint, rows render as these cards instead of a table. */
   mobileCard?: (row: T) => React.ReactNode;
   /**
+   * Without a mobileCard: build the phone card from the columns (first column as the
+   * title, the others as "label … value", action columns at the bottom).
+   */
+  autoMobileCard?: boolean;
+  /**
    * The rows are one page fetched from the server: show them all and let the footer
    * page through the server instead of slicing them again in the browser.
    */
@@ -500,6 +506,38 @@ export function EnterpriseDataTable<T>({
   };
 }) {
   const { locale, t } = useLocale();
+  const isActionCol = (c: TableColumn<T>) => /^actions?$|workflow|resolution/i.test(c.key);
+  const mobileCard =
+    mobileCardProp ??
+    (autoMobileCard
+      ? (row: T) => {
+          const [first, ...rest] = columns;
+          const fields = rest.filter((c) => !isActionCol(c));
+          const actions = rest.filter(isActionCol);
+          return (
+            <div className="space-y-2">
+              {first && <div className="min-w-0 text-[13px] [&_*]:max-w-full">{first.render(row)}</div>}
+              {fields.length > 0 && (
+                <dl className="divide-y divide-black/[0.05] rounded-xl bg-[#F8FAFC] px-3 py-1">
+                  {fields.map((c) => (
+                    <div key={c.key} className="flex items-center justify-between gap-3 py-1.5 text-[12.5px]">
+                      <dt className="max-w-[45%] shrink-0 text-[10.5px] font-semibold tracking-[0.02em] text-[#94A3B8] uppercase">
+                        {translateUI(c.header, locale)}
+                      </dt>
+                      <dd className="min-w-0 text-right [&_*]:max-w-full">{c.render(row)}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+              {actions.map((c) => (
+                <div key={c.key} className="flex justify-end [&_a]:min-h-9 [&_button]:min-h-9">
+                  {c.render(row)}
+                </div>
+              ))}
+            </div>
+          );
+        }
+      : undefined);
   const [mounted, setMounted] = useState(false);
   useEffect(() => {
     setMounted(true);

@@ -198,6 +198,7 @@ export function GoodsReceivingListView() {
       </div>
 
       <EnterpriseDataTable
+        autoMobileCard
         data={receivings}
         columns={columns}
         getRowId={(r) => r.id}

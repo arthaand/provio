@@ -479,6 +479,7 @@ export function PurchaseOrderListView() {
       </div>
 
       <EnterpriseDataTable
+        autoMobileCard
         data={statusRows}
         columns={columns}
         getRowId={(r) => r.id}

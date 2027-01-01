@@ -2,6 +2,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import html2canvas from 'html2canvas';
+import { AutoMobilePageHero } from '@/components/enterprise/mobile-page-hero';
 import { insightPageMeta } from '@/features/insight/page-meta';
 import { translateUI, useLocale } from '@/lib/i18n';
 
@@ -299,8 +300,11 @@ export default function Topbar({ title, subtitle, children, hideDownload = false
           </div>
         </div>
       )}
+      {/* Phones: the standard blue title banner used across PROViO (like EnterprisePageHeader). */}
+      <AutoMobilePageHero title={translateUI(meta.title, locale)} className="mb-3" />
       <header className="db-topbar pv-topbar">
-        <div className="pv-topbar-text">
+        {/* From sm up: module, title and description. On phones kept for screen readers only. */}
+        <div className="pv-topbar-text max-sm:sr-only">
           <p className="pv-topbar-eyebrow">
             <span className="pv-topbar-dot" style={{ background: meta.module.color }} aria-hidden="true" />
             {meta.module.name}

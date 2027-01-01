@@ -179,7 +179,7 @@ export function AvailabilityPanel({ p }: { p: TrendProduct }) {
 function VariantTable({ variants, total }: { variants: NonNullable<TrendProduct["availability"]["variants"]>; total: number }) {
   return (
     <div className="mt-3 overflow-x-auto rounded-xl ring-1 ring-[#E3EAF6]">
-      <table className="w-full min-w-[640px] text-[12px]">
+      <table className="stack-table w-full min-w-[640px] text-[12px]">
         <thead className="bg-[#F7F9FE] text-left text-[10.5px] font-bold tracking-wide text-[#5B6B8C] uppercase">
           <tr>
             <th className="px-2.5 py-2">Varian</th>

@@ -165,7 +165,7 @@ export default function ReturnRatePage() {
             </div>
 
             <div style={{ flex: 1, overflowX: 'auto' }}>
-              <table className="sku-table">
+              <table className="stack-table sku-table">
                 <thead>
                   <tr>
                     <th onClick={() => handleSort('kota')} style={{ cursor: 'pointer' }}>

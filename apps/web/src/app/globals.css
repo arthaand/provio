@@ -1211,44 +1211,46 @@ html.dark .border-\[\#007AFF\]\/40 {
 }
 
 /*
- * Tables inside .stack-table become one card per row on phones (labels come from
- * useStackTableLabels): the first cell is the title, the others "label … value".
+ * Phones show a table as one card per row when it sits inside `.stack-table` or
+ * carries the class itself (labels come from useStackTableLabels): the first cell
+ * is the title, the others "label … value".
  */
 @media (max-width: 767px) {
-  .stack-table {
+  .stack-table:not(table) {
     overflow: visible !important;
   }
-  .stack-table table,
-  .stack-table tbody,
-  .stack-table tr,
-  .stack-table td {
+  :is(.stack-table table, table.stack-table),
+  :is(.stack-table table, table.stack-table) > tbody,
+  :is(.stack-table table, table.stack-table) > tbody > tr,
+  :is(.stack-table table, table.stack-table) > tbody > tr > td {
     display: block;
     width: 100% !important;
   }
-  .stack-table table {
+  :is(.stack-table table, table.stack-table) {
+    min-width: 0 !important;
     table-layout: auto !important;
   }
-  .stack-table thead {
+  :is(.stack-table table, table.stack-table) > thead {
     display: none;
   }
-  .stack-table tbody {
+  :is(.stack-table table, table.stack-table) > tbody {
     display: flex;
     flex-direction: column;
     gap: 8px;
     padding: 10px;
   }
-  .stack-table tbody > tr {
+  :is(.stack-table table, table.stack-table) > tbody > tr {
     position: relative;
     border: 1px solid #e2e8f0 !important;
     border-radius: 14px;
     padding: 10px 12px;
     background-color: #fff;
   }
-  .dark .stack-table tbody > tr {
+  .dark :is(.stack-table table, table.stack-table) > tbody > tr {
     border-color: #1e293b !important;
     background-color: rgb(15 23 42 / 0.6);
   }
-  .stack-table tbody > tr > td {
+  :is(.stack-table table, table.stack-table) > tbody > tr > td {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -1257,8 +1259,9 @@ html.dark .border-\[\#007AFF\]\/40 {
     padding: 3px 0 !important;
     border: 0 !important;
     text-align: right !important;
+    white-space: normal !important;
   }
-  .stack-table tbody > tr > td::before {
+  :is(.stack-table table, table.stack-table) > tbody > tr > td::before {
     content: attr(data-label);
     flex-shrink: 0;
     max-width: 48%;
@@ -1269,30 +1272,30 @@ html.dark .border-\[\#007AFF\]\/40 {
     text-transform: uppercase;
     color: #94a3b8;
   }
-  .stack-table tbody > tr > td[data-label=""]::before {
+  :is(.stack-table table, table.stack-table) > tbody > tr > td[data-label=""]::before {
     display: none;
   }
-  .stack-table tbody > tr > td > * {
+  :is(.stack-table table, table.stack-table) > tbody > tr > td > * {
     min-width: 0;
   }
   /* Title: the first cell, or the second one when the first only holds a checkbox. */
-  .stack-table tbody > tr > td:first-child,
-  .stack-table tbody > tr > td:first-child:has(input[type="checkbox"]) + td {
+  :is(.stack-table table, table.stack-table) > tbody > tr > td:first-child,
+  :is(.stack-table table, table.stack-table) > tbody > tr > td:first-child:has(input[type="checkbox"]) + td {
     display: block;
     margin-bottom: 4px;
     padding: 0 0 8px !important;
     border-bottom: 1px solid #f1f5f9 !important;
     text-align: left !important;
   }
-  .dark .stack-table tbody > tr > td:first-child,
-  .dark .stack-table tbody > tr > td:first-child:has(input[type="checkbox"]) + td {
+  .dark :is(.stack-table table, table.stack-table) > tbody > tr > td:first-child,
+  .dark :is(.stack-table table, table.stack-table) > tbody > tr > td:first-child:has(input[type="checkbox"]) + td {
     border-bottom-color: #1e293b !important;
   }
-  .stack-table tbody > tr > td:first-child::before,
-  .stack-table tbody > tr > td:first-child:has(input[type="checkbox"]) + td::before {
+  :is(.stack-table table, table.stack-table) > tbody > tr > td:first-child::before,
+  :is(.stack-table table, table.stack-table) > tbody > tr > td:first-child:has(input[type="checkbox"]) + td::before {
     display: none;
   }
-  .stack-table tbody > tr > td:first-child:has(input[type="checkbox"]) {
+  :is(.stack-table table, table.stack-table) > tbody > tr > td:first-child:has(input[type="checkbox"]) {
     position: absolute;
     top: 10px;
     right: 12px;
@@ -1301,15 +1304,33 @@ html.dark .border-\[\#007AFF\]\/40 {
     padding: 0 !important;
     border: 0 !important;
   }
-  .stack-table tbody > tr > td:first-child:has(input[type="checkbox"]) + td {
+  :is(.stack-table table, table.stack-table) > tbody > tr > td:first-child:has(input[type="checkbox"]) + td {
     padding-right: 28px !important;
   }
-  /* Full-width rows (empty states, expanded details). */
-  .stack-table tbody > tr > td[colspan] {
+  /* Full-width rows (empty states, totals, expanded details). */
+  :is(.stack-table table, table.stack-table) > tbody > tr > td[colspan] {
     display: block;
     text-align: center !important;
   }
-  .stack-table tbody > tr > td[colspan]::before {
+  :is(.stack-table table, table.stack-table) > tbody > tr > td[colspan]::before {
     display: none;
+  }
+  /* A tfoot (totals) reads as one more card. */
+  :is(.stack-table table, table.stack-table) > tfoot,
+  :is(.stack-table table, table.stack-table) > tfoot > tr {
+    display: block;
+    width: 100% !important;
+  }
+  :is(.stack-table table, table.stack-table) > tfoot > tr {
+    margin: 0 10px 10px;
+    width: auto !important;
+    border-radius: 14px;
+    padding: 8px 12px;
+  }
+  :is(.stack-table table, table.stack-table) > tfoot > tr > td,
+  :is(.stack-table table, table.stack-table) > tfoot > tr > th {
+    display: inline-block;
+    padding: 2px 8px 2px 0 !important;
+    border: 0 !important;
   }
 }

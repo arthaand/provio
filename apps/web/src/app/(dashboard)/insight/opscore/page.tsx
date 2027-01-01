@@ -101,7 +101,7 @@ export default function OpsCoreDashboard() {
         `}} />
 
         {/* KPI Cards Grid */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '20px', marginBottom: '32px' }}>
+        <div className="mb-8 grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-5">
           {[1, 2, 3, 4].map((i) => (
             <div key={i} style={{ background: 'white', borderRadius: '16px', padding: '20px', border: '1px solid #f1f5f9', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.02)' }}>
               <div style={{ height: '14px', width: '60%', borderRadius: '4px', marginBottom: '12px' }} className="skeleton-shimmer" />
@@ -138,7 +138,7 @@ export default function OpsCoreDashboard() {
         {/* Executive Insights Skeleton */}
         <div style={{ background: 'white', borderRadius: '16px', padding: '32px', border: '1px solid #f1f5f9' }}>
           <div style={{ height: '20px', width: '300px', borderRadius: '4px', marginBottom: '12px' }} className="skeleton-shimmer" />
-          <div style={{ height: '14px', width: '450px', borderRadius: '4px', marginBottom: '24px' }} className="skeleton-shimmer" />
+          <div style={{ height: '14px', width: '100%', maxWidth: '450px', borderRadius: '4px', marginBottom: '24px' }} className="skeleton-shimmer" />
           <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
             {[1, 2, 3].map((i) => (
               <div key={i} style={{ display: 'flex', gap: '16px', alignItems: 'flex-start' }}>
@@ -430,7 +430,7 @@ export default function OpsCoreDashboard() {
             <h3 style={{ fontSize: '16px', fontWeight: '800', margin: 0 }}>🚨 SLA High Risk Alert (Top 10)</h3>
             <span style={{ fontSize: '12px', color: '#ef4444', fontWeight: '700' }}>Deteksi Produk Sering Telat</span>
           </div>
-          <table className="sku-table">
+          <table className="stack-table sku-table">
             <thead>
               <tr>
                 <th style={{ paddingLeft: '32px' }}>Produk</th>

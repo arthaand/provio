@@ -362,3 +362,399 @@
     grid-template-columns: 1fr;
   }
 }
+/* ---------------------------------------------------------------------------
+   Phones (≤ 640px): one layout for every legacy Insight page.
+   The PROVIO shell already pads the page (14px), so the Insight frame adds no
+   padding of its own; KPI strips show two per row like the rest of PROVIO;
+   multi-column layouts stack. `.pv-scope.pv-insight` outranks the page
+   stylesheets (profitos.css, sales.css, …) that load after this file.
+   --------------------------------------------------------------------------- */
+@media (max-width: 640px) {
+  /* No sideways scrolling of the whole page. */
+  .pv-scope.pv-insight {
+    overflow-x: clip;
+    background: transparent;
+  }
+
+  .pv-scope.pv-insight .db-topbar.pv-topbar {
+    padding: 0 !important;
+    gap: 8px;
+  }
+
+  .pv-scope.pv-insight .pv-topbar-actions {
+    width: 100%;
+  }
+
+  .pv-scope.pv-insight .pv-topbar-actions:empty {
+    display: none;
+  }
+
+  .pv-scope.pv-insight .pv-topbar + * {
+    padding: 12px 0 0 !important;
+  }
+
+  .pv-scope.pv-insight .pv-footer {
+    padding: 0 0 12px;
+  }
+
+  /* KPI strips: two per row. */
+  .pv-scope.pv-insight .kpi-grid,
+  .pv-scope.pv-insight .pv-pf-kpis,
+  .pv-scope.pv-insight .pv-sales-kpis,
+  .pv-scope.pv-insight .pv-ae-kpis,
+  .pv-scope.pv-insight .pv-adcost-kpis,
+  .pv-scope.pv-insight .pv-ex-modules,
+  .pv-scope.pv-insight .pv-sg-grid,
+  .pv-scope.pv-insight .pv-ae-funnel,
+  .pv-scope.pv-insight .pv-ae-cats,
+  .pv-scope.pv-insight .pv-pp-detail-meta {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+
+  .pv-scope.pv-insight .kpi-card {
+    padding: 12px;
+  }
+
+  /* Multi-column page layouts stack. */
+  .pv-scope.pv-insight .dashboard,
+  .pv-scope.pv-insight .charts-grid,
+  .pv-scope.pv-insight .grid-lp,
+  .pv-scope.pv-insight .footer-grid,
+  .pv-scope.pv-insight .pv-ex-health,
+  .pv-scope.pv-insight .integration-grid,
+  .pv-scope.pv-insight .pv-cm-templates {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  /* Label · bar · value rows: narrower fixed columns. */
+  .pv-scope.pv-insight .pv-ae-bar-row {
+    grid-template-columns: 92px minmax(0, 1fr) auto !important;
+    gap: 8px !important;
+  }
+
+  .pv-scope.pv-insight .pv-pf-pl-row,
+  .pv-scope.pv-insight .pv-pp-pl-row {
+    grid-template-columns: minmax(0, 1fr) auto auto !important;
+    gap: 8px !important;
+  }
+
+  /* Grids set inline in the pages (e.g. "1fr 1fr", "2fr 1fr", minmax(400px, 1fr)) stack;
+     ones that already shrink with min(100%, …) are left alone. */
+  .pv-scope.pv-insight [style*="grid-template-columns"]:not([style*="min(100%"]) {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  /* Cards and panels: no fixed minimum width wider than the screen. */
+  .pv-scope.pv-insight .card,
+  .pv-scope.pv-insight .chart-card,
+  .pv-scope.pv-insight .kpi-card {
+    min-width: 0 !important;
+    max-width: 100%;
+  }
+}
+
+/* Phones: date filter bar, odd KPI, and every legacy modal as a bottom sheet. */
+@media (max-width: 640px) {
+  /* Date presets: one swipeable row; From / To: two equal columns. */
+  .pv-scope.pv-insight .pv-date-bar {
+    padding: 10px !important;
+    gap: 8px !important;
+  }
+
+  .pv-scope.pv-insight .pv-date-presets {
+    flex-wrap: nowrap !important;
+    width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .pv-scope.pv-insight .pv-date-presets::-webkit-scrollbar {
+    display: none;
+  }
+
+  .pv-scope.pv-insight .pv-date-presets > button {
+    flex-shrink: 0;
+    height: 36px !important;
+    white-space: nowrap;
+  }
+
+  .pv-scope.pv-insight .pv-date-custom {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .pv-scope.pv-insight .pv-date-custom > label {
+    display: flex !important;
+    flex-direction: column;
+    align-items: stretch !important;
+    gap: 4px !important;
+    min-width: 0;
+  }
+
+  .pv-scope.pv-insight .pv-date-custom input[type="date"] {
+    width: 100%;
+    min-width: 0;
+    height: 40px !important;
+  }
+
+  .pv-scope.pv-insight .pv-date-custom > button,
+  .pv-scope.pv-insight .pv-date-custom > span {
+    grid-column: 1 / -1;
+  }
+
+  /* An odd last KPI spans the row instead of sitting alone in half of it. */
+  .pv-scope.pv-insight .kpi-grid > :last-child:nth-child(odd),
+  .pv-scope.pv-insight .pv-pf-kpis > :last-child:nth-child(odd),
+  .pv-scope.pv-insight .pv-sales-kpis > :last-child:nth-child(odd),
+  .pv-scope.pv-insight .pv-ae-kpis > :last-child:nth-child(odd),
+  .pv-scope.pv-insight .pv-adcost-kpis > :last-child:nth-child(odd),
+  .pv-scope.pv-insight .pv-ex-modules > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  /* Legacy modals (fixed overlay with a blurred backdrop): a bottom sheet, never wider than the screen. */
+  .pv-scope.pv-insight div[style*="position: fixed"][style*="backdrop-filter"] {
+    align-items: flex-end !important;
+    padding: 0 !important;
+  }
+
+  .pv-scope.pv-insight div[style*="position: fixed"][style*="backdrop-filter"] > div {
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: 90vh !important;
+    border-radius: 20px 20px 0 0 !important;
+    overflow-y: auto;
+  }
+}
+
+/* Phones: ProfitOS (and other pages built on the pv-sales / pv-ae components). */
+@media (max-width: 640px) {
+  /* Filter row: search on its own line, the other controls two per row, touch-sized. */
+  .pv-scope.pv-insight .pv-sales-filters {
+    padding: 12px !important;
+    gap: 8px !important;
+  }
+
+  .pv-scope.pv-insight .pv-sales-search {
+    min-width: 0 !important;
+    flex: 1 1 100% !important;
+    height: 40px !important;
+  }
+
+  .pv-scope.pv-insight .pv-sales-filters > .pv-sales-date,
+  .pv-scope.pv-insight .pv-sales-filters > .pv-ae-select,
+  .pv-scope.pv-insight .pv-sales-filters > select {
+    flex: 1 1 calc(50% - 4px);
+    min-width: 0;
+  }
+
+  .pv-scope.pv-insight .pv-sales-date input,
+  .pv-scope.pv-insight .pv-sales-date select {
+    width: 100%;
+    min-width: 0;
+    height: 40px;
+  }
+
+  .pv-scope.pv-insight .pv-ae-select {
+    height: 40px;
+    max-width: 100%;
+  }
+
+  /* Pager: centred, with touch-sized buttons. */
+  .pv-scope.pv-insight .pv-sales-pager {
+    justify-content: center !important;
+    padding: 12px !important;
+    text-align: center;
+  }
+
+  .pv-scope.pv-insight .pv-sales-pager button {
+    min-height: 36px;
+  }
+
+  /* Funnel flow: the steps two per row, the arrows between them hidden. */
+  .pv-scope.pv-insight .pv-ae-flow {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .pv-scope.pv-insight .pv-ae-flow > :nth-child(even) {
+    display: none !important;
+  }
+
+  /* Bar rows: the value column no longer reserves 120px. */
+  .pv-scope.pv-insight .pv-ae-bar-value {
+    min-width: 0 !important;
+    font-size: 12px;
+  }
+
+  .pv-scope.pv-insight .pv-ae-bar-label {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  /* Product names wrap to the card instead of a fixed 260–320px. */
+  .pv-scope.pv-insight .pv-pf-name,
+  .pv-scope.pv-insight .pv-ae-camp .pv-adcost-name {
+    max-width: 100% !important;
+  }
+
+  /* Callouts and the period line stack neatly. */
+  .pv-scope.pv-insight .pv-pf-callout {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .pv-scope.pv-insight .pv-pf-callout .pv-topbar-btn {
+    width: 100%;
+    justify-content: center;
+    height: 40px;
+  }
+
+  .pv-scope.pv-insight .pv-pf-basis > span {
+    flex-basis: 100%;
+  }
+}
+
+/* Phones: Product Portfolio and the ad-cost panels it builds on. */
+@media (max-width: 640px) {
+  /* Period presets: one swipeable row across the card. */
+  .pv-scope.pv-insight .pv-adcost-presets {
+    display: flex !important;
+    width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .pv-scope.pv-insight .pv-adcost-presets::-webkit-scrollbar {
+    display: none;
+  }
+
+  .pv-scope.pv-insight .pv-adcost-presets > button {
+    flex: 1 0 auto;
+    min-height: 34px;
+    white-space: nowrap;
+  }
+
+  .pv-scope.pv-insight .pv-adcost-panel {
+    padding: 14px !important;
+  }
+
+  .pv-scope.pv-insight .pv-pt-head {
+    gap: 10px !important;
+  }
+
+  .pv-scope.pv-insight .pv-pt-search {
+    flex: 1 1 100% !important;
+  }
+
+  .pv-scope.pv-insight .pv-pt-quads {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .pv-scope.pv-insight .pv-pt-legend-item {
+    min-height: 32px;
+  }
+}
+
+/* Phones: SalesPro and other inline-styled legacy pages. */
+@media (max-width: 640px) {
+  /* Card headers: the title and its link or control may wrap instead of squeezing. */
+  .pv-scope.pv-insight .chart-card-header {
+    flex-wrap: wrap;
+    gap: 6px 12px !important;
+  }
+
+  .pv-scope.pv-insight .chart-card,
+  .pv-scope.pv-insight .premium-card {
+    padding: 14px !important;
+  }
+
+  .pv-scope.pv-insight .section-title {
+    font-size: 16px !important;
+  }
+
+  .pv-scope.pv-insight .insight-item-min {
+    gap: 10px !important;
+  }
+
+  .pv-scope.pv-insight .insight-item-min p {
+    font-size: 13px !important;
+  }
+
+  /* Loading skeletons that set their own page padding. */
+  .pv-scope.pv-insight .db-main > [style*="padding: 24px 28px"] {
+    padding: 0 !important;
+  }
+
+  /* Bottom-sheet modals: less padding inside. */
+  .pv-scope.pv-insight div[style*="position: fixed"][style*="backdrop-filter"] > div [style*="padding: 24px"] {
+    padding: 16px !important;
+  }
+
+  .pv-scope.pv-insight div[style*="position: fixed"][style*="backdrop-filter"] > div [style*="padding: 0px 24px"] {
+    padding: 0 12px !important;
+  }
+}
+
+/* Phones: OpsCore and RiskGuard (page-local styled-jsx classes keep their names). */
+@media (max-width: 640px) {
+  /* RiskGuard overview KPIs: two per row like the rest of PROVIO (the page drops to one). */
+  .pv-scope.pv-insight .riskguard-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+
+  .pv-scope.pv-insight .riskguard-kpi-grid > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  .pv-scope.pv-insight .riskguard-tables-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  /* Search + export toolbars: the search takes the row, buttons follow. */
+  .pv-scope.pv-insight .premium-card > div[style*="display: flex"]:first-child {
+    flex-wrap: wrap;
+    gap: 8px !important;
+    margin-bottom: 14px !important;
+  }
+
+  .pv-scope.pv-insight .premium-input {
+    width: 100% !important;
+    min-width: 0;
+    padding: 10px 14px !important;
+    font-size: 13.5px !important;
+  }
+
+  .pv-scope.pv-insight .premium-card > div[style*="display: flex"]:first-child > div[style*="max-width"] {
+    flex: 1 1 100% !important;
+    max-width: none !important;
+  }
+
+  .pv-scope.pv-insight .export-btn,
+  .pv-scope.pv-insight .download-btn {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding: 10px 14px !important;
+  }
+
+  /* Pagers: wrap, with touch-sized buttons. */
+  .pv-scope.pv-insight .page-btn {
+    min-height: 36px;
+    padding: 6px 12px !important;
+  }
+
+  .pv-scope.pv-insight .page-btn:not(:first-child):not(:last-child):not(.active) {
+    display: none;
+  }
+
+  .pv-scope.pv-insight .premium-table {
+    border-spacing: 0 !important;
+  }
+
+  /* Expanded SKU details inside a card row. */
+  .pv-scope.pv-insight .sku-detail-container {
+    padding: 10px !important;
+  }
+}

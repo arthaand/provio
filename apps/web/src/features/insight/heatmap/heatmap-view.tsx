@@ -77,6 +77,7 @@ import { useSellerStores } from "@/lib/enterprise/seller-store-context";
 import { escapeCsvCell } from "@/lib/utils/csv-sanitize";
 import { useLocale } from "@/lib/i18n";
 import { cn, formatDateTime, formatNumber } from "@/lib/utils/format";
+import { AutoMobilePageHero } from "@/components/enterprise/mobile-page-hero";
 
 const EXPLORE: { metric: string; title: string; text: string; row?: RowDim }[] = [
   { metric: "margin", title: "Profit Margin", text: "Margin per produk & waktu" },
@@ -173,13 +174,13 @@ export function HeatmapView({ initialConversion = false }: { initialConversion?:
   const revenueGrowth = growth(o?.current.revenue, o?.previous?.revenue, Boolean(o?.previous));
 
   const controls = (metricOptions: SelectOptions) => (
-    <div className="flex flex-wrap items-end gap-3">
+    <div className="grid grid-cols-2 items-end gap-2.5 sm:flex sm:flex-wrap sm:gap-3">
       <Select icon={BarChart3} label="Jenis Heatmap" value={metric.id} onChange={(v) => choose(metricById(v))} options={metricOptions} />
       <Select icon={Box} label="Dimensi Baris (Y)" value={rowDim} onChange={(v) => setRowDim(v as RowDim)} options={metric.rows.map((r) => [r, ROW_LABEL[r]])} />
       <Select icon={CalendarDays} label="Dimensi Kolom (X)" value={columnDim} onChange={(v) => setColumnDim(v as ColumnDim)} options={columnsOf(metric.source).map((c) => [c, COLUMN_LABEL[c]])} />
-      <div>
+      <div className="col-span-2 min-w-0 sm:col-span-1">
         <p className="mb-1.5 text-[12px] font-semibold text-[#22315C]">Periode</p>
-        <div className="inline-flex h-10 items-center rounded-xl border border-[#DCE5F5] bg-[#F1F5FE] p-0.5">
+        <div className="flex h-10 w-full items-center rounded-xl border border-[#DCE5F5] bg-[#F1F5FE] p-0.5 sm:inline-flex sm:w-auto">
           {PERIODS.map((p) => {
             const off = p.column === "day" && !hasHours(metric.source);
             return (
@@ -191,7 +192,7 @@ export function HeatmapView({ initialConversion = false }: { initialConversion?:
                 title={off ? "Data ini hanya tersedia per hari, tanpa jam" : COLUMN_LABEL[p.column]}
                 onClick={() => setColumnDim(p.column)}
                 className={cn(
-                  "h-full rounded-[10px] px-3.5 text-[12.5px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-40",
+                  "h-full flex-1 rounded-[10px] px-3.5 text-[12.5px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 sm:flex-none",
                   columnDim === p.column ? "bg-[#1652F0] text-white" : "text-[#22315C] hover:bg-white",
                 )}
               >
@@ -260,8 +261,9 @@ export function HeatmapView({ initialConversion = false }: { initialConversion?:
 
   return (
     <div className="space-y-4 text-[#0B1437]">
+      <AutoMobilePageHero title={tr("insight.heatmapTitle")} />
       <header className="flex flex-col justify-between gap-4 xl:flex-row xl:items-center">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 max-sm:sr-only">
           <Flame className="h-11 w-11 shrink-0 fill-[#6D3BFF] text-[#4F2BEA]" strokeWidth={1.4} aria-hidden />
           <div>
             <h1 className="text-[23px] leading-tight font-bold tracking-[-0.02em] sm:text-[26px]">{tr("insight.heatmapTitle")}</h1>
@@ -524,13 +526,13 @@ function Select({ icon: Icon, label, value, onChange, options }: { icon: LucideI
     </option>
   );
   return (
-    <div>
-      <label htmlFor={id} className="mb-1.5 block text-[12px] font-semibold text-[#22315C]">
+    <div className="min-w-0">
+      <label htmlFor={id} className="mb-1.5 block truncate text-[12px] font-semibold text-[#22315C]">
         {label}
       </label>
       <div className="relative">
         <Icon className="pointer-events-none absolute top-3 left-3 h-4 w-4 text-[#1652F0]" />
-        <select id={id} value={value} onChange={(e) => onChange(e.target.value)} className={cn(CONTROL, "w-[205px] cursor-pointer appearance-none pr-8 pl-9")}>
+        <select id={id} value={value} onChange={(e) => onChange(e.target.value)} className={cn(CONTROL, "w-full cursor-pointer appearance-none pr-8 pl-9 sm:w-[205px]")}>
           {options.map((o) =>
             Array.isArray(o) ? (
               option(o)

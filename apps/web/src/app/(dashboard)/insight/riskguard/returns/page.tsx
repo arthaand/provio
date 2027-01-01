@@ -172,7 +172,7 @@ export default function RiskReturnsPage() {
           </div>
 
           <div style={{ overflowX: 'auto' }}>
-            <table className="premium-table">
+            <table className="stack-table premium-table">
               <thead>
                 <tr>
                   <th onClick={() => handleSort('nama_produk')} style={{ cursor: 'pointer' }}>
@@ -238,7 +238,7 @@ export default function RiskReturnsPage() {
                                 Loading variation details...
                               </div>
                             ) : (
-                              <table className="sku-table">
+                              <table className="stack-table sku-table">
                                 <thead>
                                   <tr>
                                     <th>Variasi</th>

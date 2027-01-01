@@ -25,6 +25,7 @@ import {
   type CostSettings,
   type CostUpdateResult,
 } from "./types";
+import { StackTableWrap } from "@/components/ui/stack-table-wrap";
 
 type Tab = "LIST" | "IMPORT" | "HISTORY" | "METHOD";
 type Status = "ALL" | "MISSING" | "SET" | "DEVIATION" | "NEGATIVE_MARGIN";
@@ -549,7 +550,7 @@ export function HppView() {
             </div>
           )}
 
-          <div className="overflow-x-auto">
+          <StackTableWrap className="overflow-x-auto">
             <table className="w-full min-w-[980px] text-[12.5px]">
               <thead>
                 <tr className="border-b border-[#E2E8F0] text-left text-[11px] text-[#64748B]">
@@ -771,7 +772,7 @@ export function HppView() {
                 )}
               </tbody>
             </table>
-          </div>
+          </StackTableWrap>
 
           <div className="mt-3 flex flex-col gap-2 text-[12px] text-[#64748B] sm:flex-row sm:items-center sm:justify-between">
             <span>

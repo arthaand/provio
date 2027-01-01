@@ -462,7 +462,7 @@ export default function ProductProfitabilityPage() {
                 <span className="pv-adcost-muted">{num.format(rows.length)} produk</span>
               </div>
               <div className={`pv-sales-table-wrap ${loading ? "is-loading" : ""}`}>
-                <table className="pv-sales-table pv-ae-table pv-pp-table">
+                <table className="stack-table pv-sales-table pv-ae-table pv-pp-table">
                   <thead>
                     <tr>
                       <th>Produk</th>

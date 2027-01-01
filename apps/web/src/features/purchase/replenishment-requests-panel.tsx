@@ -22,6 +22,7 @@ import { useCan } from "@/lib/auth/session";
 import { formatIDR } from "@/lib/enterprise/mock-data";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
 import { cn, formatNumber } from "@/lib/utils/format";
+import { StackTableWrap } from "@/components/ui/stack-table-wrap";
 
 type StatusTab = "PENDING_PROCURE_REVIEW" | "CONVERTED_TO_PO" | "REJECTED";
 
@@ -358,7 +359,7 @@ export function ReplenishmentRequestsPanel({ compact = false }: { compact?: bool
       )}
 
       {/* Summary Table (1 Row = 1 Request) */}
-      <div className="overflow-x-auto rounded-xl border border-[#E6ECF5]">
+      <StackTableWrap className="overflow-x-auto rounded-xl border border-[#E6ECF5]">
         <table className="w-full text-left text-[12px]">
           <thead>
             <tr className="border-b border-[#E6ECF5] bg-[#F8FAFC] text-[11px] font-bold text-[#64748B] uppercase">
@@ -562,7 +563,7 @@ export function ReplenishmentRequestsPanel({ compact = false }: { compact?: bool
             )}
           </tbody>
         </table>
-      </div>
+      </StackTableWrap>
 
       {/* ===================================================================== */}
       {/* POPUP MODAL: DAFTAR SKU DALAM 1 REQUEST (KLIK KODE)                   */}
@@ -645,7 +646,8 @@ export function ReplenishmentRequestsPanel({ compact = false }: { compact?: bool
             </div>
 
             {/* Scrollable SKU Table */}
-            <div className="flex-1 overflow-y-auto px-5 py-3">
+            <div className="flex-1 overflow-y-auto px-3 py-3 sm:px-5">
+              <StackTableWrap>
               <table className="w-full text-left text-[12px]">
                 <thead className="sticky top-0 bg-white">
                   <tr className="border-b border-[#E6ECF5] text-[10.5px] font-bold text-[#64748B] uppercase">
@@ -709,6 +711,7 @@ export function ReplenishmentRequestsPanel({ compact = false }: { compact?: bool
                   ))}
                 </tbody>
               </table>
+              </StackTableWrap>
             </div>
 
             {/* Modal Footer */}

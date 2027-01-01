@@ -429,7 +429,7 @@ export default function SLARiskPage() {
           {/* Table */}
           {!error && (
             <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left">
+              <table className="stack-table w-full border-collapse text-left">
                 <thead>
                   <tr className="bg-slate-50/80 border-b border-slate-200/80">
                     <th className="py-3 pl-5 pr-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">

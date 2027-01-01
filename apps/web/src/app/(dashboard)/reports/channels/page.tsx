@@ -179,7 +179,7 @@ export default function ChannelPerformancePage() {
         description={tr("insight.channelsDesc")}
       />
 
-      <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5 lg:grid-cols-4">
         <EnterpriseKpiCard
           label="Total 30d Net Sales"
           value={formatIDRCompact(rows.reduce((s, r) => s + r.gmv, 0))}
@@ -197,6 +197,7 @@ export default function ChannelPerformancePage() {
       </div>
 
       <EnterpriseDataTable
+        autoMobileCard
         data={rows}
         columns={columns}
         getRowId={(r) => r.id}

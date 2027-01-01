@@ -408,7 +408,7 @@ export default function SkuVelocityView({ initialTab = "induk" }: { initialTab?:
         <div className="space-y-5">
           {/* Top Mode Bar: Segmented Switcher (Parent SKU vs Variant SKU) + Window Badge + Export */}
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white p-2.5 shadow-2xs">
-            <div className="inline-flex flex-wrap items-center gap-1.5 rounded-xl bg-slate-100/90 p-1">
+            <div className="grid w-full grid-cols-2 items-center gap-1.5 rounded-xl bg-slate-100/90 p-1 sm:inline-flex sm:w-auto sm:flex-wrap [&>button]:justify-center">
               <button
                 type="button"
                 onClick={() => handleSwitchTab("induk")}
@@ -758,7 +758,7 @@ export default function SkuVelocityView({ initialTab = "induk" }: { initialTab?:
 
                 {/* Responsive Table */}
                 <div className="overflow-x-auto">
-                  <table className="w-full border-collapse text-left">
+                  <table className="stack-table w-full border-collapse text-left">
                     <thead>
                       <tr className="border-b border-slate-200/80 bg-slate-50/80 text-[11px] font-bold tracking-wider text-slate-500 uppercase">
                         <th className="w-12 px-4 py-3 text-center">#</th>

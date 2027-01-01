@@ -7,6 +7,7 @@ import { api, errorMessage } from "@/lib/api/client";
 import { parseSpreadsheetOnServer } from "@/lib/utils/csv-sanitize";
 import { cn, formatNumber } from "@/lib/utils/format";
 import { parseAmount, rupiah, type CostUpdateResult } from "./types";
+import { StackTableWrap } from "@/components/ui/stack-table-wrap";
 
 type Parsed = { line: number; sku: string; raw: string; cost: number | null };
 
@@ -192,7 +193,7 @@ export function HppImport({
         {rows.length === 0 ? (
           <p className="py-10 text-center text-[12.5px] text-[#94A3B8]">Tempel data atau pilih file untuk melihat pratinjau.</p>
         ) : (
-          <div className="max-h-[420px] overflow-auto">
+          <StackTableWrap className="max-h-[420px] overflow-auto">
             <table className="w-full text-[12.5px]">
               <thead className="sticky top-0 bg-white">
                 <tr className="border-b border-[#E2E8F0] text-left text-[11px] text-[#64748B]">
@@ -222,7 +223,7 @@ export function HppImport({
                 Menampilkan 500 dari {formatNumber(rows.length)} baris; semua baris valid tetap diimpor.
               </p>
             )}
-          </div>
+          </StackTableWrap>
         )}
       </div>
     </div>

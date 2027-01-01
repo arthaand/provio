@@ -7,15 +7,14 @@ import { type RefObject, useEffect } from "react";
  * (see globals.css): the first cell is the card title and each other cell shows
  * its column name next to the value. This hook copies the column names from the
  * table header into each cell's data-label, and keeps them current as rows
- * change (paging, filters, sorting).
+ * change (paging, filters, sorting). Without a mounted root it watches the page body.
  */
 export function useStackTableLabels(root: RefObject<HTMLElement | null>) {
   useEffect(() => {
-    const el = root.current;
-    if (!el) return;
+    const el = root.current ?? document.body;
 
     const label = () => {
-      el.querySelectorAll<HTMLTableElement>(".stack-table table").forEach((table) => {
+      el.querySelectorAll<HTMLTableElement>(".stack-table table, table.stack-table").forEach((table) => {
         const heads = Array.from(table.querySelectorAll<HTMLTableCellElement>("thead tr:last-child th"));
         const names: string[] = [];
         heads.forEach((th) => {
@@ -33,9 +32,22 @@ export function useStackTableLabels(root: RefObject<HTMLElement | null>) {
       });
     };
 
+    // Batch bursts of DOM changes into one pass per frame.
+    let frame = 0;
+    const schedule = () => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        label();
+      });
+    };
+
     label();
-    const observer = new MutationObserver(label);
+    const observer = new MutationObserver(schedule);
     observer.observe(el, { childList: true, subtree: true, characterData: true });
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      if (frame) window.cancelAnimationFrame(frame);
+    };
   }, [root]);
 }
