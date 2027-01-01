@@ -46,8 +46,8 @@ func (h *insightHandlers) rfmDashboard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	f := insight.RFMFilter{From: q.Get("from"), To: q.Get("to"), ChannelID: q.Get("channel"), Category: q.Get("category")}
-	out, err := h.m.RFMDashboard(ctx, merchantID, f, q.Get("recompute") == "1")
+	f := insight.RFMFilter{From: q.Get("from"), To: q.Get("to"), Channel: q.Get("channel"), Category: q.Get("category")}
+	out, err := h.rfm.Dashboard(ctx, merchantID, f, q.Get("recompute") == "1")
 	if err != nil {
 		h.rfmFail(w, "dashboard", err)
 		return
@@ -78,7 +78,7 @@ func (h *insightHandlers) rfmCustomers(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	out, err := h.m.RFMCustomers(ctx, merchantID, rfmCustomerQuery(r))
+	out, err := h.rfm.Customers(ctx, merchantID, rfmCustomerQuery(r))
 	if err != nil {
 		h.rfmFail(w, "customers", err)
 		return
@@ -106,7 +106,7 @@ func (h *insightHandlers) rfmCustomersExport(w http.ResponseWriter, r *http.Requ
 	}
 	started := false
 	var cw *csv.Writer
-	err := h.m.RFMCustomersAll(ctx, merchantID, q, func(c insight.RFMCustomer) error {
+	err := h.rfm.CustomersAll(ctx, merchantID, q, func(c insight.RFMCustomer) error {
 		if !started {
 			started = true
 			w.Header().Set("Content-Type", "text/csv; charset=utf-8")
@@ -152,7 +152,7 @@ func (h *insightHandlers) rfmCustomerDetail(w http.ResponseWriter, r *http.Reque
 	if !ok {
 		return
 	}
-	out, err := h.m.RFMCustomerDetail(ctx, merchantID, r.URL.Query().Get("run_id"), r.URL.Query().Get("key"))
+	out, err := h.rfm.CustomerDetail(ctx, merchantID, r.URL.Query().Get("run_id"), r.URL.Query().Get("key"))
 	if err != nil {
 		h.rfmFail(w, "customer_detail", err)
 		return
@@ -166,7 +166,7 @@ func (h *insightHandlers) rfmSettings(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	out, err := h.m.RFMSettings(ctx, merchantID)
+	out, err := h.rfm.Settings(ctx, merchantID)
 	if err != nil {
 		h.rfmFail(w, "settings", err)
 		return
@@ -185,7 +185,7 @@ func (h *insightHandlers) rfmSaveSettings(w http.ResponseWriter, r *http.Request
 	if !decodeInsightJSON(w, r, &in) {
 		return
 	}
-	out, err := h.m.SaveRFMSettings(ctx, merchantID, p.UserID, in)
+	out, err := h.rfm.SaveSettings(ctx, merchantID, p.UserID, in)
 	if err != nil {
 		h.rfmFail(w, "settings_save", err)
 		return
@@ -199,7 +199,7 @@ func (h *insightHandlers) rfmCampaigns(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	out, err := h.m.RFMCampaigns(ctx, merchantID, "")
+	out, err := h.rfm.Campaigns(ctx, merchantID, "")
 	if err != nil {
 		h.rfmFail(w, "campaigns", err)
 		return
@@ -218,7 +218,7 @@ func (h *insightHandlers) rfmCreateCampaign(w http.ResponseWriter, r *http.Reque
 	if !decodeInsightJSON(w, r, &in) {
 		return
 	}
-	out, err := h.m.CreateRFMCampaign(ctx, merchantID, p.UserID, in)
+	out, err := h.rfm.CreateCampaign(ctx, merchantID, p.UserID, in)
 	if err != nil {
 		h.rfmFail(w, "campaign_create", err)
 		return
@@ -237,7 +237,7 @@ func (h *insightHandlers) rfmCampaignExport(w http.ResponseWriter, r *http.Reque
 		header = []string{"Customer ID", "Name"}
 	}
 	rows := [][]string{}
-	if err := h.m.RFMCampaignMembers(ctx, merchantID, r.PathValue("id"), func(key, name string) error {
+	if err := h.rfm.CampaignMembers(ctx, merchantID, r.PathValue("id"), func(key, name string) error {
 		rows = append(rows, []string{key, name})
 		return nil
 	}); err != nil {

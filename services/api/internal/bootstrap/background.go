@@ -65,12 +65,13 @@ func (m *Modules) Jobs(syncConcurrency int) []Job {
 		// RFM Analysis: today's default run per merchant (idempotent per day),
 		// segment history for the trend chart, and pruning of old runs.
 		{"rfm analysis", func(ctx context.Context) {
+			rfm := insight.NewRFM(m.Insight)
 			go every(ctx, 3*time.Minute, time.Hour, func() {
 				rctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
 				defer cancel()
 				locked(lockRFM)(rctx, func() {
 					for _, mid := range postgres.ConnectedMerchantIDs(rctx, m.Pool) {
-						if err := m.Insight.RunRFMDaily(insight.WithMerchant(rctx, mid), mid); err != nil {
+						if err := rfm.RunDaily(insight.WithMerchant(rctx, mid), mid); err != nil {
 							m.Logger.Warn("rfm daily run failed", "merchant_id", mid, "err", err)
 						}
 					}

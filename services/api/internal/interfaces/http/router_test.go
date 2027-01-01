@@ -1,11 +1,6 @@
 package httpapi
 
 import (
-	"net/http"
-	"net/http/httptest"
-	"testing"
-	"time"
-
 	catalogapp "PROVIO/api/internal/application/catalog"
 	appidentity "PROVIO/api/internal/application/identity"
 	inventoryapp "PROVIO/api/internal/application/inventory"
@@ -15,6 +10,10 @@ import (
 	dom "PROVIO/api/internal/domain/identity"
 	"PROVIO/api/internal/infrastructure/memory"
 	"PROVIO/api/internal/ports/repositories"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
 )
 
 const (

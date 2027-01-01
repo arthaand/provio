@@ -27,6 +27,7 @@ const (
 
 type insightHandlers struct {
 	m      *insight.Module
+	rfm    *insight.RFM
 	logger *slog.Logger
 }
 

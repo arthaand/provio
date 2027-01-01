@@ -310,6 +310,21 @@ func loadFactOrderLines(ctx context.Context, tx pgx.Tx, merchantID string, mode 
 	return err
 }
 
+// factCustomerKeySQL is the buyer of order o (offline transaction ot) as one key
+// across orders (migration 0101): the POS customer record, a hash of the POS phone
+// number, or the marketplace pseudonym the PII retention job writes into
+// buyer_username (so a buyer's plain and scrubbed orders share a key). NULL when
+// the order has no buyer identity. The key never holds the raw identity.
+const factCustomerKeySQL = `CASE
+	WHEN ot.customer_id IS NOT NULL THEN 'cus-' || ot.customer_id::text
+	WHEN length(regexp_replace(COALESCE(ot.customer_phone, ''), '\D', '', 'g')) >= 8
+		THEN 'tel-' || substr(encode(sha256(convert_to(o.merchant_id::text || '|' || regexp_replace(ot.customer_phone, '\D', '', 'g'), 'UTF8')), 'hex'), 1, 12)
+	WHEN btrim(COALESCE(NULLIF(o.buyer_username, ''), o.raw_payload->>'buyer_username', '')) = '' THEN NULL
+	WHEN COALESCE(NULLIF(o.buyer_username, ''), o.raw_payload->>'buyer_username') LIKE 'usr-%'
+		THEN COALESCE(NULLIF(o.buyer_username, ''), o.raw_payload->>'buyer_username')
+	ELSE 'usr-' || substr(encode(sha256(convert_to(o.merchant_id::text || '|' || lower(btrim(COALESCE(NULLIF(o.buyer_username, ''), o.raw_payload->>'buyer_username'))), 'UTF8')), 'hex'), 1, 12)
+END`
+
 // factInsertSQL loads the lines of the merchant's orders changed after $2 (all when NULL).
 // Status labels are those of the Shopee order export the PROViO queries filter on.
 const factInsertSQL = `
@@ -324,7 +339,7 @@ INSERT INTO insight.fact_order_lines (
 	order_buyer_paid, order_escrow, order_commission_fee, order_service_fee, order_transaction_fee,
 	order_shipping_fee, order_shipping_rebate, order_estimated_shipping, order_buyer_shipping_fee,
 	order_reverse_shipping, order_voucher_seller, order_voucher_shopee, order_coins,
-	escrow_confirmed, source_updated_at)
+	escrow_confirmed, source_updated_at, customer_key, payment_void)
 SELECT oi.id, o.merchant_id, o.id,
        row_number() OVER (PARTITION BY o.id ORDER BY oi.created_at, oi.id),
        left(o.external_order_sn, 100), left(sc.name, 60), o.seller_store_id,
@@ -384,13 +399,16 @@ SELECT oi.id, o.merchant_id, o.id,
        mfd.shipping_fee, mfd.shipping_rebate, o.estimated_shipping_fee, mfd.buyer_paid_shipping_fee,
        mfd.reverse_shipping_fee, mfd.voucher_from_seller, mfd.voucher_from_shopee, mfd.coins,
        COALESCE(mfd.verification_status, '') = 'CONFIRMED',
-       o.updated_at
+       o.updated_at,
+       ` + factCustomerKeySQL + `,
+       COALESCE(ot.payment_status, '') = 'VOID'
 FROM orders o
 JOIN order_items oi ON oi.order_id = o.id AND oi.merchant_id = o.merchant_id
 JOIN sales_channels sc ON sc.id = o.sales_channel_id
 LEFT JOIN seller_stores ss ON ss.id = o.seller_store_id AND ss.seller_id = o.merchant_id
 LEFT JOIN channel_accounts ca ON ca.id = o.channel_account_id AND ca.merchant_id = o.merchant_id
 LEFT JOIN marketplace_fee_details mfd ON mfd.order_id = o.id AND mfd.merchant_id = o.merchant_id
+LEFT JOIN offline_transactions ot ON ot.order_id = o.id
 LEFT JOIN LATERAL (
 	SELECT v.id, v.product_id, v.sku, v.variant_name, v.weight_grams
 	FROM product_variants v

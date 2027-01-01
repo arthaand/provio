@@ -50,7 +50,7 @@ var crossSchemaBaseline = map[string]int{
 	"commerce":   19,
 	"demand":     82,
 	"finance":    146,
-	"growth":     217,
+	"growth":     211,
 	"insight":    135,
 	"reports":    53,
 	"backoffice": 27,
@@ -387,7 +387,7 @@ var largeTypeBaseline = map[string]int{
 	"internal/infrastructure/persistence/postgres.SyncHubStore":            48,
 	"internal/interfaces/http.shopeeHandlers":                              47, "internal/application/synchub.Service": 44,
 	"internal/application/identity.Service": 44, "internal/interfaces/http.growthHandlers": 39,
-	"internal/insight.Module": 39, "internal/affiliate.Module": 37, "internal/infrastructure/memory.Store": 34,
+	"internal/insight.Module": 39, "internal/affiliate.Module": 36, "internal/infrastructure/memory.Store": 34,
 	"internal/infrastructure/persistence/postgres.IdentityStore": 31,
 }
 
@@ -614,5 +614,27 @@ func TestAdvisoryLockKeysAreUnique(t *testing.T) {
 	}
 	if len(owner) == 0 {
 		t.Fatal("no advisory lock keys found: the pattern no longer matches the code")
+	}
+}
+
+// Routes are registered per module (router_*.go and the handler files);
+// router.go only builds the shared guards and calls each module's registrar,
+// so adding a module's routes never grows one central function (round 14).
+func TestRoutesAreRegisteredPerModule(t *testing.T) {
+	src, err := os.ReadFile("../internal/interfaces/http/router.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(src)
+	if n := strings.Count(s, "mux.Handle(") + strings.Count(s, "mux.HandleFunc(") - 1; n > 0 { // GET /healthz
+		t.Errorf("router.go registers %d routes itself: move them to the module's registrar (router_*.go)", n)
+	}
+	start := strings.Index(s, "func NewRouter(")
+	if start < 0 {
+		t.Fatal("NewRouter not found")
+	}
+	end := strings.Index(s[start:], "\n}\n")
+	if n := strings.Count(s[start:start+end], "\n"); n > 25 {
+		t.Errorf("NewRouter has %d lines (limit 25): register routes in a module registrar", n)
 	}
 }
