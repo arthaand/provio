@@ -9,7 +9,7 @@ import { api } from "@/lib/api/client";
 import { useCan, useSession } from "@/lib/auth/session";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
 import { useLocale } from "@/lib/i18n";
-import { openShippingPrint, type ShippingDoc } from "@/lib/print/print-job";
+import { openAirwayBillsPdf, openShippingPrint, type ShippingDoc } from "@/lib/print/print-job";
 import { type ArrangeShipmentsResult } from "@/features/orders/arrange-shipment-panel";
 import { orderColumns, OrderMobileCard } from "@/features/orders/order-columns";
 import { OrderDetailPanel } from "@/features/orders/order-detail-panel";
@@ -236,7 +236,7 @@ export default function UnifiedOrdersPage() {
     return opts;
   }, [tabOrders, tr]);
 
-  function printShipping(orderIds: string[], doc: ShippingDoc): boolean {
+  function printShipping(orderIds: string[], doc: ShippingDoc, opts: { bookings?: boolean } = {}): boolean {
     if (orderIds.length > MAX_PRINT) {
       setBanner({
         tone: "warn",
@@ -244,7 +244,44 @@ export default function UnifiedOrdersPage() {
       });
       return false;
     }
-    if (!openShippingPrint(orderIds, doc)) {
+    if (doc === "awb") {
+      // Straight to the merged Shopee PDF (blob:) in a new tab; problems come back here.
+      void openAirwayBillsPdf(orderIds, {
+        ...opts,
+        loading: {
+          title: tr("shipping.awbTabTitle"),
+          subtitle: tr("shipping.awbTabOrders", { count: orderIds.length }),
+          steps: [tr("shipping.awbStepFetch"), tr("shipping.awbStepMerge"), tr("shipping.awbStepOpen")],
+          hint: tr("shipping.awbTabHint"),
+          elapsed: (seconds) => tr("shipping.awbTabElapsed", { seconds }),
+        },
+      }).then((res) => {
+        const failedList = (failed: { order_sn: string; reason: string }[]) =>
+          failed.map((f) => `${f.order_sn} (${f.reason})`).join(", ");
+        if (res.status === "error") {
+          setBanner({ tone: "warn", msg: `${tr("shipping.awbDisabled")} ${res.message}` });
+        } else if (res.status === "none") {
+          setBanner({
+            tone: "warn",
+            msg: [tr("shipping.awbNone"), res.failed.length ? `${tr("shipping.awbFailed", { count: res.failed.length })}: ${failedList(res.failed)}` : ""]
+              .filter(Boolean)
+              .join(" "),
+          });
+        } else if (res.status === "opened" && (res.failed.length || res.missing)) {
+          setBanner({
+            tone: "warn",
+            msg: [
+              res.failed.length ? `${tr("shipping.awbFailed", { count: res.failed.length })}: ${failedList(res.failed)}` : "",
+              res.missing ? tr("shipping.missing", { count: res.missing }) : "",
+            ]
+              .filter(Boolean)
+              .join(" "),
+          });
+        }
+      });
+      return true;
+    }
+    if (!openShippingPrint(orderIds, doc, opts)) {
       setBanner({ tone: "warn", msg: tr("shipping.popupBlocked") });
       return false;
     }
@@ -550,7 +587,21 @@ export default function UnifiedOrdersPage() {
           />
         </OrderProfitPeriod>
       )}
-      {tabBookings.length > 0 && <BookingsTable bookings={tabBookings} isLoading={false} error={null} asSection />}
+      {tabBookings.length > 0 && (
+        <BookingsTable
+          bookings={tabBookings}
+          isLoading={false}
+          error={null}
+          asSection
+          onPrintAwb={
+            statusTab === "TO_PICKUP" || statusTab === "SHIPPED"
+              ? (rows, clear) => {
+                  if (printShipping(rows.map((r) => r.id), "awb", { bookings: true })) clear();
+                }
+              : undefined
+          }
+        />
+      )}
       <ConfirmDialog
         open={!!pendingKilat}
         onClose={() => setPendingKilat(null)}

@@ -67,6 +67,7 @@ export function BookingsTable({
   error,
   asSection = false,
   onArrange,
+  onPrintAwb,
   arranging = false,
 }: {
   bookings: ShopeeBooking[];
@@ -76,6 +77,8 @@ export function BookingsTable({
   asSection?: boolean;
   /** Arranges the shipment of these bookings (to arrange only); shown as row and bulk actions. */
   onArrange?: (rows: ShopeeBooking[], clear: () => void) => void;
+  /** Prints the Shopee airway bill (resi) of arranged bookings; shows the row checkboxes. */
+  onPrintAwb?: (rows: ShopeeBooking[], clear: () => void) => void;
   arranging?: boolean;
 }) {
   const { tr, locale } = useLocale();
@@ -252,19 +255,31 @@ export function BookingsTable({
         filterMatcher={(b, f) => !f.status || f.status === "ALL" || b.status === f.status}
         exportFilename="PROVIO-pesanan-kilat.csv"
         floatingBulkBar
-        bulkActions={
-          onArrange
+        bulkActions={[
+          ...(onArrange
             ? [
                 {
                   label: tr("shipping.kilatArrangeBulk"),
-                  onExecute: (rows, clear) => {
+                  onExecute: (rows: ShopeeBooking[], clear: () => void) => {
                     const ready = rows.filter((r) => r.status === "READY_TO_SHIP");
                     if (ready.length && !arranging) onArrange(ready, clear);
                   },
                 },
               ]
-            : []
-        }
+            : []),
+          ...(onPrintAwb
+            ? [
+                {
+                  label: tr("shipping.bulkAwb"),
+                  onExecute: (rows: ShopeeBooking[], clear: () => void) => {
+                    // Shopee issues the airway bill once the booking is arranged.
+                    const printable = rows.filter((r) => r.status === "PROCESSED" || r.status === "SHIPPED");
+                    if (printable.length) onPrintAwb(printable, clear);
+                  },
+                },
+              ]
+            : []),
+        ]}
         mobileCard={(b) => <BookingMobileCard b={b} statusLabel={statusLabel} onArrange={onArrange} arranging={arranging} />}
       />
     </div>

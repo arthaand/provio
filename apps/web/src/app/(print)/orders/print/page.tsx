@@ -8,6 +8,7 @@ import { Code128Barcode } from "@/components/print/code128-barcode";
 import { api, ApiError } from "@/lib/api/client";
 import { formatIDR } from "@/lib/enterprise/mock-data";
 import { useLocale } from "@/lib/i18n";
+import { base64ToBytes, fetchAirwayBills, mergeAirwayBills } from "@/lib/print/airway-bills";
 import { readShippingPrintIds, type ShippingDoc } from "@/lib/print/print-job";
 
 type LabelItem = { sku: string; name: string; variation: string; quantity: number };
@@ -70,7 +71,9 @@ function ShippingPrint() {
   const { tr } = useLocale();
   const search = useSearchParams();
   const initialDoc = search.get("doc");
-  const [doc, setDoc] = useState<ShippingDoc>(initialDoc === "manifest" || initialDoc === "awb" ? initialDoc : "labels");
+  // Booking ids ("Pesanan Kilat") have only the marketplace airway bill.
+  const bookings = search.get("source") === "bookings";
+  const [doc, setDoc] = useState<ShippingDoc>(bookings ? "awb" : initialDoc === "manifest" || initialDoc === "awb" ? initialDoc : "labels");
   const [paper, setPaper] = useState<Paper>("thermal");
   // A bulk job keeps its ids in localStorage, which the server render cannot
   // read: read them after mount so server and browser render the same page.
@@ -87,7 +90,7 @@ function ShippingPrint() {
         method: "POST",
         body: { order_ids: ids },
       }),
-    enabled: ids.length > 0,
+    enabled: ids.length > 0 && !bookings,
     staleTime: 60_000,
   });
 
@@ -146,7 +149,7 @@ function ShippingPrint() {
             {tr("shipping.backToOrders")}
           </a>
           <strong className="text-[15px] text-[#0F172A]">{tr("shipping.pageTitle")}</strong>
-          <div className="inline-flex rounded-xl border border-[#DCE3EE] p-0.5 text-[12.5px] font-semibold">
+          <div className="inline-flex rounded-xl border border-[#DCE3EE] p-0.5 text-[12.5px] font-semibold" hidden={bookings}>
             {(["labels", "manifest", "awb"] as const).map((d) => (
               <button
                 key={d}
@@ -203,7 +206,7 @@ function ShippingPrint() {
 
       <main className="mx-auto max-w-5xl px-4 py-6 print:max-w-none print:p-0">
         {ids.length > 0 && doc === "awb" ? (
-          <AirwayBills ids={ids} />
+          <AirwayBills ids={ids} bookings={bookings} />
         ) : readIds === null ? (
           <p className="no-print rounded-xl bg-white p-6 text-[13px] text-[#475569]">{tr("shipping.loading")}</p>
         ) : ids.length === 0 ? (
@@ -445,34 +448,13 @@ function Manifest({ labels }: { labels: ShippingLabel[] }) {
   );
 }
 
-type AirwayBillDocument = {
-  channel_account_id: string;
-  shop_name: string;
-  document_type: string;
-  order_sns: string[];
-  pdf: string; // base64
-};
-
-type AirwayBillsResult = {
-  documents: AirwayBillDocument[];
-  failed: { order_id: string; order_sn: string; reason: string }[];
-  missing: number;
-};
-
-function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
-  const bin = atob(b64);
-  const out = new Uint8Array(new ArrayBuffer(bin.length));
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
-}
-
 // The marketplace airway bills (resi). Asking Shopee creates documents there,
 // so the request runs once per visit (no background refetch or retry).
-function AirwayBills({ ids }: { ids: string[] }) {
-  const { tr } = useLocale();
+function AirwayBills({ ids, bookings = false }: { ids: string[]; bookings?: boolean }) {
+  const { t, tr } = useLocale();
   const query = useQuery({
-    queryKey: ["airway-bills", ids],
-    queryFn: () => api<AirwayBillsResult>("/orders/airway-bills", { method: "POST", body: { order_ids: ids } }),
+    queryKey: ["airway-bills", bookings ? "bookings" : "orders", ids],
+    queryFn: () => fetchAirwayBills(ids, bookings),
     retry: false,
     staleTime: Infinity,
     gcTime: Infinity,
@@ -488,6 +470,49 @@ function AirwayBills({ ids }: { ids: string[] }) {
     [query.data],
   );
   useEffect(() => () => files.forEach((f) => URL.revokeObjectURL(f.url)), [files]);
+
+  // Every resi in one PDF (Shopee returns one file per shop, paper type and
+  // courier): merged in the browser, shown in one viewer and printed at once.
+  const [merged, setMerged] = useState<{ url: string; pages: number; resi: number } | null>(null);
+  const [mergeError, setMergeError] = useState<string | null>(null);
+  useEffect(() => {
+    setMerged(null);
+    setMergeError(null);
+    if (files.length === 0) return;
+    let alive = true;
+    let url = "";
+    void (async () => {
+      try {
+        const result = await mergeAirwayBills(files);
+        if (!alive) return URL.revokeObjectURL(result.url);
+        url = result.url;
+        setMerged(result);
+      } catch (err) {
+        if (alive) setMergeError(err instanceof Error ? err.message : String(err));
+      }
+    })();
+    return () => {
+      alive = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [files]);
+
+  // Prints a PDF shown in its frame; falls back to opening it in a tab.
+  const frames = useRef<Record<string, HTMLIFrameElement | null>>({});
+  const autoPrinted = useRef(false);
+  const printPdf = (url: string) => {
+    const win = frames.current[url]?.contentWindow;
+    try {
+      if (win) {
+        win.focus();
+        win.print();
+        return;
+      }
+    } catch {
+      /* the viewer refused: open the file instead */
+    }
+    window.open(url, "_blank", "noopener");
+  };
 
   const docLabel = (t: string) =>
     t === "THERMAL_AIR_WAYBILL" ? "Thermal" : t === "NORMAL_AIR_WAYBILL" ? "A4/A6" : t.replaceAll("_", " ").toLowerCase();
@@ -515,47 +540,95 @@ function AirwayBills({ ids }: { ids: string[] }) {
         <>
           {files.length === 0 ? (
             <p className="rounded-xl bg-white p-6 text-[13px] text-[#475569]">{tr("shipping.awbNone")}</p>
-          ) : (
+          ) : merged ? (
+            <div className="overflow-hidden rounded-xl border border-[#DCE3EE] bg-white">
+              <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                <p className="text-[13.5px] font-bold text-[#0F172A]">
+                  {t("{n} resi dalam 1 PDF", "{n} airway bills in 1 PDF", { n: merged.resi })}
+                  <span className="ml-2 text-[12px] font-normal text-[#64748B]">
+                    {t("{p} halaman", "{p} pages", { p: merged.pages })}
+                  </span>
+                </p>
+                <div className="flex shrink-0 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => printPdf(merged.url)}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#007AFF] px-3.5 py-1.5 text-[12.5px] font-semibold text-white hover:bg-[#0062CC]"
+                  >
+                    <Printer className="h-4 w-4" />
+                    {tr("shipping.printBtn")}
+                  </button>
+                  {/* A plain link: browsers allow it where window.open is blocked. */}
+                  <a
+                    href={merged.url}
+                    target="_blank"
+                    rel="noopener"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F172A] px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-[#1E293B]"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    {tr("shipping.awbOpen")}
+                  </a>
+                  <a
+                    href={merged.url}
+                    download={`resi-shopee-${merged.resi}.pdf`}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCE3EE] px-3 py-1.5 text-[12px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    {tr("shipping.awbDownload")}
+                  </a>
+                </div>
+              </div>
+              {/* All resi in one viewer; the print dialog opens as soon as it loads. */}
+              <iframe
+                ref={(el) => {
+                  frames.current[merged.url] = el;
+                }}
+                src={merged.url}
+                title={t("{n} resi dalam 1 PDF", "{n} airway bills in 1 PDF", { n: merged.resi })}
+                onLoad={() => {
+                  if (!autoPrinted.current) {
+                    autoPrinted.current = true;
+                    printPdf(merged.url);
+                  }
+                }}
+                className="block h-[calc(100vh-170px)] min-h-[480px] w-full border-t border-[#DCE3EE] bg-[#F1F5F9]"
+              />
+              <p className="border-t border-[#F1F5F9] px-4 py-2 text-[11.5px] text-[#64748B] sm:hidden">
+                {t(
+                  "PDF tidak tampil di HP? Ketuk Buka PDF lalu cetak dari penampil PDF.",
+                  "PDF not showing on your phone? Tap Open PDF and print from the PDF viewer.",
+                )}
+              </p>
+            </div>
+          ) : mergeError ? (
             <div className="space-y-3">
-              <p className="text-[12.5px] font-semibold text-[#166534]">{tr("shipping.awbDocs", { count: files.length })}</p>
+              <p className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-3 text-[12.5px] text-[#92400E]">
+                {t("Resi tidak bisa digabung jadi satu PDF ({e}); cetak per file di bawah.", "The airway bills could not be merged into one PDF ({e}); print each file below.", {
+                  e: mergeError,
+                })}
+              </p>
               {files.map((f) => (
-                <div
-                  key={f.url}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DCE3EE] bg-white p-4"
-                >
+                <div key={f.url} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DCE3EE] bg-white p-4">
                   <div className="min-w-0">
                     <p className="text-[13.5px] font-bold text-[#0F172A]">
-                      {tr("shipping.awbDocTitle", {
-                        shop: f.shop_name || f.channel_account_id,
-                        type: docLabel(f.document_type),
-                        count: f.order_sns.length,
-                      })}
+                      {tr("shipping.awbDocTitle", { shop: f.shop_name || f.channel_account_id, type: docLabel(f.document_type), count: f.order_sns.length })}
                     </p>
                     <p className="mt-0.5 truncate font-mono text-[11px] text-[#64748B]">{f.order_sns.join(", ")}</p>
                   </div>
-                  <div className="flex shrink-0 gap-2">
-                    {/* A plain link: browsers allow it where window.open is blocked. */}
-                    <a
-                      href={f.url}
-                      target="_blank"
-                      rel="noopener"
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F172A] px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-[#1E293B]"
-                    >
-                      <ExternalLink className="h-3.5 w-3.5" />
-                      {tr("shipping.awbOpen")}
-                    </a>
-                    <a
-                      href={f.url}
-                      download={`resi-shopee-${docLabel(f.document_type).replaceAll("/", "-")}-${f.order_sns[0] ?? "batch"}.pdf`}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCE3EE] px-3 py-1.5 text-[12px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
-                    >
-                      <Download className="h-3.5 w-3.5" />
-                      {tr("shipping.awbDownload")}
-                    </a>
-                  </div>
+                  <a
+                    href={f.url}
+                    target="_blank"
+                    rel="noopener"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F172A] px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-[#1E293B]"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    {tr("shipping.awbOpen")}
+                  </a>
                 </div>
               ))}
             </div>
+          ) : (
+            <p className="rounded-xl bg-white p-6 text-[13px] text-[#475569]">{t("Menggabungkan resi jadi satu PDF…", "Merging the airway bills into one PDF…")}</p>
           )}
           {(query.data?.failed.length ?? 0) > 0 && (
             <div className="rounded-xl border border-[#FDE68A] bg-white p-4">

@@ -19,8 +19,8 @@ import (
 type shopeeLogistics struct {
 	lg        *shopee.Logistics
 	bl        *shopee.BookingLogistics // booking ("Pesanan Kilat") airway bills
-	pollEvery time.Duration // between get_shipping_document_result calls
-	pollFor   time.Duration // give up on documents still PROCESSING after this
+	pollEvery time.Duration            // between get_shipping_document_result calls
+	pollFor   time.Duration            // give up on documents still PROCESSING after this
 	sleep     func(ctx context.Context, d time.Duration) error
 }
 
