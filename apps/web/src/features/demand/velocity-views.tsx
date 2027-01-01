@@ -50,7 +50,7 @@ function OrganicBody() {
           <h3 className="text-sm font-bold">Organic Sales Velocity per SKU ({report.analysis_period})</h3>
           <p className="text-xs text-slate-500">Rumus: Organic Units Sold ÷ Number of Days ({report.period_days} hari)</p>
         </div>
-        <div className="overflow-x-auto">
+        <div className="stack-table overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead
               className={cn(
@@ -204,7 +204,7 @@ function PaidBody() {
               Memisahkan <strong>Ad Reported Orders</strong> (atribusi iklan platform) dan <strong>Actual SKU Orders</strong> tanpa penghitungan ganda. Kampanye tanpa mapping SKU ditandai <strong>UNATTRIBUTED</strong>.
             </p>
           </div>
-          <div className="overflow-x-auto">
+          <div className="stack-table overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead
                 className={cn(
@@ -279,7 +279,7 @@ function PaidBody() {
             isDark ? "border-slate-800 bg-slate-900/80" : "border-slate-200 bg-white shadow-2xs",
           )}
         >
-          <div className="overflow-x-auto">
+          <div className="stack-table overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead
                 className={cn(

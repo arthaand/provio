@@ -43,7 +43,7 @@ const LOCATION_TYPES = ["PICKING", "BULK_STORAGE", "RECEIVING", "PACKING", "QUAR
 const LOCATION_STATUSES = ["ACTIVE", "FULL", "MAINTENANCE", "INACTIVE"] as const;
 
 export default function WarehouseLocationsPage() {
-  const { tr } = useLocale();
+  const { t, tr } = useLocale();
   const queryClient = useQueryClient();
   const canWrite = useCan("catalog:write");
 
@@ -261,21 +261,79 @@ export default function WarehouseLocationsPage() {
     },
   ];
 
+  // Phone layout of one bin: code and function, where it is, how full it is, and the actions.
+  function mobileCard(r: ApiWarehouseLocation) {
+    const pct = r.max_capacity > 0 ? Math.min(100, Math.round((r.occupied_qty / r.max_capacity) * 100)) : 0;
+    return (
+      <div className="space-y-2.5">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="font-mono text-[14px] font-bold text-[#0F172A]">{r.location_code}</p>
+            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span className="rounded-md bg-[#EFF6FF] px-1.5 py-0.5 font-semibold text-[#1D4ED8]">{r.warehouse_code}</span>
+              {r.zone_code && <span className="rounded-md bg-[#F1F5F9] px-1.5 py-0.5 font-semibold text-[#334155]">{r.zone_code}</span>}
+              <span className="rounded-md bg-[#F5F3FF] px-1.5 py-0.5 font-semibold text-[#6D28D9]">{r.location_type}</span>
+            </div>
+          </div>
+          <EnterpriseStatusBadge status={r.status === "FULL" ? "LOW_STOCK" : r.status} label={r.status} />
+        </div>
+        <p className="text-[11.5px] text-[#64748B]">
+          {t("Lorong / Rak / Bin", "Aisle / Rack / Bin")}:{" "}
+          <span className="font-mono font-medium text-[#334155]">
+            {[r.aisle_code, r.rack_code, r.bin_code].filter(Boolean).join(" · ") || "—"}
+          </span>
+        </p>
+        <div>
+          <div className="mb-1 flex justify-between text-[11.5px]">
+            <span className="text-[#64748B]">{t("Terisi", "Occupied")}</span>
+            <span className="font-semibold text-[#0F172A] tabular-nums">
+              {formatNumber(r.occupied_qty)} / {formatNumber(r.max_capacity)}
+            </span>
+          </div>
+          <div className="h-2 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
+            <div style={{ width: `${pct}%` }} className={pct > 85 ? "h-full rounded-full bg-[#F59E0B]" : "h-full rounded-full bg-[#007AFF]"} />
+          </div>
+        </div>
+        {canWrite && (
+          <div className="flex gap-2" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              onClick={() => openEditDrawer(r)}
+              className="inline-flex h-9 flex-1 items-center justify-center gap-1 rounded-lg border border-[#DCE3EE] bg-white text-[12px] font-semibold text-[#334155]"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+              {t("Edit", "Edit")}
+            </button>
+            <button
+              type="button"
+              disabled={busyId === r.id}
+              onClick={() => void handleDelete(r)}
+              aria-label={t("Hapus lokasi {code}", "Delete location {code}", { code: r.location_code })}
+              className="inline-flex h-9 w-11 items-center justify-center rounded-lg border border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C] disabled:opacity-50"
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       <EnterprisePageHeader
         category={tr("inventory.locCategory")}
         title={tr("inventory.locTitle")}
         description={tr("inventory.locDesc")}
         actions={
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
             <select
               value={warehouseFilter}
               onChange={(e) => setWarehouseFilter(e.target.value)}
-              aria-label="Filter Warehouse"
-              className="h-9 rounded-xl border border-[#DCE3EE] bg-white px-3 text-[12.5px] font-semibold text-[#0F172A]"
+              aria-label={t("Filter gudang", "Warehouse filter")}
+              className="h-10 w-full rounded-xl border border-[#DCE3EE] bg-white px-3 text-[13px] font-semibold text-[#0F172A] sm:h-9 sm:w-auto sm:text-[12.5px]"
             >
-              <option value="">Semua Gudang ({warehouses.length})</option>
+              <option value="">{t("Semua gudang ({n})", "All warehouses ({n})", { n: warehouses.length })}</option>
               {warehouses.map((w) => (
                 <option key={w.id} value={w.id}>
                   {w.code} — {w.name}
@@ -287,10 +345,10 @@ export default function WarehouseLocationsPage() {
                 type="button"
                 disabled={warehouses.length === 0}
                 onClick={openCreateDrawer}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 text-[12.5px] font-semibold text-white hover:bg-[#0062CC] disabled:opacity-50"
+                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#007AFF] px-4 text-[13px] font-semibold text-white hover:bg-[#0062CC] disabled:opacity-50 sm:h-9 sm:text-[12.5px]"
               >
                 <Plus className="h-4 w-4" />
-                <span>Create Bin Location</span>
+                <span>{t("Tambah Lokasi Bin", "Add Bin Location")}</span>
               </button>
             )}
           </div>
@@ -299,19 +357,19 @@ export default function WarehouseLocationsPage() {
 
       {toast && (
         <div
-          className={`flex items-center justify-between rounded-xl border px-4 py-2.5 text-[13px] font-medium ${toast.tone === "ok"
+          className={`flex items-start justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-[13px] font-medium sm:items-center sm:px-4 ${toast.tone === "ok"
               ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#166534]"
               : "border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]"
             }`}
         >
-          <span>{toast.msg}</span>
-          <button type="button" onClick={() => setToast(null)} className="ml-3 text-xs underline">
-            Tutup
+          <span className="min-w-0 break-words">{toast.msg}</span>
+          <button type="button" onClick={() => setToast(null)} className="shrink-0 text-xs underline">
+            {t("Tutup", "Close")}
           </button>
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5 lg:grid-cols-4">
         <EnterpriseKpiCard label={tr("inventory.locKpiRegistered")} value={formatNumber(locations.length)} icon={<MapPin className="h-4 w-4" />} />
         <EnterpriseKpiCard
           label={tr("inventory.locKpiPicking")}
@@ -341,6 +399,7 @@ export default function WarehouseLocationsPage() {
           r.zone_code.toLowerCase().includes(q)
         }
         exportFilename="PROVIO-warehouse-locations.csv"
+        mobileCard={mobileCard}
       />
 
       <DetailDrawer

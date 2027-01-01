@@ -218,7 +218,28 @@ export function SellerStoreProvider({ children }: { children: React.ReactNode })
   const scopeStorageKey = `${STORE_SCOPE_PREFIX}${me.merchant_id}`;
 
   const [localStores, setLocalStores] = useState<SellerStoreEntity[]>([]);
-  const [sellerInventoryMode, setSellerInventoryMode] = useState<InventoryGovernanceMode>("CENTRALIZED");
+  const [sellerInventoryMode, setSellerInventoryModeState] = useState<InventoryGovernanceMode>("CENTRALIZED");
+  // The stock grouping chosen on the inventory page is remembered per merchant on this browser.
+  const inventoryModeKey = `provio:inventory-mode:${me.merchant_id}`;
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(inventoryModeKey);
+      if (saved === "CENTRALIZED" || saved === "BY_STORE_WAREHOUSE") setSellerInventoryModeState(saved);
+    } catch {
+      /* storage unavailable: keep the default */
+    }
+  }, [inventoryModeKey]);
+  const setSellerInventoryMode = useCallback(
+    (mode: InventoryGovernanceMode) => {
+      setSellerInventoryModeState(mode);
+      try {
+        window.localStorage.setItem(inventoryModeKey, mode);
+      } catch {
+        /* storage unavailable */
+      }
+    },
+    [inventoryModeKey],
+  );
   const [customUserAccess, setCustomUserAccess] = useState<UserStoreAccessRecord[]>([]);
   const [activeViewerId, setActiveViewerIdState] = useState<string>(me.user_id);
   const [selectedStoreScope, setSelectedStoreScopeState] = useState<string>("ALL");

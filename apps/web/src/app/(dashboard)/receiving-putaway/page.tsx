@@ -68,7 +68,7 @@ type PickingRow = {
 const PICKING_STORAGE_KEY = "provio-warehouse-picking-stages";
 
 function WarehouseOpsContent() {
-  const { tr } = useLocale();
+  const { t, tr } = useLocale();
   const me = useSession();
   const searchParams = useSearchParams();
   const canReadOrders = useCan("inventory:read");
@@ -374,29 +374,124 @@ function WarehouseOpsContent() {
     },
   ];
 
+  // Phone layout of one inbound document: document and supplier, quantities, bins and the next step.
+  function receivingCard(r: InboundRow) {
+    return (
+      <div className="space-y-2.5">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="font-mono text-[13px] font-bold text-[#0F172A]">{r.docNumber}</p>
+            <p className="truncate text-[11.5px] text-[#64748B]">
+              {r.supplier} · {r.date}
+            </p>
+          </div>
+          <EnterpriseStatusBadge status={r.status} />
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+          <span className="rounded-md bg-[#F1F5F9] px-1.5 py-0.5 font-mono font-semibold text-[#334155]">{r.skuSummary}</span>
+          <span className="rounded-md bg-[#EFF6FF] px-1.5 py-0.5 font-semibold text-[#1D4ED8]">{r.warehouse}</span>
+          {r.binSummary && r.binSummary !== "—" && (
+            <span className="rounded-md bg-[#F5F3FF] px-1.5 py-0.5 font-mono font-semibold text-[#6D28D9]">{r.binSummary}</span>
+          )}
+        </div>
+        <div className="grid grid-cols-3 overflow-hidden rounded-xl border border-[#EEF2F7] text-center">
+          <div className="px-1 py-1.5">
+            <p className="text-[15px] leading-tight font-bold text-[#0F172A] tabular-nums">{formatNumber(r.expectedQty)}</p>
+            <p className="text-[10px] font-semibold text-[#64748B]">{t("sisa/datang", "due/arrived")}</p>
+          </div>
+          <div className="border-x border-[#EEF2F7] bg-[#ECFDF5] px-1 py-1.5">
+            <p className="text-[15px] leading-tight font-bold text-[#047857] tabular-nums">{formatNumber(r.goodQty)}</p>
+            <p className="text-[10px] font-semibold text-[#047857]/80">{t("baik", "good")}</p>
+          </div>
+          <div className="px-1 py-1.5">
+            <p className="text-[15px] leading-tight font-bold text-[#B45309] tabular-nums">{formatNumber(r.damagedQty)}</p>
+            <p className="text-[10px] font-semibold text-[#64748B]">{t("rusak", "damaged")}</p>
+          </div>
+        </div>
+        {r.kind === "PO_PENDING" ? (
+          <Link
+            href={r.href}
+            className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[#007AFF] text-[13px] font-semibold text-white"
+          >
+            {t("Terima & Putaway", "Receive & Put Away")}
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+        ) : (
+          <Link
+            href={r.href}
+            className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white text-[13px] font-semibold text-[#0F172A]"
+          >
+            {t("Detail GRN", "GRN Details")}
+            <ExternalLink className="h-3.5 w-3.5" />
+          </Link>
+        )}
+      </div>
+    );
+  }
+
+  // Phone layout of one order in the pick/pack queue: order, items, stages and the scan step.
+  function pickingCard(r: PickingRow) {
+    return (
+      <div className="space-y-2.5">
+        <div className="flex items-start gap-2.5">
+          <ChannelBadge channel={r.channel} className="h-8 w-8 shrink-0 rounded-lg" />
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-mono text-[13px] font-bold text-[#0F172A]">{r.orderNumber}</p>
+            <p className="truncate text-[11.5px] text-[#64748B]">{r.storeName}</p>
+          </div>
+          <EnterpriseStatusBadge status={r.stage === "COMPLETED" ? "COMPLETED" : "PROCESSING"} label={r.stage} />
+        </div>
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-[#EEF2F7] bg-[#F8FAFC] px-3 py-2 text-[12px]">
+          <span className="min-w-0 truncate font-mono font-semibold text-[#334155]">{r.skuSummary}</span>
+          <span className="shrink-0 font-bold text-[#0F172A] tabular-nums">{t("{n} pcs", "{n} pcs", { n: formatNumber(r.totalQty) })}</span>
+        </div>
+        <div className="flex items-center justify-between gap-2">
+          <EnterpriseStatusBadge status={r.canonicalStatus} />
+          {r.stage !== "COMPLETED" ? (
+            <button
+              type="button"
+              onClick={() => {
+                const nextStage: PickingStage = r.stage === "PICKING" ? "PACKING" : "COMPLETED";
+                setOrderStage(r.id, nextStage, r.orderNumber);
+              }}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#007AFF] px-3 text-[12.5px] font-semibold text-white"
+            >
+              <Barcode className="h-4 w-4" />
+              {r.stage === "PICKING" ? t("Selesai pick → pack", "Picked → pack") : t("Seal & selesai", "Seal & finish")}
+            </button>
+          ) : (
+            <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#059669]">
+              <CheckCircle2 className="h-4 w-4" /> {t("Siap kirim", "Ready to ship")}
+            </span>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   const pendingPoCount = inboundRows.filter((r) => r.kind === "PO_PENDING").length;
   const postedGrnCount = inboundRows.filter((r) => r.kind === "GRN_POSTED").length;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       <EnterprisePageHeader
         category={tr("inventory.rpCategory")}
         title={tr("inventory.rpTitle")}
         description={tr("inventory.rpDesc")}
         actions={
-          <div className="flex flex-wrap gap-2">
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
             <Link
               href="/purchase/receiving/new"
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#007AFF] px-3.5 text-[12.5px] font-semibold text-white hover:bg-[#0062CC]"
+              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#007AFF] px-3.5 text-[12.5px] font-semibold text-white hover:bg-[#0062CC] sm:h-9"
             >
               <PackageCheck className="h-4 w-4" />
-              <span>Terima Barang (GRN)</span>
+              <span>{t("Terima Barang (GRN)", "Receive Goods (GRN)")}</span>
             </Link>
             <Link
               href="/warehouse-locations"
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white px-3.5 text-[12.5px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white px-3.5 text-[12.5px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC] sm:h-9"
             >
-              <span>Lokasi Bin</span>
+              <span>{t("Lokasi Bin", "Bin Locations")}</span>
             </Link>
           </div>
         }
@@ -404,8 +499,8 @@ function WarehouseOpsContent() {
 
       <div
         role="tablist"
-        aria-label="Warehouse Operations Tabs"
-        className="inline-flex rounded-xl border border-[#DCE3EE] bg-white p-1 shadow-xs"
+        aria-label={t("Tab operasional gudang", "Warehouse operations tabs")}
+        className="grid grid-cols-2 rounded-xl border border-[#DCE3EE] bg-white p-1 shadow-xs sm:inline-flex"
       >
         <button
           type="button"
@@ -413,12 +508,12 @@ function WarehouseOpsContent() {
           aria-selected={tab === "receiving"}
           onClick={() => setTab("receiving")}
           className={cn(
-            "inline-flex items-center gap-2 rounded-lg px-4 py-2 text-[13px] font-semibold transition cursor-pointer",
+            "inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[12.5px] font-semibold transition sm:gap-2 sm:px-4 sm:text-[13px]",
             tab === "receiving" ? "bg-[#007AFF] text-white shadow-2xs" : "text-[#475569] hover:text-[#0F172A]",
           )}
         >
           <PackageCheck className="h-4 w-4" />
-          <span>Receiving &amp; Putaway ({inboundRows.length})</span>
+          <span>{t("Penerimaan ({n})", "Receiving ({n})", { n: inboundRows.length })}</span>
         </button>
         <button
           type="button"
@@ -426,27 +521,27 @@ function WarehouseOpsContent() {
           aria-selected={tab === "picking"}
           onClick={() => setTab("picking")}
           className={cn(
-            "inline-flex items-center gap-2 rounded-lg px-4 py-2 text-[13px] font-semibold transition cursor-pointer",
+            "inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[12.5px] font-semibold transition sm:gap-2 sm:px-4 sm:text-[13px]",
             tab === "picking" ? "bg-[#007AFF] text-white shadow-2xs" : "text-[#475569] hover:text-[#0F172A]",
           )}
         >
           <Package className="h-4 w-4" />
-          <span>Picking &amp; Packing ({pickingRows.length})</span>
+          <span>{t("Picking & Packing ({n})", "Picking & Packing ({n})", { n: pickingRows.length })}</span>
         </button>
       </div>
 
       {toast && (
-        <div className="flex items-center justify-between rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] px-4 py-2.5 text-[13px] font-medium text-[#166534]">
-          <span>{toast}</span>
-          <button type="button" onClick={() => setToast(null)} className="text-xs underline">
-            Tutup
+        <div className="flex items-start justify-between gap-3 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] px-3.5 py-2.5 text-[13px] font-medium text-[#166534] sm:items-center sm:px-4">
+          <span className="min-w-0 break-words">{toast}</span>
+          <button type="button" onClick={() => setToast(null)} className="shrink-0 text-xs underline">
+            {t("Tutup", "Close")}
           </button>
         </div>
       )}
 
       {tab === "receiving" ? (
         <>
-          <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5 lg:grid-cols-4">
             <EnterpriseKpiCard
               label={tr("inventory.rpKpiPoReady")}
               value={formatNumber(pendingPoCount)}
@@ -486,11 +581,12 @@ function WarehouseOpsContent() {
               r.skuSummary.toLowerCase().includes(q)
             }
             exportFilename="PROVIO-receiving-putaway.csv"
+            mobileCard={receivingCard}
           />
         </>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5 lg:grid-cols-4">
             <EnterpriseKpiCard
               label={tr("inventory.rpKpiOrderQueue")}
               value={formatNumber(pickingRows.length)}
@@ -523,6 +619,7 @@ function WarehouseOpsContent() {
               r.skuSummary.toLowerCase().includes(q)
             }
             exportFilename="PROVIO-picking-packing.csv"
+            mobileCard={pickingCard}
           />
         </>
       )}

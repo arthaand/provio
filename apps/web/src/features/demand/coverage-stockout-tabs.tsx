@@ -8,7 +8,7 @@ import { useLocale } from "@/lib/i18n";
 import { cn } from "@/lib/utils/format";
 
 export function CoverageStockoutTabs() {
-  const { tr } = useLocale();
+  const { t, tr } = useLocale();
   const searchParams = useSearchParams();
   const [tab, setTab] = useState<"coverage" | "stockout">(
     searchParams.get("tab") === "stockout" ? "stockout" : "coverage",
@@ -24,8 +24,8 @@ export function CoverageStockoutTabs() {
     <div className="space-y-4">
       <div
         role="tablist"
-        aria-label="Coverage & Stockout Tabs"
-        className="inline-flex rounded-xl border border-[#DCE3EE] bg-white p-1 shadow-xs"
+        aria-label={t("Tab cakupan & habis stok", "Coverage & stockout tabs")}
+        className="grid grid-cols-2 rounded-xl border border-[#DCE3EE] bg-white p-1 shadow-xs sm:inline-flex"
       >
         <button
           type="button"
@@ -33,7 +33,7 @@ export function CoverageStockoutTabs() {
           aria-selected={tab === "coverage"}
           onClick={() => setTab("coverage")}
           className={cn(
-            "inline-flex items-center gap-2 rounded-lg px-4 py-2 text-[13px] font-semibold transition cursor-pointer",
+            "inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg px-4 py-2 text-[13px] font-semibold transition",
             tab === "coverage" ? "bg-[#007AFF] text-white shadow-2xs" : "text-[#475569] hover:text-[#0F172A]",
           )}
         >
@@ -46,7 +46,7 @@ export function CoverageStockoutTabs() {
           aria-selected={tab === "stockout"}
           onClick={() => setTab("stockout")}
           className={cn(
-            "inline-flex items-center gap-2 rounded-lg px-4 py-2 text-[13px] font-semibold transition cursor-pointer",
+            "inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg px-4 py-2 text-[13px] font-semibold transition",
             tab === "stockout" ? "bg-[#007AFF] text-white shadow-2xs" : "text-[#475569] hover:text-[#0F172A]",
           )}
         >

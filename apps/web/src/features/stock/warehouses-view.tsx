@@ -63,7 +63,7 @@ const WAREHOUSE_TYPES = [
 ] as const;
 
 export function WarehousesView() {
-  const { tr } = useLocale();
+  const { t, tr } = useLocale();
   const qc = useQueryClient();
   const canRead = useCan("catalog:read");
   const canWrite = useCan("catalog:write");
@@ -278,29 +278,93 @@ export function WarehousesView() {
     },
   ];
 
+  // Phone layout of one warehouse: code and name, where it is, how full it is, stock and the edit button.
+  function mobileCard(r: WarehouseRow) {
+    const pct = r.capacityUnits > 0 ? Math.min(100, Math.round((r.occupiedUnits / r.capacityUnits) * 100)) : 0;
+    return (
+      <div className="space-y-2.5">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="truncate text-[14px] font-semibold text-[#0F172A]">{r.name}</p>
+            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span className="rounded-md bg-[#F1F5F9] px-1.5 py-0.5 font-mono font-semibold text-[#334155]">{r.code}</span>
+              <span className="rounded-md bg-[#EFF6FF] px-1.5 py-0.5 font-semibold text-[#1D4ED8]">{r.warehouseType.replace("_", " ")}</span>
+              {r.city && <span className="truncate text-[#64748B]">{r.city}</span>}
+            </div>
+          </div>
+          <EnterpriseStatusBadge status={r.status} />
+        </div>
+        <div>
+          <div className="mb-1 flex justify-between text-[11.5px]">
+            <span className="text-[#64748B]">{t("Kapasitas terpakai", "Capacity used")}</span>
+            <span className="font-semibold text-[#0F172A] tabular-nums">
+              {formatNumber(r.occupiedUnits)}
+              {r.capacityUnits > 0 ? ` / ${formatNumber(r.capacityUnits)} (${pct}%)` : ""}
+            </span>
+          </div>
+          <div className="h-2 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
+            <div style={{ width: `${pct}%` }} className={cn("h-full rounded-full", pct > 85 ? "bg-[#F59E0B]" : "bg-[#007AFF]")} />
+          </div>
+        </div>
+        <div className="grid grid-cols-3 overflow-hidden rounded-xl border border-[#EEF2F7] text-center">
+          <div className="bg-[#ECFDF5] px-1 py-1.5">
+            <p className="text-[15px] leading-tight font-bold text-[#047857] tabular-nums">{formatNumber(r.availableStock)}</p>
+            <p className="text-[10px] font-semibold text-[#047857]/80">{t("stok tersedia", "available")}</p>
+          </div>
+          <div className="border-x border-[#EEF2F7] px-1 py-1.5">
+            <p className="text-[15px] leading-tight font-bold text-[#0F172A] tabular-nums">{formatNumber(r.binCount)}</p>
+            <p className="text-[10px] font-semibold text-[#64748B]">{t("lokasi bin", "bins")}</p>
+          </div>
+          <div className="px-1 py-1.5">
+            <p className="text-[15px] leading-tight font-bold text-[#0F172A] tabular-nums">{formatNumber(r.staffCount)}</p>
+            <p className="text-[10px] font-semibold text-[#64748B]">{t("personel", "staff")}</p>
+          </div>
+        </div>
+        <div className="flex items-center justify-between gap-2 text-[11.5px]">
+          <span className="min-w-0 truncate text-[#64748B]">
+            {t("Manajer", "Manager")}: <span className="font-medium text-[#0F172A]">{r.managerName || "—"}</span>
+          </span>
+          {canWrite && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                openEdit(r);
+              }}
+              className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border border-[#DCE3EE] bg-white px-3 text-[12px] font-semibold text-[#334155]"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+              {t("Edit", "Edit")}
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       <EnterprisePageHeader
         category={tr("inventory.whCategory")}
         title={tr("inventory.whTitle")}
         description={tr("inventory.whDesc")}
         actions={
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
             <Link
               href="/warehouse-locations"
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white px-3.5 text-[12.5px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white px-3.5 text-[12.5px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC] sm:h-9"
             >
               <MapPin className="h-4 w-4 text-[#007AFF]" />
-              <span>Kelola Lokasi Bin</span>
+              <span>{t("Kelola Lokasi Bin", "Manage Bins")}</span>
             </Link>
             {canWrite && (
               <button
                 type="button"
                 onClick={openCreate}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 text-[12.5px] font-semibold text-white hover:bg-[#0062CC]"
+                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#007AFF] px-4 text-[12.5px] font-semibold text-white hover:bg-[#0062CC] sm:h-9"
               >
                 <Plus className="h-4 w-4" />
-                <span>Add Warehouse Node</span>
+                <span>{t("Tambah Gudang", "Add Warehouse")}</span>
               </button>
             )}
           </div>
@@ -321,7 +385,7 @@ export function WarehousesView() {
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5 lg:grid-cols-4">
         <EnterpriseKpiCard
           label={tr("inventory.whKpiActive")}
           value={formatNumber(rows.filter((x) => x.status === "ACTIVE").length)}
@@ -360,6 +424,7 @@ export function WarehousesView() {
         }
         exportFilename="PROVIO-warehouses.csv"
         onRowClick={(r) => setSelected(r)}
+        mobileCard={mobileCard}
       />
 
       <DetailDrawer

@@ -1,12 +1,12 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Search } from "lucide-react";
+import { Search } from "lucide-react";
+import { TablePagination } from "@/components/enterprise/table-pagination";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api/client";
 import { useCan } from "@/lib/auth/session";
 import type { MasterSkuRecord } from "@/lib/enterprise/mock-data";
-import { formatNumber } from "@/lib/utils/format";
 
 export type ApiInventoryIntelligenceRow = {
   id: string;
@@ -14,6 +14,7 @@ export type ApiInventoryIntelligenceRow = {
   parent_sku: string;
   sku: string;
   product_name: string;
+  image_url?: string; // variant image, else product image
   variant: string;
   category: string;
   brand: string;
@@ -46,7 +47,24 @@ export type ApiInventoryIntelligenceSummary = {
   dead_stock_capital: number;
   projected_30d_demand: number;
   reorder_skus: number;
+  // Unit totals over every matching SKU (not only the current page).
+  total_physical: number;
+  total_available: number;
+  total_reserved: number;
+  total_non_sellable: number;
+  out_of_stock_skus: number;
 };
+
+/** Server-side filters: the analysis views plus one per row status. */
+export type InventoryStatusFilter =
+  | "all"
+  | "low_stock"
+  | "dead_stock"
+  | "active_velocity"
+  | "status_active"
+  | "status_low"
+  | "status_out"
+  | "status_inactive";
 
 const EMPTY_SUMMARY: ApiInventoryIntelligenceSummary = {
   total_skus: 0,
@@ -59,6 +77,11 @@ const EMPTY_SUMMARY: ApiInventoryIntelligenceSummary = {
   dead_stock_capital: 0,
   projected_30d_demand: 0,
   reorder_skus: 0,
+  total_physical: 0,
+  total_available: 0,
+  total_reserved: 0,
+  total_non_sellable: 0,
+  out_of_stock_skus: 0,
 };
 
 export function toMasterSkuRecord(r: ApiInventoryIntelligenceRow): MasterSkuRecord {
@@ -67,6 +90,7 @@ export function toMasterSkuRecord(r: ApiInventoryIntelligenceRow): MasterSkuReco
     parentSku: r.parent_sku,
     sku: r.sku,
     productName: r.product_name,
+    imageUrl: r.image_url || undefined,
     variant: r.variant,
     barcode: "—",
     brand: r.brand,
@@ -96,12 +120,12 @@ export function toMasterSkuRecord(r: ApiInventoryIntelligenceRow): MasterSkuReco
 }
 
 export function useServerInventoryPage(opts?: {
-  filter?: "all" | "low_stock" | "dead_stock" | "active_velocity";
+  filter?: InventoryStatusFilter;
   warehouseId?: string;
   pageSize?: number;
 }) {
   const canRead = useCan("inventory:read");
-  const pageSize = opts?.pageSize ?? 50;
+  const [pageSize, setPageSizeState] = useState(opts?.pageSize ?? 50);
   const filter = opts?.filter ?? "all";
   const warehouseId = opts?.warehouseId ?? "";
 
@@ -156,6 +180,10 @@ export function useServerInventoryPage(opts?: {
     page,
     setPage,
     pageSize,
+    setPageSize: (size: number) => {
+      setPageSizeState(size);
+      setPage(1);
+    },
     totalPages,
     search,
     setSearch,
@@ -178,13 +206,13 @@ export function ServerSearchBar({
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[#E2E8F0] bg-white p-2.5">
-      <div className="relative min-w-[260px] flex-1">
+      <div className="relative w-full min-w-0 flex-1 sm:min-w-[260px]">
         <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#94A3B8]" />
         <input
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
-          className="h-9 w-full rounded-lg border border-[#CBD5E1] pr-3 pl-9 text-[12.5px] text-[#0F172A] focus:border-[#007AFF] focus:outline-none"
+          className="h-10 w-full rounded-lg border border-[#CBD5E1] pr-3 pl-9 text-[13px] text-[#0F172A] focus:border-[#007AFF] focus:outline-none sm:h-9 sm:text-[12.5px]"
         />
       </div>
       {rightSlot}
@@ -205,37 +233,14 @@ export function ServerPaginationBar({
   pageSize: number;
   onPageChange: (next: number) => void;
 }) {
-  const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
-  const to = Math.min(total, page * pageSize);
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white px-4 py-2.5 text-[12.5px] text-[#475569]">
-      <span>
-        Paginasi Server: menampilkan <b>{formatNumber(from)}–{formatNumber(to)}</b> dari{" "}
-        <b>{formatNumber(total)}</b> baris
-      </span>
-      <div className="flex items-center gap-1.5">
-        <button
-          type="button"
-          disabled={page <= 1}
-          onClick={() => onPageChange(Math.max(1, page - 1))}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#CBD5E1] bg-white text-[#334155] hover:bg-[#F8FAFC] disabled:opacity-40"
-          aria-label="Halaman sebelumnya"
-        >
-          <ChevronLeft className="h-4 w-4" />
-        </button>
-        <span className="px-2.5 font-semibold text-[#0F172A]">
-          Hal {formatNumber(page)} / {formatNumber(totalPages)}
-        </span>
-        <button
-          type="button"
-          disabled={page >= totalPages}
-          onClick={() => onPageChange(Math.min(totalPages, page + 1))}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#CBD5E1] bg-white text-[#334155] hover:bg-[#F8FAFC] disabled:opacity-40"
-          aria-label="Halaman berikutnya"
-        >
-          <ChevronRight className="h-4 w-4" />
-        </button>
-      </div>
-    </div>
+    <TablePagination
+      page={page}
+      pages={totalPages}
+      total={total}
+      pageSize={pageSize}
+      onPage={onPageChange}
+      className="rounded-xl border border-[#E2E8F0]"
+    />
   );
 }

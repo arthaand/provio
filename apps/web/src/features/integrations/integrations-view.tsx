@@ -1214,7 +1214,7 @@ export function IntegrationsView() {
   const connectedCount = accounts.filter((a) => a.connection_status === "CONNECTED").length;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       <EnterprisePageHeader
         category={tr("omnichannel.intCategory")}
         title={tr("omnichannel.intTitle")}
@@ -1224,7 +1224,7 @@ export function IntegrationsView() {
             <button
               type="button"
               onClick={() => setLoopaConnectOpen(true)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#7C3AED] px-4 text-[12.5px] font-semibold text-white hover:bg-[#6D28D9]"
+              className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[#7C3AED] px-4 text-[13px] font-semibold text-white hover:bg-[#6D28D9] sm:h-9 sm:w-auto sm:text-[12.5px]"
             >
               <Plug className="h-4 w-4" />
               <span>{tr("omnichannel.connectLoopa")}</span>
@@ -1242,20 +1242,20 @@ export function IntegrationsView() {
       {toast && (
         <div
           className={cn(
-            "flex items-center justify-between rounded-xl border px-4 py-2.5 text-[13px] font-medium",
+            "flex items-start justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-[13px] font-medium sm:items-center sm:px-4",
             toast.tone === "ok"
               ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#166534]"
               : "border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]",
           )}
         >
-          <span>{toast.msg}</span>
-          <button type="button" onClick={() => setToast(null)} className="ml-3 text-xs underline">
+          <span className="min-w-0 break-words">{toast.msg}</span>
+          <button type="button" onClick={() => setToast(null)} className="shrink-0 text-xs underline">
             {tr("omnichannel.close")}
           </button>
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3.5">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5">
         <EnterpriseKpiCard
           label={tr("omnichannel.kpiSellerStores")}
           value={formatNumber(visibleStores.length)}
@@ -1275,12 +1275,13 @@ export function IntegrationsView() {
       <div
         role="tablist"
         aria-label="Channel Integrations"
-        className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#E6ECF5] bg-white p-2 shadow-xs"
+        className="-mx-3.5 flex snap-x scroll-px-3.5 items-center gap-2 overflow-x-auto border-y border-[#E6ECF5] bg-white px-3.5 py-2 shadow-xs [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:rounded-2xl sm:border sm:p-2 [&::-webkit-scrollbar]:hidden"
       >
         {[
           {
             id: "SHOPEE" as const,
             label: "Shopee Open Platform",
+            short: "Shopee",
             channel: "Shopee",
             configured: Boolean(shopeeConfig?.configured),
             count: accounts.filter((a) => a.channel_code === "SHOPEE" && a.connection_status === "CONNECTED").length,
@@ -1290,6 +1291,7 @@ export function IntegrationsView() {
                 {
                   id: "LOOPA" as const,
                   label: "Loopa Marketplace",
+                  short: "Loopa",
                   channel: "Loopa",
                   configured: Boolean(loopaConfig?.configured),
                   count: accounts.filter(
@@ -1301,6 +1303,7 @@ export function IntegrationsView() {
           {
             id: "TIKTOK" as const,
             label: "TikTok Shop & Tokopedia",
+            short: "TikTok & Tokopedia",
             channel: "TikTok Shop Tokopedia",
             configured: Boolean(tiktokConfigQuery.data?.configured),
             count: accounts.filter(
@@ -1312,6 +1315,7 @@ export function IntegrationsView() {
           {
             id: "SHOPIFY" as const,
             label: "Shopify",
+            short: "Shopify",
             channel: "Shopify",
             configured: Boolean(shopifyConfigQuery.data?.configured ?? true),
             count: accounts.filter((a) => a.channel_code === "SHOPIFY" && a.connection_status === "CONNECTED").length,
@@ -1326,14 +1330,15 @@ export function IntegrationsView() {
               aria-selected={active}
               onClick={() => setActiveIntegrationTab(tab.id)}
               className={cn(
-                "inline-flex items-center gap-2.5 rounded-xl px-3.5 py-2 text-[13px] font-semibold transition cursor-pointer",
+                "inline-flex shrink-0 snap-start items-center gap-2 rounded-xl px-3 py-2 text-[13px] font-semibold whitespace-nowrap transition cursor-pointer sm:gap-2.5 sm:px-3.5",
                 active
                   ? "bg-[#007AFF] text-white shadow-xs"
                   : "text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]",
               )}
             >
               <ChannelBadge channel={tab.channel} className="h-5 w-5 rounded-md" />
-              <span>{tab.label}</span>
+              <span className="sm:hidden">{tab.short}</span>
+              <span className="hidden sm:inline">{tab.label}</span>
               <span
                 className={cn(
                   "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold",
@@ -1355,8 +1360,8 @@ export function IntegrationsView() {
 
       {/* Shopee Open Platform v2 Application Configuration Card */}
       {activeIntegrationTab === "SHOPEE" && (
-        <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5 shadow-xs">
-          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#EEF2F7] pb-4">
+        <div className="rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-xs sm:p-5">
+          <div className="flex flex-col gap-3 border-b border-[#EEF2F7] pb-4 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between sm:gap-4">
             <div className="flex items-center gap-3">
               <ChannelBadge channel="Shopee" className="h-10 w-10 rounded-xl" />
               <div>
@@ -1378,15 +1383,15 @@ export function IntegrationsView() {
                 </p>
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
               {canWrite && (
-                <div className="inline-flex rounded-xl border border-[#DCE3EE] bg-[#F8FAFC] p-0.5">
+                <div className="grid grid-cols-2 rounded-xl border border-[#DCE3EE] bg-[#F8FAFC] p-0.5 sm:inline-flex">
                   <button
                     type="button"
                     disabled={switchingEnv}
                     onClick={() => void handleSwitchEnv("STAGING")}
                     className={cn(
-                      "rounded-lg px-2.5 py-1 text-[11.5px] font-bold transition",
+                      "truncate rounded-lg px-2.5 py-2 text-[11.5px] font-bold transition sm:py-1",
                       shopeeConfig?.environment !== "PRODUCTION"
                         ? "bg-[#007AFF] text-white"
                         : "text-[#475569] hover:text-[#0F172A]",
@@ -1399,7 +1404,7 @@ export function IntegrationsView() {
                     disabled={switchingEnv}
                     onClick={() => void handleSwitchEnv("PRODUCTION")}
                     className={cn(
-                      "rounded-lg px-2.5 py-1 text-[11.5px] font-bold transition",
+                      "truncate rounded-lg px-2.5 py-2 text-[11.5px] font-bold transition sm:py-1",
                       shopeeConfig?.environment === "PRODUCTION"
                         ? "bg-[#059669] text-white"
                         : "text-[#475569] hover:text-[#0F172A]",
@@ -1413,7 +1418,7 @@ export function IntegrationsView() {
                 type="button"
                 disabled={verifying}
                 onClick={() => void handleVerifyShopee()}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white px-3.5 text-[12.5px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC] disabled:opacity-60"
+                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl sm:h-9 border border-[#DCE3EE] bg-white px-3.5 text-[12.5px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC] disabled:opacity-60"
               >
                 <RefreshCw className={cn("h-3.5 w-3.5 text-[#007AFF]", verifying && "animate-spin")} />
                 <span>{verifying ? tr("omnichannel.verifying") : tr("omnichannel.checkShopeeConn")}</span>
@@ -1422,7 +1427,7 @@ export function IntegrationsView() {
                 <button
                   type="button"
                   onClick={() => setShopeeChooserOpen(true)}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#007AFF] px-3.5 text-[12.5px] font-semibold text-white hover:bg-[#0062CC]"
+                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl sm:h-9 bg-[#007AFF] px-3.5 text-[12.5px] font-semibold text-white hover:bg-[#0062CC]"
                 >
                   <ExternalLink className="h-3.5 w-3.5" />
                   <span>{t("Hubungkan Akun Shopee", "Connect Shopee Account")}</span>
@@ -1539,8 +1544,8 @@ export function IntegrationsView() {
 
       {/* Loopa Omnichannel Integration Card (integrations/PROVIO-providers -> catalog-service) */}
       {SHOW_LOOPA_INTEGRATION && activeIntegrationTab === "LOOPA" && (
-        <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5 shadow-xs">
-          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#EEF2F7] pb-4">
+        <div className="rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-xs sm:p-5">
+          <div className="flex flex-col gap-3 border-b border-[#EEF2F7] pb-4 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between sm:gap-4">
             <div className="flex items-center gap-3">
               <ChannelBadge channel="Loopa" className="h-10 w-10 rounded-xl" />
               <div>
@@ -1565,12 +1570,12 @@ export function IntegrationsView() {
                 </p>
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
               {canWrite && (
                 <button
                   type="button"
                   onClick={openLoopaConfigDrawer}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white px-3.5 text-[12.5px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl sm:h-9 border border-[#DCE3EE] bg-white px-3.5 text-[12.5px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
                 >
                   <Settings2 className="h-3.5 w-3.5 text-[#007AFF]" />
                   <span>{tr("omnichannel.configureLoopa")}</span>
@@ -1580,7 +1585,7 @@ export function IntegrationsView() {
                 type="button"
                 disabled={verifyingLoopa}
                 onClick={() => void handleVerifyLoopa()}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#DCE3EE] bg-white px-3.5 text-[12.5px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC] disabled:opacity-60"
+                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl sm:h-9 border border-[#DCE3EE] bg-white px-3.5 text-[12.5px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC] disabled:opacity-60"
               >
                 <RefreshCw className={cn("h-3.5 w-3.5 text-[#007AFF]", verifyingLoopa && "animate-spin")} />
                 <span>{verifyingLoopa ? tr("omnichannel.verifying") : tr("omnichannel.checkLoopaConn")}</span>
@@ -1589,7 +1594,7 @@ export function IntegrationsView() {
                 <button
                   type="button"
                   onClick={() => setLoopaConnectOpen(true)}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#7C3AED] px-3.5 text-[12.5px] font-semibold text-white hover:bg-[#6D28D9]"
+                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl sm:h-9 bg-[#7C3AED] px-3.5 text-[12.5px] font-semibold text-white hover:bg-[#6D28D9]"
                 >
                   <Plug className="h-3.5 w-3.5" />
                   <span>Connect Loopa Store</span>
@@ -1669,8 +1674,8 @@ export function IntegrationsView() {
 
       {/* TikTok Shop Partner Center (v202309) Card */}
       {activeIntegrationTab === "TIKTOK" && (
-        <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5 shadow-xs">
-          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#EEF2F7] pb-4">
+        <div className="rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-xs sm:p-5">
+          <div className="flex flex-col gap-3 border-b border-[#EEF2F7] pb-4 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between sm:gap-4">
             <div className="flex items-center gap-3">
               <ChannelBadge channel="TikTok Shop Tokopedia" className="h-10 w-10 rounded-xl" />
               <div>
@@ -1695,12 +1700,12 @@ export function IntegrationsView() {
                 </p>
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
               {canWrite && (
                 <button
                   type="button"
                   onClick={() => setTiktokChooserOpen(true)}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#0F172A] px-3.5 text-[12.5px] font-semibold text-white hover:bg-[#1E293B]"
+                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl sm:h-9 bg-[#0F172A] px-3.5 text-[12.5px] font-semibold text-white hover:bg-[#1E293B]"
                 >
                   <Plug className="h-3.5 w-3.5" />
                   <span>{t("Hubungkan TikTok Shop & Tokopedia", "Connect TikTok Shop & Tokopedia")}</span>
@@ -1743,8 +1748,8 @@ export function IntegrationsView() {
 
       {/* Shopify Admin API (Custom App & OAuth 2.0) Card */}
       {activeIntegrationTab === "SHOPIFY" && (
-        <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5 shadow-xs">
-          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#EEF2F7] pb-4">
+        <div className="rounded-2xl border border-[#E6ECF5] bg-white p-4 shadow-xs sm:p-5">
+          <div className="flex flex-col gap-3 border-b border-[#EEF2F7] pb-4 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between sm:gap-4">
             <div className="flex items-center gap-3">
               <ChannelBadge channel="Shopify" className="h-10 w-10 rounded-xl" />
               <div>
@@ -1769,12 +1774,12 @@ export function IntegrationsView() {
                 </p>
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
               {canWrite && (
                 <button
                   type="button"
                   onClick={() => setShopifyChooserOpen(true)}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#5E8E3E] px-3.5 text-[12.5px] font-semibold text-white hover:bg-[#4E7A32]"
+                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl sm:h-9 bg-[#5E8E3E] px-3.5 text-[12.5px] font-semibold text-white hover:bg-[#4E7A32]"
                 >
                   <Plug className="h-3.5 w-3.5" />
                   <span>{t("Hubungkan Toko Shopify", "Connect Shopify Store")}</span>
@@ -1817,29 +1822,29 @@ export function IntegrationsView() {
 
       {/* Channel Account & External Shop Identity — Grouped by Store / Table */}
       <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E6ECF5] bg-white px-4 py-3 shadow-xs">
+        <div className="flex flex-col gap-3 rounded-2xl border border-[#E6ECF5] bg-white px-4 py-3 shadow-xs sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
           <div>
             <h2 className="text-[14px] font-bold text-[#0F172A]">{tr("omnichannel.accountsSectionTitle")}</h2>
             <p className="text-[12px] text-[#64748B]">
               {tr("omnichannel.accountsSectionDesc")}
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
             {accountViewMode === "GROUPED" && (
               <input
                 type="search"
                 value={accountSearch}
                 onChange={(e) => setAccountSearch(e.target.value)}
                 placeholder={tr("omnichannel.accountsSearchPlaceholder")}
-                className="h-9 w-56 rounded-xl border border-[#CBD5E1] bg-white px-3 text-[12.5px] placeholder:text-[#94A3B8]"
+                className="h-10 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-[13px] placeholder:text-[#94A3B8] sm:h-9 sm:w-56 sm:text-[12.5px]"
               />
             )}
-            <div className="inline-flex rounded-xl border border-[#DCE3EE] bg-[#F8FAFC] p-0.5 text-[12px] font-semibold">
+            <div className="grid grid-cols-2 rounded-xl border border-[#DCE3EE] bg-[#F8FAFC] p-0.5 text-[12px] font-semibold sm:inline-flex">
               <button
                 type="button"
                 onClick={() => setAccountViewMode("GROUPED")}
                 className={cn(
-                  "rounded-lg px-3 py-1.5 transition cursor-pointer",
+                  "rounded-lg px-3 py-2 transition cursor-pointer sm:py-1.5",
                   accountViewMode === "GROUPED" ? "bg-[#007AFF] text-white shadow-2xs" : "text-[#475569] hover:text-[#0F172A]",
                 )}
               >
@@ -1849,7 +1854,7 @@ export function IntegrationsView() {
                 type="button"
                 onClick={() => setAccountViewMode("TABLE")}
                 className={cn(
-                  "rounded-lg px-3 py-1.5 transition cursor-pointer",
+                  "rounded-lg px-3 py-2 transition cursor-pointer sm:py-1.5",
                   accountViewMode === "TABLE" ? "bg-[#007AFF] text-white shadow-2xs" : "text-[#475569] hover:text-[#0F172A]",
                 )}
               >
@@ -1906,9 +1911,9 @@ export function IntegrationsView() {
                 {groupList.map((grp) => (
                   <div key={grp.key} className="overflow-hidden rounded-2xl border border-[#E6ECF5] bg-white shadow-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EEF2F7] bg-[#F8FAFC] px-4 py-2.5">
-                      <div className="flex items-center gap-2">
-                        <Store className="h-4 w-4 text-[#007AFF]" />
-                        <span className="text-[13.5px] font-bold text-[#0F172A]">{grp.storeName}</span>
+                      <div className="flex min-w-0 items-center gap-2">
+                        <Store className="h-4 w-4 shrink-0 text-[#007AFF]" />
+                        <span className="truncate text-[13.5px] font-bold text-[#0F172A]">{grp.storeName}</span>
                         <span className="rounded-md bg-[#E6F2FF] px-2 py-0.5 font-mono text-[11px] font-bold text-[#007AFF]">
                           {grp.storeCode}
                         </span>
@@ -1930,13 +1935,13 @@ export function IntegrationsView() {
                         return (
                           <div
                             key={r.id}
-                            className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 transition hover:bg-[#FAFBFD]"
+                            className="flex flex-col gap-3 px-4 py-3.5 transition hover:bg-[#FAFBFD] sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:py-3"
                           >
-                            <div className="flex min-w-[240px] items-center gap-2.5">
-                              <ChannelBadge channel={r.channel_name || r.channel_code} className="h-8 w-8 rounded-lg" />
-                              <div>
+                            <div className="flex min-w-0 items-center gap-2.5 sm:min-w-[240px]">
+                              <ChannelBadge channel={r.channel_name || r.channel_code} className="h-9 w-9 shrink-0 rounded-lg sm:h-8 sm:w-8" />
+                              <div className="min-w-0">
                                 <div className="flex items-center gap-1.5">
-                                  <p className="text-[13.5px] font-bold text-[#0F172A]">{r.shop_name}</p>
+                                  <p className="truncate text-[14px] font-bold text-[#0F172A] sm:text-[13.5px]">{r.shop_name}</p>
                                   {canWrite && (
                                     <button
                                       type="button"
@@ -1948,19 +1953,19 @@ export function IntegrationsView() {
                                     </button>
                                   )}
                                 </div>
-                                <p className="text-[11.5px] text-[#64748B]">
+                                <p className="truncate text-[11.5px] text-[#64748B]">
                                   {r.channel_name} · <span className="font-mono">{r.account_identifier}</span>
                                 </p>
                               </div>
                             </div>
 
-                            <div className="flex flex-wrap items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                               <EnterpriseStatusBadge status={r.connection_status} />
                               <EnterpriseStatusBadge status={r.authorization_status} />
                               <EnterpriseStatusBadge status={r.api_status} />
                             </div>
 
-                            <div className="text-[11.5px]">
+                            <div className="rounded-lg bg-[#F8FAFC] px-3 py-2 text-[11.5px] sm:bg-transparent sm:p-0">
                               <p className="font-medium text-[#0F172A]">
                                 {r.has_encrypted_token ? t("Enkripsi aktif", "Encryption active") : t("Belum ada token", "No token yet")}
                               </p>
@@ -1973,13 +1978,13 @@ export function IntegrationsView() {
                               </p>
                             </div>
 
-                            <div className="flex flex-wrap items-center gap-1.5">
+                            <div className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap sm:items-center">
                               {canSync && (
                                 <button
                                   type="button"
                                   disabled={busyAccountId === r.id}
                                   onClick={() => void handleSyncAccountData(r)}
-                                  className="inline-flex items-center gap-1 rounded-lg bg-[#E6F2FF] px-2.5 py-1 text-[11.5px] font-semibold text-[#007AFF] hover:bg-[#CCE4FF] disabled:opacity-50"
+                                  className="inline-flex items-center justify-center gap-1 rounded-lg py-2 sm:py-1 bg-[#E6F2FF] px-2.5 text-[11.5px] font-semibold text-[#007AFF] hover:bg-[#CCE4FF] disabled:opacity-50"
                                 >
                                   <RefreshCw className={cn("h-3 w-3", busyAccountId === r.id && "animate-spin")} />
                                   <span>Sync Data</span>
@@ -1990,7 +1995,7 @@ export function IntegrationsView() {
                                   type="button"
                                   disabled={busyAccountId === r.id}
                                   onClick={() => void handleRefreshToken(r)}
-                                  className="inline-flex items-center gap-1 rounded-lg border border-[#DCE3EE] bg-white px-2.5 py-1 text-[11.5px] font-semibold text-[#334155] hover:bg-[#F8FAFC] disabled:opacity-50"
+                                  className="inline-flex items-center justify-center gap-1 rounded-lg py-2 sm:py-1 border border-[#DCE3EE] bg-white px-2.5 text-[11.5px] font-semibold text-[#334155] hover:bg-[#F8FAFC] disabled:opacity-50"
                                 >
                                   <span>Refresh Token</span>
                                 </button>
@@ -1998,7 +2003,7 @@ export function IntegrationsView() {
                               <button
                                 type="button"
                                 onClick={() => setVaultTarget(r)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-[#DCE3EE] bg-white px-2.5 py-1 text-[11.5px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+                                className="inline-flex items-center justify-center gap-1 rounded-lg py-2 sm:py-1 border border-[#DCE3EE] bg-white px-2.5 text-[11.5px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
                               >
                                 <KeyRound className="h-3 w-3 text-[#64748B]" />
                                 <span>{tr("omnichannel.vaultBtn")}</span>
@@ -2008,7 +2013,7 @@ export function IntegrationsView() {
                                   type="button"
                                   disabled={busyAccountId === r.id}
                                   onClick={() => setDisconnectTarget(r)}
-                                  className="inline-flex items-center gap-1 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-1 text-[11.5px] font-semibold text-[#B91C1C] hover:bg-[#FEE2E2] disabled:opacity-50"
+                                  className="inline-flex items-center justify-center gap-1 rounded-lg py-2 sm:py-1 border border-[#FECACA] bg-[#FEF2F2] px-2.5 text-[11.5px] font-semibold text-[#B91C1C] hover:bg-[#FEE2E2] disabled:opacity-50"
                                 >
                                   <Unlink className="h-3 w-3" />
                                   <span>{tr("omnichannel.disconnectBtn")}</span>
@@ -2018,7 +2023,7 @@ export function IntegrationsView() {
                                 <button
                                   type="button"
                                   onClick={() => handleReconnectPrompt(r)}
-                                  className="inline-flex items-center gap-1 rounded-lg border border-[#BFDBFE] bg-[#EFF6FF] px-2.5 py-1 text-[11.5px] font-semibold text-[#007AFF] hover:bg-[#DBEAFE]"
+                                  className="inline-flex items-center justify-center gap-1 rounded-lg py-2 sm:py-1 border border-[#BFDBFE] bg-[#EFF6FF] px-2.5 text-[11.5px] font-semibold text-[#007AFF] hover:bg-[#DBEAFE]"
                                 >
                                   <Plug className="h-3 w-3" />
                                   <span>{tr("omnichannel.reconnectBtn")}</span>

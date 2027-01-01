@@ -32,7 +32,7 @@ type ApiTransfer = {
 };
 
 export default function StockTransferPage() {
-  const { tr } = useLocale();
+  const { t, tr, locale } = useLocale();
   const qc = useQueryClient();
   const canWrite = useCan("inventory:write");
   const { centralInventory } = usePurchaseStore();
@@ -140,8 +140,38 @@ export default function StockTransferPage() {
     },
   ];
 
+  // Phone layout of one transfer: product, the route between warehouses, quantity and note.
+  function mobileCard(r: ApiTransfer) {
+    return (
+      <div className="space-y-2.5">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="line-clamp-2 text-[13.5px] leading-snug font-semibold text-[#0F172A]">{r.product_name || r.sku}</p>
+            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span className="rounded-md bg-[#F1F5F9] px-1.5 py-0.5 font-mono font-semibold text-[#334155]">{r.sku}</span>
+              <span className="font-mono text-[#94A3B8]">{r.transfer_no}</span>
+            </div>
+          </div>
+          <EnterpriseStatusBadge status={r.status} label={t("Selesai", "Completed")} />
+        </div>
+        <div className="flex items-center gap-2 rounded-xl border border-[#EEF2F7] bg-[#F8FAFC] px-3 py-2">
+          <span className="min-w-0 flex-1 truncate font-mono text-[12.5px] font-bold text-[#334155]">{r.source_warehouse}</span>
+          <ArrowLeftRight className="h-4 w-4 shrink-0 text-[#007AFF]" />
+          <span className="min-w-0 flex-1 truncate text-right font-mono text-[12.5px] font-bold text-[#007AFF]">{r.target_warehouse || "—"}</span>
+          <span className="ml-1 shrink-0 rounded-full bg-[#007AFF] px-2 py-0.5 text-[12px] font-bold text-white tabular-nums">
+            {formatNumber(r.quantity)}
+          </span>
+        </div>
+        <div className="flex items-center justify-between gap-2 text-[11px] text-[#94A3B8]">
+          <span className="min-w-0 truncate">{r.reason || "—"}</span>
+          <span className="shrink-0">{new Date(r.created_at).toLocaleString(locale === "en" ? "en-GB" : "id-ID")}</span>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       <EnterprisePageHeader
         category={tr("inventory.trfCategory")}
         title={tr("inventory.trfTitle")}
@@ -152,10 +182,10 @@ export default function StockTransferPage() {
               type="button"
               disabled={warehouses.length < 2}
               onClick={openCreateDrawer}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 text-[12.5px] font-semibold text-white hover:bg-[#0062CC] disabled:opacity-50"
+              className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[#007AFF] px-4 text-[13px] font-semibold text-white hover:bg-[#0062CC] disabled:opacity-50 sm:h-9 sm:w-auto sm:text-[12.5px]"
             >
               <Plus className="h-4 w-4" />
-              <span>Create Stock Transfer</span>
+              <span>{t("Buat Transfer Stok", "Create Stock Transfer")}</span>
             </button>
           ) : undefined
         }
@@ -169,19 +199,19 @@ export default function StockTransferPage() {
 
       {toast && (
         <div
-          className={`flex items-center justify-between rounded-xl border px-4 py-2.5 text-[13px] font-medium ${toast.tone === "ok"
+          className={`flex items-start justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-[13px] font-medium sm:items-center sm:px-4 ${toast.tone === "ok"
               ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#166534]"
               : "border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]"
             }`}
         >
-          <span>{toast.msg}</span>
-          <button type="button" onClick={() => setToast(null)} className="text-xs underline">
-            Tutup
+          <span className="min-w-0 break-words">{toast.msg}</span>
+          <button type="button" onClick={() => setToast(null)} className="shrink-0 text-xs underline">
+            {t("Tutup", "Close")}
           </button>
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5 lg:grid-cols-4">
         <EnterpriseKpiCard label={tr("inventory.trfKpiTotal")} value={formatNumber(rows.length)} icon={<ArrowLeftRight className="h-4 w-4" />} />
         <EnterpriseKpiCard
           label={tr("inventory.trfKpiUnits")}
@@ -204,6 +234,7 @@ export default function StockTransferPage() {
           r.target_warehouse.toLowerCase().includes(q)
         }
         exportFilename="PROVIO-stock-transfers.csv"
+        mobileCard={mobileCard}
       />
 
       <DetailDrawer open={createOpen} onClose={() => setCreateOpen(false)} title="Create Stock Transfer">

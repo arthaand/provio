@@ -27,7 +27,7 @@ type FlowSummary = {
 };
 
 export default function StockMovementReportsPage() {
-  const { tr } = useLocale();
+  const { t, tr, locale } = useLocale();
   const me = useSession();
   const canInventory = useCan("inventory:read");
 
@@ -85,33 +85,73 @@ export default function StockMovementReportsPage() {
     return Array.from(map.values());
   }, [flowData]);
 
+  const fmtDate = (iso: string) => {
+    const d = new Date(`${iso}T00:00:00`);
+    return Number.isNaN(d.getTime())
+      ? iso
+      : d.toLocaleDateString(locale === "en" ? "en-GB" : "id-ID", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+  };
+  const signed = (n: number) => (n > 0 ? `+${formatNumber(n)}` : formatNumber(n));
+
   const columns: TableColumn<FlowSummary>[] = [
-    { key: "date", header: "Date", sortValue: (r) => r.date, csvValue: (r) => r.date, render: (r) => <span className="font-medium">{r.date}</span> },
-    { key: "warehouse", header: "Warehouse", sortValue: (r) => r.warehouse, csvValue: (r) => r.warehouse, render: (r) => <span className="font-mono font-bold">{r.warehouse}</span> },
-    { key: "entries", header: "Ledger Entries", align: "right", sortValue: (r) => r.entriesCount, csvValue: (r) => r.entriesCount, render: (r) => formatNumber(r.entriesCount) },
-    { key: "inboundQty", header: "Inbound (+)", align: "right", sortValue: (r) => r.inboundQty, csvValue: (r) => r.inboundQty, render: (r) => <span className="font-bold text-[#059669]">+{formatNumber(r.inboundQty)}</span> },
-    { key: "outboundQty", header: "Outbound (−)", align: "right", sortValue: (r) => r.outboundQty, csvValue: (r) => r.outboundQty, render: (r) => <span className="font-bold text-[#007AFF]">−{formatNumber(r.outboundQty)}</span> },
-    { key: "adjustmentQty", header: "Net Adj.", align: "right", sortValue: (r) => r.adjustmentQty, csvValue: (r) => r.adjustmentQty, render: (r) => <span>{r.adjustmentQty >= 0 ? `+${r.adjustmentQty}` : r.adjustmentQty}</span> },
-    { key: "closingQty", header: "Last SKU Balance", align: "right", sortValue: (r) => r.closingQty, csvValue: (r) => r.closingQty, render: (r) => <strong className="text-[#0F172A]">{formatNumber(r.closingQty)}</strong> },
+    { key: "date", header: t("Tanggal", "Date"), sortValue: (r) => r.date, csvValue: (r) => r.date, render: (r) => <span className="font-medium">{fmtDate(r.date)}</span> },
+    { key: "warehouse", header: t("Gudang", "Warehouse"), sortValue: (r) => r.warehouse, csvValue: (r) => r.warehouse, render: (r) => <span className="font-mono font-bold">{r.warehouse}</span> },
+    { key: "entries", header: t("Entri Ledger", "Ledger Entries"), align: "right", sortValue: (r) => r.entriesCount, csvValue: (r) => r.entriesCount, render: (r) => formatNumber(r.entriesCount) },
+    { key: "inboundQty", header: t("Masuk (+)", "Inbound (+)"), align: "right", sortValue: (r) => r.inboundQty, csvValue: (r) => r.inboundQty, render: (r) => <span className="font-bold text-[#059669]">+{formatNumber(r.inboundQty)}</span> },
+    { key: "outboundQty", header: t("Keluar (−)", "Outbound (−)"), align: "right", sortValue: (r) => r.outboundQty, csvValue: (r) => r.outboundQty, render: (r) => <span className="font-bold text-[#007AFF]">−{formatNumber(r.outboundQty)}</span> },
+    { key: "adjustmentQty", header: t("Penyesuaian", "Net Adj."), align: "right", sortValue: (r) => r.adjustmentQty, csvValue: (r) => r.adjustmentQty, render: (r) => <span>{signed(r.adjustmentQty)}</span> },
+    { key: "closingQty", header: t("Saldo SKU Terakhir", "Last SKU Balance"), align: "right", sortValue: (r) => r.closingQty, csvValue: (r) => r.closingQty, render: (r) => <strong className="text-[#0F172A]">{formatNumber(r.closingQty)}</strong> },
   ];
 
+  // Phone layout of one day × warehouse: in, out and adjustments side by side.
+  function mobileCard(r: FlowSummary) {
+    return (
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[13.5px] font-semibold text-[#0F172A]">{fmtDate(r.date)}</p>
+          <span className="rounded-md bg-[#EFF6FF] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#1D4ED8]">{r.warehouse}</span>
+        </div>
+        <div className="grid grid-cols-3 overflow-hidden rounded-xl border border-[#EEF2F7] text-center">
+          <div className="bg-[#ECFDF5] px-1 py-1.5">
+            <p className="text-[15px] leading-tight font-bold text-[#047857] tabular-nums">+{formatNumber(r.inboundQty)}</p>
+            <p className="text-[10px] font-semibold text-[#047857]/80">{t("masuk", "in")}</p>
+          </div>
+          <div className="border-x border-[#EEF2F7] bg-[#F0F7FF] px-1 py-1.5">
+            <p className="text-[15px] leading-tight font-bold text-[#007AFF] tabular-nums">−{formatNumber(r.outboundQty)}</p>
+            <p className="text-[10px] font-semibold text-[#64748B]">{t("keluar", "out")}</p>
+          </div>
+          <div className="px-1 py-1.5">
+            <p className="text-[15px] leading-tight font-bold text-[#0F172A] tabular-nums">{signed(r.adjustmentQty)}</p>
+            <p className="text-[10px] font-semibold text-[#64748B]">{t("penyesuaian", "adjusted")}</p>
+          </div>
+        </div>
+        <p className="flex justify-between text-[11px] text-[#94A3B8]">
+          <span>{t("{n} entri ledger", "{n} ledger entries", { n: formatNumber(r.entriesCount) })}</span>
+          <span>
+            {t("Saldo terakhir", "Last balance")} <strong className="text-[#334155] tabular-nums">{formatNumber(r.closingQty)}</strong>
+          </span>
+        </p>
+      </div>
+    );
+  }
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       <EnterprisePageHeader
         category={tr("sync.repMovCategory")}
         title={tr("sync.repMovTitle")}
         description={tr("sync.repMovDesc")}
       />
 
-      <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5 lg:grid-cols-4">
         <EnterpriseKpiCard
           label={tr("sync.repMovKpiInbound")}
-          value={`+${formatNumber(flowData.reduce((s, x) => s + x.inboundQty, 0))} unit`}
+          value={t("+{n} unit", "+{n} units", { n: formatNumber(flowData.reduce((s, x) => s + x.inboundQty, 0)) })}
           tone="emerald"
         />
         <EnterpriseKpiCard
           label={tr("sync.repMovKpiOutbound")}
-          value={`${formatNumber(flowData.reduce((s, x) => s + x.outboundQty, 0))} unit`}
+          value={t("{n} unit", "{n} units", { n: formatNumber(flowData.reduce((s, x) => s + x.outboundQty, 0)) })}
         />
         <EnterpriseKpiCard
           label={tr("sync.repMovKpiEntries")}
@@ -121,17 +161,17 @@ export default function StockMovementReportsPage() {
         <EnterpriseKpiCard label={tr("sync.repMovKpiWarehouses")} value={formatNumber(chartByWarehouse.length)} />
       </div>
 
-      <div className="rounded-2xl border border-[#E6ECF5] bg-white p-5">
-        <h2 className="mb-3 text-[15px] font-bold text-[#0B132B]">Inbound vs Outbound Volume per Gudang</h2>
+      <div className="rounded-2xl border border-[#E6ECF5] bg-white p-3.5 sm:p-5">
+        <h2 className="mb-3 text-[14px] font-bold text-[#0B132B] sm:text-[15px]">{t("Volume Masuk vs Keluar per Gudang", "Inbound vs Outbound Volume per Warehouse")}</h2>
         <div className="h-[200px] w-full">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={chartByWarehouse}>
               <CartesianGrid stroke="#EEF2F8" vertical={false} />
               <XAxis dataKey="warehouse" axisLine={false} tickLine={false} />
-              <YAxis axisLine={false} tickLine={false} />
+              <YAxis axisLine={false} tickLine={false} width={40} />
               <Tooltip />
-              <Bar dataKey="inboundQty" name="Inbound" fill="#10B981" radius={[6, 6, 0, 0]} />
-              <Bar dataKey="outboundQty" name="Outbound" fill="#007AFF" radius={[6, 6, 0, 0]} />
+              <Bar dataKey="inboundQty" name={t("Masuk", "Inbound")} fill="#10B981" radius={[6, 6, 0, 0]} />
+              <Bar dataKey="outboundQty" name={t("Keluar", "Outbound")} fill="#007AFF" radius={[6, 6, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -143,6 +183,7 @@ export default function StockMovementReportsPage() {
         getRowId={(r) => r.id}
         searchMatcher={(r, q) => r.warehouse.toLowerCase().includes(q) || r.date.includes(q)}
         exportFilename="PROVIO-report-stock-movements.csv"
+        mobileCard={mobileCard}
       />
     </div>
   );

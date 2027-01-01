@@ -63,13 +63,20 @@ export const STATUS_LABEL: Record<OpnameStatus, string> = {
   CANCELLED: "Dibatalkan",
 };
 
+export const STATUS_LABEL_EN: Record<OpnameStatus, string> = {
+  IN_PROGRESS: "Counting",
+  PENDING_APPROVAL: "Awaiting approval",
+  COMPLETED: "Completed",
+  CANCELLED: "Cancelled",
+};
+
 export function formatRupiah(n: number): string {
   return new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(n);
 }
 
-export function formatDateTime(iso: string | null): string {
+export function formatDateTime(iso: string | null, locale = "id"): string {
   if (!iso) return "—";
-  return new Date(iso).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" });
+  return new Date(iso).toLocaleString(locale === "en" ? "en-GB" : "id-ID", { dateStyle: "medium", timeStyle: "short" });
 }
 
 export function signed(n: number): string {

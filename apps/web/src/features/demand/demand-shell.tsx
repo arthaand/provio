@@ -4,33 +4,31 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
   AlertTriangle,
-  ArrowDownRight,
-  ArrowUpRight,
   Boxes,
   Calendar,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Gauge,
   Layers,
   LayoutDashboard,
   Loader2,
   Megaphone,
-  Moon,
   RefreshCw,
   Search,
   Send,
   Settings,
   ShieldCheck,
   Sparkles,
-  Sun,
   Target,
   TrendingUp,
   X,
+  SlidersHorizontal,
+  Info,
 } from "lucide-react";
-import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { EnterpriseKpiCard, EnterprisePageHeader } from "@/components/enterprise/enterprise-ui";
+import { useStackTableLabels } from "@/components/ui/stack-table";
 import {
   type DemandEngineReport,
   type DemandFilterState,
@@ -45,7 +43,6 @@ import { cn } from "@/lib/utils/format";
 
 type DemandUIContextValue = {
   isDark: boolean;
-  toggleTheme: () => void;
   filter: DemandFilterState;
   setFilter: React.Dispatch<React.SetStateAction<DemandFilterState>>;
   report: DemandEngineReport | undefined;
@@ -68,7 +65,6 @@ const defaultFilter: DemandFilterState = {
 
 const DemandUIContext = createContext<DemandUIContextValue>({
   isDark: false,
-  toggleTheme: () => { },
   filter: defaultFilter,
   setFilter: () => { },
   report: undefined,
@@ -88,10 +84,10 @@ export const DEMAND_NAV = [
   { href: "/demand/organic-velocity", label: "Organic Velocity", icon: TrendingUp },
   { href: "/demand/paid-velocity", label: "Paid Ads Velocity", icon: Megaphone },
   { href: "/demand/forecast", label: "Total Forecast", icon: Sparkles },
-  { href: "/demand/stock-coverage", label: "Stock Coverage", icon: Boxes },
+  { href: "/demand/stock-coverage", label: "Stock Availability Projection", icon: Boxes },
   { href: "/demand/stockout-prediction", label: "Stockout Prediction", icon: AlertTriangle },
-  { href: "/demand/reorder-point", label: "Reorder Point", icon: Activity },
-  { href: "/demand/safety-stock", label: "Safety Stock", icon: ShieldCheck },
+  { href: "/demand/reorder-point", label: "Reorder Planning", icon: Activity },
+  { href: "/demand/safety-stock", label: "Safety Stock Calculation", icon: ShieldCheck },
   { href: "/demand/accuracy", label: "Forecast Accuracy", icon: Target },
   { href: "/demand/settings", label: "Demand Settings", icon: Settings },
 ];
@@ -117,32 +113,22 @@ export function DemandShell({
   const [filter, setFilter] = useState<DemandFilterState>(defaultFilter);
   const [drawerSKU, setDrawerSKU] = useState<SKUDemandProfile | null>(null);
   const [procureMsg, setProcureMsg] = useState<string | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  useStackTableLabels(rootRef);
+  const activeFilterCount =
+    (filter.dateFrom || filter.days !== defaultFilter.days ? 1 : 0) +
+    (filter.horizonDays !== defaultFilter.horizonDays ? 1 : 0) +
+    (filter.marketplace !== "ALL" ? 1 : 0) +
+    (filter.warehouseId !== "ALL" ? 1 : 0) +
+    (filter.category ? 1 : 0);
 
+  // Follows the app theme (top bar); this page no longer has its own theme switch.
   useEffect(() => {
-    const readDark = () => {
-      try {
-        return (
-          document.documentElement.classList.contains("dark") ||
-          window.localStorage.getItem("provio-theme") === "dark" ||
-          window.localStorage.getItem("provio.demand.theme") === "dark"
-        );
-      } catch {
-        return document.documentElement.classList.contains("dark");
-      }
-    };
-    const syncFromDom = () => {
-      setIsDark(document.documentElement.classList.contains("dark"));
-    };
-
-    const initial = readDark();
-    document.documentElement.classList.toggle("dark", initial);
-    setIsDark(initial);
-
-    const observer = new MutationObserver(syncFromDom);
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["class"],
-    });
+    const sync = () => setIsDark(document.documentElement.classList.contains("dark"));
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
     return () => observer.disconnect();
   }, []);
 
@@ -151,20 +137,6 @@ export function DemandShell({
       setFilter((current) => ({ ...current, search: "" }));
     }
   }, [pathname, filter.search]);
-
-  function toggleTheme() {
-    setIsDark((prev) => {
-      const next = !prev;
-      document.documentElement.classList.toggle("dark", next);
-      try {
-        window.localStorage.setItem("provio-theme", next ? "dark" : "light");
-        window.localStorage.setItem("provio.demand.theme", next ? "dark" : "light");
-      } catch {
-        /* ignore storage errors */
-      }
-      return next;
-    });
-  }
 
   const storeParam =
     selectedStoreScope === "NONE"
@@ -243,7 +215,6 @@ export function DemandShell({
     <DemandUIContext.Provider
       value={{
         isDark,
-        toggleTheme,
         filter,
         setFilter,
         report,
@@ -256,89 +227,72 @@ export function DemandShell({
         },
       }}
     >
-      <div
-        className={cn(
-          "min-h-[calc(100vh-4rem)] rounded-2xl p-4 transition-colors sm:p-6",
-          isDark ? "bg-[#0B1220] text-slate-100" : "bg-slate-50/70 text-slate-900",
-        )}
-      >
-        {/* Breadcrumb & Page Header */}
-        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
-          <div>
-            <div className="flex items-center gap-1.5 text-[11.5px] font-semibold uppercase tracking-wider text-[#007AFF]">
-              <span>PROViO Inventory</span>
-              <span>/</span>
-              <span>Demand Engine</span>
-              <span>/</span>
-              <span>{translateUI(breadcrumb, locale)}</span>
-            </div>
-            <h1 className={cn("mt-1 text-xl font-bold sm:text-2xl", isDark ? "text-white" : "text-slate-900")}>
-              {translateUI(title, locale)}
-            </h1>
-            <p className={cn("mt-0.5 text-[13px]", isDark ? "text-slate-400" : "text-slate-500")}>
-              {translateUI(description, locale)}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {actions}
-            <button
-              type="button"
-              disabled={snapshotMut.isPending}
-              onClick={() => snapshotMut.mutate()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#007AFF] px-3.5 py-2 text-[12.5px] font-semibold text-white shadow-xs hover:bg-[#0066D6] disabled:opacity-60"
-            >
-              {snapshotMut.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-              {t("Hitung Ulang Forecast", "Recalculate Forecast")}
-            </button>
-            <button
-              type="button"
-              onClick={toggleTheme}
-              title={isDark ? "Light Mode" : "Dark Mode"}
-              className={cn(
-                "rounded-xl border p-2 transition",
-                isDark ? "border-slate-800 bg-slate-900 text-amber-400" : "border-slate-200 bg-white text-slate-600",
-              )}
-            >
-              {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-            </button>
-          </div>
-        </div>
-
-        {/* Submenu Pills */}
-        <div
-          className={cn(
-            "mt-4 flex gap-1 overflow-x-auto rounded-xl border p-1",
-            isDark ? "border-slate-800 bg-slate-900/90" : "border-slate-200 bg-white",
-          )}
-        >
-          {DEMAND_NAV.map((item) => {
-            const Icon = item.icon;
-            const active = item.exact ? pathname === item.href : pathname.startsWith(item.href);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={cn(
-                  "inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-semibold transition",
-                  active
-                    ? "bg-[#007AFF] text-white shadow-2xs"
-                    : isDark
-                      ? "text-slate-400 hover:bg-slate-800 hover:text-white"
-                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
-                )}
+      <div ref={rootRef} className={isDark ? "text-slate-100" : "text-[#1D1D1F]"}>
+        {/* Same page header as the rest of the app (blue banner with the menu name on phones). */}
+        <EnterprisePageHeader
+          category={t("DEMAND ENGINE · PERENCANAAN STOK", "DEMAND ENGINE · STOCK PLANNING")}
+          title={tr(`nav.${pathname}`) !== `nav.${pathname}` ? tr(`nav.${pathname}`) : translateUI(title, locale)}
+          description={translateUI(description, locale)}
+          actions={
+            <>
+              {actions}
+              <button
+                type="button"
+                disabled={snapshotMut.isPending}
+                onClick={() => snapshotMut.mutate()}
+                className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[#007AFF] px-4 text-[13px] font-semibold text-white hover:bg-[#0062CC] disabled:opacity-60 sm:h-9 sm:w-auto sm:text-[12.5px]"
               >
-                <Icon className="h-3.5 w-3.5" />
-                {tr(`nav.${item.href}`) !== `nav.${item.href}` ? tr(`nav.${item.href}`) : item.label}
-              </Link>
-            );
-          })}
+                {snapshotMut.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+                {t("Hitung Ulang Forecast", "Recalculate Forecast")}
+              </button>
+            </>
+          }
+        />
+
+        {/* Phones: search plus a button that opens the other filters. */}
+        <div className="flex items-center gap-2 sm:hidden">
+          {pathname !== "/demand/reorder-point" && (
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={filter.search}
+                onChange={(e) => setFilter((f) => ({ ...f, search: e.target.value }))}
+                placeholder={t("Cari SKU atau produk…", "Search SKU or product…")}
+                className={cn(
+                  "h-10 w-full rounded-xl border pr-3 pl-9 text-[13px] outline-none focus:border-[#007AFF]",
+                  isDark ? "border-slate-700 bg-slate-900 text-white" : "border-slate-200 bg-white text-slate-900",
+                )}
+              />
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={() => setFiltersOpen((v) => !v)}
+            aria-expanded={filtersOpen}
+            className={cn(
+              "inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-[13px] font-semibold",
+              pathname === "/demand/reorder-point" && "flex-1 justify-center",
+              filtersOpen || activeFilterCount > 0
+                ? "border-[#007AFF] bg-[#007AFF]/10 text-[#007AFF]"
+                : isDark
+                  ? "border-slate-700 bg-slate-900 text-slate-200"
+                  : "border-slate-200 bg-white text-slate-700",
+            )}
+          >
+            <SlidersHorizontal className="h-4 w-4" />
+            {t("Filter", "Filters")}
+            {activeFilterCount > 0 && (
+              <span className="rounded-full bg-[#007AFF] px-1.5 text-[11px] leading-[18px] text-white">{activeFilterCount}</span>
+            )}
+          </button>
         </div>
 
         {/* Global Filters Bar (Date Range, Horizon, Marketplace, Warehouse, Category, Search) */}
         <div
           className={cn(
-            "mt-3.5 grid grid-cols-1 gap-2.5 rounded-2xl border p-3 sm:grid-cols-2",
+            "mt-2 grid-cols-1 gap-2.5 rounded-2xl border p-3 sm:mt-0 sm:grid sm:grid-cols-2",
+            filtersOpen ? "grid" : "hidden",
             pathname === "/demand/reorder-point" ? "lg:grid-cols-5" : "lg:grid-cols-6",
             isDark ? "border-slate-800 bg-slate-900/75" : "border-slate-200 bg-white shadow-2xs",
           )}
@@ -359,7 +313,7 @@ export function DemandShell({
                 }
               }}
               className={cn(
-                "w-full rounded-lg border px-2.5 py-1.5 text-[12px] font-medium outline-none",
+                "w-full rounded-lg border px-2.5 py-2 text-[13px] font-medium outline-none sm:py-1.5 sm:text-[12px]",
                 isDark ? "border-slate-700 bg-slate-950 text-white" : "border-slate-200 bg-slate-50 text-slate-800",
               )}
             >
@@ -421,7 +375,7 @@ export function DemandShell({
               value={filter.horizonDays}
               onChange={(e) => setFilter((f) => ({ ...f, horizonDays: Number(e.target.value) }))}
               className={cn(
-                "rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold text-[#007AFF] outline-none",
+                "rounded-lg border px-2.5 py-2 text-[13px] font-semibold text-[#007AFF] outline-none sm:py-1.5 sm:text-[12px]",
                 isDark ? "border-slate-700 bg-slate-950" : "border-blue-200 bg-blue-50/50",
               )}
             >
@@ -437,7 +391,7 @@ export function DemandShell({
             value={filter.marketplace}
             onChange={(e) => setFilter((f) => ({ ...f, marketplace: e.target.value }))}
             className={cn(
-              "rounded-lg border px-2.5 py-1.5 text-[12px] font-medium outline-none",
+              "rounded-lg border px-2.5 py-2 text-[13px] font-medium outline-none sm:py-1.5 sm:text-[12px]",
               isDark ? "border-slate-700 bg-slate-950 text-white" : "border-slate-200 bg-slate-50 text-slate-800",
             )}
           >
@@ -453,7 +407,7 @@ export function DemandShell({
             value={filter.warehouseId}
             onChange={(e) => setFilter((f) => ({ ...f, warehouseId: e.target.value }))}
             className={cn(
-              "rounded-lg border px-2.5 py-1.5 text-[12px] font-medium outline-none",
+              "rounded-lg border px-2.5 py-2 text-[13px] font-medium outline-none sm:py-1.5 sm:text-[12px]",
               isDark ? "border-slate-700 bg-slate-950 text-white" : "border-slate-200 bg-slate-50 text-slate-800",
             )}
           >
@@ -469,7 +423,7 @@ export function DemandShell({
             value={filter.category}
             onChange={(e) => setFilter((f) => ({ ...f, category: e.target.value }))}
             className={cn(
-              "rounded-lg border px-2.5 py-1.5 text-[12px] font-medium outline-none",
+              "rounded-lg border px-2.5 py-2 text-[13px] font-medium outline-none sm:py-1.5 sm:text-[12px]",
               isDark ? "border-slate-700 bg-slate-950 text-white" : "border-slate-200 bg-slate-50 text-slate-800",
             )}
           >
@@ -482,7 +436,7 @@ export function DemandShell({
           </select>
 
           {pathname !== "/demand/reorder-point" && (
-            <div className="relative">
+            <div className="relative hidden sm:block">
               <Search className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-slate-400" />
               <input
                 type="text"
@@ -499,31 +453,100 @@ export function DemandShell({
         </div>
 
         {/* Data Source & Freshness Strip (Section 15) */}
+        {/* How recent the data behind this page is: orders, ad attribution, stock balances. */}
         {report?.sources && (
-          <div className="mt-2.5 flex flex-wrap items-center gap-2 text-[11px]">
-            {report.sources.map((s) => (
-              <span
-                key={s.source_name}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-medium",
-                  s.freshness === "FRESH"
-                    ? cn("border-emerald-500/30 bg-emerald-500/10", isDark ? "text-emerald-400" : "text-emerald-600")
-                    : s.freshness === "AGING"
-                      ? cn("border-amber-500/30 bg-amber-500/10", isDark ? "text-amber-400" : "text-amber-600")
-                      : cn("border-rose-500/30 bg-rose-500/10", isDark ? "text-rose-400" : "text-rose-600"),
-                )}
-              >
-                <span className="h-1.5 w-1.5 rounded-full bg-current" />
-                {s.source_name}: <strong>{s.freshness}</strong>
-                {s.attribution_window ? ` (${s.attribution_window})` : ""}
-              </span>
-            ))}
-            <span className="text-slate-400">· {t("Periode", "Period")}: {report.analysis_period}</span>
+          <div className="-mx-3.5 mt-2.5 flex items-center gap-2 overflow-x-auto px-3.5 text-[11px] whitespace-nowrap [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0 sm:whitespace-normal [&::-webkit-scrollbar]:hidden">
+            <span
+              className="inline-flex shrink-0 items-center gap-1 font-semibold text-slate-500"
+              title={t(
+                "Seberapa baru data yang dipakai halaman ini. Kalau ada yang usang, angka prediksi bisa meleset.",
+                "How recent the data behind this page is. If a source is stale, the forecast may be off.",
+              )}
+            >
+              <Info className="h-3.5 w-3.5" />
+              {t("Status data", "Data status")}
+            </span>
+            {report.sources.map((s) => {
+              const name = /ads|iklan/i.test(s.source_name)
+                ? t("Iklan", "Ads")
+                : /ledger|balance/i.test(s.source_name)
+                  ? t("Stok", "Stock")
+                  : /order/i.test(s.source_name)
+                    ? t("Pesanan", "Orders")
+                    : s.source_name;
+              const status =
+                s.freshness === "FRESH"
+                  ? t("Terkini", "Current")
+                  : s.freshness === "AGING"
+                    ? t("Perlu diperbarui", "Update due")
+                    : s.freshness === "STALE"
+                      ? t("Kedaluwarsa", "Outdated")
+                      : t("Tidak tersedia", "Unavailable");
+              const ago = (() => {
+                if (!s.last_synced_at) return "";
+                const h = (Date.now() - new Date(s.last_synced_at).getTime()) / 3_600_000;
+                if (!Number.isFinite(h) || h < 0) return "";
+                if (h < 1) return t("sinkron < 1 jam lalu", "synced < 1 hour ago");
+                if (h < 48) return t("sinkron {n} jam lalu", "synced {n} hours ago", { n: Math.round(h) });
+                return t("sinkron {n} hari lalu", "synced {n} days ago", { n: Math.round(h / 24) });
+              })();
+              const tip = [
+                s.source_name,
+                s.last_synced_at
+                  ? t("Terakhir diperbarui: {at}", "Last updated: {at}", {
+                      at: new Date(s.last_synced_at).toLocaleString(locale === "en" ? "en-GB" : "id-ID"),
+                    })
+                  : "",
+                s.attribution_window ? t("Atribusi: {w}", "Attribution: {w}", { w: s.attribution_window }) : "",
+                s.freshness === "LIMITED"
+                  ? t(
+                      "Belum ada data dari sumber ini; penjualan dihitung tanpa sumber (unattributed).",
+                      "No data from this source yet; sales are counted as unattributed.",
+                    )
+                  : "",
+              ]
+                .filter(Boolean)
+                .join("\n");
+              return (
+                <span
+                  key={s.source_name}
+                  title={tip}
+                  className={cn(
+                    "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-medium",
+                    s.freshness === "FRESH"
+                      ? cn("border-emerald-500/30 bg-emerald-500/10", isDark ? "text-emerald-400" : "text-emerald-700")
+                      : s.freshness === "AGING"
+                        ? cn("border-amber-500/30 bg-amber-500/10", isDark ? "text-amber-400" : "text-amber-700")
+                        : s.freshness === "STALE"
+                          ? cn("border-rose-500/30 bg-rose-500/10", isDark ? "text-rose-400" : "text-rose-700")
+                          : cn("border-slate-300 bg-slate-100", isDark ? "text-slate-300" : "text-slate-600"),
+                  )}
+                >
+                  <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                  <span className="font-semibold">{name}:</span> {status}
+                  {ago && <span className="opacity-70">({ago})</span>}
+                </span>
+              );
+            })}
+            <span className="shrink-0 text-slate-400">
+              {t("Periode analisis", "Analysis period")}:{" "}
+              {(() => {
+                const m = report.analysis_period.match(/(\d{4}-\d{2}-\d{2}).*?(\d{4}-\d{2}-\d{2})/);
+                if (!m) return report.analysis_period;
+                const fmt = (iso: string) =>
+                  new Date(`${iso}T00:00:00`).toLocaleDateString(locale === "en" ? "en-GB" : "id-ID", {
+                    day: "numeric",
+                    month: "short",
+                    year: "numeric",
+                  });
+                return `${fmt(m[1])} – ${fmt(m[2])} (${t("{n} hari", "{n} days", { n: report.period_days })})`;
+              })()}
+            </span>
           </div>
         )}
 
         {/* Main Content */}
-        <div className="mt-4">
+        <div className="mt-3 sm:mt-4">
           {reportQuery.error ? (
             <div className="rounded-2xl border border-rose-300 bg-rose-50 p-4 text-xs text-rose-700">
               {t("Gagal memuat Demand Engine", "Could not load the Demand Engine")}: {errorMessage(reportQuery.error)}
@@ -543,7 +566,7 @@ export function DemandShell({
             <div
               onClick={(e) => e.stopPropagation()}
               className={cn(
-                "h-full w-full max-w-2xl overflow-y-auto border-l p-6 shadow-2xl",
+                "h-full w-full max-w-2xl overflow-y-auto border-l p-4 shadow-2xl sm:p-6",
                 isDark ? "border-slate-800 bg-[#0F172A] text-slate-100" : "border-slate-200 bg-white text-slate-900",
               )}
             >
@@ -573,10 +596,26 @@ export function DemandShell({
               {/* Deduplicated Demand Split */}
               <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                 {[
-                  { label: "Total Observed", val: `${drawerSKU.total_observed_units} unit`, sub: `${drawerSKU.observed_daily_demand}/hr` },
-                  { label: "Organic Demand", val: `${drawerSKU.organic_units} unit`, sub: `${drawerSKU.organic_velocity}/hr` },
-                  { label: "Paid Ads Demand", val: `${drawerSKU.paid_ads_units} unit`, sub: `${drawerSKU.paid_ads_velocity}/hr` },
-                  { label: "Unattributed", val: `${drawerSKU.unattributed_units} unit`, sub: `${t("Sumber", "Source")}: ${drawerSKU.primary_demand_source}` },
+                  {
+                    label: t("Total terjual", "Total sold"),
+                    val: t("{n} unit", "{n} units", { n: drawerSKU.total_observed_units }),
+                    sub: t("{v}/hari", "{v}/day", { v: drawerSKU.observed_daily_demand }),
+                  },
+                  {
+                    label: t("Organik", "Organic"),
+                    val: t("{n} unit", "{n} units", { n: drawerSKU.organic_units }),
+                    sub: t("{v}/hari", "{v}/day", { v: drawerSKU.organic_velocity }),
+                  },
+                  {
+                    label: t("Iklan", "Paid ads"),
+                    val: t("{n} unit", "{n} units", { n: drawerSKU.paid_ads_units }),
+                    sub: t("{v}/hari", "{v}/day", { v: drawerSKU.paid_ads_velocity }),
+                  },
+                  {
+                    label: t("Tanpa sumber", "Unattributed"),
+                    val: t("{n} unit", "{n} units", { n: drawerSKU.unattributed_units }),
+                    sub: `${t("Sumber", "Source")}: ${drawerSKU.primary_demand_source}`,
+                  },
                 ].map((c) => (
                   <div
                     key={c.label}
@@ -599,12 +638,15 @@ export function DemandShell({
                   isDark ? "border-slate-800 bg-slate-900/80" : "border-blue-100 bg-blue-50/40",
                 )}
               >
-                <div className="flex items-center justify-between text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
                   <span className={cn("font-bold uppercase tracking-wider", isDark ? "text-sky-400" : "text-[#007AFF]")}>
-                    Multi-Horizon Demand Forecast ({drawerSKU.forecast_method})
+                    {t("Prediksi Multi-Horizon ({m})", "Multi-Horizon Forecast ({m})", { m: drawerSKU.forecast_method.replaceAll("_", " ") })}
                   </span>
                   <span className={cn("font-semibold", isDark ? "text-emerald-400" : "text-emerald-600")}>
-                    Confidence {drawerSKU.confidence_pct.toFixed(0)}% · Accuracy {drawerSKU.forecast_accuracy_pct.toFixed(1)}%
+                    {t("Keyakinan {c}% · Akurasi {a}%", "Confidence {c}% · Accuracy {a}%", {
+                      c: drawerSKU.confidence_pct.toFixed(0),
+                      a: drawerSKU.forecast_accuracy_pct.toFixed(1),
+                    })}
                   </span>
                 </div>
                 <table className="mt-2.5 w-full text-left text-xs">
@@ -615,8 +657,8 @@ export function DemandShell({
                     )}
                   >
                     <tr>
-                      <th className="py-1.5">Horizon</th>
-                      <th className="py-1.5 text-right">Predicted Units</th>
+                      <th className="py-1.5">{t("Periode", "Horizon")}</th>
+                      <th className="py-1.5 text-right">{t("Prediksi", "Predicted")}</th>
                       <th className="py-1.5 text-right">{t("Rentang (80% CI)", "Range (80% CI)")}</th>
                       <th className="py-1.5 text-right">{t("Kebutuhan Tambah Stok", "Stock to Add")}</th>
                     </tr>
@@ -626,13 +668,13 @@ export function DemandShell({
                       <tr key={h.horizon_days}>
                         <td className="py-1.5 font-semibold">{h.horizon_days} {t("Hari", "Days")}</td>
                         <td className={cn("py-1.5 text-right font-bold tabular-nums", isDark ? "text-sky-400" : "text-[#007AFF]")}>
-                          {h.predicted_units.toLocaleString("id-ID")} unit
+                          {t("{n} unit", "{n} units", { n: h.predicted_units.toLocaleString(locale === "en" ? "en-US" : "id-ID") })}
                         </td>
                         <td className={cn("py-1.5 text-right tabular-nums", isDark ? "text-slate-400" : "text-slate-500")}>
                           {h.lower_bound_units.toLocaleString("id-ID")} – {h.upper_bound_units.toLocaleString("id-ID")}
                         </td>
                         <td className={cn("py-1.5 text-right font-semibold tabular-nums", isDark ? "text-emerald-400" : "text-emerald-600")}>
-                          +{h.net_replenish_qty.toLocaleString("id-ID")} unit
+                          +{t("{n} unit", "{n} units", { n: h.net_replenish_qty.toLocaleString(locale === "en" ? "en-US" : "id-ID") })}
                         </td>
                       </tr>
                     ))}
@@ -651,39 +693,47 @@ export function DemandShell({
                   {t("Posisi Stok PROViO & Parameter Perencanaan", "PROViO Stock Position & Planning Parameters")}
                 </p>
                 <div className="grid grid-cols-3 gap-2">
-                  <div>
+                  <div className="min-w-0">
                     <span className="text-slate-400">{t("Available (Siap Jual)", "Available (Ready to Sell)")}</span>
-                    <p className="font-bold text-sm">{drawerSKU.available_stock} unit</p>
+                    <p className="font-bold text-sm">{t("{n} unit", "{n} units", { n: drawerSKU.available_stock })}</p>
                   </div>
                   <div>
-                    <span className="text-slate-400">Reserved / Quarantine</span>
+                    <span className="text-slate-400">{t("Dipesan / Karantina", "Reserved / Quarantine")}</span>
                     <p className="font-bold text-sm">
-                      {drawerSKU.reserved_stock} / {drawerSKU.quarantined_stock + drawerSKU.damaged_stock} unit
+                      {t("{a} / {b} unit", "{a} / {b} units", {
+                        a: drawerSKU.reserved_stock,
+                        b: drawerSKU.quarantined_stock + drawerSKU.damaged_stock,
+                      })}
                     </p>
                   </div>
                   <div>
                     <span className="text-slate-400">{t("Incoming PO (Belum Tiba)", "Incoming PO (Not Arrived)")}</span>
                     <p className={cn("font-bold text-sm", isDark ? "text-emerald-400" : "text-emerald-600")}>
-                      {drawerSKU.incoming_stock} unit
+                      {t("{n} unit", "{n} units", { n: drawerSKU.incoming_stock })}
                     </p>
                   </div>
                 </div>
                 <p className={cn("pt-1", isDark ? "text-slate-300" : "text-slate-500")}>
-                  <strong>Stock Coverage:</strong> {drawerSKU.stock_coverage_days.toFixed(1)} {t("hari", "days")} ({drawerSKU.coverage_status}) ·{" "}
-                  <strong>Reorder Point:</strong> {drawerSKU.calculated_reorder_point} unit (Lead Time {drawerSKU.supplier_lead_time_days} {t("hari", "days")})
+                  <strong>{t("Cakupan stok", "Stock coverage")}:</strong> {drawerSKU.stock_coverage_days.toFixed(1)} {t("hari", "days")} ({drawerSKU.coverage_status}) ·{" "}
+                  <strong>{t("Titik pesan ulang", "Reorder point")}:</strong> {t("{n} unit", "{n} units", { n: drawerSKU.calculated_reorder_point })} (
+                  {t("lead time {d} hari", "lead time {d} days", { d: drawerSKU.supplier_lead_time_days })})
                 </p>
                 <p className={isDark ? "text-slate-300" : "text-slate-500"}>
-                  <strong>Safety Stock ({drawerSKU.safety_stock_method}):</strong> {drawerSKU.recommended_safety_stock} unit —{" "}
+                  <strong>
+                    {t("Stok pengaman", "Safety stock")} ({drawerSKU.safety_stock_method}):
+                  </strong>{" "}
+                  {t("{n} unit", "{n} units", { n: drawerSKU.recommended_safety_stock })} —{" "}
                   {drawerSKU.safety_explanation}
                 </p>
               </div>
 
               {/* Handoff Action to PROViO Procure */}
-              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t pt-4" style={{ borderColor: isDark ? "#1E293B" : "#E2E8F0" }}>
+              <div className="mt-5 flex flex-col gap-3 border-t pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between" style={{ borderColor: isDark ? "#1E293B" : "#E2E8F0" }}>
                 <div className="text-xs">
                   <span className="text-slate-400">{t("Rekomendasi Replenishment ke PROViO Procure:", "Replenishment recommendation for PROViO Procure:")}</span>
                   <p className="font-bold text-[#007AFF]">
-                    +{Math.max(10, drawerSKU.recommended_order_qty || drawerSKU.recommended_safety_stock)} unit · {t("Estimasi", "Estimated")}{" "}
+                    +{t("{n} unit", "{n} units", { n: Math.max(10, drawerSKU.recommended_order_qty || drawerSKU.recommended_safety_stock) })} ·{" "}
+                    {t("Estimasi", "Estimated")}{" "}
                     {fmtIDR(
                       Math.max(10, drawerSKU.recommended_order_qty || drawerSKU.recommended_safety_stock) *
                       drawerSKU.unit_cost,
@@ -694,7 +744,7 @@ export function DemandShell({
                   type="button"
                   disabled={sendProcureMut.isPending}
                   onClick={() => sendProcureMut.mutate(drawerSKU)}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0066D6] disabled:opacity-60"
+                  className="inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-[#007AFF] px-4 text-[13px] font-semibold text-white hover:bg-[#0066D6] disabled:opacity-60 sm:h-auto sm:w-auto sm:py-2 sm:text-xs"
                 >
                   {sendProcureMut.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
                   {t("Kirim Rekomendasi ke PROViO Procure", "Send Recommendation to PROViO Procure")}
@@ -709,37 +759,23 @@ export function DemandShell({
 }
 
 export function DemandKPIGrid({ kpis, isDark }: { kpis: KPIMetric[]; isDark: boolean }) {
+  const { locale } = useLocale();
+  void isDark;
+  const num = (n: number) => n.toLocaleString(locale === "en" ? "en-US" : "id-ID");
+  // Same KPI cards and grid as the other inventory pages (e.g. Stock Opname).
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+    <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5 lg:grid-cols-5 max-lg:[&>*:last-child:nth-child(odd)]:col-span-2">
       {kpis.map((k) => {
         const up = k.change_pct >= 0;
         return (
-          <div
+          <EnterpriseKpiCard
             key={k.key}
-            className={cn(
-              "rounded-2xl border p-3.5",
-              isDark ? "border-slate-800 bg-slate-900/80" : "border-slate-200 bg-white shadow-2xs",
-            )}
-          >
-            <div className="flex items-center justify-between gap-1 text-[11px] text-slate-400">
-              <span className="truncate font-medium">{k.label}</span>
-              <span className="rounded bg-blue-500/10 px-1.5 py-0.5 text-[9.5px] font-bold text-[#007AFF]">
-                {k.data_freshness}
-              </span>
-            </div>
-            <p className={cn("mt-1.5 text-xl font-bold tabular-nums", isDark ? "text-white" : "text-slate-900")}>
-              {k.current_value.toLocaleString("id-ID")}{" "}
-              <span className="text-xs font-medium text-slate-400">{k.unit}</span>
-            </p>
-            <div className="mt-1 flex items-center justify-between text-[11px]">
-              <span className={cn("inline-flex items-center font-semibold tabular-nums", up ? "text-emerald-600" : "text-rose-500")}>
-                {up ? <ArrowUpRight className="h-3 w-3" /> : <ArrowDownRight className="h-3 w-3" />}
-                {k.change_pct >= 0 ? "+" : ""}
-                {k.change_pct.toFixed(1)}%
-              </span>
-              <span className="text-slate-400 tabular-nums">Prev: {k.previous_value.toLocaleString("id-ID")}</span>
-            </div>
-          </div>
+            label={k.label}
+            value={`${num(k.current_value)}${k.unit ? ` ${k.unit}` : ""}`}
+            trend={`${up ? "+" : ""}${k.change_pct.toFixed(1)}%`}
+            trendPositive={up}
+            subtext={`Prev ${num(k.previous_value)}`}
+          />
         );
       })}
     </div>
@@ -764,7 +800,7 @@ export function PaginationFooter({
   return (
     <div
       className={cn(
-        "flex items-center justify-between border-t px-4 py-2.5 text-xs",
+        "flex items-center justify-between gap-2 border-t px-3.5 py-2.5 text-xs sm:px-4",
         isDark ? "border-slate-800 text-slate-400" : "border-slate-200 text-slate-500",
       )}
     >
@@ -778,7 +814,7 @@ export function PaginationFooter({
           disabled={page <= 1}
           onClick={() => onPageChange(page - 1)}
           className={cn(
-            "rounded-lg border p-1 transition disabled:opacity-40",
+            "inline-flex h-9 w-9 items-center justify-center rounded-lg border transition disabled:opacity-40 sm:h-auto sm:w-auto sm:p-1",
             isDark
               ? "border-slate-700 text-slate-200 hover:bg-slate-800"
               : "border-slate-300/60 text-slate-700 hover:bg-slate-100",
@@ -794,7 +830,7 @@ export function PaginationFooter({
           disabled={page >= totalPages}
           onClick={() => onPageChange(page + 1)}
           className={cn(
-            "rounded-lg border p-1 transition disabled:opacity-40",
+            "inline-flex h-9 w-9 items-center justify-center rounded-lg border transition disabled:opacity-40 sm:h-auto sm:w-auto sm:p-1",
             isDark
               ? "border-slate-700 text-slate-200 hover:bg-slate-800"
               : "border-slate-300/60 text-slate-700 hover:bg-slate-100",

@@ -95,7 +95,7 @@ function AccuracyBody() {
             Mendeteksi otomatis kecenderungan <strong>OVERFORECAST</strong> (prediksi terlalu tinggi) maupun <strong>UNDERFORECAST</strong> (prediksi terlalu rendah).
           </p>
         </div>
-        <div className="overflow-x-auto">
+        <div className="stack-table overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead
               className={cn(

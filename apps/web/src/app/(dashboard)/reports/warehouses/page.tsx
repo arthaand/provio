@@ -28,7 +28,7 @@ type WarehousePerfRow = {
 };
 
 export default function WarehousePerformancePage() {
-  const { tr } = useLocale();
+  const { t, tr } = useLocale();
   const me = useSession();
   const canCatalog = useCan("catalog:read");
   const canInventory = useCan("inventory:read");
@@ -82,20 +82,20 @@ export default function WarehousePerformancePage() {
   const columns: TableColumn<WarehousePerfRow>[] = [
     {
       key: "code",
-      header: "Warehouse",
+      header: t("Gudang", "Warehouse"),
       sortValue: (r) => r.code,
       csvValue: (r) => r.code,
       render: (r) => <span className="font-mono font-bold">{r.code}</span>,
     },
     {
       key: "name",
-      header: "Facility Name",
+      header: t("Nama Fasilitas", "Facility Name"),
       csvValue: (r) => r.name,
       render: (r) => <span className="font-semibold">{r.name}</span>,
     },
     {
       key: "skus",
-      header: "Active SKUs",
+      header: t("SKU Aktif", "Active SKUs"),
       align: "right",
       sortValue: (r) => r.skuCount,
       csvValue: (r) => r.skuCount,
@@ -103,7 +103,7 @@ export default function WarehousePerformancePage() {
     },
     {
       key: "occupied",
-      header: "Physical On-Hand",
+      header: t("Stok Fisik", "Physical On-Hand"),
       align: "right",
       sortValue: (r) => r.occupiedUnits,
       csvValue: (r) => r.occupiedUnits,
@@ -111,7 +111,7 @@ export default function WarehousePerformancePage() {
     },
     {
       key: "available",
-      header: "Available to Sell",
+      header: t("Siap Jual", "Available to Sell"),
       align: "right",
       sortValue: (r) => r.availableUnits,
       csvValue: (r) => r.availableUnits,
@@ -119,7 +119,7 @@ export default function WarehousePerformancePage() {
     },
     {
       key: "reserved",
-      header: "Reserved",
+      header: t("Dipesan", "Reserved"),
       align: "right",
       sortValue: (r) => r.reservedUnits,
       csvValue: (r) => r.reservedUnits,
@@ -133,15 +133,57 @@ export default function WarehousePerformancePage() {
     },
   ];
 
+  // Phone layout of one warehouse: name and code, SKUs, and the stock split into sellable and reserved.
+  function mobileCard(r: WarehousePerfRow) {
+    const sellPct = r.occupiedUnits > 0 ? Math.min(100, Math.round((r.availableUnits / r.occupiedUnits) * 100)) : 0;
+    return (
+      <div className="space-y-2.5">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="truncate text-[14px] font-semibold text-[#0F172A]">{r.name}</p>
+            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span className="rounded-md bg-[#F1F5F9] px-1.5 py-0.5 font-mono font-semibold text-[#334155]">{r.code}</span>
+              <span className="text-[#64748B]">{t("{n} SKU aktif", "{n} active SKUs", { n: formatNumber(r.skuCount) })}</span>
+            </div>
+          </div>
+          <EnterpriseStatusBadge status={r.status} />
+        </div>
+        <div className="grid grid-cols-3 overflow-hidden rounded-xl border border-[#EEF2F7] text-center">
+          <div className="px-1 py-1.5">
+            <p className="text-[15px] leading-tight font-bold text-[#0F172A] tabular-nums">{formatNumber(r.occupiedUnits)}</p>
+            <p className="text-[10px] font-semibold text-[#64748B]">{t("fisik", "on-hand")}</p>
+          </div>
+          <div className="border-x border-[#EEF2F7] bg-[#ECFDF5] px-1 py-1.5">
+            <p className="text-[15px] leading-tight font-bold text-[#047857] tabular-nums">{formatNumber(r.availableUnits)}</p>
+            <p className="text-[10px] font-semibold text-[#047857]/80">{t("siap jual", "sellable")}</p>
+          </div>
+          <div className="px-1 py-1.5">
+            <p className="text-[15px] leading-tight font-bold text-[#007AFF] tabular-nums">{formatNumber(r.reservedUnits)}</p>
+            <p className="text-[10px] font-semibold text-[#64748B]">{t("dipesan", "reserved")}</p>
+          </div>
+        </div>
+        <div>
+          <div className="mb-1 flex justify-between text-[11px] text-[#64748B]">
+            <span>{t("Porsi siap jual", "Sellable share")}</span>
+            <span className="font-semibold text-[#0F172A] tabular-nums">{sellPct}%</span>
+          </div>
+          <div className="h-1.5 overflow-hidden rounded-full bg-[#E2E8F0]">
+            <div className="h-full rounded-full bg-[#34C759]" style={{ width: `${sellPct}%` }} />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       <EnterprisePageHeader
         category={tr("sync.repWhCategory")}
         title={tr("sync.repWhTitle")}
         description={tr("sync.repWhDesc")}
       />
 
-      <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5 lg:grid-cols-4">
         <EnterpriseKpiCard label={tr("sync.repWhKpiActive")} value={formatNumber(rows.length)} />
         <EnterpriseKpiCard label={tr("sync.repWhKpiPhysical")} value={formatNumber(totalOccupied)} />
         <EnterpriseKpiCard label={tr("sync.repWhKpiAvailable")} value={formatNumber(totalAvailable)} tone="emerald" />
@@ -154,6 +196,7 @@ export default function WarehousePerformancePage() {
         getRowId={(r) => r.id}
         searchMatcher={(r, q) => r.code.toLowerCase().includes(q) || r.name.toLowerCase().includes(q)}
         exportFilename="PROVIO-report-warehouse-performance.csv"
+        mobileCard={mobileCard}
       />
     </div>
   );

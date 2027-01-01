@@ -9,13 +9,13 @@ import {
   EyeOff,
   Loader2,
   RefreshCw,
-  ScanLine,
   Send,
   Undo2,
   XCircle,
 } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
+import { OpnameScanInput } from "./opname-scan-input";
 import { ConfirmDialog, EnterpriseKpiCard, EnterpriseStatusBadge } from "@/components/enterprise/enterprise-ui";
 import { api, errorMessage } from "@/lib/api/client";
 import { useCan } from "@/lib/auth/session";
@@ -97,6 +97,7 @@ export function OpnameSessionView({ id }: { id: string }) {
       );
     });
   }, [items, filter, search]);
+  const skusOnSheet = useMemo(() => new Set(items.map((it) => it.sku.toUpperCase())), [items]);
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, pages);
   const visible = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
@@ -175,7 +176,10 @@ export function OpnameSessionView({ id }: { id: string }) {
 
   async function scan(e: React.FormEvent) {
     e.preventDefault();
-    const code = scanCode.trim();
+    await record(scanCode.trim());
+  }
+
+  async function record(code: string) {
     if (!code || scanBusy) return;
     setScanBusy(true);
     try {
@@ -427,17 +431,16 @@ export function OpnameSessionView({ id }: { id: string }) {
           onSubmit={(e) => void scan(e)}
           className="flex flex-col gap-2 rounded-2xl border border-[#CCE4FF] bg-[#F5FAFF] p-3 sm:flex-row sm:items-center"
         >
-          <div className="relative flex-1">
-            <ScanLine className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#007AFF]" />
-            <input
-              ref={scanRef}
-              value={scanCode}
-              onChange={(e) => setScanCode(e.target.value)}
-              placeholder="Scan barcode atau ketik SKU, lalu Enter"
-              autoComplete="off"
-              className="h-10 w-full rounded-xl border border-[#B3D7FF] bg-white pr-3 pl-9 font-mono text-[13px]"
-            />
-          </div>
+          <OpnameScanInput
+            ref={scanRef}
+            value={scanCode}
+            onChange={setScanCode}
+            onPick={(sku) => {
+              setScanCode(sku);
+              void record(sku);
+            }}
+            onSheet={skusOnSheet}
+          />
           <label className="flex items-center gap-2 text-[12px] font-semibold text-[#334155]">
             Qty
             <input

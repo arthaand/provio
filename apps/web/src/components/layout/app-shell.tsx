@@ -83,6 +83,7 @@ import { createPortal } from "react-dom";
 import { DashboardPeriodProvider } from "@/components/layout/dashboard-period";
 import { DateRangeSelect } from "@/components/enterprise/date-range-filter";
 import { DashboardDateProvider, useDashboardDate } from "@/features/dashboard/dashboard-date-context";
+import { DesktopStorePicker } from "@/components/layout/desktop-store-picker";
 import { PRODUCTS, ProductTile, ProvioAppIcon } from "@/components/brand/provio";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { clearTenantBrowserCache } from "@/app/providers";
@@ -185,7 +186,8 @@ export const SECTIONS: NavSection[] = [
       { href: "/warehouse-locations", label: "Warehouse Locations", icon: MapPin, permission: "catalog:read" },
       { href: "/stock-transfer", label: "Stock Transfer", icon: ArrowLeftRight, permission: "inventory:read" },
       { href: "/receiving-putaway", label: "Receiving, Putaway & Picking", icon: PackageCheck, permission: "inventory:read" },
-      { href: "/fulfillment", label: "Fulfillment & Routing", icon: Truck, permission: "inventory:read", badge: "Preview" },
+      // Hidden from the menu for now; the page stays reachable at /fulfillment.
+      // { href: "/fulfillment", label: "Fulfillment & Routing", icon: Truck, permission: "inventory:read", badge: "Preview" },
     ],
   },
   // PROViO Insight modules moved from the PROViO platform (pages under /insight).
@@ -263,9 +265,9 @@ export const SECTIONS: NavSection[] = [
       { href: "/demand/organic-velocity", label: "Organic Sales Performance", icon: TrendingUp, permission: "inventory:read" },
       { href: "/demand/paid-velocity", label: "Paid Ads Sales Performance", icon: Megaphone, permission: "inventory:read" },
       { href: "/demand/forecast", label: "Total Demand Forecast", icon: Sparkles, permission: "inventory:read" },
-      { href: "/demand/stock-coverage", label: "Coverage & Stockout", icon: Hourglass, permission: "inventory:read" },
-      { href: "/demand/reorder-point", label: "Reorder Point", icon: Repeat, permission: "inventory:read" },
-      { href: "/demand/safety-stock", label: "Safety Stock", icon: ShieldCheck, permission: "inventory:read" },
+      { href: "/demand/stock-coverage", label: "Stock Availability Projection", icon: Hourglass, permission: "inventory:read" },
+      { href: "/demand/reorder-point", label: "Reorder Planning", icon: Repeat, permission: "inventory:read" },
+      { href: "/demand/safety-stock", label: "Safety Stock Calculation", icon: ShieldCheck, permission: "inventory:read" },
       { href: "/demand/accuracy", label: "Forecast Accuracy", icon: Target, permission: "inventory:read" },
       { href: "/intelligence/dead-stock", label: "Dead Stock Analysis", icon: ArchiveX, permission: "inventory:read" },
       { href: "/intelligence/valuation", label: "Inventory Valuation", icon: Calculator, permission: "inventory:read" },
@@ -1048,7 +1050,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               )}
 
               <div className="hidden min-w-0 md:flex">
-                <TopBarStoreSwitcher />
+                <DesktopStorePicker />
               </div>
             </div>
 
@@ -1418,85 +1420,6 @@ function UserMenu({ loggingOut, onLogout }: { loggingOut: boolean; onLogout: () 
           </button>
         </div>
       )}
-    </div>
-  );
-}
-
-function TopBarStoreSwitcher() {
-  const {
-    visibleStores,
-    selectedStoreScope,
-    setSelectedStoreScope,
-    canViewAllStores,
-  } = useSellerStores();
-  const { storeViewMode, setStoreViewMode } = useDashboardDate();
-  const canManageMerchant = useCan("merchant:manage");
-
-  if (visibleStores.length === 0) {
-    if (!canViewAllStores) {
-      return (
-        <div className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-2.5 text-[12px] font-semibold text-[#B91C1C]">
-          <Store className="h-3.5 w-3.5" />
-          <span>Belum ada akses Store ditugaskan</span>
-        </div>
-      );
-    }
-    return (
-      <div className="flex flex-wrap items-center gap-2">
-        {canManageMerchant ? (
-          <Link
-            href="/stores"
-            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-dashed border-[#CBD5E1] bg-white/80 px-2.5 text-[12px] font-semibold text-[#475569] shadow-xs transition hover:border-[#007AFF] hover:text-[#007AFF]"
-          >
-            <Store className="h-3.5 w-3.5 text-[#007AFF]" />
-            <span>Belum ada Store · + Buat Store</span>
-          </Link>
-        ) : (
-          <span className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#E2E8F0] bg-white/80 px-2.5 text-[12px] font-semibold text-[#64748B]">
-            <Store className="h-3.5 w-3.5 text-[#64748B]" />
-            <span>Belum ada Store aktif</span>
-          </span>
-        )}
-      </div>
-    );
-  }
-  return (
-    <div className="flex min-w-0 items-center">
-      <div className="inline-flex h-9 min-w-0 items-center gap-1.5 rounded-md sm:h-8 border border-black/[0.08] bg-white/70 shadow-xs transition hover:bg-white px-2.5">
-        <Store className="h-3.5 w-3.5 shrink-0 text-[#007AFF]" />
-        <span className="hidden text-[12px] font-medium text-black/50 sm:inline">Store</span>
-        <select
-          aria-label="Pilih cakupan Store Seller"
-          value={storeViewMode === "SPLIT_BY_STORE" ? "__SPLIT__" : selectedStoreScope}
-          onChange={(e) => {
-            const val = e.target.value;
-            if (val === "__SPLIT__") {
-              setSelectedStoreScope("ALL");
-              setStoreViewMode("SPLIT_BY_STORE");
-            } else {
-              setStoreViewMode("SINGLE");
-              setSelectedStoreScope(val);
-            }
-          }}
-          disabled={!canViewAllStores && visibleStores.length === 1}
-          className="w-full min-w-0 max-w-[240px] truncate bg-transparent text-[12.5px] font-semibold text-[#1D1D1F] focus:shadow-none focus:outline-none disabled:cursor-default"
-        >
-          {canViewAllStores && (
-            <option value="ALL">Semua Store (Gabungan Seller · {visibleStores.length} Store)</option>
-          )}
-          {!canViewAllStores && visibleStores.length > 1 && (
-            <option value="ALL">Semua Store Diizinkan ({visibleStores.length} Store)</option>
-          )}
-          {visibleStores.length > 1 && (
-            <option value="__SPLIT__">Tampilkan Per Store ({visibleStores.length} Store · 1 Halaman)</option>
-          )}
-          {visibleStores.map((st) => (
-            <option key={st.id} value={st.storeCode}>
-              {st.storeCode} · {st.storeName}
-            </option>
-          ))}
-        </select>
-      </div>
     </div>
   );
 }

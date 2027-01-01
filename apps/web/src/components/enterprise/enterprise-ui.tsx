@@ -455,6 +455,7 @@ export function EnterpriseDataTable<T>({
   renderExpanded,
   fitWidth = false,
   mobileCard,
+  serverPagination,
 }: {
   data: T[];
   columns: TableColumn<T>[];
@@ -484,6 +485,19 @@ export function EnterpriseDataTable<T>({
   fitWidth?: boolean;
   /** Below the md breakpoint, rows render as these cards instead of a table. */
   mobileCard?: (row: T) => React.ReactNode;
+  /**
+   * The rows are one page fetched from the server: show them all and let the footer
+   * page through the server instead of slicing them again in the browser.
+   */
+  serverPagination?: {
+    page: number;
+    pages: number;
+    total: number;
+    pageSize: number;
+    onPage: (page: number) => void;
+    onPageSize?: (size: number) => void;
+    pageSizes?: number[];
+  };
 }) {
   const { locale, t } = useLocale();
   const [mounted, setMounted] = useState(false);
@@ -556,8 +570,8 @@ export function EnterpriseDataTable<T>({
   const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize));
   const safePage = Math.min(page, totalPages);
   const paged = useMemo(
-    () => sorted.slice((safePage - 1) * pageSize, safePage * pageSize),
-    [sorted, safePage, pageSize],
+    () => (serverPagination ? sorted : sorted.slice((safePage - 1) * pageSize, safePage * pageSize)),
+    [sorted, safePage, pageSize, serverPagination],
   );
 
   function toggleSort(key: string) {
@@ -995,17 +1009,29 @@ export function EnterpriseDataTable<T>({
           </div>
 
           {/* Pagination Footer (shared with other lists) */}
-          <TablePagination
-            page={safePage}
-            pages={totalPages}
-            total={sorted.length}
-            pageSize={pageSize}
-            onPage={setPage}
-            onPageSize={(n) => {
-              setPageSize(n);
-              setPage(1);
-            }}
-          />
+          {serverPagination ? (
+            <TablePagination
+              page={serverPagination.page}
+              pages={serverPagination.pages}
+              total={serverPagination.total}
+              pageSize={serverPagination.pageSize}
+              onPage={serverPagination.onPage}
+              onPageSize={serverPagination.onPageSize}
+              pageSizes={serverPagination.pageSizes}
+            />
+          ) : (
+            <TablePagination
+              page={safePage}
+              pages={totalPages}
+              total={sorted.length}
+              pageSize={pageSize}
+              onPage={setPage}
+              onPageSize={(n) => {
+                setPageSize(n);
+                setPage(1);
+              }}
+            />
+          )}
         </>
       )}
       {/* Room under the last rows for the floating bulk bar. */}

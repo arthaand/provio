@@ -297,8 +297,68 @@ function getPDFColumnMenuPosition(anchor: HTMLElement) {
 // ============================================================================
 // Section 8: Stock Coverage
 // ============================================================================
+type TFn = (id: string, en: string, vars?: Record<string, string | number>) => string;
+
+/** Display label of a stock coverage status code (the code itself stays the filter value). */
+function coverageStatusLabel(status: string, t: TFn): string {
+  switch (status) {
+    case "ALL":
+      return t("Semua", "All");
+    case "OUT_OF_STOCK":
+      return t("Habis", "Out of stock");
+    case "CRITICAL":
+      return t("Kritis", "Critical");
+    case "LOW":
+      return t("Menipis", "Low");
+    case "HEALTHY":
+      return t("Sehat", "Healthy");
+    case "EXCESS_STOCK":
+      return t("Berlebih", "Excess stock");
+    default:
+      return status.replaceAll("_", " ");
+  }
+}
+
+/** Display label of a stockout risk code. */
+function stockoutRiskLabel(risk: string, t: TFn): string {
+  switch (risk) {
+    case "ALL":
+      return t("Semua", "All");
+    case "CRITICAL":
+      return t("Kritis", "Critical");
+    case "HIGH":
+      return t("Tinggi", "High");
+    case "MEDIUM":
+      return t("Sedang", "Medium");
+    case "LOW":
+      return t("Rendah", "Low");
+    default:
+      return risk.replaceAll("_", " ");
+  }
+}
+
+/** Display label of a recommended action code from the demand report. */
+function recommendedActionLabel(action: string, t: TFn): string {
+  switch (action) {
+    case "SEND_TO_PROVIO_PROCURE":
+      return t("Kirim ke PROViO Procure", "Send to PROViO Procure");
+    case "CREATE_REPLENISHMENT_RECOMMENDATION":
+      return t("Buat rekomendasi restock", "Create a replenishment recommendation");
+    case "REVIEW_INCOMING_STOCK":
+      return t("Cek stok dalam perjalanan", "Review incoming stock");
+    case "NOTIFY_INVENTORY_MANAGER":
+      return t("Beri tahu manajer stok", "Notify the inventory manager");
+    case "REVIEW_STOCK":
+      return t("Tinjau stok", "Review stock");
+    default:
+      return action.replaceAll("_", " ");
+  }
+}
+
 function StockCoverageBody() {
   const { report, isDark, openSKUDrawer } = useDemandEngine();
+  const { t, locale } = useLocale();
+  const num = (n: number) => n.toLocaleString(locale === "en" ? "en-US" : "id-ID");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [page, setPage] = useState(1);
   const pageSize = 20;
@@ -310,7 +370,7 @@ function StockCoverageBody() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-1.5">
+      <div className="-mx-3.5 flex gap-1.5 overflow-x-auto px-3.5 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0 [&::-webkit-scrollbar]:hidden">
         {["ALL", "OUT_OF_STOCK", "CRITICAL", "LOW", "HEALTHY", "EXCESS_STOCK"].map((st) => (
           <button
             key={st}
@@ -320,7 +380,7 @@ function StockCoverageBody() {
               setStatusFilter(st);
             }}
             className={cn(
-              "rounded-xl border px-3 py-1.5 text-xs font-semibold transition",
+              "shrink-0 rounded-xl border px-3 py-2 text-xs font-semibold whitespace-nowrap transition sm:py-1.5",
               statusFilter === st
                 ? "border-[#007AFF] bg-[#007AFF] text-white"
                 : isDark
@@ -328,7 +388,7 @@ function StockCoverageBody() {
                   : "border-slate-200 bg-white text-slate-600",
             )}
           >
-            {st}
+            {coverageStatusLabel(st, t)}
           </button>
         ))}
       </div>
@@ -340,12 +400,18 @@ function StockCoverageBody() {
         )}
       >
         <div className="border-b px-4 py-3" style={{ borderColor: isDark ? "#1E293B" : "#E2E8F0" }}>
-          <h3 className="text-sm font-bold">Stock Coverage Analysis (Available Stock ÷ Forecast Daily Demand)</h3>
+          <h3 className="text-sm font-bold">
+            {t("Analisis Cakupan Stok (Stok Tersedia ÷ Prediksi Harian)", "Stock Coverage Analysis (Available Stock ÷ Daily Forecast)")}
+          </h3>
           <p className="text-xs text-slate-500">
-            <strong>Incoming Stock tidak dihitung ke dalam Available Stock</strong> sebelum penerimaan barang (Goods Receipt) dikonfirmasi di gudang.
+            <strong>{t("Stok dalam perjalanan belum dihitung sebagai stok tersedia", "Incoming stock is not counted as available")}</strong>{" "}
+            {t(
+              "sampai penerimaan barang dikonfirmasi di gudang.",
+              "until the goods receipt is confirmed at the warehouse.",
+            )}
           </p>
         </div>
-        <div className="overflow-x-auto">
+        <div className="stack-table overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead
               className={cn(
@@ -354,13 +420,13 @@ function StockCoverageBody() {
               )}
             >
               <tr>
-                <th className="px-3.5 py-2.5">SKU & Warehouse</th>
-                <th className="px-3 py-2.5 text-right">Available Stock</th>
-                <th className="px-3 py-2.5 text-right">Reserved / Damaged</th>
-                <th className="px-3 py-2.5 text-right">Incoming PO</th>
-                <th className="px-3 py-2.5 text-right">Forecast Daily</th>
-                <th className="px-3 py-2.5 text-right">Stock Coverage</th>
-                <th className="px-3 py-2.5 text-right">Projected Balance ({report.horizon_days}H)</th>
+                <th className="px-3.5 py-2.5">{t("SKU & Gudang", "SKU & Warehouse")}</th>
+                <th className="px-3 py-2.5 text-right">{t("Stok Tersedia", "Available Stock")}</th>
+                <th className="px-3 py-2.5 text-right">{t("Dipesan / Rusak", "Reserved / Damaged")}</th>
+                <th className="px-3 py-2.5 text-right">{t("PO Masuk", "Incoming PO")}</th>
+                <th className="px-3 py-2.5 text-right">{t("Prediksi/Hari", "Forecast/Day")}</th>
+                <th className="px-3 py-2.5 text-right">{t("Cakupan Stok", "Stock Coverage")}</th>
+                <th className="px-3 py-2.5 text-right">{t("Sisa Proyeksi ({h} hari)", "Projected Balance ({h} days)", { h: report.horizon_days })}</th>
                 <th className="px-3.5 py-2.5">Status</th>
               </tr>
             </thead>
@@ -377,22 +443,22 @@ function StockCoverageBody() {
                       {s.product_name} · {s.warehouse_name}
                     </p>
                   </td>
-                  <td className="px-3 py-2.5 text-right font-bold tabular-nums">{s.available_stock}</td>
+                  <td className="px-3 py-2.5 text-right font-bold tabular-nums">{num(s.available_stock)}</td>
                   <td className="px-3 py-2.5 text-right text-slate-500 tabular-nums">
-                    {s.reserved_stock} / {s.damaged_stock + s.quarantined_stock}
+                    {num(s.reserved_stock)} / {num(s.damaged_stock + s.quarantined_stock)}
                   </td>
                   <td className="px-3 py-2.5 text-right font-semibold text-emerald-600 tabular-nums">
-                    {s.incoming_stock}
+                    {num(s.incoming_stock)}
                   </td>
-                  <td className="px-3 py-2.5 text-right tabular-nums">{s.forecast_daily_demand.toFixed(2)}/hr</td>
-                  <td className="px-3 py-2.5 text-right font-bold tabular-nums">{s.stock_coverage_days.toFixed(1)} hari</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">{t("{v}/hari", "{v}/day", { v: s.forecast_daily_demand.toFixed(2) })}</td>
+                  <td className="px-3 py-2.5 text-right font-bold tabular-nums">{t("{n} hari", "{n} days", { n: s.stock_coverage_days.toFixed(1) })}</td>
                   <td
                     className={cn(
                       "px-3 py-2.5 text-right font-bold tabular-nums",
                       s.projected_balance < 0 ? "text-rose-600" : "text-emerald-600",
                     )}
                   >
-                    {s.projected_balance} unit
+                    {t("{n} unit", "{n} units", { n: num(s.projected_balance) })}
                   </td>
                   <td className="px-3.5 py-2.5">
                     <span
@@ -407,7 +473,7 @@ function StockCoverageBody() {
                               : "bg-emerald-500/15 text-emerald-600",
                       )}
                     >
-                      {s.coverage_status}
+                      {coverageStatusLabel(s.coverage_status, t)}
                     </span>
                   </td>
                 </tr>
@@ -432,6 +498,8 @@ function StockCoverageBody() {
 // ============================================================================
 function StockoutPredictionBody() {
   const { report, isDark, openSKUDrawer } = useDemandEngine();
+  const { t, locale } = useLocale();
+  const num = (n: number) => n.toLocaleString(locale === "en" ? "en-US" : "id-ID");
   const [riskFilter, setRiskFilter] = useState("ALL");
   const [page, setPage] = useState(1);
   const pageSize = 20;
@@ -448,26 +516,34 @@ function StockoutPredictionBody() {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-3 gap-3">
-        <div className={cn("rounded-2xl border p-4", isDark ? "border-slate-800 bg-slate-900" : "border-rose-200 bg-rose-50/50")}>
-          <p className="text-xs font-semibold text-rose-600">CRITICAL (Habis 0–{report.settings.stockout_critical_days} Hari)</p>
-          <p className="mt-1 text-2xl font-bold text-rose-600">{critCnt} SKU</p>
-        </div>
-        <div className={cn("rounded-2xl border p-4", isDark ? "border-slate-800 bg-slate-900" : "border-amber-200 bg-amber-50/50")}>
-          <p className="text-xs font-semibold text-amber-600">
-            HIGH ({report.settings.stockout_critical_days + 1}–{report.settings.stockout_high_days} Hari)
+      <div className="grid grid-cols-3 gap-2 sm:gap-3">
+        <div className={cn("min-w-0 rounded-2xl border p-3 sm:p-4", isDark ? "border-slate-800 bg-slate-900" : "border-rose-200 bg-rose-50/50")}>
+          <p className="text-[10.5px] leading-tight font-semibold sm:text-xs text-rose-600">
+            {t("Kritis (habis 0–{d} hari)", "Critical (out in 0–{d} days)", { d: report.settings.stockout_critical_days })}
           </p>
-          <p className="mt-1 text-2xl font-bold text-amber-600">{highCnt} SKU</p>
+          <p className="mt-1 text-lg font-bold sm:text-2xl text-rose-600">{num(critCnt)} SKU</p>
         </div>
-        <div className={cn("rounded-2xl border p-4", isDark ? "border-slate-800 bg-slate-900" : "border-blue-200 bg-blue-50/50")}>
-          <p className="text-xs font-semibold text-[#007AFF]">
-            MEDIUM ({report.settings.stockout_high_days + 1}–{report.settings.stockout_medium_days} Hari)
+        <div className={cn("min-w-0 rounded-2xl border p-3 sm:p-4", isDark ? "border-slate-800 bg-slate-900" : "border-amber-200 bg-amber-50/50")}>
+          <p className="text-[10.5px] leading-tight font-semibold sm:text-xs text-amber-600">
+            {t("Tinggi ({a}–{b} hari)", "High ({a}–{b} days)", {
+              a: report.settings.stockout_critical_days + 1,
+              b: report.settings.stockout_high_days,
+            })}
           </p>
-          <p className="mt-1 text-2xl font-bold text-[#007AFF]">{medCnt} SKU</p>
+          <p className="mt-1 text-lg font-bold sm:text-2xl text-amber-600">{num(highCnt)} SKU</p>
+        </div>
+        <div className={cn("min-w-0 rounded-2xl border p-3 sm:p-4", isDark ? "border-slate-800 bg-slate-900" : "border-blue-200 bg-blue-50/50")}>
+          <p className="text-[10.5px] leading-tight font-semibold sm:text-xs text-[#007AFF]">
+            {t("Sedang ({a}–{b} hari)", "Medium ({a}–{b} days)", {
+              a: report.settings.stockout_high_days + 1,
+              b: report.settings.stockout_medium_days,
+            })}
+          </p>
+          <p className="mt-1 text-lg font-bold sm:text-2xl text-[#007AFF]">{num(medCnt)} SKU</p>
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-1.5">
+      <div className="-mx-3.5 flex gap-1.5 overflow-x-auto px-3.5 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0 [&::-webkit-scrollbar]:hidden">
         {["ALL", "CRITICAL", "HIGH", "MEDIUM", "LOW"].map((rk) => (
           <button
             key={rk}
@@ -477,11 +553,11 @@ function StockoutPredictionBody() {
               setRiskFilter(rk);
             }}
             className={cn(
-              "rounded-xl border px-3 py-1.5 text-xs font-semibold",
+              "shrink-0 rounded-xl border px-3 py-2 text-xs font-semibold sm:py-1.5",
               riskFilter === rk ? "border-[#007AFF] bg-[#007AFF] text-white" : "border-slate-200 bg-white text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300",
             )}
           >
-            Risk: {rk}
+            {rk === "ALL" ? t("Semua risiko", "All risks") : t("Risiko: {r}", "Risk: {r}", { r: stockoutRiskLabel(rk, t) })}
           </button>
         ))}
       </div>
@@ -492,7 +568,7 @@ function StockoutPredictionBody() {
           isDark ? "border-slate-800 bg-slate-900/80" : "border-slate-200 bg-white shadow-2xs",
         )}
       >
-        <div className="overflow-x-auto">
+        <div className="stack-table overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead
               className={cn(
@@ -501,14 +577,14 @@ function StockoutPredictionBody() {
               )}
             >
               <tr>
-                <th className="px-3.5 py-2.5">SKU & Produk</th>
-                <th className="px-3 py-2.5">Store & Warehouse</th>
-                <th className="px-3 py-2.5 text-right">Available</th>
-                <th className="px-3 py-2.5 text-right">Daily Demand</th>
-                <th className="px-3 py-2.5 text-right">Coverage</th>
-                <th className="px-3 py-2.5">Est. Stockout Date</th>
-                <th className="px-3 py-2.5">Risk Level</th>
-                <th className="px-3.5 py-2.5">Recommended Action</th>
+                <th className="px-3.5 py-2.5">{t("SKU & Produk", "SKU & Product")}</th>
+                <th className="px-3 py-2.5">{t("Toko & Gudang", "Store & Warehouse")}</th>
+                <th className="px-3 py-2.5 text-right">{t("Tersedia", "Available")}</th>
+                <th className="px-3 py-2.5 text-right">{t("Permintaan/Hari", "Daily Demand")}</th>
+                <th className="px-3 py-2.5 text-right">{t("Cakupan", "Coverage")}</th>
+                <th className="px-3 py-2.5">{t("Perkiraan Habis", "Est. Stockout Date")}</th>
+                <th className="px-3 py-2.5">{t("Risiko", "Risk Level")}</th>
+                <th className="px-3.5 py-2.5">{t("Rekomendasi", "Recommended Action")}</th>
               </tr>
             </thead>
             <tbody className="divide-y" style={{ borderColor: isDark ? "#1E293B" : "#F1F5F9" }}>
@@ -525,11 +601,17 @@ function StockoutPredictionBody() {
                   <td className="px-3 py-2.5 text-slate-500">
                     {s.store_name} · {s.warehouse_name}
                   </td>
-                  <td className="px-3 py-2.5 text-right font-bold tabular-nums">{s.available_stock}</td>
-                  <td className="px-3 py-2.5 text-right tabular-nums">{s.forecast_daily_demand.toFixed(2)}/hr</td>
-                  <td className="px-3 py-2.5 text-right font-semibold tabular-nums">{s.stock_coverage_days.toFixed(1)}h</td>
+                  <td className="px-3 py-2.5 text-right font-bold tabular-nums">{num(s.available_stock)}</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">{t("{v}/hari", "{v}/day", { v: s.forecast_daily_demand.toFixed(2) })}</td>
+                  <td className="px-3 py-2.5 text-right font-semibold tabular-nums">{t("{n} hari", "{n} days", { n: s.stock_coverage_days.toFixed(1) })}</td>
                   <td className="px-3 py-2.5 font-mono font-semibold">
-                    {s.estimated_stockout_date || "> 90 Hari"}
+                    {s.estimated_stockout_date
+                      ? new Date(`${s.estimated_stockout_date}T00:00:00`).toLocaleDateString(locale === "en" ? "en-GB" : "id-ID", {
+                          day: "numeric",
+                          month: "short",
+                          year: "numeric",
+                        })
+                      : t("> 90 hari", "> 90 days")}
                   </td>
                   <td className="px-3 py-2.5">
                     <span
@@ -544,11 +626,11 @@ function StockoutPredictionBody() {
                               : "bg-emerald-500/15 text-emerald-600",
                       )}
                     >
-                      {s.stockout_risk}
+                      {stockoutRiskLabel(s.stockout_risk, t)}
                     </span>
                   </td>
                   <td className="px-3.5 py-2.5 font-semibold text-[#007AFF]">
-                    {s.recommended_action.replaceAll("_", " ")}
+                    {recommendedActionLabel(s.recommended_action, t)}
                   </td>
                 </tr>
               ))}
@@ -2634,7 +2716,7 @@ function ReorderPointBody() {
             )}
           </div>
         </div>
-        <div>
+        <div className="stack-table">
           <table className="w-full table-fixed text-left text-[11.5px]">
             <thead
               className={cn(
@@ -2864,6 +2946,7 @@ function ReorderPointBody() {
 // ============================================================================
 function SafetyStockBody() {
   const { report, isDark } = useDemandEngine();
+  const { t } = useLocale();
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<SKUDemandProfile | null>(null);
   const [method, setMethod] = useState("STATISTICAL");
@@ -2992,15 +3075,27 @@ function SafetyStockBody() {
               </div>
             </div>
 
-            <label className="mt-3 inline-flex cursor-pointer items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+            <label
+              className={cn(
+                "mt-3 flex cursor-pointer items-start gap-2.5 rounded-xl border px-3 py-2.5 text-[12.5px] leading-snug font-medium transition",
+                overrideAllSkus
+                  ? "border-[#007AFF] bg-[#007AFF]/10 text-[#0F172A] dark:text-white"
+                  : isDark
+                    ? "border-slate-700 bg-slate-950/40 text-slate-200"
+                    : "border-slate-200 bg-slate-50 text-slate-800",
+              )}
+            >
               <input
                 type="checkbox"
                 checked={overrideAllSkus}
                 onChange={(e) => setOverrideAllSkus(e.target.checked)}
-                className="h-3.5 w-3.5 rounded border-slate-300 text-[#007AFF] focus:ring-[#007AFF]"
+                className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded accent-[#007AFF]"
               />
               <span>
-                Seragamkan ke seluruh produk (reset override SKU & abaikan lead time PO historis)
+                {t(
+                  "Seragamkan ke seluruh produk (reset override SKU & abaikan lead time PO historis)",
+                  "Apply to every product (reset SKU overrides & ignore historical PO lead times)",
+                )}
               </span>
             </label>
           </div>
@@ -3069,7 +3164,7 @@ function SafetyStockBody() {
             Mendukung <strong>FIXED</strong>, <strong>DAYS_OF_SUPPLY</strong>, <strong>DEMAND_VARIABILITY</strong>, dan <strong>STATISTICAL</strong> (distribusi gabungan variabilitas permintaan & lead time).
           </p>
         </div>
-        <div className="overflow-x-auto">
+        <div className="stack-table overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead
               className={cn(
@@ -3277,11 +3372,15 @@ function CopyableDemandValue({ label, value }: { label: string; value: string })
 }
 
 export function StockCoverageView() {
+  const { t } = useLocale();
   return (
     <DemandShell
       title="Stock Coverage"
       breadcrumb="Stock Coverage"
-      description="Ketahanan stok siap jual (Available Stock ÷ Forecast Daily Demand) dengan pemisahan tegas dari Incoming PO."
+      description={t(
+        "Berapa hari stok siap jual bertahan (stok tersedia ÷ prediksi harian), terpisah dari PO yang belum tiba.",
+        "How many days sellable stock lasts (available stock ÷ daily forecast), kept apart from POs not yet received.",
+      )}
     >
       <StockCoverageBody />
     </DemandShell>
@@ -3289,11 +3388,15 @@ export function StockCoverageView() {
 }
 
 export function StockoutPredictionView() {
+  const { t } = useLocale();
   return (
     <DemandShell
       title="Stockout Prediction"
       breadcrumb="Stockout Prediction"
-      description="Deteksi dini tanggal estimasi kehabisan stok (CRITICAL, HIGH, MEDIUM, LOW) beserta rekomendasi tindak lanjut."
+      description={t(
+        "Perkiraan tanggal stok habis per SKU (kritis, tinggi, sedang, rendah) beserta rekomendasi tindak lanjutnya.",
+        "Estimated stockout date per SKU (critical, high, medium, low) with the recommended next step.",
+      )}
     >
       <StockoutPredictionBody />
     </DemandShell>

@@ -9,31 +9,31 @@ import (
 )
 
 type InventoryIntelligenceRow struct {
-	ID              string  `json:"id"`
-	ProductID       string  `json:"product_id"`
-	ParentSKU       string  `json:"parent_sku"`
-	SKU             string  `json:"sku"`
-	ProductName     string  `json:"product_name"`
-	ImageURL        string  `json:"image_url"` // variant image, else product image
-	Variant         string  `json:"variant"`
-	Category        string  `json:"category"`
-	Brand           string  `json:"brand"`
-	WarehouseID     string  `json:"warehouse_id"`
-	Warehouse       string  `json:"warehouse"`
-	PhysicalStock   int     `json:"physical_stock"`
-	ReservedStock   int     `json:"reserved_stock"`
-	DamagedStock    int     `json:"damaged_stock"`
-	QuarantinedStock int    `json:"quarantined_stock"`
-	IncomingStock   int     `json:"incoming_stock"`
-	SafetyStock     int     `json:"safety_stock"`
-	AvailableStock  int     `json:"available_stock"`
-	CostPrice       float64 `json:"cost_price"`
-	SellingPrice    float64 `json:"selling_price"`
-	Sold90d         int     `json:"sold_90d"`
-	DailyVelocity   float64 `json:"daily_velocity"`
-	DaysWithoutSale int     `json:"days_without_sale"`
-	TurnoverRatio   float64 `json:"turnover_ratio"`
-	Status          string  `json:"status"`
+	ID               string  `json:"id"`
+	ProductID        string  `json:"product_id"`
+	ParentSKU        string  `json:"parent_sku"`
+	SKU              string  `json:"sku"`
+	ProductName      string  `json:"product_name"`
+	ImageURL         string  `json:"image_url"` // variant image, else product image
+	Variant          string  `json:"variant"`
+	Category         string  `json:"category"`
+	Brand            string  `json:"brand"`
+	WarehouseID      string  `json:"warehouse_id"`
+	Warehouse        string  `json:"warehouse"`
+	PhysicalStock    int     `json:"physical_stock"`
+	ReservedStock    int     `json:"reserved_stock"`
+	DamagedStock     int     `json:"damaged_stock"`
+	QuarantinedStock int     `json:"quarantined_stock"`
+	IncomingStock    int     `json:"incoming_stock"`
+	SafetyStock      int     `json:"safety_stock"`
+	AvailableStock   int     `json:"available_stock"`
+	CostPrice        float64 `json:"cost_price"`
+	SellingPrice     float64 `json:"selling_price"`
+	Sold90d          int     `json:"sold_90d"`
+	DailyVelocity    float64 `json:"daily_velocity"`
+	DaysWithoutSale  int     `json:"days_without_sale"`
+	TurnoverRatio    float64 `json:"turnover_ratio"`
+	Status           string  `json:"status"`
 }
 
 type InventoryIntelligenceSummary struct {
@@ -47,6 +47,12 @@ type InventoryIntelligenceSummary struct {
 	DeadStockCapital   float64 `json:"dead_stock_capital"`
 	Projected30dDemand int     `json:"projected_30d_demand"`
 	ReorderSKUs        int     `json:"reorder_skus"`
+	// Unit totals over every matching SKU (not only the current page).
+	TotalPhysical    int `json:"total_physical"`
+	TotalAvailable   int `json:"total_available"`
+	TotalReserved    int `json:"total_reserved"`
+	TotalNonSellable int `json:"total_non_sellable"` // damaged + quarantined
+	OutOfStockSKUs   int `json:"out_of_stock_skus"`
 }
 
 type InventoryIntelligenceResult struct {
@@ -145,6 +151,15 @@ func (s *StockStore) ListInventoryIntelligence(
 	case "active_velocity":
 		filterClause = "sold_90d > 0"
 		orderClause = "sold_90d DESC, sku ASC"
+	// Row status filters; they match the Status each row is given below.
+	case "status_active":
+		filterClause = "var_status = 'ACTIVE' AND available_stock > 0 AND available_stock > safety_stock"
+	case "status_low":
+		filterClause = "var_status = 'ACTIVE' AND available_stock > 0 AND available_stock <= safety_stock"
+	case "status_out":
+		filterClause = "var_status = 'ACTIVE' AND available_stock <= 0"
+	case "status_inactive":
+		filterClause = "var_status <> 'ACTIVE'"
 	}
 
 	// $4 is the store scope (Seller Stores the request may see); the CTE filters SKUs by it.
@@ -163,7 +178,12 @@ func (s *StockStore) ListInventoryIntelligence(
 		       COALESCE(SUM(CASE WHEN days_without_sale >= 60 AND on_hand > 0 THEN on_hand * cost_price ELSE 0 END), 0)::float8,
 		       COALESCE(SUM(ROUND((sold_90d::numeric / 90.0) * 30.0)), 0)::int,
 		       COUNT(*) FILTER (WHERE sold_90d > 0 AND ROUND((sold_90d::numeric / 90.0) * 45.0) - available_stock - incoming_stock > 0)::int,
-		       COUNT(*) FILTER (WHERE `+filterClause+`)::int
+		       COUNT(*) FILTER (WHERE `+filterClause+`)::int,
+		       COALESCE(SUM(on_hand), 0)::int,
+		       COALESCE(SUM(available_stock), 0)::int,
+		       COALESCE(SUM(reserved_stock), 0)::int,
+		       COALESCE(SUM(damaged_stock + quarantined_stock), 0)::int,
+		       COUNT(*) FILTER (WHERE var_status = 'ACTIVE' AND available_stock <= 0)::int
 		FROM base`,
 		merchantID, wh, q, scope,
 	).Scan(
@@ -178,6 +198,11 @@ func (s *StockStore) ListInventoryIntelligence(
 		&res.Summary.Projected30dDemand,
 		&res.Summary.ReorderSKUs,
 		&res.Total,
+		&res.Summary.TotalPhysical,
+		&res.Summary.TotalAvailable,
+		&res.Summary.TotalReserved,
+		&res.Summary.TotalNonSellable,
+		&res.Summary.OutOfStockSKUs,
 	)
 	if err != nil {
 		return res, fmt.Errorf("query inventory intelligence summary: %w", err)

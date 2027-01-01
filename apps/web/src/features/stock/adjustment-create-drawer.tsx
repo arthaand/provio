@@ -1,10 +1,11 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ImageOff, Loader2, Plus, Search, Trash2, X } from "lucide-react";
+import { Loader2, Plus, Search, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { DetailDrawer } from "@/components/enterprise/enterprise-ui";
+import { ProductThumb } from "@/components/ui/product-thumb";
 import { api, errorMessage } from "@/lib/api/client";
 import { formatIDR } from "@/lib/enterprise/mock-data";
 import { useLocale } from "@/lib/i18n";
@@ -40,27 +41,6 @@ const newLine = (): Line => ({ key: `l-${++lineSeq}`, picked: null, qtyText: "" 
 /** Stock on hand of a lookup row in the chosen warehouse (a row of another warehouse counts as 0). */
 function systemQtyOf(item: InventoryLookupRow, warehouseId: string): number {
   return warehouseId && item.warehouse_id && item.warehouse_id !== warehouseId ? 0 : item.physical_stock;
-}
-
-function Thumb({ url, className }: { url?: string; className?: string }) {
-  const [broken, setBroken] = useState(false);
-  if (!url || broken) {
-    return (
-      <span className={cn("flex shrink-0 items-center justify-center rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-[#94A3B8]", className)}>
-        <ImageOff className="h-4 w-4" />
-      </span>
-    );
-  }
-  return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={url}
-      alt=""
-      loading="lazy"
-      onError={() => setBroken(true)}
-      className={cn("shrink-0 rounded-lg border border-[#E2E8F0] bg-white object-cover", className)}
-    />
-  );
 }
 
 /** SKU search with product photos; skips SKUs already on another line. */
@@ -180,7 +160,7 @@ function SkuAutocomplete({
                   i === active ? "bg-[#EFF6FF]" : "hover:bg-[#F8FAFC]",
                 )}
               >
-                <Thumb url={item.image_url} className="h-10 w-10" />
+                <ProductThumb url={item.image_url} className="h-10 w-10" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-mono font-semibold text-[#0F172A]">{item.sku}</span>
                   <span className="block truncate text-[11px] text-[#64748B]">
@@ -421,7 +401,7 @@ export function CreateAdjustmentDrawer({
                   className={cn("rounded-xl border bg-white p-2.5", errors[l.key] ? "border-[#FCA5A5] bg-[#FEF2F2]" : "border-[#E2E8F0]")}
                 >
                   <div className="flex items-start gap-2.5">
-                    <Thumb url={item.image_url} className="h-12 w-12" />
+                    <ProductThumb url={item.image_url} className="h-12 w-12" />
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-mono text-[12px] font-bold text-[#0F172A]">
                         <span className="mr-1 text-[#94A3B8]">{idx + 1}.</span>

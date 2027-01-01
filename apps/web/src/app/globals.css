@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* `dark:` follows the app theme switch (html.dark), not the operating system setting. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* PROViO design tokens, macOS flavour: system blue accent, San Francisco type,
    Apple grays, translucent ("vibrancy") chrome and softer, smaller radii. */
 @theme {
@@ -1205,4 +1208,108 @@ html.dark .border-\[\#BBF7D0\] {
 }
 html.dark .border-\[\#007AFF\]\/40 {
   border-color: rgb(59 130 246 / 0.55) !important;
+}
+
+/*
+ * Tables inside .stack-table become one card per row on phones (labels come from
+ * useStackTableLabels): the first cell is the title, the others "label … value".
+ */
+@media (max-width: 767px) {
+  .stack-table {
+    overflow: visible !important;
+  }
+  .stack-table table,
+  .stack-table tbody,
+  .stack-table tr,
+  .stack-table td {
+    display: block;
+    width: 100% !important;
+  }
+  .stack-table table {
+    table-layout: auto !important;
+  }
+  .stack-table thead {
+    display: none;
+  }
+  .stack-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+  }
+  .stack-table tbody > tr {
+    position: relative;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 14px;
+    padding: 10px 12px;
+    background-color: #fff;
+  }
+  .dark .stack-table tbody > tr {
+    border-color: #1e293b !important;
+    background-color: rgb(15 23 42 / 0.6);
+  }
+  .stack-table tbody > tr > td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    max-width: none !important;
+    padding: 3px 0 !important;
+    border: 0 !important;
+    text-align: right !important;
+  }
+  .stack-table tbody > tr > td::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    max-width: 48%;
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-align: left;
+    text-transform: uppercase;
+    color: #94a3b8;
+  }
+  .stack-table tbody > tr > td[data-label=""]::before {
+    display: none;
+  }
+  .stack-table tbody > tr > td > * {
+    min-width: 0;
+  }
+  /* Title: the first cell, or the second one when the first only holds a checkbox. */
+  .stack-table tbody > tr > td:first-child,
+  .stack-table tbody > tr > td:first-child:has(input[type="checkbox"]) + td {
+    display: block;
+    margin-bottom: 4px;
+    padding: 0 0 8px !important;
+    border-bottom: 1px solid #f1f5f9 !important;
+    text-align: left !important;
+  }
+  .dark .stack-table tbody > tr > td:first-child,
+  .dark .stack-table tbody > tr > td:first-child:has(input[type="checkbox"]) + td {
+    border-bottom-color: #1e293b !important;
+  }
+  .stack-table tbody > tr > td:first-child::before,
+  .stack-table tbody > tr > td:first-child:has(input[type="checkbox"]) + td::before {
+    display: none;
+  }
+  .stack-table tbody > tr > td:first-child:has(input[type="checkbox"]) {
+    position: absolute;
+    top: 10px;
+    right: 12px;
+    width: auto !important;
+    margin: 0;
+    padding: 0 !important;
+    border: 0 !important;
+  }
+  .stack-table tbody > tr > td:first-child:has(input[type="checkbox"]) + td {
+    padding-right: 28px !important;
+  }
+  /* Full-width rows (empty states, expanded details). */
+  .stack-table tbody > tr > td[colspan] {
+    display: block;
+    text-align: center !important;
+  }
+  .stack-table tbody > tr > td[colspan]::before {
+    display: none;
+  }
 }
