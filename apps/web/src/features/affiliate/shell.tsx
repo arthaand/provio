@@ -22,7 +22,8 @@ import {
 } from "lucide-react";
 import { aff, type AffiliatePartner } from "./api";
 import { ProvioAppIcon } from "@/components/brand/provio";
-import { InstallAppItem } from "@/features/pwa/pwa";
+import { InstallAppItem, MobileInstallBanner } from "@/features/pwa/pwa";
+import { useLocale } from "@/lib/i18n";
 
 const NAV_ITEMS = [
   {
@@ -72,6 +73,7 @@ const MOBILE_BOTTOM_ITEMS = [
 ];
 
 export function AffiliateShell({ children }: { children: React.ReactNode }) {
+  const { t } = useLocale();
   const pathname = usePathname();
   const router = useRouter();
   const [partner, setPartner] = useState<AffiliatePartner | null>(null);
@@ -427,9 +429,10 @@ export function AffiliateShell({ children }: { children: React.ReactNode }) {
       <div className="space-y-2 border-t border-slate-200 p-3">
         {/* Install the portal as its own app (PWA); hidden once installed. */}
         <InstallAppItem
-          label="Pasang aplikasi Affiliate"
+          label={t("Pasang aplikasi Affiliate", "Install Affiliate app")}
           buttonClassName="flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] text-slate-700 transition hover:bg-slate-100"
           hintClassName="px-2.5 pb-1 text-[11.5px] leading-relaxed text-slate-500"
+          manualFallback
         />
         {/* Appearance: macOS-style segmented control */}
         <div
@@ -568,6 +571,18 @@ export function AffiliateShell({ children }: { children: React.ReactNode }) {
                 : undefined
             }
           >
+            {/* Phones, not installed yet: invite to install the portal. */}
+            <MobileInstallBanner
+              storageKey="provio-aff-install-dismissed"
+              tone="light"
+              icon={<BadgePercent className="h-5 w-5" />}
+              title={t("Pasang PROViO Affiliate di HP", "Install PROViO Affiliate on your phone")}
+              body={t(
+                "Cek referral, komisi, dan pencairan langsung dari layar utama.",
+                "Check referrals, commissions, and payouts straight from your home screen.",
+              )}
+              installLabel={t("Pasang sekarang", "Install now")}
+            />
             {children}
           </div>
         </main>

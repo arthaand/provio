@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { HOME_DESCRIPTION, HOME_TITLE, KEYWORDS, LEGAL_NAME, OG_IMAGE, SITE_URL } from "@/lib/seo/site";
 import { PwaRuntime } from "@/features/pwa/pwa";
 import { AffiliateRefTracker } from "@/features/affiliate/ref-tracker";
+import { PageTracker } from "@/features/analytics/page-tracker";
 import "./globals.css";
 import { Providers } from "./providers";
 
@@ -52,6 +53,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       <body suppressHydrationWarning data-csp-nonce={nonce} className="min-h-screen">
         <Providers>{children}</Providers>
         <AffiliateRefTracker />
+        <PageTracker />
         <PwaRuntime />
       </body>
     </html>

@@ -24,12 +24,13 @@ export function GET() {
   const manifest = {
     id: "/affiliate/",
     name: "PROViO Affiliate",
-    short_name: "Affiliate",
+    short_name: "PROViO Affiliate",
     description:
       "Portal partner affiliate PROViO: referral, komisi, dan pencairan dana.",
     lang: "id",
     start_url: "/affiliate/dashboard",
-    scope: "/affiliate/",
+    // "/affiliate" (no trailing slash) also covers /affiliate itself, where /affiliate/ redirects.
+    scope: "/affiliate",
     display: "standalone",
     background_color: "#f5f5f7",
     theme_color: "#f5f5f7",

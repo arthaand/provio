@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SEO AEO GEO PROViO</title>
+<style>
+  :root {
+    --bg: #f6f7fb; --card: #ffffff; --ink: #0f172a; --muted: #64748b; --line: #e2e8f0;
+    --pass: #15803d; --pass-bg: #dcfce7; --fail: #b91c1c; --fail-bg: #fee2e2;
+    --part: #a16207; --part-bg: #fef3c7; --nt: #475569; --nt-bg: #e2e8f0;
+    --crit: #7f1d1d; --high: #b91c1c; --med: #c2410c; --low: #475569; --accent: #1d4ed8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0b1120; --card: #111827; --ink: #e5e7eb; --muted: #94a3b8; --line: #1f2937;
+      --pass: #4ade80; --pass-bg: #052e16; --fail: #f87171; --fail-bg: #450a0a;
+      --part: #fbbf24; --part-bg: #422006; --nt: #cbd5e1; --nt-bg: #1e293b;
+      --crit: #fca5a5; --high: #f87171; --med: #fdba74; --low: #cbd5e1; --accent: #60a5fa;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  h2 { font-size: 19px; margin: 36px 0 12px; }
+  h3 { font-size: 15px; margin: 20px 0 8px; }
+  p, li { color: var(--ink); }
+  .muted { color: var(--muted); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; margin: 12px 0; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  .stat b { display: block; font-size: 26px; }
+  .tbl { width: 100%; overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  th { background: color-mix(in srgb, var(--line) 45%, transparent); font-weight: 600; white-space: nowrap; }
+  tr:last-child td { border-bottom: 0; }
+  code { font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; background: color-mix(in srgb, var(--line) 60%, transparent); padding: 1px 5px; border-radius: 5px; word-break: break-word; }
+  .b { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+  .PASS { color: var(--pass); background: var(--pass-bg); }
+  .FAIL { color: var(--fail); background: var(--fail-bg); }
+  .PARTIAL { color: var(--part); background: var(--part-bg); }
+  .NT { color: var(--nt); background: var(--nt-bg); }
+  .sev { font-weight: 700; }
+  .Critical { color: var(--crit); } .High { color: var(--high); } .Medium { color: var(--med); } .Low { color: var(--low); }
+  .bug { border-left: 4px solid var(--high); }
+  .bug.Medium { border-left-color: var(--med); } .bug.Low { border-left-color: var(--low); }
+  .bug h3 { margin-top: 0; }
+  dl { display: grid; grid-template-columns: 150px 1fr; gap: 4px 12px; margin: 0; }
+  dt { color: var(--muted); }
+  dd { margin: 0; }
+  @media (max-width: 640px) { dl { grid-template-columns: 1fr; } dt { margin-top: 6px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>SEO, AEO dan GEO PROViO</h1>
+  <p class="muted">Audit dan implementasi untuk provio.co.id, fokus pasar Indonesia · 2 Januari 2027 · Belum di-deploy</p>
+
+  <div class="card" style="border-left:4px solid var(--pass)">
+    <strong>Fondasi teknis SEO, AEO, dan GEO sudah dipasang dan diverifikasi di lokal.</strong>
+    robots.txt, sitemap.xml, llms.txt, metadata per halaman, canonical, Open Graph, dan structured data (Organization, WebSite, SoftwareApplication, FAQPage, BreadcrumbList) kini ada.
+    Landing menargetkan keyword utama dengan FAQ dan bagian keunggulan yang bisa dikutip mesin jawaban AI. Semua fakta (harga, integrasi, fitur) berasal dari satu sumber: <code>apps/web/src/lib/seo/site.ts</code>.
+  </div>
+
+  <h2>1. Audit: sebelum dan sesudah</h2>
+  <div class="tbl"><table>
+    <tr><th>Aspek</th><th>Sebelum (live provio.co.id)</th><th>Sesudah (lokal)</th></tr>
+    <tr><td>robots.txt</td><td>404 (tidak ada)</td><td>Dibuat: semua mesin pencari dan crawler AI diizinkan ke halaman publik; area login, dashboard, backoffice, API, dan panel affiliate dikecualikan; link ke sitemap</td></tr><tr><td>sitemap.xml</td><td>404</td><td>Dibuat: 6 halaman publik (beranda, harga, daftar, affiliate, privasi, syarat)</td></tr><tr><td>llms.txt</td><td>404</td><td>Dibuat: ringkasan produk, modul, keunggulan, harga, FAQ, dan tautan untuk ChatGPT, Claude, Gemini, dan Perplexity</td></tr><tr><td>Title beranda</td><td>&quot;PROViO — Business Technology Platform&quot; (tanpa keyword)</td><td>&quot;PROViO: Software Omnichannel Indonesia untuk Marketplace &amp; Retail&quot;</td></tr><tr><td>Meta description</td><td>Umum, tanpa marketplace dan harga</td><td>Keyword utama, 4 marketplace, dan &quot;Gratis 1.500 pesanan/bulan&quot;</td></tr><tr><td>Title /pricing, /privacy, /terms</td><td>Semua &quot;PROViO&quot; (client component tanpa metadata)</td><td>Judul dan deskripsi unik per halaman lewat layout server</td></tr><tr><td>Canonical</td><td>Tidak ada</td><td>Ada di semua halaman publik</td></tr><tr><td>Open Graph / Twitter</td><td>Tidak ada</td><td>Judul, deskripsi, gambar, locale id_ID</td></tr><tr><td>Structured data</td><td>Tidak ada</td><td>Organization, WebSite, SoftwareApplication (+4 Offer IDR), FAQPage (9 Q&amp;A), BreadcrumbList</td></tr><tr><td>H1 beranda</td><td>&quot;Kendalikan operasional, pengadaan, dan analitik bisnis…&quot; (tanpa keyword)</td><td>&quot;Software omnichannel untuk stok, pesanan, dan profit dalam satu platform&quot;</td></tr><tr><td>Konten AEO</td><td>Tidak ada FAQ</td><td>Bagian FAQ terlihat (ID/EN) + bagian Keunggulan dan Untuk siapa</td></tr><tr><td>Konsistensi harga</td><td>Landing masih &quot;Gratis 2.000 pesanan/bulan&quot;</td><td>Diperbaiki ke 1.500; semua angka dari satu sumber (lib/seo/site.ts)</td></tr><tr><td>Halaman privat</td><td>Tanpa noindex</td><td>noindex pada dashboard, print, login, lupa kata sandi, undangan, backoffice</td></tr><tr><td>Judul halaman app</td><td>48 judul berakhiran &quot;· PROViO&quot;</td><td>Disatukan lewat template &quot;%s | PROViO&quot; (tidak dobel)</td></tr><tr><td>Akses crawler AI</td><td>Semua 200 (tidak diblokir)</td><td>Tetap 200 dan kini diizinkan eksplisit di robots.txt</td></tr>
+  </table></div>
+
+  <h2>2. Pemetaan keyword per halaman</h2>
+  <div class="tbl"><table>
+    <tr><th>Halaman</th><th>Keyword target</th></tr>
+    <tr><td>/ (beranda)</td><td>software omnichannel Indonesia, aplikasi omnichannel Indonesia, aplikasi manajemen marketplace, aplikasi integrasi marketplace, aplikasi sinkronisasi stok marketplace, aplikasi integrasi Shopee Tokopedia TikTok Shop, aplikasi laporan laba rugi seller, aplikasi omnichannel untuk UMKM, software omnichannel enterprise</td></tr><tr><td>/pricing</td><td>harga software omnichannel, harga aplikasi manajemen marketplace, software manajemen pesanan (paket)</td></tr><tr><td>/register</td><td>aplikasi omnichannel gratis, daftar aplikasi manajemen marketplace</td></tr><tr><td>/affiliate/login</td><td>program affiliate software, komisi berulang</td></tr><tr><td>FAQ (beranda)</td><td>UMKM, enterprise, multi-store, distributor, procurement, laba rugi seller, sinkronisasi stok</td></tr>
+  </table></div>
+  <p class="muted">&quot;Software retail management Indonesia&quot;, &quot;aplikasi retail multi-store&quot;, dan &quot;software manajemen distributor&quot; baru disentuh lewat bagian Untuk siapa dan FAQ; untuk peringkat kompetitif, keyword ini butuh halaman sendiri (lihat rekomendasi).</p>
+
+  <h2>3. Akses crawler AI</h2>
+  <p>Diuji ke situs live dengan user-agent GPTBot, OAI-SearchBot, ChatGPT-User, ClaudeBot, PerplexityBot, Google-Extended, Googlebot, Bingbot, CCBot, dan Applebot-Extended: semua mendapat HTTP 200 (tidak ada blokir di nginx). robots.txt baru mengizinkan mereka secara eksplisit ke halaman publik dan /llms.txt.</p>
+
+  <h2>4. Keunggulan PROViO yang sebaiknya ditonjolkan</h2>
+  <div class="tbl"><table>
+    <tr><th>Keunggulan</th><th>Kenapa penting untuk SEO, AEO, dan GEO</th></tr>
+    <tr><td>Profit per pesanan</td><td>Laba bersih setiap pesanan setelah potongan marketplace, HPP, iklan, dan PPN 11%, real-time di HP. Pembeda utama dibanding aplikasi yang hanya sinkron stok: angkat di hero, iklan, dan halaman perbandingan.</td></tr><tr><td>Satu ledger stok untuk semua channel</td><td>Shopee, TikTok Shop, Tokopedia, Shopify, gudang, dan toko offline (Mini POS) dari satu sumber, dan mutasinya tidak bisa dihapus (siap audit).</td></tr><tr><td>Operasional sampai procurement</td><td>Pesanan, gudang, kasir, PO dengan persetujuan dua orang, dan penerimaan barang yang memperbarui HPP: kuat untuk keyword distributor dan procurement.</td></tr><tr><td>Harga berbasis kuota pesanan</td><td>Gratis 1.500 pesanan/bulan, top up mulai Rp50.000 tanpa naik paket: kuat untuk keyword UMKM dan &quot;gratis&quot;.</td></tr><tr><td>Kontrol akses per toko dan modul</td><td>RBAC, audit log, dual control: argumen untuk segmen enterprise dan multi-store.</td></tr>
+  </table></div>
+
+  <h2>5. Rekomendasi lanjutan</h2>
+  <div class="tbl"><table>
+    <tr><th>Prioritas</th><th>Rekomendasi</th></tr>
+    <tr><td>Tinggi</td><td>Daftarkan properti di Google Search Console dan Bing Webmaster Tools, kirim sitemap. Isi env <code>NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION</code> / <code>NEXT_PUBLIC_BING_SITE_VERIFICATION</code> (sudah didukung kode). Bing juga memasok Copilot dan ChatGPT Search.</td></tr><tr><td>Tinggi</td><td>Buat halaman landing per keyword (satu URL, satu niat): /software-omnichannel, /integrasi-marketplace (Shopee, TikTok Shop, Tokopedia, Shopify masing-masing), /manajemen-stok-marketplace, /laporan-laba-rugi-seller, /software-procurement, /untuk-umkm, /enterprise. Saat ini semua keyword bertumpu pada satu halaman.</td></tr><tr><td>Tinggi</td><td>Halaman perbandingan yang jujur (PROViO vs spreadsheet, vs aplikasi integrasi marketplace umum): mesin jawaban AI sering mengutip halaman pembanding untuk pertanyaan &quot;aplikasi terbaik untuk…&quot;.</td></tr><tr><td>Tinggi</td><td>Bukti sosial yang bisa dikutip: studi kasus seller dengan angka nyata (jumlah toko, pesanan/bulan, waktu yang dihemat), ulasan di Google Business Profile dan direktori software (mis. G2, Capterra). GEO sangat bergantung pada sebutan dari sumber pihak ketiga.</td></tr><tr><td>Sedang</td><td>Gambar Open Graph khusus 1200×630 dengan logo dan tagline (saat ini memakai screenshot dashboard HP).</td></tr><tr><td>Sedang</td><td>Versi English dengan URL sendiri (/en) + hreflang; saat ini bahasa hanya berganti di browser sehingga mesin pencari hanya melihat Bahasa Indonesia.</td></tr><tr><td>Sedang</td><td>Blog atau pusat bantuan berbahasa Indonesia yang menjawab pertanyaan operasional seller (cara sinkron stok Shopee–TikTok Shop, cara hitung laba bersih setelah potongan marketplace, cara stock opname). Konten how-to cocok untuk AEO.</td></tr><tr><td>Sedang</td><td>Halaman Tentang Kami dengan badan hukum, alamat, dan tim (E-E-A-T), lalu tambahkan <code>address</code> dan <code>sameAs</code> (LinkedIn, Instagram, YouTube) ke schema Organization.</td></tr><tr><td>Sedang</td><td>IndexNow untuk Bing agar halaman baru cepat terindeks; pantau Core Web Vitals landing (gambar hero, JavaScript halaman client).</td></tr><tr><td>Rendah</td><td>Jadikan /pricing server component agar tabel harga terbaca tanpa JavaScript secara lebih ringan.</td></tr>
+  </table></div>
+
+  <h2>6. File yang diubah</h2>
+  <div class="card"><ul>
+    <li><code>apps/web/src/lib/seo/site.ts</code>: sumber fakta, keyword, harga, FAQ, metadata halaman.</li>
+    <li><code>apps/web/src/lib/seo/json-ld.tsx</code>: builder structured data.</li>
+    <li><code>apps/web/src/app/robots.ts</code>, <code>sitemap.ts</code>, <code>llms.txt/route.ts</code>.</li>
+    <li><code>apps/web/src/app/layout.tsx</code> (metadata global), <code>page.tsx</code> (beranda + JSON-LD), layout baru untuk <code>pricing</code>, <code>privacy</code>, <code>terms</code>, <code>affiliate/login</code>, <code>backoffice/login</code>; noindex di <code>(dashboard)</code>, <code>(print)</code>, dan halaman login.</li>
+    <li><code>apps/web/src/features/landing/</code>: H1 dan subjudul, bagian Keunggulan, Untuk siapa, dan FAQ (<code>landing-seo-sections.tsx</code>), perbaikan kuota 1.500.</li>
+    <li>48 judul halaman app: akhiran &quot;· PROViO&quot; dihapus (template root).</li>
+  </ul></div>
+
+  <h2>7. Setelah deploy</h2>
+  <div class="card"><ol>
+    <li>Buka <code>https://provio.co.id/robots.txt</code>, <code>/sitemap.xml</code>, <code>/llms.txt</code>.</li>
+    <li>Uji beranda dan /pricing di Google Rich Results Test dan Schema Markup Validator.</li>
+    <li>Kirim sitemap di Google Search Console dan Bing Webmaster Tools.</li>
+    <li>Pantau kueri di Search Console setelah 2–4 minggu; uji pertanyaan seperti &quot;aplikasi omnichannel Indonesia untuk UMKM&quot; di ChatGPT Search, Perplexity, Gemini, dan Copilot.</li>
+  </ol></div>
+</main>
+</body>
+</html>

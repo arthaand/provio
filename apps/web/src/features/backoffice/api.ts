@@ -374,3 +374,23 @@ export function retentionLabel(months: number | null | undefined): string {
   if (months % 12 === 0) return `${months / 12} tahun`;
   return `${months} bulan`;
 }
+
+export type AnalyticsCount = { key: string; views: number; visitors: number };
+export type SiteAnalytics = {
+  days: number;
+  views: number;
+  visitors: number;
+  views_today: number;
+  visitors_today: number;
+  signups: number;
+  bot_hits: number;
+  daily: { date: string; views: number; visitors: number; signups: number }[];
+  /** Today by hour (WIB); only when days is 1. */
+  hourly: { hour: string; views: number; visitors: number }[];
+  pages: AnalyticsCount[];
+  referrers: AnalyticsCount[];
+  campaigns: AnalyticsCount[];
+  devices: AnalyticsCount[];
+  browsers: AnalyticsCount[];
+  bots: { bot: string; hits: number; last_seen: string; top_path: string }[];
+};

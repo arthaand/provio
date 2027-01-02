@@ -47,6 +47,8 @@ var publicRoutes = map[string]bool{
 	"POST /api/v1/webhooks/shopee":                 true, // HMAC verified
 	"POST /api/v1/webhooks/shopify":                true, // HMAC verified
 	"POST /api/v1/payments/midtrans/notification":  true, // signature + status re-check
+	"POST /api/v1/analytics/pageview":              true, // anonymous page view of the public site, rate limited, no data returned
+	"POST /api/v1/analytics/crawl":                 true, // web server only: shared secret header, 404 when unset
 	"POST /api/v1/affiliate/auth/login":            true,
 	"POST /api/v1/affiliate/auth/register":         true,
 	"POST /api/v1/affiliate/auth/logout":           true,

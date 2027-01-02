@@ -1,5 +1,7 @@
 "use client";
 
+import { InstallAppItem } from "@/features/pwa/pwa";
+import { useLocale } from "@/lib/i18n";
 import { ArrowLeft, Eye, EyeOff, KeyRound, Mail, ShieldCheck } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
@@ -322,8 +324,23 @@ function LoginForm() {
             </button>
           </form>
         )}
+        {/* Install the backoffice as its own app (PWA); hidden once installed. */}
+        <div className="mt-5 flex justify-center border-t border-black/[0.06] pt-4">
+          <InstallLoginItem />
+        </div>
       </div>
     </div>
+  );
+}
+
+function InstallLoginItem() {
+  const { t } = useLocale();
+  return (
+    <InstallAppItem
+      label={t("Pasang aplikasi PROViO Backoffice", "Install PROViO Backoffice app")}
+      buttonClassName="inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-[12.5px] font-medium text-[#007aff] transition hover:bg-[#007aff]/[0.06]"
+      hintClassName="mx-auto max-w-xs px-3 pb-1 text-center text-[12px] leading-relaxed text-slate-500"
+    />
   );
 }
 

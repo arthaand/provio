@@ -30,6 +30,7 @@ import (
 // Menu codes. Each endpoint requires one of them; SUPER_ADMIN has all.
 const (
 	MenuInsight       = "insight"
+	MenuAnalytics     = "analytics"
 	MenuPlans         = "plans"
 	MenuSubscriptions = "subscriptions"
 	MenuTransactions  = "transactions"
@@ -58,6 +59,7 @@ type MenuDef struct {
 func AllMenus() []MenuDef {
 	return []MenuDef{
 		{MenuInsight, "Dashboard Insight", "/backoffice/dashboard", "Ringkasan"},
+		{MenuAnalytics, "Analytics Pengunjung", "/backoffice/analytics", "Ringkasan"},
 		{MenuPlans, "Paket & Harga", "/backoffice/plans", "Bisnis"},
 		{MenuSubscriptions, "User & Langganan", "/backoffice/subscriptions", "Bisnis"},
 		{MenuTransactions, "Transaksi", "/backoffice/transactions", "Bisnis"},

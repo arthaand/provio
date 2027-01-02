@@ -23,6 +23,7 @@ const (
 	lockAuditRetention  int64 = 884221
 	lockRFM             int64 = 884222
 	lockOrderQuota      int64 = 884223
+	lockPageviews       int64 = 884224
 )
 
 // Job is one background loop of a module.
@@ -103,6 +104,20 @@ func (m *Modules) Jobs(syncConcurrency int) []Job {
 						m.Logger.Warn("audit log retention failed", "err", err, "deleted", n)
 					} else if n > 0 {
 						m.Logger.Info("audit log retention", "deleted", n, "older_than_days", postgres.AuditLogRetentionDays)
+					}
+				})
+			})
+		}},
+		// Website visitor analytics keep 13 months.
+		{"site analytics retention", func(ctx context.Context) {
+			go every(ctx, 15*time.Minute, 24*time.Hour, func() {
+				pctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+				defer cancel()
+				locked(lockPageviews)(pctx, func() {
+					if n, err := m.Backoffice.PurgePageviews(pctx); err != nil {
+						m.Logger.Warn("site analytics retention", "err", err)
+					} else if n > 0 {
+						m.Logger.Info("site analytics retention", "deleted", n)
 					}
 				})
 			})

@@ -709,6 +709,7 @@ function AffiliateLoginForm() {
               label="Pasang aplikasi PROViO Affiliate"
               buttonClassName="inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-[12.5px] font-medium text-brand-500 transition hover:bg-brand-50"
               hintClassName="mx-auto max-w-xs px-3 pb-1 text-center text-[12px] leading-relaxed text-slate-500"
+              manualFallback
             />
           </div>
 

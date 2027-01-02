@@ -5,7 +5,7 @@ import type { Metadata, Viewport } from "next";
 export const metadata: Metadata = {
   manifest: "/affiliate/manifest.webmanifest",
   applicationName: "PROViO Affiliate",
-  appleWebApp: { capable: true, title: "Affiliate", statusBarStyle: "default" },
+  appleWebApp: { capable: true, title: "PROViO Affiliate", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = { themeColor: "#f5f5f7" };

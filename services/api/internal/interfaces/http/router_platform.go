@@ -17,6 +17,7 @@ func registerPlatformRoutes(mux *http.ServeMux, d *Deps, k *routeKit) {
 		}
 		registerBackofficeRoutes(mux, boh, loginIPLimiter)
 	}
+	registerSiteAnalyticsRoutes(mux, d.Backoffice, boh)
 	if d.Affiliate != nil {
 		registerAffiliateRoutes(mux, &affiliateHandlers{
 			m: d.Affiliate, acct: affiliate.NewAccounts(d.Affiliate), secureCookie: d.CookieSecure, acctLimiter: loginAcctLimiter, logger: logger,

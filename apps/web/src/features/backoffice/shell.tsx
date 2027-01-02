@@ -2,6 +2,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  BarChart3,
   Coins,
   CreditCard,
   Gem,
@@ -25,9 +26,24 @@ import { createContext, useContext, useEffect, useState } from "react";
 import { cn } from "@/lib/utils/format";
 import { bo, canAccess, type Admin, type MeResponse } from "./api";
 import { ToastProvider } from "./ui";
+import { InstallAppItem, MobileInstallBanner } from "@/features/pwa/pwa";
+import { useLocale } from "@/lib/i18n";
+
+function InstallBackofficeItem() {
+  const { t } = useLocale();
+  return (
+    <InstallAppItem
+      label={t("Pasang aplikasi Backoffice", "Install Backoffice app")}
+      buttonClassName="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] font-medium text-white/80 hover:bg-white/[0.08] hover:text-white [&_svg]:text-[#64b5ff]"
+      hintClassName="px-2.5 pb-1 text-[11.5px] leading-relaxed text-white/60"
+      manualFallback
+    />
+  );
+}
 
 const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   insight: LayoutDashboard,
+  analytics: BarChart3,
   plans: Gem,
   subscriptions: CreditCard,
   transactions: Receipt,
@@ -41,10 +57,47 @@ const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   rbac: ShieldCheck,
 };
 
+// Bottom bar on phones: the first four of these the admin may open, then "Menu".
+const BOTTOM_NAV_ORDER = ["insight", "analytics", "transactions", "chat", "subscriptions", "tickets", "tokens", "plans", "affiliates", "feedback", "moderation", "blogs", "rbac"];
+
+function shortMenuLabel(code: string, name: string, t: (id: string, en: string) => string): string {
+  const labels: Record<string, string> = {
+    insight: t("Dashboard", "Dashboard"),
+    analytics: t("Analytics", "Analytics"),
+    transactions: t("Transaksi", "Payments"),
+    chat: t("Chat", "Chat"),
+    subscriptions: t("User", "Users"),
+    tickets: t("Tiket", "Tickets"),
+    tokens: t("Kuota", "Quota"),
+    plans: t("Paket", "Plans"),
+    affiliates: t("Affiliate", "Affiliates"),
+    feedback: t("Feedback", "Feedback"),
+    moderation: t("Moderasi", "Moderation"),
+    blogs: t("Blog", "Blog"),
+    rbac: t("Admin", "Admins"),
+  };
+  return labels[code] ?? name;
+}
+
+/** Phones, not installed yet: invite to install the backoffice app. */
+function BackofficeInstallBanner() {
+  const { t } = useLocale();
+  return (
+    <MobileInstallBanner
+      storageKey="provio-bo-install-dismissed"
+      icon={<ShieldCheck className="h-5 w-5" />}
+      title={t("Pasang PROViO Backoffice di HP", "Install PROViO Backoffice on your phone")}
+      body={t("Buka langsung dari layar utama, layar penuh tanpa bilah browser.", "Open it straight from your home screen, full screen without the browser bar.")}
+      installLabel={t("Pasang sekarang", "Install now")}
+    />
+  );
+}
+
 const AdminCtx = createContext<Admin | undefined>(undefined);
 export const useBackofficeAdmin = () => useContext(AdminCtx);
 
 export function BackofficeShell({ children }: { children: React.ReactNode }) {
+  const { t } = useLocale();
   const router = useRouter();
   const pathname = usePathname();
   const qc = useQueryClient();
@@ -82,6 +135,11 @@ export function BackofficeShell({ children }: { children: React.ReactNode }) {
       </div>
     );
   }
+
+  const bottomMenus = BOTTOM_NAV_ORDER.map((code) => menus.find((m) => m.code === code))
+    .filter((m): m is (typeof menus)[number] => Boolean(m))
+    .slice(0, 4);
+  const onOtherMenu = !bottomMenus.some((m) => pathname.startsWith(m.path));
 
   const groups = menus.reduce<Record<string, typeof menus>>((acc, m) => {
     (acc[m.group] ??= []).push(m);
@@ -138,6 +196,8 @@ export function BackofficeShell({ children }: { children: React.ReactNode }) {
       </nav>
 
       <div className="space-y-1 border-t border-white/[0.08] p-3">
+        {/* Install the backoffice as its own app (PWA); hidden once installed. */}
+        <InstallBackofficeItem />
         <Link
           href="/backoffice/settings"
           className={cn(
@@ -188,8 +248,57 @@ export function BackofficeShell({ children }: { children: React.ReactNode }) {
               </button>
               <span className="text-[14px] font-semibold text-navy-900">PROViO Admin</span>
             </header>
-            <main className="mx-auto w-full max-w-[1400px] px-4 py-5 sm:px-6 lg:px-8 lg:py-7">{children}</main>
+            <main className="mx-auto w-full max-w-[1400px] px-4 py-5 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 lg:px-8 lg:py-7">
+              <BackofficeInstallBanner />
+              {children}
+            </main>
           </div>
+
+          {/* Phones: bottom navigation with the main menus and the full menu. */}
+          <nav
+            aria-label={t("Menu bawah", "Bottom menu")}
+            className="fixed inset-x-0 bottom-0 z-30 border-t border-black/[0.06] bg-white/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden"
+          >
+            <ul className="mx-auto grid max-w-lg grid-cols-5">
+              {bottomMenus.map((m) => {
+                const Icon = ICONS[m.code] ?? LayoutDashboard;
+                const active = pathname.startsWith(m.path);
+                return (
+                  <li key={m.code}>
+                    <Link
+                      href={m.path}
+                      aria-current={active ? "page" : undefined}
+                      className={cn(
+                        "flex h-16 flex-col items-center justify-center gap-1 text-[10.5px] font-semibold transition",
+                        active ? "text-[#007aff]" : "text-navy-400 active:text-navy-700",
+                      )}
+                    >
+                      <span className={cn("flex h-7 w-12 items-center justify-center rounded-full transition", active && "bg-[#007aff]/10")}>
+                        <Icon className="h-[19px] w-[19px]" />
+                      </span>
+                      <span className="max-w-full truncate px-1">{shortMenuLabel(m.code, m.name, t)}</span>
+                    </Link>
+                  </li>
+                );
+              })}
+              <li>
+                <button
+                  type="button"
+                  onClick={() => setMobileOpen(true)}
+                  aria-expanded={mobileOpen}
+                  className={cn(
+                    "flex h-16 w-full flex-col items-center justify-center gap-1 text-[10.5px] font-semibold transition",
+                    mobileOpen || onOtherMenu ? "text-[#007aff]" : "text-navy-400 active:text-navy-700",
+                  )}
+                >
+                  <span className={cn("flex h-7 w-12 items-center justify-center rounded-full", (mobileOpen || onOtherMenu) && "bg-[#007aff]/10")}>
+                    <Menu className="h-[19px] w-[19px]" />
+                  </span>
+                  <span>{t("Menu", "Menu")}</span>
+                </button>
+              </li>
+            </ul>
+          </nav>
         </div>
       </ToastProvider>
     </AdminCtx.Provider>

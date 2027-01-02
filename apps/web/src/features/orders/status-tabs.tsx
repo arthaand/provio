@@ -1,5 +1,6 @@
 "use client";
 
+import { CheckCircle2, LayoutList, XCircle } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useLocale } from "@/lib/i18n";
 import { cn, formatNumber } from "@/lib/utils/format";
@@ -102,6 +103,13 @@ export function OrderStatusTabs({
   const ready: OrderStatusTab[] = ["TO_PICKUP"];
   const attention: OrderStatusTab[] = ["TO_RETURN"];
   const kilat: OrderStatusTab[] = ["KILAT"];
+  // History tabs need no count: only the tabs of work still to do show one.
+  const uncounted: OrderStatusTab[] = ["ALL", "COMPLETED", "CANCELLED"];
+  const tabIcon: Partial<Record<OrderStatusTab, React.ComponentType<{ className?: string }>>> = {
+    ALL: LayoutList,
+    COMPLETED: CheckCircle2,
+    CANCELLED: XCircle,
+  };
   // Phones: a card of two rows (5 + 4 tabs), the count big above its label.
   const tone = (t: OrderStatusTab, n: number) =>
     kilat.includes(t) && n > 0
@@ -137,8 +145,21 @@ export function OrderStatusTabs({
                 : "hover:bg-[#F2F2F7]",
             )}
           >
-            {c.dot && !active && <span aria-hidden="true" className={cn("absolute top-1 right-1.5 h-1.5 w-1.5 rounded-full", c.dot)} />}
-            <span className={cn("text-[17px] leading-none font-bold tabular-nums", active ? "text-white" : c.count)}>{formatNumber(n)}</span>
+            {c.dot && !active && !uncounted.includes(t) && (
+              <span aria-hidden="true" className={cn("absolute top-1 right-1.5 h-1.5 w-1.5 rounded-full", c.dot)} />
+            )}
+            {uncounted.includes(t) ? (
+              (() => {
+                const Icon = tabIcon[t] ?? LayoutList;
+                return (
+                  <span className="flex h-[17px] items-center">
+                    <Icon className={cn("h-[17px] w-[17px]", active ? "text-white" : "text-[#8E8E93]")} />
+                  </span>
+                );
+              })()
+            ) : (
+              <span className={cn("text-[17px] leading-none font-bold tabular-nums", active ? "text-white" : c.count)}>{formatNumber(n)}</span>
+            )}
             <span
               className={cn(
                 "line-clamp-2 w-full text-center text-[10px] leading-[1.15] font-semibold [overflow-wrap:anywhere]",
@@ -180,6 +201,7 @@ export function OrderStatusTabs({
             )}
           >
             {tr(`shipping.tab_${t}`)}
+            {!uncounted.includes(t) && (
             <span
               className={cn(
                 "min-w-[22px] rounded-full px-1.5 py-0.5 text-center text-[11px] font-bold",
@@ -200,6 +222,7 @@ export function OrderStatusTabs({
             >
               {formatNumber(n)}
             </span>
+            )}
           </button>
         );
       })}
