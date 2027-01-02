@@ -15,6 +15,8 @@ type OrderLike = { channel: string; canonicalStatus: string; logisticsStatus?: s
 
 // "TikTok Shop", "TIKTOK_SHOP" and "tiktok-shop" are the same marketplace.
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+// Bookings (Pesanan Kilat) are Shopee's only.
+const SHOPEE = "shopee";
 
 /** A marketplace picked by clicking its card; null means every channel. */
 export type ChannelFilter = { name: string; code: string } | null;
@@ -53,6 +55,7 @@ function Chip({
   total,
   arrange,
   pickup,
+  kilat,
   urgent = false,
 }: {
   active: boolean;
@@ -62,6 +65,7 @@ function Chip({
   total: number;
   arrange: number;
   pickup: number;
+  kilat?: number;
   urgent?: boolean;
 }) {
   const { tr } = useLocale();
@@ -82,11 +86,19 @@ function Chip({
           {formatNumber(total)}
         </span>
         <span className="block truncate text-[11px] leading-tight text-[#8E8E93]">
-          {tr("shipping.kpiToShipSub", { arrange: formatNumber(arrange), pickup: formatNumber(pickup) })}
+          {splitText(tr, arrange, pickup, kilat)}
         </span>
       </span>
     </button>
   );
+}
+
+type Tr = ReturnType<typeof useLocale>["tr"];
+
+/** "Atur 7 · Kurir 108", with "· Kilat 3" where Kilat bookings exist (Shopee). */
+function splitText(tr: Tr, arrange: number, pickup: number, kilat?: number): string {
+  const base = tr("shipping.kpiToShipSub", { arrange: formatNumber(arrange), pickup: formatNumber(pickup) });
+  return kilat == null ? base : `${base} · ${tr("shipping.kpiKilatSub", { kilat: formatNumber(kilat) })}`;
 }
 
 function counts(orders: OrderLike[]) {
@@ -95,18 +107,26 @@ function counts(orders: OrderLike[]) {
   return { total: arrange + pickup, arrange, pickup };
 }
 
+/** A Shopee booking ("Pesanan Kilat"): READY_TO_SHIP is in the Kilat tab, PROCESSED awaits pickup. */
+type BookingLike = { status: string };
+
 /**
- * Orders to ship (to arrange + awaiting pickup) in total and per connected
- * marketplace. All dates of the selected store count: a shipment from last
- * week is still due.
+ * Over every date of the selected store (a package from last week is still
+ * due): the first card is every active order of all marketplaces; each
+ * marketplace card is everything it still
+ * handles: orders to arrange (Pesanan) + awaiting pickup (Siap Diambil) +
+ * Kilat bookings to arrange, matching the tabs of the same names.
  */
 export function ReadyToShipCards({
   orders,
   channelCounts,
+  bookings = [],
   active,
   onSelect,
 }: {
   orders: OrderLike[];
+  /** Shopee bookings (Kilat), all Shopee; not in the orders. */
+  bookings?: BookingLike[];
   /** Shipments due per marketplace from the server; the orders are counted when absent. */
   channelCounts?: { channel: string; arrange: number; pickup: number }[];
   active: ChannelFilter;
@@ -118,6 +138,15 @@ export function ReadyToShipCards({
     queryFn: () => api<{ items: ChannelAccount[] }>("/integrations/channel-accounts", { query: { store_id: "" } }),
     staleTime: 5 * 60_000,
   });
+
+  // Kilat bookings: to arrange (Kilat tab) and awaiting pickup (Siap Diambil tab).
+  const kilat = useMemo(
+    () => ({
+      arrange: bookings.filter((b) => b.status === "READY_TO_SHIP").length,
+      pickup: bookings.filter((b) => b.status === "PROCESSED").length,
+    }),
+    [bookings],
+  );
 
   const marketplaces = useMemo(() => {
     const byKey = new Map<string, { name: string; code: string; accounts: number }>();
@@ -136,8 +165,13 @@ export function ReadyToShipCards({
       const pickup = c.reduce((n, x) => n + x.pickup, 0);
       return { total: arrange + pickup, arrange, pickup };
     };
-    return [...byKey.entries()].map(([key, m]) => ({ ...m, ...countsOf(key, m.code), key }));
-  }, [accounts.data, orders, channelCounts]);
+    return [...byKey.entries()].map(([key, m]) => {
+      const c = countsOf(key, m.code);
+      if (key !== SHOPEE) return { ...m, ...c, kilat: undefined as number | undefined, key };
+      const pickup = c.pickup + kilat.pickup;
+      return { ...m, arrange: c.arrange, pickup, kilat: kilat.arrange, total: c.arrange + pickup + kilat.arrange, key };
+    });
+  }, [accounts.data, orders, channelCounts, kilat]);
 
   const total = channelCounts
     ? (() => {
@@ -146,6 +180,11 @@ export function ReadyToShipCards({
         return { total: arrange + pickup, arrange, pickup };
       })()
     : counts(orders);
+  // Siap Diambil: orders and Kilat bookings awaiting the courier.
+  const toPickup = total.pickup + kilat.pickup;
+  // Active orders: to arrange (Pesanan) + awaiting pickup (Siap Diambil) + Kilat to arrange.
+  const activeCount = total.arrange + toPickup + kilat.arrange;
+  const hasKilat = marketplaces.some((m) => m.key === SHOPEE);
 
   return (
     <>
@@ -153,12 +192,13 @@ export function ReadyToShipCards({
         <Chip
           active={!active}
           onClick={() => onSelect(null)}
-          icon={<Truck className={cn("h-5 w-5", total.total > 0 ? "text-[#FF3B30]" : "text-[#007AFF]")} />}
-          label={tr("shipping.kpiToShip")}
-          total={total.total}
+          icon={<Truck className={cn("h-5 w-5", activeCount > 0 ? "text-[#FF3B30]" : "text-[#007AFF]")} />}
+          label={tr("shipping.kpiActive")}
+          total={activeCount}
           arrange={total.arrange}
-          pickup={total.pickup}
-          urgent={total.total > 0}
+          pickup={toPickup}
+          kilat={hasKilat ? kilat.arrange : undefined}
+          urgent={activeCount > 0}
         />
         {marketplaces.map((m) => {
           const on = !!active && norm(active.name) === m.key;
@@ -172,6 +212,7 @@ export function ReadyToShipCards({
               total={m.total}
               arrange={m.arrange}
               pickup={m.pickup}
+              kilat={m.kilat}
             />
           );
         })}
@@ -179,11 +220,11 @@ export function ReadyToShipCards({
     <div className="hidden grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3.5 sm:grid">
       <CardButton active={!active} onClick={() => onSelect(null)} title={tr("shipping.cardAllChannels")}>
         <EnterpriseKpiCard
-          label={tr("shipping.kpiToShip")}
-          value={formatNumber(total.total)}
-          subtext={tr("shipping.kpiToShipSub", { arrange: formatNumber(total.arrange), pickup: formatNumber(total.pickup) })}
+          label={tr("shipping.kpiActive")}
+          value={formatNumber(activeCount)}
+          subtext={splitText(tr, total.arrange, toPickup, hasKilat ? kilat.arrange : undefined)}
           icon={<Truck className="h-4 w-4" />}
-          tone={total.total > 0 ? "red" : "blue"}
+          tone={activeCount > 0 ? "red" : "blue"}
         />
       </CardButton>
       {marketplaces.map((m) => {
@@ -198,7 +239,7 @@ export function ReadyToShipCards({
             <EnterpriseKpiCard
               label={m.name}
               value={formatNumber(m.total)}
-              subtext={tr("shipping.kpiToShipSub", { arrange: formatNumber(m.arrange), pickup: formatNumber(m.pickup) })}
+              subtext={splitText(tr, m.arrange, m.pickup, m.kilat)}
               icon={<ChannelBadge channel={m.name} className="h-5 w-5 rounded" />}
               tone="default"
             />

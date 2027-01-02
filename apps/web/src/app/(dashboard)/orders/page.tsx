@@ -4,7 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { useMemo, useState } from "react";
 import { ConfirmDialog, EnterpriseDataTable, EnterprisePageHeader } from "@/components/enterprise/enterprise-ui";
-import { dateRangeBounds, dateRangeMatcher, DateRangeSelect, monthsOf } from "@/components/enterprise/date-range-filter";
 import { api } from "@/lib/api/client";
 import { useCan, useSession } from "@/lib/auth/session";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
@@ -21,7 +20,6 @@ import { inStatusTab, OrderStatusTabs, type OrderStatusTab } from "@/features/or
 import { needsArranging, type OrderItem } from "@/features/orders/order-details";
 import { bookingTab, BookingsTable, type ShopeeBooking } from "@/features/orders/bookings-table";
 import { cn, formatNumber } from "@/lib/utils/format";
-import { useResponsiveDateRange } from "@/features/dashboard/use-responsive-date-range";
 
 type CanonicalOrderStatus = "UNPAID" | "READY_TO_SHIP" | "PROCESSED" | "SHIPPED" | "COMPLETED" | "CANCELLED" | "TO_RETURN";
 
@@ -66,7 +64,7 @@ const MAX_PRINT = 200;
 const MAX_ARRANGE = 50;
 // AUTO: pickup where Shopee offers it, else drop-off (per order).
 type ArrangeMethod = "AUTO" | "PICKUP" | "DROPOFF";
-/** GET /orders/summary: tab counts of the range, shipments due per marketplace (every date), months with orders. */
+/** GET /orders/summary: tab counts and shipments due per marketplace, every date (months unused here). */
 type OrderSummary = {
   tabs: Partial<Record<OrderStatusTab, number>>;
   channels: { channel: string; arrange: number; pickup: number }[];
@@ -84,8 +82,6 @@ export default function UnifiedOrdersPage() {
   const [localOverrides, setLocalOverrides] = useState<Record<string, Partial<UnifiedOrderRecord>>>({});
   // The order whose detail is open inline under its row (accordion).
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  // Phones: period from the bottom dock (Hari Ini / 7H / 30H / Bulan / Tanggal); wider screens keep their own.
-  const [dateRange, setDateRange] = useResponsiveDateRange("LAST_7_DAYS");
   // Opens on the orders still to arrange: the work of the day.
   const [statusTab, setStatusTab] = useState<OrderStatusTab>("TO_ARRANGE");
   // Shopee bookings ("Pesanan Kilat"): their own list, synced from Shopee by the worker.
@@ -134,25 +130,24 @@ export default function UnifiedOrdersPage() {
         ? activeStore?.id || selectedStoreScope
         : undefined;
 
-  // One tab at a time, filtered by the server (tab, date range, marketplace):
+  // One tab at a time, filtered by the server (tab, marketplace), every date:
   // the data is pulled when a tab is opened, not every order at once.
-  const range = dateRangeBounds(dateRange);
   const channelParam = channelFilter ? channelFilter.code || channelFilter.name : "";
   const ordersQuery = useQuery({
-    queryKey: ["unified-orders", me.user_id, selectedStoreScope, statusTab, range.from, range.to, channelParam],
+    queryKey: ["unified-orders", me.user_id, selectedStoreScope, statusTab, channelParam],
     queryFn: () =>
       api<{ items: Array<Omit<UnifiedOrderRecord, "history">> }>("/orders", {
-        query: { store_id: storeFilterParam, tab: statusTab, from: range.from, to: range.to, channel: channelParam },
+        query: { store_id: storeFilterParam, tab: statusTab, channel: channelParam },
       }),
     enabled: canRead && selectedStoreScope !== "NONE" && statusTab !== "KILAT",
     staleTime: 30_000,
   });
   // Tab counts, shipments due per marketplace and the months with orders, counted by the server.
   const summaryQuery = useQuery({
-    queryKey: ["unified-orders-summary", me.user_id, selectedStoreScope, range.from, range.to, channelParam],
+    queryKey: ["unified-orders-summary", me.user_id, selectedStoreScope, channelParam],
     queryFn: () =>
       api<OrderSummary>("/orders/summary", {
-        query: { store_id: storeFilterParam, from: range.from, to: range.to, channel: channelParam },
+        query: { store_id: storeFilterParam, channel: channelParam },
       }),
     enabled: canRead && selectedStoreScope !== "NONE",
     staleTime: 30_000,
@@ -193,20 +188,17 @@ export default function UnifiedOrdersPage() {
     });
   }, [ordersQuery.data, localOverrides, tr]);
 
-  const availableMonths = useMemo(() => monthsOf((summaryQuery.data?.months ?? []).map((m) => `${m}-01`)), [summaryQuery.data]);
+  // Store scope and the channel picked on a card apply to the tabs and the table (every date).
+  const scopedOrders = useMemo(
+    () => orders.filter((o) => matchesActiveStoreScope(o.sellerStoreCode) && matchesChannel(o.channel, channelFilter)),
+    [orders, matchesActiveStoreScope, channelFilter],
+  );
 
-  // Store scope, date range and the channel picked on a card apply to the tabs and the table.
-  const scopedOrders = useMemo(() => {
-    const inRange = dateRangeMatcher(dateRange);
-    return orders.filter((o) => matchesActiveStoreScope(o.sellerStoreCode) && inRange(o.orderDate) && matchesChannel(o.channel, channelFilter));
-  }, [orders, matchesActiveStoreScope, dateRange, channelFilter]);
-
-  // Net profit per order is computed as on the dashboard, for this date range and store.
+  // Net profit per order for this store; no period: the server takes the orders' own dates.
   const profitPeriod = useMemo<ProfitPeriod>(() => {
-    const b = dateRangeBounds(dateRange);
     const store = selectedStoreScope === "ALL" ? "ALL" : selectedStoreScope !== "NONE" ? activeStore?.id || selectedStoreScope : undefined;
-    return { ...b, store };
-  }, [dateRange, selectedStoreScope, activeStore?.id]);
+    return { from: "", to: "", store };
+  }, [selectedStoreScope, activeStore?.id]);
 
   // The selected store's orders of every date: what is still to ship.
   const storeOrders = useMemo(() => orders.filter((o) => matchesActiveStoreScope(o.sellerStoreCode)), [orders, matchesActiveStoreScope]);
@@ -429,16 +421,6 @@ export default function UnifiedOrdersPage() {
         }
         title={tr("commerce.ordersTitle")}
         description={tr("commerce.ordersDesc")}
-        phonePeriod
-        hideActionsOnPhone
-        actions={
-          <div className="flex w-full items-center gap-2 sm:w-auto sm:flex-wrap sm:justify-end">
-            {/* Phones pick the period in the bottom dock. */}
-            <div className="max-sm:hidden">
-              <DateRangeSelect value={dateRange} onChange={setDateRange} months={availableMonths} />
-            </div>
-          </div>
-        }
       />
 
       {banner && (
@@ -456,7 +438,11 @@ export default function UnifiedOrdersPage() {
       )}
 
       {/* Orders to ship, in total and per connected marketplace (all dates). */}
-      <ReadyToShipCards orders={storeOrders} channelCounts={summaryQuery.data?.channels} active={channelFilter} onSelect={setChannelFilter} />
+      <ReadyToShipCards
+        orders={storeOrders}
+        channelCounts={summaryQuery.data?.channels}
+        bookings={bookingsQuery.data?.items}
+        active={channelFilter} onSelect={setChannelFilter} />
 
       {/* Status tabs with the refresh button on their right (hidden on phones) */}
       <div className="flex items-end gap-2 max-sm:items-start">

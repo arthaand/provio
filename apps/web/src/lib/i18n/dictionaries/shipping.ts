@@ -225,9 +225,10 @@ export const shippingDict: TranslationDict = {
     en: "Profit = marketplace income (after fees) − COGS. COGS from the variant cost price, or the latest purchase cost.",
   },
   // Ready-to-ship cards
-  kpiToShip: { id: "Siap Dikirim", en: "Ready to Ship" },
+  kpiActive: { id: "Pesanan Aktif", en: "Active Orders" },
   kpiToShipSub: { id: "Atur {arrange} · Kurir {pickup}", en: "Arrange {arrange} · Pickup {pickup}" },
   kpiAccounts: { id: "{count} akun terhubung", en: "{count} connected accounts" },
+  kpiKilatSub: { id: "Kilat {kilat}", en: "Kilat {kilat}" },
   cardAllChannels: { id: "Tampilkan semua channel", en: "Show all channels" },
   cardFilterChannel: { id: "Filter pesanan {channel}", en: "Filter {channel} orders" },
   kpiAllDates: { id: "Semua tanggal", en: "All dates" },
