@@ -53,7 +53,7 @@ func TestRequestPasswordResetCooldown(t *testing.T) {
 	// A failed send must not leave a token behind (otherwise the cooldown would block the retry).
 	failing := &countingMailer{fail: true}
 	m := New(pool).SetPasswordResetMailer(failing, "http://localhost:5000")
-	if err := m.RequestPasswordReset(ctx, email, "127.0.0.1"); err == nil {
+	if err := NewAccounts(m).RequestPasswordReset(ctx, email, "127.0.0.1"); err == nil {
 		t.Fatal("expected mailer error")
 	}
 	var n int
@@ -70,7 +70,7 @@ func TestRequestPasswordResetCooldown(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if err := m.RequestPasswordReset(ctx, email, "127.0.0.1"); err != nil {
+			if err := NewAccounts(m).RequestPasswordReset(ctx, email, "127.0.0.1"); err != nil {
 				t.Error(err)
 			}
 		}()
@@ -84,7 +84,7 @@ func TestRequestPasswordResetCooldown(t *testing.T) {
 	if _, err := pool.Exec(ctx, `UPDATE affiliate.password_resets SET created_at = now() - interval '61 seconds' WHERE partner_id = $1`, partnerID); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.RequestPasswordReset(ctx, email, "127.0.0.1"); err != nil {
+	if err := NewAccounts(m).RequestPasswordReset(ctx, email, "127.0.0.1"); err != nil {
 		t.Fatal(err)
 	}
 	if got := mailer.sent.Load(); got != 2 {

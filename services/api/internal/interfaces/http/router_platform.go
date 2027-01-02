@@ -3,6 +3,7 @@ package httpapi
 import (
 	"net/http"
 
+	"PROVIO/api/internal/affiliate"
 	dom "PROVIO/api/internal/domain/identity"
 )
 
@@ -18,7 +19,7 @@ func registerPlatformRoutes(mux *http.ServeMux, d *Deps, k *routeKit) {
 	}
 	if d.Affiliate != nil {
 		registerAffiliateRoutes(mux, &affiliateHandlers{
-			m: d.Affiliate, secureCookie: d.CookieSecure, acctLimiter: loginAcctLimiter, logger: logger,
+			m: d.Affiliate, acct: affiliate.NewAccounts(d.Affiliate), secureCookie: d.CookieSecure, acctLimiter: loginAcctLimiter, logger: logger,
 		}, loginIPLimiter)
 	}
 	if d.Backoffice != nil {

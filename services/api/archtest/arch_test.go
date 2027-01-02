@@ -72,23 +72,11 @@ var own = map[string][]string{
 	"affiliate":  {"affiliate."},
 }
 
-// Files already over the size limit. New files must stay under it.
+// No Go file may exceed the size limit. The 23 files that did were split by
+// responsibility in round 15; the baseline stays empty.
 const maxLines = 1000
 
-var largeFileBaseline = map[string]bool{
-	"internal/insight/product_trend.go": true,
-	"internal/finance/module.go":        true, "internal/growth/approval_execution.go": true,
-	"internal/insight/comparison_query.go": true, "internal/insight/repository/profitos_repo.go": true,
-	"internal/infrastructure/persistence/postgres/purchasing.go": true, "internal/finance/asset_management.go": true,
-	"internal/growth/sales_analysis.go": true, "internal/application/synchub/engine.go": true,
-	"internal/finance/cash_flow.go": true, "internal/affiliate/module.go": true,
-	"internal/infrastructure/persistence/postgres/synchub_store.go": true, "internal/growth/review_tasks.go": true,
-	"internal/finance/financial_overview.go": true, "internal/demand/module.go": true,
-	"internal/infrastructure/persistence/postgres/shopee_integration.go": true, "internal/interfaces/http/finance_handlers.go": true,
-	"internal/demand/forecast_inventory_service.go": true, "internal/interfaces/http/backoffice_handlers.go": true,
-	"internal/growth/promotion_run.go": true, "internal/growth/promotion.go": true,
-	"internal/finance/liability_management.go": true, "internal/interfaces/http/auth_handlers.go": true,
-}
+var largeFileBaseline = map[string]bool{}
 
 // --- helpers -----------------------------------------------------------------
 
@@ -387,8 +375,7 @@ var largeTypeBaseline = map[string]int{
 	"internal/infrastructure/persistence/postgres.SyncHubStore":            48,
 	"internal/interfaces/http.shopeeHandlers":                              47, "internal/application/synchub.Service": 44,
 	"internal/application/identity.Service": 44, "internal/interfaces/http.growthHandlers": 39,
-	"internal/insight.Module": 39, "internal/affiliate.Module": 36, "internal/infrastructure/memory.Store": 34,
-	"internal/infrastructure/persistence/postgres.IdentityStore": 31,
+	"internal/insight.Module": 39,
 }
 
 func TestTypesStaySmall(t *testing.T) {

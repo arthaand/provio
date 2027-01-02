@@ -25,6 +25,7 @@ type affiliatePartnerKey struct{}
 
 type affiliateHandlers struct {
 	m            *affiliate.Module
+	acct         *affiliate.Accounts
 	secureCookie bool
 	acctLimiter  *TokenBucketLimiter
 	logger       *slog.Logger
@@ -42,7 +43,7 @@ func (h *affiliateHandlers) auth(next http.HandlerFunc) http.Handler {
 			writeError(w, http.StatusUnauthorized, "unauthenticated", "Sesi affiliate berakhir. Silakan login kembali.")
 			return
 		}
-		p, err := h.m.Authenticate(r.Context(), c.Value)
+		p, err := h.acct.Authenticate(r.Context(), c.Value)
 		if err != nil {
 			writeError(w, http.StatusUnauthorized, "unauthenticated", "Sesi affiliate berakhir. Silakan login kembali.")
 			return
@@ -88,7 +89,7 @@ func (h *affiliateHandlers) register(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", "Format data tidak valid.")
 		return
 	}
-	p, tok, err := h.m.Register(r.Context(), in)
+	p, tok, err := h.acct.Register(r.Context(), in)
 	if err != nil {
 		h.fail(w, err)
 		return
@@ -114,7 +115,7 @@ func (h *affiliateHandlers) login(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	p, tok, err := h.m.Login(r.Context(), in.Email, in.Password)
+	p, tok, err := h.acct.Login(r.Context(), in.Email, in.Password)
 	if err != nil {
 		h.fail(w, err)
 		return
@@ -125,7 +126,7 @@ func (h *affiliateHandlers) login(w http.ResponseWriter, r *http.Request) {
 
 func (h *affiliateHandlers) logout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(AffiliateCookieName); err == nil {
-		h.m.Logout(r.Context(), c.Value)
+		h.acct.Logout(r.Context(), c.Value)
 	}
 	h.setCookie(w, "", -1)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
@@ -138,7 +139,7 @@ func (h *affiliateHandlers) forgotPassword(w http.ResponseWriter, r *http.Reques
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	if err := h.m.RequestPasswordReset(r.Context(), req.Email, ClientIPFromRequest(r)); err != nil {
+	if err := h.acct.RequestPasswordReset(r.Context(), req.Email, ClientIPFromRequest(r)); err != nil {
 		h.fail(w, err)
 		return
 	}
@@ -156,7 +157,7 @@ func (h *affiliateHandlers) resetPassword(w http.ResponseWriter, r *http.Request
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	if err := h.m.ResetPasswordWithToken(r.Context(), req.Token, req.NewPassword); err != nil {
+	if err := h.acct.ResetPasswordWithToken(r.Context(), req.Token, req.NewPassword); err != nil {
 		h.fail(w, err)
 		return
 	}
@@ -178,7 +179,7 @@ func (h *affiliateHandlers) updateProfile(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadRequest, "bad_request", "Format data tidak valid.")
 		return
 	}
-	updated, err := h.m.UpdateProfile(r.Context(), p.ID, in)
+	updated, err := h.acct.UpdateProfile(r.Context(), p.ID, in)
 	if err != nil {
 		h.fail(w, err)
 		return
@@ -200,7 +201,7 @@ func (h *affiliateHandlers) changePassword(w http.ResponseWriter, r *http.Reques
 	if c, err := r.Cookie(AffiliateCookieName); err == nil {
 		keepTok = c.Value
 	}
-	if err := h.m.ChangePassword(r.Context(), p.ID, keepTok, in.CurrentPassword, in.NewPassword); err != nil {
+	if err := h.acct.ChangePassword(r.Context(), p.ID, keepTok, in.CurrentPassword, in.NewPassword); err != nil {
 		h.fail(w, err)
 		return
 	}

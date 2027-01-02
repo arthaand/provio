@@ -54,7 +54,7 @@ func TestLoginUsernameAndNewDeviceEmailOTPFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	mailer := &captureOTPMailer{}
-	svc.WithDeviceOTP(store, mailer)
+	svc.WithDeviceOTP(memory.NewDeviceOTPStore(), mailer)
 	audit := &fakeAudit{}
 	h := NewRouter(Deps{Identity: svc, Audit: audit})
 

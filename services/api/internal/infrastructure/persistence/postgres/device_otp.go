@@ -7,13 +7,28 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"PROVIO/api/internal/domain/shared"
 	"PROVIO/api/internal/ports/repositories"
 )
 
+// DeviceOTPStore keeps trusted devices and login OTP challenges (new-device
+// sign-in). It is separate from IdentityStore so that store keeps its size.
+type DeviceOTPStore struct {
+	pool *pgxpool.Pool
+}
 
-func (s *IdentityStore) IsTrustedDevice(ctx context.Context, userID, deviceTokenHash, clientIP string, now time.Time) (bool, error) {
+// NewDeviceOTPStore returns the device OTP store.
+func NewDeviceOTPStore(pool *pgxpool.Pool) *DeviceOTPStore {
+	return &DeviceOTPStore{pool: pool}
+}
+
+// Bootstrap wires device OTP only with a DeviceOTPRepository: fail the build,
+// not the login policy, if the store stops implementing it.
+var _ repositories.DeviceOTPRepository = (*DeviceOTPStore)(nil)
+
+func (s *DeviceOTPStore) IsTrustedDevice(ctx context.Context, userID, deviceTokenHash, clientIP string, now time.Time) (bool, error) {
 	if userID == "" || deviceTokenHash == "" {
 		return false, nil
 	}
@@ -33,7 +48,7 @@ func (s *IdentityStore) IsTrustedDevice(ctx context.Context, userID, deviceToken
 	return tag.RowsAffected() > 0, nil
 }
 
-func (s *IdentityStore) SaveTrustedDevice(ctx context.Context, dev repositories.TrustedDevice) error {
+func (s *DeviceOTPStore) SaveTrustedDevice(ctx context.Context, dev repositories.TrustedDevice) error {
 	id := dev.ID
 	if id == "" {
 		id, _ = shared.NewUUIDv7()
@@ -58,7 +73,7 @@ func (s *IdentityStore) SaveTrustedDevice(ctx context.Context, dev repositories.
 	return nil
 }
 
-func (s *IdentityStore) CreateOTPChallenge(ctx context.Context, ch repositories.LoginOTPChallenge) error {
+func (s *DeviceOTPStore) CreateOTPChallenge(ctx context.Context, ch repositories.LoginOTPChallenge) error {
 	_, err := s.pool.Exec(ctx, `
 		INSERT INTO login_otp_challenges
 		    (id, user_id, merchant_id, email, otp_hash, device_label, user_agent, client_ip, attempts, max_attempts, resend_count, last_sent_at, expires_at, created_at)
@@ -72,7 +87,7 @@ func (s *IdentityStore) CreateOTPChallenge(ctx context.Context, ch repositories.
 	return nil
 }
 
-func (s *IdentityStore) GetOTPChallenge(ctx context.Context, challengeID string) (repositories.LoginOTPChallenge, error) {
+func (s *DeviceOTPStore) GetOTPChallenge(ctx context.Context, challengeID string) (repositories.LoginOTPChallenge, error) {
 	var ch repositories.LoginOTPChallenge
 	err := s.pool.QueryRow(ctx, `
 		SELECT id::text, user_id::text, merchant_id::text, email, otp_hash, device_label,
@@ -94,7 +109,7 @@ func (s *IdentityStore) GetOTPChallenge(ctx context.Context, challengeID string)
 	return ch, nil
 }
 
-func (s *IdentityStore) IncrementOTPAttempt(ctx context.Context, challengeID string, now time.Time) (int, error) {
+func (s *DeviceOTPStore) IncrementOTPAttempt(ctx context.Context, challengeID string, now time.Time) (int, error) {
 	var attempts int
 	err := s.pool.QueryRow(ctx, `
 		UPDATE login_otp_challenges
@@ -115,7 +130,7 @@ func (s *IdentityStore) IncrementOTPAttempt(ctx context.Context, challengeID str
 	return attempts, nil
 }
 
-func (s *IdentityStore) ConsumeOTPChallenge(ctx context.Context, challengeID string, now time.Time) error {
+func (s *DeviceOTPStore) ConsumeOTPChallenge(ctx context.Context, challengeID string, now time.Time) error {
 	tag, err := s.pool.Exec(ctx, `
 		UPDATE login_otp_challenges
 		SET consumed_at = $2
@@ -130,7 +145,7 @@ func (s *IdentityStore) ConsumeOTPChallenge(ctx context.Context, challengeID str
 	return nil
 }
 
-func (s *IdentityStore) UpdateOTPChallengeCode(ctx context.Context, challengeID, newOTPHash string, lastSentAt, expiresAt time.Time) error {
+func (s *DeviceOTPStore) UpdateOTPChallengeCode(ctx context.Context, challengeID, newOTPHash string, lastSentAt, expiresAt time.Time) error {
 	tag, err := s.pool.Exec(ctx, `
 		UPDATE login_otp_challenges
 		SET otp_hash = $2,

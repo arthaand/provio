@@ -109,12 +109,14 @@ func identityService(pool *pgxpool.Pool, mods *Modules, logger *slog.Logger) (*a
 	var users repositories.UserRepository
 	var memberships repositories.MembershipRepository
 	var sessions repositories.SessionRepository
+	var deviceOTP repositories.DeviceOTPRepository
 	if pool == nil {
 		mem := memory.NewStore()
-		users, memberships, sessions = mem, mem, mem
+		users, memberships, sessions, deviceOTP = mem, mem, mem, memory.NewDeviceOTPStore()
 	} else {
 		pg := postgres.NewIdentityStore(pool)
 		users, memberships, sessions = pg, pg, pg
+		deviceOTP = postgres.NewDeviceOTPStore(pool)
 	}
 	svc, err := appidentity.NewService(users, memberships, sessions, appidentity.Config{SessionTTL: 12 * time.Hour})
 	if err != nil {
@@ -140,9 +142,7 @@ func identityService(pool *pgxpool.Pool, mods *Modules, logger *slog.Logger) (*a
 		if resetRepo, ok := users.(repositories.PasswordResetRepository); ok {
 			svc.WithPasswordReset(resetRepo, m, mods.PublicWebURL)
 		}
-		if devRepo, ok := sessions.(repositories.DeviceOTPRepository); ok {
-			svc.WithDeviceOTP(devRepo, m)
-		}
+		svc.WithDeviceOTP(deviceOTP, m)
 		logger.Info("member e-mail (device OTP, password reset, invitations) enabled", "smtp_from", m.FromAddress(), "web_url", mods.PublicWebURL)
 	}
 	return svc, nil

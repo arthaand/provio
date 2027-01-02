@@ -115,7 +115,7 @@ func (h *googleHandlers) callback(w http.ResponseWriter, r *http.Request) {
 			redirectAffiliateLogin(w, "google_failed")
 			return
 		}
-		_, rawTok, err := h.affiliate.LoginOrRegisterGoogle(r.Context(), id.Email)
+		_, rawTok, err := affiliate.NewAccounts(h.affiliate).LoginOrRegisterGoogle(r.Context(), id.Email)
 		if err != nil {
 			if errors.Is(err, affiliate.ErrAccountBlocked) {
 				redirectAffiliateLogin(w, "account_blocked")

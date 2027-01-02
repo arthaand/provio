@@ -41,6 +41,7 @@ Notasi: **U** = upstream (pemasok model), **D** = downstream (pemakai).
 | Procure → Insight, Finance (harga beli PO) | **Published events** | `PurchaseCostChanged` (outbox, migrasi 0088; trigger `purchase_order_items` dan `purchase_orders`) → `InsightRefreshReactor` + `FinanceCacheReactor` | Ada |
 | Procure → Insight, Finance (HPP) | **Published events** | `CostChanged` (outbox, migrasi 0086; trigger `variant_cost_history`) → konsumen yang sama | Ada |
 | Commerce/Inventory/Procure → Insight | Conformist (ETL) | Batch inkremental `insight.RunBatchAll` membaca tabel sumber; event di atas memicu refresh segera, batch tetap sebagai cadangan | Utang: read model dibangun dari event |
+| Insight internal: RFM Analysis | **Read model sendiri** | `insight.RFM` hanya membaca `insight.fact_order_lines` (termasuk `customer_key` dan `payment_void`, migrasi 0101) dan `insight.dim_products`; tidak ada SQL ke schema lain. Fitur analitik baru di Insight mengikuti pola ini | Ada (putaran 14) |
 | Commerce/Inventory/Insight → Finance, Growth, Demand, Reports | **Shared database** | SQL langsung ke schema lain (dibekukan oleh `archtest` `crossSchemaBaseline`) | Utang: ganti dengan `contracts/*` atau event |
 
 ## Aturan
