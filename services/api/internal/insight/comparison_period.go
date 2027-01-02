@@ -97,7 +97,7 @@ func (o periodQueryOutput) rulesOn(b *dailyRawBucket) (mp, opex, other float64) 
 	return mp, opex, other
 }
 
-func (m *Module) queryOnePeriod(
+func (m *Comparisons) queryOnePeriod(
 	ctx context.Context,
 	merchantID string,
 	win PeriodWindow,

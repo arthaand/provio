@@ -157,14 +157,14 @@ func TestShopeeAdsHourlySync(t *testing.T) {
 		t.Fatalf("refresh: saved %d, asked %v, err %v", saved, f.asked, err)
 	}
 
-	r, err := m.ConversionReport(ctx, merchant, ago(1), ago(0), "")
+	r, err := NewHeatmaps(m).ConversionReport(ctx, merchant, ago(1), ago(0), "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if r.HourlyDays != 2 || r.ClickDays != 2 || r.Daily[1].Hours[20] != (ConversionCount{Clicks: 100, AdOrders: 4}) || r.TopHours[0].Value != 4 {
 		t.Errorf("report: %d of %d days, %+v, %+v", r.HourlyDays, r.ClickDays, r.Daily[1].Hours[20], r.TopHours)
 	}
-	if r, err = m.ConversionReport(ctx, merchant, ago(1), ago(0), "Tanpa kategori"); err != nil || r.Daily[1].Hours[20].Clicks != 80 || r.Current.Clicks != 80 {
+	if r, err = NewHeatmaps(m).ConversionReport(ctx, merchant, ago(1), ago(0), "Tanpa kategori"); err != nil || r.Daily[1].Hours[20].Clicks != 80 || r.Current.Clicks != 80 {
 		t.Errorf("category uses campaign hours: %+v, err %v", r.Daily[1].Hours[20], err)
 	}
 }
@@ -183,11 +183,11 @@ func TestConversionReportOnData(t *testing.T) {
 	defer pool.Close()
 	m := New(pool)
 	from, to := os.Getenv("HEATMAP_TEST_FROM"), os.Getenv("HEATMAP_TEST_TO")
-	o, err := m.HeatmapOverview(ctx, merchant, from, to)
+	o, err := NewHeatmaps(m).HeatmapOverview(ctx, merchant, from, to)
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := m.ConversionReport(ctx, merchant, from, to, "")
+	r, err := NewHeatmaps(m).ConversionReport(ctx, merchant, from, to, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,14 +202,14 @@ func TestConversionReportOnData(t *testing.T) {
 		t.Errorf("days add up to %+v, totals are %d clicks, %d ad orders, %d orders", sum, r.Current.Clicks, r.Current.AdOrders, r.Current.Orders)
 	}
 	for _, c := range r.ByCategory {
-		one, err := m.ConversionReport(ctx, merchant, from, to, c.Label)
+		one, err := NewHeatmaps(m).ConversionReport(ctx, merchant, from, to, c.Label)
 		if err != nil || one.Current.Clicks != c.Clicks || one.Current.AdOrders != c.AdOrders {
 			t.Errorf("category %s: filter gives %d clicks, row has %d, err %v", c.Label, one.Current.Clicks, c.Clicks, err)
 		}
 	}
 	none, _ := WithStore(ctx, "7f3e2a10-0000-4000-8000-00000000ffff")
 	for _, category := range []string{"", "Fashion Pria"} {
-		if r, err = m.ConversionReport(none, merchant, from, to, category); err != nil || r.Current.Clicks != 0 || r.Current.Orders != 0 || len(r.ByProduct) != 0 || len(r.Categories) != 0 {
+		if r, err = NewHeatmaps(m).ConversionReport(none, merchant, from, to, category); err != nil || r.Current.Clicks != 0 || r.Current.Orders != 0 || len(r.ByProduct) != 0 || len(r.Categories) != 0 {
 			t.Errorf("a store without data leaks %+v, err %v", r.Current, err)
 		}
 	}

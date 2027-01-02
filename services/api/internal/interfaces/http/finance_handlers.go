@@ -28,6 +28,8 @@ func (h *financeHandlers) routes(
 	write func(http.HandlerFunc) http.Handler,
 	calcRead func(http.HandlerFunc) http.Handler,
 ) {
+	fp := &financeProfitHandlers{m: h.m, logger: h.logger}
+	fl := &financeLedgerHandlers{m: h.m, logger: h.logger}
 	// 1. Overview & P&L + Marketplace Settlement Reconciliation
 	mux.Handle("GET /api/v1/finance/financial-overview", read(h.financialOverview))
 	mux.Handle("GET /api/v1/finance/overview", read(h.overview))
@@ -61,45 +63,46 @@ func (h *financeHandlers) routes(
 	mux.Handle("PUT /api/v1/finance/missing-hpp", write(h.updateMissingHPP))
 
 	// 5. Profit Management & Profit Allocation (Ledger-based)
-	mux.Handle("GET /api/v1/finance/profit-management/overview", read(h.profitManagementOverview))
-	mux.Handle("PUT /api/v1/finance/profit-management/categories", write(h.saveProfitCategories))
-	mux.Handle("DELETE /api/v1/finance/profit-management/categories/{id}", write(h.deleteProfitCategory))
-	mux.Handle("PUT /api/v1/finance/profit-management/rules", write(h.saveProfitRules))
-	mux.Handle("POST /api/v1/finance/profit-management/allocations", write(h.postProfitAllocation))
-	mux.Handle("POST /api/v1/finance/profit-management/allocations/{id}/reverse", write(h.reverseProfitAllocation))
-	mux.Handle("POST /api/v1/finance/profit-management/retained-earnings/entry", write(h.retainedEarningsEntry))
-	mux.Handle("POST /api/v1/finance/profit-management/distributions", write(h.createProfitDistribution))
-	mux.Handle("POST /api/v1/finance/profit-management/distributions/{id}/approve", write(h.approveProfitDistribution))
-	mux.Handle("POST /api/v1/finance/profit-management/distributions/{id}/pay", write(h.payProfitDistribution))
+	mux.Handle("GET /api/v1/finance/profit-management/overview", read(fp.profitManagementOverview))
+	mux.Handle("PUT /api/v1/finance/profit-management/categories", write(fp.saveProfitCategories))
+	mux.Handle("DELETE /api/v1/finance/profit-management/categories/{id}", write(fp.deleteProfitCategory))
+	mux.Handle("PUT /api/v1/finance/profit-management/rules", write(fp.saveProfitRules))
+	mux.Handle("POST /api/v1/finance/profit-management/allocations", write(fp.postProfitAllocation))
+	mux.Handle("POST /api/v1/finance/profit-management/allocations/{id}/reverse", write(fp.reverseProfitAllocation))
+	mux.Handle("POST /api/v1/finance/profit-management/retained-earnings/entry", write(fp.retainedEarningsEntry))
+	mux.Handle("POST /api/v1/finance/profit-management/distributions", write(fp.createProfitDistribution))
+	mux.Handle("POST /api/v1/finance/profit-management/distributions/{id}/approve", write(fp.approveProfitDistribution))
+	mux.Handle("POST /api/v1/finance/profit-management/distributions/{id}/pay", write(fp.payProfitDistribution))
 
 	// 6. Asset Management (Current, Fixed, Intangible, Depreciation, Maintenance, Transfers, Disposal)
-	mux.Handle("GET /api/v1/finance/assets/overview", read(h.assetOverview))
-	mux.Handle("POST /api/v1/finance/assets", write(h.createAsset))
-	mux.Handle("PUT /api/v1/finance/assets/{id}", write(h.updateAsset))
-	mux.Handle("POST /api/v1/finance/assets/depreciate", write(h.runDepreciation))
-	mux.Handle("POST /api/v1/finance/assets/{id}/maintenance", write(h.recordAssetMaintenance))
-	mux.Handle("POST /api/v1/finance/assets/{id}/transfer", write(h.transferAsset))
-	mux.Handle("POST /api/v1/finance/assets/{id}/dispose", write(h.disposeAsset))
+	mux.Handle("GET /api/v1/finance/assets/overview", read(fl.assetOverview))
+	mux.Handle("POST /api/v1/finance/assets", write(fl.createAsset))
+	mux.Handle("PUT /api/v1/finance/assets/{id}", write(fl.updateAsset))
+	mux.Handle("POST /api/v1/finance/assets/depreciate", write(fl.runDepreciation))
+	mux.Handle("POST /api/v1/finance/assets/{id}/maintenance", write(fl.recordAssetMaintenance))
+	mux.Handle("POST /api/v1/finance/assets/{id}/transfer", write(fl.transferAsset))
+	mux.Handle("POST /api/v1/finance/assets/{id}/dispose", write(fl.disposeAsset))
 
 	// 7. Liability Management (AP, Short-term, Long-term, Loans, Tax, Accrued, Installments, Payments)
-	mux.Handle("GET /api/v1/finance/liabilities/overview", read(h.liabilityOverview))
-	mux.Handle("POST /api/v1/finance/liabilities", write(h.createLiability))
-	mux.Handle("POST /api/v1/finance/liabilities/{id}/payments", write(h.recordLiabilityPayment))
-	mux.Handle("POST /api/v1/finance/liabilities/{id}/cancel", write(h.cancelLiability))
+	mux.Handle("GET /api/v1/finance/liabilities/overview", read(fl.liabilityOverview))
+	mux.Handle("POST /api/v1/finance/liabilities", write(fl.createLiability))
+	mux.Handle("POST /api/v1/finance/liabilities/{id}/payments", write(fl.recordLiabilityPayment))
+	mux.Handle("POST /api/v1/finance/liabilities/{id}/cancel", write(fl.cancelLiability))
 
 	// 8. Cash Flow Management (Accounts, Inflow, Outflow, Transfers, Budgets, Reconciliation)
-	mux.Handle("GET /api/v1/finance/cash-flow/overview", read(h.cashFlowOverview))
-	mux.Handle("POST /api/v1/finance/cash-flow/accounts", write(h.createCashAccount))
-	mux.Handle("PUT /api/v1/finance/cash-flow/accounts/{id}", write(h.updateCashAccount))
-	mux.Handle("DELETE /api/v1/finance/cash-flow/accounts/{id}", write(h.deleteCashAccount))
-	mux.Handle("POST /api/v1/finance/cash-flow/transactions", write(h.recordCashTransaction))
-	mux.Handle("POST /api/v1/finance/cash-flow/transactions/{id}/reverse", write(h.reverseCashTransaction))
-	mux.Handle("POST /api/v1/finance/cash-flow/transactions/{id}/reconcile", write(h.toggleReconcileTransaction))
-	mux.Handle("POST /api/v1/finance/cash-flow/budgets", write(h.saveCashBudget))
-	mux.Handle("POST /api/v1/finance/cash-flow/reconciliations", write(h.confirmCashReconciliation))
+	mux.Handle("GET /api/v1/finance/cash-flow/overview", read(fl.cashFlowOverview))
+	mux.Handle("POST /api/v1/finance/cash-flow/accounts", write(fl.createCashAccount))
+	mux.Handle("PUT /api/v1/finance/cash-flow/accounts/{id}", write(fl.updateCashAccount))
+	mux.Handle("DELETE /api/v1/finance/cash-flow/accounts/{id}", write(fl.deleteCashAccount))
+	mux.Handle("POST /api/v1/finance/cash-flow/transactions", write(fl.recordCashTransaction))
+	mux.Handle("POST /api/v1/finance/cash-flow/transactions/{id}/reverse", write(fl.reverseCashTransaction))
+	mux.Handle("POST /api/v1/finance/cash-flow/transactions/{id}/reconcile", write(fl.toggleReconcileTransaction))
+	mux.Handle("POST /api/v1/finance/cash-flow/budgets", write(fl.saveCashBudget))
+	mux.Handle("POST /api/v1/finance/cash-flow/reconciliations", write(fl.confirmCashReconciliation))
 }
 
-func (h *financeHandlers) scopeFrom(r *http.Request, p dom.Principal) finance.Scope {
+// financeScopeFrom is the merchant and store scope of a Finance request.
+func financeScopeFrom(r *http.Request, p dom.Principal) finance.Scope {
 	return finance.Scope{
 		MerchantID:      p.MerchantID,
 		StoreID:         strings.TrimSpace(StoreIDFrom(r.Context())),
@@ -144,8 +147,13 @@ func writeFinanceErr(w http.ResponseWriter, err error) {
 }
 
 func (h *financeHandlers) writeErr(w http.ResponseWriter, endpoint string, err error) {
-	if h.logger != nil {
-		h.logger.Error("provio finance endpoint failed", "endpoint", endpoint, "err", err)
+	writeFinanceEndpointErr(h.logger, w, endpoint, err)
+}
+
+// writeFinanceEndpointErr logs a failed Finance endpoint and answers with its status.
+func writeFinanceEndpointErr(logger *slog.Logger, w http.ResponseWriter, endpoint string, err error) {
+	if logger != nil {
+		logger.Error("provio finance endpoint failed", "endpoint", endpoint, "err", err)
 	}
 	writeFinanceErr(w, err)
 }
@@ -161,7 +169,7 @@ func (h *financeHandlers) financialOverview(w http.ResponseWriter, r *http.Reque
 		Lite:              q.Get("lite") == "1" || strings.EqualFold(q.Get("lite"), "true"),
 		IncludeDashExtras: q.Get("include_dash_extras") == "1" || strings.EqualFold(q.Get("include_dash_extras"), "true"),
 	}
-	res, err := h.m.GetFinancialOverviewOpts(r.Context(), h.scopeFrom(r, p), q.Get("from"), q.Get("to"), opts)
+	res, err := h.m.GetFinancialOverviewOpts(r.Context(), financeScopeFrom(r, p), q.Get("from"), q.Get("to"), opts)
 	if err != nil {
 		h.writeErr(w, "financial-overview", err)
 		return
@@ -180,9 +188,9 @@ func (h *financeHandlers) overview(w http.ResponseWriter, r *http.Request) {
 		err error
 	)
 	if q.Get("slim") == "1" || strings.EqualFold(q.Get("slim"), "true") {
-		ov, err = h.m.GetOverviewSlim(r.Context(), h.scopeFrom(r, p), q.Get("from"), q.Get("to"))
+		ov, err = h.m.GetOverviewSlim(r.Context(), financeScopeFrom(r, p), q.Get("from"), q.Get("to"))
 	} else {
-		ov, err = h.m.GetOverview(r.Context(), h.scopeFrom(r, p), q.Get("from"), q.Get("to"))
+		ov, err = h.m.GetOverview(r.Context(), financeScopeFrom(r, p), q.Get("from"), q.Get("to"))
 	}
 	if err != nil {
 		h.writeErr(w, "overview", err)
@@ -198,7 +206,7 @@ func (h *financeHandlers) productCosts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	items, err := h.m.ProductCosts(r.Context(), h.scopeFrom(r, p), q.Get("from"), q.Get("to"), q.Get("basis") == "completed", q.Get("level") == "variant")
+	items, err := h.m.ProductCosts(r.Context(), financeScopeFrom(r, p), q.Get("from"), q.Get("to"), q.Get("basis") == "completed", q.Get("level") == "variant")
 	if err != nil {
 		h.writeErr(w, "product costs", err)
 		return
@@ -212,7 +220,7 @@ func (h *financeHandlers) profitOverview(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	q := r.URL.Query()
-	out, err := h.m.ProfitOverview(r.Context(), h.scopeFrom(r, p), q.Get("from"), q.Get("to"), q.Get("basis") == "completed")
+	out, err := h.m.ProfitOverview(r.Context(), financeScopeFrom(r, p), q.Get("from"), q.Get("to"), q.Get("basis") == "completed")
 	if err != nil {
 		h.writeErr(w, "profit overview", err)
 		return
@@ -231,7 +239,7 @@ func (h *financeHandlers) productHistory(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "pilih produk"})
 		return
 	}
-	out, err := h.m.ProductHistory(r.Context(), h.scopeFrom(r, p), key, q.Get("from"), q.Get("to"))
+	out, err := h.m.ProductHistory(r.Context(), financeScopeFrom(r, p), key, q.Get("from"), q.Get("to"))
 	if err != nil {
 		h.writeErr(w, "product history", err)
 		return
@@ -244,7 +252,7 @@ func (h *financeHandlers) calculatorDefaults(w http.ResponseWriter, r *http.Requ
 	if !ok {
 		return
 	}
-	out, err := h.m.CalculatorDefaults(r.Context(), h.scopeFrom(r, p), r.URL.Query().Get("sku"))
+	out, err := h.m.CalculatorDefaults(r.Context(), financeScopeFrom(r, p), r.URL.Query().Get("sku"))
 	if err != nil {
 		h.writeErr(w, "calculator defaults", err)
 		return
@@ -268,7 +276,7 @@ func (h *financeHandlers) settlements(w http.ResponseWriter, r *http.Request) {
 	if feeType != "" {
 		res, err = h.m.ListSettlementsByFee(
 			r.Context(),
-			h.scopeFrom(r, p),
+			financeScopeFrom(r, p),
 			q.Get("from"),
 			q.Get("to"),
 			q.Get("status"),
@@ -288,7 +296,7 @@ func (h *financeHandlers) settlements(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "order_ids tidak valid (maks 200 UUID)"})
 			return
 		}
-		res, err = h.m.ListSettlementsWithProfit(r.Context(), h.scopeFrom(r, p), q.Get("from"), q.Get("to"), "", "", 0, 0, ids)
+		res, err = h.m.ListSettlementsWithProfit(r.Context(), financeScopeFrom(r, p), q.Get("from"), q.Get("to"), "", "", 0, 0, ids)
 	} else {
 		listSettlements := h.m.ListSettlements
 		if strings.EqualFold(q.Get("include_profit"), "true") {
@@ -298,7 +306,7 @@ func (h *financeHandlers) settlements(w http.ResponseWriter, r *http.Request) {
 		}
 		res, err = listSettlements(
 			r.Context(),
-			h.scopeFrom(r, p),
+			financeScopeFrom(r, p),
 			q.Get("from"),
 			q.Get("to"),
 			q.Get("status"),
@@ -344,7 +352,7 @@ func (h *financeHandlers) balance(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	res, err := h.m.BalanceInfo(r.Context(), h.scopeFrom(r, p), q.Get("from"), q.Get("to"))
+	res, err := h.m.BalanceInfo(r.Context(), financeScopeFrom(r, p), q.Get("from"), q.Get("to"))
 	if err != nil {
 		h.writeErr(w, "balance", err)
 		return
@@ -358,7 +366,7 @@ func (h *financeHandlers) balanceOrders(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	q := r.URL.Query()
-	items, total, err := h.m.Payouts(r.Context(), h.scopeFrom(r, p), q.Get("from"), q.Get("to"), q.Get("status"), q.Get("q"))
+	items, total, err := h.m.Payouts(r.Context(), financeScopeFrom(r, p), q.Get("from"), q.Get("to"), q.Get("status"), q.Get("q"))
 	if err != nil {
 		h.writeErr(w, "balance orders", err)
 		return
@@ -372,7 +380,7 @@ func (h *financeHandlers) balanceMovements(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	q := r.URL.Query()
-	items, total, err := h.m.BalanceMovements(r.Context(), h.scopeFrom(r, p), q.Get("from"), q.Get("to"), q.Get("category"), q.Get("q"))
+	items, total, err := h.m.BalanceMovements(r.Context(), financeScopeFrom(r, p), q.Get("from"), q.Get("to"), q.Get("category"), q.Get("q"))
 	if err != nil {
 		h.writeErr(w, "balance movements", err)
 		return

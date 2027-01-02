@@ -40,7 +40,7 @@ type ComparisonDrilldownResponse struct {
 // Source Transaction Drill-Down Traceability (Sections 4, 5, 10, 12)
 // ============================================================================
 
-func (m *Module) ComparisonDrilldown(
+func (m *Comparisons) ComparisonDrilldown(
 	ctx context.Context,
 	merchantID, metricKey string,
 	req ComparisonRequest,

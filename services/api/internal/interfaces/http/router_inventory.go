@@ -3,6 +3,7 @@ package httpapi
 import (
 	"net/http"
 
+	"PROVIO/api/internal/application/synchub"
 	dom "PROVIO/api/internal/domain/identity"
 )
 
@@ -122,7 +123,7 @@ func registerInventoryRoutes(mux *http.ServeMux, d *Deps, k *routeKit) {
 func registerSyncHubRoutes(mux *http.ServeMux, d *Deps, k *routeKit) {
 	logger, protectedAnyModule := k.logger, k.protectedAnyModule
 	if d.SyncHub != nil {
-		sh := &syncHubHandlers{svc: d.SyncHub, logger: logger}
+		sh := &syncHubHandlers{svc: d.SyncHub, maps: synchub.NewSKUMappings(d.SyncHub), ops: synchub.NewOperations(d.SyncHub), logger: logger}
 		// Product & Inventory Sync lives in PROViO Commerce; PROVIO keeps API access for its own pages.
 		syncHubMods := []string{dom.ModuleCommerce, dom.ModulePROVIO}
 		mux.Handle("GET /api/v1/sync-hub/dashboard", protectedAnyModule(append(syncHubMods, dom.ModuleInsight), dom.PermSyncRead, sh.dashboard))

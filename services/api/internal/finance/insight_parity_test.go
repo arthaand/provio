@@ -66,7 +66,7 @@ func TestFinanceMatchesInsight(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			r, err := ins.ComparisonSummary(ctx, m.merchant, insight.ComparisonRequest{
+			r, err := insight.NewComparisons(ins).ComparisonSummary(ctx, m.merchant, insight.ComparisonRequest{
 				Granularity: insight.GranularityCustom, ComparisonMode: insight.CompareCustom, ProductIDs: products,
 				From: from, To: to, CompFrom: m.start.AddDate(0, -1, 0).Format("2006-01-02"), CompTo: m.start.AddDate(0, 0, -1).Format("2006-01-02"),
 			})

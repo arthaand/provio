@@ -23,7 +23,18 @@ export type GalleryItem = {
  * price as distinct chips, and the order's other products. Closes with the
  * ✕ button, the Close button, Esc, or a click outside the card.
  */
-export function ImageLightbox({ items, start, onClose }: { items: GalleryItem[]; start: number; onClose: () => void }) {
+export function ImageLightbox({
+  items,
+  start,
+  onClose,
+  overlayClassName,
+}: {
+  items: GalleryItem[];
+  start: number;
+  onClose: () => void;
+  /** Extra classes for the backdrop, e.g. a higher z-index when opened from another dialog. */
+  overlayClassName?: string;
+}) {
   const { tr } = useLocale();
   const [index, setIndex] = useState(Math.min(Math.max(start, 0), items.length - 1));
   const [zoom, setZoom] = useState(false);
@@ -68,7 +79,10 @@ export function ImageLightbox({ items, start, onClose }: { items: GalleryItem[];
         e.stopPropagation();
         onClose();
       }}
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-[#0F172A]/55 p-3 backdrop-blur-[2px] sm:p-6"
+      className={cn(
+        "fixed inset-0 z-[100] flex items-center justify-center bg-[#0F172A]/55 p-3 backdrop-blur-[2px] sm:p-6",
+        overlayClassName,
+      )}
     >
       <div
         onClick={(e) => e.stopPropagation()}

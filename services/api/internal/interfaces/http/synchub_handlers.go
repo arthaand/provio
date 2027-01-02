@@ -13,6 +13,8 @@ import (
 
 type syncHubHandlers struct {
 	svc    *synchub.Service
+	maps   *synchub.SKUMappings
+	ops    *synchub.Operations
 	logger *slog.Logger
 }
 
@@ -230,7 +232,7 @@ func (h *syncHubHandlers) listSKUMappings(w http.ResponseWriter, r *http.Request
 	q := r.URL.Query()
 	limit, _ := strconv.Atoi(q.Get("limit"))
 	offset, _ := strconv.Atoi(q.Get("offset"))
-	items, total, err := h.svc.ListSKUMappings(
+	items, total, err := h.maps.ListSKUMappings(
 		r.Context(),
 		p.MerchantID,
 		requestStoreID(r),
@@ -253,7 +255,7 @@ func (h *syncHubHandlers) listUnmappedSKUs(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	q := r.URL.Query()
-	items, err := h.svc.ListUnmappedSKUs(r.Context(), p.MerchantID, requestStoreID(r), q.Get("account_id"), q.Get("channel"), q.Get("q"))
+	items, err := h.maps.ListUnmappedSKUs(r.Context(), p.MerchantID, requestStoreID(r), q.Get("account_id"), q.Get("channel"), q.Get("q"))
 	if err != nil {
 		h.writeErr(w, err)
 		return
@@ -266,7 +268,7 @@ func (h *syncHubHandlers) listDuplicateSKUs(w http.ResponseWriter, r *http.Reque
 	if !ok {
 		return
 	}
-	items, err := h.svc.ListDuplicateSKUs(r.Context(), p.MerchantID, requestStoreID(r))
+	items, err := h.maps.ListDuplicateSKUs(r.Context(), p.MerchantID, requestStoreID(r))
 	if err != nil {
 		h.writeErr(w, err)
 		return
@@ -279,7 +281,7 @@ func (h *syncHubHandlers) autoMatchSKUs(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	matched, conflicts, err := h.svc.AutoMatchSKUs(r.Context(), p.MerchantID, p.UserID)
+	matched, conflicts, err := h.maps.AutoMatchSKUs(r.Context(), p.MerchantID, p.UserID)
 	if err != nil {
 		h.writeErr(w, err)
 		return
@@ -305,7 +307,7 @@ func (h *syncHubHandlers) upsertSKUMapping(w http.ResponseWriter, r *http.Reques
 	if !decodeJSONLimit(w, r, &req, 32<<10) {
 		return
 	}
-	row, err := h.svc.UpsertSKUMapping(r.Context(), synchub.UpsertSKUMappingInput{
+	row, err := h.maps.UpsertSKUMapping(r.Context(), synchub.UpsertSKUMappingInput{
 		SellerID:          p.MerchantID,
 		ActorUserID:       p.UserID,
 		MasterVariantID:   req.MasterVariantID,
@@ -355,7 +357,7 @@ func (h *syncHubHandlers) bulkUpsertSKUMappings(w http.ResponseWriter, r *http.R
 			AllowedStoreIDs:   allowed,
 		})
 	}
-	cnt, err := h.svc.BulkUpsertSKUMappings(r.Context(), in)
+	cnt, err := h.maps.BulkUpsertSKUMappings(r.Context(), in)
 	if err != nil {
 		h.writeErr(w, err)
 		return
@@ -368,7 +370,7 @@ func (h *syncHubHandlers) deleteSKUMapping(w http.ResponseWriter, r *http.Reques
 	if !ok {
 		return
 	}
-	if err := h.svc.DeleteSKUMapping(r.Context(), p.MerchantID, p.UserID, r.PathValue("mappingId"), requestAllowedStores(r)); err != nil {
+	if err := h.maps.DeleteSKUMapping(r.Context(), p.MerchantID, p.UserID, r.PathValue("mappingId"), requestAllowedStores(r)); err != nil {
 		h.writeErr(w, err)
 		return
 	}
@@ -380,7 +382,7 @@ func (h *syncHubHandlers) listConflicts(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	items, err := h.svc.ListConflicts(r.Context(), p.MerchantID, requestStoreID(r), r.URL.Query().Get("status"), r.URL.Query().Get("type"))
+	items, err := h.ops.ListConflicts(r.Context(), p.MerchantID, requestStoreID(r), r.URL.Query().Get("status"), r.URL.Query().Get("type"))
 	if err != nil {
 		h.writeErr(w, err)
 		return
@@ -400,7 +402,7 @@ func (h *syncHubHandlers) resolveConflict(w http.ResponseWriter, r *http.Request
 	if !decodeJSONLimit(w, r, &req, 16<<10) {
 		return
 	}
-	res, err := h.svc.ResolveConflict(r.Context(), synchub.ResolveConflictInput{
+	res, err := h.ops.ResolveConflict(r.Context(), synchub.ResolveConflictInput{
 		SellerID:    p.MerchantID,
 		ConflictID:  r.PathValue("conflictId"),
 		ActorUserID: p.UserID,
@@ -421,7 +423,7 @@ func (h *syncHubHandlers) listJobs(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	limit, _ := strconv.Atoi(q.Get("limit"))
-	items, err := h.svc.ListJobs(r.Context(), p.MerchantID, requestStoreID(r), q.Get("status"), q.Get("type"), limit)
+	items, err := h.ops.ListJobs(r.Context(), p.MerchantID, requestStoreID(r), q.Get("status"), q.Get("type"), limit)
 	if err != nil {
 		h.writeErr(w, err)
 		return
@@ -434,7 +436,7 @@ func (h *syncHubHandlers) getJobDetail(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	det, err := h.svc.GetJobDetail(r.Context(), p.MerchantID, r.PathValue("jobId"))
+	det, err := h.ops.GetJobDetail(r.Context(), p.MerchantID, r.PathValue("jobId"))
 	if err != nil {
 		h.writeErr(w, err)
 		return
@@ -453,7 +455,7 @@ func (h *syncHubHandlers) controlJob(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSONLimit(w, r, &req, 4<<10) {
 		return
 	}
-	job, err := h.svc.ControlJob(r.Context(), p.MerchantID, r.PathValue("jobId"), req.Action, p.UserID)
+	job, err := h.ops.ControlJob(r.Context(), p.MerchantID, r.PathValue("jobId"), req.Action, p.UserID)
 	if err != nil {
 		h.writeErr(w, err)
 		return
@@ -466,7 +468,7 @@ func (h *syncHubHandlers) retryFailedItems(w http.ResponseWriter, r *http.Reques
 	if !ok {
 		return
 	}
-	job, err := h.svc.RetryFailedItems(r.Context(), p.MerchantID, r.PathValue("jobId"), p.UserID)
+	job, err := h.ops.RetryFailedItems(r.Context(), p.MerchantID, r.PathValue("jobId"), p.UserID)
 	if err != nil {
 		h.writeErr(w, err)
 		return
@@ -541,7 +543,7 @@ func (h *syncHubHandlers) listQuarantine(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
-	items, err := h.svc.ListQuarantine(r.Context(), p.MerchantID, r.URL.Query().Get("status"), 500)
+	items, err := h.ops.ListQuarantine(r.Context(), p.MerchantID, r.URL.Query().Get("status"), 500)
 	if err != nil {
 		h.writeErr(w, err)
 		return
@@ -555,7 +557,7 @@ func (h *syncHubHandlers) releaseQuarantine(w http.ResponseWriter, r *http.Reque
 	if !ok {
 		return
 	}
-	row, err := h.svc.ReleaseQuarantine(r.Context(), p.MerchantID, r.PathValue("quarantineId"), p.UserID)
+	row, err := h.ops.ReleaseQuarantine(r.Context(), p.MerchantID, r.PathValue("quarantineId"), p.UserID)
 	if err != nil {
 		writeDomainError(w, err)
 		return

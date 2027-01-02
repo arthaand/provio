@@ -143,7 +143,7 @@ func (m *Module) load(ctx context.Context, merchantID string, stores, products [
 	}
 
 	if need&srcFinancials != 0 {
-		r, err := m.insight.ComparisonSummary(ictx, merchantID, insight.ComparisonRequest{
+		r, err := insight.NewComparisons(m.insight).ComparisonSummary(ictx, merchantID, insight.ComparisonRequest{
 			Granularity: insight.GranularityCustom, ComparisonMode: insight.CompareCustom,
 			From: from, To: to, CompFrom: compFrom, CompTo: compTo, ProductIDs: products,
 		})
@@ -186,7 +186,7 @@ func (m *Module) load(ctx context.Context, merchantID string, stores, products [
 		if need&top.src == 0 {
 			continue
 		}
-		g, err := m.insight.Heatmap(ictx, merchantID, insight.HeatmapRequest{Source: "orders", Row: "product", Column: "weekday", RankBy: top.rank, Limit: 5, From: from, To: to, ProductIDs: products})
+		g, err := insight.NewHeatmaps(m.insight).Heatmap(ictx, merchantID, insight.HeatmapRequest{Source: "orders", Row: "product", Column: "weekday", RankBy: top.rank, Limit: 5, From: from, To: to, ProductIDs: products})
 		if err != nil {
 			return nil, fmt.Errorf("report top products: %w", err)
 		}

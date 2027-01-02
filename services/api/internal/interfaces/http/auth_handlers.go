@@ -35,6 +35,10 @@ type authHandlers struct {
 	logger           *slog.Logger
 }
 
+// loginClock is the time the login throttles see. Tests freeze it so the
+// token buckets do not refill while password hashing takes its time.
+var loginClock = time.Now
+
 func hashLoginIdentifier(email string) string {
 	norm := strings.ToLower(strings.TrimSpace(email))
 	sum := sha256.Sum256([]byte("PROVIO-login-throttle|" + norm))
@@ -95,7 +99,7 @@ func (h *authHandlers) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	now := time.Now()
+	now := loginClock()
 	if h.securityGuard != nil {
 		now = h.securityGuard.Now()
 	}

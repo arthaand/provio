@@ -397,7 +397,7 @@ func TestAsyncWorkerBridgeSyncAndRetryDLQ(t *testing.T) {
 	if loopaAd.pushedProds != 1 {
 		t.Fatalf("expected Loopa adapter PushProduct=1, got %d", loopaAd.pushedProds)
 	}
-	det, _ := svc.GetJobDetail(context.Background(), "seller-1", job.ID)
+	det, _ := NewOperations(svc).GetJobDetail(context.Background(), "seller-1", job.ID)
 	if det.Job.Status != "COMPLETED" {
 		t.Fatalf("expected COMPLETED status, got %s", det.Job.Status)
 	}
@@ -408,7 +408,7 @@ func TestAsyncWorkerBridgeSyncAndRetryDLQ(t *testing.T) {
 		ConflictType: "INVENTORY_MISMATCH",
 		Status:       "OPEN",
 	}
-	if _, err := svc.ResolveConflict(context.Background(), ResolveConflictInput{
+	if _, err := NewOperations(svc).ResolveConflict(context.Background(), ResolveConflictInput{
 		SellerID:   "seller-1",
 		ConflictID: "conf-inv",
 		Strategy:   "USE_SOURCE",

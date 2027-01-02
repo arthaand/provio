@@ -89,7 +89,7 @@ type ConversionReport struct {
 
 // ConversionReport builds the report between from and to (WIB dates,
 // inclusive), optionally of one product category.
-func (m *Module) ConversionReport(ctx context.Context, merchantID, fromS, toS, category string) (ConversionReport, error) {
+func (m *Heatmaps) ConversionReport(ctx context.Context, merchantID, fromS, toS, category string) (ConversionReport, error) {
 	out := ConversionReport{Category: category, Categories: []string{}, ByCategory: []ConversionRow{}, ByProduct: []ConversionRow{}}
 	from, to, err := heatmapPeriod(fromS, toS)
 	if err != nil {

@@ -172,7 +172,7 @@ func (h *financeHandlers) listExpenses(w http.ResponseWriter, r *http.Request) {
 	catID, _ := strconv.ParseInt(strings.TrimSpace(q.Get("category_id")), 10, 64)
 	items, err := h.m.ListExpenses(
 		r.Context(),
-		h.scopeFrom(r, p),
+		financeScopeFrom(r, p),
 		q.Get("from"),
 		q.Get("to"),
 		q.Get("status"),

@@ -72,7 +72,8 @@ func (s *Service) quarantine(ctx context.Context, claim *WorkerJobClaim, item Wo
 	s.logger.Info("synchub sku quarantined", "sku", item.InternalSKU, "channel", channel, "code", code)
 }
 
-func (s *Service) ListQuarantine(ctx context.Context, sellerID, status string, limit int) ([]QuarantineRow, error) {
+func (o *Operations) ListQuarantine(ctx context.Context, sellerID, status string, limit int) ([]QuarantineRow, error) {
+	s := o.svc
 	status = strings.ToUpper(strings.TrimSpace(status))
 	if status != "" && status != "ACTIVE" && status != "RELEASED" {
 		status = "ACTIVE"
@@ -85,7 +86,8 @@ func (s *Service) ListQuarantine(ctx context.Context, sellerID, status string, l
 
 // ReleaseQuarantine lets automatic jobs push the SKU again and queues a push
 // of its current stock.
-func (s *Service) ReleaseQuarantine(ctx context.Context, sellerID, id, actor string) (QuarantineRow, error) {
+func (o *Operations) ReleaseQuarantine(ctx context.Context, sellerID, id, actor string) (QuarantineRow, error) {
+	s := o.svc
 	row, err := s.store.ReleaseQuarantine(ctx, sellerID, id, actor)
 	if err == nil && row.VariantID != "" {
 		s.TriggerAutoInventorySync(ctx, sellerID, []string{row.VariantID}, "QUARANTINE_RELEASED")

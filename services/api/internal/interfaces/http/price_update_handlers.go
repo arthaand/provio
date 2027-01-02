@@ -30,7 +30,7 @@ func (h *priceUpdateHandlers) targets(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	items, err := h.fin.PriceTargets(r.Context(), (&financeHandlers{}).scopeFrom(r, p), r.URL.Query().Get("sku"))
+	items, err := h.fin.PriceTargets(r.Context(), financeScopeFrom(r, p), r.URL.Query().Get("sku"))
 	if err != nil {
 		h.logger.Error("price targets failed", "err", err)
 		writeError(w, http.StatusInternalServerError, "internal", "Listing marketplace tidak dapat dimuat")
@@ -72,7 +72,7 @@ func (h *priceUpdateHandlers) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Only listings of this SKU in the user's stores can be changed.
-	targets, err := h.fin.PriceTargets(r.Context(), (&financeHandlers{}).scopeFrom(r, p), req.SKU)
+	targets, err := h.fin.PriceTargets(r.Context(), financeScopeFrom(r, p), req.SKU)
 	if err != nil {
 		h.logger.Error("price targets failed", "err", err)
 		writeError(w, http.StatusInternalServerError, "internal", "Listing marketplace tidak dapat dimuat")
@@ -122,7 +122,7 @@ func (h *priceUpdateHandlers) history(w http.ResponseWriter, r *http.Request) {
 	}
 	items, err := h.fin.ListPriceUpdateImpacts(
 		r.Context(),
-		(&financeHandlers{}).scopeFrom(r, p),
+		financeScopeFrom(r, p),
 		r.URL.Query().Get("channel_account_id"),
 	)
 	if err != nil {

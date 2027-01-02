@@ -7,7 +7,19 @@ import (
 	"time"
 
 	"PROVIO/api/internal/insight/repository"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+// Comparisons is the period comparison of the Performance Dashboard (summary
+// and drill-down). It is separate from Module so the Insight facade keeps its
+// size (archtest TestTypesStaySmall); it needs only the database.
+type Comparisons struct {
+	pool *pgxpool.Pool
+}
+
+// NewComparisons returns the period comparison on the Insight module's database.
+func NewComparisons(m *Module) *Comparisons { return &Comparisons{pool: m.pool} }
 
 // ============================================================================
 // Complete Comparison Summary Response & Chart Series Models
@@ -92,7 +104,7 @@ func effectiveComparisonStores(ctx context.Context) (filterByList bool, storeUUI
 // Top-Level Comparison Summary Orchestrator
 // ============================================================================
 
-func (m *Module) ComparisonSummary(ctx context.Context, merchantID string, req ComparisonRequest) (ComparisonSummaryResponse, error) {
+func (m *Comparisons) ComparisonSummary(ctx context.Context, merchantID string, req ComparisonRequest) (ComparisonSummaryResponse, error) {
 	wib := time.FixedZone("WIB", 7*3600)
 	windows, err := ResolveComparisonWindows(req, time.Now().In(wib))
 	if err != nil {
@@ -316,7 +328,7 @@ func buildAlignedDailySeries(curWin, compWin PeriodWindow, curOut, compOut perio
 	return out
 }
 
-func (m *Module) loadDataCompleteness(
+func (m *Comparisons) loadDataCompleteness(
 	ctx context.Context,
 	merchantID string,
 	filterStores bool,
@@ -391,7 +403,7 @@ func (m *Module) loadDataCompleteness(
 	return st
 }
 
-func (m *Module) loadFilterOptions(ctx context.Context, merchantID string, filterStores bool, storeUUIDs []string) ComparisonFilterMetadata {
+func (m *Comparisons) loadFilterOptions(ctx context.Context, merchantID string, filterStores bool, storeUUIDs []string) ComparisonFilterMetadata {
 	meta := ComparisonFilterMetadata{
 		Channels:   []FilterOptionItem{},
 		Categories: []string{},

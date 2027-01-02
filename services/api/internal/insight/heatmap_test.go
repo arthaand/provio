@@ -72,7 +72,7 @@ func TestHeatmapRejectsBadRequests(t *testing.T) {
 	} {
 		r := ok
 		change(&r)
-		if _, err := new(Module).Heatmap(context.Background(), "m", r); !errors.Is(err, ErrHeatmapRequest) {
+		if _, err := new(Heatmaps).Heatmap(context.Background(), "m", r); !errors.Is(err, ErrHeatmapRequest) {
 			t.Errorf("%s: err = %v", name, err)
 		}
 	}
@@ -117,7 +117,7 @@ func TestHeatmapQueries(t *testing.T) {
 				}
 				for rank := range src.rank {
 					req := HeatmapRequest{Source: name, Row: row, Column: col, RankBy: rank, From: from, To: to}
-					g, err := m.Heatmap(ctx, merchant, req)
+					g, err := NewHeatmaps(m).Heatmap(ctx, merchant, req)
 					if err != nil {
 						t.Fatalf("%s/%s/%s: %v", name, row, col, err)
 					}
@@ -135,19 +135,19 @@ func TestHeatmapQueries(t *testing.T) {
 					}
 					dump(name+"-"+row+"-"+col+"-"+rank, g)
 				}
-				g, err := m.Heatmap(one, merchant, HeatmapRequest{Source: name, Row: row, Column: col, RankBy: firstKey(src.rank), From: from, To: to})
+				g, err := NewHeatmaps(m).Heatmap(one, merchant, HeatmapRequest{Source: name, Row: row, Column: col, RankBy: firstKey(src.rank), From: from, To: to})
 				if err != nil || len(g.Rows) != 0 {
 					t.Errorf("%s/%s/%s: store scope leaks %d rows, err %v", name, row, col, len(g.Rows), err)
 				}
 			}
 		}
 	}
-	o, err := m.HeatmapOverview(ctx, merchant, from, to)
+	o, err := NewHeatmaps(m).HeatmapOverview(ctx, merchant, from, to)
 	if err != nil {
 		t.Fatal(err)
 	}
 	dump("overview", o)
-	if o, err = m.HeatmapOverview(one, merchant, from, to); err != nil || o.Current.Orders != 0 || o.Current.Clicks != 0 {
+	if o, err = NewHeatmaps(m).HeatmapOverview(one, merchant, from, to); err != nil || o.Current.Orders != 0 || o.Current.Clicks != 0 {
 		t.Errorf("overview of an empty store: %+v, %v", o.Current, err)
 	}
 }

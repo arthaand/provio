@@ -369,13 +369,12 @@ const maxTypeMethods = 30
 // (round 7: facade + one part per channel).
 var largeTypeBaseline = map[string]int{
 	"internal/backoffice.Module": 82, "internal/growth.Module": 81, "internal/finance.Module": 77,
-	"internal/interfaces/http.backofficeHandlers": 65, "internal/interfaces/http.financeHandlers": 59,
+	"internal/interfaces/http.backofficeHandlers":                          65,
 	"internal/infrastructure/providers/shopee.Client":                      57,
 	"internal/infrastructure/persistence/postgres.ChannelIntegrationStore": 52,
 	"internal/infrastructure/persistence/postgres.SyncHubStore":            48,
-	"internal/interfaces/http.shopeeHandlers":                              47, "internal/application/synchub.Service": 44,
-	"internal/application/identity.Service": 44, "internal/interfaces/http.growthHandlers": 39,
-	"internal/insight.Module": 39,
+	"internal/interfaces/http.shopeeHandlers":                              47,
+	"internal/application/identity.Service":                                44,
 }
 
 func TestTypesStaySmall(t *testing.T) {

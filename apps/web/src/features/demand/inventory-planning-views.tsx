@@ -16,6 +16,7 @@ import {
 } from "@/features/demand/profit-priority";
 import { fmtIDR, type SKUDemandProfile } from "@/features/demand/types";
 import { useSuppliers, type Supplier } from "@/features/purchase/api";
+import { ImageLightbox, type GalleryItem } from "@/features/orders/image-lightbox";
 import { ProductThumb } from "@/features/purchase/ui";
 import { api, errorMessage } from "@/lib/api/client";
 import { useLocale } from "@/lib/i18n";
@@ -680,6 +681,8 @@ function ReorderPointBody() {
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [budgetDialogOpen, setBudgetDialogOpen] = useState(false);
+  // Photo preview inside the budget dialog: index into budgetGallery.
+  const [budgetImageIndex, setBudgetImageIndex] = useState<number | null>(null);
   const [salesDetailSku, setSalesDetailSku] = useState<SKUDemandProfile | null>(null);
   const [salesTxItems, setSalesTxItems] = useState<
     {
@@ -1061,6 +1064,24 @@ function ReorderPointBody() {
     () => selectedSkus.reduce((total, sku) => total + (adjustedQuantities[sku.variant_id] ?? 0) * Math.max(0, sku.unit_cost), 0),
     [selectedSkus, adjustedQuantities],
   );
+  // The selected SKUs that have a photo, for the image preview of the budget dialog.
+  const budgetGallery = useMemo(() => {
+    const items: (GalleryItem & { variantId: string })[] = [];
+    for (const sku of selectedSkus) {
+      if (!sku.image_url) continue;
+      const qty = adjustedQuantities[sku.variant_id] ?? 0;
+      items.push({
+        variantId: sku.variant_id,
+        url: sku.image_url,
+        name: sku.product_name,
+        variation: sku.variant_name || "Default",
+        sku: sku.sku,
+        qty,
+        price: qty * Math.max(0, sku.unit_cost),
+      });
+    }
+    return items;
+  }, [selectedSkus, adjustedQuantities]);
   const selectedTotalReplenishQty = useMemo(
     () => selectedSkus.reduce((total, sku) => total + getDefaultReplenishmentQty(sku), 0),
     [selectedSkus],
@@ -1803,6 +1824,7 @@ function ReorderPointBody() {
                 setStockoutQtyPercent(0);
                 setQuantityOverrides({});
                 setPdfError(null);
+                setBudgetImageIndex(null);
                 setBudgetDialogOpen(true);
               }}
               className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-700 disabled:opacity-60"
@@ -2049,82 +2071,89 @@ function ReorderPointBody() {
       )}
 
       {budgetDialogOpen && createPortal(
+        // One scroll layer at most: the dialog fits 20+ SKUs on a laptop screen (compact
+        // grid), and only a very large selection or a short screen scrolls the whole
+        // overlay. No scroll area inside the dialog.
         <div
-          className="fixed inset-0 z-[11000] flex items-center justify-center bg-slate-950/55 p-3 backdrop-blur-[2px]"
+          className="fixed inset-0 z-[11000] overflow-y-auto bg-slate-950/55 backdrop-blur-[2px]"
           onClick={() => !sendBulkMut.isPending && setBudgetDialogOpen(false)}
         >
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="replenishment-budget-title"
-            onClick={(event) => event.stopPropagation()}
-            className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
-          >
-            <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
-              <div>
-                <h2 id="replenishment-budget-title" className="text-base font-bold text-slate-900">{t("Sesuaikan Budget Replenishment", "Adjust Replenishment Budget")}</h2>
-                <p className="mt-1 text-xs text-slate-500">{t("Kuantitas setiap SKU disesuaikan agar estimasi total HPP tidak melewati budget.", "Each SKU's quantity is adjusted so the estimated total COGS stays within the budget.")}</p>
-              </div>
-              <button
-                type="button"
-                disabled={sendBulkMut.isPending}
-                onClick={() => setBudgetDialogOpen(false)}
-                aria-label={t("Tutup penyesuaian budget", "Close budget adjustment")}
-                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 disabled:opacity-50"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="space-y-4 overflow-y-auto px-5 py-4">
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                  <p className="text-[11px] text-slate-500">{t("SKU terpilih & Total Qty", "Selected SKUs & Total Qty")}</p>
-                  <p className="mt-1 text-sm font-bold tabular-nums text-slate-900">
-                    {selectedSkus.length} SKU · {totalAdjustedQty.toLocaleString("id-ID")} unit
-                  </p>
+          <div className="flex min-h-full items-center justify-center p-3">
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="replenishment-budget-title"
+              onClick={(event) => event.stopPropagation()}
+              className="flex w-full max-w-[1200px] flex-col rounded-2xl border border-slate-200 bg-white shadow-2xl"
+            >
+              <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-3">
+                <div className="min-w-0">
+                  <h2 id="replenishment-budget-title" className="text-[15px] font-bold text-slate-900">{t("Sesuaikan Budget Replenishment", "Adjust Replenishment Budget")}</h2>
+                  <p className="mt-0.5 text-[11.5px] text-slate-500">{t("Kuantitas setiap SKU disesuaikan agar estimasi total HPP tidak melewati budget.", "Each SKU's quantity is adjusted so the estimated total COGS stays within the budget.")}</p>
                 </div>
-                <div className="rounded-xl border border-blue-200 bg-blue-50 p-3">
-                  <p className="text-[11px] text-blue-700">{t("Budget target", "Target budget")}</p>
-                  <p className="mt-1 text-sm font-bold tabular-nums text-blue-900">{fmtIDR(effectiveBudgetTarget)}</p>
-                </div>
-                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3">
-                  <p className="text-[11px] text-emerald-700">{t("Estimasi total HPP · qty disesuaikan", "Estimated total COGS · adjusted qty")}</p>
-                  <p className="mt-1 text-sm font-bold tabular-nums text-emerald-900">{fmtIDR(adjustedHPP)}</p>
-                </div>
+                <button
+                  type="button"
+                  disabled={sendBulkMut.isPending}
+                  onClick={() => setBudgetDialogOpen(false)}
+                  aria-label={t("Tutup penyesuaian budget", "Close budget adjustment")}
+                  className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 disabled:opacity-50"
+                >
+                  <X className="h-4 w-4" />
+                </button>
               </div>
 
-              <div className="grid gap-3 lg:grid-cols-2">
-                <div className="rounded-xl border border-slate-200 p-4">
-                  <div className="flex flex-wrap items-center gap-3 text-xs">
-                    <span className="shrink-0 font-semibold text-slate-700">{t("Budget replenishment", "Replenishment budget")}</span>
-                    <input
-                      type="range"
-                      min={0}
-                      max={200}
-                      step={1}
-                      value={budgetPercent}
-                      disabled={!canAdjustBudget}
-                      onChange={(event) => {
-                        setQuantityOverrides({});
-                        setBudgetPercent(Number(event.target.value));
-                      }}
-                      aria-label={t("Atur budget replenishment", "Set the replenishment budget")}
-                      aria-valuetext={fmtIDR(budgetTarget)}
-                      className="h-2 min-w-28 flex-1 cursor-pointer accent-[#007AFF] disabled:cursor-not-allowed"
-                    />
-                    <span className="w-10 shrink-0 text-right font-bold tabular-nums text-[#007AFF]">{budgetPercent}%</span>
+              <div className="space-y-2.5 px-5 py-2.5">
+                <div className="grid gap-2.5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+                      <p className="truncate text-[10.5px] text-slate-500">{t("SKU terpilih & Total Qty", "Selected SKUs & Total Qty")}</p>
+                      <p className="mt-0.5 text-[13px] font-bold tabular-nums text-slate-900">
+                        {selectedSkus.length} SKU · {totalAdjustedQty.toLocaleString("id-ID")} unit
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-blue-200 bg-blue-50 px-3 py-2">
+                      <p className="truncate text-[10.5px] text-blue-700">{t("Budget target", "Target budget")}</p>
+                      <p className="mt-0.5 text-[13px] font-bold tabular-nums text-blue-900">{fmtIDR(effectiveBudgetTarget)}</p>
+                    </div>
+                    <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2">
+                      <p className="truncate text-[10.5px] text-emerald-700">{t("Estimasi total HPP · qty disesuaikan", "Estimated total COGS · adjusted qty")}</p>
+                      <p className="mt-0.5 text-[13px] font-bold tabular-nums text-emerald-900">{fmtIDR(adjustedHPP)}</p>
+                    </div>
                   </div>
-                  <div className="mt-1 flex justify-between text-[10px] text-slate-500">
-                    <span>Min. {fmtIDR(minimumBudget)}</span>
-                    <span>{t("Rekomendasi", "Recommended")} {fmtIDR(budgetMaximum)}</span>
-                    <span>{t("Maks.", "Max.")} {fmtIDR(budgetSliderMaximum)}</span>
+
+                  <div className="rounded-xl border border-slate-200 px-3 py-2">
+                    <div className="flex flex-wrap items-center gap-3 text-xs">
+                      <span className="shrink-0 font-semibold text-slate-700">{t("Budget replenishment", "Replenishment budget")}</span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={200}
+                        step={1}
+                        value={budgetPercent}
+                        disabled={!canAdjustBudget}
+                        onChange={(event) => {
+                          setQuantityOverrides({});
+                          setBudgetPercent(Number(event.target.value));
+                        }}
+                        aria-label={t("Atur budget replenishment", "Set the replenishment budget")}
+                        aria-valuetext={fmtIDR(budgetTarget)}
+                        className="h-2 min-w-28 flex-1 cursor-pointer accent-[#007AFF] disabled:cursor-not-allowed"
+                      />
+                      <span className="w-10 shrink-0 text-right font-bold tabular-nums text-[#007AFF]">{budgetPercent}%</span>
+                    </div>
+                    <div
+                      className="mt-1 flex justify-between gap-2 text-[10px] text-slate-500"
+                      title={t("100% = rekomendasi awal; budget dapat dinaikkan hingga 200%.", "100% = the initial recommendation; the budget can go up to 200%.")}
+                    >
+                      <span>Min. {fmtIDR(minimumBudget)}</span>
+                      <span>{t("Rekomendasi (100%)", "Recommended (100%)")} {fmtIDR(budgetMaximum)}</span>
+                      <span>{t("Maks. (200%)", "Max. (200%)")} {fmtIDR(budgetSliderMaximum)}</span>
+                    </div>
                   </div>
-                  <p className="mt-2 text-[10.5px] text-slate-500">{t("100% = rekomendasi awal; budget dapat dinaikkan hingga 200%.", "100% = the initial recommendation; the budget can go up to 200%.")}</p>
                 </div>
 
                 {selectedOutOfStockQtyOneSkus.length > 0 && (
-                  <div className="rounded-xl border border-rose-200 bg-rose-50/40 p-4">
+                  <div className="rounded-xl border border-rose-200 bg-rose-50/40 px-3 py-2">
                     <div className="flex flex-wrap items-center gap-3 text-xs">
                       <span className="shrink-0 font-semibold text-rose-700">{t("Qty khusus Habis · stok 0", "Qty for out-of-stock items")}</span>
                       <input
@@ -2143,146 +2172,151 @@ function ReorderPointBody() {
                       />
                       <span className="shrink-0 text-right font-bold tabular-nums text-rose-700">{stockoutQtyRangeLabel}</span>
                     </div>
-                    <p className="mt-2 text-[10.5px] text-rose-700">{t(
+                    <p className="mt-0.5 text-[10px] text-rose-700">{t(
                       "Slider hanya mengubah {n} SKU stok 0 dengan Qty Budget awal 1; SKU dengan rekomendasi lebih dari 1 tetap mengikuti Replenishment Qty.",
                       "The slider only changes the {n} out-of-stock SKUs that start at a budget qty of 1; SKUs recommended above 1 keep the replenishment qty.",
                       { n: selectedOutOfStockQtyOneSkus.length },
                     )}</p>
                   </div>
                 )}
-              </div>
 
-              <div className="overflow-hidden rounded-xl border border-slate-200">
-                <div className="max-h-64 overflow-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="sticky top-0 z-10 bg-slate-50 text-[10px] uppercase text-slate-500">
-                      <tr>
-                        <th className="px-3 py-2">{t("Produk / Variasi", "Product / Variant")}</th>
-                        <th className="px-3 py-2 text-right">{t("Qty Awal", "Initial Qty")}</th>
-                        <th className="px-3 py-2 text-right">{t("Qty Budget", "Budget Qty")}</th>
-                        <th className="px-3 py-2 text-right">{t("Estimasi HPP", "Estimated COGS")}</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {selectedSkus.map((sku) => {
-                        const qty = adjustedQuantities[sku.variant_id] ?? 0;
-                        return (
-                          <tr key={sku.variant_id} className={qty <= 0 ? "bg-rose-50/60" : undefined}>
-                            <td className="px-3 py-2">
-                              <div className="flex min-w-0 items-center gap-2">
-                                <ProductThumb src={sku.image_url} alt={sku.product_name} size={40} />
-                                <div className="min-w-0">
-                                  <span className="block truncate font-semibold text-slate-800">{sku.product_name}</span>
-                                  <span className="block truncate text-[10px] text-slate-500">{sku.sku} · {sku.variant_name || "Default"}</span>
-                                  {sku.available_stock <= 0 && (
-                                    <span className="mt-0.5 inline-flex rounded-full bg-rose-50 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-rose-600">
-                                      {t("Habis · stok 0", "Out of stock · 0")}
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-                            </td>
-                            <td className="px-3 py-2 text-right tabular-nums text-slate-500">{getDefaultReplenishmentQty(sku)}</td>
-                            <td className="px-3 py-2 text-right">
-                              <div className="inline-flex items-center justify-end gap-1">
-                                <button
-                                  type="button"
-                                  disabled={qty <= 1}
-                                  onClick={() => updateBudgetQuantity(sku, qty - 1)}
-                                  aria-label={`${t("Kurangi qty budget", "Decrease budget qty")} ${sku.product_name}`}
-                                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
-                                >
-                                  −
-                                </button>
-                                <input
-                                  type="number"
-                                  min={1}
-                                  max={999999}
-                                  step={1}
-                                  value={qty}
-                                  onChange={(event) => updateBudgetQuantity(sku, event.target.value)}
-                                  aria-label={`${t("Qty budget untuk", "Budget qty for")} ${sku.product_name} ${sku.variant_name || "Default"}`}
-                                  aria-invalid={qty <= 0}
-                                  className={`h-7 w-16 rounded-lg border px-2 text-right font-bold tabular-nums text-slate-900 outline-none focus:border-[#007AFF] ${
-                                    qty <= 0 ? "border-rose-400 bg-rose-50" : "border-slate-200"
-                                  }`}
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => updateBudgetQuantity(sku, qty + 1)}
-                                  aria-label={`${t("Tambah qty budget", "Increase budget qty")} ${sku.product_name}`}
-                                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-sm font-bold text-slate-700 hover:bg-slate-50"
-                                >
-                                  +
-                                </button>
-                              </div>
-                            </td>
-                            <td className="px-3 py-2 text-right tabular-nums">{fmtIDR(qty * Math.max(0, sku.unit_cost))}</td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                    <tfoot className="sticky bottom-0 border-t border-slate-200 bg-slate-50 font-bold text-slate-900">
-                      <tr>
-                        <td className="px-3 py-2">{t("Total ({n} SKU)", "Total ({n} SKUs)", { n: selectedSkus.length })}</td>
-                        <td className="px-3 py-2 text-right tabular-nums text-slate-600">
-                          {selectedTotalReplenishQty.toLocaleString("id-ID")}
-                        </td>
-                        <td className="px-3 py-2 text-right tabular-nums text-[#007AFF]">
-                          {totalAdjustedQty.toLocaleString("id-ID")} unit
-                        </td>
-                        <td className="px-3 py-2 text-right tabular-nums text-emerald-700">
-                          {fmtIDR(adjustedHPP)}
-                        </td>
-                      </tr>
-                    </tfoot>
-                  </table>
+                <ul aria-label={t("Qty budget per SKU", "Budget qty per SKU")} className="grid gap-1 md:grid-cols-2 xl:grid-cols-3">
+                  {selectedSkus.map((sku) => {
+                    const qty = adjustedQuantities[sku.variant_id] ?? 0;
+                    return (
+                      <li
+                        key={sku.variant_id}
+                        className={cn(
+                          "flex min-w-0 items-center gap-2 rounded-lg border px-2 py-1",
+                          qty <= 0 ? "border-rose-300 bg-rose-50/70" : "border-slate-200 bg-white",
+                        )}
+                      >
+                        {sku.image_url ? (
+                          <button
+                            type="button"
+                            onClick={() => setBudgetImageIndex(Math.max(0, budgetGallery.findIndex((g) => g.variantId === sku.variant_id)))}
+                            aria-label={t("Lihat gambar {name}", "View image of {name}", { name: sku.product_name })}
+                            title={t("Lihat gambar", "View image")}
+                            className="shrink-0 cursor-zoom-in rounded-lg transition hover:opacity-80 hover:ring-2 hover:ring-[#007AFF]/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007AFF]"
+                          >
+                            <ProductThumb src={sku.image_url} alt={sku.product_name} size={28} />
+                          </button>
+                        ) : (
+                          <ProductThumb src={sku.image_url} alt={sku.product_name} size={28} />
+                        )}
+                        <div className="min-w-0 flex-1" title={`${sku.product_name} · ${sku.sku} · ${sku.variant_name || "Default"}`}>
+                          <p className="truncate text-[11.5px] font-semibold text-slate-800">{sku.product_name}</p>
+                          <p className="truncate text-[10px] text-slate-500">
+                            {sku.available_stock <= 0 && (
+                              <span className="mr-1 rounded bg-rose-100 px-1 py-px text-[9px] font-bold text-rose-600 uppercase">{t("Habis", "Out")}</span>
+                            )}
+                            {sku.variant_name || "Default"} · {t("Awal {n}", "Initial {n}", { n: getDefaultReplenishmentQty(sku) })} ·{" "}
+                            <span className="font-semibold text-slate-700 tabular-nums">{fmtIDR(qty * Math.max(0, sku.unit_cost))}</span>
+                          </p>
+                        </div>
+                        <div className="inline-flex shrink-0 items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={qty <= 1}
+                            onClick={() => updateBudgetQuantity(sku, qty - 1)}
+                            aria-label={`${t("Kurangi qty budget", "Decrease budget qty")} ${sku.product_name}`}
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                          >
+                            −
+                          </button>
+                          <input
+                            type="number"
+                            min={1}
+                            max={999999}
+                            step={1}
+                            value={qty}
+                            onChange={(event) => updateBudgetQuantity(sku, event.target.value)}
+                            aria-label={`${t("Qty budget untuk", "Budget qty for")} ${sku.product_name} ${sku.variant_name || "Default"}`}
+                            aria-invalid={qty <= 0}
+                            className={cn(
+                              "h-7 w-14 rounded-lg border px-1.5 text-right text-xs font-bold tabular-nums text-slate-900 outline-none focus:border-[#007AFF]",
+                              qty <= 0 ? "border-rose-400 bg-rose-50" : "border-slate-200",
+                            )}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => updateBudgetQuantity(sku, qty + 1)}
+                            aria-label={`${t("Tambah qty budget", "Increase budget qty")} ${sku.product_name}`}
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-sm font-bold text-slate-700 hover:bg-slate-50"
+                          >
+                            +
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-900">
+                  <span>{t("Total ({n} SKU)", "Total ({n} SKUs)", { n: selectedSkus.length })}</span>
+                  <span className="flex flex-wrap items-center gap-x-4 gap-y-1 tabular-nums">
+                    <span className="font-semibold text-slate-600">
+                      {t("Qty Awal", "Initial Qty")} {selectedTotalReplenishQty.toLocaleString("id-ID")}
+                    </span>
+                    <span className="text-[#007AFF]">
+                      {t("Qty Budget", "Budget Qty")} {totalAdjustedQty.toLocaleString("id-ID")} unit
+                    </span>
+                    <span className="text-emerald-700">{fmtIDR(adjustedHPP)}</span>
+                  </span>
                 </div>
+
+                {pdfError && <p id="pdf-export-error" role="alert" className="text-xs font-semibold text-rose-600">{pdfError}</p>}
               </div>
 
-              {pdfError && <p id="pdf-export-error" role="alert" className="text-xs font-semibold text-rose-600">{pdfError}</p>}
-            </div>
-
-            {zeroQtyCount > 0 && (
-              <p id="zero-qty-hint" role="status" className="border-t border-rose-100 bg-rose-50 px-5 py-2 text-xs font-semibold text-rose-700">
-                {t(
-                  "{n} SKU masih qty 0. Naikkan qty minimal 1 (tombol + atau ketik qty), atau naikkan budget, sebelum dikirim ke Procure.",
-                  "{n} SKUs still have qty 0. Raise each to at least 1 (the + button or type a qty), or raise the budget, before sending to Procure.",
-                  { n: zeroQtyCount.toLocaleString("id-ID") },
+              <div className="flex flex-wrap items-center justify-end gap-2 rounded-b-2xl border-t border-slate-200 px-5 py-2.5">
+                {zeroQtyCount > 0 && (
+                  <p id="zero-qty-hint" role="status" className="mr-auto min-w-0 flex-1 basis-72 rounded-lg bg-rose-50 px-3 py-1.5 text-[11.5px] font-semibold text-rose-700">
+                    {t(
+                      "{n} SKU masih qty 0. Naikkan qty minimal 1 (tombol + atau ketik qty), atau naikkan budget, sebelum dikirim ke Procure.",
+                      "{n} SKUs still have qty 0. Raise each to at least 1 (the + button or type a qty), or raise the budget, before sending to Procure.",
+                      { n: zeroQtyCount.toLocaleString("id-ID") },
+                    )}
+                  </p>
                 )}
-              </p>
-            )}
-            <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 px-5 py-3">
-              <button
-                type="button"
-                disabled={sendBulkMut.isPending || isExportingPdf}
-                onClick={() => setBudgetDialogOpen(false)}
-                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
-              >
-                {t("Batal", "Cancel")}
-              </button>
-              <button
-                type="button"
-                disabled={isExportingPdf || pdfColumns.length === 0}
-                onClick={() => void downloadPDF(selectedSkus, adjustedQuantities)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-semibold text-[#007AFF] hover:bg-blue-100 disabled:opacity-50"
-              >
-                {isExportingPdf ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileDown className="h-3.5 w-3.5" />}
-                {t("Unduh PDF", "Download PDF")}
-              </button>
-              <button
-                type="button"
-                disabled={sendBulkMut.isPending || selectedSkus.length === 0 || zeroQtyCount > 0}
-                aria-describedby={zeroQtyCount > 0 ? "zero-qty-hint" : undefined}
-                title={zeroQtyCount > 0 ? t("Ada SKU dengan qty 0", "Some SKUs have qty 0") : undefined}
-                onClick={() => sendBulkMut.mutate({ ids: selectedSkus.map((sku) => sku.variant_id), quantities: adjustedQuantities })}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0066D6] disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {sendBulkMut.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-                {t("Kirim ke Procure", "Send to Procure")}
-              </button>
-            </div>
-          </section>
+                <button
+                  type="button"
+                  disabled={sendBulkMut.isPending || isExportingPdf}
+                  onClick={() => setBudgetDialogOpen(false)}
+                  className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  {t("Batal", "Cancel")}
+                </button>
+                <button
+                  type="button"
+                  disabled={isExportingPdf || pdfColumns.length === 0}
+                  onClick={() => void downloadPDF(selectedSkus, adjustedQuantities)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-semibold text-[#007AFF] hover:bg-blue-100 disabled:opacity-50"
+                >
+                  {isExportingPdf ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileDown className="h-3.5 w-3.5" />}
+                  {t("Unduh PDF", "Download PDF")}
+                </button>
+                <button
+                  type="button"
+                  disabled={sendBulkMut.isPending || selectedSkus.length === 0 || zeroQtyCount > 0}
+                  aria-describedby={zeroQtyCount > 0 ? "zero-qty-hint" : undefined}
+                  title={zeroQtyCount > 0 ? t("Ada SKU dengan qty 0", "Some SKUs have qty 0") : undefined}
+                  onClick={() => sendBulkMut.mutate({ ids: selectedSkus.map((sku) => sku.variant_id), quantities: adjustedQuantities })}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0066D6] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {sendBulkMut.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                  {t("Kirim ke Procure", "Send to Procure")}
+                </button>
+              </div>
+            </section>
+          </div>
+          {budgetImageIndex !== null && budgetGallery.length > 0 && (
+            <ImageLightbox
+              items={budgetGallery}
+              start={budgetImageIndex}
+              onClose={() => setBudgetImageIndex(null)}
+              overlayClassName="z-[11100]"
+            />
+          )}
         </div>,
         document.body,
       )}

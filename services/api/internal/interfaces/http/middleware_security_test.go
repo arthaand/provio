@@ -97,6 +97,11 @@ func TestExtractClientIP_TrustedProxyAndSpoofDefense(t *testing.T) {
 }
 
 func TestLoginThrottle_PerEmailAndProxyIsolation(t *testing.T) {
+	// Frozen clock: each failed login hashes a password (~1 s), and on a busy
+	// machine the buckets used to refill before the 9th attempt.
+	frozen := time.Now()
+	loginClock = func() time.Time { return frozen }
+	t.Cleanup(func() { loginClock = time.Now })
 	hash, err := dom.HashPassword(testPassword)
 	if err != nil {
 		t.Fatal(err)

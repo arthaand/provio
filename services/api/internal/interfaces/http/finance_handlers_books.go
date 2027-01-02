@@ -1,29 +1,44 @@
 package httpapi
 
 import (
+	"log/slog"
 	"net/http"
 	"strings"
 
 	"PROVIO/api/internal/finance"
 )
 
+// financeProfitHandlers serves profit management: categories, allocation
+// rules, allocations, retained earnings and profit distributions.
+type financeProfitHandlers struct {
+	m      *finance.Module
+	logger *slog.Logger
+}
+
+// financeLedgerHandlers serves the balance-sheet books: fixed assets,
+// liabilities and cash flow (accounts, transactions, budgets, reconciliation).
+type financeLedgerHandlers struct {
+	m      *finance.Module
+	logger *slog.Logger
+}
+
 // ---- Profit Management & Profit Allocation ---------------------------------
 
-func (h *financeHandlers) profitManagementOverview(w http.ResponseWriter, r *http.Request) {
+func (h *financeProfitHandlers) profitManagementOverview(w http.ResponseWriter, r *http.Request) {
 	p, ok := requirePrincipal(w, r)
 	if !ok {
 		return
 	}
 	q := r.URL.Query()
-	res, err := h.m.GetProfitManagementOverview(r.Context(), h.scopeFrom(r, p), q.Get("from"), q.Get("to"))
+	res, err := h.m.GetProfitManagementOverview(r.Context(), financeScopeFrom(r, p), q.Get("from"), q.Get("to"))
 	if err != nil {
-		h.writeErr(w, "profit-management-overview", err)
+		writeFinanceEndpointErr(h.logger, w, "profit-management-overview", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
 }
 
-func (h *financeHandlers) saveProfitCategories(w http.ResponseWriter, r *http.Request) {
+func (h *financeProfitHandlers) saveProfitCategories(w http.ResponseWriter, r *http.Request) {
 	p, ok := requirePrincipal(w, r)
 	if !ok {
 		return
@@ -33,25 +48,25 @@ func (h *financeHandlers) saveProfitCategories(w http.ResponseWriter, r *http.Re
 		return
 	}
 	if err := h.m.SaveProfitAllocationCategories(r.Context(), p.MerchantID, p.UserID, in); err != nil {
-		h.writeErr(w, "profit-management-categories", err)
+		writeFinanceEndpointErr(h.logger, w, "profit-management-categories", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
-func (h *financeHandlers) deleteProfitCategory(w http.ResponseWriter, r *http.Request) {
+func (h *financeProfitHandlers) deleteProfitCategory(w http.ResponseWriter, r *http.Request) {
 	p, ok := requirePrincipal(w, r)
 	if !ok {
 		return
 	}
 	if err := h.m.DeleteProfitAllocationCategory(r.Context(), p.MerchantID, p.UserID, r.PathValue("id")); err != nil {
-		h.writeErr(w, "profit-management-category-delete", err)
+		writeFinanceEndpointErr(h.logger, w, "profit-management-category-delete", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
-func (h *financeHandlers) saveProfitRules(w http.ResponseWriter, r *http.Request) {
+func (h *financeProfitHandlers) saveProfitRules(w http.ResponseWriter, r *http.Request) {
 	p, ok := requirePrincipal(w, r)
 	if !ok {
 		return
@@ -62,13 +77,13 @@ func (h *financeHandlers) saveProfitRules(w http.ResponseWriter, r *http.Request
 	}
 	rule, err := h.m.SaveProfitAllocationRule(r.Context(), p.MerchantID, p.UserID, in)
 	if err != nil {
-		h.writeErr(w, "profit-management-rules", err)
+		writeFinanceEndpointErr(h.logger, w, "profit-management-rules", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, rule)
 }
 
-func (h *financeHandlers) postProfitAllocation(w http.ResponseWriter, r *http.Request) {
+func (h *financeProfitHandlers) postProfitAllocation(w http.ResponseWriter, r *http.Request) {
 	p, ok := requirePrincipal(w, r)
 	if !ok {
 		return
@@ -77,15 +92,15 @@ func (h *financeHandlers) postProfitAllocation(w http.ResponseWriter, r *http.Re
 	if !decodeJSONLimit(w, r, &in, 16<<10) {
 		return
 	}
-	id, err := h.m.PostProfitAllocation(r.Context(), h.scopeFrom(r, p), p.UserID, p.RoleCode(), in)
+	id, err := h.m.PostProfitAllocation(r.Context(), financeScopeFrom(r, p), p.UserID, p.RoleCode(), in)
 	if err != nil {
-		h.writeErr(w, "profit-management-post", err)
+		writeFinanceEndpointErr(h.logger, w, "profit-management-post", err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]string{"id": id, "status": "POSTED"})
 }
 
-func (h *financeHandlers) reverseProfitAllocation(w http.ResponseWriter, r *http.Request) {
+func (h *financeProfitHandlers) reverseProfitAllocation(w http.ResponseWriter, r *http.Request) {
 	p, ok := requirePrincipal(w, r)
 	if !ok {
 		return
@@ -95,13 +110,13 @@ func (h *financeHandlers) reverseProfitAllocation(w http.ResponseWriter, r *http
 	}
 	_ = decodeJSONLimit(w, r, &in, 8<<10)
 	if err := h.m.ReverseProfitAllocation(r.Context(), p.MerchantID, p.UserID, r.PathValue("id"), in.Reason); err != nil {
-		h.writeErr(w, "profit-management-reverse", err)
+		writeFinanceEndpointErr(h.logger, w, "profit-management-reverse", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
-func (h *financeHandlers) retainedEarningsEntry(w http.ResponseWriter, r *http.Request) {
+func (h *financeProfitHandlers) retainedEarningsEntry(w http.ResponseWriter, r *http.Request) {
 	p, ok := requirePrincipal(w, r)
 	if !ok {
 		return
@@ -115,13 +130,13 @@ func (h *financeHandlers) retainedEarningsEntry(w http.ResponseWriter, r *http.R
 		return
 	}
 	if err := h.m.RecordRetainedEarningsMutation(r.Context(), p.MerchantID, p.UserID, in.EntryType, in.Amount, in.Notes); err != nil {
-		h.writeErr(w, "profit-management-retained-earnings", err)
+		writeFinanceEndpointErr(h.logger, w, "profit-management-retained-earnings", err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]bool{"ok": true})
 }
 
-func (h *financeHandlers) createProfitDistribution(w http.ResponseWriter, r *http.Request) {
+func (h *financeProfitHandlers) createProfitDistribution(w http.ResponseWriter, r *http.Request) {
 	p, ok := requirePrincipal(w, r)
 	if !ok {
 		return
@@ -132,31 +147,31 @@ func (h *financeHandlers) createProfitDistribution(w http.ResponseWriter, r *htt
 	}
 	id, err := h.m.CreateProfitDistribution(r.Context(), p.MerchantID, p.UserID, in)
 	if err != nil {
-		h.writeErr(w, "profit-management-distribution-create", err)
+		writeFinanceEndpointErr(h.logger, w, "profit-management-distribution-create", err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]string{"id": id})
 }
 
-func (h *financeHandlers) approveProfitDistribution(w http.ResponseWriter, r *http.Request) {
+func (h *financeProfitHandlers) approveProfitDistribution(w http.ResponseWriter, r *http.Request) {
 	p, ok := requirePrincipal(w, r)
 	if !ok {
 		return
 	}
 	if err := h.m.ApproveProfitDistribution(r.Context(), p.MerchantID, p.UserID, p.RoleCode(), r.PathValue("id")); err != nil {
-		h.writeErr(w, "profit-management-distribution-approve", err)
+		writeFinanceEndpointErr(h.logger, w, "profit-management-distribution-approve", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
-func (h *financeHandlers) payProfitDistribution(w http.ResponseWriter, r *http.Request) {
+func (h *financeProfitHandlers) payProfitDistribution(w http.ResponseWriter, r *http.Request) {
 	p, ok := requirePrincipal(w, r)
 	if !ok {
 		return
 	}
 	if err := h.m.MarkProfitDistributionPaid(r.Context(), p.MerchantID, p.UserID, r.PathValue("id")); err != nil {
-		h.writeErr(w, "profit-management-distribution-pay", err)
+		writeFinanceEndpointErr(h.logger, w, "profit-management-distribution-pay", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
@@ -166,22 +181,22 @@ func (h *financeHandlers) payProfitDistribution(w http.ResponseWriter, r *http.R
 // Asset Management Handlers
 // -----------------------------------------------------------------------------
 
-func (h *financeHandlers) assetOverview(w http.ResponseWriter, r *http.Request) {
+func (h *financeLedgerHandlers) assetOverview(w http.ResponseWriter, r *http.Request) {
 	p, ok := requirePrincipal(w, r)
 	if !ok {
 		return
 	}
 	q := r.URL.Query()
 	forceRefresh := q.Get("refresh") == "1" || strings.EqualFold(q.Get("refresh"), "true")
-	res, err := h.m.GetAssetOverview(r.Context(), h.scopeFrom(r, p), q.Get("from"), q.Get("to"), forceRefresh)
+	res, err := h.m.GetAssetOverview(r.Context(), financeScopeFrom(r, p), q.Get("from"), q.Get("to"), forceRefresh)
 	if err != nil {
-		h.writeErr(w, "assets-overview", err)
+		writeFinanceEndpointErr(h.logger, w, "assets-overview", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
 }
 
-func (h *financeHandlers) createAsset(w http.ResponseWriter, r *http.Request) {
+func (h *financeLedgerHandlers) createAsset(w http.ResponseWriter, r *http.Request) {
 	p, ok := requirePrincipal(w, r)
 	if !ok {
 		return
@@ -190,15 +205,15 @@ func (h *financeHandlers) createAsset(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSONLimit(w, r, &req, 32<<10) {
 		return
 	}
-	item, err := h.m.CreateAsset(r.Context(), h.scopeFrom(r, p), p.UserID, req)
+	item, err := h.m.CreateAsset(r.Context(), financeScopeFrom(r, p), p.UserID, req)
 	if err != nil {
-		h.writeErr(w, "assets-create", err)
+		writeFinanceEndpointErr(h.logger, w, "assets-create", err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, item)
 }
 
-func (h *financeHandlers) updateAsset(w http.ResponseWriter, r *http.Request) {
+func (h *financeLedgerHandlers) updateAsset(w http.ResponseWriter, r *http.Request) {
 	p, ok := requirePrincipal(w, r)
 	if !ok {
 		return
@@ -207,14 +222,14 @@ func (h *financeHandlers) updateAsset(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSONLimit(w, r, &req, 32<<10) {
 		return
 	}
-	if err := h.m.UpdateAsset(r.Context(), h.scopeFrom(r, p), p.UserID, r.PathValue("id"), req); err != nil {
-		h.writeErr(w, "assets-update", err)
+	if err := h.m.UpdateAsset(r.Context(), financeScopeFrom(r, p), p.UserID, r.PathValue("id"), req); err != nil {
+		writeFinanceEndpointErr(h.logger, w, "assets-update", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
-func (h *financeHandlers) runDepreciation(w http.ResponseWriter, r *http.Request) {
+func (h *financeLedgerHandlers) runDepreciation(w http.ResponseWriter, r *http.Request) {
 	p, ok := requirePrincipal(w, r)
 	if !ok {
 		return
@@ -223,15 +238,15 @@ func (h *financeHandlers) runDepreciation(w http.ResponseWriter, r *http.Request
 	if !decodeJSONLimit(w, r, &req, 8<<10) {
 		return
 	}
-	count, total, err := h.m.RunDepreciation(r.Context(), h.scopeFrom(r, p), p.UserID, req)
+	count, total, err := h.m.RunDepreciation(r.Context(), financeScopeFrom(r, p), p.UserID, req)
 	if err != nil {
-		h.writeErr(w, "assets-depreciate", err)
+		writeFinanceEndpointErr(h.logger, w, "assets-depreciate", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"processed_count": count, "total_depreciation": total})
 }
 
-func (h *financeHandlers) recordAssetMaintenance(w http.ResponseWriter, r *http.Request) {
+func (h *financeLedgerHandlers) recordAssetMaintenance(w http.ResponseWriter, r *http.Request) {
 	p, ok := requirePrincipal(w, r)
 	if !ok {
 		return
@@ -240,14 +255,14 @@ func (h *financeHandlers) recordAssetMaintenance(w http.ResponseWriter, r *http.
 	if !decodeJSONLimit(w, r, &req, 16<<10) {
 		return
 	}
-	if err := h.m.RecordMaintenance(r.Context(), h.scopeFrom(r, p), p.UserID, r.PathValue("id"), req); err != nil {
-		h.writeErr(w, "assets-maintenance", err)
+	if err := h.m.RecordMaintenance(r.Context(), financeScopeFrom(r, p), p.UserID, r.PathValue("id"), req); err != nil {
+		writeFinanceEndpointErr(h.logger, w, "assets-maintenance", err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]bool{"ok": true})
 }
 
-func (h *financeHandlers) transferAsset(w http.ResponseWriter, r *http.Request) {
+func (h *financeLedgerHandlers) transferAsset(w http.ResponseWriter, r *http.Request) {
 	p, ok := requirePrincipal(w, r)
 	if !ok {
 		return
@@ -256,14 +271,14 @@ func (h *financeHandlers) transferAsset(w http.ResponseWriter, r *http.Request) 
 	if !decodeJSONLimit(w, r, &req, 16<<10) {
 		return
 	}
-	if err := h.m.TransferAsset(r.Context(), h.scopeFrom(r, p), p.UserID, p.RoleCode(), r.PathValue("id"), req); err != nil {
-		h.writeErr(w, "assets-transfer", err)
+	if err := h.m.TransferAsset(r.Context(), financeScopeFrom(r, p), p.UserID, p.RoleCode(), r.PathValue("id"), req); err != nil {
+		writeFinanceEndpointErr(h.logger, w, "assets-transfer", err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]bool{"ok": true})
 }
 
-func (h *financeHandlers) disposeAsset(w http.ResponseWriter, r *http.Request) {
+func (h *financeLedgerHandlers) disposeAsset(w http.ResponseWriter, r *http.Request) {
 	p, ok := requirePrincipal(w, r)
 	if !ok {
 		return
@@ -272,8 +287,8 @@ func (h *financeHandlers) disposeAsset(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSONLimit(w, r, &req, 16<<10) {
 		return
 	}
-	if err := h.m.DisposeAsset(r.Context(), h.scopeFrom(r, p), p.UserID, p.RoleCode(), r.PathValue("id"), req); err != nil {
-		h.writeErr(w, "assets-dispose", err)
+	if err := h.m.DisposeAsset(r.Context(), financeScopeFrom(r, p), p.UserID, p.RoleCode(), r.PathValue("id"), req); err != nil {
+		writeFinanceEndpointErr(h.logger, w, "assets-dispose", err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]bool{"ok": true})
@@ -283,22 +298,22 @@ func (h *financeHandlers) disposeAsset(w http.ResponseWriter, r *http.Request) {
 // Liability Management Handlers
 // -----------------------------------------------------------------------------
 
-func (h *financeHandlers) liabilityOverview(w http.ResponseWriter, r *http.Request) {
+func (h *financeLedgerHandlers) liabilityOverview(w http.ResponseWriter, r *http.Request) {
 	p, ok := requirePrincipal(w, r)
 	if !ok {
 		return
 	}
 	q := r.URL.Query()
 	forceRefresh := q.Get("refresh") == "1" || strings.EqualFold(q.Get("refresh"), "true")
-	res, err := h.m.GetLiabilityOverview(r.Context(), h.scopeFrom(r, p), q.Get("from"), q.Get("to"), forceRefresh)
+	res, err := h.m.GetLiabilityOverview(r.Context(), financeScopeFrom(r, p), q.Get("from"), q.Get("to"), forceRefresh)
 	if err != nil {
-		h.writeErr(w, "liabilities-overview", err)
+		writeFinanceEndpointErr(h.logger, w, "liabilities-overview", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
 }
 
-func (h *financeHandlers) createLiability(w http.ResponseWriter, r *http.Request) {
+func (h *financeLedgerHandlers) createLiability(w http.ResponseWriter, r *http.Request) {
 	p, ok := requirePrincipal(w, r)
 	if !ok {
 		return
@@ -307,15 +322,15 @@ func (h *financeHandlers) createLiability(w http.ResponseWriter, r *http.Request
 	if !decodeJSONLimit(w, r, &req, 32<<10) {
 		return
 	}
-	item, err := h.m.CreateLiability(r.Context(), h.scopeFrom(r, p), p.UserID, req)
+	item, err := h.m.CreateLiability(r.Context(), financeScopeFrom(r, p), p.UserID, req)
 	if err != nil {
-		h.writeErr(w, "liabilities-create", err)
+		writeFinanceEndpointErr(h.logger, w, "liabilities-create", err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, item)
 }
 
-func (h *financeHandlers) recordLiabilityPayment(w http.ResponseWriter, r *http.Request) {
+func (h *financeLedgerHandlers) recordLiabilityPayment(w http.ResponseWriter, r *http.Request) {
 	p, ok := requirePrincipal(w, r)
 	if !ok {
 		return
@@ -324,14 +339,14 @@ func (h *financeHandlers) recordLiabilityPayment(w http.ResponseWriter, r *http.
 	if !decodeJSONLimit(w, r, &req, 16<<10) {
 		return
 	}
-	if err := h.m.RecordLiabilityPayment(r.Context(), h.scopeFrom(r, p), p.UserID, r.PathValue("id"), req); err != nil {
-		h.writeErr(w, "liabilities-payment", err)
+	if err := h.m.RecordLiabilityPayment(r.Context(), financeScopeFrom(r, p), p.UserID, r.PathValue("id"), req); err != nil {
+		writeFinanceEndpointErr(h.logger, w, "liabilities-payment", err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]bool{"ok": true})
 }
 
-func (h *financeHandlers) cancelLiability(w http.ResponseWriter, r *http.Request) {
+func (h *financeLedgerHandlers) cancelLiability(w http.ResponseWriter, r *http.Request) {
 	p, ok := requirePrincipal(w, r)
 	if !ok {
 		return
@@ -340,8 +355,8 @@ func (h *financeHandlers) cancelLiability(w http.ResponseWriter, r *http.Request
 		Reason string `json:"reason"`
 	}
 	_ = decodeJSONLimit(w, r, &req, 4<<10)
-	if err := h.m.CancelLiability(r.Context(), h.scopeFrom(r, p), p.UserID, r.PathValue("id"), req.Reason); err != nil {
-		h.writeErr(w, "liabilities-cancel", err)
+	if err := h.m.CancelLiability(r.Context(), financeScopeFrom(r, p), p.UserID, r.PathValue("id"), req.Reason); err != nil {
+		writeFinanceEndpointErr(h.logger, w, "liabilities-cancel", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
@@ -351,22 +366,22 @@ func (h *financeHandlers) cancelLiability(w http.ResponseWriter, r *http.Request
 // Cash Flow Management Handlers
 // -----------------------------------------------------------------------------
 
-func (h *financeHandlers) cashFlowOverview(w http.ResponseWriter, r *http.Request) {
+func (h *financeLedgerHandlers) cashFlowOverview(w http.ResponseWriter, r *http.Request) {
 	p, ok := requirePrincipal(w, r)
 	if !ok {
 		return
 	}
 	q := r.URL.Query()
 	forceRefresh := q.Get("refresh") == "1" || strings.EqualFold(q.Get("refresh"), "true")
-	res, err := h.m.GetCashFlowOverview(r.Context(), h.scopeFrom(r, p), q.Get("from"), q.Get("to"), forceRefresh)
+	res, err := h.m.GetCashFlowOverview(r.Context(), financeScopeFrom(r, p), q.Get("from"), q.Get("to"), forceRefresh)
 	if err != nil {
-		h.writeErr(w, "cash-flow-overview", err)
+		writeFinanceEndpointErr(h.logger, w, "cash-flow-overview", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
 }
 
-func (h *financeHandlers) createCashAccount(w http.ResponseWriter, r *http.Request) {
+func (h *financeLedgerHandlers) createCashAccount(w http.ResponseWriter, r *http.Request) {
 	p, ok := requirePrincipal(w, r)
 	if !ok {
 		return
@@ -375,15 +390,15 @@ func (h *financeHandlers) createCashAccount(w http.ResponseWriter, r *http.Reque
 	if !decodeJSONLimit(w, r, &req, 16<<10) {
 		return
 	}
-	id, err := h.m.CreateCashAccount(r.Context(), h.scopeFrom(r, p), p.UserID, req)
+	id, err := h.m.CreateCashAccount(r.Context(), financeScopeFrom(r, p), p.UserID, req)
 	if err != nil {
-		h.writeErr(w, "cash-flow-account-create", err)
+		writeFinanceEndpointErr(h.logger, w, "cash-flow-account-create", err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]string{"id": id})
 }
 
-func (h *financeHandlers) updateCashAccount(w http.ResponseWriter, r *http.Request) {
+func (h *financeLedgerHandlers) updateCashAccount(w http.ResponseWriter, r *http.Request) {
 	p, ok := requirePrincipal(w, r)
 	if !ok {
 		return
@@ -392,26 +407,26 @@ func (h *financeHandlers) updateCashAccount(w http.ResponseWriter, r *http.Reque
 	if !decodeJSONLimit(w, r, &req, 16<<10) {
 		return
 	}
-	if err := h.m.UpdateCashAccount(r.Context(), h.scopeFrom(r, p), p.UserID, r.PathValue("id"), req); err != nil {
-		h.writeErr(w, "cash-flow-account-update", err)
+	if err := h.m.UpdateCashAccount(r.Context(), financeScopeFrom(r, p), p.UserID, r.PathValue("id"), req); err != nil {
+		writeFinanceEndpointErr(h.logger, w, "cash-flow-account-update", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
-func (h *financeHandlers) deleteCashAccount(w http.ResponseWriter, r *http.Request) {
+func (h *financeLedgerHandlers) deleteCashAccount(w http.ResponseWriter, r *http.Request) {
 	p, ok := requirePrincipal(w, r)
 	if !ok {
 		return
 	}
-	if err := h.m.DeleteCashAccount(r.Context(), h.scopeFrom(r, p), p.UserID, r.PathValue("id")); err != nil {
-		h.writeErr(w, "cash-flow-account-delete", err)
+	if err := h.m.DeleteCashAccount(r.Context(), financeScopeFrom(r, p), p.UserID, r.PathValue("id")); err != nil {
+		writeFinanceEndpointErr(h.logger, w, "cash-flow-account-delete", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
-func (h *financeHandlers) recordCashTransaction(w http.ResponseWriter, r *http.Request) {
+func (h *financeLedgerHandlers) recordCashTransaction(w http.ResponseWriter, r *http.Request) {
 	p, ok := requirePrincipal(w, r)
 	if !ok {
 		return
@@ -420,27 +435,27 @@ func (h *financeHandlers) recordCashTransaction(w http.ResponseWriter, r *http.R
 	if !decodeJSONLimit(w, r, &req, 16<<10) {
 		return
 	}
-	id, err := h.m.RecordCashTransaction(r.Context(), h.scopeFrom(r, p), p.UserID, req)
+	id, err := h.m.RecordCashTransaction(r.Context(), financeScopeFrom(r, p), p.UserID, req)
 	if err != nil {
-		h.writeErr(w, "cash-flow-tx-create", err)
+		writeFinanceEndpointErr(h.logger, w, "cash-flow-tx-create", err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]string{"id": id})
 }
 
-func (h *financeHandlers) reverseCashTransaction(w http.ResponseWriter, r *http.Request) {
+func (h *financeLedgerHandlers) reverseCashTransaction(w http.ResponseWriter, r *http.Request) {
 	p, ok := requirePrincipal(w, r)
 	if !ok {
 		return
 	}
-	if err := h.m.ReverseCashTransaction(r.Context(), h.scopeFrom(r, p), p.UserID, r.PathValue("id")); err != nil {
-		h.writeErr(w, "cash-flow-tx-reverse", err)
+	if err := h.m.ReverseCashTransaction(r.Context(), financeScopeFrom(r, p), p.UserID, r.PathValue("id")); err != nil {
+		writeFinanceEndpointErr(h.logger, w, "cash-flow-tx-reverse", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
-func (h *financeHandlers) toggleReconcileTransaction(w http.ResponseWriter, r *http.Request) {
+func (h *financeLedgerHandlers) toggleReconcileTransaction(w http.ResponseWriter, r *http.Request) {
 	p, ok := requirePrincipal(w, r)
 	if !ok {
 		return
@@ -451,14 +466,14 @@ func (h *financeHandlers) toggleReconcileTransaction(w http.ResponseWriter, r *h
 	if !decodeJSONLimit(w, r, &req, 4<<10) {
 		return
 	}
-	if err := h.m.ToggleReconcileTransaction(r.Context(), h.scopeFrom(r, p), r.PathValue("id"), req.Reconciled); err != nil {
-		h.writeErr(w, "cash-flow-tx-reconcile", err)
+	if err := h.m.ToggleReconcileTransaction(r.Context(), financeScopeFrom(r, p), r.PathValue("id"), req.Reconciled); err != nil {
+		writeFinanceEndpointErr(h.logger, w, "cash-flow-tx-reconcile", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
-func (h *financeHandlers) saveCashBudget(w http.ResponseWriter, r *http.Request) {
+func (h *financeLedgerHandlers) saveCashBudget(w http.ResponseWriter, r *http.Request) {
 	p, ok := requirePrincipal(w, r)
 	if !ok {
 		return
@@ -467,14 +482,14 @@ func (h *financeHandlers) saveCashBudget(w http.ResponseWriter, r *http.Request)
 	if !decodeJSONLimit(w, r, &req, 16<<10) {
 		return
 	}
-	if err := h.m.SaveCashBudget(r.Context(), h.scopeFrom(r, p), p.UserID, req); err != nil {
-		h.writeErr(w, "cash-flow-budget-save", err)
+	if err := h.m.SaveCashBudget(r.Context(), financeScopeFrom(r, p), p.UserID, req); err != nil {
+		writeFinanceEndpointErr(h.logger, w, "cash-flow-budget-save", err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]bool{"ok": true})
 }
 
-func (h *financeHandlers) confirmCashReconciliation(w http.ResponseWriter, r *http.Request) {
+func (h *financeLedgerHandlers) confirmCashReconciliation(w http.ResponseWriter, r *http.Request) {
 	p, ok := requirePrincipal(w, r)
 	if !ok {
 		return
@@ -483,8 +498,8 @@ func (h *financeHandlers) confirmCashReconciliation(w http.ResponseWriter, r *ht
 	if !decodeJSONLimit(w, r, &req, 16<<10) {
 		return
 	}
-	if err := h.m.ConfirmCashReconciliation(r.Context(), h.scopeFrom(r, p), p.UserID, p.RoleCode(), req); err != nil {
-		h.writeErr(w, "cash-flow-recon-confirm", err)
+	if err := h.m.ConfirmCashReconciliation(r.Context(), financeScopeFrom(r, p), p.UserID, p.RoleCode(), req); err != nil {
+		writeFinanceEndpointErr(h.logger, w, "cash-flow-recon-confirm", err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]bool{"ok": true})

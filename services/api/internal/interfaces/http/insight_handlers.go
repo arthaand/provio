@@ -142,6 +142,7 @@ func decodeInsightJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 
 func (h *insightHandlers) routes(mux *http.ServeMux, read, write, sharedDeadStockRead, adEngineRead, adEngineWrite func(http.HandlerFunc) http.Handler) {
 	m := h.m
+	cmp, hm := insight.NewComparisons(m), insight.NewHeatmaps(m)
 
 	h.rfmRoutes(mux, read, write, adEngineRead, adEngineWrite)
 
@@ -312,10 +313,10 @@ func (h *insightHandlers) routes(mux *http.ServeMux, read, write, sharedDeadStoc
 		}
 	}
 	mux.Handle("GET /api/v1/insight/comparison/summary", read(h.cached("comparison_summary", func(ctx context.Context, r *http.Request) (any, error) {
-		return m.ComparisonSummary(ctx, insight.MerchantFrom(ctx), parseComparisonReq(r))
+		return cmp.ComparisonSummary(ctx, insight.MerchantFrom(ctx), parseComparisonReq(r))
 	})))
 	mux.Handle("GET /api/v1/insight/comparison/drilldown", read(h.cached("comparison_drilldown", func(ctx context.Context, r *http.Request) (any, error) {
-		return m.ComparisonDrilldown(ctx, insight.MerchantFrom(ctx), r.URL.Query().Get("metric"), parseComparisonReq(r))
+		return cmp.ComparisonDrilldown(ctx, insight.MerchantFrom(ctx), r.URL.Query().Get("metric"), parseComparisonReq(r))
 	})))
 
 	// Product Trend Intelligence (?period=7|30|90|180|365)
@@ -389,17 +390,17 @@ func (h *insightHandlers) routes(mux *http.ServeMux, read, write, sharedDeadStoc
 	}
 	mux.Handle("GET /api/v1/insight/heatmap", read(heatmapLoad(func(ctx context.Context, r *http.Request) (any, error) {
 		q := r.URL.Query()
-		return m.Heatmap(ctx, insight.MerchantFrom(ctx), insight.HeatmapRequest{
+		return hm.Heatmap(ctx, insight.MerchantFrom(ctx), insight.HeatmapRequest{
 			Source: q.Get("source"), Row: q.Get("row"), Column: q.Get("column"), RankBy: q.Get("rank"),
 			Limit: queryInt(r, "limit", 10), From: q.Get("from"), To: q.Get("to"),
 		})
 	})))
 	mux.Handle("GET /api/v1/insight/heatmap/overview", read(heatmapLoad(func(ctx context.Context, r *http.Request) (any, error) {
-		return m.HeatmapOverview(ctx, insight.MerchantFrom(ctx), r.URL.Query().Get("from"), r.URL.Query().Get("to"))
+		return hm.HeatmapOverview(ctx, insight.MerchantFrom(ctx), r.URL.Query().Get("from"), r.URL.Query().Get("to"))
 	})))
 	mux.Handle("GET /api/v1/insight/heatmap/conversion", read(heatmapLoad(func(ctx context.Context, r *http.Request) (any, error) {
 		q := r.URL.Query()
-		return m.ConversionReport(ctx, insight.MerchantFrom(ctx), q.Get("from"), q.Get("to"), q.Get("category"))
+		return hm.ConversionReport(ctx, insight.MerchantFrom(ctx), q.Get("from"), q.Get("to"), q.Get("category"))
 	})))
 
 	// ProfitOS

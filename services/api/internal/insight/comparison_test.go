@@ -229,7 +229,7 @@ func TestComparisonSummaryLiveDBSmoke(t *testing.T) {
 	m := New(pool)
 	sctx := WithMerchant(ctx, merchantID)
 
-	res, err := m.ComparisonSummary(sctx, merchantID, ComparisonRequest{
+	res, err := NewComparisons(m).ComparisonSummary(sctx, merchantID, ComparisonRequest{
 		Granularity:      GranularityWeekly,
 		ComparisonMode:   CompareMultiPeriod,
 		AlignElapsedDays: true,
@@ -243,7 +243,7 @@ func TestComparisonSummaryLiveDBSmoke(t *testing.T) {
 	}
 
 	for _, dk := range []string{"NET_REVENUE", "COGS", "MARKETPLACE_FEES", "MARKETING_COSTS", "OPERATIONAL_COSTS"} {
-		dd, err := m.ComparisonDrilldown(sctx, merchantID, dk, ComparisonRequest{
+		dd, err := NewComparisons(m).ComparisonDrilldown(sctx, merchantID, dk, ComparisonRequest{
 			Granularity:      GranularityMonthly,
 			ComparisonMode:   ComparePreviousPeriod,
 			AlignElapsedDays: true,

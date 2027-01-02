@@ -9,9 +9,20 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"PROVIO/api/internal/insight/repository"
 )
+
+// Heatmaps is the Sales Map (heat map grid, overview and conversion tab). It is
+// separate from Module so the Insight facade keeps its size; it needs only the
+// database.
+type Heatmaps struct {
+	pool *pgxpool.Pool
+}
+
+// NewHeatmaps returns the Sales Map on the Insight module's database.
+func NewHeatmaps(m *Module) *Heatmaps { return &Heatmaps{pool: m.pool} }
 
 // Heat Map Analytics: one measure grid (row dimension × time) per data source.
 //
@@ -403,7 +414,7 @@ func heatmapPeriod(fromS, toS string) (time.Time, time.Time, error) {
 }
 
 // Heatmap builds one heatmap. ctx carries the merchant's store scope.
-func (m *Module) Heatmap(ctx context.Context, merchantID string, req HeatmapRequest) (HeatmapGrid, error) {
+func (m *Heatmaps) Heatmap(ctx context.Context, merchantID string, req HeatmapRequest) (HeatmapGrid, error) {
 	out := HeatmapGrid{Source: req.Source, Row: req.Row, Column: req.Column,
 		Groups: []HeatmapColumnGroup{}, Rows: []HeatmapRow{}, Cells: []HeatmapCell{}}
 	src, ok := heatmapSources[req.Source]
@@ -537,7 +548,7 @@ func heatmapAlias(source string) string {
 }
 
 // heatmapImages sets the image of product and variant rows (keyed by their ID).
-func (m *Module) heatmapImages(ctx context.Context, merchantID string, list []HeatmapRow) error {
+func (m *Heatmaps) heatmapImages(ctx context.Context, merchantID string, list []HeatmapRow) error {
 	keys := make([]string, len(list))
 	for i, r := range list {
 		keys[i] = r.Key
@@ -621,7 +632,7 @@ type HeatmapOverview struct {
 // heatmapPeriods sums sales and ads between from and to, optionally of one
 // product category. Ads of a category are those of its product campaigns;
 // without a category they include shop ads.
-func (m *Module) heatmapPeriods(ctx context.Context, merchantID string, from, to time.Time, category string) (HeatmapPeriods, error) {
+func (m *Heatmaps) heatmapPeriods(ctx context.Context, merchantID string, from, to time.Time, category string) (HeatmapPeriods, error) {
 	out := HeatmapPeriods{From: from.Format("2006-01-02"), To: to.Format("2006-01-02"), Days: int(to.Sub(from).Hours()/24) + 1}
 	prevFrom, prevTo := from.AddDate(0, 0, -out.Days), from.AddDate(0, 0, -1)
 	out.PreviousFrom, out.PreviousTo = prevFrom.Format("2006-01-02"), prevTo.Format("2006-01-02")
@@ -697,7 +708,7 @@ func heatmapStores(ctx context.Context) (bool, []string) {
 }
 
 // HeatmapOverview builds the overview between from and to (WIB dates, inclusive).
-func (m *Module) HeatmapOverview(ctx context.Context, merchantID, fromS, toS string) (HeatmapOverview, error) {
+func (m *Heatmaps) HeatmapOverview(ctx context.Context, merchantID, fromS, toS string) (HeatmapOverview, error) {
 	out := HeatmapOverview{TopProducts: []HeatmapTopProduct{}, Insights: []HeatmapInsight{}}
 	from, to, err := heatmapPeriod(fromS, toS)
 	if err != nil {
@@ -801,7 +812,7 @@ func (m *Module) HeatmapOverview(ctx context.Context, merchantID, fromS, toS str
 
 // heatmapStockRisk names the best seller that runs out within two weeks at the
 // sales pace of the period.
-func (m *Module) heatmapStockRisk(ctx context.Context, merchantID string, from, to time.Time, days int) (string, error) {
+func (m *Heatmaps) heatmapStockRisk(ctx context.Context, merchantID string, from, to time.Time, days int) (string, error) {
 	var name string
 	var units, stock int64
 	err := m.pool.QueryRow(ctx, `

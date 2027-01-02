@@ -47,7 +47,7 @@ func TestReceivedReturnLowersCostOnPostgres(t *testing.T) {
 		if err != nil || len(page.Items) != 1 {
 			t.Fatalf("%d orders, %v", len(page.Items), err)
 		}
-		r, err := ins.ComparisonSummary(ctx, merchant, insight.ComparisonRequest{Granularity: insight.GranularityCustom, ComparisonMode: insight.CompareCustom,
+		r, err := insight.NewComparisons(ins).ComparisonSummary(ctx, merchant, insight.ComparisonRequest{Granularity: insight.GranularityCustom, ComparisonMode: insight.CompareCustom,
 			From: day, To: day, CompFrom: day, CompTo: day})
 		if err != nil {
 			t.Fatal(err)
