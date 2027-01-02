@@ -104,6 +104,7 @@ import { PurchaseProvider } from "@/lib/enterprise/purchase-store";
 import { PageMetaProvider, type PageMeta } from "@/components/layout/page-meta-context";
 import { SellerStoreProvider, useSellerStores } from "@/lib/enterprise/seller-store-context";
 import { cn } from "@/lib/utils/format";
+import { AI_COPILOT_ENABLED } from "@/lib/feature-flags";
 
 export type NavItem = {
   href: string;
@@ -457,7 +458,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <SellerStoreProvider>
           <PurchaseProvider>
             <AppShellInner>{children}</AppShellInner>
-            <ProvioAIChat />
+            {AI_COPILOT_ENABLED && <ProvioAIChat />}
           </PurchaseProvider>
         </SellerStoreProvider>
       </DashboardDateProvider>
@@ -469,7 +470,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   // Any table wrapped in `.stack-table` becomes one card per row on phones; this fills in the labels.
   const mainRef = useRef<HTMLElement>(null);
   useStackTableLabels(mainRef);
-  const { locale } = useLocale();
+  const { locale, t } = useLocale();
   const me = useSession();
   const isFetching = useIsFetching();
   const pathname = usePathname();
@@ -561,16 +562,21 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     .sort((a, b) => b.href.length - a.href.length)[0];
   const isForbiddenFeatureRoute =
     (pathname === "/dashboard" && !dashboardAllowed) || (!!routeItem && deniedFeatures.has(menuFeature(routeItem.href)));
+  // An owner has every permission, so a module closed to an owner is closed by
+  // the plan: show what to upgrade instead of silently redirecting.
+  const isPlanLockedRoute =
+    isForbiddenModuleRoute && !isForbiddenSettingsRoute && !isForbiddenFeatureRoute && isOwnerOrMerchantUser(me);
 
   useEffect(() => {
     if (isForbiddenSettingsRoute) {
       router.replace("/profile");
       return;
     }
+    if (isPlanLockedRoute) return;
     if (isForbiddenModuleRoute || isForbiddenFeatureRoute) {
       router.replace(availableWorkspaces[0] ? homeOf(availableWorkspaces[0]) : "/profile");
     }
-  }, [isForbiddenSettingsRoute, isForbiddenModuleRoute, isForbiddenFeatureRoute, availableWorkspaces, router]);
+  }, [isForbiddenSettingsRoute, isForbiddenModuleRoute, isForbiddenFeatureRoute, isPlanLockedRoute, availableWorkspaces, router]);
 
   const queryClient = useQueryClient();
   const isOwner = isOwnerOrMerchantUser(me);
@@ -1113,14 +1119,37 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               "mx-auto w-full max-w-[1480px] px-3.5 pt-4 pb-28 sm:px-6 sm:pt-6 md:pb-6 lg:px-7",
               switchingTarget && "pointer-events-none opacity-40 transition-opacity",
             )}>
-              {isForbiddenSettingsRoute || isForbiddenModuleRoute || isForbiddenFeatureRoute ? (
+              {isPlanLockedRoute ? (
+                <div className="flex min-h-[260px] flex-col items-center justify-center rounded-2xl border border-[#E2E8F0] bg-white/80 p-8 text-center">
+                  <Sparkles className="mb-3 h-7 w-7 text-[#007AFF]" />
+                  <p className="text-[15px] font-semibold text-[#0F172A]">
+                    {t("{module} tidak termasuk paket Anda", "{module} is not included in your plan", { module: rawWorkspace.name })}
+                  </p>
+                  <p className="mt-1 max-w-md text-[12.5px] text-[#64748B]">
+                    {t(
+                      "Upgrade paket untuk membuka {product}. Data dan pengaturan Anda yang lain tetap aman.",
+                      "Upgrade your plan to unlock {product}. Your other data and settings stay as they are.",
+                      { product: rawWorkspace.product },
+                    )}
+                  </p>
+                  <Link
+                    href="/billing"
+                    className="mt-4 inline-flex h-9 items-center justify-center rounded-xl bg-[#007AFF] px-4 text-[13px] font-semibold text-white hover:bg-[#0066D6]"
+                  >
+                    {t("Lihat paket", "View plans")}
+                  </Link>
+                </div>
+              ) : isForbiddenSettingsRoute || isForbiddenModuleRoute || isForbiddenFeatureRoute ? (
                 <div className="flex min-h-[260px] flex-col items-center justify-center rounded-2xl border border-[#E2E8F0] bg-white/80 p-8 text-center">
                   <ShieldCheck className="mb-3 h-7 w-7 text-[#007AFF]" />
                   <p className="text-[14px] font-semibold text-[#0F172A]">
-                    Mengalihkan ke modul PROViO sesuai hak akses akun Anda…
+                    {t("Mengalihkan ke modul PROViO sesuai hak akses akun Anda…", "Redirecting to the PROViO module your account can access…")}
                   </p>
                   <p className="mt-1 text-[12.5px] text-[#64748B]">
-                    Akses modul diatur melalui Manajemen Anggota di Pengaturan Seller.
+                    {t(
+                      "Akses modul diatur melalui Manajemen Anggota di Pengaturan Seller.",
+                      "Module access is managed in Member Management under Seller Settings.",
+                    )}
                   </p>
                 </div>
               ) : (

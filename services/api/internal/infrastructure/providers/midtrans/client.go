@@ -45,9 +45,10 @@ func ConfigFromEnv() (Config, bool) {
 	return c, c.ServerKey != "" && c.ClientKey != ""
 }
 
-// ModeMismatch explains when the key format does not match IsProduction:
-// sandbox keys start with "SB-Mid-", production keys with "Mid-". Midtrans
-// rejects such requests with 401, so the API warns at startup.
+// ModeMismatch explains when the key format does not match IsProduction.
+// Only "SB-Mid-…" keys are certainly sandbox keys; newer Midtrans accounts also
+// issue sandbox keys as "Mid-…", so a "Mid-…" key says nothing about the mode
+// and is not reported (Midtrans answers 401 if the mode is wrong).
 func (c Config) ModeMismatch() string {
 	sandboxKey := strings.HasPrefix(c.ServerKey, "SB-") || strings.HasPrefix(c.ClientKey, "SB-")
 	switch {
@@ -55,8 +56,6 @@ func (c Config) ModeMismatch() string {
 		return "" // custom endpoint (mock / proxy)
 	case sandboxKey && c.IsProduction:
 		return "sandbox keys (SB-Mid-…) with MIDTRANS_IS_PRODUCTION=true"
-	case !sandboxKey && !c.IsProduction:
-		return "production keys (Mid-…) with MIDTRANS_IS_PRODUCTION=false; requests go to the sandbox and will be rejected"
 	}
 	return ""
 }

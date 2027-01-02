@@ -80,8 +80,9 @@ func TestModeMismatch(t *testing.T) {
 	if (Config{ServerKey: "Mid-server-x", ClientKey: "Mid-client-x", IsProduction: true}).ModeMismatch() != "" {
 		t.Error("production keys in production mode flagged")
 	}
-	if (Config{ServerKey: "Mid-server-x", ClientKey: "Mid-client-x"}).ModeMismatch() == "" {
-		t.Error("production keys in sandbox mode not flagged")
+	// Newer accounts issue sandbox keys as "Mid-…" too: not a mismatch.
+	if (Config{ServerKey: "Mid-server-x", ClientKey: "Mid-client-x"}).ModeMismatch() != "" {
+		t.Error(`"Mid-" keys in sandbox mode flagged (they can be sandbox keys)`)
 	}
 	if (Config{ServerKey: "SB-Mid-server-x", ClientKey: "SB-Mid-client-x", IsProduction: true}).ModeMismatch() == "" {
 		t.Error("sandbox keys in production mode not flagged")

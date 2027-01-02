@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { EditMasterSkuView } from "@/features/stock/edit-master-sku-view";
 
 export const metadata: Metadata = {
-  title: "Edit Master SKU · PROViO",
+  title: "Edit Master SKU",
 };
 
 export default async function EditProductPage({ params }: { params: Promise<{ productId: string }> }) {

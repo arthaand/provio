@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QA Pembayaran Midtrans</title>
+<style>
+  :root {
+    --bg: #f6f7fb; --card: #ffffff; --ink: #0f172a; --muted: #64748b; --line: #e2e8f0;
+    --pass: #15803d; --pass-bg: #dcfce7; --fail: #b91c1c; --fail-bg: #fee2e2;
+    --part: #a16207; --part-bg: #fef3c7; --nt: #475569; --nt-bg: #e2e8f0;
+    --crit: #7f1d1d; --high: #b91c1c; --med: #c2410c; --low: #475569; --accent: #1d4ed8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0b1120; --card: #111827; --ink: #e5e7eb; --muted: #94a3b8; --line: #1f2937;
+      --pass: #4ade80; --pass-bg: #052e16; --fail: #f87171; --fail-bg: #450a0a;
+      --part: #fbbf24; --part-bg: #422006; --nt: #cbd5e1; --nt-bg: #1e293b;
+      --crit: #fca5a5; --high: #f87171; --med: #fdba74; --low: #cbd5e1; --accent: #60a5fa;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  h2 { font-size: 19px; margin: 36px 0 12px; }
+  h3 { font-size: 15px; margin: 20px 0 8px; }
+  p, li { color: var(--ink); }
+  .muted { color: var(--muted); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; margin: 12px 0; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  .stat b { display: block; font-size: 26px; }
+  .tbl { width: 100%; overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  th { background: color-mix(in srgb, var(--line) 45%, transparent); font-weight: 600; white-space: nowrap; }
+  tr:last-child td { border-bottom: 0; }
+  code { font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; background: color-mix(in srgb, var(--line) 60%, transparent); padding: 1px 5px; border-radius: 5px; word-break: break-word; }
+  .b { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+  .PASS { color: var(--pass); background: var(--pass-bg); }
+  .FAIL { color: var(--fail); background: var(--fail-bg); }
+  .PARTIAL { color: var(--part); background: var(--part-bg); }
+  .NT { color: var(--nt); background: var(--nt-bg); }
+  .sev { font-weight: 700; }
+  .Critical { color: var(--crit); } .High { color: var(--high); } .Medium { color: var(--med); } .Low { color: var(--low); }
+  .bug { border-left: 4px solid var(--high); }
+  .bug.Medium { border-left-color: var(--med); } .bug.Low { border-left-color: var(--low); }
+  .bug h3 { margin-top: 0; }
+  dl { display: grid; grid-template-columns: 150px 1fr; gap: 4px 12px; margin: 0; }
+  dt { color: var(--muted); }
+  dd { margin: 0; }
+  @media (max-width: 640px) { dl { grid-template-columns: 1fr; } dt { margin-top: 6px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>QA Pembayaran Midtrans Sandbox</h1>
+  <p class="muted">Pengujian lokal checkout, top up kuota dan status pembayaran PROViO · 2 Januari 2027 · Revisi <code>063bde7</code> + perubahan lokal belum di-commit</p>
+
+  <div class="card" style="border-left:4px solid var(--pass)">
+    <strong>16 dari 16 skenario pembayaran lolos di lokal.</strong>
+    Checkout Snap sungguhan ke Midtrans sandbox, BCA Virtual Account dibayar di simulator Midtrans, lalu status dibaca ulang dari API Midtrans.
+    Tidak ada merchant, user, pesanan atau transaksi uji yang tertinggal di database lokal. Server provio.co.id tidak diubah dan tetap memakai kunci production.
+  </div>
+
+  <div class="grid">
+    <div class="stat"><span class="muted">Skenario</span><b>16</b></div>
+    <div class="stat"><span class="muted">PASS</span><b style="color:var(--pass)">16</b></div>
+    <div class="stat"><span class="muted">FAIL</span><b style="color:var(--fail)">0</b></div>
+    <div class="stat"><span class="muted">Metode bayar diuji</span><b>BCA VA</b></div>
+  </div>
+
+  <h2>1. Lingkungan</h2>
+  <div class="tbl"><table>
+    <tr><th>Komponen</th><th>Nilai</th></tr>
+    <tr><td>Aplikasi</td><td>Stack lokal (<code>./run.sh</code>): web :5000, API :5001, worker :5002, database lokal</td></tr>
+    <tr><td>Midtrans</td><td>Sandbox, <code>MIDTRANS_IS_PRODUCTION=false</code>; kunci dari <code>.env</code> lokal (tidak ikut git)</td></tr>
+    <tr><td>Simulator</td><td><a href="https://simulator.sandbox.midtrans.com/bca/va/index">simulator.sandbox.midtrans.com/bca/va</a></td></tr>
+    <tr><td>Verifikasi kunci</td><td>Kunci sandbox diterima <code>api.sandbox.midtrans.com</code> dan ditolak <code>api.midtrans.com</code>. Kunci yang dipakai server diterima production dan ditolak sandbox, jadi itu kunci production.</td></tr>
+    <tr><td>Harga yang diuji</td><td>Starter Rp99.000, Growth Rp179.000, Enterprise Rp349.000 per bulan; 3/6/12 bulan diskon 5/10/15%; top up 50K (1.000), 100K (2.000), 200K (5.000 pesanan); PPN 11%</td></tr>
+  </table></div>
+
+  <h2>2. Alur end-to-end manual</h2>
+  <p>Upgrade Free ke Starter, dijalankan langkah demi langkah dengan modul checkout yang sama dengan API. Midtrans tidak bisa mengirim notifikasi ke laptop, jadi notifikasi bertanda tangan asli dikirim langsung ke handler; handler memverifikasi tanda tangan lalu membaca ulang status dari API Midtrans.</p>
+  <div class="tbl"><table>
+    <tr><th>ID</th><th>Langkah</th><th>Expected</th><th>Actual</th><th>Status</th></tr>
+    <tr><td><code>MT-01</code></td><td>Checkout Starter bulanan untuk merchant Free baru</td><td>Invoice PENDING, nominal dihitung server</td><td>Invoice terbit, Rp109.890 (Rp99.000 + PPN 11%)</td><td><span class="b PASS">PASS</span></td></tr><tr><td><code>MT-02</code></td><td>Pilih BCA Virtual Account di Snap</td><td>Nomor VA terbit</td><td>VA BCA terbit, status pending</td><td><span class="b PASS">PASS</span></td></tr><tr><td><code>MT-03</code></td><td>Bayar VA di simulator BCA</td><td>Midtrans: settlement</td><td><code>transaction_status = settlement</code>, gross Rp109.890</td><td><span class="b PASS">PASS</span></td></tr><tr><td><code>MT-04</code></td><td>Notifikasi bertanda tangan asli diproses</td><td>Starter aktif, invoice PAID</td><td>STARTER ACTIVE +1 bulan; PAID, metode bank_transfer/bca, <code>applied_at</code> terisi</td><td><span class="b PASS">PASS</span></td></tr><tr><td><code>MT-05</code></td><td>Notifikasi dikirim ulang, termasuk lewat <code>POST /api/v1/payments/midtrans/notification</code></td><td>Tidak diproses dua kali</td><td>HTTP 200, masa aktif tetap +1 bulan</td><td><span class="b PASS">PASS</span></td></tr><tr><td><code>MT-06</code></td><td>Notifikasi dengan tanda tangan palsu</td><td>Ditolak</td><td>&quot;signature tidak valid&quot;, tidak ada perubahan</td><td><span class="b PASS">PASS</span></td></tr>
+  </table></div>
+
+  <h2>3. Skenario otomatis</h2>
+  <p>Dijalankan oleh <code>TestMidtransSandboxQA</code> di <code>services/api/internal/backoffice/midtrans_sandbox_qa_test.go</code>. Status dibaca dengan <code>RefreshPayment</code>, jalur yang sama dengan tombol cek status di lokal.</p>
+  <div class="tbl"><table>
+    <tr><th>ID</th><th>Skenario</th><th>Expected</th><th>Actual</th><th>Status</th></tr>
+    <tr><td><code>PAY-01</code></td><td>Nominal checkout 3 paket × 4 periode</td><td>Harga periode −5/10/15% + PPN 11%</td><td>12 Snap token terbit, semua nominal sesuai</td><td><span class="b PASS">PASS</span></td></tr><tr><td><code>PAY-02</code></td><td>Free → Starter bulanan, dibayar di simulator</td><td>Belum bayar: PENDING, paket tetap Free; sudah bayar: PAID, Starter aktif</td><td>Sesuai; baca status ulang tidak menggeser masa aktif</td><td><span class="b PASS">PASS</span></td></tr><tr><td><code>PAY-03</code></td><td>Perpanjang Starter 3 bulan</td><td>Diperpanjang dari tanggal berakhir</td><td>Berakhir = tanggal berakhir lama + 3 bulan</td><td><span class="b PASS">PASS</span></td></tr><tr><td><code>PAY-04</code></td><td>Upgrade ke Growth tahunan</td><td>Growth mulai hari ini, +12 bulan</td><td>Sesuai; batas 10 user, 5.000 pesanan</td><td><span class="b PASS">PASS</span></td></tr><tr><td><code>PAY-05</code></td><td>Top up Paket 50K</td><td>Rp55.500; saldo +1.000 sekali</td><td>Sesuai, juga setelah status dibaca dua kali</td><td><span class="b PASS">PASS</span></td></tr><tr><td><code>PAY-06</code></td><td>Enterprise + Paket 100K dalam satu pembayaran</td><td>(349.000 + 100.000) + PPN; Enterprise aktif, saldo +2.000</td><td>Sesuai</td><td><span class="b PASS">PASS</span></td></tr><tr><td><code>PAY-07</code></td><td>Pembayaran kedaluwarsa (expire di Midtrans)</td><td>Invoice CANCELLED, paket tidak berubah</td><td>CANCELLED, tetap Free</td><td><span class="b PASS">PASS</span></td></tr><tr><td><code>PAY-08</code></td><td>Pembayaran dibatalkan (cancel di Midtrans)</td><td>Invoice CANCELLED, saldo tidak bertambah</td><td>CANCELLED, saldo 0</td><td><span class="b PASS">PASS</span></td></tr><tr><td><code>PAY-09</code></td><td>Merchant lain membaca invoice ini</td><td>Ditolak</td><td>Ditolak (tidak ditemukan)</td><td><span class="b PASS">PASS</span></td></tr><tr><td><code>PAY-10</code></td><td>Paket berbayar → Free</td><td>Tanpa konfirmasi ditolak; dengan konfirmasi jadi Free</td><td>Sesuai</td><td><span class="b PASS">PASS</span></td></tr>
+  </table></div>
+
+  <h2>4. Cara menjalankan ulang</h2>
+  <pre><code>cd services/api
+PROVIO_TEST_DATABASE_URL=&lt;db lokal&gt; \
+PROVIO_TEST_MIDTRANS_SANDBOX=1 \
+MIDTRANS_SERVER_KEY=&lt;kunci sandbox&gt; MIDTRANS_CLIENT_KEY=&lt;kunci sandbox&gt; MIDTRANS_IS_PRODUCTION=false \
+go test ./internal/backoffice/ -run 'TestMidtransSandboxQA$' -v</code></pre>
+  <p class="muted">Tanpa <code>PROVIO_TEST_MIDTRANS_SANDBOX=1</code> test dilewati, jadi tidak ikut jalan di CI. Test membuat merchant uji sendiri dan menghapusnya. Transaksi tetap tercatat di dashboard Midtrans sandbox.</p>
+  <p>Mencoba lewat tampilan: buka <code>http://localhost:5000/billing</code>, pilih paket, pilih BCA Virtual Account di popup Snap, salin nomor VA ke simulator, bayar, lalu kembali ke /billing.</p>
+
+  <h2>5. Temuan dan perubahan</h2>
+  <div class="tbl"><table>
+    <tr><th>Temuan</th><th>Tindakan</th></tr>
+    <tr><td>Kunci sandbox akun ini berformat <code>Mid-…</code> (tanpa <code>SB-</code>), sehingga API memunculkan peringatan palsu &quot;production keys with MIDTRANS_IS_PRODUCTION=false&quot; saat start.</td><td>Diperbaiki di <code>providers/midtrans/client.go</code>: hanya kunci <code>SB-</code> dengan mode production yang dilaporkan. Test disesuaikan dan lolos.</td></tr>
+    <tr><td>Kunci yang pertama kali dikirim sebagai &quot;sandbox&quot; ternyata kunci production, yang juga dipakai server provio.co.id.</td><td>Tidak dipakai untuk pengujian. Server key production sempat terkirim di chat; disarankan generate ulang di Dashboard Midtrans (Production) dan perbarui <code>/etc/provio/staging.env</code>.</td></tr>
+    <tr><td>Status VA di Snap sandbox memakai <code>payment_type: bca_va</code>, bukan <code>bank_transfer</code>.</td><td>Dipakai di test; tidak ada perubahan kode aplikasi (pemilihan metode terjadi di halaman Snap).</td></tr>
+  </table></div>
+
+  <h2>6. Belum diuji</h2>
+  <div class="card">
+    <ul>
+      <li>Alur di browser: tombol bayar di /billing, popup Snap, kembali ke halaman (tidak ada akses browser di sesi pengujian).</li>
+      <li>Metode lain: kartu kredit, QRIS, e-wallet, VA bank lain.</li>
+      <li>Notifikasi yang benar-benar dikirim Midtrans ke server (butuh URL publik; di lokal diganti pemanggilan handler langsung).</li>
+      <li>Refund dan chargeback (simulator VA sandbox tidak mendukung refund).</li>
+    </ul>
+  </div>
+
+  <p class="muted">Terkait: <a href="qa-free-plan-report.html">QA Paket Free PROViO</a> (batas paket, kuota pesanan, akses modul, paket berbayar).</p>
+</main>
+</body>
+</html>

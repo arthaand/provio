@@ -32,7 +32,7 @@ func registerCommerceRoutes(mux *http.ServeMux, d *Deps, k *routeKit) {
 		// Package labels and courier handover sheets for the orders page: the
 		// same modules and permission as GET /api/v1/orders.
 		mux.Handle("POST /api/v1/orders/shipping-labels", protectedAnyModule(
-			[]string{dom.ModuleCommerce, dom.ModulePROVIO}, dom.PermIntegrationsRead, ch.shippingLabels))
+			[]string{dom.ModuleCommerce, dom.ModulePROVIO}, dom.PermIntegrationsRead, withOrderQuota(d.Backoffice, ch.shippingLabels)))
 	}
 }
 
@@ -112,11 +112,11 @@ func registerChannelRoutes(mux *http.ServeMux, d *Deps, k *routeKit) {
 			mux.Handle("POST /api/v1/categories", protectedModule(dom.ModulePROVIO, dom.PermCatalogWrite, cm.create))
 		}
 		awb := &airwayBillHandlers{ci: ci}
-		mux.Handle("POST /api/v1/orders/airway-bills", protectedAnyModule(salesMods, dom.PermIntegrationsRead, awb.airwayBills))
+		mux.Handle("POST /api/v1/orders/airway-bills", protectedAnyModule(salesMods, dom.PermIntegrationsRead, withOrderQuota(d.Backoffice, awb.airwayBills)))
 		// Arranging a Shopee shipment (pickup / drop-off) changes the order at
 		// Shopee: it needs the write permission.
 		mux.Handle("GET /api/v1/orders/{id}/shipping-options", protectedAnyModule(salesMods, dom.PermIntegrationsWrite, awb.shippingOptions))
-		mux.Handle("POST /api/v1/orders/arrange-shipment", protectedAnyModule(salesMods, dom.PermIntegrationsWrite, awb.arrangeShipment))
+		mux.Handle("POST /api/v1/orders/arrange-shipment", protectedAnyModule(salesMods, dom.PermIntegrationsWrite, withOrderQuota(d.Backoffice, awb.arrangeShipment)))
 		mux.Handle("GET /api/v1/sales/orders", protectedAnyModule([]string{dom.ModuleCommerce, dom.ModulePROVIO, dom.ModuleProcure, dom.ModuleInsight, dom.ModuleFinance}, dom.PermIntegrationsRead, ci.listSalesOrders))
 		mux.HandleFunc("POST /api/v1/webhooks/shopee", ci.shopeeWebhook)
 		mux.HandleFunc("POST /api/v1/webhooks/shopify", ci.shopifyWebhook)

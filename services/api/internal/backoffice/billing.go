@@ -66,6 +66,18 @@ func (in *PlanInput) validate() error {
 	if in.PriceMonthly < 0 || in.PriceYearly < 0 || in.PriceQuarter < 0 || in.PriceSemi < 0 || in.MaxUsers < 0 || in.MaxStores < 0 || in.MaxOrders < 0 || in.Retention < 0 || in.Retention > 120 {
 		return invalid("Harga dan limit tidak boleh negatif.")
 	}
+	// A longer period (0 = monthly x months) must not cost more than paying monthly.
+	if in.PriceMonthly > 0 {
+		for _, p := range []struct {
+			price  int64
+			months int64
+			label  string
+		}{{in.PriceQuarter, 3, "3 bulan"}, {in.PriceSemi, 6, "6 bulan"}, {in.PriceYearly, 12, "tahunan"}} {
+			if p.price > in.PriceMonthly*p.months {
+				return invalid("Harga %s tidak boleh lebih mahal dari %d x harga bulanan.", p.label, p.months)
+			}
+		}
+	}
 	mods, err := dom.NormalizeModules(in.Modules, false)
 	if err != nil {
 		return invalid("Pilih minimal satu modul PROViO yang valid.")

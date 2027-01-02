@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { ArrowRight, Check, Coins, Crown, Handshake, History, ShoppingBag, Sparkles, Store, Users } from "lucide-react";
 import { ProvioAppIcon } from "@/components/brand/provio";
+import { AI_COPILOT_ENABLED } from "@/lib/feature-flags";
 
 type PlanItem = {
   code: string;
@@ -28,7 +29,7 @@ const PLANS: PlanItem[] = [
     priceMonthly: 0,
     users: 1,
     stores: 1,
-    orders: "Free 2.000 pesanan/bln",
+    orders: "1.500 pesanan/bln",
     retention: "Riwayat data disimpan 2 bulan",
     features: [
       "Inventori",
@@ -43,13 +44,12 @@ const PLANS: PlanItem[] = [
     priceMonthly: 99_000,
     users: 3,
     stores: 2,
-    orders: "Free 2.000 pesanan/bln",
+    orders: "2.500 pesanan/bln",
     retention: "Riwayat data disimpan 6 bulan",
     features: [
       "Inventori",
       "Commerce & pesanan",
       "Procure (pembelian)",
-      "Growth (iklan & promo)",
       "Finance (laba rugi)",
     ],
   },
@@ -60,7 +60,7 @@ const PLANS: PlanItem[] = [
     priceMonthly: 179_000,
     users: 10,
     stores: 5,
-    orders: "Free 2.000 pesanan/bln",
+    orders: "5.000 pesanan/bln",
     retention: "Riwayat data disimpan 1 tahun",
     highlighted: true,
     badge: "Terpopuler",
@@ -68,7 +68,6 @@ const PLANS: PlanItem[] = [
       "Inventori",
       "Commerce & pesanan",
       "Procure (pembelian)",
-      "Insight analitik",
       "Growth (iklan & promo)",
       "Finance (laba rugi)",
     ],
@@ -76,14 +75,14 @@ const PLANS: PlanItem[] = [
   {
     code: "ENTERPRISE",
     name: "Enterprise",
-    tagline: "Kontrol penuh, riwayat panjang & AI Copilot.",
-    priceMonthly: 399_000,
+    tagline: AI_COPILOT_ENABLED ? "Kontrol penuh, riwayat panjang & AI Copilot." : "Kontrol penuh & riwayat data panjang.",
+    priceMonthly: 349_000,
     users: 20,
     stores: 10,
-    orders: "Free 2.000 pesanan/bln",
+    orders: "10.000 pesanan/bln",
     retention: "Riwayat data disimpan 2 tahun",
     enterprise: true,
-    badge: "AI Copilot",
+    badge: AI_COPILOT_ENABLED ? "AI Copilot" : undefined,
     features: [
       "Inventori",
       "Commerce & pesanan",
@@ -91,37 +90,37 @@ const PLANS: PlanItem[] = [
       "Insight analitik",
       "Growth (iklan & promo)",
       "Finance (laba rugi)",
-      "AI Copilot",
+      "Email Business Performance Summary",
+      ...(AI_COPILOT_ENABLED ? ["AI Copilot"] : []),
     ],
   },
 ];
 
 const TOPUP_PACKAGES = [
   {
-    code: "PESANAN_10K",
-    name: "Paket Starter",
-    desc: "Kuota 10.000 pesanan untuk pemakaian ringan",
-    orders: 10_000,
-    price: 99_000,
-    unitLabel: "Rp 9,9 / pesanan",
+    code: "TOPUP_50K",
+    name: "Paket 50K",
+    desc: "Kuota 1.000 pesanan",
+    orders: 1_000,
+    price: 50_000,
+    unitLabel: "Rp 50 / pesanan",
   },
   {
-    code: "PESANAN_50K",
-    name: "Paket Growth",
-    desc: "Kuota 50.000 pesanan untuk volume menengah",
-    orders: 50_000,
-    price: 295_000,
-    unitLabel: "Rp 5,9 / pesanan",
-    badge: "Hemat 40%",
+    code: "TOPUP_100K",
+    name: "Paket 100K",
+    desc: "Kuota 2.000 pesanan",
+    orders: 2_000,
+    price: 100_000,
+    unitLabel: "Rp 50 / pesanan",
   },
   {
-    code: "PESANAN_100K",
-    name: "Paket Scale",
-    desc: "Kuota 100.000 pesanan untuk toko bervolume tinggi",
-    orders: 100_000,
-    price: 395_000,
-    unitLabel: "Rp 3,95 / pesanan",
-    badge: "Paling Hemat",
+    code: "TOPUP_200K",
+    name: "Paket 200K",
+    desc: "Kuota 5.000 pesanan",
+    orders: 5_000,
+    price: 200_000,
+    unitLabel: "Rp 40 / pesanan",
+    badge: "Hemat 20%",
     best: true,
   },
 ];
@@ -186,13 +185,13 @@ export default function PricingPage() {
             Harga Transparan • Tanpa Biaya Tersembunyi
           </div>
           <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-5xl">
-            Pilih Paket yang Tumbuh Bersama{" "}
+            Harga Software Omnichannel yang Tumbuh Bersama{" "}
             <span className="bg-gradient-to-r from-[#0B2A6B] via-[#1342A3] to-[#1D63DC] bg-clip-text text-transparent">
               Bisnis Anda
             </span>
           </h1>
           <p className="mt-3 text-sm leading-relaxed text-slate-600 sm:text-base">
-            Semua paket sudah termasuk <strong>2.000 pesanan gratis/bulan</strong>. Butuh lebih banyak?
+            Setiap paket sudah termasuk <strong>kuota pesanan bulanan, mulai 1.500 pesanan</strong>. Butuh lebih banyak?
             Cukup top up kuota pesanan kapan saja sesuai kebutuhan.
           </p>
 
@@ -220,7 +219,7 @@ export default function PricingPage() {
             >
               Tahunan
               <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
-                Hemat 20%
+                Hemat 15%
               </span>
             </button>
           </div>
@@ -231,7 +230,7 @@ export default function PricingPage() {
           {PLANS.map((plan) => {
             const effectiveMonthly =
               billing === "yearly" && plan.priceMonthly > 0
-                ? Math.round(plan.priceMonthly * 0.8)
+                ? Math.round(plan.priceMonthly * 0.85)
                 : plan.priceMonthly;
 
             return (
@@ -392,7 +391,7 @@ export default function PricingPage() {
               Top Up Kuota Pesanan
             </h2>
             <p className="mt-2 text-sm text-slate-600">
-              Melewati kuota <strong>Free 2.000 pesanan/bln</strong>? Beli tambahan kuota kapan saja —
+              Melewati <strong>kuota pesanan bulanan</strong> paket Anda? Beli tambahan kuota kapan saja —
               saldo ditambahkan ke akun Anda dan tidak hangus tiap akhir bulan.
             </p>
           </div>

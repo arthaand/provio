@@ -1,8 +1,12 @@
+import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { TenantScopedQueryBoundary } from "@/app/providers";
 import { getMe } from "@/lib/api/server";
 import { SessionProvider } from "@/lib/auth/session";
+
+// Signed-in pages: never in search results.
+export const metadata: Metadata = { robots: { index: false, follow: false } };
 
 // Print pages: the same session check and tenant boundary as the dashboard,
 // without the app shell (sidebar, header) that must not reach the paper.

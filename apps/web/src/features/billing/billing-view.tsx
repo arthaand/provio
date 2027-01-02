@@ -36,6 +36,7 @@ import {
 } from "@/features/backoffice/api";
 import { TokenTab } from "./token-tab";
 import { BoStatus, SectionCard } from "@/features/backoffice/ui";
+import { AI_COPILOT_ENABLED } from "@/lib/feature-flags";
 
 type Gateway = {
   enabled: boolean;
@@ -71,6 +72,10 @@ type Entitlement = {
   used_orders_month: number;
   orders_exceeded: boolean;
   orders_included: boolean;
+  /** Month's limit: plan quota + top up spent this month + top up left (0 = unlimited). */
+  orders_limit?: number;
+  /** Top-up quota spent on this month's orders. */
+  topup_used_month?: number;
 };
 type Invoice = {
   invoice_no: string;
@@ -181,6 +186,12 @@ function loadSnap(src: string, clientKey: string): Promise<void> {
       document.body.appendChild(s);
     }
   });
+}
+
+/** Monthly price per included order, in rupiah with two decimals ("Rp39,60"). */
+function perOrderPrice(rupiah: number, locale: string): string {
+  const n = new Intl.NumberFormat(locale === "en" ? "en-US" : "id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(rupiah);
+  return `Rp${n}`;
 }
 
 const QUOTA_TAB = "kuota";
@@ -630,7 +641,10 @@ export function BillingView() {
           {mounted && s?.has_plan ? (
             (() => {
               const planMax = Math.max(0, s.max_orders_monthly || 0);
-              const totalQuota = planMax > 0 ? planMax + topupBalance : 0;
+              // The server's limit already counts top up spent this month; older APIs lack it.
+              const topupUsed = Math.max(0, s.topup_used_month ?? 0);
+              const totalQuota =
+                planMax > 0 ? (s.orders_limit ?? planMax + topupBalance) : 0;
               const used = Math.max(0, s.used_orders_month || 0);
               const pct =
                 totalQuota > 0
@@ -722,13 +736,24 @@ export function BillingView() {
                               ? ` / ${formatNumber(totalQuota)}`
                               : " / Unlimited"}
                           </span>
-                          {planMax > 0 && topupBalance > 0 && (
+                          {planMax > 0 && topupBalance + topupUsed > 0 && (
                             <span className="ml-1.5 text-[11px] text-navy-400">
-                              ({formatNumber(planMax)} free +{" "}
-                              {formatNumber(topupBalance)} top up)
+                              {t(
+                                "({plan} paket + {topup} top up)",
+                                "({plan} plan + {topup} top up)",
+                                { plan: formatNumber(planMax), topup: formatNumber(topupBalance + topupUsed) },
+                              )}
                             </span>
                           )}
                         </p>
+                        {planMax > 0 && (
+                          <p className="mt-0.5 text-[11px] text-navy-400">
+                            {t(
+                              "Kuota paket direset tiap tanggal 1 (WIB). Pesanan belum bayar dan dibatalkan tidak dihitung.",
+                              "The plan quota resets on the 1st of each month (WIB). Unpaid and cancelled orders are not counted.",
+                            )}
+                          </p>
+                        )}
                       </div>
                       <button
                         type="button"
@@ -750,10 +775,10 @@ export function BillingView() {
 
                   {s.orders_exceeded &&
                     (currentIsFree ? (
-                      <Alert tone="info" className="mt-4">
+                      <Alert tone="warning" className="mt-4">
                         {t(
-                          `Kuota gratis ${formatNumber(s.max_orders_monthly)} pesanan bulan ini sudah habis. Pesanan berikutnya memakai kuota pesanan hasil top up, lihat tab Top Up Kuota Pesanan.`,
-                          `Your free quota of ${formatNumber(s.max_orders_monthly)} orders this month is used up. Subsequent orders use your topped-up order quota — see the Order Quota Top Up tab.`,
+                          `Kuota ${formatNumber(totalQuota)} pesanan bulan ini sudah habis. Pesanan baru tetap tersinkron agar stok marketplace aman, tapi tidak bisa diproses (atur pengiriman, cetak resi atau label) sampai Anda upgrade paket atau top up kuota pesanan.`,
+                          `This month's quota of ${formatNumber(totalQuota)} orders is used up. New orders keep syncing to keep marketplace stock safe, but cannot be processed (arrange shipment, print airway bills or labels) until you upgrade your plan or top up order quota.`,
                         )}
                       </Alert>
                     ) : (
@@ -924,13 +949,22 @@ export function BillingView() {
                         ? `Data history retained for ${RETENTION_EN(p.retention_months)}`
                         : `Riwayat data disimpan ${retentionLabel(p.retention_months)}`}
                     </li>
-                    {isFree(p) && p.max_orders_monthly > 0 && (
+                    {p.max_orders_monthly > 0 && (
                       <li className="flex gap-2">
                         <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                        {t(
-                          `Maks. ${formatNumber(p.max_orders_monthly)} pesanan/bulan`,
-                          `Up to ${formatNumber(p.max_orders_monthly)} orders/month`,
-                        )}
+                        <span>
+                          {t(
+                            `Kuota ${formatNumber(p.max_orders_monthly)} pesanan/bulan`,
+                            `${formatNumber(p.max_orders_monthly)} orders/month quota`,
+                          )}
+                          {p.price_monthly > 0 && (
+                            <span className="block text-[11.5px] text-navy-500">
+                              {t("Efektif {price}/pesanan", "Effectively {price}/order", {
+                                price: perOrderPrice(p.price_monthly / p.max_orders_monthly, locale),
+                              })}
+                            </span>
+                          )}
+                        </span>
                       </li>
                     )}
                     {p.modules.map((m) => (
@@ -941,7 +975,17 @@ export function BillingView() {
                           : m}
                       </li>
                     ))}
-                    {(p.code.toUpperCase().includes("ENTERPRISE") ||
+                    {p.code.toUpperCase() === "ENTERPRISE" && (
+                      <li className="flex gap-2">
+                        <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                        {t(
+                          "Email Business Performance Summary otomatis",
+                          "Automatic Business Performance Summary e-mails",
+                        )}
+                      </li>
+                    )}
+                    {AI_COPILOT_ENABLED &&
+                      (p.code.toUpperCase().includes("ENTERPRISE") ||
                       p.name.toUpperCase().includes("ENTERPRISE")) && (
                       <li className="flex gap-2 font-medium text-[#007aff]">
                         <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#007aff]" />
@@ -1062,10 +1106,19 @@ export function BillingView() {
           `Pindah ke paket ${freeConfirm?.name ?? ""}?`,
           `Switch to ${freeConfirm?.name ?? ""} plan?`,
         )}
-        description={t(
-          `Sisa masa aktif paket ${s?.plan_name ?? ""} akan hangus dan modul di luar paket ${freeConfirm?.name ?? ""} tidak bisa dibuka lagi.`,
-          `Remaining time on your ${s?.plan_name ?? ""} plan will be forfeited and modules outside ${freeConfirm?.name ?? ""} will no longer be accessible.`,
-        )}
+        description={
+          t(
+            `Sisa masa aktif paket ${s?.plan_name ?? ""} akan hangus dan modul di luar paket ${freeConfirm?.name ?? ""} tidak bisa dibuka lagi.`,
+            `Remaining time on your ${s?.plan_name ?? ""} plan will be forfeited and modules outside ${freeConfirm?.name ?? ""} will no longer be accessible.`,
+          ) +
+          (freeConfirm && freeConfirm.retention_months > 0
+            ? " " +
+              t(
+                `Paket ${freeConfirm.name} menyimpan riwayat ${retentionLabel(freeConfirm.retention_months)}: 30 hari setelah pindah, pesanan selesai/batal yang lebih lama akan dihapus. Ekspor data yang ingin Anda simpan sebelum itu.`,
+                `The ${freeConfirm.name} plan keeps ${RETENTION_EN(freeConfirm.retention_months)} of history: 30 days after switching, older completed/cancelled orders are deleted. Export any data you want to keep before then.`,
+              )
+            : "")
+        }
         confirmLabel={t("Pindah paket", "Switch plan")}
         tone="danger"
       />

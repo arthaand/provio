@@ -21,9 +21,11 @@ export function useCan(permission: Permission): boolean {
 }
 
 // useCanModule checks whether the signed-in member has access to a PROViO product suite.
+// allowed_modules comes from the API already narrowed to the Seller's plan, for
+// owners too (an owner on Free has no Procure, Insight or Growth).
 export function useCanModule(moduleCode: ProvioModuleCode): boolean {
   const me = useSession();
-  if (me.permissions.includes("merchant:manage") || !me.allowed_modules || me.allowed_modules.length === 0) {
+  if (!me.allowed_modules || me.allowed_modules.length === 0) {
     return true;
   }
   return me.allowed_modules.includes(moduleCode);

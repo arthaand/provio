@@ -44,7 +44,7 @@ func registerIdentityRoutes(mux *http.ServeMux, d *Deps, k *routeKit) {
 	mux.Handle("PUT /api/v1/auth/change-password", changePwHandler)
 	mux.Handle("POST /api/v1/seller/members", protected(dom.PermMerchantManage, withPlanCapacity(d.Backoffice, "users", auth.addSellerMember)))
 	mux.Handle("POST /api/v1/seller/members/{memberId}/resend-invite", protected(dom.PermMerchantManage, auth.resendSellerMemberInvite))
-	mux.Handle("PUT /api/v1/seller/members/{memberId}", protected(dom.PermMerchantManage, auth.updateSellerMember))
+	mux.Handle("PUT /api/v1/seller/members/{memberId}", protected(dom.PermMerchantManage, withMemberReactivation(d.Backoffice, auth.updateSellerMember)))
 	mux.Handle("DELETE /api/v1/seller/members/{memberId}", protected(dom.PermMerchantManage, auth.revokeSellerMember))
 	mux.Handle("POST /api/v1/seller/access-reviews", protected(dom.PermMerchantManage, auth.recordAccessReview))
 

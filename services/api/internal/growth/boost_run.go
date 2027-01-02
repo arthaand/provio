@@ -516,6 +516,9 @@ func (m *Module) RunDueBoosts(ctx context.Context, now time.Time, logger *slog.L
 	}
 	for _, d := range list {
 		log := logger.With("merchant_id", d.merchant, "channel_account_id", d.account)
+		if m.PlanAllows != nil && !m.PlanAllows(ctx, d.merchant, "GROWTH") {
+			continue // the plan no longer includes Growth: the boost waits for an upgrade
+		}
 		shop, err := m.boostShop(ctx, d.merchant, d.account)
 		if err != nil || !shop.Settings.activeAt(now) {
 			continue // disconnected, or outside its hours

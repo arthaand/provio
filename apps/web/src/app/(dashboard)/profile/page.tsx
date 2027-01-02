@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { ProfileView } from "@/features/settings/profile-view";
 
 export const metadata: Metadata = {
-  title: "Profil & Ubah Password · PROViO",
+  title: "Profil & Ubah Password",
 };
 
 export default function ProfilePage() {

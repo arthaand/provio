@@ -78,13 +78,13 @@ func registerSettingsRoutes(mux *http.ServeMux, d *Deps, k *routeKit) {
 	}
 	if d.Reports != nil {
 		rh := &reportHandlers{m: d.Reports, logger: logger}
-		mux.Handle("GET /api/v1/settings/reports", protected(dom.PermMerchantManage, rh.list))
-		mux.Handle("GET /api/v1/settings/reports/products", protected(dom.PermMerchantManage, rh.products))
-		mux.Handle("POST /api/v1/settings/reports", protected(dom.PermMerchantManage, rh.save))
-		mux.Handle("PUT /api/v1/settings/reports/{id}", protected(dom.PermMerchantManage, rh.save))
-		mux.Handle("DELETE /api/v1/settings/reports/{id}", protected(dom.PermMerchantManage, rh.delete))
-		mux.Handle("POST /api/v1/settings/reports/preview", protected(dom.PermMerchantManage, rh.preview))
-		mux.Handle("POST /api/v1/settings/reports/test", protected(dom.PermMerchantManage, rh.test))
+		mux.Handle("GET /api/v1/settings/reports", requireAuth(requirePlan(d.Backoffice, businessReportPlanCodes, protected(dom.PermMerchantManage, rh.list))))
+		mux.Handle("GET /api/v1/settings/reports/products", requireAuth(requirePlan(d.Backoffice, businessReportPlanCodes, protected(dom.PermMerchantManage, rh.products))))
+		mux.Handle("POST /api/v1/settings/reports", requireAuth(requirePlan(d.Backoffice, businessReportPlanCodes, protected(dom.PermMerchantManage, rh.save))))
+		mux.Handle("PUT /api/v1/settings/reports/{id}", requireAuth(requirePlan(d.Backoffice, businessReportPlanCodes, protected(dom.PermMerchantManage, rh.save))))
+		mux.Handle("DELETE /api/v1/settings/reports/{id}", requireAuth(requirePlan(d.Backoffice, businessReportPlanCodes, protected(dom.PermMerchantManage, rh.delete))))
+		mux.Handle("POST /api/v1/settings/reports/preview", requireAuth(requirePlan(d.Backoffice, businessReportPlanCodes, protected(dom.PermMerchantManage, rh.preview))))
+		mux.Handle("POST /api/v1/settings/reports/test", requireAuth(requirePlan(d.Backoffice, businessReportPlanCodes, protected(dom.PermMerchantManage, rh.test))))
 	}
 }
 
@@ -96,10 +96,12 @@ func registerAIRoutes(mux *http.ServeMux, d *Deps, k *routeKit) {
 		// The knowledge base is merchant-wide and feeds every member's AI answers: reading it needs
 		// catalog:read, changing it catalog:write. Chat and MCP tools re-enter the API (or check access
 		// themselves, see ai_access.go), so they run with the caller's own modules, permissions and stores.
-		mux.Handle("GET /api/v1/ai/rag/search", protected(dom.PermCatalogRead, ah.searchRAG))
-		mux.Handle("POST /api/v1/ai/rag/sync-catalog", protected(dom.PermCatalogWrite, ah.syncRAGCatalog))
-		mux.Handle("POST /api/v1/ai/rag/chunks", protected(dom.PermCatalogWrite, ah.upsertRAGChunk))
-		mux.Handle("POST /api/v1/mcp", requireAuth(audit(RequireStoreAccess(http.HandlerFunc(ah.handleMCP)))))
-		mux.Handle("POST /api/v1/ai/chat", requireAuth(RequireStoreAccess(http.HandlerFunc(ah.chatAI))))
+		// Every AI route is behind the server switch and the plan (requireAICopilot).
+		ai := func(h http.Handler) http.Handler { return requireAICopilot(d.Backoffice, h) }
+		mux.Handle("GET /api/v1/ai/rag/search", requireAuth(ai(protected(dom.PermCatalogRead, ah.searchRAG))))
+		mux.Handle("POST /api/v1/ai/rag/sync-catalog", requireAuth(ai(protected(dom.PermCatalogWrite, ah.syncRAGCatalog))))
+		mux.Handle("POST /api/v1/ai/rag/chunks", requireAuth(ai(protected(dom.PermCatalogWrite, ah.upsertRAGChunk))))
+		mux.Handle("POST /api/v1/mcp", requireAuth(ai(audit(RequireStoreAccess(http.HandlerFunc(ah.handleMCP))))))
+		mux.Handle("POST /api/v1/ai/chat", requireAuth(ai(RequireStoreAccess(http.HandlerFunc(ah.chatAI)))))
 	}
 }

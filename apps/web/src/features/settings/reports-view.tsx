@@ -22,7 +22,10 @@ import {
 } from "@/features/settings/reports-api";
 import { ReportProducts } from "@/features/settings/report-products";
 import { SettingsNav } from "@/features/settings/settings-nav";
+import { ApiError } from "@/lib/api/client";
 import { useCan, useSession } from "@/lib/auth/session";
+import { useLocale } from "@/lib/i18n";
+import Link from "next/link";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
 import { cn, formatNumber } from "@/lib/utils/format";
 
@@ -66,6 +69,9 @@ export function ReportsSettingsView() {
   const [removing, setRemoving] = useState<SavedReport | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const state = query.data;
+  const { t } = useLocale();
+  // The API answers plan_required below Enterprise: the e-mails are an Enterprise feature.
+  const planLocked = query.error instanceof ApiError && query.error.code === "plan_required";
 
   useEffect(() => {
     if (!canManage) router.replace("/profile");
@@ -134,7 +140,23 @@ export function ReportsSettingsView() {
         </p>
       )}
 
-      {query.isError ? (
+      {planLocked ? (
+        <div className={cn(card, "px-6 py-12 text-center")}>
+          <Mail className="mx-auto h-8 w-8 text-[#007AFF]" />
+          <h2 className="mt-3 text-[15px] font-bold text-[#0F172A]">
+            {t("Tersedia di paket Enterprise", "Available on the Enterprise plan")}
+          </h2>
+          <p className="mx-auto mt-1 max-w-md text-[13px] text-[#64748B]">
+            {t(
+              "Email Business Performance Summary (harian, mingguan, bulanan) hanya ada di paket Enterprise. Upgrade paket untuk membuat dan menjadwalkan laporan.",
+              "Business Performance Summary e-mails (daily, weekly, monthly) are part of the Enterprise plan. Upgrade to create and schedule reports.",
+            )}
+          </p>
+          <Link href="/billing" className={cn(primary, "mt-4")}>
+            {t("Lihat paket", "View plans")}
+          </Link>
+        </div>
+      ) : query.isError ? (
         <div className={cn(card, "p-5 text-[13px] text-[#B91C1C]")}>
           {reportError(query.error)}{" "}
           <button type="button" className="font-semibold underline" onClick={() => void query.refetch()}>

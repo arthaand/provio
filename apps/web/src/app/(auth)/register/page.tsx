@@ -1,9 +1,14 @@
 import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
+import { PAGE_META } from "@/lib/seo/site";
 import Link from "next/link";
 import { AuthScene, ProvioBrandHeader } from "../_components/auth-scene";
 
-export const metadata: Metadata = { title: "Daftar Akun · PROViO" };
+export const metadata: Metadata = {
+  title: PAGE_META.register.title,
+  description: PAGE_META.register.description,
+  alternates: { canonical: "/register" },
+};
 
 export default function RegisterPage() {
   return (

@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Truck } from "lucide-react";
+import { ClipboardList } from "lucide-react";
 import { useMemo } from "react";
 import { EnterpriseKpiCard } from "@/components/enterprise/enterprise-ui";
 import { ChannelBadge } from "@/components/ui/marketplace-icons";
@@ -192,7 +192,7 @@ export function ReadyToShipCards({
         <Chip
           active={!active}
           onClick={() => onSelect(null)}
-          icon={<Truck className={cn("h-5 w-5", activeCount > 0 ? "text-[#FF3B30]" : "text-[#007AFF]")} />}
+          icon={<ClipboardList className={cn("h-5 w-5", activeCount > 0 ? "text-[#FF3B30]" : "text-[#007AFF]")} />}
           label={tr("shipping.kpiActive")}
           total={activeCount}
           arrange={total.arrange}
@@ -223,7 +223,7 @@ export function ReadyToShipCards({
           label={tr("shipping.kpiActive")}
           value={formatNumber(activeCount)}
           subtext={splitText(tr, total.arrange, toPickup, hasKilat ? kilat.arrange : undefined)}
-          icon={<Truck className="h-4 w-4" />}
+          icon={<ClipboardList className="h-4 w-4" />}
           tone={activeCount > 0 ? "red" : "blue"}
         />
       </CardButton>

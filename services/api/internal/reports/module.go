@@ -49,6 +49,10 @@ type Module struct {
 	mailer   Mailer // nil: e-mail is not configured
 	webURL   string
 	logger   *slog.Logger
+	// planModules limits report content to the plan's modules (nil: no limit).
+	planModules PlanModulesFunc
+	// planGate limits the feature to some plans (nil: every plan).
+	planGate func(ctx context.Context, merchantID string) bool
 }
 
 // New wires the reports on the modules whose figures they show.
@@ -88,7 +92,12 @@ type State struct {
 
 // List returns the reports of a merchant and what they can contain.
 func (m *Module) List(ctx context.Context, merchantID string) (State, error) {
-	st := State{Reports: []SavedConfig{}, Catalog: Catalog(), PeriodsToday: PeriodsToday(time.Now()), EmailReady: m.mailer != nil}
+	st := State{Reports: []SavedConfig{}, PeriodsToday: PeriodsToday(time.Now()), EmailReady: m.mailer != nil}
+	catalog, err := m.planCatalog(ctx, merchantID)
+	if err != nil {
+		return st, fmt.Errorf("report catalog: %w", err)
+	}
+	st.Catalog = catalog
 	if m.mailer != nil {
 		st.Sender = m.mailer.FromAddress()
 	}
@@ -239,6 +248,19 @@ func (m *Module) Delete(ctx context.Context, merchantID, id string) error {
 // ---------------------------------------------------------------------------
 
 func (m *Module) build(ctx context.Context, merchantID string, c Config, p Period, now time.Time, test bool) (Message, error) {
+	if !m.planAllowsReports(ctx, merchantID) {
+		return Message{}, invalid("Business Performance Summary hanya tersedia di paket Enterprise")
+	}
+	// Only the content of modules in the merchant's plan, whatever was saved
+	// (a report saved on a higher plan keeps its items after a downgrade).
+	items, err := m.planItems(ctx, merchantID, c.Items)
+	if err != nil {
+		return Message{}, fmt.Errorf("report plan modules: %w", err)
+	}
+	if len(items) == 0 {
+		return Message{}, invalid("isi laporan ini tidak termasuk paket Anda; pilih isi lain atau upgrade paket")
+	}
+	c.Items = items
 	var need source
 	for _, k := range c.Items {
 		if it := itemByKey[k]; it != nil {
@@ -447,6 +469,9 @@ func (m *Module) RunDue(ctx context.Context, now time.Time) {
 	}
 	for _, c := range list {
 		if slot, ok := c.due(now); ok {
+			if !m.planAllowsReports(ctx, c.merchantID) {
+				continue // not on a plan with the reports: nothing is sent, the report waits for an upgrade
+			}
 			m.sendScheduled(ctx, c, slot, now)
 		}
 	}

@@ -27,6 +27,8 @@ import { ShopeeBadge, ShopifyBadge, TikTokBadge, TokopediaBadge } from "@/compon
 import { LanguageSwitcher, useLocale } from "@/lib/i18n/locale-context";
 import { cn } from "@/lib/utils/format";
 import { SupportChatButton } from "@/components/support/support-chat";
+import { AI_COPILOT_ENABLED } from "@/lib/feature-flags";
+import { ADVANTAGES, AUDIENCES, FAQS } from "@/lib/seo/site";
 
 // Copy for the landing page. Every capability listed here exists in the product today.
 const COUNT_WORDS = ["nol", "satu", "dua", "tiga", "empat", "lima", "enam", "tujuh", "delapan", "sembilan"];
@@ -70,6 +72,7 @@ const NAV = [
   { href: "#alur", label: "Alur Kerja" },
   { href: "#integrasi", label: "Integrasi" },
   { href: "#keamanan", label: "Keamanan" },
+  { href: "#faq", label: "FAQ" },
   { href: "/pricing", label: "Harga" },
   { href: "/affiliate/login", label: "Affiliate Program" },
 ];
@@ -218,6 +221,7 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
         { href: "#alur", label: "Workflow" },
         { href: "#integrasi", label: "Integrations" },
         { href: "#keamanan", label: "Security" },
+        { href: "#faq", label: "FAQ" },
         { href: "/pricing", label: "Pricing" },
         { href: "/affiliate/login", label: "Affiliate Program" },
       ]
@@ -271,7 +275,7 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
             <ProvioWordmark className="w-[58px] min-[390px]:w-[68px] sm:w-[92px]" />
           </Link>
           <div className="hidden items-center gap-5 text-[13.5px] font-medium text-black/60 lg:flex">
-            {navItems.map((n) =>
+            {navItems.filter((n) => AI_COPILOT_ENABLED || n.href !== "#ai-copilot").map((n) =>
               n.href.startsWith("/") ? (
                 <Link key={n.href} href={n.href} className="whitespace-nowrap transition hover:text-[#007AFF]">
                   {n.label}
@@ -331,7 +335,7 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
             <h1 className="mt-5 text-[38px] leading-[1.06] font-bold tracking-[-0.035em] text-[#1D1D1F] sm:text-[52px] lg:text-[58px]">
               {isEN ? (
                 <>
-                  Control operations, procurement, and business analytics in{" "}
+                  Omnichannel software for inventory, orders, and profit in{" "}
                   <span className="bg-gradient-to-r from-[#007AFF] via-[#5856D6] to-[#AF52DE] bg-clip-text text-transparent">
                     one platform
                   </span>
@@ -339,7 +343,7 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
                 </>
               ) : (
                 <>
-                  Kendalikan operasional, pengadaan, dan analitik bisnis dalam{" "}
+                  Software omnichannel untuk stok, pesanan, dan profit dalam{" "}
                   <span className="bg-gradient-to-r from-[#007AFF] via-[#5856D6] to-[#AF52DE] bg-clip-text text-transparent">
                     satu platform
                   </span>
@@ -349,8 +353,8 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
             </h1>
             <p className="mx-auto mt-5 max-w-xl text-[16px] leading-relaxed text-[#6E6E73] sm:text-[18px] lg:mx-0">
               {t(
-                "PROViO menyatukan stok, pesanan, pembelian, dan profit dari semua channel penjualan Anda: tersinkron otomatis, tercatat rapi, dan siap diaudit.",
-                "PROViO unifies inventory, orders, purchasing, and profit across all your sales channels: auto-synced, cleanly recorded, and audit-ready.",
+                "PROViO adalah aplikasi manajemen marketplace dan retail Indonesia: stok, pesanan, pembelian, dan laba rugi dari Shopee, TikTok Shop, Tokopedia, Shopify, dan toko offline tersinkron otomatis, tercatat rapi, dan siap diaudit.",
+                "PROViO is an Indonesian marketplace and retail management app: inventory, orders, purchasing, and profit & loss from Shopee, TikTok Shop, Tokopedia, Shopify, and offline stores, auto-synced, cleanly recorded, and audit-ready.",
               )}
             </p>
             <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row lg:justify-start">
@@ -363,7 +367,7 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
               </SecondaryLink>
             </div>
             <p className="mt-6 text-[13px] text-black/45">
-              {t("Business Technology Platform · Terhubung dengan Shopee dan Loopa", "Business Technology Platform · Connected with Shopee and Loopa")}
+              {t("Terintegrasi dengan Shopee, TikTok Shop, Tokopedia & Shopify · Gratis 1.500 pesanan/bulan", "Integrated with Shopee, TikTok Shop, Tokopedia & Shopify · Free 1,500 orders/month")}
             </p>
           </div>
           <div className="mx-auto w-full max-w-[560px] pb-6">
@@ -382,7 +386,7 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
                 </p>
                 <span className="provio-attention-badge inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-500 px-3.5 py-1 text-[12px] font-bold text-white shadow-[0_6px_16px_-6px_rgba(16,185,129,0.7)]">
                   <Sparkles className="provio-attention-icon h-3.5 w-3.5 text-white" aria-hidden="true" />
-                  {t("Gratis 2.000 pesanan/bulan", "Free 2,000 orders/month")}
+                  {t("Gratis 1.500 pesanan/bulan", "Free 1,500 orders/month")}
                 </span>
               </div>
               <h2 className="mt-4 text-[28px] leading-[1.12] font-bold tracking-[-0.03em] text-[#1D1D1F] sm:text-[36px]">
@@ -393,13 +397,13 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
               </h2>
               <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-[#6E6E73]">
                 {t(
-                  "Semua metrik utama — Omzet Bersih, Laba Bersih, Pesanan, Biaya Iklan + PPN 11%, grafik tren harian, sampai transaksi profit produk — dirancang nyaman dan cepat di layar ponsel. Mulai langsung dengan kuota Gratis 2.000 pesanan/bulan.",
-                  "All key metrics — Net Revenue, Net Profit, Orders, Ad Spend + 11% VAT, daily trend chart, and live product profit transactions — designed crisp and fast for mobile screens. Start right away with Free 2,000 orders/month.",
+                  "Semua metrik utama — Omzet Bersih, Laba Bersih, Pesanan, Biaya Iklan + PPN 11%, grafik tren harian, sampai transaksi profit produk — dirancang nyaman dan cepat di layar ponsel. Mulai langsung dengan kuota Gratis 1.500 pesanan/bulan.",
+                  "All key metrics — Net Revenue, Net Profit, Orders, Ad Spend + 11% VAT, daily trend chart, and live product profit transactions — designed crisp and fast for mobile screens. Start right away with Free 1,500 orders/month.",
                 )}
               </p>
               <ul className="mt-6 grid grid-cols-1 gap-2.5 text-[14px] text-[#3A3A3C] sm:grid-cols-2">
                 {[
-                  t("Gratis 2.000 pesanan/bulan", "Free 2,000 orders/month"),
+                  t("Gratis 1.500 pesanan/bulan", "Free 1,500 orders/month"),
                   t("Omzet & Laba Bersih real-time", "Real-time Revenue & Net Profit"),
                   t("Biaya iklan + PPN 11% otomatis", "Ad spend + 11% VAT automatically"),
                   t("Grafik tren harian interaktif", "Interactive daily trend chart"),
@@ -480,7 +484,8 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
           </div>
         </section>
 
-        {/* AI Copilot */}
+        {/* AI Copilot (hidden while the feature is off) */}
+        {AI_COPILOT_ENABLED && (
         <section id="ai-copilot" className="scroll-mt-20 px-4 py-20 sm:px-6">
           <div className={cn(glassCard, "mx-auto grid max-w-6xl items-center gap-10 p-8 sm:p-10 lg:grid-cols-[1.05fr_0.95fr]")}>
             <div>
@@ -587,6 +592,7 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
             </div>
           </div>
         </section>
+        )}
 
         {/* How it works */}
         <section id="alur" className="scroll-mt-20 px-4 py-20 sm:px-6">
@@ -655,6 +661,43 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
           </div>
         </section>
 
+        {/* Why PROViO */}
+        <section id="keunggulan" className="scroll-mt-20 px-4 py-20 sm:px-6">
+          <SectionHeading
+            eyebrow={t("Keunggulan PROViO", "Why PROViO")}
+            title={t("Lebih dari sinkronisasi stok marketplace", "More than marketplace stock sync")}
+            body={t(
+              "Aplikasi integrasi marketplace biasanya berhenti di stok dan pesanan. PROViO meneruskan sampai pembelian, laba per pesanan, dan kontrol akses tim.",
+              "Marketplace integration apps usually stop at stock and orders. PROViO carries on to purchasing, profit per order, and team access control.",
+            )}
+          />
+          <div className="mx-auto mt-12 grid max-w-6xl gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {ADVANTAGES.map((a) => (
+              <div key={a.title} className={cn(glassCard, "p-5")}>
+                <h3 className="flex items-start gap-2 text-[15px] font-semibold">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#007AFF]" strokeWidth={3} />
+                  {isEN ? a.title_en : a.title}
+                </h3>
+                <p className="mt-1.5 text-[14px] leading-relaxed text-[#6E6E73]">{isEN ? a.body_en : a.body}</p>
+              </div>
+            ))}
+          </div>
+          <div className="mx-auto mt-10 grid max-w-6xl gap-4 md:grid-cols-3">
+            {AUDIENCES.map((a) => (
+              <article key={a.title} className={cn(glassCard, "p-6")}>
+                <h3 className="text-[17px] font-bold tracking-[-0.01em]">{isEN ? a.title_en : a.title}</h3>
+                <p className="mt-2 text-[14px] leading-relaxed text-[#6E6E73]">{isEN ? a.body_en : a.body}</p>
+              </article>
+            ))}
+          </div>
+          <p className="mx-auto mt-8 max-w-6xl text-center text-[14px] text-[#6E6E73]">
+            {t("Bandingkan isi setiap paket di", "Compare what each plan includes on the")}{" "}
+            <Link href="/pricing" className="font-semibold text-[#007AFF] hover:underline">
+              {t("halaman harga", "pricing page")}
+            </Link>
+            .
+          </p>
+        </section>
         {/* Security */}
         <section id="keamanan" className="scroll-mt-20 px-4 py-20 sm:px-6">
           <SectionHeading
@@ -683,6 +726,28 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
           </div>
         </section>
 
+        {/* FAQ: the same questions are published as FAQPage structured data. */}
+        <section id="faq" className="scroll-mt-20 px-4 py-20 sm:px-6">
+          <SectionHeading
+            eyebrow="FAQ"
+            title={t("Pertanyaan tentang software omnichannel PROViO", "Questions about the PROViO omnichannel software")}
+            body={t(
+              "Jawaban singkat untuk pertanyaan yang paling sering ditanyakan seller dan pemilik bisnis.",
+              "Short answers to the questions sellers and business owners ask most.",
+            )}
+          />
+          <div className="mx-auto mt-10 max-w-3xl space-y-3">
+            {FAQS.map((f) => (
+              <details key={f.q} className={cn(glassCard, "group p-5 [&_summary::-webkit-details-marker]:hidden")}>
+                <summary className="flex cursor-pointer list-none items-start justify-between gap-4 text-[15px] font-semibold text-[#1D1D1F]">
+                  <h3>{isEN ? f.q_en : f.q}</h3>
+                  <span aria-hidden="true" className="mt-0.5 text-[18px] leading-none text-[#007AFF] transition group-open:rotate-45">+</span>
+                </summary>
+                <p className="mt-3 text-[14px] leading-relaxed text-[#6E6E73]">{isEN ? f.a_en : f.a}</p>
+              </details>
+            ))}
+          </div>
+        </section>
         {/* Closing call to action */}
         <section className="px-4 pt-8 pb-20 sm:px-6">
           <div className="relative mx-auto max-w-6xl overflow-hidden rounded-[28px] bg-gradient-to-br from-[#007AFF] via-[#3B5BDB] to-[#6E3BD8] px-6 py-14 text-center text-white shadow-[0_30px_70px_-25px_rgba(30,60,180,0.6)] sm:px-12">
@@ -738,7 +803,7 @@ export function LandingPage({ signedIn }: { signedIn: boolean }) {
             </a>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-5">
-            {navItems.map((n) =>
+            {navItems.filter((n) => AI_COPILOT_ENABLED || n.href !== "#ai-copilot").map((n) =>
               n.href.startsWith("/") ? (
                 <Link key={n.href} href={n.href} className="whitespace-nowrap hover:text-[#007AFF]">
                   {n.label}

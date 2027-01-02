@@ -94,6 +94,14 @@ func BuildModules(pool *pgxpool.Pool, redis *redislimiter.Limiter, logger *slog.
 	m.Notifications = notifications.New(pool)
 
 	m.Backoffice = backoffice.New(pool)
+	// Reports carry only the content of modules in the merchant's plan.
+	m.Reports.SetPlanModules(m.Backoffice.PlanModules)
+	// Business Performance Summary e-mails are an Enterprise feature.
+	m.Reports.SetPlanGate(func(ctx context.Context, merchantID string) bool {
+		return backoffice.NewPlanGuard(m.Backoffice).OnPlan(ctx, merchantID, backoffice.BusinessReportPlans...)
+	})
+	// Scheduled Growth work (product boost) runs only for plans with Growth.
+	m.Growth.PlanAllows = backoffice.NewPlanGuard(m.Backoffice).HasModule
 	if pool != nil {
 		m.SupportChat = backoffice.NewSupportChat(pool)
 	}

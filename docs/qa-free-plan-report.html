@@ -1,0 +1,548 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QA Paket Free PROViO</title>
+<style>
+  :root {
+    --bg: #f6f7fb; --card: #ffffff; --ink: #0f172a; --muted: #64748b; --line: #e2e8f0;
+    --pass: #15803d; --pass-bg: #dcfce7; --fail: #b91c1c; --fail-bg: #fee2e2;
+    --part: #a16207; --part-bg: #fef3c7; --nt: #475569; --nt-bg: #e2e8f0;
+    --crit: #7f1d1d; --high: #b91c1c; --med: #c2410c; --low: #475569; --accent: #1d4ed8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0b1120; --card: #111827; --ink: #e5e7eb; --muted: #94a3b8; --line: #1f2937;
+      --pass: #4ade80; --pass-bg: #052e16; --fail: #f87171; --fail-bg: #450a0a;
+      --part: #fbbf24; --part-bg: #422006; --nt: #cbd5e1; --nt-bg: #1e293b;
+      --crit: #fca5a5; --high: #f87171; --med: #fdba74; --low: #cbd5e1; --accent: #60a5fa;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  h2 { font-size: 19px; margin: 36px 0 12px; }
+  h3 { font-size: 15px; margin: 20px 0 8px; }
+  p, li { color: var(--ink); }
+  .muted { color: var(--muted); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; margin: 12px 0; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  .stat b { display: block; font-size: 26px; }
+  .tbl { width: 100%; overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  th { background: color-mix(in srgb, var(--line) 45%, transparent); font-weight: 600; white-space: nowrap; }
+  tr:last-child td { border-bottom: 0; }
+  code { font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; background: color-mix(in srgb, var(--line) 60%, transparent); padding: 1px 5px; border-radius: 5px; word-break: break-word; }
+  .b { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+  .PASS { color: var(--pass); background: var(--pass-bg); }
+  .FAIL { color: var(--fail); background: var(--fail-bg); }
+  .PARTIAL { color: var(--part); background: var(--part-bg); }
+  .NT { color: var(--nt); background: var(--nt-bg); }
+  .sev { font-weight: 700; }
+  .Critical { color: var(--crit); } .High { color: var(--high); } .Medium { color: var(--med); } .Low { color: var(--low); }
+  .bug { border-left: 4px solid var(--high); }
+  .bug.Medium { border-left-color: var(--med); } .bug.Low { border-left-color: var(--low); }
+  .bug h3 { margin-top: 0; }
+  dl { display: grid; grid-template-columns: 150px 1fr; gap: 4px 12px; margin: 0; }
+  dt { color: var(--muted); }
+  dd { margin: 0; }
+  @media (max-width: 640px) { dl { grid-template-columns: 1fr; } dt { margin-top: 6px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>QA Paket Free PROViO</h1>
+  <p class="muted">Laporan pengujian menyeluruh paket Free · 2 Januari 2027 · Revisi kode <code>063bde7</code> + perubahan lokal belum di-commit (migration 0102–0108) · Diperbarui setelah perbaikan dan test ulang</p>
+
+  <div class="card" style="border-left:4px solid var(--pass)">
+    <strong>Test ulang setelah perbaikan: 42 dari 42 skenario lolos di lokal.</strong>
+    Skenario dijalankan oleh 24 subtest backoffice dan 13 subtest API (middleware asli) terhadap database lokal,
+    ditambah 5 test unit baru; satu subtest bisa mencakup lebih dari satu skenario. Suite backend penuh (<code>go test ./...</code>, termasuk test arsitektur), <code>npm run typecheck</code>,
+    <code>lint</code> dan <code>lint:i18n</code> juga lolos. Rinciannya per jenis (positif, negatif, edge, security) ada di
+    <a href="#retest">bagian 8</a>. Paket berbayar (Starter, Growth, Enterprise) diuji di <a href="#paid-plans">bagian 9</a>: 75 dari 75 skenario lolos. Status akhir: <strong>lolos di lokal, menunggu deploy dan uji di staging terpisah</strong>.
+    Temuan awal di bawah dipertahankan sebagai catatan sebelum perbaikan.
+  </div>
+
+  <div class="card">
+    <strong>Kesimpulan awal (sebelum perbaikan): paket Free belum PASS.</strong>
+    Batas user, batas toko dan gating modul utama (Procure, Growth, Insight) sudah ditegakkan di backend.
+    Namun ada <strong>5 temuan High</strong> yang membuat kriteria penerimaan gagal:
+    batas 1.500 pesanan tidak menolak pesanan ke-1.501 (hanya menandai), endpoint AI Copilot dan laporan bisnis
+    terjadwal bisa diakses akun Free, saldo top up tidak pernah dipotong, dan downgrade bisa menghapus riwayat data tanpa pemberitahuan.
+  </div>
+
+  <p class="muted" style="margin:16px 0 6px">Status test case setelah perbaikan (sebelum perbaikan: 35 PASS, 13 FAIL, 9 PARTIAL, 7 belum diuji)</p>
+  <div class="grid">
+    <div class="stat"><span class="muted">Test case</span><b>64</b></div>
+    <div class="stat"><span class="muted">PASS</span><b style="color:var(--pass)">56</b></div>
+    <div class="stat"><span class="muted">FAIL</span><b style="color:var(--fail)">0</b></div>
+    <div class="stat"><span class="muted">PARTIAL</span><b style="color:var(--part)">1</b></div>
+    <div class="stat"><span class="muted">Belum diuji dinamis</span><b>7</b></div>
+    <div class="stat"><span class="muted">Bug terbuka (dari 15)</span><b>0</b></div>
+  </div>
+
+  <h2>1. Metode dan batasan</h2>
+  <div class="card">
+    <ul>
+      <li><strong>Analisis implementasi (static review)</strong> atas backend Go (<code>services/api</code>) dan frontend Next.js (<code>apps/web</code>): entitlement, guard kapasitas, middleware modul, checkout/webhook Midtrans, job retensi dan background job.</li>
+      <li><strong>Verifikasi konfigurasi</strong> langsung dari database lokal (<code>subscribe.plans</code>, <code>subscribe.subscriptions</code>, trigger <code>merchants_assign_free_plan</code>).</li>
+      <li><strong>Test otomatis yang ada</strong>: <code>go test ./internal/backoffice/ ./internal/interfaces/http/</code> lulus, termasuk <code>TestRequireModuleAndRequireAnyModuleEnforcement</code>.</li>
+      <li><strong>Tidak dijalankan</strong>: request dinamis yang mengubah data di staging. Profil environment <code>staging</code> di repo ini menunjuk ke <code>provio.co.id</code>, yaitu situs yang dipakai pengguna, jadi pengujian yang membuat user, toko, pesanan atau pembayaran tidak dijalankan di sana. Test case yang butuh itu ditandai <span class="b NT">NT</span> dan perlu dijalankan di staging terpisah.</li>
+      <li>Tidak ada kode produksi yang diubah untuk laporan ini.</li>
+    </ul>
+  </div>
+
+  <h2>2. Konfigurasi paket Free (sumber: backend)</h2>
+  <p>Konfigurasi dibaca dari tabel <code>subscribe.plans</code>, bukan dari frontend. Nilai aktual di database lokal setelah migration 0102–0107:</p>
+  <div class="tbl"><table>
+    <tr><th>Parameter</th><th>Ketentuan</th><th>Aktual (DB)</th><th>Status</th></tr>
+    <tr><td>Harga bulanan</td><td>Rp0</td><td><code>price_monthly = 0</code> (semua periode 0)</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>Users</td><td>1</td><td><code>max_users = 1</code></td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>Stores</td><td>1</td><td><code>max_stores = 1</code></td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>Kuota pesanan</td><td>1.500/bulan</td><td><code>max_orders_monthly = 1500</code></td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>Retensi data</td><td>2 bulan</td><td><code>retention_months = 2</code></td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>Modul</td><td>Inventory, Commerce, Finance</td><td><code>{PROVIO, COMMERCE, FINANCE}</code></td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>Procure / Growth / Insight</td><td>Disabled</td><td>Tidak ada di <code>modules</code></td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>AI Copilot</td><td>Disabled</td><td>Route backend mati selama env <code>AI_COPILOT_ENABLED</code> kosong (404), dan bila dinyalakan hanya untuk Enterprise. Tombol di frontend tetap disembunyikan.</td><td><span class="b PASS">PASS</span></td></tr>
+  </table></div>
+  <p class="muted">Migration 0102–0107 belum di-deploy; nilai di server produksi masih nilai lama (kuota 2.000) sampai backend di-deploy.</p>
+
+  <h2>3. Hasil test case</h2>
+  <div class="tbl"><table>
+    <tr><th>ID</th><th>Skenario</th><th>Expected</th><th>Actual</th><th>Status</th><th>Severity</th><th>Endpoint / Evidence</th></tr>
+
+    <tr><th colspan="7">A. Aktivasi langganan</th></tr>
+    <tr><td>FREE-A01</td><td>User baru mendapat paket Free</td><td>Free aktif otomatis</td><td>Trigger DB <code>merchants_assign_free_plan</code> membuat langganan FREE ACTIVE untuk setiap merchant baru</td><td><span class="b PASS">PASS</span></td><td>–</td><td><code>migrations/0085_startup_schema.up.sql:989-1007</code></td></tr>
+    <tr><td>FREE-A02</td><td>Free aktif tanpa pembayaran</td><td>Tanpa invoice</td><td><code>ActivateFreePlan</code> langsung upsert langganan, tidak membuat transaksi</td><td><span class="b PASS">PASS</span></td><td>–</td><td><code>POST /api/v1/billing/free-plan</code> · <code>internal/backoffice/freeplan.go:43-49</code></td></tr>
+    <tr><td>FREE-A03</td><td>Status ACTIVE &amp; plan code benar</td><td>ACTIVE, FREE</td><td>status <code>ACTIVE</code>, <code>plan_id</code> = FREE, <code>expires_at = now() + 100 years</code></td><td><span class="b PASS">PASS</span></td><td>–</td><td><code>freeplan.go:44-47</code></td></tr>
+    <tr><td>FREE-A04</td><td>Kuota awal 1.500</td><td>1.500 tersedia</td><td>Kuota tidak "diberikan" sebagai saldo; dihitung dari <code>max_orders_monthly</code> dikurangi pesanan bulan berjalan</td><td><span class="b PASS">PASS</span></td><td>–</td><td><code>GET /api/v1/subscription</code> · <code>entitlement.go:138-167</code></td></tr>
+    <tr><td>FREE-A05</td><td>Periode langganan tercatat</td><td>started_at / expires_at</td><td>Tercatat; Free tidak pernah kedaluwarsa (100 tahun)</td><td><span class="b PASS">PASS</span></td><td>–</td><td><code>freeplan.go:45</code></td></tr>
+    <tr><td>FREE-A06</td><td>Aktivasi Free berulang untuk menambah kuota</td><td>Ditolak / tidak menambah kuota</td><td>Ditolak bila sudah FREE ACTIVE; kuota berbasis hitungan pesanan sehingga aktivasi ulang tidak menambah apa pun</td><td><span class="b PASS">PASS</span></td><td>–</td><td><code>freeplan.go:33-35</code></td></tr>
+    <tr><td>FREE-A07</td><td>Merchant tanpa baris langganan</td><td>Dibatasi seperti Free</td><td>Tidak dibatasi sama sekali (semua modul, tanpa batas user/toko/kuota). Di DB lokal ada 2 merchant seperti ini<br><span class="muted"><strong>Retest:</strong> Migration 0108 memberi paket Free ke merchant tanpa langganan; di DB lokal semua merchant kini punya langganan.</span></td><td><span class="b PASS">PASS</span></td><td class="sev Medium">Medium</td><td><code>entitlement.go:14-19</code>, <code>application/identity/service.go:270</code> · BUG-09</td></tr>
+
+    <tr><th colspan="7">B. Batas user</th></tr>
+    <tr><td>FREE-B01</td><td>User pertama (owner) bisa memakai akun</td><td>Berhasil</td><td>Owner terhitung 1 dari 1</td><td><span class="b PASS">PASS</span></td><td>–</td><td><code>entitlement.go:139</code></td></tr>
+    <tr><td>FREE-B02</td><td>Undang user kedua dari UI</td><td>Ditolak</td><td>Guard <code>withPlanCapacity("users")</code> → 403 <code>plan_limit_reached</code></td><td><span class="b PASS">PASS</span></td><td>–</td><td><code>POST /api/v1/seller/members</code> · <code>router_identity.go:45</code></td></tr>
+    <tr><td>FREE-B03</td><td>Direct API request user kedua</td><td>Ditolak</td><td>Guard ada di backend, bukan hanya UI</td><td><span class="b PASS">PASS</span></td><td>–</td><td><code>merchant_support_handlers.go:71-92</code></td></tr>
+    <tr><td>FREE-B04</td><td>Aktifkan kembali member DISABLED</td><td>Ditolak bila melebihi batas</td><td><code>PUT /seller/members/{id}</code> dengan <code>status: ACTIVE</code> tidak melewati cek kapasitas<br><span class="muted"><strong>Retest:</strong> <code>PUT /seller/members/{id}</code> dengan <code>status: ACTIVE</code> untuk member DISABLED kini melewati <code>CheckMemberReactivation</code> → 403 <code>plan_limit_reached</code>.</span></td><td><span class="b PASS">PASS</span></td><td class="sev Medium">Medium</td><td><code>PUT /api/v1/seller/members/{memberId}</code> · <code>access_governance.go:670-680</code> · BUG-06</td></tr>
+    <tr><td>FREE-B05</td><td>Dua undangan bersamaan</td><td>Hanya satu lolos</td><td>Cek-lalu-insert tanpa lock: keduanya bisa lolos<br><span class="muted"><strong>Retest:</strong> Cek kapasitas + insert berjalan di bawah <code>pg_advisory_lock</code> per merchant (<code>WithCapacityLock</code>).</span></td><td><span class="b PASS">PASS</span></td><td class="sev Medium">Medium</td><td><code>entitlement.go:172-190</code> · BUG-07</td></tr>
+    <tr><td>FREE-B06</td><td>Pesan batas 1 user</td><td>Informasi jelas</td><td>"Paket Free maksimal 1 user (terpakai 1). Upgrade paket…" (hanya Bahasa Indonesia)<br><span class="muted"><strong>Retest:</strong> API mengirim <code>kind/max/used/plan</code>; frontend menampilkan pesan ID/EN (<code>lib/api/client.ts</code>).</span></td><td><span class="b PASS">PASS</span></td><td class="sev Low">Low</td><td><code>entitlement.go:180</code> · BUG-15</td></tr>
+    <tr><td>FREE-B07</td><td>Upgrade ke Starter membuka 3 user</td><td>Batas 3</td><td>Batas dibaca dari paket aktif; sesudah pembayaran batas menjadi 3</td><td><span class="b PASS">PASS</span></td><td>–</td><td><code>entitlement.go:150-155</code></td></tr>
+
+    <tr><th colspan="7">C. Batas toko</th></tr>
+    <tr><td>FREE-C01</td><td>Membuat toko pertama</td><td>Berhasil</td><td>Diizinkan</td><td><span class="b PASS">PASS</span></td><td>–</td><td><code>POST /api/v1/seller-stores</code></td></tr>
+    <tr><td>FREE-C02</td><td>Toko kedua (UI &amp; API)</td><td>Ditolak</td><td><code>withPlanCapacity("stores")</code> → 403. Satu-satunya jalur pembuatan toko (<code>CreateSellerStore</code> hanya dipanggil dari handler ini)</td><td><span class="b PASS">PASS</span></td><td>–</td><td><code>router_commerce.go:46</code></td></tr>
+    <tr><td>FREE-C03</td><td>Toko diarsipkan tidak dihitung</td><td>Sesuai kebijakan</td><td>Dihitung <code>status &lt;&gt; 'ARCHIVED'</code>; toko arsip tidak bisa di-update/diaktifkan lagi</td><td><span class="b PASS">PASS</span></td><td>–</td><td><code>entitlement.go:140</code>, <code>seller_store_update.go:33</code></td></tr>
+    <tr><td>FREE-C04</td><td>Dua pembuatan toko bersamaan</td><td>Hanya satu lolos</td><td>Race yang sama seperti user<br><span class="muted"><strong>Retest:</strong> Lock per merchant yang sama dengan FREE-B05.</span></td><td><span class="b PASS">PASS</span></td><td class="sev Medium">Medium</td><td>BUG-07</td></tr>
+    <tr><td>FREE-C05</td><td>Upgrade membuka toko ke-2</td><td>Batas 2</td><td>Batas mengikuti paket aktif</td><td><span class="b PASS">PASS</span></td><td>–</td><td><code>entitlement.go:187-190</code></td></tr>
+
+    <tr><th colspan="7">D. Kuota 1.500 pesanan</th></tr>
+    <tr><td>FREE-D01</td><td>0 / 1 / 1.000 / 1.499 / 1.500 pesanan</td><td>Berhasil</td><td>Pesanan tersinkron normal</td><td><span class="b PASS">PASS</span></td><td>–</td><td>Sinkron pesanan tidak dibatasi</td></tr>
+    <tr><td>FREE-D02</td><td>Pesanan ke-1.501</td><td>Ditolak / menunggu upgrade</td><td>Tetap disinkron; hanya flag <code>orders_exceeded = true</code> dan banner di /billing. Tidak ada penolakan di mana pun<br><span class="muted"><strong>Retest:</strong> Pesanan ke-1.501 tetap tersinkron, tapi atur pengiriman, resi dan label ditolak 403 <code>order_quota_exceeded</code>. Query diuji di DB lokal: kuota 0 → 10/10 terkunci, kuota besar → 0/10.</span></td><td><span class="b PASS">PASS</span></td><td class="sev High">High</td><td><code>entitlement.go:33-40, 167</code> · BUG-01</td></tr>
+    <tr><td>FREE-D03</td><td>Pesanan duplikat</td><td>Tidak terhitung dua kali</td><td>Unique constraint <code>orders_external_sn_uq (sales_channel_id, external_order_sn)</code>; kuota = jumlah baris</td><td><span class="b PASS">PASS</span></td><td>–</td><td><code>migrations (orders) UNIQUE</code></td></tr>
+    <tr><td>FREE-D04</td><td>Webhook retry / sinkron ulang</td><td>Tidak terhitung ganda</td><td>Upsert ke baris pesanan yang sama</td><td><span class="b PASS">PASS</span></td><td>–</td><td>idem</td></tr>
+    <tr><td>FREE-D05</td><td>Pesanan batal</td><td>Sesuai definisi penagihan</td><td>Semua status dihitung, termasuk CANCELLED dan Belum Bayar. Definisi "pesanan yang memenuhi syarat penagihan" belum ada<br><span class="muted"><strong>Retest:</strong> Pesanan UNPAID dan CANCELLED tidak dihitung (<code>quotaOrderSQL</code>); ditulis di kartu kuota /billing.</span></td><td><span class="b PASS">PASS</span></td><td class="sev Medium">Medium</td><td><code>entitlement.go:141-142</code> · BUG-10</td></tr>
+    <tr><td>FREE-D06</td><td>Concurrent requests</td><td>Aman</td><td>Penggunaan dihitung ulang dari tabel setiap kali (tidak ada counter yang bisa balapan). Karena tidak ada penegakan, tidak ada yang bisa di-bypass, tapi juga tidak ada yang ditolak<br><span class="muted"><strong>Retest:</strong> Kunci dihitung dari urutan pesanan per bulan setiap request (tanpa counter yang bisa balapan); pemotongan saldo di bawah advisory lock dan idempoten per bulan.</span></td><td><span class="b PASS">PASS</span></td><td>–</td><td>Lihat BUG-01</td></tr>
+    <tr><td>FREE-D07</td><td>Sisa kuota akurat</td><td>Tampil benar</td><td>Total = kuota paket + saldo top up. Saldo top up tidak pernah berkurang, jadi sisa kuota salah setelah top up<br><span class="muted"><strong>Retest:</strong> Batas = kuota paket + top up terpakai bulan ini + sisa saldo (<code>orders_limit</code>); saldo dipotong job "order quota top-up".</span></td><td><span class="b PASS">PASS</span></td><td class="sev High">High</td><td><code>billing-view.tsx:632-633</code> · BUG-03</td></tr>
+    <tr><td>FREE-D08</td><td>Bypass limit via API langsung</td><td>Tidak mungkin</td><td>Tidak ada limit yang bisa di-bypass karena tidak ada yang ditegakkan (lihat D02)<br><span class="muted"><strong>Retest:</strong> Penegakan ada di backend (middleware di 3 endpoint aksi pesanan), bukan di UI.</span></td><td><span class="b PASS">PASS</span></td><td class="sev High">High</td><td>BUG-01</td></tr>
+
+    <tr><th colspan="7">E. Reset kuota bulanan</th></tr>
+    <tr><td>FREE-E01</td><td>Reset sesuai siklus</td><td>Siklus billing</td><td>Reset per bulan kalender, bukan siklus langganan. Untuk Free sama saja; untuk paket berbayar yang mulai di tengah bulan, berbeda<br><span class="muted"><strong>Retest:</strong> Kebijakan: reset tiap tanggal 1 (WIB), kini tertulis di kartu kuota /billing.</span></td><td><span class="b PASS">PASS</span></td><td class="sev Low">Low</td><td><code>entitlement.go:142</code> · BUG-14</td></tr>
+    <tr><td>FREE-E02</td><td>Zona waktu Asia/Jakarta</td><td>WIB</td><td><code>date_trunc('month', now() AT TIME ZONE 'Asia/Jakarta')</code></td><td><span class="b PASS">PASS</span></td><td>–</td><td><code>entitlement.go:142</code></td></tr>
+    <tr><td>FREE-E03</td><td>Kuota tidak terakumulasi</td><td>Tidak carry-over</td><td>Kuota paket tidak terakumulasi (dihitung ulang tiap bulan)</td><td><span class="b PASS">PASS</span></td><td>–</td><td>idem</td></tr>
+    <tr><td>FREE-E04</td><td>Reset tidak ganda / retry job</td><td>Tidak melebihi 1.500</td><td>Tidak ada job reset; tidak mungkin terjadi reset ganda</td><td><span class="b PASS">PASS</span></td><td>–</td><td>–</td></tr>
+    <tr><td>FREE-E05</td><td>Ganti paket di tengah periode</td><td>Sesuai kebijakan prorata</td><td>Tidak ada prorata: paket baru mulai hari itu, sisa masa aktif paket lama hangus (dengan konfirmasi saat turun ke Free)<br><span class="muted"><strong>Retest:</strong> Kebijakan: tanpa prorata; dialog pindah paket menyebut sisa masa aktif hangus dan retensi baru.</span></td><td><span class="b PASS">PASS</span></td><td class="sev Low">Low</td><td><code>checkout.go:358-372</code>, <code>freeplan.go:36-38</code></td></tr>
+
+    <tr><th colspan="7">F. Retensi data 2 bulan</th></tr>
+    <tr><td>FREE-F01</td><td>Data 2 bulan terakhir bisa diakses</td><td>Tersedia</td><td>Job hanya menghapus data lebih tua dari cutoff</td><td><span class="b PASS">PASS</span></td><td>–</td><td><code>retention.go:130</code></td></tr>
+    <tr><td>FREE-F02</td><td>Data lewat retensi diarsip/dihapus</td><td>Sesuai kebijakan</td><td>Job harian; default dry-run, benar-benar menghapus hanya bila <code>RETENTION_DELETE=true</code> <br><span class="muted"><strong>Koreksi &amp; retest:</strong> pengecekan awal membaca file yang salah. File env server (<code>/etc/provio/staging.env</code>) berisi <code>RETENTION_DELETE=true</code>, jadi penghapusan sudah aktif di provio.co.id, dengan masa tenggang 30 hari setelah ganti paket.</span></td><td><span class="b PASS">PASS</span></td><td>–</td><td><code>retention.go:35-39</code></td></tr>
+    <tr><td>FREE-F03</td><td>Data tidak hilang sebelum masanya</td><td>Aman</td><td>Pesanan yang masih berjalan tidak dihapus; master data, saldo, settlement dan audit log tidak dihapus</td><td><span class="b PASS">PASS</span></td><td>–</td><td><code>retention.go:15-31</code></td></tr>
+    <tr><td>FREE-F04</td><td>Backup &amp; legal retention</td><td>Sesuai ketentuan</td><td>Audit log dipertahankan; kebijakan backup di luar kode</td><td><span class="b NT">NT</span></td><td>–</td><td>–</td></tr>
+    <tr><td>FREE-F05</td><td>Upgrade ke Starter → 6 bulan</td><td>Riwayat 6 bulan</td><td>Retensi dibaca dari paket aktif saat job berjalan</td><td><span class="b PASS">PASS</span></td><td>–</td><td><code>retention.go:86-91</code></td></tr>
+    <tr><td>FREE-F06</td><td>Downgrade tidak menghapus langsung</td><td>Ada proses &amp; pemberitahuan</td><td>Job berikutnya langsung memakai retensi paket baru (mis. Enterprise 24 → Free 2 bulan) tanpa masa tenggang atau pemberitahuan; konfirmasi downgrade hanya menyebut sisa masa aktif<br><span class="muted"><strong>Retest:</strong> Retensi paket baru berlaku 30 hari setelah ganti paket (<code>retentionGraceDays</code>); dialog downgrade memperingatkan penghapusan.</span></td><td><span class="b PASS">PASS</span></td><td class="sev High">High</td><td><code>retention.go:86-91</code>, <code>freeplan.go:36-38</code> · BUG-05</td></tr>
+
+    <tr><th colspan="7">G–I. Modul Inventory, Commerce, Finance</th></tr>
+    <tr><td>FREE-G01</td><td>Produk, stok, penyesuaian, histori</td><td>Bisa dipakai</td><td>Route dijaga modul <code>PROVIO</code> yang termasuk Free</td><td><span class="b PASS">PASS</span></td><td>–</td><td><code>router_inventory.go</code></td></tr>
+    <tr><td>FREE-H01</td><td>Pesanan: daftar, detail, status, sinkron, cari/filter</td><td>Bisa dipakai</td><td>Route dijaga <code>salesMods</code> (COMMERCE/PROVIO)</td><td><span class="b PASS">PASS</span></td><td>–</td><td><code>router_commerce.go:94</code></td></tr>
+    <tr><td>FREE-H02</td><td>Kuota tidak berkurang saat sinkron gagal</td><td>Tidak berkurang</td><td>Kuota = baris pesanan tersimpan; sinkron gagal tidak menyimpan baris</td><td><span class="b PASS">PASS</span></td><td>–</td><td>–</td></tr>
+    <tr><td>FREE-I01</td><td>Laba rugi, pendapatan, HPP, biaya, laba</td><td>Benar</td><td>Akses OK; kebenaran angka butuh data uji</td><td><span class="b NT">NT</span></td><td>–</td><td><code>/api/v1/finance/*</code></td></tr>
+    <tr><td>FREE-I02</td><td>Filter periode mengikuti batas riwayat</td><td>Dibatasi 2 bulan</td><td>Query tidak dibatasi retensi; data lama tetap tampil selama job belum menghapusnya<br><span class="muted"><strong>Retest:</strong> Belum diubah: query laporan Finance tidak dibatasi masa retensi; data lama tetap tampil sampai job retensi menghapusnya.</span></td><td><span class="b PARTIAL">PARTIAL</span></td><td class="sev Low">Low</td><td>–</td></tr>
+    <tr><td>FREE-I03</td><td>Fitur Finance premium terkunci</td><td>Terkunci</td><td>Finance satu modul utuh; tidak ada pemisahan "premium". Semua fitur Finance (aset, biaya, rekonsiliasi, price update) terbuka untuk Free</td><td><span class="b NT">NT</span></td><td>–</td><td>Perlu definisi bisnis</td></tr>
+
+    <tr><th colspan="7">J. Kontrol akses fitur</th></tr>
+    <tr><td>FREE-J01</td><td>Procure: API</td><td>403</td><td>Semua 25 route Procure memakai <code>protectedModule(PROCURE)</code>; plan membatasi owner juga</td><td><span class="b PASS">PASS</span></td><td>–</td><td><code>router_procure.go</code>, <code>identity.go:355-368</code></td></tr>
+    <tr><td>FREE-J02</td><td>Growth &amp; Insight: API</td><td>403</td><td>Route dijaga <code>ModuleGrowth</code>/<code>ModuleInsight</code></td><td><span class="b PASS">PASS</span></td><td>–</td><td><code>router_analytics.go</code></td></tr>
+    <tr><td>FREE-J03</td><td>Menu &amp; URL langsung</td><td>Tersembunyi &amp; dialihkan</td><td>Menu memakai <code>allowed_modules</code> dari <code>/me</code> (sudah difilter paket); URL langsung dialihkan. Tidak ada halaman "Upgrade Required"<br><span class="muted"><strong>Retest:</strong> Owner yang membuka modul di luar paket melihat layar "tidak termasuk paket Anda" + tombol ke /billing.</span></td><td><span class="b PASS">PASS</span></td><td class="sev Low">Low</td><td><code>app-shell.tsx:555-573</code> · BUG-13</td></tr>
+    <tr><td>FREE-J04</td><td>AI Copilot: API</td><td>403</td><td><code>POST /ai/chat</code>, <code>POST /mcp</code>, <code>/ai/rag/*</code> tanpa cek paket. Akun Free bisa memakai AI (biaya model) lewat request langsung<br><span class="muted"><strong>Retest:</strong> Route AI mengembalikan 404 <code>feature_disabled</code> selama <code>AI_COPILOT_ENABLED</code> tidak diisi; bila diisi hanya untuk Enterprise aktif. Diuji <code>TestAICopilotRoutesOffByDefault</code>.</span></td><td><span class="b PASS">PASS</span></td><td class="sev High">High</td><td><code>router_platform.go:99-103</code> · BUG-02</td></tr>
+    <tr><td>FREE-J05</td><td>Export / laporan</td><td>Tidak bocor data premium</td><td>Laporan bisnis terjadwal (<code>/settings/reports</code>) tidak dijaga modul dan katalognya memuat bagian Procurement, Demand &amp; Insights, Growth<br><span class="muted"><strong>Retest:</strong> Laporan bisnis kini khusus Enterprise (403 <code>plan_required</code>) dan isinya disaring per modul paket. Diuji <code>TestPlanItemsDropPremiumSectionsOnFree</code>; di DB lokal Free/Starter/Growth ditolak.</span></td><td><span class="b PASS">PASS</span></td><td class="sev High">High</td><td><code>router_platform.go:81-87</code>, <code>reports/catalog.go:254-316</code> · BUG-04</td></tr>
+    <tr><td>FREE-J06</td><td>Background jobs</td><td>Tidak jalan untuk modul terkunci</td><td>RFM (Insight), demand forecast dan product boost (Growth) berjalan untuk semua merchant terhubung tanpa cek paket<br><span class="muted"><strong>Retest:</strong> RFM hanya untuk paket dengan Insight, product boost hanya untuk paket dengan Growth.</span></td><td><span class="b PASS">PASS</span></td><td class="sev Medium">Medium</td><td><code>bootstrap/background.go:53-80, 105-108</code> · BUG-11</td></tr>
+    <tr><td>FREE-J07</td><td>Dashboard owner</td><td>Tidak memanggil modul terkunci</td><td><code>useCanModule</code> memberi <code>true</code> untuk owner tanpa melihat paket; widget Procure/Insight/Growth dimuat lalu mendapat 403<br><span class="muted"><strong>Retest:</strong> <code>useCanModule</code> memakai <code>allowed_modules</code> yang sudah difilter paket.</span></td><td><span class="b PASS">PASS</span></td><td class="sev Low">Low</td><td><code>lib/auth/session.tsx:24-30</code> · BUG-12</td></tr>
+    <tr><td>FREE-J08</td><td>WebSocket / realtime</td><td>–</td><td>Tidak ditemukan endpoint WebSocket</td><td><span class="b NT">NT</span></td><td>–</td><td>–</td></tr>
+
+    <tr><th colspan="7">K. Upgrade ke Starter</th></tr>
+    <tr><td>FREE-K01</td><td>Harga &amp; invoice</td><td>Rp99.000 + PPN</td><td>Harga diambil dari DB per periode, PPN 11% ditambahkan di server; klien tidak bisa mengirim nominal</td><td><span class="b PASS">PASS</span></td><td>–</td><td><code>POST /api/v1/billing/checkout</code> · <code>checkout.go:103-129</code></td></tr>
+    <tr><td>FREE-K02</td><td>Fitur terbuka setelah bayar</td><td>Procure aktif</td><td>Webhook (signature dicek, nominal dicocokkan, <code>FOR UPDATE</code>) mengaktifkan paket; cache modul dibersihkan</td><td><span class="b PASS">PASS</span></td><td>–</td><td><code>checkout.go:212-292, 358-383</code></td></tr>
+    <tr><td>FREE-K03</td><td>Tidak ada duplikasi langganan</td><td>Satu langganan</td><td>PK <code>subscriptions.merchant_id</code> + <code>applied_at</code> mencegah aktivasi ganda</td><td><span class="b PASS">PASS</span></td><td>–</td><td><code>checkout.go:351, 379</code></td></tr>
+    <tr><td>FREE-K04</td><td>Pembayaran gagal</td><td>Tetap Free</td><td>Langganan hanya diubah bila status <code>PAID</code></td><td><span class="b PASS">PASS</span></td><td>–</td><td><code>checkout.go:357</code></td></tr>
+    <tr><td>FREE-K05</td><td>Setelah kedaluwarsa/refund</td><td>Kembali ke batas Free</td><td>Modul kembali ke Free, tapi batas user/toko/kuota tetap milik paket lama (Starter 3/2/2.500)<br><span class="muted"><strong>Retest:</strong> Batas user/toko/kuota dibaca dari paket efektif (Free bila langganan habis), sama dengan modul.</span></td><td><span class="b PASS">PASS</span></td><td class="sev Medium">Medium</td><td><code>entitlement.go:148-156</code> vs <code>entitlement.go:104-117</code> · BUG-08</td></tr>
+    <tr><td>FREE-K06</td><td>End-to-end pembayaran Midtrans</td><td>Berjalan</td><td>Butuh sandbox Midtrans</td><td><span class="b NT">NT</span></td><td>–</td><td>–</td></tr>
+
+    <tr><th colspan="7">4. Security</th></tr>
+    <tr><td>FREE-S01</td><td>Manipulasi <code>plan_id</code></td><td>Tidak bisa dapat paket gratis</td><td>Free-plan endpoint menolak paket berbayar; checkout menghitung harga dari DB</td><td><span class="b PASS">PASS</span></td><td>–</td><td><code>freeplan.go:20-22</code></td></tr>
+    <tr><td>FREE-S02</td><td>Replay webhook untuk menambah kuota</td><td>Tidak menambah</td><td><code>applied_at</code> di bawah <code>FOR UPDATE</code>: kredit hanya sekali</td><td><span class="b PASS">PASS</span></td><td>–</td><td><code>checkout.go:346-352</code></td></tr>
+    <tr><td>FREE-S03</td><td>Manipulasi kuota/status langganan via API</td><td>Tidak mungkin</td><td>Tidak ada endpoint merchant yang menulis kuota/status (hanya backoffice admin)</td><td><span class="b PASS">PASS</span></td><td>–</td><td><code>router_platform.go:48-52</code></td></tr>
+    <tr><td>FREE-S04</td><td>IDOR toko/pesanan &amp; tenant isolation</td><td>Terisolasi</td><td>Query di-scope <code>merchant_id</code> + <code>RequireStoreAccess</code>; ada test <code>tenant_isolation.sql</code>. Perlu uji dinamis dua tenant</td><td><span class="b NT">NT</span></td><td>–</td><td><code>migrations/tests/tenant_isolation.sql</code></td></tr>
+    <tr><td>FREE-S05</td><td>Privilege escalation</td><td>Ditolak</td><td>Permission + modul dicek di middleware; perlu uji dinamis</td><td><span class="b NT">NT</span></td><td>–</td><td><code>router.go:177-185</code></td></tr>
+    <tr><td>FREE-S06</td><td>Kegagalan cek kapasitas</td><td>Tidak membuka bypass</td><td>Fail-open: bila query entitlement gagal, penambahan user/toko diizinkan<br><span class="muted"><strong>Retest:</strong> Fail-closed: bila lookup entitlement gagal, penambahan user/toko ditolak 503 <code>try_again</code>.</span></td><td><span class="b PASS">PASS</span></td><td class="sev Low">Low</td><td><code>merchant_support_handlers.go:86-88</code></td></tr>
+  </table></div>
+
+  <h2>4. Daftar bug</h2>
+
+  <div class="card bug High">
+    <h3>BUG-01 · High · Kuota 1.500 pesanan tidak ditegakkan</h3>
+    <dl>
+      <dt>Endpoint</dt><dd>Sinkron pesanan (polling/webhook marketplace), <code>GET /api/v1/subscription</code></dd>
+      <dt>Deskripsi</dt><dd>Kode menyebut Free sebagai "hard monthly maximum", tapi tidak ada yang menolak pesanan di atas 1.500. Pesanan tetap disinkron dan semua fitur tetap jalan; hanya <code>orders_exceeded</code> yang menjadi true dan banner muncul di /billing. Alasan di kode: menghentikan sinkron akan membuat stok marketplace tidak sinkron.</dd>
+      <dt>Evidence</dt><dd><code>internal/backoffice/entitlement.go:33-40, 167</code></dd>
+      <dt>Rekomendasi</dt><dd>Putuskan bentuk penegakan yang tidak merusak stok: misalnya sinkron stok tetap jalan, tapi pesanan di atas kuota disembunyikan/dikunci (tidak bisa diproses, dicetak resi, atau masuk laporan) sampai upgrade atau top up. Tegakkan di backend (handler daftar/aksi pesanan), bukan hanya banner.</dd>
+    </dl>
+  </div>
+
+  <div class="card bug High">
+    <h3>BUG-02 · High · Endpoint AI Copilot terbuka untuk semua paket</h3>
+    <dl>
+      <dt>Endpoint</dt><dd><code>POST /api/v1/ai/chat</code>, <code>POST /api/v1/mcp</code>, <code>GET /api/v1/ai/rag/search</code>, <code>POST /api/v1/ai/rag/sync-catalog</code>, <code>POST /api/v1/ai/rag/chunks</code></dd>
+      <dt>Deskripsi</dt><dd>Hanya butuh login (dan permission katalog untuk RAG). Tidak ada cek paket/modul. Saklar <code>AI_COPILOT_ENABLED = false</code> hanya menyembunyikan tombol di frontend. Akun Free bisa memakai model AI (biaya Gemini) lewat request langsung.</dd>
+      <dt>Evidence</dt><dd><code>internal/interfaces/http/router_platform.go:99-103</code>, <code>apps/web/src/lib/feature-flags.ts</code></dd>
+      <dt>Rekomendasi</dt><dd>Tambahkan saklar backend (env, mis. <code>AI_COPILOT_ENABLED</code>) yang mematikan route ini, dan bila diaktifkan lagi, batasi ke paket yang berhak (modul baru <code>AI</code> di <code>plans.modules</code> atau cek kode paket).</dd>
+    </dl>
+  </div>
+
+  <div class="card bug High">
+    <h3>BUG-03 · High · Saldo top up kuota tidak pernah dipotong</h3>
+    <dl>
+      <dt>Endpoint</dt><dd><code>POST /api/v1/billing/tokens/checkout</code>, <code>GET /api/v1/subscription</code></dd>
+      <dt>Deskripsi</dt><dd><code>ConsumeTokens</code> tidak dipanggil di mana pun. Batas bulanan dihitung sebagai <code>max_orders_monthly + saldo</code>, dan saldo tidak berkurang, sehingga membeli 1.000 kuota sekali menaikkan batas 1.000 setiap bulan selamanya. Sisa kuota di /billing juga salah.</dd>
+      <dt>Evidence</dt><dd><code>internal/backoffice/tokens.go:180</code> (tidak ada pemanggil), <code>entitlement.go:167</code>, <code>apps/web/src/features/billing/billing-view.tsx:632-633</code></dd>
+      <dt>Rekomendasi</dt><dd>Saat pesanan bulan berjalan melewati kuota paket, potong saldo per pesanan (idempoten per <code>order_id</code>, dalam transaksi yang sama dengan penyimpanan pesanan), atau simpan pemakaian top up per bulan dan hitung batas dari saldo yang benar-benar tersisa.</dd>
+    </dl>
+  </div>
+
+  <div class="card bug High">
+    <h3>BUG-04 · High · Laporan bisnis terjadwal memuat data modul premium</h3>
+    <dl>
+      <dt>Endpoint</dt><dd><code>GET/POST/PUT/DELETE /api/v1/settings/reports*</code>, <code>POST /api/v1/settings/reports/preview</code>, <code>POST /api/v1/settings/reports/test</code></dd>
+      <dt>Deskripsi</dt><dd>Route memakai <code>protected(PermMerchantManage)</code> tanpa cek modul, dan laporan tidak menyaring bagian menurut modul paket. Owner akun Free bisa memilih bagian Procurement, Demand &amp; Business Insights, dan Growth &amp; Profitability lalu menerimanya lewat preview atau jadwal.</dd>
+      <dt>Evidence</dt><dd><code>internal/interfaces/http/router_platform.go:81-87</code>, <code>internal/reports/catalog.go:254, 282, 316</code></dd>
+      <dt>Rekomendasi</dt><dd>Saat menyimpan, preview dan menjalankan laporan, buang item yang <code>module</code>-nya tidak termasuk paket merchant (<code>PlanModules</code>); katalog di UI juga hanya menampilkan bagian yang boleh.</dd>
+    </dl>
+  </div>
+
+  <div class="card bug High">
+    <h3>BUG-05 · High · Downgrade bisa menghapus riwayat tanpa pemberitahuan</h3>
+    <dl>
+      <dt>Endpoint</dt><dd>Job harian "data retention", <code>POST /api/v1/billing/free-plan</code></dd>
+      <dt>Deskripsi</dt><dd>Retensi dibaca dari paket saat job berjalan. Begitu merchant turun ke Free (atau paket berbayar habis lalu diganti Free), job berikutnya memakai cutoff 2 bulan dan menghapus pesanan selesai/batal yang lebih lama. Tidak ada masa tenggang atau pemberitahuan. Saat ini berdampak hanya bila <code>RETENTION_DELETE=true</code>.</dd>
+      <dt>Evidence</dt><dd><code>internal/backoffice/retention.go:35-39, 86-91</code>, <code>freeplan.go:36-38</code></dd>
+      <dt>Rekomendasi</dt><dd>Simpan tanggal perubahan paket dan beri masa tenggang (mis. 30 hari) sebelum retensi yang lebih pendek berlaku; tampilkan peringatan di dialog downgrade dan kirim email sebelum penghapusan pertama.</dd>
+    </dl>
+  </div>
+
+  <div class="card bug Medium">
+    <h3>BUG-06 · Medium · Mengaktifkan kembali member melewati batas user</h3>
+    <dl>
+      <dt>Endpoint</dt><dd><code>PUT /api/v1/seller/members/{memberId}</code> dengan <code>{"status":"ACTIVE"}</code></dd>
+      <dt>Deskripsi</dt><dd>Perubahan DISABLED → ACTIVE tidak memanggil cek kapasitas. Contoh: merchant Starter punya 3 user, menonaktifkan 2 agar bisa turun ke Free, lalu mengaktifkannya lagi.</dd>
+      <dt>Evidence</dt><dd><code>internal/infrastructure/persistence/postgres/access_governance.go:670-680</code></dd>
+      <dt>Rekomendasi</dt><dd>Jalankan <code>CheckCapacity("users")</code> saat status berubah ke ACTIVE.</dd>
+    </dl>
+  </div>
+
+  <div class="card bug Medium">
+    <h3>BUG-07 · Medium · Race condition pada batas user dan toko</h3>
+    <dl>
+      <dt>Endpoint</dt><dd><code>POST /api/v1/seller/members</code>, <code>POST /api/v1/seller-stores</code></dd>
+      <dt>Deskripsi</dt><dd>Kapasitas dicek di middleware, lalu insert dilakukan terpisah tanpa lock. Dua request bersamaan bisa sama-sama lolos.</dd>
+      <dt>Evidence</dt><dd><code>internal/backoffice/entitlement.go:172-190</code>, <code>merchant_support_handlers.go:71-92</code></dd>
+      <dt>Rekomendasi</dt><dd>Hitung ulang dan insert dalam satu transaksi dengan <code>pg_advisory_xact_lock(hash(merchant_id))</code> atau <code>SELECT … FOR UPDATE</code> pada baris langganan.</dd>
+    </dl>
+  </div>
+
+  <div class="card bug Medium">
+    <h3>BUG-08 · Medium · Batas paket lama tetap berlaku setelah kedaluwarsa/refund</h3>
+    <dl>
+      <dt>Deskripsi</dt><dd><code>PlanModules</code> jatuh ke modul Free bila langganan habis (lewat masa tenggang 3 hari) atau CANCELLED, tapi <code>Entitlement</code> tetap membaca <code>max_users</code>, <code>max_stores</code>, <code>max_orders_monthly</code> dari paket lama. Merchant yang Starter-nya habis tetap boleh 3 user, 2 toko, 2.500 pesanan.</dd>
+      <dt>Evidence</dt><dd><code>internal/backoffice/entitlement.go:104-117</code> vs <code>148-156</code></dd>
+      <dt>Rekomendasi</dt><dd>Gunakan satu sumber "paket efektif" (paket aktif, atau paket Free bila langganan habis) untuk modul dan batas.</dd>
+    </dl>
+  </div>
+
+  <div class="card bug Medium">
+    <h3>BUG-09 · Medium · Merchant tanpa langganan tidak dibatasi</h3>
+    <dl>
+      <dt>Deskripsi</dt><dd>Kebijakan di kode: merchant tanpa baris <code>subscriptions</code> tidak dibatasi (semua modul, batas tak terhingga). Merchant baru mendapat Free lewat trigger, tapi merchant lama atau baris yang terhapus membuka akses penuh. Di DB lokal ada 2 merchant seperti ini.</dd>
+      <dt>Evidence</dt><dd><code>internal/backoffice/entitlement.go:14-19</code>, <code>application/identity/service.go:270</code></dd>
+      <dt>Rekomendasi</dt><dd>Migration yang memberi paket Free kepada merchant tanpa langganan, lalu perlakukan "tanpa langganan" sebagai Free.</dd>
+    </dl>
+  </div>
+
+  <div class="card bug Medium">
+    <h3>BUG-10 · Medium · Definisi pesanan yang dihitung kuota belum jelas</h3>
+    <dl>
+      <dt>Deskripsi</dt><dd>Semua baris pesanan bulan berjalan dihitung, termasuk Dibatalkan dan Belum Bayar, serta pesanan POS. Spesifikasi meminta "pesanan yang memenuhi syarat penagihan".</dd>
+      <dt>Evidence</dt><dd><code>internal/backoffice/entitlement.go:141-142</code></dd>
+      <dt>Rekomendasi</dt><dd>Tetapkan definisi (mis. tidak termasuk UNPAID dan batal sebelum bayar), terapkan di query yang sama untuk tampilan dan penegakan.</dd>
+    </dl>
+  </div>
+
+  <div class="card bug Medium">
+    <h3>BUG-11 · Medium · Background job modul premium jalan untuk akun Free</h3>
+    <dl>
+      <dt>Deskripsi</dt><dd>RFM (Insight), demand forecast snapshot dan product boost dijalankan untuk semua merchant terhubung tanpa cek paket. Product boost yang dibuat saat masih Growth tetap berjalan setelah turun ke Free.</dd>
+      <dt>Evidence</dt><dd><code>internal/bootstrap/background.go:53-80, 105-108</code></dd>
+      <dt>Rekomendasi</dt><dd>Saring merchant menurut <code>PlanModules</code> sebelum menjalankan job per modul.</dd>
+    </dl>
+  </div>
+
+  <div class="card bug Low">
+    <h3>BUG-12 · Low · Dashboard owner memuat widget modul terkunci</h3>
+    <dl>
+      <dt>Evidence</dt><dd><code>apps/web/src/lib/auth/session.tsx:24-30</code>, <code>features/dashboard/dashboard-view.tsx:516-521</code></dd>
+      <dt>Deskripsi &amp; fix</dt><dd><code>useCanModule</code> mengembalikan true untuk <code>merchant:manage</code> tanpa melihat paket. Cukup pakai <code>me.allowed_modules</code> (sudah difilter paket di backend) untuk semua role.</dd>
+    </dl>
+  </div>
+  <div class="card bug Low">
+    <h3>BUG-13 · Low · Tidak ada layar "Upgrade Required"</h3>
+    <dl>
+      <dt>Evidence</dt><dd><code>apps/web/src/components/layout/app-shell.tsx:555-573</code></dd>
+      <dt>Deskripsi &amp; fix</dt><dd>URL modul terkunci dialihkan diam-diam. Tampilkan halaman ajakan upgrade yang menyebut paket minimum.</dd>
+    </dl>
+  </div>
+  <div class="card bug Low">
+    <h3>BUG-14 · Low · Reset kuota per bulan kalender, bukan siklus langganan</h3>
+    <dl>
+      <dt>Evidence</dt><dd><code>internal/backoffice/entitlement.go:142</code></dd>
+      <dt>Deskripsi &amp; fix</dt><dd>Untuk Free tidak berdampak. Untuk paket berbayar yang mulai di tengah bulan, pastikan ini memang kebijakannya dan tulis di halaman billing.</dd>
+    </dl>
+  </div>
+  <div class="card bug Low">
+    <h3>BUG-15 · Low · Pesan batas paket hanya Bahasa Indonesia</h3>
+    <dl>
+      <dt>Evidence</dt><dd><code>internal/backoffice/entitlement.go:180, 184</code></dd>
+      <dt>Deskripsi &amp; fix</dt><dd>API mengirim kalimat Indonesia. Sesuai aturan multibahasa, kirim kode (<code>plan_limit_reached</code> + <code>kind</code>, <code>max</code>, <code>used</code>) dan beri label di frontend.</dd>
+    </dl>
+  </div>
+
+  <h2>5. Kriteria penerimaan (setelah perbaikan)</h2>
+  <div class="tbl"><table>
+    <tr><th>Kriteria</th><th>Status</th><th>Catatan</th></tr>
+    <tr><td>Batas 1 user konsisten</td><td><span class="b PASS">PASS</span></td><td>API + lock per merchant + cek saat member diaktifkan kembali (BUG-06, BUG-07 diperbaiki)</td></tr>
+    <tr><td>Batas 1 toko konsisten</td><td><span class="b PASS">PASS</span></td><td>API + lock per merchant (BUG-07 diperbaiki)</td></tr>
+    <tr><td>Maks. 1.500 pesanan/bulan akurat</td><td><span class="b PASS">PASS</span></td><td>Pesanan di atas kuota dikunci, top up dipotong, UNPAID/CANCELLED tidak dihitung (BUG-01, 03, 10)</td></tr>
+    <tr><td>Retensi 2 bulan sesuai kebijakan</td><td><span class="b PARTIAL">PARTIAL</span></td><td>Masa tenggang 30 hari sesudah ganti paket (BUG-05). Penghapusan aktif di server (<code>RETENTION_DELETE=true</code>); laporan Finance belum dibatasi masa retensi (FREE-I02)</td></tr>
+    <tr><td>Inventory, Commerce, Finance dapat dipakai</td><td><span class="b PASS">PASS</span></td><td>Angka laba rugi belum diverifikasi dengan data uji (FREE-I01, NT)</td></tr>
+    <tr><td>Fitur premium tidak bisa diakses</td><td><span class="b PASS">PASS</span></td><td>AI Copilot dan laporan bisnis dikunci di backend, job latar mengikuti paket (BUG-02, 04, 11)</td></tr>
+    <tr><td>Upgrade ke Starter benar</td><td><span class="b PASS">PASS</span></td><td>Batas kembali ke Free setelah kedaluwarsa (BUG-08). End-to-end Midtrans sandbox masih NT</td></tr>
+    <tr><td>Tidak ada bypass kuota/hak akses</td><td><span class="b PASS">PASS</span></td><td>BUG-01–04, 06–09 diperbaiki; cek kapasitas kini fail-closed (FREE-S06)</td></tr>
+    <tr><td>Tidak ada regresi paket berbayar</td><td><span class="b PASS">PASS</span></td><td>Paket berbayar tidak dikunci kuotanya. Perubahan yang disengaja: saldo top up kini terpakai, batas mengikuti Free setelah kedaluwarsa, laporan bisnis khusus Enterprise</td></tr>
+  </table></div>
+
+  <h2>6. Urutan perbaikan yang disarankan</h2>
+  <div class="card">
+    <ol>
+      <li>BUG-02: matikan endpoint AI di backend (cepat, menutup biaya).</li>
+      <li>BUG-04: saring bagian laporan menurut modul paket.</li>
+      <li>BUG-03 dan BUG-01: putuskan model kuota (pemotongan top up + bentuk penegakan), lalu implementasikan bersama.</li>
+      <li>BUG-05: masa tenggang retensi sebelum <code>RETENTION_DELETE</code> diaktifkan.</li>
+      <li>BUG-08, BUG-09: satu "paket efektif" dan Free untuk merchant tanpa langganan.</li>
+      <li>BUG-06, BUG-07, BUG-11, lalu perbaikan Low.</li>
+      <li>Jalankan test case <span class="b NT">NT</span> di staging terpisah dengan dua tenant dan Midtrans sandbox.</li>
+    </ol>
+  </div>
+  <h2>7. Status perbaikan (2 Januari 2027)</h2>
+  <p class="muted">Semua bug di atas sudah diperbaiki di kode (belum di-deploy). Verifikasi: <code>go test</code> untuk backoffice, http, reports, growth, bootstrap lolos (ditambah test baru), <code>npm run typecheck</code>, <code>lint</code>, <code>lint:i18n</code> lolos, query kuota diuji terhadap database lokal.</p>
+  <div class="tbl"><table>
+    <tr><th>Bug</th><th>Perbaikan</th><th>File utama</th></tr>
+    <tr><td>BUG-01</td><td>Pesanan di atas kuota paket Free tetap tersinkron, tapi atur pengiriman, resi dan label ditolak (403 <code>order_quota_exceeded</code>). Kuota per bulan, urut tanggal pesanan. Paket berbayar tidak diblokir.</td><td><code>backoffice/order_quota.go</code>, <code>http/order_quota_guard.go</code>, <code>router_commerce.go</code></td></tr>
+    <tr><td>BUG-02</td><td>Semua route AI (<code>/ai/chat</code>, <code>/mcp</code>, <code>/ai/rag/*</code>) mati kecuali env <code>AI_COPILOT_ENABLED=true</code>; bila hidup hanya untuk paket Enterprise aktif.</td><td><code>http/ai_plan_gate.go</code>, <code>router_platform.go</code></td></tr>
+    <tr><td>BUG-03</td><td>Job worker "order quota top-up" (tiap 5 menit, advisory lock) memotong saldo untuk pesanan di atas kuota paket, idempoten per bulan. Batas bulanan = kuota paket + top up terpakai bulan ini + sisa saldo (<code>orders_limit</code>).</td><td><code>backoffice/order_quota.go</code>, <code>bootstrap/background.go</code>, <code>billing-view.tsx</code></td></tr>
+    <tr><td>BUG-04</td><td>Isi laporan disaring menurut modul paket saat preview, test dan kirim terjadwal; katalog hanya menampilkan bagian yang boleh.</td><td><code>reports/plan_modules.go</code>, <code>reports/module.go</code></td></tr>
+    <tr><td>BUG-05</td><td>Retensi paket baru berlaku 30 hari setelah ganti paket; dialog downgrade menyebut masa simpan dan penghapusan.</td><td><code>backoffice/retention.go</code>, <code>billing-view.tsx</code></td></tr>
+    <tr><td>BUG-06</td><td>Mengaktifkan kembali member DISABLED dicek terhadap batas user.</td><td><code>merchant_support_handlers.go</code>, <code>router_identity.go</code></td></tr>
+    <tr><td>BUG-07</td><td>Cek kapasitas dan insert berjalan di bawah advisory lock per merchant.</td><td><code>backoffice/entitlement.go</code> (<code>WithCapacityLock</code>)</td></tr>
+    <tr><td>BUG-08</td><td>Batas user/toko/kuota dibaca dari paket efektif (paket Free bila langganan habis), sama dengan modul.</td><td><code>backoffice/entitlement.go</code></td></tr>
+    <tr><td>BUG-09</td><td>Migration 0108 memberi paket Free ke merchant tanpa langganan.</td><td><code>migrations/0108_free_plan_for_unsubscribed.up.sql</code></td></tr>
+    <tr><td>BUG-10</td><td>Kuota tidak menghitung pesanan UNPAID dan CANCELLED.</td><td><code>backoffice/order_quota.go</code> (<code>quotaOrderSQL</code>)</td></tr>
+    <tr><td>BUG-11</td><td>RFM hanya untuk paket dengan Insight; product boost terjadwal hanya untuk paket dengan Growth. Demand forecast termasuk modul Inventory, tetap jalan.</td><td><code>bootstrap/background.go</code>, <code>growth/boost_run.go</code></td></tr>
+    <tr><td>BUG-12</td><td><code>useCanModule</code> memakai <code>allowed_modules</code> (sudah difilter paket) untuk semua role.</td><td><code>lib/auth/session.tsx</code></td></tr>
+    <tr><td>BUG-13</td><td>Owner yang membuka modul di luar paket melihat layar "tidak termasuk paket Anda" dengan tombol ke /billing.</td><td><code>components/layout/app-shell.tsx</code></td></tr>
+    <tr><td>BUG-14</td><td>Kartu kuota di /billing menyebut reset tiap tanggal 1 (WIB) dan pesanan yang tidak dihitung.</td><td><code>billing-view.tsx</code></td></tr>
+    <tr><td>BPS-01</td><td>Permintaan baru: email Business Performance Summary hanya untuk paket Enterprise. Semua route <code>/settings/reports*</code> menjawab 403 <code>plan_required</code> di luar Enterprise aktif; pengirim terjadwal dan preview/test menolak merchant lain; halaman menampilkan ajakan upgrade; kartu Enterprise di /billing dan /pricing mencantumkan fitur ini.</td><td><code>http/plan_gate.go</code>, <code>backoffice/plan_guard.go</code>, <code>reports/plan_modules.go</code>, <code>reports-view.tsx</code></td></tr>
+    <tr><td>BUG-15</td><td>API mengirim <code>plan_limit_reached</code> dengan <code>kind/max/used/plan</code>; <code>errorMessage</code> menampilkan pesan ID/EN untuk batas paket, kuota pesanan, modul terkunci.</td><td><code>backoffice/entitlement.go</code>, <code>lib/api/client.ts</code></td></tr>
+  </table></div>
+  <p class="muted">Tambahan: cek kapasitas kini fail-closed bila query entitlement gagal (FREE-S06). Tambahan lain: email Business Performance Summary dibatasi ke paket Enterprise. Test case NT tetap perlu dijalankan di staging terpisah.</p>
+  <h2 id="retest">8. Test ulang: skenario positif, negatif, edge, security</h2>
+  <div class="card">
+    <p style="margin-top:0"><strong>Cara menjalankan.</strong> Test database hanya berjalan bila <code>PROVIO_TEST_DATABASE_URL</code> diisi. Setiap test membuat merchant sendiri (otomatis FREE lewat trigger), lalu menghapus merchant, pesanan, user dan member uji setelah selesai. Sudah dicek: tidak ada data uji yang tertinggal.</p>
+    <pre style="overflow-x:auto;background:color-mix(in srgb,var(--line) 45%,transparent);padding:10px 12px;border-radius:8px;font-size:12px;margin:0">cd services/api
+PROVIO_TEST_DATABASE_URL=&lt;db uji&gt; go test ./internal/backoffice/ -run 'TestFreePlanQA$' -v
+PROVIO_TEST_DATABASE_URL=&lt;db uji&gt; go test ./internal/interfaces/http/ -run 'TestFreePlanAPIQA$' -v
+go test ./...            # suite penuh tanpa database
+cd ../../apps/web && npm run typecheck &amp;&amp; npm run lint &amp;&amp; npm run lint:i18n</pre>
+    <p style="margin-bottom:0" class="muted">File test: <code>internal/backoffice/free_plan_qa_db_test.go</code>, <code>internal/interfaces/http/free_plan_qa_db_test.go</code>, <code>internal/reports/plan_modules_test.go</code>, <code>internal/interfaces/http/ai_plan_gate_test.go</code>, <code>internal/backoffice/order_quota_test.go</code>. Level: <strong>DB</strong> = fungsi backoffice terhadap database, <strong>API</strong> = middleware HTTP asli + database dengan user login yang disisipkan, <strong>Unit</strong> = tanpa database.</p>
+  </div>
+
+  <div class="grid">
+    <div class="stat"><span class="muted">Positif</span><b style="color:var(--pass)">10 / 10</b></div>
+    <div class="stat"><span class="muted">Negatif</span><b style="color:var(--pass)">11 / 11</b></div>
+    <div class="stat"><span class="muted">Edge</span><b style="color:var(--pass)">11 / 11</b></div>
+    <div class="stat"><span class="muted">Security</span><b style="color:var(--pass)">10 / 10</b></div>
+  </div>
+
+  <h3>8.1 Positif: yang boleh harus berhasil</h3>
+  <div class="tbl"><table>
+    <tr><th>ID</th><th>Skenario</th><th>Expected</th><th>Actual</th><th>Level</th><th>Status</th></tr>
+    <tr><td>POS-A01</td><td>Merchant baru</td><td>Otomatis FREE, ACTIVE</td><td>Entitlement: FREE, ACTIVE</td><td>DB</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>POS-A02</td><td>Konfigurasi FREE dari tabel paket</td><td>1 user, 1 toko, 1.500 pesanan, modul Inventory/Commerce/Finance</td><td>1 / 1 / 1.500, <code>[PROVIO COMMERCE FINANCE]</code>, bukan kuota berbayar</td><td>DB</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>POS-C01</td><td>Toko pertama</td><td>Diizinkan</td><td>Cek kapasitas lolos; via API 200</td><td>DB + API</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>POS-D01</td><td>Pesanan ke-1, 1.000, 1.499, 1.500</td><td>Bisa diproses</td><td>Tidak ada yang terkunci; used = 1.500 = limit</td><td>DB</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>POS-D07</td><td>Top up 10 kuota saat pesanan ke-1.501 terkunci</td><td>Pesanan 1.501 terbuka, saldo terpotong 1</td><td>Terbuka; saldo 10 → 9, top up terpakai 1, limit 1.510</td><td>DB</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>POS-K01</td><td>Upgrade ke STARTER</td><td>3 user, 2 toko, 2.500 pesanan, Procure terbuka</td><td>3 / 2 / 2.500, toko ke-2 diizinkan, Procure ada</td><td>DB</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>POS-K02</td><td>Paket berbayar memproses pesanan</td><td>Tidak pernah diblokir kuota</td><td>Cetak resi 200 di STARTER (juga dicek di level DB)</td><td>DB + API</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>POS-J09</td><td>ENTERPRISE membuka Business Performance Summary</td><td>Route laporan 200, Insight ada</td><td>200; <code>OnPlan</code> dan Insight benar</td><td>DB + API</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>POS-R01</td><td>Merchant tanpa paket (legacy)</td><td>Semua isi laporan tetap boleh</td><td>Tidak ada item yang dibuang</td><td>Unit</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>POS-AI1</td><td>AI dinyalakan, tanpa modul backoffice</td><td>Handler dipanggil</td><td>Dipanggil</td><td>Unit</td><td><span class="b PASS">PASS</span></td></tr>
+  </table></div>
+
+  <h3>8.2 Negatif: yang tidak boleh harus ditolak</h3>
+  <div class="tbl"><table>
+    <tr><th>ID</th><th>Skenario</th><th>Expected</th><th>Actual</th><th>Level</th><th>Status</th></tr>
+    <tr><td>NEG-A06</td><td>Aktifkan FREE lagi</td><td>Ditolak</td><td><code>ValidationError</code>, paket tidak berubah</td><td>DB</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>NEG-C02</td><td>Toko kedua</td><td>403 dengan angka</td><td>403 <code>plan_limit_reached</code>, <code>kind=stores, max=1, used=1</code></td><td>DB + API</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>NEG-B02</td><td>User kedua</td><td>Ditolak</td><td><code>PlanLimitError</code> users, max 1, used 1</td><td>DB</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>NEG-D02</td><td>Proses pesanan ke-1.501</td><td>403 dengan id pesanan</td><td>403 <code>order_quota_exceeded</code>, hanya id ke-1.501 (pesanan pertama di request yang sama tidak ikut)</td><td>DB + API</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>NEG-J01</td><td>Owner FREE membuka Procure / Insight / Growth</td><td>403 <code>module_forbidden</code>; Inventory/Commerce/Finance 200</td><td>Sesuai</td><td>DB + API</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>NEG-J04</td><td>FREE membuka Business Performance Summary</td><td>403 <code>plan_required</code></td><td>403 <code>plan_required</code></td><td>API</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>NEG-J11</td><td>STARTER dan GROWTH membuka preview laporan</td><td>403</td><td>403 untuk keduanya</td><td>API</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>NEG-J10</td><td>ENTERPRISE berstatus CANCELLED</td><td>Fitur Enterprise tertutup</td><td><code>OnPlan</code> = false</td><td>DB</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>NEG-R02</td><td>Laporan disusun di luar Enterprise (preview/test/jadwal)</td><td>Ditolak</td><td>Error "hanya tersedia di paket Enterprise"</td><td>Unit</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>NEG-R03</td><td>Isi laporan Procure/Growth pada paket FREE</td><td>Dibuang dari laporan dan katalog</td><td>Hanya ringkasan + Finance tersisa; katalog tanpa Procure/Insight/Growth</td><td>Unit</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>NEG-AI2</td><td>AI Copilot saat saklar mati</td><td>404, handler tidak dipanggil</td><td>404</td><td>Unit</td><td><span class="b PASS">PASS</span></td></tr>
+  </table></div>
+
+  <h3>8.3 Edge: batas dan kasus khusus</h3>
+  <div class="tbl"><table>
+    <tr><th>ID</th><th>Skenario</th><th>Expected</th><th>Actual</th><th>Level</th><th>Status</th></tr>
+    <tr><td>EDGE-D01</td><td>Tepat pesanan ke-1.500 lewat API</td><td>Lolos; body request utuh sampai handler</td><td>200, handler menerima body asli</td><td>API</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>EDGE-C03</td><td>Toko diarsipkan</td><td>Tidak dihitung</td><td>Toko baru tetap diizinkan</td><td>DB</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>EDGE-B04</td><td>Reaktivasi id member yang tidak ada</td><td>Tidak error (handler menjawab "tidak ditemukan")</td><td>Tidak error</td><td>DB</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>EDGE-D05</td><td>5 pesanan Belum Bayar + 5 Dibatalkan</td><td>Tidak menambah pemakaian kuota</td><td>used tetap 1.501</td><td>DB</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>EDGE-E01</td><td>Pesanan bulan lalu</td><td>Tidak memakai kuota bulan ini; tidak terkunci</td><td>used tetap; 0 terkunci</td><td>DB</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>EDGE-E02</td><td>31 Jan 18:00 UTC</td><td>Sudah bulan Februari (WIB)</td><td><code>ORDER_QUOTA:2027-02</code></td><td>Unit</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>EDGE-F06</td><td>Retensi tepat setelah ganti paket vs 40 hari kemudian</td><td>Tidak diproses / diproses (dry run)</td><td>0 run / 1 dry run</td><td>DB</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>EDGE-K05</td><td>STARTER kedaluwarsa 10 hari</td><td>Kembali ke batas dan modul FREE</td><td>EXPIRED, 1/1/1.500, tanpa Procure</td><td>DB</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>EDGE-K05b</td><td>STARTER kedaluwarsa 1 hari (masa tenggang 3 hari)</td><td>Masih STARTER</td><td>3 user, Procure ada</td><td>DB</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>EDGE-D09</td><td>Body kosong, <code>{}</code>, <code>order_ids: []</code></td><td>Diteruskan ke handler apa adanya</td><td>Diteruskan</td><td>API</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>EDGE-B05</td><td>Edit member tanpa mengubah status</td><td>Tidak dicek kapasitas</td><td>200</td><td>API</td><td><span class="b PASS">PASS</span></td></tr>
+  </table></div>
+
+  <h3>8.4 Security</h3>
+  <div class="tbl"><table>
+    <tr><th>ID</th><th>Skenario</th><th>Expected</th><th>Actual</th><th>Level</th><th>Status</th></tr>
+    <tr><td>SEC-S01</td><td>Manipulasi <code>plan_id</code>: aktifkan STARTER lewat endpoint Free</td><td>Ditolak</td><td>Ditolak, tetap FREE</td><td>DB</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>SEC-C04</td><td>8 permintaan buat toko bersamaan</td><td>Tepat 1 berhasil</td><td>1 berhasil</td><td>DB</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>SEC-B04</td><td>Aktifkan kembali member DISABLED melewati batas</td><td>Ditolak</td><td>Ditolak; via API 403 <code>plan_limit_reached</code></td><td>DB + API</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>SEC-D03</td><td>Pesanan marketplace duplikat</td><td>Ditolak database (tidak terhitung dua kali)</td><td>Insert ditolak unique constraint</td><td>DB</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>SEC-D07</td><td>5 proses pemotongan top up bersamaan + 1 retry</td><td>Dipotong sekali</td><td>Top up terpakai 1, saldo 9</td><td>DB</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>SEC-J04</td><td>Akses langsung AI Copilot (<code>/ai/chat</code>, <code>/mcp</code>)</td><td>404 saat mati; 403 untuk FREE saat hidup</td><td>404 / 403 <code>plan_required</code></td><td>API</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>SEC-S04</td><td>Kirim id pesanan milik tenant lain ke guard kuota</td><td>Tidak diblokir dan tidak dibocorkan</td><td>Diteruskan tanpa menyebut id tenant lain</td><td>API</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>SEC-J01</td><td>Owner FREE memanggil route modul premium langsung</td><td>403 walaupun role Owner</td><td>403 <code>module_forbidden</code></td><td>API</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>SEC-J11</td><td>Paket berbayar non-Enterprise memanggil API laporan</td><td>403</td><td>403</td><td>API</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>SEC-AI3</td><td>AI Copilot tanpa env (default)</td><td>Mati</td><td>404</td><td>Unit</td><td><span class="b PASS">PASS</span></td></tr>
+  </table></div>
+
+  <h3>8.5 Yang belum diuji</h3>
+  <div class="card">
+    <ul style="margin:0">
+      <li>Server API lengkap dengan login dan session sungguhan: test API menjalankan middleware asli, tetapi user login disisipkan langsung ke request.</li>
+      <li>Pembayaran Midtrans end-to-end (sandbox), tampilan di browser (ID dan EN), dan job worker yang berjalan terjadwal.</li>
+      <li>Angka laba rugi dengan data uji (FREE-I01) dan kebijakan backup (FREE-F04).</li>
+      <li>Semua test dijalankan di lokal; belum ada yang dijalankan di staging. Sebelum deploy, cek jumlah merchant tanpa langganan di server (migration 0108).</li>
+    </ul>
+  </div>
+
+  <h2 id="paid-plans">9. Paket berbayar: Starter, Growth, Enterprise</h2>
+  <div class="card" style="border-left:4px solid var(--pass)">
+    <strong>75 dari 75 skenario lolos di lokal</strong> (19 skenario DB × 3 paket + 6 skenario API × 3 paket).
+    Setiap paket memakai merchant uji sendiri yang dihapus setelah test; dicek tidak ada merchant atau pesanan uji yang tertinggal.
+    Modul owner di test API diambil dari paket merchant (<code>PlanModules</code>), sama seperti saat login.
+  </div>
+  <pre><code>cd services/api
+PROVIO_TEST_DATABASE_URL=&lt;db uji&gt; go test ./internal/backoffice/ -run 'TestPaidPlansQA$' -v
+PROVIO_TEST_DATABASE_URL=&lt;db uji&gt; go test ./internal/interfaces/http/ -run 'TestPaidPlansAPIQA$' -v</code></pre>
+  <p class="muted">File test: <code>internal/backoffice/paid_plans_qa_db_test.go</code>, <code>internal/interfaces/http/paid_plans_qa_db_test.go</code>.</p>
+
+  <h3>9.1 Konfigurasi yang diuji</h3>
+  <div class="tbl"><table>
+    <tr><th>Paket</th><th>Harga/bulan</th><th>User</th><th>Toko</th><th>Kuota/bulan</th><th>Retensi</th><th>Modul terbuka</th><th>Modul tertutup</th><th>Business Performance Summary</th><th>3 / 6 / 12 bulan</th></tr>
+    <tr><td><strong>STARTER</strong></td><td>Rp99.000</td><td>3</td><td>2</td><td>2.500</td><td>6 bulan</td><td>Inventory, Commerce, Procure, Finance</td><td>Growth, Insight</td><td>Ditolak (403)</td><td>Rp282.150 / Rp534.600 / Rp1.009.800</td></tr><tr><td><strong>GROWTH</strong></td><td>Rp179.000</td><td>10</td><td>5</td><td>5.000</td><td>12 bulan</td><td>Inventory, Commerce, Procure, Growth, Finance</td><td>Insight</td><td>Ditolak (403)</td><td>Rp510.150 / Rp966.600 / Rp1.825.800</td></tr><tr><td><strong>ENTERPRISE</strong></td><td>Rp349.000</td><td>20</td><td>10</td><td>10.000</td><td>24 bulan</td><td>Semua 6 modul</td><td>–</td><td>Dibuka (200)</td><td>Rp994.650 / Rp1.884.600 / Rp3.559.800</td></tr>
+  </table></div>
+
+  <h3>9.2 Hasil per skenario</h3>
+  <div class="tbl"><table>
+    <tr><th>ID</th><th>Skenario</th><th>Expected</th><th>Level</th><th>Starter</th><th>Growth</th><th>Enterprise</th></tr>
+    <tr><td><code>POS-01</code></td><td>Batas, modul dan kuota dibaca dari tabel paket</td><td>Sesuai konfigurasi</td><td>DB</td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td></tr><tr><td><code>POS-02</code></td><td>Modul paket terbuka</td><td>HasModule = true untuk semua modul paket</td><td>DB</td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td></tr><tr><td><code>NEG-01</code></td><td>Modul di luar paket tertutup</td><td>Starter: Growth &amp; Insight tertutup; Growth: Insight tertutup</td><td>DB</td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td></tr><tr><td><code>POS-03</code></td><td>Fitur khusus Enterprise (Business Performance Summary, AI)</td><td>Hanya Enterprise</td><td>DB</td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td></tr><tr><td><code>POS-04</code></td><td>User sampai batas</td><td>User ke-N diizinkan</td><td>DB</td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td></tr><tr><td><code>NEG-02</code></td><td>User lewat batas</td><td>403 dengan kind=users, max=N, used=N, nama paket</td><td>DB</td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td></tr><tr><td><code>SEC-01</code></td><td>Aktifkan kembali member DISABLED saat penuh</td><td>Ditolak</td><td>DB</td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td></tr><tr><td><code>POS-05</code></td><td>Toko sampai batas (toko arsip tidak dihitung)</td><td>Diizinkan</td><td>DB</td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td></tr><tr><td><code>NEG-03</code></td><td>Toko lewat batas</td><td>Ditolak dengan angka</td><td>DB</td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td></tr><tr><td><code>SEC-02</code></td><td>6 penambahan user bersamaan di kursi terakhir</td><td>Tepat 1 berhasil</td><td>DB</td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td></tr><tr><td><code>POS-06</code></td><td>Pesanan ke-(kuota+1) pada paket berbayar</td><td>Tidak dikunci; orders_exceeded = true</td><td>DB</td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td></tr><tr><td><code>EDGE-01</code></td><td>3 Belum Bayar + 3 Dibatalkan</td><td>Tidak menambah pemakaian kuota</td><td>DB</td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td></tr><tr><td><code>SEC-03</code></td><td>Top up 10, 5 pemotongan bersamaan + 1 retry</td><td>Dipotong sekali: terpakai 1, saldo 9, limit kuota+10</td><td>DB</td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td></tr><tr><td><code>POS-07</code></td><td>Harga 3/6/12 bulan</td><td>−5% / −10% / −15% dari harga bulanan</td><td>DB</td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td></tr><tr><td><code>EDGE-02</code></td><td>Retensi setelah paket berjalan 40 hari</td><td>Cutoff = sekarang − 6/12/24 bulan; hari pertama tidak diproses</td><td>DB</td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td></tr><tr><td><code>NEG-04</code></td><td>Pindah ke Free dengan user melebihi 1</td><td>Ditolak, paket tidak berubah</td><td>DB</td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td></tr><tr><td><code>EDGE-03</code></td><td>Kedaluwarsa 1 hari (masa tenggang 3 hari)</td><td>Paket masih berlaku</td><td>DB</td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td></tr><tr><td><code>EDGE-04</code></td><td>Kedaluwarsa 10 hari</td><td>Kembali ke batas &amp; modul Free</td><td>DB</td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td></tr><tr><td><code>SEC-04</code></td><td>Langganan CANCELLED (refund)</td><td>Modul &amp; fitur paket tertutup; pesanan di atas kuota Free kembali dikunci</td><td>DB</td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td></tr><tr><td><code>API-POS-01</code></td><td>Route modul paket via middleware asli</td><td>200</td><td>API</td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td></tr><tr><td><code>API-NEG-01</code></td><td>Route modul di luar paket</td><td>403 module_forbidden</td><td>API</td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td></tr><tr><td><code>API-POS-02</code></td><td>API Business Performance Summary (daftar + pratinjau)</td><td>Enterprise 200; Starter/Growth 403 plan_required</td><td>API</td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td></tr><tr><td><code>API-SEC-01</code></td><td>AI Copilot</td><td>Saklar mati: 404 semua paket; saklar hidup: Enterprise 200, lainnya 403</td><td>API</td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td></tr><tr><td><code>API-NEG-02</code></td><td>Tambah toko lewat batas via API</td><td>403 plan_limit_reached dengan max/used</td><td>API</td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td></tr><tr><td><code>API-POS-03</code></td><td>Cetak resi pesanan ke-(kuota+1)</td><td>200 (paket berbayar tidak diblokir)</td><td>API</td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td><td><span class="b PASS">PASS</span></td></tr>
+  </table></div>
+
+  <h3>9.3 Belum diuji</h3>
+  <div class="card">
+    <ul>
+      <li>Penghapusan retensi nyata (test memakai dry run); penghapusan aktif di server karena <code>RETENTION_DELETE=true</code>.</li>
+      <li>Kebenaran angka laporan Insight/Growth dengan data nyata (test hanya memeriksa akses).</li>
+      <li>Tampilan UI per paket (menu, layar upgrade) di browser, bahasa ID dan EN.</li>
+    </ul>
+  </div>
+
+  <h2 id="midtrans">10. Pembayaran Midtrans sandbox (end-to-end)</h2>
+  <p class="muted">Dokumen lengkap: <a href="qa-payment-midtrans-sandbox.html">QA Pembayaran Midtrans Sandbox</a>.</p>
+  <div class="card" style="border-left:4px solid var(--pass)">
+    <strong>Upgrade Free → Starter lewat BCA Virtual Account sandbox berhasil.</strong>
+    Dijalankan di lokal dengan kunci sandbox (<code>MIDTRANS_IS_PRODUCTION=false</code>) memakai modul checkout yang sama dengan API, lalu dibayar di
+    <code>simulator.sandbox.midtrans.com/bca/va</code>. Data uji dihapus setelahnya.
+  </div>
+  <div class="tbl"><table>
+    <tr><th>ID</th><th>Langkah</th><th>Expected</th><th>Actual</th><th>Status</th></tr>
+    <tr><td>MT-01</td><td>Checkout Starter bulanan (merchant Free baru)</td><td>Invoice PENDING, nominal dari server</td><td>Invoice terbit, Rp109.890 (Rp99.000 + PPN 11%), Snap token diterima sandbox</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>MT-02</td><td>Pilih BCA VA</td><td>Nomor VA terbit</td><td>VA BCA terbit, status pending</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>MT-03</td><td>Bayar di simulator BCA VA</td><td>Midtrans: settlement</td><td><code>transaction_status = settlement</code>, gross Rp109.890</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>MT-04</td><td>Notifikasi bertanda tangan diproses</td><td>Langganan Starter aktif, invoice PAID</td><td>STARTER ACTIVE sampai +1 bulan; invoice PAID, metode bank_transfer/bca, <code>applied_at</code> terisi</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>MT-05</td><td>Notifikasi dikirim ulang (replay), termasuk lewat <code>POST /api/v1/payments/midtrans/notification</code></td><td>Tidak mengaktifkan/memperpanjang dua kali</td><td>HTTP 200, masa aktif tetap +1 bulan</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>MT-06</td><td>Notifikasi dengan tanda tangan palsu</td><td>Ditolak</td><td>"signature tidak valid", tidak ada perubahan</td><td><span class="b PASS">PASS</span></td></tr>
+  </table></div>
+  <h3>10.1 Skenario pembayaran lanjutan (test otomatis)</h3>
+  <p>Dijalankan oleh <code>TestMidtransSandboxQA</code> (<code>internal/backoffice/midtrans_sandbox_qa_test.go</code>) dengan checkout Snap sungguhan, BCA VA dibayar di simulator, dan status dibaca ulang dari API Midtrans (<code>RefreshPayment</code>).</p>
+  <pre><code>cd services/api
+PROVIO_TEST_DATABASE_URL=&lt;db uji&gt; PROVIO_TEST_MIDTRANS_SANDBOX=1 \
+MIDTRANS_SERVER_KEY=&lt;sandbox&gt; MIDTRANS_CLIENT_KEY=&lt;sandbox&gt; MIDTRANS_IS_PRODUCTION=false \
+go test ./internal/backoffice/ -run 'TestMidtransSandboxQA$' -v</code></pre>
+  <div class="tbl"><table>
+    <tr><th>ID</th><th>Skenario</th><th>Expected</th><th>Status</th></tr>
+    <tr><td>PAY-01</td><td>Nominal checkout 3 paket × 4 periode</td><td>Harga periode (−5/10/15%) + PPN 11%, Snap token terbit</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>PAY-02</td><td>Free → Starter bulanan, dibayar di simulator</td><td>PENDING sebelum bayar, paket tetap Free; setelah bayar PAID, Starter aktif +1 bulan; baca ulang tidak mengubah apa pun</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>PAY-03</td><td>Perpanjang paket yang sama 3 bulan</td><td>Masa aktif diperpanjang dari tanggal berakhir, bukan dari hari ini</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>PAY-04</td><td>Upgrade ke Growth tahunan</td><td>Growth mulai hari ini, berakhir +12 bulan, batas Growth</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>PAY-05</td><td>Top up Paket 50K</td><td>Rp55.500, saldo +1.000 tepat sekali (status dibaca dua kali)</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>PAY-06</td><td>Enterprise + Paket 100K dalam satu pembayaran</td><td>Nominal (349.000 + 100.000) + PPN; Enterprise aktif dan saldo +2.000</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>PAY-07</td><td>Pembayaran kedaluwarsa (expire di Midtrans)</td><td>Invoice CANCELLED, paket tetap Free</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>PAY-08</td><td>Pembayaran dibatalkan (cancel di Midtrans)</td><td>Invoice CANCELLED, saldo tidak bertambah</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>PAY-09</td><td>Merchant lain mencoba membaca invoice ini</td><td>Ditolak</td><td><span class="b PASS">PASS</span></td></tr>
+    <tr><td>PAY-10</td><td>Pindah dari paket berbayar ke Free</td><td>Tanpa konfirmasi ditolak; dengan konfirmasi jadi Free</td><td><span class="b PASS">PASS</span></td></tr>
+  </table></div>
+  <p class="muted">Catatan: kunci sandbox akun ini berformat <code>Mid-…</code> (tanpa <code>SB-</code>). Peringatan startup yang menganggap kunci <code>Mid-…</code> pasti production sudah diperbaiki (<code>providers/midtrans/client.go</code>). Notifikasi dari Midtrans tidak bisa menjangkau laptop, jadi notifikasi dikirim langsung ke handler dengan tanda tangan asli; handler membaca ulang status dari API Midtrans.</p>
+</main>
+</body>
+</html>

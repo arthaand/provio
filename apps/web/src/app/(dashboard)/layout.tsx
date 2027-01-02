@@ -1,9 +1,13 @@
+import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { TenantScopedQueryBoundary } from "@/app/providers";
 import { AppShell } from "@/components/layout/app-shell";
 import { getMe } from "@/lib/api/server";
 import { SessionProvider } from "@/lib/auth/session";
+
+// Signed-in pages: never in search results.
+export const metadata: Metadata = { robots: { index: false, follow: false } };
 
 // Every dashboard page is rendered only for a session the API accepts,
 // inside a strictly isolated per-(user, merchant) QueryClient & state boundary.

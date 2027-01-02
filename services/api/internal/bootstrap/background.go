@@ -22,6 +22,7 @@ const (
 	lockPush            int64 = 884220
 	lockAuditRetention  int64 = 884221
 	lockRFM             int64 = 884222
+	lockOrderQuota      int64 = 884223
 )
 
 // Job is one background loop of a module.
@@ -71,6 +72,9 @@ func (m *Modules) Jobs(syncConcurrency int) []Job {
 				defer cancel()
 				locked(lockRFM)(rctx, func() {
 					for _, mid := range postgres.ConnectedMerchantIDs(rctx, m.Pool) {
+						if !backoffice.NewPlanGuard(m.Backoffice).HasModule(rctx, mid, "INSIGHT") {
+							continue // RFM is part of Insight: not run for plans without it
+						}
 						if err := rfm.RunDaily(insight.WithMerchant(rctx, mid), mid); err != nil {
 							m.Logger.Warn("rfm daily run failed", "merchant_id", mid, "err", err)
 						}
@@ -79,6 +83,14 @@ func (m *Modules) Jobs(syncConcurrency int) []Job {
 			})
 		}},
 		{"business reports", func(ctx context.Context) { go m.Reports.RunScheduler(ctx, locked(lockReports)) }},
+		// Top-up order quota: spend the balance on this month's orders past the plan quota.
+		{"order quota top-up", func(ctx context.Context) {
+			go every(ctx, time.Minute, 5*time.Minute, func() {
+				qctx, cancel := context.WithTimeout(ctx, 4*time.Minute)
+				defer cancel()
+				locked(lockOrderQuota)(qctx, func() { backoffice.NewPlanGuard(m.Backoffice).SettleOrderQuota(qctx, m.Logger) })
+			})
+		}},
 		{"data retention", func(ctx context.Context) { m.Backoffice.StartRetentionScheduler(ctx, m.Logger) }},
 		// Account audit logs are kept 365 days; older rows are deleted once a day.
 		{"audit log retention", func(ctx context.Context) {

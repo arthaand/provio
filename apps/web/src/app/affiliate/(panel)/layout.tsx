@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { AffiliateShell } from "@/features/affiliate/shell";
 
 export const metadata: Metadata = {
-  title: "PROViO Affiliate Portal",
+  title: { absolute: "PROViO Affiliate Portal" },
   robots: { index: false, follow: false },
 };
 

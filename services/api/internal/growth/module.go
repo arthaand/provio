@@ -38,6 +38,10 @@ type Module struct {
 	promoter        ShopeePromoter // nil: the Promotion Engine only recommends
 	// enabled is the marketplace integration switch (injected; nil = enabled).
 	enabled func() bool
+	// PlanAllows reports whether a merchant's plan includes a module (set at
+	// wiring; nil = every plan). A boost set up on a Growth plan stops running
+	// once the merchant is on a plan without Growth.
+	PlanAllows func(ctx context.Context, merchantID, module string) bool
 }
 
 // WithIntegrationSwitch injects the marketplace integration switch: while it

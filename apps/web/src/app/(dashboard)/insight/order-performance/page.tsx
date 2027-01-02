@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { OrderPerformanceView } from "@/features/insight/order-performance-view";
 
 export const metadata: Metadata = {
-  title: "Order Health Performance · PROViO Insight",
+  title: "Order Health Performance · Insight",
 };
 
 export default function OrderPerformancePage() {

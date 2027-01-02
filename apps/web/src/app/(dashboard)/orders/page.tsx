@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { useMemo, useState } from "react";
 import { ConfirmDialog, EnterpriseDataTable, EnterprisePageHeader } from "@/components/enterprise/enterprise-ui";
-import { api } from "@/lib/api/client";
+import { api, errorMessage } from "@/lib/api/client";
 import { useCan, useSession } from "@/lib/auth/session";
 import { useSellerStores } from "@/lib/enterprise/seller-store-context";
 import { useLocale } from "@/lib/i18n";
@@ -334,7 +334,7 @@ export default function UnifiedOrdersPage() {
       setBanner({
         tone: "warn",
         msg: tr("shipping.arrangedFail", {
-          detail: err instanceof Error ? err.message : String(err),
+          detail: errorMessage(err),
         }),
       });
     } finally {
@@ -368,7 +368,7 @@ export default function UnifiedOrdersPage() {
     } catch (err: unknown) {
       setBanner({
         tone: "warn",
-        msg: tr("shipping.arrangedFail", { detail: err instanceof Error ? err.message : String(err) }),
+        msg: tr("shipping.arrangedFail", { detail: errorMessage(err) }),
       });
     } finally {
       setArranging(false);

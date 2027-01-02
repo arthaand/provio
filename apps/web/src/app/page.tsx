@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { PRODUCT_NAMES } from "@/components/brand/provio";
+import { faqPageLd, JsonLd, organizationLd, softwareApplicationLd, websiteLd } from "@/lib/seo/json-ld";
+import { HOME_DESCRIPTION, HOME_TITLE } from "@/lib/seo/site";
 import { LandingPage } from "@/features/landing/landing-page";
 import { getMe } from "@/lib/api/server";
 
 export const metadata: Metadata = {
-  title: "PROViO — Business Technology Platform",
-  description:
-    `PROViO Business Solutions: ${PRODUCT_NAMES} dalam satu platform, dari stok dan pesanan sampai iklan dan laba rugi.`,
+  title: { absolute: HOME_TITLE },
+  description: HOME_DESCRIPTION,
+  alternates: { canonical: "/" },
 };
 
 type HomeProps = {
@@ -28,5 +29,10 @@ export default async function Home({ searchParams }: HomeProps) {
   }
 
   const me = await getMe();
-  return <LandingPage signedIn={me !== null} />;
+  return (
+    <>
+      <JsonLd items={[organizationLd(), websiteLd(), softwareApplicationLd(), faqPageLd()]} />
+      <LandingPage signedIn={me !== null} />
+    </>
+  );
 }

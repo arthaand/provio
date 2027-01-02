@@ -4,7 +4,8 @@ import { AuthScene } from "../_components/auth-scene";
 import { AcceptInviteForm } from "./accept-invite-form";
 
 export const metadata: Metadata = {
-  title: "Verifikasi Undangan Member · PROViO",
+  robots: { index: false, follow: true },
+  title: "Verifikasi Undangan Member",
   description: "Verifikasi tautan undangan email untuk mengaktifkan akses member PROViO.",
 };
 

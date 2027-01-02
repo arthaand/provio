@@ -1,11 +1,14 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"PROVIO/api/internal/backoffice"
 )
@@ -67,7 +70,9 @@ func submitFeedback(m *backoffice.Module) http.HandlerFunc {
 
 // withPlanCapacity refuses the request with 403 plan_limit_reached when adding
 // one more user ("users") or store ("stores") would exceed the Seller's plan.
-// A nil module (backoffice disabled) leaves the handler unchanged.
+// The check and the handler run under a per-merchant lock, so two requests at
+// the same time cannot both pass. A nil module (backoffice disabled) leaves the
+// handler unchanged.
 func withPlanCapacity(m *backoffice.Module, kind string, next http.HandlerFunc) http.HandlerFunc {
 	if m == nil {
 		return next
@@ -77,17 +82,63 @@ func withPlanCapacity(m *backoffice.Module, kind string, next http.HandlerFunc) 
 		if !ok {
 			return
 		}
-		err := m.CheckCapacity(r.Context(), p.MerchantID, kind)
+		runGuarded(w, r, m, p.MerchantID, func() error { return m.CheckCapacity(r.Context(), p.MerchantID, kind) }, next)
+	}
+}
+
+// withMemberReactivation applies the user limit when PUT /seller/members/{id}
+// turns a DISABLED member back to ACTIVE.
+func withMemberReactivation(m *backoffice.Module, next http.HandlerFunc) http.HandlerFunc {
+	if m == nil {
+		return next
+	}
+	return func(w http.ResponseWriter, r *http.Request) {
+		p, ok := requirePrincipal(w, r)
+		if !ok {
+			return
+		}
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxMemberRequestBody))
+		if err != nil {
+			writeError(w, http.StatusRequestEntityTooLarge, "body_too_large", "request body too large")
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		var req struct {
+			Status string `json:"status"`
+		}
+		if json.Unmarshal(body, &req) != nil || !strings.EqualFold(strings.TrimSpace(req.Status), "ACTIVE") {
+			next(w, r)
+			return
+		}
+		memberID := r.PathValue("memberId")
+		runGuarded(w, r, m, p.MerchantID, func() error { return backoffice.NewPlanGuard(m).CheckMemberReactivation(r.Context(), p.MerchantID, memberID) }, next)
+	}
+}
+
+// runGuarded runs check then next under the merchant's capacity lock.
+func runGuarded(w http.ResponseWriter, r *http.Request, m *backoffice.Module, merchantID string, check func() error, next http.HandlerFunc) {
+	lockErr := backoffice.NewPlanGuard(m).WithCapacityLock(r.Context(), merchantID, func() error {
+		err := check()
 		var le *backoffice.PlanLimitError
 		switch {
 		case errors.As(err, &le):
-			writeError(w, http.StatusForbidden, "plan_limit_reached", le.Msg)
-			return
+			writeErrorDetails(w, http.StatusForbidden, "plan_limit_reached", le.Msg,
+				map[string]any{"kind": le.Kind, "max": le.Max, "used": le.Used, "plan": le.Plan})
+			return nil
 		case err != nil:
-			// Fail open: a lookup failure must not block normal work.
-			slog.Default().Warn("plan capacity check failed", "merchant_id", p.MerchantID, "err", err)
+			// Fail closed: adding a user or a store is rare and can be retried,
+			// while a failed lookup must not let an account past its plan.
+			slog.Default().Warn("plan capacity check failed", "merchant_id", merchantID, "err", err)
+			writeError(w, http.StatusServiceUnavailable, "try_again", "please try again")
+			return nil
 		}
 		next(w, r)
+		return nil
+	})
+	if lockErr != nil {
+		// The lock could not be taken (database busy): do not add past the plan blindly.
+		slog.Default().Warn("plan capacity lock failed", "merchant_id", merchantID, "err", lockErr)
+		writeError(w, http.StatusServiceUnavailable, "try_again", "please try again")
 	}
 }
 

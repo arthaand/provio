@@ -167,8 +167,43 @@ export async function apiDownload(path: string, query?: Query, fallbackName = "e
   window.setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
+/** The UI language outside React (set by the LocaleProvider on <html lang>). */
+function isEnglish(): boolean {
+  return typeof document !== "undefined" && document.documentElement.lang === "en";
+}
+
+/** Messages for the plan errors the API sends as a code with figures. */
+function planErrorMessage(err: ApiError): string | null {
+  const en = isEnglish();
+  const d = err.details ?? {};
+  const num = (v: unknown) => new Intl.NumberFormat(en ? "en-US" : "id-ID").format(Number(v) || 0);
+  switch (err.code) {
+    case "plan_limit_reached": {
+      const plan = String(d.plan ?? "");
+      const stores = d.kind === "stores";
+      if (en) {
+        return `The ${plan} plan allows ${num(d.max)} ${stores ? "store(s)" : "user(s)"} (${num(d.used)} in use). Upgrade your plan to add more.`;
+      }
+      return `Paket ${plan} maksimal ${num(d.max)} ${stores ? "toko" : "user"} (terpakai ${num(d.used)}). Upgrade paket untuk menambah ${stores ? "toko" : "member"}.`;
+    }
+    case "order_quota_exceeded":
+      return en
+        ? `${num(d.count)} order(s) are past this month's order quota and cannot be processed. Upgrade your plan or top up order quota on the Billing page.`
+        : `${num(d.count)} pesanan melewati kuota pesanan bulan ini dan belum bisa diproses. Upgrade paket atau top up kuota pesanan di halaman Langganan.`;
+    case "module_forbidden":
+      return en
+        ? "This feature is not included in your plan or access. Upgrade your plan on the Billing page."
+        : "Fitur ini tidak termasuk paket atau hak akses Anda. Upgrade paket di halaman Langganan.";
+    case "feature_disabled":
+      return en ? "This feature is not available yet." : "Fitur ini belum tersedia.";
+  }
+  return null;
+}
+
 export function errorMessage(err: unknown): string {
   if (err instanceof ApiError) {
+    const planMsg = planErrorMessage(err);
+    if (planMsg) return planMsg;
     switch (err.status) {
       case 0:
         return err.message;

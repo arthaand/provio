@@ -6,7 +6,8 @@ import { AuthScene } from "../_components/auth-scene";
 import { LoginForm } from "./login-form";
 
 export const metadata: Metadata = {
-  title: "Masuk · PROViO Business Technology Platform",
+  robots: { index: false, follow: true },
+  title: "Masuk",
   description:
     `PROViO Business Solutions: ${PRODUCT_NAMES} dalam satu platform.`,
 };

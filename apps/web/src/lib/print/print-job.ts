@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/api/client";
 import { showAwbLoading, type AwbLoadingText } from "./awb-loading-tab";
 import { fetchAirwayBills, mergeAirwayBills, type AirwayBillsResult } from "./airway-bills";
 
@@ -93,7 +94,7 @@ export async function openAirwayBillsPdf(
   } catch (err) {
     loading?.stop();
     tab.close();
-    return { status: "error", message: err instanceof Error ? err.message : String(err) };
+    return { status: "error", message: errorMessage(err) };
   }
   if (result.documents.length === 0) {
     loading?.stop();

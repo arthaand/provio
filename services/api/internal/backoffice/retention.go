@@ -14,7 +14,8 @@ import (
 
 // Data retention: each plan keeps a merchant's history for retention_months
 // (FREE 2, STARTER 6, GROWTH 12, ENTERPRISE 24; 0 = forever). A daily job removes what is
-// older than that. Merchants without a plan are never touched.
+// older than that. Merchants without a plan are never touched, and a plan
+// change waits retentionGraceDays before its retention applies.
 //
 // What is removed (per merchant, older than the cutoff):
 //   - completed/cancelled orders with their items, payments, status history,
@@ -36,6 +37,11 @@ import (
 func RetentionDeleteEnabled() bool {
 	return strings.EqualFold(strings.TrimSpace(os.Getenv("RETENTION_DELETE")), "true")
 }
+
+// retentionGraceDays: after a plan change (started_at moves), the new plan's
+// retention waits this long, so a downgrade never deletes history right away
+// and the seller has time to export it or upgrade back.
+const retentionGraceDays = 30
 
 // retentionBatch bounds how many orders are removed per merchant per run, so
 // a long backlog is worked off over several days without long transactions.
@@ -88,7 +94,10 @@ func (m *Module) RunRetention(ctx context.Context, apply bool, logger *slog.Logg
 		JOIN subscribe.plans p ON p.id = s.plan_id
 		JOIN merchants mm ON mm.id = s.merchant_id
 		WHERE p.retention_months > 0 AND (COALESCE(cardinality($1::text[]), 0) = 0 OR mm.id::text = ANY($1::text[]))
-		ORDER BY mm.created_at`, onlyMerchants)
+		  -- Grace after a plan change: a shorter retention (e.g. a downgrade to Free)
+		  -- applies only once the new plan has run for retentionGraceDays.
+		  AND s.started_at <= now() - make_interval(days => $2)
+		ORDER BY mm.created_at`, onlyMerchants, retentionGraceDays)
 	if err != nil {
 		return nil, err
 	}
